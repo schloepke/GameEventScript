@@ -295,10 +295,17 @@ final class NetworkStoreTests: XCTestCase {
         XCTAssertTrue(try loop.client.store(type(set, "Drone"))[GesStore.entryId(try drone(2))]!.value.description.contains("22"))
     }
 
-    func testTheWireCarriesEveryHandleFormUnchanged() throws {
-        // The set owns the declarations the bound network reaches, so it stays alive while binding.
+    func testANetworkBindsAfterItsSchemaSetIsGone() throws {
         let set = try set()
-        let network = try withExtendedLifetime(set) { try set.network("Game").bind() }
+        let expected = try set.network("Game").bind()
+        let network = try self.set().network("Game")
+        let bound = try network.bind()
+        XCTAssertEqual(bound.canonicalForm, expected.canonicalForm)
+        XCTAssertEqual(bound.stores.map(\.type.name), expected.stores.map(\.type.name))
+    }
+
+    func testTheWireCarriesEveryHandleFormUnchanged() throws {
+        let network = try set().network("Game").bind()
         let root = network.roots[0]
         for world in [try world(try GesHandle(typeName: "Body", attachedTo: try drone(1)), 1, 2), try world(try GesHandle(typeName: "Body", attachedTo: try drone(99)))] {
             let payload = try GesSchemaValues.encode(root, world)

@@ -88,11 +88,17 @@ public final class GesNetwork: @unchecked Sendable {
     public let routes: [GesNetworkRoute]
     /// The `owns` routes in ascending scalar order of the handle type's name; they have no route index.
     public let owners: [GesNetworkOwner]
+    // The state of each owner and the stores, taken while the schema set exists. The resolved declarations hold their
+    // public descriptions only weakly, so these strong references keep a network bindable without its set.
+    let ownerStates: [GesSchema?]
+    let storePlans: [GesNetworkStore.Plan]
 
     init(name: String, routes: [GesNetworkRoute], owners: [GesNetworkOwner]) {
         self.name = name
         self.routes = routes
         self.owners = owners
+        ownerStates = owners.map { $0.handle.resolved.state?.schema }
+        storePlans = GesNetworkStore.plan(routes, owners)
     }
 
     /// Binds every route root with the same parameter values.
@@ -100,7 +106,7 @@ public final class GesNetwork: @unchecked Sendable {
     /// - Returns: The immutable bound network.
     /// - Throws: `GesSchemaError` when a root cannot be bound, as for `GesSchema.bind(parameters:)`.
     public func bind(parameters: GesSchemaParameters = GesSchemaParameters()) throws -> GesBoundNetwork {
-        GesBoundNetwork(network: self, roots: try routes.map { try $0.root.bind(parameters: parameters) }, stores: try GesNetworkStore.collect(self, parameters))
+        GesBoundNetwork(network: self, roots: try routes.map { try $0.root.bind(parameters: parameters) }, stores: try storePlans.enumerated().map { try $1.bind($0, routes.count, parameters) })
     }
 }
 
@@ -132,13 +138,25 @@ public final class GesNetworkStore: @unchecked Sendable {
         self.sendsState = sendsState
     }
 
+    // What a store needs besides the parameter values; it holds the type and view strongly.
+    struct Plan {
+        let type: GesHandleType
+        let side: GesNetworkSide
+        let view: GesSchema
+        let sendsState: Bool
+
+        func bind(_ index: Int, _ routeCount: Int, _ parameters: GesSchemaParameters) throws -> GesNetworkStore {
+            GesNetworkStore(index: index, channel: routeCount + index + 1, type: type, side: side, view: view, boundView: try view.bind(parameters: parameters), sendsState: sendsState)
+        }
+    }
+
     // The stores of a network: every owned type with state in the order of the owns routes, then every type with state attached
-    // to an owned root that a route root or a store view reaches, by name. Each view is bound with the network's parameters.
-    static func collect(_ network: GesNetwork, _ parameters: GesSchemaParameters) throws -> [GesNetworkStore] {
+    // to an owned root that a route root or a store view reaches, by name. Runs while the schema set exists.
+    static func plan(_ routes: [GesNetworkRoute], _ owners: [GesNetworkOwner]) -> [Plan] {
         var owned: [ObjectIdentifier: GesNetworkOwner] = [:]
-        for owner in network.owners { owned[ObjectIdentifier(owner.handle.resolved)] = owner }
-        var declarations = network.routes.map { $0.root.declaration }
-        for owner in network.owners {
+        for owner in owners { owned[ObjectIdentifier(owner.handle.resolved)] = owner }
+        var declarations = routes.map { $0.root.declaration }
+        for owner in owners {
             if let state = owner.handle.resolved.state { declarations.append(owner.projection?.declaration ?? state) }
         }
         var attached: [GesResolvedHandle] = []
@@ -155,19 +173,16 @@ public final class GesNetworkStore: @unchecked Sendable {
         }
         attached.sort { $0.name.utf16.lexicographicallyPrecedes($1.name.utf16) }
 
-        var stores: [GesNetworkStore] = []
-        let routeCount = network.routes.count
-        for owner in network.owners {
+        var plans: [Plan] = []
+        for owner in owners {
             guard let state = owner.handle.resolved.state else { continue }
-            let view = owner.projection ?? state.schema!
-            stores.append(GesNetworkStore(index: stores.count, channel: routeCount + stores.count + 1, type: owner.handle, side: owner.side, view: view, boundView: try view.bind(parameters: parameters), sendsState: owner.sendsState))
+            plans.append(Plan(type: owner.handle, side: owner.side, view: owner.projection ?? state.schema!, sendsState: owner.sendsState))
         }
         for handle in attached {
             let root = owned[ObjectIdentifier(handle.root!)]!
-            let view = handle.state!.schema!
-            stores.append(GesNetworkStore(index: stores.count, channel: routeCount + stores.count + 1, type: handle.publicType!, side: root.side, view: view, boundView: try view.bind(parameters: parameters), sendsState: root.sendsState))
+            plans.append(Plan(type: handle.publicType!, side: root.side, view: handle.state!.schema!, sendsState: root.sendsState))
         }
-        return stores
+        return plans
     }
 }
 
@@ -228,9 +243,9 @@ public final class GesBoundNetwork: @unchecked Sendable {
             text += "route \(route.side == .client ? "client" : "server") \(route.verb == .sends ? "sends" : "publishes") \(route.root.name) "
             text += "\(Self.className(route.deliveryClass)) \(route.rateMicroseconds) \(GesSchemaCanonical.hex(roots[index].bindingHash))\n"
         }
-        for owner in network.owners {
+        for (index, owner) in network.owners.enumerated() {
             text += "owns \(owner.side == .client ? "client" : "server") \(owner.handle.name) \(GesSchemaCanonical.hex(owner.handle.hash)) "
-            text += owner.handle.resolved.state.map { GesSchemaCanonical.hex($0.schema!.hash) } ?? "none"
+            text += network.ownerStates[index].map { GesSchemaCanonical.hex($0.hash) } ?? "none"
             if let projection = owner.projection { text += " as \(projection.name) \(GesSchemaCanonical.hex(projection.hash))" }
             if owner.sendsState { text += " sending" }
             text += "\n"

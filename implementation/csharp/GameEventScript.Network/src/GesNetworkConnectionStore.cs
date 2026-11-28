@@ -174,6 +174,11 @@ public sealed partial class GesNetworkConnection
         {
             return Fail(GesNetworkCodes.Malformed, exception.Message);
         }
+        catch (Exception exception) when (exception is GesVmException or ArgumentException or InvalidOperationException)
+        {
+            // A frame that is well formed on the wire but names no valid content closes the connection as well.
+            return Fail(GesNetworkCodes.Malformed);
+        }
     }
 
     // Serves deferred requests while the send queue has room; called before a connected packet is written.
@@ -193,6 +198,11 @@ public sealed partial class GesNetworkConnection
                 catch (GesWireException exception)
                 {
                     Fail(GesNetworkCodes.Malformed, exception.Message);
+                    return;
+                }
+                catch (Exception exception) when (exception is GesVmException or ArgumentException or InvalidOperationException)
+                {
+                    Fail(GesNetworkCodes.Malformed);
                     return;
                 }
             }

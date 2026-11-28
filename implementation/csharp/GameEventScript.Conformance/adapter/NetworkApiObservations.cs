@@ -11,7 +11,7 @@ using GameEventScript.Runtime.Vm;
 // Runs scripted steps over a client and a server connection and records their events and packets as trace lines.
 internal static class NetworkApiObservations
 {
-    private static readonly string[] Steps = ["advance", "accept", "refuse", "close", "send", "publish", "subscribe", "unsubscribe", "receive", "transmit", "transportClosed", "budget", "deliver", "cookie", "cancel", "beginTick", "include", "endTick", "own", "fetch", "resolve", "read"];
+    private static readonly string[] Steps = ["advance", "accept", "refuse", "close", "send", "publish", "subscribe", "unsubscribe", "receive", "transmit", "transportClosed", "budget", "deliver", "cookie", "cancel", "beginTick", "include", "endTick", "own", "fetch", "resolve", "read", "list"];
 
     internal static void Validate(JsonElement input)
     {
@@ -160,6 +160,13 @@ internal static class NetworkApiObservations
                         trace.Add($"{name} cache {cache.Type.Name} {cache.Entries.Count}");
                         foreach (var entry in cache.Entries)
                             trace.Add($"{name} entry {Key(entry.Handle.Id)}{(entry.Handle.HasPart ? " " + Key(entry.Handle.Part) : "")} {Version(entry.Handle.Version)} {entry.Value.ToJson()}");
+                        break;
+                    case "list":
+                        var listSet = connection == client ? clientSet : serverSet;
+                        var listed = connection.Store(HandleType(listSet, step.GetProperty("type").GetString()!))
+                            .Handles(step.TryGetProperty("root", out var root) ? Handle(listSet, root) : null) ?? [];
+                        trace.Add($"{name} list {listed.Count}");
+                        foreach (var handle in listed) trace.Add($"{name} listed {Key(handle.Id)}{(handle.HasPart ? " " + Key(handle.Part) : "")}");
                         break;
                 }
             }

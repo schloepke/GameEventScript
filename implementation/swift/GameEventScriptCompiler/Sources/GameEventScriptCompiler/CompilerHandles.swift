@@ -116,19 +116,25 @@ extension GesCompiler {
     }
 
     // `h as :State` and `h as :P` of a statically typed handle read the state of the alternatives with that state schema
-    // or projection. `c as :P` of any other value projects a Record with a projection of a handle type's state, which
-    // the Program names so that the host links the schema it was compiled against.
-    func noteHandleStateCast(_ value: GesExpression, _ type: String, _ scope: GesScope) {
+    // or projection, which the returned names carry as the resolver duty. `c as :P` of any other value projects a Record
+    // with a projection of a handle type's state, which the Program names so that the host links the schema it was
+    // compiled against; it reads no state and needs no resolver.
+    func noteHandleStateCast(_ value: GesExpression, _ type: String, _ scope: GesScope) -> [String]? {
         if let typeName = staticTypeName(value, scope), GesHandleTypeNames.isHandleType(typeName) {
+            var reads: [String]?
             for name in GesHandleTypeNames.names(typeName) {
-                if let handle = handleTypes[name], handle.stateName == type || handle.findProjection(type) != nil { namedHandleTypes.insert(name) }
+                if let handle = handleTypes[name], handle.stateName == type || handle.findProjection(type) != nil {
+                    namedHandleTypes.insert(name)
+                    reads = (reads ?? []) + [name]
+                }
             }
-            return
+            return reads
         }
         for name in handleTypeOrder where handleTypes[name]?.findProjection(type) != nil {
             namedHandleTypes.insert(name)
-            return
+            return nil
         }
+        return nil
     }
 
     // The static type of an expression as far as handle lowering needs it: bindings with a declared type, record
@@ -170,12 +176,9 @@ extension GesBinaryBuilder {
         var firstReads: [String: UInt16] = [:]
         for address in code.indices {
             let instruction = code[address]
-            if (instruction.opcode == .memberAccess || instruction.opcode.isStoreReadOpcode) && instruction.payload != 0 {
+            if (instruction.opcode == .memberAccess || instruction.opcode == .castCustom || instruction.opcode.isStoreReadOpcode) && instruction.payload != 0 {
                 for name in handleStateReads[Int(instruction.payload) - 1] where firstReads[name] == nil { firstReads[name] = UInt16(address) }
                 code[address] = .init(opcode: instruction.opcode, unitAndFlags: instruction.unitAndFlags, word0: instruction.word0, word1: instruction.word1, word2: instruction.word2, payload: 0)
-            } else if instruction.opcode == .castCustom && Int(instruction.word2) < strings.count {
-                let castName = strings[Int(instruction.word2)]
-                for (name, type) in handleTypes where (type.stateName == castName || type.projections.contains(castName)) && firstReads[name] == nil { firstReads[name] = UInt16(address) }
             }
         }
         return handleTypes.keys.sorted(by: GesBinaryBuilder.ordinal).map { name in

@@ -81,6 +81,25 @@ final class GeneratedStoreCodeTests: XCTestCase {
         XCTAssertNotEqual(displays[1].version, labels[1].version)
         XCTAssertEqual(store.module("drone", StoreModel.UnitLabel.self), [labels[0]])
         XCTAssertTrue(store.module("dron", StoreModel.UnitDisplay.self).isEmpty)
+
+        // A projected handle keeps its projection through every conversion; equality ignores it.
+        XCTAssertEqual(displays[0].projection, "UnitDisplay")
+        XCTAssertEqual(displays[0].toHandle().projection, "UnitDisplay")
+        XCTAssertEqual(displays[0].withoutVersion().projection, "UnitDisplay")
+        XCTAssertEqual(try StoreModel.UnitHandle(displays[0].toHandle()).projection, "UnitDisplay")
+        XCTAssertEqual(labels[0].projection, "UnitLabel")
+        XCTAssertEqual(store.index[0].projection, "")
+        XCTAssertEqual(store.index[0].toHandle().projection, "")
+        XCTAssertThrowsError(try store.index[0].withProjection("Unit"))
+        XCTAssertThrowsError(try StoreModel.UnitHandle(try store.index[0].toHandle().withProjection("Other")))
+    }
+
+    func testDelegatesEveryResolverMemberToTheUntypedStore() throws {
+        let store = try StoreModel.UnitStore.read(roots: [GesStoreRoot(name: "content", path: "units.gesd")], files: units, hull: try hulls())
+        // The protocol's defaults answer nil; the generated store answers like the untyped one.
+        let resolver: any GesHandleResolver = store
+        XCTAssertEqual(try resolver.handles(root: nil), store.store.handles(root: nil))
+        XCTAssertNotNil(try resolver.handles(root: nil))
     }
 
     func testRejectsPinsWithoutTheStoreItDependsOn() {

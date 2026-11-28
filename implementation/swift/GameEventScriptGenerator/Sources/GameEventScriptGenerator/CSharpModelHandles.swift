@@ -5,7 +5,8 @@
 
 // The model type of a handle type: a readonly struct `<Name>Handle` that holds the id, or the root and part of a type with a part,
 // and the version where the type has one: an attached type's is its root's, a keyed type holds its root without a version and its own. Equality, hashing and order use the identity only; the constructor checks the declared
-// range or length. It converts to and from GesHandle, whose text form it writes.
+// range or length. A type with projections also holds the projection a handle reads its state through, which equality ignores
+// like GesHandle does. It converts to and from GesHandle, whose text form it writes.
 extension GesCSharpModelEmitter {
     private static let valueType = "global::GameEventScript.Runtime.Values.GesValue"
 
@@ -29,7 +30,8 @@ extension GesCSharpModelEmitter {
         let of = handle.state.isEmpty ? "an object without state outside the host" : "an object of <c>:\(handle.state)</c> outside the host"
         let rooted = !withPart ? "" : keyed ? ", keyed by a <c>@" + handle.root! + "</c>" : ", a part of a <c>@" + handle.root! + "</c>"
         code.line("/// <summary>A handle <c>@\(handle.name)</c>: the identity of \(of)\(rooted)\(describe).")
-        code.line("/// Equality, hashing and order use the identity and ignore the version.</summary>")
+        let projected = !handle.projections.isEmpty
+        code.line(projected ? "/// Equality, hashing and order use the identity and ignore the version and the projection.</summary>" : "/// Equality, hashing and order use the identity and ignore the version.</summary>")
         code.line("\(access) readonly struct \(name) : IEquatable<\(name)>, IComparable<\(name)>")
         code.open("{")
         let key = handle.key
@@ -57,8 +59,18 @@ extension GesCSharpModelEmitter {
         if withPart { code.line(keyed && root!.version != .none ? "Root = root.WithoutVersion();" : "Root = root;") }
         code.line("\(keyMember) = \(keyName);")
         if version != nil && own { code.line("Version = version;") }
+        if projected { code.line("_projection = null;") }
         code.close()
         code.blank()
+        if projected {
+            code.line("private \(name)(\(name) source, string? projection)")
+            code.open("{")
+            code.line("this = source;")
+            code.line("_projection = projection;")
+            code.close()
+            code.blank()
+        }
+
         if withPart {
             code.line("/// <summary>Gets the root.</summary>")
             code.line("public \(GesModelPlanner.handleName(root!.name)) Root { get; }")
@@ -85,11 +97,36 @@ extension GesCSharpModelEmitter {
             }
         }
 
+        if projected {
+            let names = handle.projections.map { "<c>:" + $0 + "</c>" }.joined(separator: ", ")
+            code.blank()
+            code.line("private readonly string? _projection;")
+            code.blank()
+            code.line("/// <summary>Gets the projection the handle reads its state through, one of \(names) without the leading <c>:</c>;")
+            code.line("/// empty for the full view.</summary>")
+            code.line("public string Projection => _projection ?? \"\";")
+            code.blank()
+            code.line("/// <summary>Returns the handle reading its state through a projection, or through the full view for an empty name.</summary>")
+            code.line("/// <param name=\"projection\">The projection's name without the leading <c>:</c>, or empty for the full view.</param>")
+            code.line("/// <returns>The handle with the projection; its identity and version are unchanged.</returns>")
+            code.line("/// <exception cref=\"ArgumentNullException\">Thrown when <paramref name=\"projection\"/> is null.</exception>")
+            code.line("/// <exception cref=\"ArgumentException\">Thrown when the type declares no projection of that name.</exception>")
+            code.line("public \(name) WithProjection(string projection)")
+            code.open("{")
+            code.line("if (projection is null) throw new ArgumentNullException(nameof(projection));")
+            code.line("if (projection.Length > 0 && !IsProjection(projection)) throw new ArgumentException($\"'{projection}' is no projection of @" + handle.name + ".\", nameof(projection));")
+            code.line("return new \(name)(this, projection.Length == 0 ? null : projection);")
+            code.close()
+            code.blank()
+            code.line("private static bool IsProjection(string projection) => \(handle.projections.map { "projection == \(GesSchemaPlanner.literal($0, swift: false))" }.joined(separator: " || "));")
+        }
+
         if version != nil {
             code.blank()
-            code.line("/// <summary>Returns the handle without its version.</summary>")
+            code.line(projected ? "/// <summary>Returns the handle without its version; it keeps its projection.</summary>" : "/// <summary>Returns the handle without its version.</summary>")
             code.line("/// <returns>The handle with the same identity and no version.</returns>")
-            code.line("public \(name) WithoutVersion() => new \(name)(\(!withPart ? "Id" : keyed ? "Root, Part" : "Root.WithoutVersion(), Part"));")
+            let plain = "new \(name)(\(!withPart ? "Id" : keyed ? "Root, Part" : "Root.WithoutVersion(), Part"))"
+            code.line("public \(name) WithoutVersion() => \(projected ? "new \(name)(\(plain), _projection)" : plain);")
         }
 
         let compare = key.isText ? "CompareScalars(\(keyMember), other.\(keyMember))" : "\(keyMember).CompareTo(other.\(keyMember))"
@@ -139,14 +176,24 @@ extension GesCSharpModelEmitter {
         code.line("/// <summary>Converts to a runtime handle.</summary>")
         code.line("/// <returns>The runtime handle.</returns>")
         let literalName = GesSchemaPlanner.literal(handle.name, swift: false)
-        if withPart && keyed {
-            code.line("public GesHandle ToHandle() => GesHandle.CreateKeyed(\(literalName), Root.ToHandle(), \(keyValue(key, "Part"))\(version == nil ? "" : ", " + versionValue(handle.version)));")
-        } else if withPart {
-            code.line("public GesHandle ToHandle() => GesHandle.CreateAttached(\(literalName), Root.ToHandle(), \(keyValue(key, "Part")));")
-        } else if version == nil {
-            code.line("public GesHandle ToHandle() => GesHandle.Create(\(literalName), \(keyValue(key, "Id")));")
+        let create =
+            if withPart && keyed {
+                "GesHandle.CreateKeyed(\(literalName), Root.ToHandle(), \(keyValue(key, "Part"))\(version == nil ? "" : ", " + versionValue(handle.version)))"
+            } else if withPart {
+                "GesHandle.CreateAttached(\(literalName), Root.ToHandle(), \(keyValue(key, "Part")))"
+            } else if version == nil {
+                "GesHandle.Create(\(literalName), \(keyValue(key, "Id")))"
+            } else {
+                "GesHandle.Create(\(literalName), \(keyValue(key, "Id")), \(versionValue(handle.version)))"
+            }
+        if projected {
+            code.line("public GesHandle ToHandle()")
+            code.open("{")
+            code.line("var handle = \(create);")
+            code.line("return _projection is null ? handle : handle.WithProjection(_projection);")
+            code.close()
         } else {
-            code.line("public GesHandle ToHandle() => GesHandle.Create(\(literalName), \(keyValue(key, "Id")), \(versionValue(handle.version)));")
+            code.line("public GesHandle ToHandle() => \(create);")
         }
         if own, let version {
             if handle.version != .revision {
@@ -197,6 +244,14 @@ extension GesCSharpModelEmitter {
                 versionRead(&code, handle.version)
                 code.line("result = new \(name)(id, version);")
             }
+        }
+
+        if projected {
+            code.line("if (handle.Projection.Length > 0)")
+            code.open("{")
+            code.line("if (!IsProjection(handle.Projection)) return false;")
+            code.line("result = new \(name)(result, handle.Projection);")
+            code.close()
         }
 
         code.line("return true;")

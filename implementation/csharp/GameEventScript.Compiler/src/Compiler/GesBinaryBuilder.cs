@@ -159,6 +159,16 @@ internal sealed partial class GesBinaryBuilder
         return this;
     }
 
+    // `h as :State` or `h as :P` of a statically typed handle reads the state of the named types; a cast of any other
+    // value reads none (specs/HostRuntime.md#handle-types).
+    public GesBinaryBuilder HandleStateCast(GesRegisterRef destination, GesRegisterRef source, string typeName, string[] typeNames)
+    {
+        AppendPlanItem(PlanItem.ForInstruction(new InstructionPlan(CurrentRoutineId, GesBytecodeOpCode.CastCustom, GesQuantityUnit.UnitNone, GesInstructionFlag.None, GesOperand.Register(destination),
+            GesOperand.Register(source), GesOperand.Text(typeName), default, default, default, default, default, null, null, null)
+        { HandleStateTypes = typeNames }, CurrentSourceRange));
+        return this;
+    }
+
     internal GesBinaryBuilder AddOpcode(
         GesBytecodeOpCode opcode,
         GesQuantityUnit unit = GesQuantityUnit.UnitNone,
@@ -268,12 +278,6 @@ internal sealed partial class GesBinaryBuilder
             if (instruction.HandleStateTypes is { } typeNames)
             {
                 for (var index = 0; index < typeNames.Length; index++) firstReads.TryAdd(typeNames[index], checked((ushort)address));
-            }
-            else if (instruction.OpCode == GesBytecodeOpCode.CastCustom && instruction.Y.TextValue is { } castName)
-            {
-                foreach (var pair in _handleTypes)
-                    if (string.Equals(pair.Value.StateName, castName, StringComparison.Ordinal) || Array.IndexOf(pair.Value.Projections, castName) >= 0)
-                        firstReads.TryAdd(pair.Key, checked((ushort)address));
             }
 
             address++;

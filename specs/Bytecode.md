@@ -97,8 +97,9 @@ are unique among these imports. Instructions name handle types by text: `CheckCu
 the state, a type name (**Since: Unreleased**): a `CastCustom` to one gives a matching handle that view, narrowing a wider
 one, and `nothing` for a handle whose view `P` does not narrow; `CheckCustomType` tests the same without converting. A
 `HandleStateRead` of a handle reads its view's state. A `CastCustom` to a projection's schema name `:P` converts a
-Record of a schema in `P`'s source chain to `P`, reading `P` from the host's registered handle types; it counts as a
-state read of the first handle type with that projection for its `EntryAddress`. The view is no part of the Program's
+Record of a schema in `P`'s source chain to `P`, reading `P` from the host's registered handle types. A `CastCustom`
+counts as a state read for an `EntryAddress` only when the compiler knows its operand statically as a handle of that
+type; a conversion of any other value reads no state. The view is no part of the Program's
 other data and needs no import of its own. On a
 handle, `MemberAccess` reads `id` and `version` from the identity, `root` gives `nothing`, `@Root` (the
 root type's name with `@`, which needs a `HandleType` import) reads the root handle, without a version, of a type

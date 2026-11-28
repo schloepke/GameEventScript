@@ -2126,8 +2126,8 @@ on Listed(units as @Unit(:UnitDisplay)) {
 becomes a Record named `UnitDisplay` with the taken fields read along their paths; any other value gives `nothing`. The
 conversion belongs to the schema and calls no resolver. A script knows the projections of the handle types the
 [handle types](PublicApi.md#handle-api) declares, and the host knows a schema only through a registered handle type,
-so the conversion links as a read of the first handle type with that projection: without its resolver the Program fails
-with `link.missingHandleResolver`.
+so the conversion names the first handle type with that projection and links its schema like any named handle type; it
+reads no state and needs no resolver. A cast reads state only when its operand is statically a handle.
 
 #### Stores
 

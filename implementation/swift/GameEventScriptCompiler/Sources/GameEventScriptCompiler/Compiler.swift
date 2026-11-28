@@ -399,7 +399,8 @@ final class GesCompiler {
         for register in registers { r.emit(.stageRegister, 0, register) }
     }
 
-    func cast(_ d: Int, _ value: Int, _ type: String, _ r: GesRoutine, check: Bool = false) throws {
+    // `stateReads` names the handle types whose state a cast of a statically typed handle reads (noteHandleStateCast).
+    func cast(_ d: Int, _ value: Int, _ type: String, _ r: GesRoutine, check: Bool = false, stateReads: [String]? = nil) throws {
         if GesHandleTypeNames.isHandleType(type) {
             if check { handleTypeCheck(d, value, type, r) } else { handleTypeCast(d, value, type, r) }
             return
@@ -426,7 +427,12 @@ final class GesCompiler {
             r.emit(check ? .checkType : .cast, d, value, Int(kind.rawValue))
             return
         }
-        r.emit(check ? .checkCustomType : .castCustom, d, value, builder.text(type))
+        var payload: UInt64 = 0
+        if let stateReads {
+            builder.handleStateReads.append(stateReads)
+            payload = UInt64(builder.handleStateReads.count)
+        }
+        r.emit(check ? .checkCustomType : .castCustom, d, value, builder.text(type), payload: payload)
         if !check, let record = records[type] { r.dependencies.insert(record.name + "(" + record.fields.compactMap(\.label).joined(separator: ",") + ")") }
     }
 }

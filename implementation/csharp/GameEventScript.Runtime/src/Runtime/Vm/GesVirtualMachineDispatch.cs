@@ -171,28 +171,28 @@ internal partial class GesVirtualMachine
                         ExecuteCheckType(instruction.DestinationRegister, Register(instruction.XRegister), instruction.TypeKind);
                         break;
                     case CountStore:
-                        ReadStore(instruction.DestinationRegister, instruction.SecondaryStringIndex, StoreSelector.Count);
+                        ExecuteCountStore(instruction.DestinationRegister, instruction.SecondaryStringIndex);
                         break;
                     case KeysOfStore:
-                        ReadStore(instruction.DestinationRegister, instruction.SecondaryStringIndex, StoreSelector.Keys);
+                        ExecuteKeysOfStore(instruction.DestinationRegister, instruction.SecondaryStringIndex);
                         break;
                     case ValuesOfStore:
-                        ReadStore(instruction.DestinationRegister, instruction.SecondaryStringIndex, StoreSelector.Values);
+                        ExecuteValuesOfStore(instruction.DestinationRegister, instruction.SecondaryStringIndex);
                         break;
                     case EntriesOfStore:
-                        ReadStore(instruction.DestinationRegister, instruction.SecondaryStringIndex, StoreSelector.Entries);
+                        ExecuteEntriesOfStore(instruction.DestinationRegister, instruction.SecondaryStringIndex);
                         break;
                     case CountParts:
-                        ReadStoreParts(instruction.DestinationRegister, instruction.SecondaryStringIndex, Register(instruction.XRegister), StoreSelector.Count);
+                        ExecuteCountParts(instruction.DestinationRegister, instruction.SecondaryStringIndex, Register(instruction.XRegister));
                         break;
                     case KeysOfParts:
-                        ReadStoreParts(instruction.DestinationRegister, instruction.SecondaryStringIndex, Register(instruction.XRegister), StoreSelector.Keys);
+                        ExecuteKeysOfParts(instruction.DestinationRegister, instruction.SecondaryStringIndex, Register(instruction.XRegister));
                         break;
                     case ValuesOfParts:
-                        ReadStoreParts(instruction.DestinationRegister, instruction.SecondaryStringIndex, Register(instruction.XRegister), StoreSelector.Values);
+                        ExecuteValuesOfParts(instruction.DestinationRegister, instruction.SecondaryStringIndex, Register(instruction.XRegister));
                         break;
                     case EntriesOfParts:
-                        ReadStoreParts(instruction.DestinationRegister, instruction.SecondaryStringIndex, Register(instruction.XRegister), StoreSelector.Entries);
+                        ExecuteEntriesOfParts(instruction.DestinationRegister, instruction.SecondaryStringIndex, Register(instruction.XRegister));
                         break;
                     case CheckCustomType:
                         ExecuteCheckCustomType(instruction.DestinationRegister, Register(instruction.XRegister), instruction.SecondaryStringIndex);

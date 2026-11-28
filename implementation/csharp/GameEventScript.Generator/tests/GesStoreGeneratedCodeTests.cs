@@ -89,6 +89,37 @@ public sealed class GesStoreGeneratedCodeTests
         CollectionAssert.AreEqual(new[] { units.UnitLabelIndex[0] }, units.UnitLabelModule("drone").ToArray());
         Assert.IsEmpty(units.UnitDisplayModule("dron"));
         Assert.ThrowsExactly<ArgumentNullException>(() => units.UnitDisplayModule(null!));
+
+        // A projection index keeps its projection, which the runtime handle gives back and equality ignores.
+        Assert.IsTrue(units.UnitDisplayIndex.All(handle => handle.Projection == "UnitDisplay" && handle.ToHandle().Projection == "UnitDisplay"));
+        Assert.AreEqual("UnitLabel", units.UnitLabelIndex[0].WithoutVersion().Projection);
+        Assert.AreEqual("UnitLabel", Model.UnitHandle.FromHandle(units.UnitLabelIndex[0].ToHandle()).Projection);
+        Assert.AreEqual(units.Index[0], units.UnitLabelIndex[0].WithoutVersion());
+        Assert.AreEqual("", units.Index[0].Projection);
+        Assert.AreEqual("", units.UnitLabelIndex[0].WithProjection("").ToHandle().Projection);
+        Assert.ThrowsExactly<ArgumentException>(() => units.Index[0].WithProjection("Unit"));
+        Assert.ThrowsExactly<ArgumentException>(() => Model.UnitHandle.FromHandle(units.Index[0].ToHandle().WithProjection("Other")));
+    }
+
+    [TestMethod]
+    public void DelegatesEveryResolverMemberToTheUntypedStore()
+    {
+        // A member the generated store leaves out falls back to the interface's default instead of the store's answer.
+        foreach (var type in new[] { typeof(Model.HullStore), typeof(Model.UnitStore) })
+        {
+            var map = type.GetInterfaceMap(typeof(IGesHandleResolver));
+            for (var index = 0; index < map.InterfaceMethods.Length; index++)
+                Assert.AreEqual(type, map.TargetMethods[index].DeclaringType, $"{type.Name} does not delegate {map.InterfaceMethods[index].Name}.");
+        }
+
+        // Swift has no interface map: each requirement of GesHandleResolver must be implemented by both generated stores.
+        var swift = GesSchemaGenerator.GenerateModels(Set(), GesSchemaGenerator.ModelRoots(Set(), "store"), Options(GesSchemaLanguage.Swift, "StoreModel"));
+        foreach (var member in new[] { "func resolve(_ call: GesHandleResolveCall)", "func resolveRef(_ handle: GesHandle)", "func resolveMany(_ batch: GesHandleResolveBatch)", "func handles(root: GesHandle?)" })
+            Assert.AreEqual(2, swift.Split(member).Length - 1, $"The Swift stores do not delegate {member}.");
+
+        var units = Model.UnitStore.Read([new GesStoreRoot("content", "units.gesd")], UnitFiles, hull: Hulls());
+        IGesHandleResolver resolver = units;
+        CollectionAssert.AreEqual(units.Store.Handles(null)!.ToArray(), resolver.Handles(null)!.ToArray());
     }
 
     [TestMethod]

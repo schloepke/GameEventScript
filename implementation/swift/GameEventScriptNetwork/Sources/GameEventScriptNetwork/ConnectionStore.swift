@@ -330,10 +330,12 @@ extension GesNetworkConnection {
         if !cursor.atEnd { return fail(GesNetworkCodes.malformed) }
         // The items of an unfinished index count against the cache bytes.
         link.indexBytes += Int64(message.count)
-        if storeBytes + link.indexBytes > maxStoreBytes { return fail(GesNetworkCodes.queueFull) }
+        storeIndexBytes += Int64(message.count)
+        if storeBytes + storeIndexBytes > maxStoreBytes { return fail(GesNetworkCodes.queueFull) }
         if final == 0 { return true }
 
         link.completeFetch()
+        storeIndexBytes -= link.indexBytes
         link.indexBytes = 0
         let entries = module.isEmpty ? link.cache.entries : link.cache.module(module)
         var cached: [GesEntryItem] = []
@@ -417,7 +419,7 @@ extension GesNetworkConnection {
         var bytes: Int64 = 0
         for put in puts { bytes += Int64(put.encoded!.count - (link.cache[put.id]?.encoded?.count ?? 0)) }
         for id in removes { bytes -= Int64(link.cache[id]?.encoded?.count ?? 0) }
-        if storeBytes + bytes > maxStoreBytes { return fail(GesNetworkCodes.queueFull, "The store caches exceed their limit.") }
+        if storeBytes + storeIndexBytes + bytes > maxStoreBytes { return fail(GesNetworkCodes.queueFull, "The store caches exceed their limit.") }
         storeBytes += bytes
         link.bytes += bytes
         link.cache = link.cache.apply(puts, removes)

@@ -9,7 +9,8 @@ namespace GameEventScript.Generator;
 
 // The model type of a handle type: a readonly struct `<Name>Handle` that holds the id, or the root and part of a type with a part,
 // and the version where the type has one: an attached type's is its root's, a keyed type holds its root without a version and its own. Equality, hashing and order use the identity only; the constructor checks the declared
-// range or length. It converts to and from GesHandle, whose text form it writes.
+// range or length. A type with projections also holds the projection a handle reads its state through, which equality ignores
+// like GesHandle does. It converts to and from GesHandle, whose text form it writes.
 internal static partial class GesCSharpModelEmitter
 {
     private const string ValueType = "global::GameEventScript.Runtime.Values.GesValue";
@@ -34,8 +35,9 @@ internal static partial class GesCSharpModelEmitter
         };
         var of = handle.State.Length > 0 ? $"an object of <c>:{handle.State}</c> outside the host" : "an object without state outside the host";
         var rooted = !withPart ? "" : keyed ? ", keyed by a <c>@" + handle.Root + "</c>" : ", a part of a <c>@" + handle.Root + "</c>";
+        var projected = handle.Projections.Count > 0;
         code.Line($"/// <summary>A handle <c>@{handle.Name}</c>: the identity of {of}{rooted}{describe}.");
-        code.Line("/// Equality, hashing and order use the identity and ignore the version.</summary>");
+        code.Line(projected ? "/// Equality, hashing and order use the identity and ignore the version and the projection.</summary>" : "/// Equality, hashing and order use the identity and ignore the version.</summary>");
         code.Line($"{access} readonly struct {name} : IEquatable<{name}>, IComparable<{name}>");
         code.Open("{");
         var key = handle.Key;
@@ -60,8 +62,19 @@ internal static partial class GesCSharpModelEmitter
         if (withPart) code.Line(keyed && root!.Version != GesHandleVersionKind.None ? "Root = root.WithoutVersion();" : "Root = root;");
         code.Line($"{keyMember} = {keyName};");
         if (version is not null && own) code.Line("Version = version;");
+        if (projected) code.Line("_projection = null;");
         code.Close();
         code.Blank();
+        if (projected)
+        {
+            code.Line($"private {name}({name} source, string? projection)");
+            code.Open("{");
+            code.Line("this = source;");
+            code.Line("_projection = projection;");
+            code.Close();
+            code.Blank();
+        }
+
         if (withPart)
         {
             code.Line("/// <summary>Gets the root.</summary>");
@@ -96,12 +109,38 @@ internal static partial class GesCSharpModelEmitter
             }
         }
 
+        if (projected)
+        {
+            var names = string.Join(", ", handle.Projections.ConvertAll(projection => "<c>:" + projection + "</c>"));
+            code.Blank();
+            code.Line("private readonly string? _projection;");
+            code.Blank();
+            code.Line($"/// <summary>Gets the projection the handle reads its state through, one of {names} without the leading <c>:</c>;");
+            code.Line("/// empty for the full view.</summary>");
+            code.Line("public string Projection => _projection ?? \"\";");
+            code.Blank();
+            code.Line("/// <summary>Returns the handle reading its state through a projection, or through the full view for an empty name.</summary>");
+            code.Line("/// <param name=\"projection\">The projection's name without the leading <c>:</c>, or empty for the full view.</param>");
+            code.Line("/// <returns>The handle with the projection; its identity and version are unchanged.</returns>");
+            code.Line("/// <exception cref=\"ArgumentNullException\">Thrown when <paramref name=\"projection\"/> is null.</exception>");
+            code.Line("/// <exception cref=\"ArgumentException\">Thrown when the type declares no projection of that name.</exception>");
+            code.Line($"public {name} WithProjection(string projection)");
+            code.Open("{");
+            code.Line("if (projection is null) throw new ArgumentNullException(nameof(projection));");
+            code.Line("if (projection.Length > 0 && !IsProjection(projection)) throw new ArgumentException($\"'{projection}' is no projection of @" + handle.Name + ".\", nameof(projection));");
+            code.Line($"return new {name}(this, projection.Length == 0 ? null : projection);");
+            code.Close();
+            code.Blank();
+            code.Line($"private static bool IsProjection(string projection) => {string.Join(" || ", handle.Projections.ConvertAll(projection => $"projection == {GesSchemaPlanner.Literal(projection, false)}"))};");
+        }
+
         if (version is not null)
         {
             code.Blank();
-            code.Line("/// <summary>Returns the handle without its version.</summary>");
+            code.Line(projected ? "/// <summary>Returns the handle without its version; it keeps its projection.</summary>" : "/// <summary>Returns the handle without its version.</summary>");
             code.Line("/// <returns>The handle with the same identity and no version.</returns>");
-            code.Line($"public {name} WithoutVersion() => new {name}({(!withPart ? "Id" : keyed ? "Root, Part" : "Root.WithoutVersion(), Part")});");
+            var plain = $"new {name}({(!withPart ? "Id" : keyed ? "Root, Part" : "Root.WithoutVersion(), Part")})";
+            code.Line($"public {name} WithoutVersion() => {(projected ? $"new {name}({plain}, _projection)" : plain)};");
         }
 
         var compare = key.IsText ? $"CompareScalars({keyMember}, other.{keyMember})" : $"{keyMember}.CompareTo(other.{keyMember})";
@@ -150,10 +189,20 @@ internal static partial class GesCSharpModelEmitter
         code.Blank();
         code.Line("/// <summary>Converts to a runtime handle.</summary>");
         code.Line("/// <returns>The runtime handle.</returns>");
-        if (withPart && keyed) code.Line($"public GesHandle ToHandle() => GesHandle.CreateKeyed({GesSchemaPlanner.Literal(handle.Name, false)}, Root.ToHandle(), {KeyValue(key, "Part")}{(version is null ? "" : ", " + VersionValue(handle.Version))});");
-        else if (withPart) code.Line($"public GesHandle ToHandle() => GesHandle.CreateAttached({GesSchemaPlanner.Literal(handle.Name, false)}, Root.ToHandle(), {KeyValue(key, "Part")});");
-        else if (version is null) code.Line($"public GesHandle ToHandle() => GesHandle.Create({GesSchemaPlanner.Literal(handle.Name, false)}, {KeyValue(key, "Id")});");
-        else code.Line($"public GesHandle ToHandle() => GesHandle.Create({GesSchemaPlanner.Literal(handle.Name, false)}, {KeyValue(key, "Id")}, {VersionValue(handle.Version)});");
+        string create;
+        if (withPart && keyed) create = $"GesHandle.CreateKeyed({GesSchemaPlanner.Literal(handle.Name, false)}, Root.ToHandle(), {KeyValue(key, "Part")}{(version is null ? "" : ", " + VersionValue(handle.Version))})";
+        else if (withPart) create = $"GesHandle.CreateAttached({GesSchemaPlanner.Literal(handle.Name, false)}, Root.ToHandle(), {KeyValue(key, "Part")})";
+        else if (version is null) create = $"GesHandle.Create({GesSchemaPlanner.Literal(handle.Name, false)}, {KeyValue(key, "Id")})";
+        else create = $"GesHandle.Create({GesSchemaPlanner.Literal(handle.Name, false)}, {KeyValue(key, "Id")}, {VersionValue(handle.Version)})";
+        if (projected)
+        {
+            code.Line("public GesHandle ToHandle()");
+            code.Open("{");
+            code.Line($"var handle = {create};");
+            code.Line("return _projection is null ? handle : handle.WithProjection(_projection);");
+            code.Close();
+        }
+        else code.Line($"public GesHandle ToHandle() => {create};");
         if (own && version is not null)
         {
             if (handle.Version != GesHandleVersionKind.Revision)
@@ -207,6 +256,15 @@ internal static partial class GesCSharpModelEmitter
                 VersionRead(code, handle.Version);
                 code.Line($"result = new {name}(id, version);");
             }
+        }
+
+        if (projected)
+        {
+            code.Line("if (handle.Projection.Length > 0)");
+            code.Open("{");
+            code.Line("if (!IsProjection(handle.Projection)) return false;");
+            code.Line($"result = new {name}(result, handle.Projection);");
+            code.Close();
         }
 
         code.Line("return true;");

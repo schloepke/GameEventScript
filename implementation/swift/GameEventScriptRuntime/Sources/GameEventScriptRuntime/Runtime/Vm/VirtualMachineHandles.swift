@@ -1,6 +1,8 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+@_spi(Syntax) import GameEventScriptSyntax
+
 private let partIdKeys = ["part", "root"]
 private let rootIdKeys = ["root"]
 
@@ -250,8 +252,8 @@ extension GesVirtualMachine {
         if handleStates[key] == nil { handleStates[key] = state }
     }
 
-    // Resolves the read handle together with the other uncached handles of its type in a List of the message, with the
-    // read's projection and version rule (specs/HostRuntime.md#handles). False when no such List has another handle.
+    // Resolves the read handle together with the other uncached handles of its type, projection and part shape in a List of
+    // the message, with the read's version rule (specs/HostRuntime.md#handles). False when no such List has another handle.
     private func resolveBatch(_ binding: GesHandleBinding, _ handle: GesHandle, _ projection: GesSchema?) throws -> Bool {
         if !handleListsCollected { collectHandleLists() }
         if handleLists.isEmpty { return false }
@@ -269,7 +271,7 @@ extension GesVirtualMachine {
             _ = batch.add(handle, binding.type, projection, handleParty)
             handleBatchSeen.insert(HandleStateKey(handle: handle))
             for item in list {
-                guard let element = item.handleValue, element.typeName == handle.typeName, element.hasPart == handle.hasPart else { continue }
+                guard let element = item.handleValue, element.typeName == handle.typeName, GesText.scalarEqual(element.projection, handle.projection), element.hasPart == handle.hasPart else { continue }
                 let other = element.withView(handle.hasVersion ? element.version : .nothing, handle.projection)
                 let key = HandleStateKey(handle: other)
                 if handleStates[key] != nil || !handleBatchSeen.insert(key).inserted { continue }

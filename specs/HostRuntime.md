@@ -297,8 +297,8 @@ resolver per handle type that reads state. GES never owns, stores or changes the
 
 **Program and link.** A Program records every handle type it names, with the [link hash](Schemas.md#canonical-form) of
 the declaration the compiler used, which covers its state schema, and whether the Program reads state of that type: a
-member other than `id`, `version` and `root`, or a cast to the state schema or, **Since: Unreleased**, to one of
-its projections. Load compares each recorded link hash with
+member other than `id`, `version` and `root`, or a cast of a statically typed handle to the state schema or, **Since:
+Unreleased**, to one of its projections; a cast of any other value reads no state. Load compares each recorded link hash with
 the host's catalog, if one is configured, and fails with
 `link.mismatchedHandleType` on a difference. A type whose state the Program reads needs a resolver, otherwise Load
 fails with `link.missingHandleResolver`, located at the first instruction that reads the type's state as
@@ -380,8 +380,9 @@ without refs need not implement `ResolveRef`: the default reports an API error, 
 values reject a value that contains one with `wire.unresolvedRef`, before anything is enqueued.
 
 **Wire.** A schema-encoded handle carries its identity and, for `@Name~`, its version; the state never travels.
-Network routes `owns` declare which side holds the objects of a type ([Network](Network.md)); resolving over the
-network is not part of this version.
+Network routes `owns` declare which side holds the objects of a type; the owner answers index and resolve requests for
+its stores and the other side resolves from a cache that a session fills, as [Network stores](Network.md#stores)
+specifies.
 
 ### Stores
 
@@ -870,7 +871,9 @@ outputs; a failed initialization abandons its timers with its other outputs, and
 [reset](#host-reset) clears all timers without individual reports.
 
 **Limits.** Every waiting firing counts towards `MaxQueuedMessages`; a replacement
-reuses the slot of the waiting firing it removes. `MaxNamedTimers` (default 0,
+reuses the slot of the waiting firing it removes. A re-arming needs a slot too: when it finds
+`MaxQueuedMessages` reached, the timer ends, its name is released and the limit is
+reported to the observer, like a dropped Emit statement. `MaxNamedTimers` (default 0,
 unlimited) bounds the registered names of all instances of a host; a replacement
 does not count again. A named send that would exceed either limit stops its
 handler with that limit before the send is observed, like a delayed send on a full

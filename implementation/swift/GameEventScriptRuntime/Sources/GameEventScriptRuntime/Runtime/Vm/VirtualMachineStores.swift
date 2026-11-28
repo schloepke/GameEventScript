@@ -23,6 +23,23 @@ extension GesVirtualMachine {
         if !storeHandles.isEmpty { storeHandles.removeAll(keepingCapacity: true) }
     }
 
+    // The opcode handlers of the eight store reads.
+    func executeCountStore(_ destination: Int, _ typeText: String) throws { try readStore(destination, typeText, .count) }
+
+    func executeKeysOfStore(_ destination: Int, _ typeText: String) throws { try readStore(destination, typeText, .keys) }
+
+    func executeValuesOfStore(_ destination: Int, _ typeText: String) throws { try readStore(destination, typeText, .values) }
+
+    func executeEntriesOfStore(_ destination: Int, _ typeText: String) throws { try readStore(destination, typeText, .entries) }
+
+    func executeCountParts(_ destination: Int, _ typeText: String, _ rootValue: GesValue) throws { try readStoreParts(destination, typeText, rootValue, .count) }
+
+    func executeKeysOfParts(_ destination: Int, _ typeText: String, _ rootValue: GesValue) throws { try readStoreParts(destination, typeText, rootValue, .keys) }
+
+    func executeValuesOfParts(_ destination: Int, _ typeText: String, _ rootValue: GesValue) throws { try readStoreParts(destination, typeText, rootValue, .values) }
+
+    func executeEntriesOfParts(_ destination: Int, _ typeText: String, _ rootValue: GesValue) throws { try readStoreParts(destination, typeText, rootValue, .entries) }
+
     func readStore(_ destination: Int, _ typeText: String, _ selector: StoreSelector) throws {
         guard let binding = storeBinding(typeText) else {
             setNothing(destination)

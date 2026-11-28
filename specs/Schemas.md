@@ -1738,7 +1738,7 @@ is a varint UTF-8 byte count and the bytes, invalid UTF-8 being `wire.invalidTex
 
 **Identity.** The id and then the part of a handle, never its version or projection. Each is written as a key: `0`
 and a Text, `1` and a zigzag integer, or for a missing part `2`. A type with a part has the id form of its root. A
-reader rejects a key of the other form with `wire.typeMismatch`, a part for a type without one with `wire.typeMismatch`,
+reader rejects a key of the other form with `wire.typeMismatch`, a part for a type without one and a missing part for a type with one with `wire.typeMismatch`,
 an integer outside the key's range with `wire.outOfRange`, a Text beyond its length with `wire.invalidCount` and another
 tag with `wire.invalidTag`.
 
@@ -2626,7 +2626,7 @@ needs no ranges, steps or parameters, and every reached schema becomes one type,
 | `:Name` | the model type `Name` | the model type `Name` |
 | `:Map` | `GesDataMap` | `GesDataMap` |
 | `@Name`, `@Name~` | `NameHandle` | `NameHandle` |
-| `@Name(:P)`, `@Name(:P)~` | `NameHandle`, the projection is part of the documentation only | `NameHandle` |
+| `@Name(:P)`, `@Name(:P)~` | `NameHandle`, which holds a [projection](#handle-projections) | `NameHandle` |
 | `:Map(@Name → T)` | `[NameHandle: T]` | `Dictionary<NameHandle, T>` |
 | `:List` without an element type | `GesDataList` | `GesDataList` |
 | union | an enum `<Field>Alternative` with one case and value per alternative | an abstract class `<Field>Alternative` with one sealed subclass per alternative, named after it, holding `Value` |
@@ -2679,6 +2679,17 @@ id type, a Text id as UTF-8, and a hash version inline, so reading one reuses st
 writes the canonical [handle text form](Language.md#handles), the text of C# `ToString`. With `--bindings`, a handle
 field converts to and from the Runtime's `GesHandle`; the bindings declare no resolver, which the host [registers](HostRuntime.md#handles).
 A generated name that collides with a type or tag set of the file is `generate.nameCollision`.
+
+<a id="handle-projections"></a>**Projections of handles.** *Since: Unreleased.* The `<Name>Handle` of a type with
+[projections](#projections) in the generation holds the projection it reads its state through, like the Runtime's
+`GesHandle`: `projection` (C# `Projection`), the projection's name without the leading `:`, empty for the full view.
+`withProjection(_:)` (C# `WithProjection`) returns the handle with another projection and throws for a name the type
+declares no projection of (Swift `GesApiError.invalidArgument`, C# `ArgumentException`, `ArgumentNullException` for
+null). Equality, hashing and order ignore the projection, as they ignore the version. Converting keeps it in both
+directions: a runtime `GesHandle` with a projection the type declares converts to a handle with that projection, one with
+another projection is another form and fails, `toHandle()` (C# `ToHandle`) returns a `GesHandle` with the projection, and
+`withoutVersion()` keeps it. The handle text form, and with it `Codable`, documents and wire records, carry no projection,
+as for `GesHandle`; a handle read from them has the full view. A type without projections has no projection member.
 
 A `:Map` and a `:List` without an element type hold free data as the Runtime's GES values, so a model carries data whose
 shape its schema leaves open. *Since: Unreleased.* Reading a value or document takes a Map, or a List, whose entries
@@ -2909,6 +2920,7 @@ builder.withHandleResolver(units, for: units.store.type)
 | Member | Swift | C# |
 | --- | --- | --- |
 | type | `final class UnitStore: GesHandleResolver`, not `Sendable`, like `GesStore` | `sealed class UnitStore : IGesHandleResolver` |
+| resolution | `resolve`, `resolveRef`, `resolveMany` and `handles(root:)` answer through the untyped store | `Resolve`, `ResolveRef`, `ResolveMany` and `Handles` answer through the untyped store |
 | read from files | `static func read(roots: [GesStoreRoot], files: some GesStoreFiles, hull: HullStore? = nil) throws -> UnitStore` | `static UnitStore Read(IReadOnlyList<GesStoreRoot> roots, IGesStoreFiles files, HullStore? hull = null)` |
 | read from handles | `static func read(roots: [GesStoreSourceRoot], source: some GesStoreSource, hull: HullStore? = nil) throws -> UnitStore` | `static UnitStore Read(IReadOnlyList<GesStoreSourceRoot> roots, IGesStoreSource source, HullStore? hull = null)` |
 | untyped store | `store: GesStore` | `GesStore Store` |
@@ -2925,7 +2937,9 @@ builder.withHandleResolver(units, for: units.store.type)
   that the generation declares: the handles of every entry, sorted by id, each with the version of the projection, the
   [content hash](#content-hash) of the projected state for a type `versioned by hash(#ges)` and the entry's version otherwise. Such a
   handle is what a script receives as `@Unit(:UnitDisplay)~`, so a receiver caches per handle and projection, and the
-  untyped store computes the same hashes (`GesStore.Index(projection)`). The projected value of an entry is
+  untyped store computes the same hashes (`GesStore.Index(projection)`). Each handle of a projection's index holds that
+  [projection](#handle-projections), and its `toHandle()` (C# `ToHandle`) gives back the `GesHandle` that
+  `GesStore.Index(projection)` lists; the handles of `index` (C# `Index`) have the full view. The projected value of an entry is
   `UnitDisplay(entry.value)` (C# `UnitDisplay.From(entry.Value)`).
 
 - **Dependencies.** A store takes one optional parameter per other generated store whose handle type its state

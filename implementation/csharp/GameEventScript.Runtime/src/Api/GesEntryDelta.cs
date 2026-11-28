@@ -222,7 +222,7 @@ internal static class GesEntryDelta
         else buffer.WriteByte(NoPart);
     }
 
-    // Reads an identity of a type and checks it against the forms of its id and part.
+    // Reads an identity of a type and checks it against the forms of its id and part, which a type with a part requires.
     internal static GesHandle ReadIdentity(ref GesWireCursor cursor, GesHandleType type)
     {
         var id = ReadKey(ref cursor, cursor.ReadByte(), IdForm(type));
@@ -232,6 +232,10 @@ internal static class GesEntryDelta
         {
             if (type.Part is not { } form) throw new GesWireException(GesWireException.TypeMismatch, "part");
             part = ReadKey(ref cursor, tag, form);
+        }
+        else if (type.Part is not null)
+        {
+            throw new GesWireException(GesWireException.TypeMismatch, "part");
         }
 
         return GesHandle.FromWire(type.Name, id, default, part, type.IsKeyed);

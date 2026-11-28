@@ -271,7 +271,7 @@ public sealed class GesHandle : IEquatable<GesHandle>, IComparable<GesHandle>
                 ? version
                 : throw new ArgumentException("A handle version is an integer Number or 20 or 32 Bytes.", parameter);
 
-    private static bool KeyEquals(GesValue left, GesValue right)
+    internal static bool KeyEquals(GesValue left, GesValue right)
         => left.ValueKind == right.ValueKind && (left.ValueKind switch
         {
             GesBytecodeTypeKind.Integer => left.AsInteger() == right.AsInteger(),

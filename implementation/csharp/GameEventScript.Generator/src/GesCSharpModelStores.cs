@@ -132,6 +132,20 @@ internal static partial class GesCSharpModelEmitter
         code.Line("/// <param name=\"call\">The call holding the handle and receiving the answer.</param>");
         code.Line("public void Resolve(GesHandleResolveCall call) => Store.Resolve(call);");
         code.Blank();
+        code.Line("/// <summary>Answers a read of a ref's handle through the untyped store.</summary>");
+        code.Line("/// <param name=\"handle\">The handle with a ref.</param>");
+        code.Line("/// <returns>The version the ref names, or Nothing.</returns>");
+        code.Line("public GesValue ResolveRef(GesHandle handle) => ((IGesHandleResolver)Store).ResolveRef(handle);");
+        code.Blank();
+        code.Line("/// <summary>Lists the handle of every entry, sorted by id, without versions, or those keyed by a root.</summary>");
+        code.Line("/// <param name=\"root\">Null for every entry, else the root whose keyed entries are listed.</param>");
+        code.Line("/// <returns>The entry handles.</returns>");
+        code.Line("public IReadOnlyList<GesHandle>? Handles(GesHandle? root) => Store.Handles(root);");
+        code.Blank();
+        code.Line("/// <summary>Answers a batch of reads through the untyped store.</summary>");
+        code.Line("/// <param name=\"batch\">The calls of one type, projection and part shape.</param>");
+        code.Line("public void ResolveMany(GesHandleResolveBatch batch) => ((IGesHandleResolver)Store).ResolveMany(batch);");
+        code.Blank();
         code.Line($"private static GesHandleType __HandleType => {set}.HandleType({GesSchemaPlanner.Literal(handle.Name, false)});");
         if (dependencies.Count > 0)
         {

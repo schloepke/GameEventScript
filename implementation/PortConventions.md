@@ -144,4 +144,5 @@ the C# PrettyPrompt history, need no counterpart.
   the `GesBytecodeOpCode` case and callable only from dispatch: C# `private`
   members of the partial class, Swift `internal` members whose calls the port gate
   restricts to the dispatch file and `Opcodes`. Trivial opcodes may stay in
-  dispatch; the set need not be identical across ports.
+  dispatch; the gate's `DISPATCH_INLINE` set lists them, and every other opcode
+  needs a handler in each port (`handler-missing`, ratcheted by the baseline).

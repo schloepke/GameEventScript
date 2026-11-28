@@ -26,6 +26,8 @@ public sealed partial class GesNetworkConnection
     // The bytes of deferred owner requests and the encoded bytes all receiver caches hold.
     private long _storeDeferredBytes;
     private long _storeBytes;
+    // The bytes of every unfinished index; together with the cache bytes they make the account the store limit bounds.
+    private long _storeIndexBytes;
 
     private readonly GesWireBuffer _storeFrame = new();
     private readonly GesWireBuffer _storeBody = new();
@@ -420,10 +422,12 @@ public sealed partial class GesNetworkConnection
         if (!cursor.AtEnd) return Fail(GesNetworkCodes.Malformed);
         // The items of an unfinished index count against the cache bytes.
         link.IndexBytes += message.Length;
-        if (_storeBytes + link.IndexBytes > _maxStoreBytes) return Fail(GesNetworkCodes.QueueFull);
+        _storeIndexBytes += message.Length;
+        if (_storeBytes + _storeIndexBytes > _maxStoreBytes) return Fail(GesNetworkCodes.QueueFull);
         if (final == 0) return true;
 
         link.Fetches.Dequeue();
+        _storeIndexBytes -= link.IndexBytes;
         link.IndexBytes = 0;
         var entries = module.Length == 0 ? link.Cache.Entries : link.Cache.Module(module);
         var cached = new List<GesEntryItem>(entries.Count);
@@ -495,7 +499,7 @@ public sealed partial class GesNetworkConnection
         var bytes = 0L;
         foreach (var put in puts) bytes += put.Encoded!.Length - (link.Cache[put.Id]?.Encoded?.Length ?? 0);
         foreach (var id in removes) bytes -= link.Cache[id]?.Encoded?.Length ?? 0;
-        if (_storeBytes + bytes > _maxStoreBytes) return Fail(GesNetworkCodes.QueueFull, "The store caches exceed their limit.");
+        if (_storeBytes + _storeIndexBytes + bytes > _maxStoreBytes) return Fail(GesNetworkCodes.QueueFull, "The store caches exceed their limit.");
         _storeBytes += bytes;
         link.Bytes += bytes;
         link.Cache = link.Cache.Apply(puts, removes);

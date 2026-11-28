@@ -254,7 +254,7 @@ public enum GesEntryDelta {
         if handle.hasPart { writeKey(buffer, handle.part) } else { buffer.writeByte(noPart) }
     }
 
-    /// Reads an identity of a type and checks it against the forms of its id and part.
+    /// Reads an identity of a type and checks it against the forms of its id and part, which a type with a part requires.
     /// - Parameters:
     ///   - cursor: The cursor.
     ///   - type: The handle type.
@@ -266,6 +266,8 @@ public enum GesEntryDelta {
         if tag != noPart {
             guard let form = type.part else { throw GesWireError(code: GesWireError.typeMismatch, path: "part") }
             part = try readKey(&cursor, tag, form)
+        } else if type.part != nil {
+            throw GesWireError(code: GesWireError.typeMismatch, path: "part")
         }
         return GesHandle.fromWire(typeName: type.name, id: id, version: .nothing, part: part, isKeyed: type.isKeyed)
     }

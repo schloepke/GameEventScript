@@ -311,8 +311,7 @@ extension GesCompiler {
         switch e.kind {
         case .cast(let value, let type):
             let source = try expression(value, r, scope)
-            noteHandleStateCast(value, type, scope)
-            try cast(d, source, type, r)
+            try cast(d, source, type, r, stateReads: noteHandleStateCast(value, type, scope))
         case .check(let value, let type): try cast(d, expression(value, r, scope), type, r, check: true)
         default: preconditionFailure()
         }

@@ -204,7 +204,7 @@ public final class GesHandle: Hashable, Comparable, @unchecked Sendable, CustomS
         return version
     }
 
-    private static func keyEquals(_ left: GesValue, _ right: GesValue) -> Bool {
+    static func keyEquals(_ left: GesValue, _ right: GesValue) -> Bool {
         guard left.valueKind == right.valueKind else { return false }
         switch left.valueKind {
         case .integer: return left.asInteger == right.asInteger

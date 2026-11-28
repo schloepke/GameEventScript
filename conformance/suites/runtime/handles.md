@@ -96,6 +96,60 @@ steps:
 
 ---
 
+## Test: a cast of a plain value reads no state
+
+A cast to a state schema reads state only when its operand is statically a handle of a type with that schema: `raw as
+:Contact` of a Number gives `nothing` and links without a resolver, although the Program names `@Target`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: plain-state-cast-needs-no-resolver
+sources:
+  - name: plain-state-cast-needs-no-resolver.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nschema :DroneState as { altitude: :Number integer between 0 and 1000, callsign: :Text max 16 }\nschema :Source as { text: :Text }\nhandle @Drone of :DroneState with id :Number integer between 0 and 255 versioned by revision max 1000\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Contacted of :Contact with id :Number integer between 0 and 65535 versioned by hash(#ges)\nhandle @Repository of :Source with id :Text max 64 versioned by hash(#sha1)\nhandle @RepoFile of :Contact attached to @Repository with part :Text max 256\n"]
+  resolvers: []
+```
+
+### Source code under test
+
+```ges
+module main
+on Seen(target as @Target, raw as :Number) { emit Out(id: target.id, state: raw as :Contact) }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| seen | Seen | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  seen:
+    input:
+      args:
+        - name: target
+          value: { type: ":Handle", value: "@Target:3" }
+        - name: raw
+          value: { type: ":Number.int64", value: "1" }
+    local:
+      - name: Out
+        args:
+          - name: id
+            value: { type: ":Number.int64", value: "3" }
+          - name: state
+            value: { type: ":Nothing" }
+```
+
+---
+
 ## Test: handle parameters check without converting
 
 A union binds a handle of either type; `~` requires a version; a value of another kind binds `nothing`. `is` tests the same in any expression.
@@ -2167,4 +2221,72 @@ steps:
           - name: other
             value: { type: ":Nothing" }
 
+```
+
+---
+
+## Test: a batch keeps each element's projection
+
+A List of a full handle and a projected one resolves in groups of type, projection and part shape
+([batches](../../../specs/HostRuntime.md#handles)): reading the full element resolves it without the projected one,
+whose valid answer, a Record of `:UnitDisplay`, would not pass the full view.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: batch-keeps-projection
+sources:
+  - name: batch-keeps-projection.ges
+    program: main
+handles:
+  schemas: ["schema :Composition as { name: :Text max 32, icon: :Text max 16, mass: :Number integer between 0 and 1000, label: :Text max 8 }\nprojection :UnitDisplay of :Composition as { name, icon, label }\nhandle @Unit of :Composition with id :Number integer between 0 and 255\n"]
+  answers:
+    - { handle: "@Unit:3", record: ":Record(\"Composition\", [name: 'Radar tower', icon: 'radar', mass: 400, label: 'RT'])" }
+    - { handle: "@Unit:4", record: ":Record(\"UnitDisplay\", [name: 'Depot', icon: 'box', label: 'DP'])" }
+```
+
+### Source code under test
+
+```ges
+module main
+on Listed(full as @Unit, shown as @Unit(:UnitDisplay)) {
+  emit Pair(units: [full, shown])
+}
+on Pair(units as :List) {
+  let first be units[1]
+  let second be units[2]
+  emit Out(first: first.name, second: second.name)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| pair | Listed | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  pair:
+    input:
+      args:
+        - name: full
+          value: { type: ":Handle", value: "@Unit:3" }
+        - name: shown
+          value: { type: ":Handle", value: "@Unit:4" }
+    local:
+      - name: Pair
+        args:
+          - name: units
+            value: { type: ":List", items: [{ type: ":Handle", value: "@Unit:3" }, { type: ":Handle", value: "@Unit:4" }] }
+      - name: Out
+        args:
+          - name: first
+            value: { type: ":Text", value: "Radar tower" }
+          - name: second
+            value: { type: ":Text", value: "Depot" }
 ```

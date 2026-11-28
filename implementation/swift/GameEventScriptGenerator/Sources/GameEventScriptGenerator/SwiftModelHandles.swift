@@ -9,7 +9,8 @@
 // than by String's canonical equivalence. Like the C# struct, the public initializers throw GesApiError for an id or part
 // outside the declared range or length and for a runtime handle of another form, and none creates a default handle; the
 // generated code builds handles it already checked through internal unchecked initializers. It converts to and from
-// GesHandle, whose canonical text form it writes and reads as Codable. Swift's synthesized equality and hashing of a
+// GesHandle, whose canonical text form it writes and reads as Codable. A type with projections also holds the projection a
+// handle reads its state through, which equality ignores like GesHandle does. Swift's synthesized equality and hashing of a
 // Dictionary already compare and hash entries independent of order, so models need no counterpart of the C# MapEquals and
 // MapHash helpers.
 extension GesSwiftModelEmitter {
@@ -38,7 +39,8 @@ extension GesSwiftModelEmitter {
         let of = handle.state.isEmpty ? "an object without state outside the host" : "an object of `:\(handle.state)` outside the host"
         let rooted = !withPart ? "" : keyed ? ", keyed by a `@" + handle.root! + "`" : ", a part of a `@" + handle.root! + "`"
         code.line("/// A handle `@\(handle.name)`: the identity of \(of)\(rooted)\(describe).")
-        code.line("/// Equality, hashing and order use the identity and ignore the version\(key.isText ? "; a Text compares by Unicode scalars" : "").")
+        let projected = !handle.projections.isEmpty
+        code.line("/// Equality, hashing and order use the identity and ignore the version\(projected ? " and the projection" : "")\(key.isText ? "; a Text compares by Unicode scalars" : "").")
         code.open("\(access)struct \(name): Hashable, Comparable, Sendable, Codable, CustomStringConvertible {")
         if withPart {
             code.line(keyed ? "/// The root, without a version." : "/// The root, whose version is the handle's.")
@@ -64,6 +66,13 @@ extension GesSwiftModelEmitter {
                 code.line("/// The version, or nil for none.")
                 code.line("\(access)let version: \(version)?")
             }
+        }
+
+        if projected {
+            let names = handle.projections.map { "`:" + $0 + "`" }.joined(separator: ", ")
+            code.blank()
+            code.line("/// The projection the handle reads its state through, one of \(names) without the leading `:`; empty for the full view.")
+            code.line("\(access)private(set) var projection = \"\"")
         }
 
         code.blank()
@@ -100,8 +109,34 @@ extension GesSwiftModelEmitter {
         code.close()
         if version != nil {
             code.blank()
-            code.line("/// Returns the handle with the same identity and no version.")
-            code.line("\(access)func withoutVersion() -> \(name) { \(name)(\(!withPart ? "uncheckedId: id" : keyed ? "uncheckedRoot: root, part: part" : "uncheckedRoot: root.withoutVersion(), part: part")) }")
+            let plain = "\(name)(\(!withPart ? "uncheckedId: id" : keyed ? "uncheckedRoot: root, part: part" : "uncheckedRoot: root.withoutVersion(), part: part"))"
+            code.line(projected ? "/// Returns the handle with the same identity and no version; it keeps its projection." : "/// Returns the handle with the same identity and no version.")
+            if projected {
+                code.open("\(access)func withoutVersion() -> \(name) {")
+                code.line("var result = \(plain)")
+                code.line("result.projection = projection")
+                code.line("return result")
+                code.close()
+            } else {
+                code.line("\(access)func withoutVersion() -> \(name) { \(plain) }")
+            }
+        }
+
+        if projected {
+            code.blank()
+            code.line("/// Returns the handle reading its state through a projection, or through the full view for an empty name.")
+            code.line("///")
+            code.line("/// - Parameter projection: The projection's name without the leading `:`, or empty for the full view.")
+            code.line("/// - Returns: The handle with the projection; its identity and version are unchanged.")
+            code.line("/// - Throws: `GesApiError.invalidArgument` when the type declares no projection of that name.")
+            code.open("\(access)func withProjection(_ projection: String) throws(GesApiError) -> \(name) {")
+            code.line("guard projection.isEmpty || Self.isProjection(projection) else { throw .invalidArgument(\"'\\(projection)' is no projection of @\(handle.name).\") }")
+            code.line("var result = self")
+            code.line("result.projection = projection")
+            code.line("return result")
+            code.close()
+            code.blank()
+            code.line("private static func isProjection(_ projection: String) -> Bool { \(handle.projections.map { "projection == \(GesSchemaPlanner.literal($0, swift: true))" }.joined(separator: " || ")) }")
         }
 
         let equal = key.isText ? "left.\(keyName).utf8.elementsEqual(right.\(keyName).utf8)" : "left.\(keyName) == right.\(keyName)"
@@ -134,16 +169,23 @@ extension GesSwiftModelEmitter {
         code.blank()
         code.line("// Cannot throw: the type name is valid and the id, part and version have valid kinds.")
         code.line("/// Converts to a runtime handle.")
-        if withPart && keyed {
-            code.line(
-                "\(access)func toHandle() -> GesHandle { try! GesHandle(typeName: \(typeName), keyedBy: root.toHandle(), part: \(keyValue(key, "part"))\(version == nil ? "" : ", version: " + versionValue(handle.version))) }"
-            )
-        } else if withPart {
-            code.line("\(access)func toHandle() -> GesHandle { try! GesHandle(typeName: \(typeName), attachedTo: root.toHandle(), part: \(keyValue(key, "part"))) }")
-        } else if version == nil {
-            code.line("\(access)func toHandle() -> GesHandle { try! GesHandle(typeName: \(typeName), id: \(keyValue(key, "id"))) }")
+        let create =
+            if withPart && keyed {
+                "GesHandle(typeName: \(typeName), keyedBy: root.toHandle(), part: \(keyValue(key, "part"))\(version == nil ? "" : ", version: " + versionValue(handle.version)))"
+            } else if withPart {
+                "GesHandle(typeName: \(typeName), attachedTo: root.toHandle(), part: \(keyValue(key, "part")))"
+            } else if version == nil {
+                "GesHandle(typeName: \(typeName), id: \(keyValue(key, "id")))"
+            } else {
+                "GesHandle(typeName: \(typeName), id: \(keyValue(key, "id")), version: \(versionValue(handle.version)))"
+            }
+        if projected {
+            code.open("\(access)func toHandle() -> GesHandle {")
+            code.line("let handle = try! \(create)")
+            code.line("return projection.isEmpty ? handle : try! handle.withProjection(projection)")
+            code.close()
         } else {
-            code.line("\(access)func toHandle() -> GesHandle { try! GesHandle(typeName: \(typeName), id: \(keyValue(key, "id")), version: \(versionValue(handle.version))) }")
+            code.line("\(access)func toHandle() -> GesHandle { try! \(create) }")
         }
         code.blank()
         code.line("/// Converts a runtime handle of this type.")
@@ -179,6 +221,13 @@ extension GesSwiftModelEmitter {
                 versionRead(&code, handle.version)
                 code.line("self.init(uncheckedId: id, version: version)")
             }
+        }
+
+        if projected {
+            code.open("if !handle.projection.isEmpty {")
+            code.line("guard Self.isProjection(handle.projection) else { return nil }")
+            code.line("projection = handle.projection")
+            code.close()
         }
 
         code.close()

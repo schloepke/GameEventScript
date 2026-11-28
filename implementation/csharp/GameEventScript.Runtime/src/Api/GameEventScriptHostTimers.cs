@@ -290,12 +290,22 @@ public sealed partial class GameEventScriptHost
         if (!localAccepted && timer.Repeats && timer.Registered) ArmTimer(timer, now);
     }
 
-    // Arms a repeating timer for its next firing, one period after now, under a new send ID. No firing is caught up.
+    // Arms a repeating timer for its next firing, one period after now, under a new send ID. No firing is caught up. The
+    // waiting firing needs a queue slot; without one the timer ends and the observer learns of the limit, like a dropped
+    // emit.
     private void ArmTimer(GesNamedTimer timer, long now)
     {
         if (now < 0 || timer.Period > long.MaxValue - now)
         {
             UnregisterTimer(timer);
+            return;
+        }
+
+        if (IsMessageQueueFull)
+        {
+            UnregisterTimer(timer);
+            _context.RecordRuntimeLimitReached(nameof(GesRuntimeLimits.MaxQueuedMessages),
+                $"Message queue limit reached. Dropped '{timer.Message.Name}'.", _limits.MaxQueuedMessages);
             return;
         }
 

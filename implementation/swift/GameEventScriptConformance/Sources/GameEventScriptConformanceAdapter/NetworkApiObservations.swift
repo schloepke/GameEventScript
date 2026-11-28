@@ -8,6 +8,7 @@ import GameEventScriptRuntime
 enum NetworkApiObservations {
     private static let steps: Set<String> = [
         "advance", "accept", "refuse", "close", "send", "publish", "subscribe", "unsubscribe", "receive", "transmit", "transportClosed", "budget", "deliver", "cookie", "cancel", "beginTick", "include", "endTick", "own", "fetch", "resolve", "read",
+        "list",
     ]
 
     static func validate(_ input: Input) throws {
@@ -138,6 +139,14 @@ enum NetworkApiObservations {
                     for entry in cache.entries {
                         let part = entry.handle.hasPart ? " " + key(entry.handle.part) : ""
                         trace.append("\(name) entry \(key(entry.handle.id))\(part) \(version(entry.handle.version)) \(try entry.value.json())")
+                    }
+                case "list":
+                    let root = try step["root"].map { try handle(handleType(set, $0.text("type")), $0) }
+                    let listed = try connection.store(handleType(set, step.text("type"))).handles(root: root) ?? []
+                    trace.append("\(name) list \(listed.count)")
+                    for handle in listed {
+                        let part = handle.hasPart ? " " + key(handle.part) : ""
+                        trace.append("\(name) listed \(key(handle.id))\(part)")
                     }
                 default: try connection.setSendBudgetBytesPerSecond(integer(step.required("bytesPerSecond")))
                 }

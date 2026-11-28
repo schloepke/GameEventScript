@@ -29,6 +29,27 @@ internal partial class GesVirtualMachine
 
     private void ClearStoreHandles() => _storeHandles?.Clear();
 
+    // The opcode handlers of the eight store reads.
+    private void ExecuteCountStore(ushort destinationRegister, ushort typeTextPointer) => ReadStore(destinationRegister, typeTextPointer, StoreSelector.Count);
+
+    private void ExecuteKeysOfStore(ushort destinationRegister, ushort typeTextPointer) => ReadStore(destinationRegister, typeTextPointer, StoreSelector.Keys);
+
+    private void ExecuteValuesOfStore(ushort destinationRegister, ushort typeTextPointer) => ReadStore(destinationRegister, typeTextPointer, StoreSelector.Values);
+
+    private void ExecuteEntriesOfStore(ushort destinationRegister, ushort typeTextPointer) => ReadStore(destinationRegister, typeTextPointer, StoreSelector.Entries);
+
+    private void ExecuteCountParts(ushort destinationRegister, ushort typeTextPointer, in GesValue rootValue) =>
+        ReadStoreParts(destinationRegister, typeTextPointer, rootValue, StoreSelector.Count);
+
+    private void ExecuteKeysOfParts(ushort destinationRegister, ushort typeTextPointer, in GesValue rootValue) =>
+        ReadStoreParts(destinationRegister, typeTextPointer, rootValue, StoreSelector.Keys);
+
+    private void ExecuteValuesOfParts(ushort destinationRegister, ushort typeTextPointer, in GesValue rootValue) =>
+        ReadStoreParts(destinationRegister, typeTextPointer, rootValue, StoreSelector.Values);
+
+    private void ExecuteEntriesOfParts(ushort destinationRegister, ushort typeTextPointer, in GesValue rootValue) =>
+        ReadStoreParts(destinationRegister, typeTextPointer, rootValue, StoreSelector.Entries);
+
     private void ReadStore(ushort destinationRegister, ushort typeTextPointer, StoreSelector selector)
     {
         var text = FetchStringByPointer(typeTextPointer);

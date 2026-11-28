@@ -13,7 +13,8 @@ namespace GameEventScript.Generator;
 // than by String's canonical equivalence. Like the C# struct, the public initializers throw GesApiError for an id or part
 // outside the declared range or length and for a runtime handle of another form, and none creates a default handle; the
 // generated code builds handles it already checked through internal unchecked initializers. It converts to and from
-// GesHandle, whose canonical text form it writes and reads as Codable. Swift's synthesized equality and hashing of a
+// GesHandle, whose canonical text form it writes and reads as Codable. A type with projections also holds the projection a
+// handle reads its state through, which equality ignores like GesHandle does. Swift's synthesized equality and hashing of a
 // Dictionary already compare and hash entries independent of order, so models need no counterpart of the C# MapEquals and
 // MapHash helpers.
 internal static partial class GesSwiftModelEmitter
@@ -44,7 +45,8 @@ internal static partial class GesSwiftModelEmitter
         var of = handle.State.Length > 0 ? $"an object of `:{handle.State}` outside the host" : "an object without state outside the host";
         var rooted = !withPart ? "" : keyed ? ", keyed by a `@" + handle.Root + "`" : ", a part of a `@" + handle.Root + "`";
         code.Line($"/// A handle `@{handle.Name}`: the identity of {of}{rooted}{describe}.");
-        code.Line($"/// Equality, hashing and order use the identity and ignore the version{(key.IsText ? "; a Text compares by Unicode scalars" : "")}.");
+        var projected = handle.Projections.Count > 0;
+        code.Line($"/// Equality, hashing and order use the identity and ignore the version{(projected ? " and the projection" : "")}{(key.IsText ? "; a Text compares by Unicode scalars" : "")}.");
         code.Open($"{access}struct {name}: Hashable, Comparable, Sendable, Codable, CustomStringConvertible {{");
         if (withPart)
         {
@@ -80,6 +82,14 @@ internal static partial class GesSwiftModelEmitter
             }
         }
 
+        if (projected)
+        {
+            var names = string.Join(", ", handle.Projections.ConvertAll(projection => "`:" + projection + "`"));
+            code.Blank();
+            code.Line($"/// The projection the handle reads its state through, one of {names} without the leading `:`; empty for the full view.");
+            code.Line($"{access}private(set) var projection = \"\"");
+        }
+
         code.Blank();
         code.Line("/// Creates a handle.");
         code.Line("///");
@@ -109,8 +119,35 @@ internal static partial class GesSwiftModelEmitter
         if (version is not null)
         {
             code.Blank();
-            code.Line("/// Returns the handle with the same identity and no version.");
-            code.Line($"{access}func withoutVersion() -> {name} {{ {name}({(!withPart ? "uncheckedId: id" : keyed ? "uncheckedRoot: root, part: part" : "uncheckedRoot: root.withoutVersion(), part: part")}) }}");
+            var plain = $"{name}({(!withPart ? "uncheckedId: id" : keyed ? "uncheckedRoot: root, part: part" : "uncheckedRoot: root.withoutVersion(), part: part")})";
+            code.Line(projected ? "/// Returns the handle with the same identity and no version; it keeps its projection." : "/// Returns the handle with the same identity and no version.");
+            if (projected)
+            {
+                code.Open($"{access}func withoutVersion() -> {name} {{");
+                code.Line($"var result = {plain}");
+                code.Line("result.projection = projection");
+                code.Line("return result");
+                code.Close();
+            }
+            else code.Line($"{access}func withoutVersion() -> {name} {{ {plain} }}");
+        }
+
+        if (projected)
+        {
+            code.Blank();
+            code.Line("/// Returns the handle reading its state through a projection, or through the full view for an empty name.");
+            code.Line("///");
+            code.Line("/// - Parameter projection: The projection's name without the leading `:`, or empty for the full view.");
+            code.Line("/// - Returns: The handle with the projection; its identity and version are unchanged.");
+            code.Line("/// - Throws: `GesApiError.invalidArgument` when the type declares no projection of that name.");
+            code.Open($"{access}func withProjection(_ projection: String) throws(GesApiError) -> {name} {{");
+            code.Line($"guard projection.isEmpty || Self.isProjection(projection) else {{ throw .invalidArgument(\"'\\(projection)' is no projection of @{handle.Name}.\") }}");
+            code.Line("var result = self");
+            code.Line("result.projection = projection");
+            code.Line("return result");
+            code.Close();
+            code.Blank();
+            code.Line($"private static func isProjection(_ projection: String) -> Bool {{ {string.Join(" || ", handle.Projections.ConvertAll(projection => $"projection == {GesSchemaPlanner.Literal(projection, true)}"))} }}");
         }
 
         var equal = key.IsText ? $"left.{keyName}.utf8.elementsEqual(right.{keyName}.utf8)" : $"left.{keyName} == right.{keyName}";
@@ -141,10 +178,19 @@ internal static partial class GesSwiftModelEmitter
         code.Blank();
         code.Line("// Cannot throw: the type name is valid and the id, part and version have valid kinds.");
         code.Line("/// Converts to a runtime handle.");
-        if (withPart && keyed) code.Line($"{access}func toHandle() -> GesHandle {{ try! GesHandle(typeName: {typeName}, keyedBy: root.toHandle(), part: {KeyValue(key, "part")}{(version is null ? "" : ", version: " + VersionValue(handle.Version))}) }}");
-        else if (withPart) code.Line($"{access}func toHandle() -> GesHandle {{ try! GesHandle(typeName: {typeName}, attachedTo: root.toHandle(), part: {KeyValue(key, "part")}) }}");
-        else if (version is null) code.Line($"{access}func toHandle() -> GesHandle {{ try! GesHandle(typeName: {typeName}, id: {KeyValue(key, "id")}) }}");
-        else code.Line($"{access}func toHandle() -> GesHandle {{ try! GesHandle(typeName: {typeName}, id: {KeyValue(key, "id")}, version: {VersionValue(handle.Version)}) }}");
+        string create;
+        if (withPart && keyed) create = $"GesHandle(typeName: {typeName}, keyedBy: root.toHandle(), part: {KeyValue(key, "part")}{(version is null ? "" : ", version: " + VersionValue(handle.Version))})";
+        else if (withPart) create = $"GesHandle(typeName: {typeName}, attachedTo: root.toHandle(), part: {KeyValue(key, "part")})";
+        else if (version is null) create = $"GesHandle(typeName: {typeName}, id: {KeyValue(key, "id")})";
+        else create = $"GesHandle(typeName: {typeName}, id: {KeyValue(key, "id")}, version: {VersionValue(handle.Version)})";
+        if (projected)
+        {
+            code.Open($"{access}func toHandle() -> GesHandle {{");
+            code.Line($"let handle = try! {create}");
+            code.Line("return projection.isEmpty ? handle : try! handle.withProjection(projection)");
+            code.Close();
+        }
+        else code.Line($"{access}func toHandle() -> GesHandle {{ try! {create} }}");
         code.Blank();
         code.Line("/// Converts a runtime handle of this type.");
         code.Line("///");
@@ -181,6 +227,14 @@ internal static partial class GesSwiftModelEmitter
                 VersionRead(code, handle.Version);
                 code.Line("self.init(uncheckedId: id, version: version)");
             }
+        }
+
+        if (projected)
+        {
+            code.Open("if !handle.projection.isEmpty {");
+            code.Line("guard Self.isProjection(handle.projection) else { return nil }");
+            code.Line("projection = handle.projection");
+            code.Close();
         }
 
         code.Close();

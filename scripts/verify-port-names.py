@@ -15,6 +15,8 @@ handler names and handler call sites:
 - handler: opcode handlers are named `Execute<OpCode>` (C# private members,
   Swift `execute<OpCode>`), optionally followed by a suffix.
 - handler-call: Swift handlers are called only from dispatch and opcode files.
+- handler-missing: every opcode has an `Execute<OpCode>` handler in each port,
+  except the opcodes DISPATCH_INLINE keeps in dispatch in both ports.
 
 Known accepted differences are listed in scripts/port-names-baseline.txt. The
 baseline is a ratchet: a new difference fails, and so does a listed difference
@@ -103,6 +105,22 @@ PLATFORM_ONLY = {
     ("swift", "Sockets", "GesNetworkSocketUpgrade"): "Swift RFC 6455 upgrade helpers; C# keeps them in GesNetworkSocketListener",
     ("swift", "Sockets", "GesNetworkSocketWebSocketHandler"): "SwiftNIO pipeline internals; C# uses TcpListener, Stream and WebSocket.CreateFromStream",
 }
+
+# Opcodes both ports deliberately execute in dispatch without an `Execute<OpCode>` handler: trivial loads, jumps,
+# stages and returns, and families that dispatch shares through one helper with an operand (sends, random scopes,
+# calls, constructors). Every other opcode needs a handler in each port.
+DISPATCH_INLINE = frozenset({
+    "Call", "ConstructData", "CreateRangeIteratorShort", "CreateRecord", "Default", "HasValue", "IsEmpty",
+    "IteratorCreateOrJump", "Nop", "ParseLiteral", "RegisterLocals", "ReturnValue", "ReturnVoid", "SplitText",
+    "EmitAfter", "EmitInstant", "EmitMessage", "EmitMessageValue", "EmitMessageValueWithTags", "EmitMessageWithTags", "EmitNamed",
+    "PublishAfter", "PublishInstant", "PublishMessage", "PublishMessageValue", "PublishMessageValueWithTags",
+    "PublishMessageWithTags", "PublishNamed",
+    "Jump", "JumpIfFalse", "JumpIfNotTrue", "JumpIfNothing", "JumpIfTrue",
+    "LoadFalse", "LoadFloat", "LoadInteger", "LoadNothing", "LoadPercentage", "LoadTag", "LoadText", "LoadTrue",
+    "RandomPop", "RandomPush", "RandomPushConstant",
+    "StageFalse", "StageFloat", "StageInteger", "StageNothing", "StagePercentage", "StageRegister", "StageTag", "StageText",
+    "StageTrue",
+})
 
 # Technical types exempt from the prefix rule.
 PREFIX_EXEMPT = {"IsExternalInit"}
@@ -232,11 +250,19 @@ def opcode_names(root):
     raise RuntimeError("Missing bytecode opcode enum in the C# Runtime")
 
 
-def handler_matches(name, prefix, opcodes):
+def handler_opcode(name, prefix, opcodes):
+    """The opcode a handler name executes (opcodes sorted longest first), or None."""
     if not name.startswith(prefix):
-        return False
+        return None
     rest = name[len(prefix):]
-    return any(rest.startswith(opcode) and (len(rest) == len(opcode) or rest[len(opcode)].isupper() or rest[len(opcode)].isdigit()) for opcode in opcodes)
+    for opcode in opcodes:
+        if rest.startswith(opcode) and (len(rest) == len(opcode) or rest[len(opcode)].isupper() or rest[len(opcode)].isdigit()):
+            return opcode
+    return None
+
+
+def handler_matches(name, prefix, opcodes):
+    return handler_opcode(name, prefix, opcodes) is not None
 
 
 def collect(root):
@@ -289,11 +315,13 @@ def handler_findings(root):
     findings = set()
     opcodes = opcode_names(root)
     csharp_root = root / "implementation/csharp/GameEventScript.Runtime/src"
+    covered = {"csharp": set(), "swift": set()}
     for path in source_files(csharp_root, ".cs", CSHARP_SKIP_DIRS):
         text = strip_comments(path.read_text(encoding="utf-8"))
         for match in CSHARP_EXTENSION_HANDLER.finditer(text):
             findings.add(("handler", "csharp", "Runtime", match["name"] + " (extension method)"))
         for match in CSHARP_EXECUTE.finditer(text):
+            covered["csharp"].add(handler_opcode(match["name"], "Execute", opcodes))
             if not handler_matches(match["name"], "Execute", opcodes):
                 findings.add(("handler", "csharp", "Runtime", match["name"]))
             if "private" not in match["mods"].split():
@@ -305,12 +333,18 @@ def handler_findings(root):
         relative = path.relative_to(swift_root).as_posix()
         text = strip_comments(path.read_text(encoding="utf-8"))
         for match in SWIFT_EXECUTE_DECL.finditer(text):
+            opcode = handler_opcode(match["name"], "execute", swift_opcodes)
+            covered["swift"].add(opcode[0].lower() + opcode[1:] if opcode else None)
             if not handler_matches(match["name"], "execute", swift_opcodes):
                 findings.add(("handler", "swift", "Runtime", match["name"]))
         allowed_caller = relative.endswith("/VirtualMachineDispatch.swift") or "/Opcodes/" in "/" + relative
         if not allowed_caller:
             for match in SWIFT_EXECUTE_CALL.finditer(text):
                 findings.add(("handler-call", "swift", "Runtime", f"{match['name']} in {path.name}"))
+    for port, names in covered.items():
+        for opcode in opcodes:
+            if opcode not in DISPATCH_INLINE and (opcode if port == "csharp" else opcode[0].lower() + opcode[1:]) not in names:
+                findings.add(("handler-missing", port, "Runtime", opcode))
     return findings
 
 

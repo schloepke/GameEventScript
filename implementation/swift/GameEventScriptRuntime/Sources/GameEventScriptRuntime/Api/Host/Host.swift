@@ -980,10 +980,17 @@ extension GameEventScriptHost {
         if !local && timer.repeats && timer.registered { armTimer(timer, now: now) }
     }
 
-    // Arms a repeating timer for its next firing, one period after now, under a new send ID. No firing is caught up.
+    // Arms a repeating timer for its next firing, one period after now, under a new send ID. No firing is caught up. The
+    // waiting firing needs a queue slot; without one the timer ends and the observer learns of the limit, like a dropped
+    // emit.
     private func armTimer(_ timer: GesNamedTimer, now: Int64) {
         guard now >= 0 && timer.period <= Int64.max - now else {
             unregisterTimer(timer)
+            return
+        }
+        if queueFull {
+            unregisterTimer(timer)
+            observer?.runtimeLimitReached("MaxQueuedMessages", detail: "Message queue limit reached. Dropped '" + timer.message.name + "'.", limit: limits.maxQueuedMessages)
             return
         }
         lastSendID += 1

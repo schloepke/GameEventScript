@@ -629,7 +629,7 @@ namespace GameEventScript.Tests.Generator.Store.Model
     }
 
     /// <summary>A handle <c>@Unit</c>: the identity of an object of <c>:Unit</c> outside the host, with its content hash.
-    /// Equality, hashing and order use the identity and ignore the version.</summary>
+    /// Equality, hashing and order use the identity and ignore the version and the projection.</summary>
     internal readonly struct UnitHandle : IEquatable<UnitHandle>, IComparable<UnitHandle>
     {
         /// <summary>Creates a handle.</summary>
@@ -643,6 +643,13 @@ namespace GameEventScript.Tests.Generator.Store.Model
             if (global::System.Text.Encoding.UTF8.GetByteCount(id) > 64) throw new ArgumentOutOfRangeException(nameof(id));
             Id = id;
             Version = version;
+            _projection = null;
+        }
+
+        private UnitHandle(UnitHandle source, string? projection)
+        {
+            this = source;
+            _projection = projection;
         }
 
         /// <summary>Gets the id.</summary>
@@ -651,9 +658,29 @@ namespace GameEventScript.Tests.Generator.Store.Model
         /// <summary>Gets the version, or null for none.</summary>
         public GesHash32? Version { get; }
 
-        /// <summary>Returns the handle without its version.</summary>
+        private readonly string? _projection;
+
+        /// <summary>Gets the projection the handle reads its state through, one of <c>:UnitDisplay</c>, <c>:UnitLabel</c> without the leading <c>:</c>;
+        /// empty for the full view.</summary>
+        public string Projection => _projection ?? "";
+
+        /// <summary>Returns the handle reading its state through a projection, or through the full view for an empty name.</summary>
+        /// <param name="projection">The projection's name without the leading <c>:</c>, or empty for the full view.</param>
+        /// <returns>The handle with the projection; its identity and version are unchanged.</returns>
+        /// <exception cref="ArgumentNullException">Thrown when <paramref name="projection"/> is null.</exception>
+        /// <exception cref="ArgumentException">Thrown when the type declares no projection of that name.</exception>
+        public UnitHandle WithProjection(string projection)
+        {
+            if (projection is null) throw new ArgumentNullException(nameof(projection));
+            if (projection.Length > 0 && !IsProjection(projection)) throw new ArgumentException($"'{projection}' is no projection of @Unit.", nameof(projection));
+            return new UnitHandle(this, projection.Length == 0 ? null : projection);
+        }
+
+        private static bool IsProjection(string projection) => projection == "UnitDisplay" || projection == "UnitLabel";
+
+        /// <summary>Returns the handle without its version; it keeps its projection.</summary>
         /// <returns>The handle with the same identity and no version.</returns>
-        public UnitHandle WithoutVersion() => new UnitHandle(Id);
+        public UnitHandle WithoutVersion() => new UnitHandle(new UnitHandle(Id), _projection);
 
         /// <summary>Compares the identity.</summary>
         /// <param name="other">The other handle.</param>
@@ -689,7 +716,11 @@ namespace GameEventScript.Tests.Generator.Store.Model
 
         /// <summary>Converts to a runtime handle.</summary>
         /// <returns>The runtime handle.</returns>
-        public GesHandle ToHandle() => GesHandle.Create("Unit", global::GameEventScript.Runtime.Values.GesValue.GesText(Id ?? ""), Version is { } version ? global::GameEventScript.Runtime.Values.GesValue.GesBytes(Bytes(version)) : global::GameEventScript.Runtime.Values.GesValue.GesNothing());
+        public GesHandle ToHandle()
+        {
+            var handle = GesHandle.Create("Unit", global::GameEventScript.Runtime.Values.GesValue.GesText(Id ?? ""), Version is { } version ? global::GameEventScript.Runtime.Values.GesValue.GesBytes(Bytes(version)) : global::GameEventScript.Runtime.Values.GesValue.GesNothing());
+            return _projection is null ? handle : handle.WithProjection(_projection);
+        }
 
         private static byte[] Bytes(GesHash32 version)
         {
@@ -720,6 +751,11 @@ namespace GameEventScript.Tests.Generator.Store.Model
             if (handle.Version.ValueKind == GesBytecodeTypeKind.Bytes && handle.Version.AsBytes().Length == GesHash32.Length) version = GesHash32.FromBytes(handle.Version.AsBytes());
             else if (!handle.Version.IsNothing) return false;
             result = new UnitHandle(id, version);
+            if (handle.Projection.Length > 0)
+            {
+                if (!IsProjection(handle.Projection)) return false;
+                result = new UnitHandle(result, handle.Projection);
+            }
             return true;
         }
 
@@ -841,6 +877,20 @@ namespace GameEventScript.Tests.Generator.Store.Model
         /// <summary>Answers a read of an entry's state: its state, with its content hash for a type that declares one, or missing.</summary>
         /// <param name="call">The call holding the handle and receiving the answer.</param>
         public void Resolve(GesHandleResolveCall call) => Store.Resolve(call);
+
+        /// <summary>Answers a read of a ref's handle through the untyped store.</summary>
+        /// <param name="handle">The handle with a ref.</param>
+        /// <returns>The version the ref names, or Nothing.</returns>
+        public GesValue ResolveRef(GesHandle handle) => ((IGesHandleResolver)Store).ResolveRef(handle);
+
+        /// <summary>Lists the handle of every entry, sorted by id, without versions, or those keyed by a root.</summary>
+        /// <param name="root">Null for every entry, else the root whose keyed entries are listed.</param>
+        /// <returns>The entry handles.</returns>
+        public IReadOnlyList<GesHandle>? Handles(GesHandle? root) => Store.Handles(root);
+
+        /// <summary>Answers a batch of reads through the untyped store.</summary>
+        /// <param name="batch">The calls of one type, projection and part shape.</param>
+        public void ResolveMany(GesHandleResolveBatch batch) => ((IGesHandleResolver)Store).ResolveMany(batch);
 
         private static GesHandleType __HandleType => __GesModelDocuments614175444c65c71a.Set.HandleType("Hull");
 
@@ -1021,6 +1071,20 @@ namespace GameEventScript.Tests.Generator.Store.Model
         /// <summary>Answers a read of an entry's state: its state, with its content hash for a type that declares one, or missing.</summary>
         /// <param name="call">The call holding the handle and receiving the answer.</param>
         public void Resolve(GesHandleResolveCall call) => Store.Resolve(call);
+
+        /// <summary>Answers a read of a ref's handle through the untyped store.</summary>
+        /// <param name="handle">The handle with a ref.</param>
+        /// <returns>The version the ref names, or Nothing.</returns>
+        public GesValue ResolveRef(GesHandle handle) => ((IGesHandleResolver)Store).ResolveRef(handle);
+
+        /// <summary>Lists the handle of every entry, sorted by id, without versions, or those keyed by a root.</summary>
+        /// <param name="root">Null for every entry, else the root whose keyed entries are listed.</param>
+        /// <returns>The entry handles.</returns>
+        public IReadOnlyList<GesHandle>? Handles(GesHandle? root) => Store.Handles(root);
+
+        /// <summary>Answers a batch of reads through the untyped store.</summary>
+        /// <param name="batch">The calls of one type, projection and part shape.</param>
+        public void ResolveMany(GesHandleResolveBatch batch) => ((IGesHandleResolver)Store).ResolveMany(batch);
 
         private static GesHandleType __HandleType => __GesModelDocuments614175444c65c71a.Set.HandleType("Unit");
 

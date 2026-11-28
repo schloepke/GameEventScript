@@ -17,7 +17,7 @@ CLIENT_SECURITY = ('none', 'development', 'pinned')
 SERVER_SECURITY = ('none', 'key')
 STEPS = {'advance', 'accept', 'refuse', 'close', 'send', 'receive', 'transmit', 'transportClosed', 'budget',
          'publish', 'subscribe', 'unsubscribe', 'deliver', 'cookie', 'cancel', 'beginTick', 'include', 'endTick',
-         'own', 'fetch', 'resolve', 'read'}
+         'own', 'fetch', 'resolve', 'read', 'list'}
 TRANSPORTS = ('message', 'stream', 'datagram')
 LINK_FIELDS = {'seed', 'latencyMicroseconds', 'jitterMicroseconds', 'lossPerMille', 'duplicatePerMille', 'reorder'}
 SIDE_FIELDS = {'state', 'security', 'roundTripMicroseconds', 'queuedSendBytes', 'pendingReceiveBytes'}
@@ -177,6 +177,15 @@ def step(raw):
     if name == 'read':
         closed(value, {'side', 'type'}, 'read step')
         return {'action': name, 'side': side(value.get('side')), 'type': text(value.get('type'), 'handle type')}
+    if name == 'list':
+        closed(value, {'side', 'type', 'root'}, 'list step')
+        result = {'action': name, 'side': side(value.get('side')), 'type': text(value.get('type'), 'handle type')}
+        if 'root' in value:
+            closed(value['root'], {'type', 'id'}, 'root handle')
+            text(value['root'].get('type'), 'handle type')
+            key(value['root'].get('id'), 'handle id')
+            result['root'] = value['root']
+        return result
     closed(value, {'side', 'detail', 'route', 'payload', 'count', 'bytes', 'bytesPerSecond'}, name + ' step')
     result = {'action': name, 'side': side(value.get('side'))}
     if name == 'close':

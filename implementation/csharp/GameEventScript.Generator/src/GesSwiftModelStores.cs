@@ -126,6 +126,26 @@ internal static partial class GesSwiftModelEmitter
         code.Open($"{access}func resolve(_ call: GesHandleResolveCall) throws {{");
         code.Line("try store.resolve(call)");
         code.Close();
+        code.Blank();
+        code.Line("/// Answers a read of a ref's handle through the untyped store.");
+        code.Line("/// - Parameter handle: The handle with a ref.");
+        code.Line("/// - Returns: The version the ref names, or Nothing.");
+        code.Open($"{access}func resolveRef(_ handle: GesHandle) throws -> GesValue {{");
+        code.Line("try store.resolveRef(handle)");
+        code.Close();
+        code.Blank();
+        code.Line("/// Answers a batch of reads through the untyped store.");
+        code.Line("/// - Parameter batch: The calls of one type, projection and part shape.");
+        code.Open($"{access}func resolveMany(_ batch: GesHandleResolveBatch) throws {{");
+        code.Line("try store.resolveMany(batch)");
+        code.Close();
+        code.Blank();
+        code.Line("/// Lists the handle of every entry, sorted by id, without versions, or those keyed by a root.");
+        code.Line("/// - Parameter root: Nil for every entry, else the root whose keyed entries are listed.");
+        code.Line("/// - Returns: The entry handles.");
+        code.Open($"{access}func handles(root: GesHandle?) throws -> [GesHandle]? {{");
+        code.Line("store.handles(root: root)");
+        code.Close();
         if (dependencies.Count > 0)
         {
             code.Blank();

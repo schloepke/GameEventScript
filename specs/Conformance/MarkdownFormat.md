@@ -1096,14 +1096,20 @@ side's last `transmit` by index, `transmit: side` and `transportClosed: side` ac
 `budget` takes `side` and `bytesPerSecond`, `beginTick: side` and `endTick: side` open and close a
 [tick](../Network.md#ticks), `include` takes `side` and `route`, and `cookie` checks `bytes` or the client's last
 transmitted `packet` at an [address validation gate](../Network.md#address-validation) with `key`,
-`windowMicroseconds`, `now` and `address`. A payload is lowercase hexadecimal or a mapping of `length`
+`windowMicroseconds`, `now` and `address`. The [store](../Network.md#stores) steps take `side` and a handle `type`:
+`own` gives the side the `objects` it owns (each an `id`, an optional `part`, a `state` literal and an optional `revision`
+or `visible: false`), `fetch` asks for one `module`'s index, `resolve` asks for the `handles` (each a `type`, an `id` and
+an optional `part`; the id is the root's for a type with a root), `read` reads the side's cache and `list` lists its
+handles, of one `root` handle when given. A payload is lowercase hexadecimal or a mapping of `length`
 and `seed` whose byte *i* is (*i* + `seed`) mod 251.
 
 The adapter records a trace: `<side> send <status>` and `<side> publish <status>` for each send,
 `<side> cancel true|false` for each cancel, `<side> endTick <status>` for each closed tick, `<side> packet <bytes>` for each transmitted packet,
-`cookie accept|retry <hex>|drop` for each cookie step, `<side> error invalidOperation|invalidArgument`
+`cookie accept|retry <hex>|drop` for each cookie step, `<side> fetch <status>` and `<side> resolve <status>` for each
+store call, `<side> cache <type> <count>` followed by `<side> entry <id> [<part>] <version> <json>` for each entry read,
+`<side> list <count>` followed by `<side> listed <id> [<part>]` for each listed handle, `<side> error invalidOperation|invalidArgument`
 for a rejected call, and after every step the events of the client and then of the server as
-`<side> connecting <bytes>`, `<side> connected`, `<side> message <route> <bytes>`, `<side> tick <number>`, `<side> progress
+`<side> connecting <bytes>`, `<side> connected`, `<side> message <route> <bytes>`, `<side> store <index>` when the cache of the store with that index changes, `<side> tick <number>`, `<side> progress
 <route> <id> <bytes>/<total>`, `<side> cancelled <route> <id> <code> peer|local` and `<side> closed
 <code> peer|local "<detail>"`. Bytes print as `-` when empty, as hexadecimal up to 32 bytes (512 for a
 packet), and otherwise as `<length>:<FNV-1a 64 hex>`. The expectation `network` holds the exact `trace` and

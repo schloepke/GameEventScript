@@ -313,8 +313,8 @@ internal partial class GesVirtualMachine
         if (!resolved.FullVersion.IsNothing) states.TryAdd(handle.WithView(resolved.FullVersion, ""), full);
     }
 
-    // Resolves the read handle together with the other uncached handles of its type in a List of the message, with the
-    // read's projection and version rule (specs/HostRuntime.md#handles). False when no such List has another handle.
+    // Resolves the read handle together with the other uncached handles of its type, projection and part shape in a List of
+    // the message, with the read's version rule (specs/HostRuntime.md#handles). False when no such List has another handle.
     private bool ResolveBatch(GesHandleBinding binding, GesHandle handle, GesSchema? projection, Dictionary<GesHandle, GesHandleState> states)
     {
         if (!_handleListsCollected) CollectHandleLists();
@@ -336,7 +336,7 @@ internal partial class GesVirtualMachine
                 for (var index = 0; index < list.Length; index++)
                 {
                     if (list[index].ObjectValue is not GesHandle element || !string.Equals(element.TypeName, handle.TypeName, StringComparison.Ordinal) ||
-                        element.HasPart != handle.HasPart)
+                        !string.Equals(element.Projection, handle.Projection, StringComparison.Ordinal) || element.HasPart != handle.HasPart)
                     {
                         continue;
                     }

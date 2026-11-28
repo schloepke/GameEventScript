@@ -396,7 +396,7 @@ public final class GesStore: GesHandleResolver {
         result.reserveCapacity(root == nil ? entries.count : 0)
         for entry in entries {
             // Only a network cache of a keyed type has entries keyed by a root: those with the root's id.
-            if let root, type.root.map({ !GesText.scalarEqual($0.name, root.typeName) }) ?? true || !GesHandleStates.versionEquals(entry.handle.id, root.id) { continue }
+            if let root, type.root.map({ !GesText.scalarEqual($0.name, root.typeName) }) ?? true || !GesHandle.keyEquals(entry.handle.id, root.id) { continue }
             result.append(entry.handle.withView(.nothing, ""))
         }
         return result

@@ -62,6 +62,8 @@ public final class GesNetworkConnection {
     // The bytes of deferred owner requests and the encoded bytes all receiver caches hold.
     var storeDeferredBytes: Int64 = 0
     var storeBytes: Int64 = 0
+    // The bytes of every unfinished index; together with the cache bytes they make the account the store limit bounds.
+    var storeIndexBytes: Int64 = 0
     let storeFrame = GesWireBuffer()
     let storeBody = GesWireBuffer()
     let storeEntry = GesWireBuffer()

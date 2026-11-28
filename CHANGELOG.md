@@ -185,6 +185,12 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 - VS Code's default themes color GES word operators such as `and`, `is`, `default` and `parse` as keywords (scope
   `keyword.operator.wordlike`); the grammars highlight extension names such as `:math.distance` and function calls.
   The TextMate Classic grammars are generated from the JSON grammars and now match them again.
+- Handles and stores: a network connection's `MaxStoreBytes` also counts the store indices it holds open; a handle
+  batch groups requests by type, projection and part shape; generated stores pass every resolver member on to the
+  untyped store and generated projection indices keep their projection; `Handles(root)` compares roots by identity;
+  reading an identity without its declared part is malformed; a cast creates the resolver duty only for a
+  statically typed handle.
+- Re-arming a repeating timer counts against `MaxQueuedMessages` and stops the timer when the queue is full.
 
 ## [0.6.0] — 2026-11-23
 

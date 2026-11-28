@@ -26,6 +26,9 @@ public enum GesBytecodeOpCode : byte
 }
 """
 
+HANDLERS_CS = "implementation/csharp/GameEventScript.Runtime/src/Runtime/GesVirtualMachineFixture.cs"
+HANDLERS_SWIFT = "implementation/swift/GameEventScriptRuntime/Sources/GameEventScriptRuntime/Runtime/Opcodes/Fixture.swift"
+
 
 class Workspace:
     """A minimal repository layout with all four module roots."""
@@ -39,6 +42,12 @@ class Workspace:
         self.write("implementation/csharp/GameEventScript.Runtime/src/Api/OpCodes.cs", OPCODES)
         self.write("implementation/swift/GameEventScriptRuntime/Sources/GameEventScriptRuntime/OpCodes.swift",
                    "public enum GesBytecodeOpCode: UInt8 { case add = 1 }\n")
+        # Every fixture opcode has a handler in both ports, so only a test that removes one sees handler-missing.
+        self.write(HANDLERS_CS, "namespace GameEventScript.Runtime.Vm;\n\ninternal partial class GesVirtualMachine\n{\n"
+                   "    private void ExecuteAdd(ushort d) { }\n    private void ExecuteIntegerDivide(ushort d) { }\n"
+                   "    private void ExecuteLogN(ushort d) { }\n}\n")
+        self.write(HANDLERS_SWIFT, "final class GesVirtualMachine {\n    func executeAdd(_ d: Int) {}\n"
+                   "    func executeIntegerDivide(_ d: Int) {}\n    func executeLogN(_ d: Int) {}\n}\n")
 
     def write(self, relative, text):
         path = self.root / relative
@@ -181,6 +190,25 @@ class PortNameTests(unittest.TestCase):
             ("handler", "swift", "Runtime", "executeFrame"),
             ("handler-call", "swift", "Runtime", "executeAdd in Host.swift"),
         }, findings)
+
+    def test_opcode_without_handler_is_reported_per_port(self):
+        self.workspace.write(HANDLERS_CS, "namespace GameEventScript.Runtime.Vm;\n\ninternal partial class GesVirtualMachine\n{\n"
+                             "    private void ExecuteAdd(ushort d) { }\n    private void ExecuteAddGeneral(ushort d) { }\n"
+                             "    // private void ExecuteLogN(ushort d) { }\n}\n")
+        self.workspace.write(HANDLERS_SWIFT, "final class GesVirtualMachine {\n    func executeIntegerDivideFast(_ d: Int) {}\n"
+                             "    func executeLogN(_ d: Int) {}\n}\n")
+        findings = {f for f in self.workspace.findings() if f[0] == "handler-missing"}
+        self.assertEqual({
+            ("handler-missing", "csharp", "Runtime", "IntegerDivide"),
+            ("handler-missing", "csharp", "Runtime", "LogN"),
+            ("handler-missing", "swift", "Runtime", "Add"),
+        }, findings)
+
+    def test_dispatch_inline_opcodes_need_no_handler(self):
+        self.workspace.write("implementation/csharp/GameEventScript.Runtime/src/Api/OpCodes.cs",
+                             OPCODES.replace("LogN = 0x03,", "LogN = 0x03,\n    Nop = 0x04,"))
+        self.assertEqual(set(), {f for f in self.workspace.findings() if f[0] == "handler-missing"})
+        self.assertIn("Nop", port_names.DISPATCH_INLINE)
 
     def test_baseline_is_a_ratchet(self):
         self.workspace.csharp("Runtime", "Only.cs", "namespace GameEventScript.Runtime;\n\ninternal sealed class GesOnlyCSharp { }\n")

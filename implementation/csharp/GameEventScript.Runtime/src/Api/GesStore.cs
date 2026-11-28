@@ -448,7 +448,7 @@ public sealed class GesStore : IGesHandleResolver
         foreach (var entry in _entries)
         {
             // Only a network cache of a keyed type has entries keyed by a root: those with the root's id.
-            if (root is not null && (Type.Root?.Name != root.TypeName || !GesHandleStates.VersionEquals(entry.Handle.Id, root.Id))) continue;
+            if (root is not null && (Type.Root?.Name != root.TypeName || !GesHandle.KeyEquals(entry.Handle.Id, root.Id))) continue;
             result.Add(entry.Handle.WithView(default, ""));
         }
 

@@ -530,8 +530,8 @@ internal static partial class GesCompiler
                 case GesTypeCastExpressionNode cast:
                 {
                     var value = EmitExpressionForRead(cast.Value, context, state);
-                    NoteHandleStateCast(cast, context);
-                    EmitCastInto(destination, value, cast.TypeName);
+                    if (NoteHandleStateCast(cast, context) is { } stateReads) _builder.HandleStateCast(destination, value, cast.TypeName, stateReads);
+                    else EmitCastInto(destination, value, cast.TypeName);
                     return true;
                 }
                 case GesPredicateCallExpressionNode predicate: EmitPredicateCallInto(predicate, destination, context, state); return true;

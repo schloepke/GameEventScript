@@ -173,24 +173,31 @@ internal static partial class GesCompiler
         }
 
         // `h as :State` and `h as :P` of a statically typed handle read the state of the alternatives with that state schema
-        // or projection. `c as :P` of any other value projects a Record with a projection of a handle type's state, which
-        // the Program names so that the host links the schema it was compiled against.
-        private void NoteHandleStateCast(GesTypeCastExpressionNode cast, LoweringContext context)
+        // or projection, which the returned names carry as the resolver duty. `c as :P` of any other value projects a Record
+        // with a projection of a handle type's state, which the Program names so that the host links the schema it was
+        // compiled against; it reads no state and needs no resolver.
+        private string[]? NoteHandleStateCast(GesTypeCastExpressionNode cast, LoweringContext context)
         {
             if (StaticTypeName(cast.Value, context) is { } typeName && GesHandleTypeNames.IsHandleType(typeName))
             {
+                List<string>? reads = null;
                 foreach (var name in GesHandleTypeNames.Names(typeName))
                     if (module.HandleTypes.TryGetValue(name, out var type) && (string.Equals(type.StateName, cast.TypeName, StringComparison.Ordinal) || type.FindProjection(cast.TypeName) is not null))
+                    {
                         NameHandleType(name);
-                return;
+                        (reads ??= []).Add(name);
+                    }
+                return reads?.ToArray();
             }
 
             foreach (var type in module.HandleTypes.Values)
             {
                 if (type.FindProjection(cast.TypeName) is null) continue;
                 NameHandleType(type.Name);
-                return;
+                return null;
             }
+
+            return null;
         }
 
         // The static type of an expression as far as handle lowering needs it: bindings with a declared type, record

@@ -307,13 +307,16 @@ extension StoreModel {
     }
 
     /// A handle `@Unit`: the identity of an object of `:Unit` outside the host, with its content hash.
-    /// Equality, hashing and order use the identity and ignore the version; a Text compares by Unicode scalars.
+    /// Equality, hashing and order use the identity and ignore the version and the projection; a Text compares by Unicode scalars.
     struct UnitHandle: Hashable, Comparable, Sendable, Codable, CustomStringConvertible {
         /// The id.
         let id: String
 
         /// The version, or nil for none.
         let version: GesHash32?
+
+        /// The projection the handle reads its state through, one of `:UnitDisplay`, `:UnitLabel` without the leading `:`; empty for the full view.
+        private(set) var projection = ""
 
         /// Creates a handle.
         ///
@@ -332,8 +335,26 @@ extension StoreModel {
             self.version = version
         }
 
-        /// Returns the handle with the same identity and no version.
-        func withoutVersion() -> UnitHandle { UnitHandle(uncheckedId: id) }
+        /// Returns the handle with the same identity and no version; it keeps its projection.
+        func withoutVersion() -> UnitHandle {
+            var result = UnitHandle(uncheckedId: id)
+            result.projection = projection
+            return result
+        }
+
+        /// Returns the handle reading its state through a projection, or through the full view for an empty name.
+        ///
+        /// - Parameter projection: The projection's name without the leading `:`, or empty for the full view.
+        /// - Returns: The handle with the projection; its identity and version are unchanged.
+        /// - Throws: `GesApiError.invalidArgument` when the type declares no projection of that name.
+        func withProjection(_ projection: String) throws(GesApiError) -> UnitHandle {
+            guard projection.isEmpty || Self.isProjection(projection) else { throw .invalidArgument("'\(projection)' is no projection of @Unit.") }
+            var result = self
+            result.projection = projection
+            return result
+        }
+
+        private static func isProjection(_ projection: String) -> Bool { projection == "UnitDisplay" || projection == "UnitLabel" }
 
         /// Compares the identity: whether both handles name the same object.
         static func == (left: UnitHandle, right: UnitHandle) -> Bool { left.id.utf8.elementsEqual(right.id.utf8) }
@@ -353,7 +374,10 @@ extension StoreModel {
 
         // Cannot throw: the type name is valid and the id, part and version have valid kinds.
         /// Converts to a runtime handle.
-        func toHandle() -> GesHandle { try! GesHandle(typeName: "Unit", id: .text(id), version: version.map { GesValue.bytes($0.bytes) } ?? .nothing) }
+        func toHandle() -> GesHandle {
+            let handle = try! GesHandle(typeName: "Unit", id: .text(id), version: version.map { GesValue.bytes($0.bytes) } ?? .nothing)
+            return projection.isEmpty ? handle : try! handle.withProjection(projection)
+        }
 
         /// Converts a runtime handle of this type.
         ///
@@ -372,6 +396,10 @@ extension StoreModel {
             else if handle.version.isNothing { version = nil }
             else { return nil }
             self.init(uncheckedId: id, version: version)
+            if !handle.projection.isEmpty {
+                guard Self.isProjection(handle.projection) else { return nil }
+                projection = handle.projection
+            }
         }
 
         /// Reads the text form.
@@ -484,6 +512,26 @@ extension StoreModel {
         /// - Parameter call: The call holding the handle and receiving the answer.
         func resolve(_ call: GesHandleResolveCall) throws {
             try store.resolve(call)
+        }
+
+        /// Answers a read of a ref's handle through the untyped store.
+        /// - Parameter handle: The handle with a ref.
+        /// - Returns: The version the ref names, or Nothing.
+        func resolveRef(_ handle: GesHandle) throws -> GesValue {
+            try store.resolveRef(handle)
+        }
+
+        /// Answers a batch of reads through the untyped store.
+        /// - Parameter batch: The calls of one type, projection and part shape.
+        func resolveMany(_ batch: GesHandleResolveBatch) throws {
+            try store.resolveMany(batch)
+        }
+
+        /// Lists the handle of every entry, sorted by id, without versions, or those keyed by a root.
+        /// - Parameter root: Nil for every entry, else the root whose keyed entries are listed.
+        /// - Returns: The entry handles.
+        func handles(root: GesHandle?) throws -> [GesHandle]? {
+            store.handles(root: root)
         }
 
         private func lowerBound(_ id: String) -> Int {
@@ -638,6 +686,26 @@ extension StoreModel {
         /// - Parameter call: The call holding the handle and receiving the answer.
         func resolve(_ call: GesHandleResolveCall) throws {
             try store.resolve(call)
+        }
+
+        /// Answers a read of a ref's handle through the untyped store.
+        /// - Parameter handle: The handle with a ref.
+        /// - Returns: The version the ref names, or Nothing.
+        func resolveRef(_ handle: GesHandle) throws -> GesValue {
+            try store.resolveRef(handle)
+        }
+
+        /// Answers a batch of reads through the untyped store.
+        /// - Parameter batch: The calls of one type, projection and part shape.
+        func resolveMany(_ batch: GesHandleResolveBatch) throws {
+            try store.resolveMany(batch)
+        }
+
+        /// Lists the handle of every entry, sorted by id, without versions, or those keyed by a root.
+        /// - Parameter root: Nil for every entry, else the root whose keyed entries are listed.
+        /// - Returns: The entry handles.
+        func handles(root: GesHandle?) throws -> [GesHandle]? {
+            store.handles(root: root)
         }
 
         private static func dependencies(hull: HullStore?) -> [GesStore] {

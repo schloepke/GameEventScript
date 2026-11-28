@@ -474,6 +474,68 @@ steps:
 
 ---
 
+## Test: re-arming a heartbeat needs a queue slot
+
+> **Since: Unreleased**
+
+The heartbeat handler fills the queue with two delayed sends. Its re-arming finds `MaxQueuedMessages` reached, so the
+timer ends and the observer learns of the limit, like a dropped emit.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: every-rearm-counts-queue-limit
+sources:
+  - name: rearm.ges
+    program: main
+runtimeLimits:
+  maxQueuedMessages: 2
+stepActions:
+  fire:
+    - advanceMicroseconds: "1000000"
+```
+
+### Source code under test
+
+```ges
+module main
+on Start { emit every 1s named 'beat' Beat() }
+on Beat {
+  emit after 5s Later(n: 1)
+  emit after 5s Later(n: 2)
+}
+on Later(n) {}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| begin | Start | completion | |
+| fire | Unknown | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  fire:
+    accepted: false
+    waiting: true
+    local:
+      - { name: Beat }
+      - { name: Later, args: [{ name: n, value: { type: ":Number.int64", value: "1" } }] }
+      - { name: Later, args: [{ name: n, value: { type: ":Number.int64", value: "2" } }] }
+    pendingTimers: []
+    runtimeLimits:
+      include:
+        - name: MaxQueuedMessages
+          limit: 2
+```
+
+---
+
 ## Test: detaching the sender ends its heartbeat
 
 ### Case description

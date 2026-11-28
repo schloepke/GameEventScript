@@ -100,7 +100,94 @@ public final class GesNetwork: @unchecked Sendable {
     /// - Returns: The immutable bound network.
     /// - Throws: `GesSchemaError` when a root cannot be bound, as for `GesSchema.bind(parameters:)`.
     public func bind(parameters: GesSchemaParameters = GesSchemaParameters()) throws -> GesBoundNetwork {
-        GesBoundNetwork(network: self, roots: try routes.map { try $0.root.bind(parameters: parameters) })
+        GesBoundNetwork(network: self, roots: try routes.map { try $0.root.bind(parameters: parameters) }, stores: try GesNetworkStore.collect(self, parameters))
+    }
+}
+
+/// The store of one handle type a network synchronizes (specs/Network.md#stores): an owned type with state, or a type
+/// attached to an owned root. Its owner answers the other side's index and resolve requests on the store's channel. Immutable.
+public final class GesNetworkStore: @unchecked Sendable {
+    /// The store's position among the network's stores, counting from 0.
+    public let index: Int
+    /// The store's channel on the wire: the route count plus its index plus 1.
+    public let channel: Int
+    /// The handle type whose objects the store holds.
+    public let type: GesHandleType
+    /// The side that owns the objects and answers requests.
+    public let side: GesNetworkSide
+    /// The view the other side reads: the owner's projection, or else the type's state.
+    public let view: GesSchema
+    /// The view bound to the network's parameter values, the encoding of each entry.
+    public let boundView: GesBoundSchema
+    /// Whether the owner sends the view state with each handle its routes carry (`sending state`).
+    public let sendsState: Bool
+
+    init(index: Int, channel: Int, type: GesHandleType, side: GesNetworkSide, view: GesSchema, boundView: GesBoundSchema, sendsState: Bool) {
+        self.index = index
+        self.channel = channel
+        self.type = type
+        self.side = side
+        self.view = view
+        self.boundView = boundView
+        self.sendsState = sendsState
+    }
+
+    // The stores of a network: every owned type with state in the order of the owns routes, then every type with state attached
+    // to an owned root that a route root or a store view reaches, by name. Each view is bound with the network's parameters.
+    static func collect(_ network: GesNetwork, _ parameters: GesSchemaParameters) throws -> [GesNetworkStore] {
+        var owned: [ObjectIdentifier: GesNetworkOwner] = [:]
+        for owner in network.owners { owned[ObjectIdentifier(owner.handle.resolved)] = owner }
+        var declarations = network.routes.map { $0.root.declaration }
+        for owner in network.owners {
+            if let state = owner.handle.resolved.state { declarations.append(owner.projection?.declaration ?? state) }
+        }
+        var attached: [GesResolvedHandle] = []
+        var attachedNames = Set<[UInt16]>()
+        var visited = Set<ObjectIdentifier>()
+        var next = 0
+        while next < declarations.count {
+            for handle in GesNetworkReach.handles(declarations[next], &visited) {
+                guard handle.attached, let state = handle.state, owned[ObjectIdentifier(handle.root!)] != nil, attachedNames.insert(Array(handle.name.utf16)).inserted else { continue }
+                attached.append(handle)
+                declarations.append(state)
+            }
+            next += 1
+        }
+        attached.sort { $0.name.utf16.lexicographicallyPrecedes($1.name.utf16) }
+
+        var stores: [GesNetworkStore] = []
+        let routeCount = network.routes.count
+        for owner in network.owners {
+            guard let state = owner.handle.resolved.state else { continue }
+            let view = owner.projection ?? state.schema!
+            stores.append(GesNetworkStore(index: stores.count, channel: routeCount + stores.count + 1, type: owner.handle, side: owner.side, view: view, boundView: try view.bind(parameters: parameters), sendsState: owner.sendsState))
+        }
+        for handle in attached {
+            let root = owned[ObjectIdentifier(handle.root!)]!
+            let view = handle.state!.schema!
+            stores.append(GesNetworkStore(index: stores.count, channel: routeCount + stores.count + 1, type: handle.publicType!, side: root.side, view: view, boundView: try view.bind(parameters: parameters), sendsState: root.sendsState))
+        }
+        return stores
+    }
+}
+
+// The handle types a declaration reaches at any depth: through fields, union members, List and Map elements and references.
+enum GesNetworkReach {
+    static func handles(_ declaration: GesResolvedDeclaration, _ visited: inout Set<ObjectIdentifier>) -> [GesResolvedHandle] {
+        var result: [GesResolvedHandle] = []
+        var pending: [GesResolvedDeclaration] = []
+        if visited.insert(ObjectIdentifier(declaration)).inserted { pending.append(declaration) }
+        var types: [GesResolvedType] = []
+        while let current = pending.popLast() {
+            for member in current.members where visited.insert(ObjectIdentifier(member)).inserted { pending.append(member) }
+            for field in current.fields { types.append(contentsOf: field.alternatives) }
+            while let type = types.popLast() {
+                if let handle = type.handle, !result.contains(where: { $0 === handle }) { result.append(handle) }
+                if let element = type.element { types.append(contentsOf: element) }
+                if let reference = type.reference, visited.insert(ObjectIdentifier(reference)).inserted { pending.append(reference) }
+            }
+        }
+        return result
     }
 }
 
@@ -114,10 +201,28 @@ public final class GesBoundNetwork: @unchecked Sendable {
     public let canonicalForm: String
     /// The network hash: FNV-1a 64 over the canonical form, which the handshake compares.
     public let hash: UInt64
+    /// The stores the network synchronizes, by store index (specs/Network.md#stores).
+    public let stores: [GesNetworkStore]
+    private let storesByName: [String: GesNetworkStore]
+    private let carries: [Bool]
 
-    init(network: GesNetwork, roots: [GesBoundSchema]) {
+    init(network: GesNetwork, roots: [GesBoundSchema], stores: [GesNetworkStore]) {
         self.network = network
         self.roots = roots
+        self.stores = stores
+        var byName: [String: GesNetworkStore] = [:]
+        for store in stores { byName[store.type.name] = store }
+        storesByName = byName
+        var carries = [Bool](repeating: false, count: roots.count)
+        for index in 0..<roots.count {
+            let route = network.routes[index]
+            if route.deliveryClass == .bulk { continue }
+            var visited = Set<ObjectIdentifier>()
+            for handle in GesNetworkReach.handles(route.root.declaration, &visited) {
+                if let store = byName[handle.name], store.sendsState, store.side == route.side { carries[index] = true }
+            }
+        }
+        self.carries = carries
         var text = "gesn1\nnetwork \(network.name)\n"
         for (index, route) in network.routes.enumerated() {
             text += "route \(route.side == .client ? "client" : "server") \(route.verb == .sends ? "sends" : "publishes") \(route.root.name) "
@@ -130,9 +235,24 @@ public final class GesBoundNetwork: @unchecked Sendable {
             if owner.sendsState { text += " sending" }
             text += "\n"
         }
+        for store in stores {
+            text += "store \(store.type.name) \(store.side == .client ? "client" : "server") \(store.view.name) \(GesSchemaCanonical.hex(store.boundView.bindingHash))"
+            if store.sendsState { text += " sending" }
+            text += "\n"
+        }
         canonicalForm = text
         hash = GesSchemaCanonical.hash(text)
     }
+
+    /// Returns the store of a handle type.
+    /// - Parameter typeName: The handle type's name without `@`.
+    /// - Returns: The store, or nil when the network has none for the type.
+    public func findStore(_ typeName: String) -> GesNetworkStore? { storesByName[typeName] }
+
+    /// Whether a reliable or latest route's root reaches a handle of a store its side owns and sends the state of: the walker
+    /// plan of `sending state` (specs/Network.md#sending-state). A bulk route never carries state.
+    /// - Parameter route: The route index.
+    @_spi(Network) public func carriesState(_ route: Int) -> Bool { carries[route] }
 
     /// The source spelling of a delivery class: `reliable`, `latest` or `bulk`.
     @_spi(Generator) public static func className(_ deliveryClass: GesNetworkClass) -> String {

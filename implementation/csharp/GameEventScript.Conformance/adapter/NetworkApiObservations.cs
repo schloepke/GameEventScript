@@ -5,11 +5,13 @@ using System.Text;
 using System.Text.Json;
 using GameEventScript.Api;
 using GameEventScript.Network;
+using GameEventScript.Runtime.Values;
+using GameEventScript.Runtime.Vm;
 
 // Runs scripted steps over a client and a server connection and records their events and packets as trace lines.
 internal static class NetworkApiObservations
 {
-    private static readonly string[] Steps = ["advance", "accept", "refuse", "close", "send", "publish", "subscribe", "unsubscribe", "receive", "transmit", "transportClosed", "budget", "deliver", "cookie", "cancel", "beginTick", "include", "endTick"];
+    private static readonly string[] Steps = ["advance", "accept", "refuse", "close", "send", "publish", "subscribe", "unsubscribe", "receive", "transmit", "transportClosed", "budget", "deliver", "cookie", "cancel", "beginTick", "include", "endTick", "own", "fetch", "resolve", "read"];
 
     internal static void Validate(JsonElement input)
     {
@@ -25,10 +27,12 @@ internal static class NetworkApiObservations
     {
         GesNetworkConnection client;
         GesNetworkConnection server;
+        GesSchemaSet serverSet;
+        GesSchemaSet clientSet;
         try
         {
-            var serverNetwork = Bind(input.GetProperty("sources"), input.GetProperty("network").GetString()!);
-            var clientNetwork = Bind(input.GetProperty("clientSources"), input.GetProperty("network").GetString()!);
+            var serverNetwork = Bind(input.GetProperty("sources"), input.GetProperty("network").GetString()!, out serverSet);
+            var clientNetwork = Bind(input.GetProperty("clientSources"), input.GetProperty("network").GetString()!, out clientSet);
             client = GesNetworkConnection.CreateClient(clientNetwork, Convert.FromHexString(input.GetProperty("token").GetString()!), 0, Options(input.GetProperty("clientOptions")));
             server = GesNetworkConnection.CreateServer(serverNetwork, 0, Options(input.GetProperty("options")));
         }
@@ -138,6 +142,25 @@ internal static class NetworkApiObservations
                     case "budget":
                         connection.SendBudgetBytesPerSecond = step.GetProperty("bytesPerSecond").GetInt64();
                         break;
+                    case "own":
+                        var owned = HandleType(connection == client ? clientSet : serverSet, step.GetProperty("type").GetString()!);
+                        connection.Own(owned, new Objects(owned, step.GetProperty("objects")));
+                        break;
+                    case "fetch":
+                        var fetched = HandleType(connection == client ? clientSet : serverSet, step.GetProperty("type").GetString()!);
+                        trace.Add($"{name} fetch {SendStatus(connection.Fetch(fetched, step.GetProperty("module").GetString()!))}");
+                        break;
+                    case "resolve":
+                        var set = connection == client ? clientSet : serverSet;
+                        var handles = step.GetProperty("handles").EnumerateArray().Select(raw => Handle(set, raw)).ToArray();
+                        trace.Add($"{name} resolve {SendStatus(connection.Resolve(handles))}");
+                        break;
+                    case "read":
+                        var cache = connection.Store(HandleType(connection == client ? clientSet : serverSet, step.GetProperty("type").GetString()!));
+                        trace.Add($"{name} cache {cache.Type.Name} {cache.Entries.Count}");
+                        foreach (var entry in cache.Entries)
+                            trace.Add($"{name} entry {Key(entry.Handle.Id)}{(entry.Handle.HasPart ? " " + Key(entry.Handle.Part) : "")} {Version(entry.Handle.Version)} {entry.Value.ToJson()}");
+                        break;
                 }
             }
             catch (InvalidOperationException)
@@ -195,10 +218,66 @@ internal static class NetworkApiObservations
     // A packet up to 512 bytes as hexadecimal, a longer one as its length and FNV-1a 64 hash.
     private static string Packet(ReadOnlySpan<byte> bytes) => bytes.Length <= 512 ? Convert.ToHexString(bytes).ToLowerInvariant() : Bytes(bytes);
 
-    private static GesBoundNetwork Bind(JsonElement sources, string network)
+    private static GesBoundNetwork Bind(JsonElement sources, string network, out GesSchemaSet set)
     {
         var parsed = sources.EnumerateArray().Select((text, index) => new GesSchemaSource($"schema{index}.gess", text.GetString()!)).ToArray();
-        return GesSchemaSet.Parse(parsed).Network(network).Bind();
+        set = GesSchemaSet.Parse(parsed);
+        return set.Network(network).Bind();
+    }
+
+    private static GesHandleType HandleType(GesSchemaSet set, string name)
+        => set.HandleTypes.FirstOrDefault(type => type.Name == name) ?? throw new ArgumentException("No such handle type.");
+
+    private static GesHandle Handle(GesSchemaSet set, JsonElement raw) => Handle(HandleType(set, raw.GetProperty("type").GetString()!), raw);
+
+    // A handle of {"id", "part"}: the id belongs to the root of an attached or keyed type.
+    private static GesHandle Handle(GesHandleType type, JsonElement raw)
+    {
+        var id = KeyValue(raw.GetProperty("id"));
+        var part = raw.TryGetProperty("part", out var rawPart) ? KeyValue(rawPart) : default;
+        if (type.Root is not { } root) return GesHandle.Create(type.Name, id);
+        var rootHandle = GesHandle.Create(root.Name, id);
+        return type.IsKeyed ? GesHandle.CreateKeyed(type.Name, rootHandle, part) : GesHandle.CreateAttached(type.Name, rootHandle, part);
+    }
+
+    private static GesValue KeyValue(JsonElement raw) => raw.ValueKind == JsonValueKind.Number ? GesValue.GesInteger(raw.GetInt64()) : GesValue.GesText(raw.GetString()!);
+
+    private static string Key(GesValue key) => key.ValueKind == GesBytecodeTypeKind.Integer ? key.AsInteger().ToString(System.Globalization.CultureInfo.InvariantCulture) : key.AsText();
+
+    private static string Version(GesValue version) => version.IsNothing
+        ? "-"
+        : version.ValueKind == GesBytecodeTypeKind.Integer
+            ? version.AsInteger().ToString(System.Globalization.CultureInfo.InvariantCulture)
+            : Convert.ToHexString(version.AsBytes()).ToLowerInvariant();
+
+    // The objects of an owner: states parsed from GES literals, an optional revision, and objects the receiver may not read.
+    private sealed class Objects : IGesHandleResolver
+    {
+        private readonly List<GesHandle> _handles = [];
+        private readonly Dictionary<GesHandle, (GesValue State, long? Revision, bool Visible)> _objects = [];
+
+        internal Objects(GesHandleType type, JsonElement objects)
+        {
+            foreach (var raw in objects.EnumerateArray())
+            {
+                var handle = Handle(type, raw);
+                _handles.Add(handle);
+                _objects[handle] = (
+                    GesValue.ParseLiteral(raw.GetProperty("state").GetString()!),
+                    raw.TryGetProperty("revision", out var revision) ? revision.GetInt64() : null,
+                    !raw.TryGetProperty("visible", out var visible) || visible.GetBoolean());
+            }
+        }
+
+        public void Resolve(GesHandleResolveCall call)
+        {
+            if (!_objects.TryGetValue(call.Handle, out var entry)) call.SetMissing();
+            else if (!entry.Visible) call.SetNotVisible();
+            else if (entry.Revision is { } revision) call.SetState(entry.State, GesValue.GesInteger(revision));
+            else call.SetState(entry.State);
+        }
+
+        public IReadOnlyList<GesHandle>? Handles(GesHandle? root) => _handles;
     }
 
     private static GesNetworkOptions Options(JsonElement raw)
@@ -227,6 +306,7 @@ internal static class NetworkApiObservations
                 case "sendBudgetBytesPerSecond": options.SendBudgetBytesPerSecond = property.Value.GetInt64(); break;
                 case "maxTransferBytes": options.MaxTransferBytes = property.Value.GetInt64(); break;
                 case "deflateTransfers": options.DeflateTransfers = property.Value.GetBoolean(); break;
+                case "maxStoreBytes": options.MaxStoreBytes = property.Value.GetInt64(); break;
                 case "clientSecurity":
                     options.ClientSecurity = property.Value.GetString() switch
                     {
@@ -330,6 +410,9 @@ internal static class NetworkApiObservations
                     break;
                 case GesNetworkEventKind.Tick:
                     trace.Add($"{name} tick {next.TickNumber}");
+                    break;
+                case GesNetworkEventKind.StoreUpdated:
+                    trace.Add($"{name} store {next.Route}");
                     break;
             }
         }

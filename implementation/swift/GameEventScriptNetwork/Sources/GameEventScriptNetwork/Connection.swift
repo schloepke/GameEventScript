@@ -1,7 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-import GameEventScriptRuntime
+@_spi(Network) import GameEventScriptRuntime
 
 /// One side of a network connection: a synchronous state machine without threads, clocks or I/O.
 ///
@@ -47,10 +47,29 @@ public final class GesNetworkConnection {
     var peerDeflate = false
 
     let routeCount: Int
+    // Routes and store channels: a store's channel follows the routes (specs/Network.md#store-frames).
+    let channelCount: Int
     let classes: [GesNetworkClass]
     let localSends: [Bool]
     let maxBytes: [Int64]
     let topics: [GesNetworkTopic?]
+
+    // Stores, see ConnectionStore.swift.
+    let storeLinks: [GesNetworkStoreLink]
+    let maxStoreBytes: Int64
+    // The reliable serial behind the last queued store frame: a latest message set now waits until it is written.
+    var storeBarrier: Int64 = 0
+    // The bytes of deferred owner requests and the encoded bytes all receiver caches hold.
+    var storeDeferredBytes: Int64 = 0
+    var storeBytes: Int64 = 0
+    let storeFrame = GesWireBuffer()
+    let storeBody = GesWireBuffer()
+    let storeEntry = GesWireBuffer()
+    let storeBatch = GesHandleResolveBatch()
+    var storeStates: [GesHandleState] = []
+    var storeChanges: [GesEntryChange] = []
+    var storeIdentities: [GesHandle] = []
+    var storeCount = 0
 
     let token: [UInt8]
     var helloSent = false
@@ -292,6 +311,10 @@ public final class GesNetworkConnection {
                 sent = max(sent, publishes ? bytes + 1 : bytes)
             }
         }
+        // Both sides send and receive store frames.
+        let storeFrames = GesNetworkStoreLink.frameLimit(of: network)
+        received = max(received, storeFrames)
+        sent = max(sent, storeFrames)
         maxPending = Self.derived(options.maxPendingReceiveBytes, GesNetworkOptions.defaultPendingReceiveBytes, received, GesNetworkOptions.maximumBytes)
         maxSendQueue = Self.derived(options.maxSendQueueBytes, GesNetworkOptions.defaultSendQueueBytes, sent, GesNetworkOptions.maximumBytes)
         maxBaseline = Self.derived(options.maxBaselineBytes, GesNetworkOptions.defaultBaselineBytes, baseline, Int64(GesNetworkWire.maximumBaselineBytes))
@@ -321,6 +344,18 @@ public final class GesNetworkConnection {
             receiveLatest.append(latest && !local && !datagram ? GesNetworkReassembly() : nil)
             if datagram { partialLatest.append(latest && !local ? GesNetworkPartial() : nil) }
         }
+        // A store channel is reliable, and both sides send on it.
+        var storeLinks: [GesNetworkStoreLink] = []
+        for store in network.stores {
+            classes.append(.reliable)
+            localSends.append(false)
+            maxBytes.append(storeFrames)
+            topics.append(nil)
+            storeLinks.append(GesNetworkStoreLink(store, owner: (store.side == .client) == client, frameLimit: storeFrames))
+        }
+        channelCount = routeCount + network.stores.count
+        self.storeLinks = storeLinks
+        maxStoreBytes = options.maxStoreBytes
         self.classes = classes
         self.localSends = localSends
         self.maxBytes = maxBytes
@@ -478,10 +513,11 @@ public final class GesNetworkConnection {
     public func send(route: Int, payload: UnsafeRawBufferPointer) -> GesNetworkSendStatus {
         if route < 0 || route >= routeCount || !localSends[route] || topics[route] != nil { return .invalidRoute }
         if state != .connected { return .notConnected }
+        if !sendState(route, payload) { return .notConnected }
         if classes[route] == .bulk { return sendTransfer(route, payload) }
         if Int64(payload.count) > maxBytes[route] { return .messageTooLarge }
         if let slot = sendLatest[route] {
-            slot.set(payload)
+            slot.set(payload, barrier: storeBarrier)
             return .queued
         }
         if sendReliable.count >= GesNetworkSendQueue.maximumReliable || sendReliable.byteCount + Int64(payload.count) > maxSendQueue { return .queueFull }
@@ -512,9 +548,10 @@ public final class GesNetworkConnection {
         if state != .connected { return .notConnected }
         if !topic.subscribed { return .notSubscribed }
         if Int64(payload.count) >= maxBytes[route] { return .messageTooLarge }
+        if !sendState(route, payload) { return .notConnected }
         if let slot = sendLatest[route] {
             keepLast(route, payload)
-            if tickOpen { stageState(route, payload) } else { slot.set(payload) }
+            if tickOpen { stageState(route, payload) } else { slot.set(payload, barrier: storeBarrier) }
             return .queued
         }
         let length = encodeState(topic, payload, topic.next)
@@ -720,7 +757,7 @@ public final class GesNetworkConnection {
     func hasPendingFrames() -> Bool {
         if datagram { return hasPendingDatagramFrames() }
         if sendReliable.count > 0 || sendBulk.count > 0 || cancels.pendingCount > 0 || tickFrameDue { return true }
-        for slot in sendLatest where slot?.hasCurrent == true { return true }
+        for case let slot? in sendLatest where slot.hasCurrent && !barred(slot) { return true }
         return false
     }
 

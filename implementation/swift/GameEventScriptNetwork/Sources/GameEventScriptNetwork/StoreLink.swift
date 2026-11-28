@@ -1,0 +1,145 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+
+@_spi(Network) import GameEventScriptRuntime
+
+// The state of one store on one connection (specs/Network.md#stores): at the owner the resolver and the version of each entry the
+// receiver holds, at the receiver the cache with its pending fetches and requests.
+final class GesNetworkStoreLink {
+    // The store frame kinds (specs/Network.md#store-frames).
+    static let indexRequest: UInt8 = 0
+    static let indexAnswer: UInt8 = 1
+    static let resolveRequest: UInt8 = 2
+    static let entries: UInt8 = 3
+
+    // The longest module name of an index request, in UTF-8 bytes.
+    static let maxModuleBytes = 256
+
+    // The room a frame header takes besides a module name: the kind, the final flag and the count.
+    static let headerBytes = 1 + 1 + 10
+
+    // An entry id compared by its UTF-16 units, as the C# port's ordinal comparer does.
+    struct Key: Hashable {
+        let text: String
+
+        init(_ text: String) { self.text = text }
+
+        static func == (left: Key, right: Key) -> Bool { left.text.utf16.elementsEqual(right.text.utf16) }
+
+        func hash(into hasher: inout Hasher) {
+            for unit in text.utf16 { hasher.combine(unit) }
+        }
+    }
+
+    let store: GesNetworkStore
+
+    var type: GesHandleType { store.type }
+
+    // Whether this side owns the objects and answers the other side's requests.
+    let owner: Bool
+
+    // The largest store frame either side sends.
+    let frameLimit: Int
+
+    // The projection the owner's resolver answers; nil for the full state.
+    let projection: GesSchema?
+
+    // Owner: the resolver of the type and the party it answers for; nil until own.
+    var binding: GesHandleBinding?
+    var party = 0
+
+    // Owner: the version and encoding of every entry the receiver holds, by entry id.
+    var held: [Key: (version: GesHash32, encoded: [UInt8])] = [:]
+
+    // Owner: requests that wait for room in the send queue, in arrival order.
+    var deferred: [[UInt8]] = []
+    var deferredHead = 0
+
+    // Receiver: the cache, replaced by a new store on each change.
+    var cache: GesStore
+
+    // Receiver: the modules of the index requests not yet answered completely, in request order.
+    var fetches: [String] = []
+    var fetchHead = 0
+
+    // Receiver: the items of the index answer being received.
+    var indexItems: [GesEntryItem] = []
+
+    // Receiver: the ids of the entries requested and not yet answered.
+    var requested: Set<Key> = []
+
+    // Receiver: the bytes of the index answer pages received so far.
+    var indexBytes: Int64 = 0
+
+    // The identities collected for one request or one sent value, without repeats.
+    var misses: [GesHandle] = []
+    var missIds: Set<Key> = []
+
+    // Receiver: the encoded bytes the cache holds.
+    var bytes: Int64 = 0
+
+    // Receiver: the resolver programs read the cache through.
+    var resolver: (any GesHandleResolver)?
+
+    // The largest encoding of the view an entry may have, at most a frame, and a buffer of that length for deltas.
+    var scratchLength: Int { min(store.boundView.maxByteCount, frameLimit) }
+    lazy var deltaScratch = [UInt8](repeating: 0, count: scratchLength)
+
+    init(_ store: GesNetworkStore, owner: Bool, frameLimit: Int64) {
+        self.store = store
+        self.owner = owner
+        self.frameLimit = Int(frameLimit)
+        projection = store.view.name == store.type.stateName ? nil : store.view
+        cache = GesStore.cache(store.type, view: store.view)
+    }
+
+    // Whether a deferred request waits.
+    var hasDeferred: Bool { deferredHead < deferred.count }
+
+    // Takes the oldest deferred request.
+    func takeDeferred() -> [UInt8] {
+        let message = deferred[deferredHead]
+        deferredHead += 1
+        if deferredHead == deferred.count {
+            deferred.removeAll(keepingCapacity: true)
+            deferredHead = 0
+        }
+        return message
+    }
+
+    // The module of the oldest unanswered fetch, or nil.
+    var firstFetch: String? { fetchHead < fetches.count ? fetches[fetchHead] : nil }
+
+    // Removes the oldest unanswered fetch.
+    func completeFetch() {
+        fetchHead += 1
+        if fetchHead == fetches.count {
+            fetches.removeAll(keepingCapacity: true)
+            fetchHead = 0
+        }
+    }
+
+    // The largest store frame of a network: room for its largest entry and a header, at least 64 KiB; 0 without stores.
+    static func frameLimit(of network: GesBoundNetwork) -> Int64 {
+        if network.stores.isEmpty { return 0 }
+        var limit: Int64 = 65536
+        for store in network.stores {
+            let id = GesEntryDelta.idForm(store.type)
+            let longest = max(id.isText ? id.maxLength : 0, store.type.part.map { $0.isText ? $0.maxLength : 0 } ?? 0)
+            let key = 1 + max(10, 5 + min(longest, GesNetworkOptions.maximumBytes))
+            // An identity of two keys, the form, the content hash, a native version and the payload with its length.
+            let entry = 2 * key + 1 + 32 + 34 + 10 + min(Int64(store.boundView.maxByteCount), GesNetworkOptions.maximumBytes)
+            limit = max(limit, entry + 512)
+        }
+        return min(limit, GesNetworkOptions.maximumBytes)
+    }
+
+    // Whether an entry id lies in a module: every id for the empty module name.
+    static func inModule(_ id: String, _ module: String) -> Bool {
+        if module.isEmpty { return true }
+        let units = id.utf16
+        let prefix = module.utf16
+        if units.count <= prefix.count || !units.starts(with: prefix) { return false }
+        return units[units.index(units.startIndex, offsetBy: prefix.count)] == 0x2E
+    }
+}

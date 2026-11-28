@@ -85,6 +85,22 @@ public sealed class GesStoreEntry
         Origin = origin;
     }
 
+    // An entry of a network cache: the content hash of its view state, its native version and its encoding, which the next sync
+    // compares and deltas start from.
+    internal GesStoreEntry(string id, GesHandle handle, GesValue value, GesSourceLocation origin, GesHash32 contentVersion, GesValue native, byte[] encoded)
+        : this(id, handle, value, origin)
+    {
+        ContentVersion = contentVersion;
+        Native = native;
+        Encoded = encoded;
+    }
+
+    internal GesHash32 ContentVersion { get; }
+
+    internal GesValue Native { get; }
+
+    internal byte[]? Encoded { get; }
+
     /// <summary>Gets the entry's id: its module name, a <c>.</c> and its key, or only its key at the root.</summary>
     public string Id { get; }
 
@@ -194,11 +210,39 @@ public sealed class GesStore : IGesHandleResolver
     private readonly GesStoreEntry[] _entries;
     private readonly GesHandle[] _sources;
 
-    private GesStore(GesHandleType type, GesStoreEntry[] entries, GesHandle[] sources)
+    private GesStore(GesHandleType type, GesStoreEntry[] entries, GesHandle[] sources, GesResolvedDeclaration? view = null)
     {
         Type = type;
         _entries = entries;
         _sources = sources;
+        View = view;
+    }
+
+    // The view a network cache holds, the owner's projection or the full state; null for a store read from documents.
+    internal GesResolvedDeclaration? View { get; }
+
+    // An empty network cache of an owned type (specs/Network.md#stores).
+    internal static GesStore Cache(GesHandleType type, GesResolvedDeclaration view) => new(type, [], [], view);
+
+    // A copy of a network cache with entries put by id and ids removed; the receiver replaces its cache by it.
+    internal GesStore Apply(IReadOnlyList<GesStoreEntry> puts, IReadOnlyCollection<string> removes)
+    {
+        var entries = new List<GesStoreEntry>(_entries.Length + puts.Count);
+        var replaced = new Dictionary<string, GesStoreEntry>(StringComparer.Ordinal);
+        foreach (var put in puts) replaced[put.Id] = put;
+        var removed = new HashSet<string>(removes, StringComparer.Ordinal);
+        foreach (var entry in _entries)
+            if (!removed.Contains(entry.Id) && !replaced.ContainsKey(entry.Id)) entries.Add(entry);
+        foreach (var put in replaced.Values) entries.Add(put);
+        entries.Sort((left, right) => string.CompareOrdinal(left.Id, right.Id));
+        return new GesStore(Type, entries.ToArray(), _sources, View);
+    }
+
+    // The id of an entry for a handle: the handle's text after `@Name:`, without version or projection.
+    internal static string EntryId(GesHandle handle)
+    {
+        var text = handle.WithView(default, "").ToString();
+        return text.Substring(handle.TypeName.Length + 2);
     }
 
     /// <summary>Gets the handle type of every entry.</summary>
@@ -339,12 +383,49 @@ public sealed class GesStore : IGesHandleResolver
         return new Reading(type, sources.Read, others).Run(names, sources);
     }
 
-    /// <summary>Answers a handle of a known id with its entry's state and, for a type <c>versioned by hash(#ges)</c>, its content hash; any other as missing.</summary>
+    /// <summary>Returns whether the store holds an entry for a handle's identity, its id and part; its version is not compared.</summary>
+    /// <param name="handle">The handle.</param>
+    /// <returns><see langword="true"/> when the store has an entry of the handle's type with its identity.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="handle"/> is <see langword="null"/>.</exception>
+    public bool Contains(GesHandle handle)
+    {
+        if (handle is null) throw new ArgumentNullException(nameof(handle));
+        if (handle.TypeName != Type.Name) return false;
+        if (View is not null) return this[EntryId(handle)] is not null;
+        return !handle.HasPart && handle.Id.ValueKind == GesBytecodeTypeKind.Text && this[handle.Id.AsText()] is not null;
+    }
+
+    /// <summary>
+    /// Answers a handle of a known id with its entry's state and, for a type <c>versioned by hash(#ges)</c>, its content hash; any
+    /// other as missing. A network cache (specs/Network.md#stores) answers its entries with their versions, and a view it does not
+    /// hold, wider than the owner's projection, as not visible.
+    /// </summary>
     /// <param name="call">The call holding the handle.</param>
     public void Resolve(GesHandleResolveCall call)
     {
         if (call is null) throw new ArgumentNullException(nameof(call));
         var handle = call.Handle;
+        if (View is { } view)
+        {
+            if (this[EntryId(handle)] is not { } cached)
+            {
+                call.SetMissing();
+                return;
+            }
+
+            var requested = call.Projection?.Declaration ?? Type.Resolved.State!;
+            if (requested != view && !requested.Narrows(view))
+            {
+                call.SetNotVisible();
+                return;
+            }
+
+            var version = GesEntryDelta.AnswerVersion(Type, cached.ContentVersion, cached.Native);
+            if (version.IsNothing) call.SetState(cached.Value);
+            else call.SetState(cached.Value, version);
+            return;
+        }
+
         if (handle.HasPart || handle.Id.ValueKind != GesBytecodeTypeKind.Text || this[handle.Id.AsText()] is not { } entry)
         {
             call.SetMissing();
@@ -355,15 +436,23 @@ public sealed class GesStore : IGesHandleResolver
         else call.SetState(entry.Value);
     }
 
-    /// <summary>Lists the handle of every entry, sorted by id, without versions; a store's type has no root, so a root lists none.</summary>
-    /// <param name="root">Ignored unless set: a store's type has no root, so nothing is attached to or keyed by one.</param>
-    /// <returns>The entry handles, or an empty list for a root.</returns>
+    /// <summary>
+    /// Lists the handle of every entry, sorted by id, without versions. A document store's type has no root, so a root lists none; a
+    /// network cache of a keyed type lists for a root the entries keyed by it.
+    /// </summary>
+    /// <param name="root">Null for every entry, else the root whose keyed entries are listed.</param>
+    /// <returns>The entry handles.</returns>
     public IReadOnlyList<GesHandle>? Handles(GesHandle? root)
     {
-        if (root is not null) return Array.Empty<GesHandle>();
-        var result = new GesHandle[_entries.Length];
-        for (var index = 0; index < result.Length; index++) result[index] = _entries[index].Handle.WithView(default, "");
-        return new GesReadOnlyArray<GesHandle>(result);
+        var result = new List<GesHandle>(root is null ? _entries.Length : 0);
+        foreach (var entry in _entries)
+        {
+            // Only a network cache of a keyed type has entries keyed by a root: those with the root's id.
+            if (root is not null && (Type.Root?.Name != root.TypeName || !GesHandleStates.VersionEquals(entry.Handle.Id, root.Id))) continue;
+            result.Add(entry.Handle.WithView(default, ""));
+        }
+
+        return new GesReadOnlyArray<GesHandle>(result.ToArray());
     }
 
     private static Dictionary<string, GesStore> Dependencies(GesHandleType type, IReadOnlyList<GesStore>? dependencies)

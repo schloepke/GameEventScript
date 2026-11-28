@@ -216,15 +216,12 @@ here.
 
 ## Network
 
-- Phase D2, network protocol for handles: the part of phase D of the store/projection assignment (§0 "Mitgeschickter
-  Zustand", §5 "Über das Wire") that phase D left out. Phase D delivered `owns ... as :P sending state` as syntax,
-  checking, network hash and layout only. Open: a receiver fetches the index (id + hash) of an owned handle type,
-  compares it with its cache and loads only new or changed entries; the receiver's cache is a store of the same type,
-  which the receiver reads and the owning side's store answers (Documents.md#the-store-model); `owns` routes
-  generate the network resolve, batched like `ResolveMany`; `sending state` actually sends the state (full or the
-  route's projection) with a delta per connection, the sender remembering which version each party holds; the first
-  query lists the entries of one module. Decide there whether a field may choose between sent-along state and lazy
-  resolve instead of one choice per handle type. Not needed while stores are read only on the server.
+- `resolved` handler parameters and `h is resolved` on network receivers: `on Shoot(shotAt as @Target resolved)` lets
+  the receiving end hold a message until the store entries of the named handles arrive, drop it when one is `missing`
+  or `notVisible`, keep the order per route and let a newer `latest` message replace a held one; `h is resolved` asks
+  whether the receiver's store caches an entry. The receiver store already answers `Contains` and the store frames keep
+  their order with the messages (specs/Network.md#stores). A per-field choice between sent-along state and lazy resolve
+  is not planned for now; each handle type has one choice per network.
 
 ## Performance and optimizer follow-ups
 

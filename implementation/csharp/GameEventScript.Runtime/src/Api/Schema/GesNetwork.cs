@@ -132,18 +132,141 @@ public sealed class GesNetwork
         parameters ??= new GesSchemaParameters();
         var roots = new GesBoundSchema[Routes.Count];
         for (var index = 0; index < roots.Length; index++) roots[index] = Routes[index].Root.Bind(parameters);
-        return new GesBoundNetwork(this, roots);
+        return new GesBoundNetwork(this, roots, GesNetworkStore.Collect(this, parameters));
+    }
+}
+
+/// <summary>
+/// The store of one handle type a network synchronizes (specs/Network.md#stores): an owned type with state, or a type attached
+/// to an owned root. Its owner answers the other side's index and resolve requests on the store's channel. Immutable.
+/// </summary>
+public sealed class GesNetworkStore
+{
+    internal GesNetworkStore(int index, int channel, GesHandleType type, GesNetworkSide side, GesSchema view, GesBoundSchema boundView, bool sendsState)
+    {
+        Index = index;
+        Channel = channel;
+        Type = type;
+        Side = side;
+        View = view;
+        BoundView = boundView;
+        SendsState = sendsState;
+    }
+
+    /// <summary>Gets the store's position among the network's stores, counting from 0.</summary>
+    public int Index { get; }
+
+    /// <summary>Gets the store's channel on the wire: the route count plus its index plus 1.</summary>
+    public int Channel { get; }
+
+    /// <summary>Gets the handle type whose objects the store holds.</summary>
+    public GesHandleType Type { get; }
+
+    /// <summary>Gets the side that owns the objects and answers requests.</summary>
+    public GesNetworkSide Side { get; }
+
+    /// <summary>Gets the view the other side reads: the owner's projection, or else the type's state.</summary>
+    public GesSchema View { get; }
+
+    /// <summary>Gets the view bound to the network's parameter values, the encoding of each entry.</summary>
+    public GesBoundSchema BoundView { get; }
+
+    /// <summary>Gets whether the owner sends the view state with each handle its routes carry (<c>sending state</c>).</summary>
+    public bool SendsState { get; }
+
+    // The stores of a network: every owned type with state in the order of the owns routes, then every type with state attached
+    // to an owned root that a route root or a store view reaches, by name. Each view is bound with the network's parameters.
+    internal static GesNetworkStore[] Collect(GesNetwork network, GesSchemaParameters parameters)
+    {
+        var owned = new Dictionary<GesResolvedHandle, GesNetworkOwner>();
+        foreach (var owner in network.Owners) owned[owner.Handle.Resolved] = owner;
+        var declarations = new List<GesResolvedDeclaration>();
+        foreach (var route in network.Routes) declarations.Add(route.Root.Declaration);
+        foreach (var owner in network.Owners)
+            if (owner.Handle.Resolved.State is { } state) declarations.Add(owner.Projection?.Declaration ?? state);
+        var attached = new SortedDictionary<string, GesResolvedHandle>(StringComparer.Ordinal);
+        var visited = new HashSet<GesResolvedDeclaration>();
+        for (var next = 0; next < declarations.Count; next++)
+        {
+            foreach (var handle in GesNetworkReach.Handles(declarations[next], visited))
+            {
+                if (!handle.Attached || handle.State is null || !owned.ContainsKey(handle.Root!) || !attached.TryAdd(handle.Name, handle)) continue;
+                declarations.Add(handle.State);
+            }
+        }
+
+        var stores = new List<GesNetworkStore>();
+        var routeCount = network.Routes.Count;
+        foreach (var owner in network.Owners)
+        {
+            if (owner.Handle.Resolved.State is not { } state) continue;
+            var view = owner.Projection ?? state.Public;
+            stores.Add(new GesNetworkStore(stores.Count, routeCount + stores.Count + 1, owner.Handle, owner.Side, view, view.Bind(parameters), owner.SendsState));
+        }
+
+        foreach (var handle in attached.Values)
+        {
+            var root = owned[handle.Root!];
+            var view = handle.State!.Public;
+            stores.Add(new GesNetworkStore(stores.Count, routeCount + stores.Count + 1, handle.Public, root.Side, view, view.Bind(parameters), root.SendsState));
+        }
+
+        return stores.ToArray();
+    }
+}
+
+// The handle types a declaration reaches at any depth: through fields, union members, List and Map elements and references.
+internal static class GesNetworkReach
+{
+    internal static List<GesResolvedHandle> Handles(GesResolvedDeclaration declaration, HashSet<GesResolvedDeclaration> visited)
+    {
+        var result = new List<GesResolvedHandle>();
+        var pending = new Stack<GesResolvedDeclaration>();
+        if (visited.Add(declaration)) pending.Push(declaration);
+        var types = new Stack<GesResolvedType>();
+        while (pending.Count > 0)
+        {
+            var current = pending.Pop();
+            foreach (var member in current.Members)
+                if (visited.Add(member)) pending.Push(member);
+            foreach (var field in current.Fields)
+                foreach (var alternative in field.Alternatives) types.Push(alternative);
+            while (types.Count > 0)
+            {
+                var type = types.Pop();
+                if (type.Handle is { } handle && !result.Contains(handle)) result.Add(handle);
+                if (type.Element is { } element)
+                    foreach (var alternative in element) types.Push(alternative);
+                if (type.Reference is { } reference && visited.Add(reference)) pending.Push(reference);
+            }
+        }
+
+        return result;
     }
 }
 
 /// <summary>A network bound to parameter values. Immutable; it can be shared between threads and connections.</summary>
 public sealed class GesBoundNetwork
 {
-    internal GesBoundNetwork(GesNetwork network, GesBoundSchema[] roots)
+    private readonly Dictionary<string, GesNetworkStore> _storesByName = new(StringComparer.Ordinal);
+    private readonly bool[] _carriesState;
+
+    internal GesBoundNetwork(GesNetwork network, GesBoundSchema[] roots, GesNetworkStore[] stores)
     {
         Network = network;
         Roots = new GesReadOnlyArray<GesBoundSchema>(roots);
-        CanonicalForm = Form(network, roots);
+        Stores = new GesReadOnlyArray<GesNetworkStore>(stores);
+        foreach (var store in stores) _storesByName[store.Type.Name] = store;
+        _carriesState = new bool[roots.Length];
+        for (var index = 0; index < roots.Length; index++)
+        {
+            var route = network.Routes[index];
+            if (route.DeliveryClass == GesNetworkClass.Bulk) continue;
+            foreach (var handle in GesNetworkReach.Handles(route.Root.Declaration, new HashSet<GesResolvedDeclaration>()))
+                if (_storesByName.TryGetValue(handle.Name, out var store) && store.SendsState && store.Side == route.Side) _carriesState[index] = true;
+        }
+
+        CanonicalForm = Form(network, roots, stores);
         Hash = GesSchemaCanonical.Hash(CanonicalForm);
     }
 
@@ -153,13 +276,30 @@ public sealed class GesBoundNetwork
     /// <summary>Gets the bound root of each route, by route index.</summary>
     public GesReadOnlyArray<GesBoundSchema> Roots { get; }
 
+    /// <summary>Gets the stores the network synchronizes, by store index (specs/Network.md#stores).</summary>
+    public GesReadOnlyArray<GesNetworkStore> Stores { get; }
+
     /// <summary>Gets the canonical form the network hash runs over.</summary>
     public string CanonicalForm { get; }
 
     /// <summary>Gets the network hash: FNV-1a 64 over the canonical form, which the handshake compares.</summary>
     public ulong Hash { get; }
 
-    private static string Form(GesNetwork network, GesBoundSchema[] roots)
+    /// <summary>Returns the store of a handle type.</summary>
+    /// <param name="typeName">The handle type's name without <c>@</c>.</param>
+    /// <returns>The store, or <see langword="null"/> when the network has none for the type.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="typeName"/> is <see langword="null"/>.</exception>
+    public GesNetworkStore? FindStore(string typeName)
+    {
+        if (typeName is null) throw new ArgumentNullException(nameof(typeName));
+        return _storesByName.TryGetValue(typeName, out var store) ? store : null;
+    }
+
+    // Whether a reliable or latest route's root reaches a handle of a store its side owns and sends the state of: the walker plan of
+    // `sending state` (specs/Network.md#sending-state). A bulk route never carries state.
+    internal bool CarriesState(int route) => _carriesState[route];
+
+    private static string Form(GesNetwork network, GesBoundSchema[] roots, GesNetworkStore[] stores)
     {
         var text = new StringBuilder();
         text.Append("gesn1\nnetwork ").Append(network.Name).Append('\n');
@@ -184,6 +324,17 @@ public sealed class GesBoundNetwork
                 .Append(owner.Handle.Resolved.State is { } state ? GesSchemaCanonical.Hex(state.Public.Hash) : "none");
             if (owner.Projection is { } projection) text.Append(" as ").Append(projection.Name).Append(' ').Append(GesSchemaCanonical.Hex(projection.Hash));
             if (owner.SendsState) text.Append(" sending");
+            text.Append('\n');
+        }
+
+        foreach (var store in stores)
+        {
+            text.Append("store ")
+                .Append(store.Type.Name).Append(' ')
+                .Append(store.Side == GesNetworkSide.Client ? "client" : "server").Append(' ')
+                .Append(store.View.Name).Append(' ')
+                .Append(GesSchemaCanonical.Hex(store.BoundView.BindingHash));
+            if (store.SendsState) text.Append(" sending");
             text.Append('\n');
         }
 

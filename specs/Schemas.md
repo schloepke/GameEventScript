@@ -877,8 +877,8 @@ checking accepts it.
 `server owns @Target`. At most one `owns` route names a type per network; an attached type has no route of its own,
 since its root's owner owns it; a keyed type has its own. `server owns @Unit as :UnitPublic` lets the other side read the state only as that
 [projection](#projections), and `sending state` declares that the owner sends the state along with its handles; the
-[network declaration](Network.md#declaration) owns their rules. Sessions do not yet transfer handle state or resolve
-handles over the network: `sending state` enters only the network hash and the generated layout.
+[network declaration](Network.md#declaration) owns their rules; a session synchronizes the [store](Network.md#stores)
+of such a type with [entry deltas](#entry-deltas).
 
 A projected side has no revision of its own, so revision handles cross towards it unpinned; a revision counter per
 projection that would let it pin them is an open point.
@@ -1719,6 +1719,52 @@ check that needs the baseline takes place at the item that triggers it:
 - whether the baseline ascends strictly: at the form bit, before any section;
 - whether the baseline holds an added key: at that added element;
 - whether a position is both removed and changed: at the changed position.
+
+### Entry deltas
+
+> **Since: Unreleased**
+
+An entry is one object of a handle type on the wire: its identity, the content hash of its *view state* and the view
+state encoded as a [full record](#records) of the view, the projection or state schema a side reads. Entries are
+compared by identity: a list of entries sorted by identity differs from a baseline list by the identities only in the
+baseline (*removed*), only in the list (*added*) and in both with another content hash (*changed*). An equal content
+hash skips the comparison of the states. A [network store](Network.md#stores) uses it; later Map deltas keyed by
+handles share it.
+
+Varints are unsigned LEB128 of at most 64 bits in their shortest form, so a last byte of zero is valid only as the
+single byte of 0; anything else is `wire.invalidNumber`. A zigzag integer maps `n` to `(n << 1) ^ (n >> 63)`. A Text
+is a varint UTF-8 byte count and the bytes, invalid UTF-8 being `wire.invalidText`; data that ends early is
+`wire.truncated`.
+
+**Identity.** The id and then the part of a handle, never its version or projection. Each is written as a key: `0`
+and a Text, `1` and a zigzag integer, or for a missing part `2`. A type with a part has the id form of its root. A
+reader rejects a key of the other form with `wire.typeMismatch`, a part for a type without one with `wire.typeMismatch`,
+an integer outside the key's range with `wire.outOfRange`, a Text beyond its length with `wire.invalidCount` and another
+tag with `wire.invalidTag`.
+
+**Content hash.** The [content hash](#content-hash) of the view state, normalized against the view, in 32 bytes; for a
+type `versioned by hash(#ges)` read through its state schema it equals the version.
+
+**Index item.** An identity and a content hash.
+
+**Entry.** An identity and one form byte:
+
+| Form | Meaning | Rest |
+| --- | --- | --- |
+| `0` full | the view state | content hash, native version, varint byte count and the full record |
+| `1` delta | the view state against the entry the receiver holds | content hash, native version, varint byte count and a [delta](#deltas) of the full record against the held one |
+| `2` unchanged | the receiver's entry is current | nothing |
+| `3` removed | the object left the listed set | nothing |
+| `4` missing | the owner has no such object | nothing |
+| `5` not visible | the object exists, but the receiver may not read it | nothing |
+
+The native version is `0` for none, `1` and a zigzag integer, or `2` and a varint byte count of at most 32 and the
+bytes. A type versioned by `revision`, `sha1` or `sha256` carries its version there; every other type carries none,
+since its version is the content hash or it has none. Anything else is `wire.missingVersion`, another tag or form
+`wire.invalidTag`. A writer sends a delta only against an entry the receiver holds and only when it is shorter than the
+full record. A delta without a held entry, or one that does not end at its byte count, is `wire.invalidDelta`; a full
+record must fill its byte count exactly, else `wire.invalidPadding`. The reader checks the content hash against the
+decoded state.
 
 ### Zones
 

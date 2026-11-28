@@ -54,7 +54,7 @@ extension GesNetworkConnection {
         // A full send window (the packet 1024 before the next one still outstanding) holds every frame back.
         if sentCount >= Int64(Self.recordedPackets) && recordOutstanding[Int(sentCount % Int64(Self.recordedPackets))] { return false }
         if tickFrameDue || cancels.pendingCount > 0 || sendReliable.lost.count > 0 || sendReliable.hasNew || sendBulk.lost.count > 0 || sendBulk.hasNew { return true }
-        for slot in sendLatest where slot?.hasPending == true { return true }
+        for case let slot? in sendLatest where slot.hasPending && !barred(slot) { return true }
         return false
     }
 
@@ -308,7 +308,7 @@ extension GesNetworkConnection {
         if frameUnits < Self.microsecondsPerSecond { return fail(GesNetworkCodes.rateExceeded) }
         frameUnits -= Self.microsecondsPerSecond
         var channel: UInt32 = 0
-        if Wire.readVarint(packet, &position, &channel) != 1 || Int(channel) > routeCount { return fail(GesNetworkCodes.malformed) }
+        if Wire.readVarint(packet, &position, &channel) != 1 || Int(channel) > channelCount { return fail(GesNetworkCodes.malformed) }
         if channel == 0 {
             if position == packet.count { return fail(GesNetworkCodes.malformed) }
             let kind = packet[position]
@@ -629,7 +629,7 @@ extension GesNetworkConnection {
             lost.consume(chunk)
         }
 
-        while slot.hasCurrent && !slot.sent && fragmentRoom > 0 {
+        while slot.hasCurrent && !slot.sent && fragmentRoom > 0 && !barred(slot) {
             let id = slot.started ? slot.id : slot.nextId
             let offset = slot.offset
             var chunk = 0

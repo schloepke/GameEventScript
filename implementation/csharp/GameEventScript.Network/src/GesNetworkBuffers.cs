@@ -74,6 +74,9 @@ internal sealed class GesNetworkSendQueue(bool preassigned = false)
 
     internal long Serial(int index) => _firstSerial + index;
 
+    // The serial the next queued message gets.
+    internal long NextSerial => _firstSerial + _count;
+
     internal bool Cancelled(int index) => _cancelled[Slot(index)];
 
     internal string Code(int index) => _codes[Slot(index)];
@@ -350,10 +353,16 @@ internal sealed class GesNetworkLatestSlot(bool datagram)
     // Whether a message was ever completely sent: Id then names the newest one.
     internal bool HasSent;
 
-    internal void Set(ReadOnlySpan<byte> payload, bool member = false)
+    // The reliable serial below which every message must be written, on a datagram transport acknowledged, before the current
+    // or the waiting message starts: the store frames queued before it (specs/Network.md#store-frames).
+    internal long Barrier;
+    internal long WaitingBarrier;
+
+    internal void Set(ReadOnlySpan<byte> payload, bool member = false, long barrier = 0)
     {
         if (HasCurrent && Started && !Sent)
         {
+            WaitingBarrier = barrier;
             if (_waiting.Length < payload.Length) _waiting = new byte[Math.Max(payload.Length, _waiting.Length * 2)];
             payload.CopyTo(_waiting);
             WaitingLength = payload.Length;
@@ -366,6 +375,7 @@ internal sealed class GesNetworkLatestSlot(bool datagram)
         if (_current.Length < payload.Length) _current = new byte[Math.Max(payload.Length, _current.Length * 2)];
         payload.CopyTo(_current);
         CurrentMember = member || (HasCurrent && !Started && CurrentMember);
+        Barrier = barrier;
         CurrentLength = payload.Length;
         HasCurrent = true;
         Started = Sent = false;
@@ -385,6 +395,7 @@ internal sealed class GesNetworkLatestSlot(bool datagram)
             (_current, _waiting) = (_waiting, _current);
             CurrentLength = WaitingLength;
             CurrentMember = WaitingMember;
+            Barrier = WaitingBarrier;
             HasWaiting = false;
             Lost.Clear();
             return;

@@ -369,7 +369,7 @@ extension GesNetworkConnection {
         packetFrames += 1
         frameUnits -= Self.microsecondsPerSecond
         var channel: UInt32 = 0
-        if Wire.readVarint(packet, &position, &channel) != 1 || Int(channel) > routeCount { return fail(GesNetworkCodes.malformed) }
+        if Wire.readVarint(packet, &position, &channel) != 1 || Int(channel) > channelCount { return fail(GesNetworkCodes.malformed) }
         if channel == 0 {
             // Control frames: a stream or message transport carries only cancels and ticks.
             if position == packet.count { return fail(GesNetworkCodes.malformed) }
@@ -438,6 +438,7 @@ extension GesNetworkConnection {
     // Reports a complete message with its id; a topic message becomes its state's full record, numbered by the id of a
     // latest message or the topic's count of reliable states. False when it closed the connection.
     func deliver(_ route: Int, _ id: UInt16, _ message: UnsafeRawBufferPointer) -> Bool {
+        if route >= routeCount { return receiveStoreFrame(route - routeCount, message) }
         if classes[route] == .bulk { return deliverTransfer(route, id, message) }
         var message = message
         if let topic = topics[route] {

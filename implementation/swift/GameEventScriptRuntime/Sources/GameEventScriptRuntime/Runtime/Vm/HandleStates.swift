@@ -3,12 +3,19 @@
 
 @_spi(Syntax) import GameEventScriptSyntax
 
-// One handle type a host registered with its resolver.
-final class GesHandleBinding {
-    let type: GesHandleType
-    let resolver: any GesHandleResolver
+/// One handle type registered with its resolver.
+@_spi(Network)
+public final class GesHandleBinding {
+    /// The handle type.
+    public let type: GesHandleType
+    /// The resolver that answers the type's reads.
+    public let resolver: any GesHandleResolver
 
-    init(type: GesHandleType, resolver: any GesHandleResolver) {
+    /// Creates a binding.
+    /// - Parameters:
+    ///   - type: The handle type.
+    ///   - resolver: The resolver of the type.
+    public init(type: GesHandleType, resolver: any GesHandleResolver) {
         self.type = type
         self.resolver = resolver
     }
@@ -17,16 +24,21 @@ final class GesHandleBinding {
 // A resolved handle state: the normalized state Record of the read view, or Nothing for a missing or not visible object,
 // and the view's version. A projected read answered with the full state also keeps that state and its version, so the
 // cache serves later reads of other views.
-struct GesHandleState {
-    let state: GesValue
-    let version: GesValue
-    var notVisible = false
+@_spi(Network)
+public struct GesHandleState {
+    /// The normalized state Record of the read view, or Nothing for a missing or not visible object.
+    public let state: GesValue
+    /// The view's version, or Nothing.
+    public let version: GesValue
+    /// Whether the object exists but is not visible to the reading party.
+    public var notVisible = false
     var full = GesValue.nothing
     var fullVersion = GesValue.nothing
 }
 
-// Resolves handle states for the VM and refs for the host (specs/HostRuntime.md#handles).
-enum GesHandleStates {
+/// Resolves handle states for the VM and refs for the host (specs/HostRuntime.md#handles).
+@_spi(Network)
+public enum GesHandleStates {
     // Asks the type's resolver for the state of the handle's view, checks it against the schema it names and the view,
     // with defaults applied, and checks the versions. Failures throw a runtime fault that ends the handler.
     static func resolve(_ binding: GesHandleBinding, _ call: GesHandleResolveCall, _ handle: GesHandle, _ projection: GesSchema?, _ party: Int) throws -> GesHandleState {
@@ -42,8 +54,12 @@ enum GesHandleStates {
         return try check(binding.type, call)
     }
 
-    // Asks the resolver for all calls of the batch at once; the caller checks each call and ends the batch.
-    static func resolveMany(_ binding: GesHandleBinding, _ batch: GesHandleResolveBatch) throws {
+    /// Asks the resolver for all calls of the batch at once; the caller checks each call and ends the batch.
+    /// - Parameters:
+    ///   - binding: The type and its resolver.
+    ///   - batch: The calls.
+    /// - Throws: A runtime error when the resolver fails.
+    public static func resolveMany(_ binding: GesHandleBinding, _ batch: GesHandleResolveBatch) throws {
         do {
             try binding.resolver.resolveMany(batch)
         } catch let fault as any GesFatalRuntimeError {
@@ -54,8 +70,13 @@ enum GesHandleStates {
         }
     }
 
-    // Checks the answer of one call while it is still valid.
-    static func check(_ type: GesHandleType, _ call: GesHandleResolveCall) throws -> GesHandleState {
+    /// Checks the answer of one call while it is still valid.
+    /// - Parameters:
+    ///   - type: The handle type.
+    ///   - call: The answered call.
+    /// - Returns: The checked state.
+    /// - Throws: A runtime error when the answer is invalid.
+    public static func check(_ type: GesHandleType, _ call: GesHandleResolveCall) throws -> GesHandleState {
         let handle = call.handle
         let symbol = handle.description
         let answer = call.answer
@@ -164,7 +185,12 @@ enum GesHandleStates {
         }
     }
 
-    static func versionEquals(_ left: GesValue, _ right: GesValue) -> Bool {
+    /// Whether two versions are equal: both Integers or both Bytes with equal contents, or both Nothing.
+    /// - Parameters:
+    ///   - left: One version.
+    ///   - right: The other version.
+    /// - Returns: true when they are equal.
+    public static func versionEquals(_ left: GesValue, _ right: GesValue) -> Bool {
         if left.valueKind != right.valueKind { return false }
         switch left.valueKind {
         case .integer: return left.asInteger == right.asInteger
@@ -221,8 +247,13 @@ enum GesHandleStates {
         }
     }
 
-    // Asks the resolver for the handles of the store or of one root's parts; nil for a type that does not enumerate.
-    static func handles(_ binding: GesHandleBinding, _ root: GesHandle?) throws -> [GesHandle]? {
+    /// Asks the resolver for the handles of the store or of one root's parts.
+    /// - Parameters:
+    ///   - binding: The type and its resolver.
+    ///   - root: nil for every handle, else the root whose parts are listed.
+    /// - Returns: The handles; nil for a type that does not enumerate.
+    /// - Throws: A runtime error when the resolver fails.
+    public static func handles(_ binding: GesHandleBinding, _ root: GesHandle?) throws -> [GesHandle]? {
         do {
             return try binding.resolver.handles(root: root)
         } catch let fault as any GesFatalRuntimeError {
@@ -232,8 +263,12 @@ enum GesHandleStates {
         }
     }
 
-    // A list of handles the resolver gave that the store read cannot use.
-    static func invalidHandles(_ type: GesHandleType, _ reason: String) -> GesRuntimeError {
+    /// The error for a list of handles the resolver gave that a store read cannot use.
+    /// - Parameters:
+    ///   - type: The handle type.
+    ///   - reason: What is wrong with the list.
+    /// - Returns: The runtime error.
+    public static func invalidHandles(_ type: GesHandleType, _ reason: String) -> any Error {
         fault(GesDiagnosticCodes.runtimeHandleResolveFailed, "The resolver of @\(type.name) listed \(reason).", "@" + type.name)
     }
 

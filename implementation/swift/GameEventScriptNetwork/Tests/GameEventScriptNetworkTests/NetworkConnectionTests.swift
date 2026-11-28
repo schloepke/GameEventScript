@@ -58,7 +58,7 @@ final class NetworkConnectionTests: XCTestCase {
                 events.append("message \(next.route) \(hex(next.payload))")
             case .closed:
                 events.append("closed \(next.code) '\(next.detail)' \(next.byPeer ? "peer" : "local")")
-            case .transferProgress, .transferCancelled, .tick:
+            case .transferProgress, .transferCancelled, .tick, .storeUpdated:
                 break
             }
         }

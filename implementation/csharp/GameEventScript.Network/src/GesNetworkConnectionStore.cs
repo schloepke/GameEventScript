@@ -1,0 +1,661 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+
+using System;
+using System.Collections.Generic;
+using System.Text;
+using GameEventScript.Api;
+using GameEventScript.Runtime.Values;
+using GameEventScript.Runtime.Vm;
+using Link = GameEventScript.Network.GesNetworkStoreLink;
+
+namespace GameEventScript.Network;
+
+// The stores of a connection (specs/Network.md#stores): the owner answers index and resolve requests with entries and
+// sends the entries a sent value names; the receiver keeps the cache a program reads through its resolver.
+public sealed partial class GesNetworkConnection
+{
+    private static readonly GesSourceLocation NetworkOrigin = new("network");
+
+    private readonly Link[] _storeLinks;
+    private readonly long _maxStoreBytes;
+
+    // The reliable serial behind the last queued store frame: a latest message set now waits until it is written.
+    private long _storeBarrier;
+
+    // The bytes of deferred owner requests and the encoded bytes all receiver caches hold.
+    private long _storeDeferredBytes;
+    private long _storeBytes;
+
+    private readonly GesWireBuffer _storeFrame = new();
+    private readonly GesWireBuffer _storeBody = new();
+    private readonly GesWireBuffer _storeEntry = new();
+    private readonly GesHandleResolveBatch _storeBatch = new();
+    private readonly List<GesHandleState> _storeStates = [];
+    private readonly List<GesEntryChange> _storeChanges = [];
+    private readonly List<GesHandle> _storeIdentities = [];
+    private int _storeCount;
+
+    /// <summary>
+    /// Registers the resolver that answers the other side's index and resolve requests for a store this side owns, and whose
+    /// states a value sent on a route with <c>sending state</c> carries. A later call replaces it.
+    /// </summary>
+    /// <param name="type">The handle type of a store this side owns.</param>
+    /// <param name="resolver">The resolver; its <see cref="IGesHandleResolver.Handles"/> lists the store's objects.</param>
+    /// <param name="party">The party passed to every resolve call.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="type"/> or <paramref name="resolver"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The network has no store of the type that this side owns.</exception>
+    public void Own(GesHandleType type, IGesHandleResolver resolver, int party = 0)
+    {
+        if (resolver is null) throw new ArgumentNullException(nameof(resolver));
+        var link = StoreLink(type, true, out _);
+        link.Binding = new GesHandleBinding(link.Type, resolver);
+        link.Party = party;
+    }
+
+    /// <summary>
+    /// Asks the owner for the index of a module of a store this side receives: the identity and version of each object. The
+    /// receiver then requests the entries that are new or changed and drops those no longer listed; a
+    /// <see cref="GesNetworkEventKind.StoreUpdated"/> event follows. Never throws for the connection's state.
+    /// </summary>
+    /// <param name="type">The handle type of a store the other side owns.</param>
+    /// <param name="module">The module whose entries are listed, such as <c>drone</c>; empty for every entry.</param>
+    /// <returns>The send status.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="type"/> or <paramref name="module"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The network has no store of the type that this side receives, or the module name is longer than 256 UTF-8 bytes.</exception>
+    public GesNetworkSendStatus Fetch(GesHandleType type, string module)
+    {
+        if (module is null) throw new ArgumentNullException(nameof(module));
+        var link = StoreLink(type, false, out var index);
+        if (Encoding.UTF8.GetByteCount(module) > Link.MaxModuleBytes) throw new ArgumentException("The module name is longer than 256 UTF-8 bytes.", nameof(module));
+        if (State != GesNetworkState.Connected) return GesNetworkSendStatus.NotConnected;
+        _storeFrame.Clear();
+        _storeFrame.WriteByte(Link.IndexRequest);
+        _storeFrame.WriteText(module);
+        if (!HasStoreRoom(_storeFrame.Length, true)) return GesNetworkSendStatus.QueueFull;
+        EnqueueStoreFrame(index, _storeFrame.Span);
+        link.Fetches.Enqueue(module);
+        return GesNetworkSendStatus.Queued;
+    }
+
+    /// <summary>
+    /// Requests the entries of handles of stores this side receives, as a program's miss does; handles already requested are
+    /// skipped. Never throws for the connection's state.
+    /// </summary>
+    /// <param name="handles">The handles; versions and projections are ignored.</param>
+    /// <returns>The send status.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="handles"/> or one of its handles is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">A handle's type has no store this side receives.</exception>
+    public GesNetworkSendStatus Resolve(IReadOnlyList<GesHandle> handles)
+    {
+        if (handles is null) throw new ArgumentNullException(nameof(handles));
+        var links = new int[handles.Count];
+        for (var position = 0; position < handles.Count; position++)
+        {
+            if (handles[position] is not { } handle) throw new ArgumentNullException(nameof(handles));
+            links[position] = StoreIndex(handle.TypeName, false);
+        }
+
+        if (State != GesNetworkState.Connected) return GesNetworkSendStatus.NotConnected;
+        for (var index = 0; index < _storeLinks.Length; index++)
+        {
+            var link = _storeLinks[index];
+            link.Misses.Clear();
+            for (var position = 0; position < handles.Count; position++)
+                if (links[position] == index) AddMiss(link, handles[position]);
+            var status = RequestEntries(index, link, true);
+            if (status != GesNetworkSendStatus.Queued) return status;
+        }
+
+        return GesNetworkSendStatus.Queued;
+    }
+
+    /// <summary>Gets the current cache of a store this side receives; each change replaces it by a new store.</summary>
+    /// <param name="type">The handle type of a store the other side owns.</param>
+    /// <returns>The cache.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="type"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The network has no store of the type that this side receives.</exception>
+    public GesStore Store(GesHandleType type) => StoreLink(type, false, out _).Cache;
+
+    /// <summary>
+    /// Gets the resolver a host registers for a store this side receives. It answers from the cache; a miss answers missing
+    /// and requests the entry, so a later read finds it.
+    /// </summary>
+    /// <param name="type">The handle type of a store the other side owns.</param>
+    /// <returns>The resolver, the same on each call.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="type"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The network has no store of the type that this side receives.</exception>
+    public IGesHandleResolver Resolver(GesHandleType type)
+    {
+        var link = StoreLink(type, false, out var index);
+        return link.Resolver ??= new StoreResolver(this, index);
+    }
+
+    private Link StoreLink(GesHandleType type, bool owner, out int index)
+    {
+        if (type is null) throw new ArgumentNullException(nameof(type));
+        index = StoreIndex(type.Name, owner);
+        return _storeLinks[index];
+    }
+
+    private int StoreIndex(string typeName, bool owner)
+    {
+        if (Network.FindStore(typeName) is not { } store || _storeLinks[store.Index].Owner != owner)
+            throw new ArgumentException(owner ? $"The network has no store of @{typeName} that this side owns." : $"The network has no store of @{typeName} that this side receives.");
+        return store.Index;
+    }
+
+    // Whether a latest slot's message waits for store frames queued before it (specs/Network.md#store-frames).
+    private bool Barred(GesNetworkLatestSlot slot) => !slot.Started && slot.Barrier > _sendReliable.Serial(0);
+
+    // Handles a complete store frame. False when it closed the connection.
+    private bool ReceiveStoreFrame(int index, ReadOnlySpan<byte> message)
+    {
+        var link = _storeLinks[index];
+        if (message.Length == 0) return Fail(GesNetworkCodes.Malformed);
+        var kind = message[0];
+        var request = kind is Link.IndexRequest or Link.ResolveRequest;
+        var answer = kind is Link.IndexAnswer or Link.Entries;
+        if (!(request && link.Owner) && !(answer && !link.Owner)) return Fail(GesNetworkCodes.Malformed);
+        if (request && (link.Deferred.Count > 0 || _sendReliable.Bytes >= _maxSendQueue))
+        {
+            // The send queue is full: the request waits, counted against the pending receive bytes.
+            _storeDeferredBytes += message.Length;
+            if (_storeDeferredBytes > _maxPending) return Fail(GesNetworkCodes.QueueFull);
+            link.Deferred.Enqueue(message.ToArray());
+            return true;
+        }
+
+        try
+        {
+            return request ? ServeRequest(index, link, message) : kind == Link.IndexAnswer ? ReceiveIndex(index, link, message) : ReceiveEntries(index, link, message);
+        }
+        catch (GesWireException exception)
+        {
+            return Fail(GesNetworkCodes.Malformed, exception.Message);
+        }
+    }
+
+    // Serves deferred requests while the send queue has room; called before a connected packet is written.
+    private void ServeDeferred()
+    {
+        for (var index = 0; index < _storeLinks.Length; index++)
+        {
+            var link = _storeLinks[index];
+            while (link.Deferred.Count > 0 && _sendReliable.Bytes < _maxSendQueue && State == GesNetworkState.Connected)
+            {
+                var message = link.Deferred.Dequeue();
+                _storeDeferredBytes -= message.Length;
+                try
+                {
+                    if (!ServeRequest(index, link, message)) return;
+                }
+                catch (GesWireException exception)
+                {
+                    Fail(GesNetworkCodes.Malformed, exception.Message);
+                    return;
+                }
+            }
+        }
+    }
+
+    // Owner: reads a request and answers it.
+    private bool ServeRequest(int index, Link link, ReadOnlySpan<byte> message)
+    {
+        var cursor = new GesWireCursor(message.Slice(1));
+        if (message[0] == Link.IndexRequest)
+        {
+            var module = cursor.ReadText(Link.MaxModuleBytes);
+            if (!cursor.AtEnd) return Fail(GesNetworkCodes.Malformed);
+            return Serving(link, () => ServeIndex(index, link, module));
+        }
+
+        var count = cursor.ReadCount(message.Length);
+        _storeIdentities.Clear();
+        for (var position = 0; position < count; position++) _storeIdentities.Add(GesEntryDelta.ReadIdentity(ref cursor, link.Type));
+        if (!cursor.AtEnd) return Fail(GesNetworkCodes.Malformed);
+        return Serving(link, () => ServeEntries(index, link, _storeIdentities, false));
+    }
+
+    // Runs an owner answer: a failing resolver or an entry that fits no frame closes the connection; the detail names the type.
+    private bool Serving(GesNetworkStoreLink link, Func<bool> serve)
+    {
+        try
+        {
+            return serve();
+        }
+        catch (Exception exception) when (exception is GesVmException or GesWireException or ArgumentException or InvalidOperationException)
+        {
+            return Fail(GesNetworkCodes.StoreFailed, link.Type.Name);
+        }
+    }
+
+    // Owner: answers an index request with pages of the identities and versions of the module's visible objects.
+    private bool ServeIndex(int index, Link link, string module)
+    {
+        _storeIdentities.Clear();
+        if (link.Binding is { } binding)
+        {
+            foreach (var handle in GesHandleStates.Handles(binding, null) ?? [])
+            {
+                if (handle is null || handle.TypeName != link.Type.Name) throw GesHandleStates.InvalidHandles(link.Type, "a handle of another type");
+                var identity = handle.WithView(default, "");
+                if (Link.InModule(GesStore.EntryId(identity), module)) _storeIdentities.Add(identity);
+            }
+
+            _storeIdentities.Sort((left, right) => left.CompareTo(right));
+            var kept = 0;
+            for (var position = 0; position < _storeIdentities.Count; position++)
+                if (kept == 0 || _storeIdentities[kept - 1].CompareTo(_storeIdentities[position]) != 0) _storeIdentities[kept++] = _storeIdentities[position];
+            _storeIdentities.RemoveRange(kept, _storeIdentities.Count - kept);
+            ResolveStates(link, binding, _storeIdentities);
+        }
+
+        var listed = new HashSet<string>(StringComparer.Ordinal);
+        var view = link.Store.View.Declaration;
+        _storeBody.Clear();
+        _storeCount = 0;
+        for (var position = 0; position < _storeIdentities.Count; position++)
+        {
+            var state = _storeStates[position];
+            if (state.State.IsNothing) continue;
+            var identity = _storeIdentities[position];
+            listed.Add(GesStore.EntryId(identity));
+            _storeEntry.Clear();
+            GesEntryDelta.WriteIndexItem(_storeEntry, identity, GesEntryDelta.CompareVersion(link.Type, view, state.State, state.Version));
+            if (_storeBody.Length + _storeEntry.Length + Link.HeaderBytes + Link.MaxModuleBytes + 2 > link.FrameLimit && !WriteIndexPage(index, link, module, false)) return false;
+            _storeBody.WriteBytes(_storeEntry.Span);
+            _storeCount++;
+        }
+
+        // The receiver drops what the index no longer lists, so the owner forgets it too.
+        List<string>? forgotten = null;
+        foreach (var id in link.Held.Keys)
+            if (Link.InModule(id, module) && !listed.Contains(id)) (forgotten ??= []).Add(id);
+        if (forgotten is not null)
+            foreach (var id in forgotten) link.Held.Remove(id);
+        return WriteIndexPage(index, link, module, true);
+    }
+
+    private bool WriteIndexPage(int index, Link link, string module, bool final)
+    {
+        _storeFrame.Clear();
+        _storeFrame.WriteByte(Link.IndexAnswer);
+        _storeFrame.WriteText(module);
+        _storeFrame.WriteByte(final ? (byte)1 : (byte)0);
+        _storeFrame.WriteVarint((ulong)_storeCount);
+        _storeFrame.WriteBytes(_storeBody.Span);
+        _storeBody.Clear();
+        _storeCount = 0;
+        return EnqueueOwnerFrame(index);
+    }
+
+    // Owner: answers identities with entries: their states in full or as deltas against what the receiver holds, or markers.
+    // Sending state writes only entries the receiver lacks or holds at another version, and markers only for entries it holds.
+    private bool ServeEntries(int index, Link link, List<GesHandle> identities, bool changedOnly)
+    {
+        if (identities.Count == 0) return true;
+        if (link.Binding is { } binding) ResolveStates(link, binding, identities);
+        else
+        {
+            _storeStates.Clear();
+            for (var position = 0; position < identities.Count; position++) _storeStates.Add(default);
+        }
+
+        var view = link.Store.View.Declaration;
+        _storeBody.Clear();
+        _storeCount = 0;
+        for (var position = 0; position < identities.Count; position++)
+        {
+            var identity = identities[position];
+            var state = _storeStates[position];
+            var id = GesStore.EntryId(identity);
+            var held = link.Held.TryGetValue(id, out var holding);
+            _storeEntry.Clear();
+            if (state.State.IsNothing)
+            {
+                link.Held.Remove(id);
+                if (changedOnly && !held) continue;
+                GesEntryDelta.WriteMarker(_storeEntry, identity, state.NotVisible ? GesEntryForm.NotVisible : GesEntryForm.Missing);
+            }
+            else
+            {
+                var version = GesEntryDelta.CompareVersion(link.Type, view, state.State, state.Version);
+                if (held && holding.Version == version)
+                {
+                    if (changedOnly) continue;
+                    GesEntryDelta.WriteMarker(_storeEntry, identity, GesEntryForm.Unchanged);
+                }
+                else
+                {
+                    var length = GesSchemaValues.Encode(link.Store.BoundView, state.State, link.Scratch);
+                    var encoded = link.Scratch.AsSpan(0, length).ToArray();
+                    var item = new GesEntryItem(identity, version, GesEntryDelta.NativeVersion(link.Type, state.Version), encoded);
+                    GesEntryDelta.WriteEntry(_storeEntry, link.Store.BoundView, in item, held ? holding.Encoded : null, link.DeltaScratch);
+                    link.Held[id] = (version, encoded);
+                }
+            }
+
+            if (_storeEntry.Length + Link.HeaderBytes > link.FrameLimit) return Fail(GesNetworkCodes.StoreFailed, link.Type.Name);
+            if (_storeBody.Length + _storeEntry.Length + Link.HeaderBytes > link.FrameLimit && !WriteEntriesPage(index)) return false;
+            _storeBody.WriteBytes(_storeEntry.Span);
+            _storeCount++;
+        }
+
+        return _storeCount == 0 || WriteEntriesPage(index);
+    }
+
+    private bool WriteEntriesPage(int index)
+    {
+        _storeFrame.Clear();
+        _storeFrame.WriteByte(Link.Entries);
+        _storeFrame.WriteVarint((ulong)_storeCount);
+        _storeFrame.WriteBytes(_storeBody.Span);
+        _storeBody.Clear();
+        _storeCount = 0;
+        return EnqueueOwnerFrame(index);
+    }
+
+    // Asks the resolver for the states of the identities at once and checks each answer into _storeStates.
+    private void ResolveStates(Link link, GesHandleBinding binding, List<GesHandle> identities)
+    {
+        _storeStates.Clear();
+        if (identities.Count == 0) return;
+        try
+        {
+            foreach (var identity in identities) _storeBatch.Add(identity, link.Type, link.Projection, link.Party);
+            GesHandleStates.ResolveMany(binding, _storeBatch);
+            for (var position = 0; position < _storeBatch.Count; position++) _storeStates.Add(GesHandleStates.Check(link.Type, _storeBatch[position]));
+        }
+        finally
+        {
+            _storeBatch.End();
+        }
+    }
+
+    // Owner: queues an answer frame; only the count of reliable messages limits it, since the request was let in.
+    private bool EnqueueOwnerFrame(int index)
+    {
+        if (_sendReliable.Count >= GesNetworkSendQueue.MaximumReliable) return Fail(GesNetworkCodes.QueueFull);
+        EnqueueStoreFrame(index, _storeFrame.Span);
+        return true;
+    }
+
+    private void EnqueueStoreFrame(int index, ReadOnlySpan<byte> frame)
+    {
+        _sendReliable.Enqueue(_routeCount + index, frame);
+        _storeBarrier = _sendReliable.NextSerial;
+    }
+
+    // Whether the reliable queue takes another message of the length; strict also applies the byte limit.
+    private bool HasStoreRoom(int length, bool strict)
+        => _sendReliable.Count < GesNetworkSendQueue.MaximumReliable && (!strict || _sendReliable.Bytes + length <= _maxSendQueue);
+
+    // Receiver: collects a page of an index answer; the final page compares the index with the cache.
+    private bool ReceiveIndex(int index, Link link, ReadOnlySpan<byte> message)
+    {
+        var cursor = new GesWireCursor(message.Slice(1));
+        var module = cursor.ReadText(Link.MaxModuleBytes);
+        var final = cursor.ReadByte();
+        if (final > 1 || link.Fetches.Count == 0 || link.Fetches.Peek() != module) return Fail(GesNetworkCodes.Malformed);
+        var count = cursor.ReadCount(message.Length);
+        for (var position = 0; position < count; position++)
+        {
+            var item = GesEntryDelta.ReadIndexItem(ref cursor, link.Type);
+            if (!Link.InModule(GesStore.EntryId(item.Identity), module)) return Fail(GesNetworkCodes.Malformed);
+            if (link.IndexItems.Count > 0 && link.IndexItems[^1].Identity.CompareTo(item.Identity) >= 0) return Fail(GesNetworkCodes.Malformed);
+            link.IndexItems.Add(item);
+        }
+
+        if (!cursor.AtEnd) return Fail(GesNetworkCodes.Malformed);
+        // The items of an unfinished index count against the cache bytes.
+        link.IndexBytes += message.Length;
+        if (_storeBytes + link.IndexBytes > _maxStoreBytes) return Fail(GesNetworkCodes.QueueFull);
+        if (final == 0) return true;
+
+        link.Fetches.Dequeue();
+        link.IndexBytes = 0;
+        var entries = module.Length == 0 ? link.Cache.Entries : link.Cache.Module(module);
+        var cached = new List<GesEntryItem>(entries.Count);
+        foreach (var entry in entries) cached.Add(new GesEntryItem(entry.Handle.WithView(default, ""), entry.ContentVersion, default, null));
+        cached.Sort((left, right) => left.Identity.CompareTo(right.Identity));
+        _storeChanges.Clear();
+        GesEntryDelta.Diff(cached, link.IndexItems, _storeChanges);
+        link.IndexItems.Clear();
+
+        var removes = new HashSet<string>(StringComparer.Ordinal);
+        link.Misses.Clear();
+        foreach (var change in _storeChanges)
+        {
+            if (change.Kind == GesEntryChangeKind.Removed) removes.Add(GesStore.EntryId(change.Baseline.Identity));
+            else AddMiss(link, change.Current.Identity);
+        }
+
+        var requested = link.Misses.Count;
+        if (RequestEntries(index, link, false) != GesNetworkSendStatus.Queued) return Fail(GesNetworkCodes.QueueFull);
+        if (removes.Count > 0 && !ApplyCache(link, [], removes)) return false;
+        if (removes.Count == 0 && requested > 0) return true;
+        return AddEvent(GesNetworkEventKind.StoreUpdated, index, default, Counter.None, string.Empty, string.Empty, false) || Fail(GesNetworkCodes.QueueFull);
+    }
+
+    // Receiver: applies a page of entries to the cache.
+    private bool ReceiveEntries(int index, Link link, ReadOnlySpan<byte> message)
+    {
+        var cursor = new GesWireCursor(message.Slice(1));
+        var count = cursor.ReadCount(message.Length);
+        var view = link.Store.View.Declaration;
+        var puts = new Dictionary<string, GesStoreEntry>(StringComparer.Ordinal);
+        var removes = new HashSet<string>(StringComparer.Ordinal);
+        for (var position = 0; position < count; position++)
+        {
+            var entry = GesEntryDelta.ReadEntry(ref cursor, link.Type, link.FrameLimit);
+            var id = GesStore.EntryId(entry.Identity);
+            link.Requested.Remove(id);
+            switch (entry.Form)
+            {
+                case GesEntryForm.Unchanged:
+                    break;
+                case GesEntryForm.Removed or GesEntryForm.Missing or GesEntryForm.NotVisible:
+                    puts.Remove(id);
+                    removes.Add(id);
+                    break;
+                default:
+                {
+                    var baseline = puts.TryGetValue(id, out var put) ? put.Encoded : removes.Contains(id) ? null : link.Cache[id]?.Encoded;
+                    var encoded = GesEntryDelta.Encoding(link.Store.BoundView, in entry, baseline, link.DeltaScratch);
+                    var value = GesEntryDelta.Decode(link.Store.BoundView, encoded);
+                    if (GesSchemaValues.ProjectedHash(link.Type, view, value) != entry.Version) return Fail(GesNetworkCodes.Malformed, "An entry's content hash differs.");
+                    var handle = entry.Identity.WithView(GesEntryDelta.AnswerVersion(link.Type, entry.Version, entry.Native), "");
+                    puts[id] = new GesStoreEntry(id, handle, value, NetworkOrigin, entry.Version, entry.Native, encoded);
+                    removes.Remove(id);
+                    break;
+                }
+            }
+        }
+
+        if (!cursor.AtEnd) return Fail(GesNetworkCodes.Malformed);
+        if (puts.Count == 0 && removes.Count == 0) return true;
+        return ApplyCache(link, [.. puts.Values], removes)
+            && (AddEvent(GesNetworkEventKind.StoreUpdated, index, default, Counter.None, string.Empty, string.Empty, false) || Fail(GesNetworkCodes.QueueFull));
+    }
+
+    // Replaces the cache by one with the entries put and removed, within the limit of the cache bytes.
+    private bool ApplyCache(Link link, IReadOnlyList<GesStoreEntry> puts, HashSet<string> removes)
+    {
+        var bytes = 0L;
+        foreach (var put in puts) bytes += put.Encoded!.Length - (link.Cache[put.Id]?.Encoded?.Length ?? 0);
+        foreach (var id in removes) bytes -= link.Cache[id]?.Encoded?.Length ?? 0;
+        if (_storeBytes + bytes > _maxStoreBytes) return Fail(GesNetworkCodes.QueueFull, "The store caches exceed their limit.");
+        _storeBytes += bytes;
+        link.Bytes += bytes;
+        link.Cache = link.Cache.Apply(puts, removes);
+        return true;
+    }
+
+    // Receiver: notes an identity to request unless it is requested already.
+    private static void AddMiss(Link link, GesHandle handle)
+    {
+        var identity = handle.WithView(default, "");
+        var id = GesStore.EntryId(identity);
+        if (link.Requested.Contains(id) || !link.MissIds.Add(id)) return;
+        link.Misses.Add(identity);
+    }
+
+    // Receiver: sends resolve requests for the noted misses in pages and marks them requested; strict applies the byte limit
+    // of the send queue. Misses that find no room stay unrequested.
+    private GesNetworkSendStatus RequestEntries(int index, Link link, bool strict)
+    {
+        try
+        {
+            _storeBody.Clear();
+            _storeCount = 0;
+            var first = 0;
+            for (var position = 0; position < link.Misses.Count; position++)
+            {
+                _storeEntry.Clear();
+                GesEntryDelta.WriteIdentity(_storeEntry, link.Misses[position]);
+                if (_storeBody.Length + _storeEntry.Length + Link.HeaderBytes > link.FrameLimit)
+                {
+                    if (!WriteRequestPage(index, link, first, position, strict)) return GesNetworkSendStatus.QueueFull;
+                    first = position;
+                }
+
+                _storeBody.WriteBytes(_storeEntry.Span);
+                _storeCount++;
+            }
+
+            if (_storeCount > 0 && !WriteRequestPage(index, link, first, link.Misses.Count, strict)) return GesNetworkSendStatus.QueueFull;
+            return GesNetworkSendStatus.Queued;
+        }
+        finally
+        {
+            link.Misses.Clear();
+            link.MissIds.Clear();
+        }
+    }
+
+    private bool WriteRequestPage(int index, Link link, int first, int end, bool strict)
+    {
+        _storeFrame.Clear();
+        _storeFrame.WriteByte(Link.ResolveRequest);
+        _storeFrame.WriteVarint((ulong)_storeCount);
+        _storeFrame.WriteBytes(_storeBody.Span);
+        _storeBody.Clear();
+        _storeCount = 0;
+        if (!HasStoreRoom(_storeFrame.Length, strict)) return false;
+        EnqueueStoreFrame(index, _storeFrame.Span);
+        for (var position = first; position < end; position++) link.Requested.Add(GesStore.EntryId(link.Misses[position]));
+        return true;
+    }
+
+    // Sending state (specs/Network.md#sending-state): before a value on a route that carries state is queued, the owner queues
+    // the entries of the handles it names that the receiver lacks or holds at another version. False when it closed the
+    // connection.
+    private bool SendState(int route, ReadOnlySpan<byte> payload)
+    {
+        if (_storeLinks.Length == 0 || !Network.CarriesState(route)) return true;
+        GesValue value;
+        try
+        {
+            value = GesSchemaValues.Decode(Network.Roots[route], payload, payload.Length).Value;
+        }
+        catch (GesWireException)
+        {
+            // A payload that does not decode carries no state; the receiver rejects it.
+            return true;
+        }
+
+        var pending = new Stack<GesValue>();
+        pending.Push(value);
+        while (pending.TryPop(out var current))
+        {
+            switch (current.ValueKind)
+            {
+                case GesBytecodeTypeKind.Handle when current.Handle is { } handle:
+                    NoteSent(handle);
+                    break;
+                case GesBytecodeTypeKind.List:
+                {
+                    var items = current.AsList();
+                    for (var position = 0; position < items.Length; position++)
+                        if (items[position].MayHoldHandle) pending.Push(items[position]);
+                    break;
+                }
+                case GesBytecodeTypeKind.Message when current.ObjectValue is GameEventScriptMessage message:
+                    for (var position = 0; position < message.Arguments.Count; position++)
+                        if (message.Arguments.ValueAt(position) is { MayHoldHandle: true } argument) pending.Push(argument);
+                    break;
+                case GesBytecodeTypeKind.Map or GesBytecodeTypeKind.Custom when current.AsMap() is { } map:
+                    for (var position = 0; position < map.Length; position++)
+                    {
+                        if (map.HandleKey(position) is { } key) NoteSent(key);
+                        if (map.ValueAt(position).MayHoldHandle) pending.Push(map.ValueAt(position));
+                    }
+
+                    break;
+            }
+        }
+
+        return SendMisses();
+    }
+
+    // Owner: sends the entries the sent handles named that the parties do not hold yet. Separate from SendState, whose
+    // payloads without handles must not allocate the closure the served entries capture.
+    private bool SendMisses()
+    {
+        for (var index = 0; index < _storeLinks.Length; index++)
+        {
+            var link = _storeLinks[index];
+            if (link.Misses.Count == 0) continue;
+            link.Misses.Sort((left, right) => left.CompareTo(right));
+            var identities = new List<GesHandle>(link.Misses);
+            link.Misses.Clear();
+            link.MissIds.Clear();
+            if (!Serving(link, () => ServeEntries(index, link, identities, true))) return false;
+        }
+
+        return true;
+    }
+
+    // Notes a sent handle whose store this side owns with sending state.
+    private void NoteSent(GesHandle handle)
+    {
+        if (Network.FindStore(handle.TypeName) is not { } store) return;
+        var link = _storeLinks[store.Index];
+        if (!link.Owner || !store.SendsState || link.Binding is null) return;
+        var identity = handle.WithView(default, "");
+        if (link.MissIds.Add(GesStore.EntryId(identity))) link.Misses.Add(identity);
+    }
+
+    // The resolver a host registers for a receiver store: it answers from the cache and requests what it misses.
+    private sealed class StoreResolver(GesNetworkConnection connection, int index) : IGesHandleResolver
+    {
+        public void Resolve(GesHandleResolveCall call)
+        {
+            Answer(call);
+            Request();
+        }
+
+        public void ResolveMany(GesHandleResolveBatch batch)
+        {
+            for (var position = 0; position < batch.Count; position++) Answer(batch[position]);
+            Request();
+        }
+
+        public IReadOnlyList<GesHandle>? Handles(GesHandle? root) => connection._storeLinks[index].Cache.Handles(root);
+
+        private void Answer(GesHandleResolveCall call)
+        {
+            var link = connection._storeLinks[index];
+            if (connection.State == GesNetworkState.Connected && !link.Cache.Contains(call.Handle)) AddMiss(link, call.Handle);
+            link.Cache.Resolve(call);
+        }
+
+        // A full queue leaves the misses unrequested, so a later read asks again.
+        private void Request()
+        {
+            var link = connection._storeLinks[index];
+            if (link.Misses.Count > 0) connection.RequestEntries(index, link, true);
+        }
+    }
+}

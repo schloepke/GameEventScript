@@ -82,6 +82,9 @@ public enum GesNetworkEndEventKind
     /// <summary>A transfer was cancelled; the session continues.</summary>
     TransferCancelled,
 
+    /// <summary>A receiver store changed; <see cref="GesNetworkEndEvent.Route"/> tells the store's index.</summary>
+    StoreUpdated,
+
     /// <summary>The last event of a poll that reported at least one message or tick.</summary>
     Received
 }
@@ -174,6 +177,7 @@ internal static class GesNetworkEnds
         GesNetworkEventKind.Message => GesNetworkEndEventKind.Message,
         GesNetworkEventKind.Tick => GesNetworkEndEventKind.Tick,
         GesNetworkEventKind.TransferProgress => GesNetworkEndEventKind.TransferProgress,
+        GesNetworkEventKind.StoreUpdated => GesNetworkEndEventKind.StoreUpdated,
         _ => GesNetworkEndEventKind.TransferCancelled,
     };
 

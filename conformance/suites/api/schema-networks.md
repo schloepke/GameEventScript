@@ -668,7 +668,7 @@ schemaApi:
 
 ```yaml
 gesBlock: expect
-schema: {"network": {"canonical": "gesn1\nnetwork Game\nroute server publishes World latest 0 777b346c4d18936f\nowns client Target a804d14c26ff9903 5d824ec98db00017\nowns server Unit c937254224118591 a40cb19f52bc920b\n", "hash": "543a186d9c71ca87"}}
+schema: {"network": {"canonical": "gesn1\nnetwork Game\nroute server publishes World latest 0 777b346c4d18936f\nowns client Target a804d14c26ff9903 5d824ec98db00017\nowns server Unit c937254224118591 a40cb19f52bc920b\nstore Target client Contact 534e5f9c8c947dcf\nstore Unit server Composition 7e58af6d17025c20\n", "hash": "8e4483369f1a3fa8"}}
 ```
 
 ---
@@ -691,7 +691,7 @@ schemaApi:
 
 ```yaml
 gesBlock: expect
-schema: {"network": {"canonical": "gesn1\nnetwork Game\nroute server publishes World latest 0 777b346c4d18936f\nowns client Target a804d14c26ff9903 6f41f8c997dc4e29\nowns server Unit c937254224118591 a40cb19f52bc920b\n", "hash": "98d023907593965b"}}
+schema: {"network": {"canonical": "gesn1\nnetwork Game\nroute server publishes World latest 0 777b346c4d18936f\nowns client Target a804d14c26ff9903 6f41f8c997dc4e29\nowns server Unit c937254224118591 a40cb19f52bc920b\nstore Target client Contact 05d6dade24b9da3f\nstore Unit server Composition 7e58af6d17025c20\n", "hash": "09808345c47e209a"}}
 ```
 
 ---
@@ -806,7 +806,7 @@ schemaApi:
 
 ```yaml
 gesBlock: expect
-schema: {"network": {"canonical": "gesn1\nnetwork Game\nroute server publishes World latest 0 a478bbe4ccbfc0ce\nroute client sends Order reliable 0 3b4a5c1d4ee24fa1\nowns server Drone c515315f47a1ab52 c72fa4103594b877 as UnitPublic c4809d16c5c44c68\nowns server Unit c937254224118591 c72fa4103594b877 as UnitPublic c4809d16c5c44c68 sending\n", "hash": "b7d883670c726fb3"}}
+schema: {"network": {"canonical": "gesn1\nnetwork Game\nroute server publishes World latest 0 a478bbe4ccbfc0ce\nroute client sends Order reliable 0 3b4a5c1d4ee24fa1\nowns server Drone c515315f47a1ab52 c72fa4103594b877 as UnitPublic c4809d16c5c44c68\nowns server Unit c937254224118591 c72fa4103594b877 as UnitPublic c4809d16c5c44c68 sending\nstore Drone server UnitPublic e8b6d967343eb9f6\nstore Unit server UnitPublic e8b6d967343eb9f6 sending\n", "hash": "c4a6a6a7f6df4ff9"}}
 ```
 
 ---
@@ -829,7 +829,7 @@ schemaApi:
 
 ```yaml
 gesBlock: expect
-schema: {"network": {"canonical": "gesn1\nnetwork Game\nroute server publishes World latest 0 a478bbe4ccbfc0ce\nroute client sends Order reliable 0 3b4a5c1d4ee24fa1\nowns server Drone c515315f47a1ab52 c72fa4103594b877\nowns server Unit c937254224118591 c72fa4103594b877\n", "hash": "16aa60cfbd77de43"}}
+schema: {"network": {"canonical": "gesn1\nnetwork Game\nroute server publishes World latest 0 a478bbe4ccbfc0ce\nroute client sends Order reliable 0 3b4a5c1d4ee24fa1\nowns server Drone c515315f47a1ab52 c72fa4103594b877\nowns server Unit c937254224118591 c72fa4103594b877\nstore Drone server Composition 57cf50e545c6fc70\nstore Unit server Composition 57cf50e545c6fc70\n", "hash": "637962534d66c743"}}
 ```
 
 ---

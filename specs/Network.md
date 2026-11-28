@@ -81,7 +81,7 @@ allowed. Each route stays on one line.
   in at most one `owns` route, and an attached type in none, since its root's owner owns it; a keyed type has a route of its own. An `owns` route carries no
   payload, has no class, rate, route index or channel and does not count towards the route limit. The owning side is
   the [owner](Documents.md#the-store-model) of the type's store and alone answers index and resolve requests; the
-  other side only reads. Resolving a handle across the network is not part of this version. *Since: Unreleased.*
+  other side only reads. The session synchronizes the type's [store](#stores). *Since: Unreleased.*
 - **`as :P`** after `owns` names a [projection](Schemas.md#projections) of the handle type's state: the other side
   reads that type's state only as `:P`. Every handle of the type in a route from the owner, at any depth of its root,
   reads `:P` or a projection that narrows it (`@Unit(:UnitPublic)`); a full view or a wider projection would show the
@@ -91,8 +91,7 @@ allowed. Each route stays on one line.
   route unpinned. A content hash pins the projection's own hash. Without `as` the other side reads full views and
   keeps revisions. *Since: Unreleased.*
 - **`sending state`** declares that the owner sends the state of its handles along with them, so the other side does
-  not resolve them. Sessions do not yet send handle state or resolve handles over the network: the declaration changes
-  only the network hash and the generated layout. *Since: Unreleased.*
+  not resolve them; [sending state](#sending-state) owns the rules. *Since: Unreleased.*
 - A side names a root at most once per verb.
 - A network holds 1 to 64 routes that send or publish. The position of a route, counting from 0, is its
   route index; its channel on the wire is the index plus 1. A network without such a route, even with `owns` routes, is `schema.syntax`, like an
@@ -141,7 +140,15 @@ owns <client|server> <HandleName> <handle hash> <state hash> [as <ProjectionName
 `<handle hash>` is the [handle hash](Schemas.md#canonical-form) and `<state hash>` the schema hash of the state schema,
 each as 16 lowercase hexadecimal digits, so both sides agree on the identity and the state of each owned type.
 `as` and the schema hash of the projection follow only with a projection, `sending` only with `sending state`, so an
-`owns` route without them keeps its line. A network without `owns` routes keeps its hash.
+`owns` route without them keeps its line. One `store` line per [store](#stores) follows in store order:
+
+```text
+store <HandleName> <client|server> <ViewName> <view binding hash> [sending]
+```
+
+`<ViewName>` is the projection or the state schema the other side reads, `<view binding hash>` its binding hash with
+the network's parameter values, and `sending` marks a store whose owner sends state. A network without `owns` routes
+keeps its hash.
 
  `<class>` is `reliable`, `latest` or
 `bulk`; `<rate>` is the interval in microseconds as a decimal integer, `0` without a
@@ -435,6 +442,83 @@ over-subscribed lengths, and incomplete ones except a single literal or distance
 length 1. The fixture `conformance/fixtures/Network/deflate.json` holds the reference
 encoder's output and accepted and rejected streams.
 
+### Stores
+
+> **Since: Unreleased**
+
+A network synchronizes one [store](Documents.md#the-store-model) per handle type it can carry with state:
+
+- every type an `owns` route names that has a state, in the order of the `owns` lines of the [network
+  hash](#network-hash);
+- then every [attached](Schemas.md#handles) type with a state whose root an `owns` route names and that a route root or
+  the view of an earlier store reaches at any depth, in ascending scalar order of its name. Its root's owner owns it, and
+  it sends state when its root's store does.
+
+A stateless type has no store: its handles cross the network as identities only. A store's position, counting from 0,
+is its store index; its channel is the route count plus the index plus 1. The *view* of a store is the projection of
+its `owns` route, or else the type's state schema; it is bound with the network's parameter values, and every entry
+travels in its encoding as an [entry](Schemas.md#entry-deltas).
+
+The owner registers a [resolver](HostRuntime.md#handles) per store it owns, and the host passes the party every call
+of that store reads. The receiver keeps a *cache*: a store of the same type and view behind the same read API, which
+the receiver reads but does not own. Each change replaces the cache by a new store, and the connection reports
+`storeUpdated` with the store index. The cache is the receiver's only copy; a host registers the connection's
+resolver of the store to let scripts read it. That resolver answers from the cache; a handle the cache lacks answers
+*missing* and, while the connection is connected, queues a resolve request for it, so a later read finds it. A store
+answers whether it holds an entry, so a later language form can tell an unresolved handle from a missing one.
+
+Requests and answers:
+
+1. **Fetch.** The receiver asks for the index of one module, or of every entry with the empty module name: an index
+   request. A module is the part of an entry id before a dot; the empty name selects every entry, `drone` the entries
+   whose id starts with `drone.`.
+2. **Index.** The owner lists the identity and content hash of every object its resolver's `handles` lists in that
+   module and resolves visible, in identity order, in one or more pages. Objects resolved missing or not visible are left
+   out. The content hash is that of the [view state](Schemas.md#content-hash); for a type `versioned by hash(#ges)`
+   without a projection it equals the version.
+3. **Compare.** After the final page the receiver drops the cached entries of the module the index no longer lists and
+   requests those that are new or have another content hash, with resolve requests in pages. Entries with an equal
+   content hash are not sent again. The owner forgets what it remembers of entries its index no longer lists.
+4. **Resolve.** For a resolve request the owner resolves the listed identities in one batch, as `ResolveMany` does, and
+   answers each with an entry: in full, as a delta against the entry the receiver holds, `unchanged`, `missing` or
+   `notVisible`. Requests of identities the receiver has requested already and not yet received are not repeated.
+5. **Apply.** The receiver checks each entry's content hash against its decoded state, puts it into the cache and drops
+   entries answered `missing`, `notVisible` or `removed`.
+
+The owner remembers per connection the content hash and encoding of each entry the receiver holds, and sends a delta
+against it only when the delta is shorter than the full encoding. A fetch or resolve that finds no room in the send queue
+reports `queueFull`, and the host repeats it; the receiver's own resolve requests after an index or a miss wait in the
+queue regardless of its byte limit. An owner request that arrives while the send queue holds its byte limit waits, in
+arrival order, until the queue has room; waiting requests count toward the pending received bytes.
+
+An owner without a registered resolver answers every index with no entries and every identity with `missing`. A resolver
+that throws, answers a handle of another type, or gives a state that does not encode in the view, and an entry that does
+not fit a store frame, close the connection with `network.storeFailed`; its detail names the handle type.
+
+Script-declared handle types never travel: a network names only handle types of its schema set, and a program's own
+types have no store or route. A per-field marker that sends one field's state while another field of the same type
+sends handles alone is not part of this version: the choice is one per handle type and network.
+
+### Sending state
+
+> **Since: Unreleased**
+
+A route *carries state* when it is `reliable` or `latest` and its root reaches, at any depth, a handle type whose store
+its side owns with `sending state`. Binding the network computes this per route root once, through fields, union
+members, List and Map elements, Map keys and references. Bulk routes never carry state.
+
+Before a message on a route that carries state is queued, the owner collects the identities of every handle it names
+whose store sends state, at any depth, Map keys included, without repeats, and resolves them per store in one batch. It
+then queues one entries frame per store, in identity order, with the entries the receiver lacks or holds at another
+content hash, and a `missing` or `notVisible` marker for entries the receiver holds that are no longer visible. An
+entry the receiver holds at the same content hash is not sent again. The message itself follows unchanged; a payload
+that does not decode is queued as it is, and the receiver rejects it.
+
+A store frame is a reliable message, so the receiver applies the entries before it reports the message that names
+them. A `latest` message set after store frames are queued does not start until those frames are sent, on a datagram
+transport acknowledged. A newer message on the route replaces a waiting one as before, so a tick never arrives before
+the state it names and never waits for a superseded tick.
+
 ### Limits
 
 Each connection has receive and send limits. The defaults are fixed values of this
@@ -452,6 +536,8 @@ the largest encodings of the roots of the bound network:
 - queued reliable bytes to send: the largest root of a `reliable` route this side sends,
   with the mode byte of a topic message;
 - baseline limit: the largest root of a topic;
+- pending received bytes and queued reliable bytes to send, with [stores](#stores): the largest [store
+  frame](#store-frames);
 - transfer limit: the largest root of a `bulk` route.
 
 | Limit | Default | Exceeded |
@@ -466,6 +552,7 @@ the largest encodings of the roots of the bound network:
 | keepalive after the last sent packet, 0 to 1 h, 0 for none | 1 s | |
 | delay of an acknowledgement, 0 to 1 h | 10 ms | |
 | send budget in bytes per second, 0 to 1073741824, 0 for none | 0 | sending waits |
+| store bytes: encoded entries of all receiver caches and unfinished indexes, 1 to 1073741824 *(Since: Unreleased)* | 67108864 | `network.queueFull` |
 
 A message is longer than its route allows when its total length exceeds the
 [largest encoding](Schemas.md#largest-encoding) of the route's bound root, plus the mode
@@ -716,6 +803,7 @@ connection ignores received data and sends nothing beyond its `close` packet.
 | `closed` | code, detail and whether the peer sent it |
 | `transferProgress` | route index, transfer id, bytes and total of the transfer's message |
 | `transferCancelled` | route index, transfer id, code and whether the peer cancelled it |
+| `storeUpdated` | store index; a receiver cache changed *(Since: Unreleased)* |
 
 A connection reports events in the order they arise. A `message` event's payload is valid
 until the next event is taken.
@@ -812,7 +900,8 @@ A message is sent in one frame or, when it does not fit, in fragments of consecu
 offsets. The sender fills each packet: a fragment takes the largest chunk that fits the
 remaining space. Channel 0 is a [control frame](#control-frames).
 
-Reliable messages are numbered from 0 per direction across all reliable routes, bulk
+Reliable messages are numbered from 0 per direction across all reliable routes and [store
+frames](#store-frames), bulk
 messages likewise across bulk routes, and latest messages per route; the number wraps
 from 65535 to 0. A reliable or latest message takes its number when its first fragment
 is sent; a bulk message, a [transfer](#transfers), when it is queued.
@@ -821,7 +910,7 @@ The receiver checks each message frame. The first three checks apply on every
 transport; on a datagram transport [datagram delivery](#datagram-delivery) replaces the
 others:
 
-- a channel beyond the route count is `network.malformed`; a route the peer does
+- a channel beyond the route and store count is `network.malformed`; a route the peer does
   not send is `network.unexpectedRoute`;
 - a total beyond the route's largest encoding is `network.messageTooLarge`;
 - a chunk of length 0 in a message of nonzero total, or a chunk ending beyond the total, is
@@ -888,6 +977,27 @@ the low seven bits keep the modes above.
 The receiver closes with `network.malformed` when a topic message is empty, its mode
 without the tick bit is above 32, the tick bit is set on a reliable topic, its base is not in the ring, or the delta does not decode against the base or
 leaves bytes over.
+
+### Store frames
+
+> **Since: Unreleased**
+
+A store frame is a reliable message on the channel of its [store](#stores). Both sides send on it, and it is
+numbered with the direction's reliable messages. Its largest length is the store frame limit of the network: at least
+65536 bytes and room for the largest entry of every store with a header, at most 1073741824. A frame starts with a kind
+byte:
+
+| Kind | Sender | Rest of the frame |
+| --- | --- | --- |
+| `0` index request | receiver | the module, text of at most 256 bytes |
+| `1` index answer | owner | the module; 1 byte, `1` on the final page, else `0`; varint count; per object its [identity and content hash](Schemas.md#entry-deltas) in ascending identity order |
+| `2` resolve request | receiver | varint count; per object its identity |
+| `3` entries | owner | varint count; per object an [entry](Schemas.md#entry-deltas) |
+
+A page fills a frame up to the store frame limit. The receiver closes with `network.malformed` when a kind is unknown or
+sent by the wrong side, an index answer names another module than the oldest unanswered index request or lists an
+identity outside it or out of order, an identity, entry or count is malformed, a delta does not apply, a content hash
+differs from the decoded state, or bytes are left over.
 
 ### Transports
 
@@ -1096,7 +1206,7 @@ vectors do not establish these properties; reviews of the code do.
 | `network.malformed` | a packet or frame breaks this format or the session order |
 | `network.packetTooLarge` | a packet exceeds the packet limit |
 | `network.messageTooLarge` | a message exceeds its route's largest encoding, or a bulk message the transfer limit plus 43 header bytes |
-| `network.queueFull` | pending received bytes, pending bulk bytes or untaken events exceed their limit |
+| `network.queueFull` | pending received bytes, pending bulk bytes, store bytes or untaken events exceed their limit |
 | `network.rateExceeded` | more frames arrive than the frame limit allows; on a stream or message transport a packet with more frames than the limit or bytes passed while the connection takes none |
 | `network.timeout` | no packet arrived within the timeout |
 | `network.refused` | the server's host refused the client |
@@ -1107,6 +1217,7 @@ vectors do not establish these properties; reviews of the code do.
 | `network.transferCorrupt` | a transfer's header, compressed data or hash is invalid; cancels the transfer |
 | `network.transferCancelled` | the host cancelled a transfer without its own code |
 | `network.insecure` | a server without a key receives a key request or a sealed `hello` |
+| `network.storeFailed` | the owner's resolver of a [store](#stores) failed or gave an invalid answer, or an entry does not fit a store frame *(Since: Unreleased)* |
 | `network.authenticationFailed` | a sealed `hello` does not authenticate, an X25519 result is 32 zero bytes, or a sealed `welcome` or packet does not authenticate on a stream or message transport |
 
 ## Security
@@ -1183,6 +1294,7 @@ socket listeners and connects refuse options and connections that use it.
 | address validation | `GesNetworkCookies` | `GesNetworkCookies` |
 | server key | `GesNetworkKey` | `GesNetworkKey` |
 | security level | `GesNetworkSecurity` | `GesNetworkSecurity` |
+| store of a bound network | `GesNetworkStore` | `GesNetworkStore` |
 
 The options hold the [encryption](#security-levels) settings: the client's security,
 the server's security and the insecure test seed for [ephemeral keys](#ephemeral-keys).
@@ -1212,7 +1324,9 @@ A host drives a connection like this:
    transport leave them unread while the connection takes no further bytes.
 3. Take events until none is left; accept or refuse a `connecting` client.
 4. Send and publish, directly or through the [typed functions](Schemas.md#network-constants)
-   of generated code, and on the server subscribe and unsubscribe topics.
+   of generated code, and on the server subscribe and unsubscribe topics. Register the resolver of each
+   [store](#stores) this side owns; fetch indexes and request entries of the stores it receives, and register their
+   resolvers with the host.
 5. Take packets to transmit into a buffer until none is left. The buffer holds at least
    1200 bytes; a smaller one is a usage error.
 6. Call `advance` with the current time no later than the connection's next deadline,

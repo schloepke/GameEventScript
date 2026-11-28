@@ -139,7 +139,7 @@ public sealed partial class GesNetworkConnection
     {
         for (var route = 0; route < _routeCount; route++)
         {
-            if (_stageKinds[route] == StagePublished && _topics[route]!.Subscribed) _sendLatest[route]!.Set(_stageRecords[route].AsSpan(0, _stageLengths[route]));
+            if (_stageKinds[route] == StagePublished && _topics[route]!.Subscribed) _sendLatest[route]!.Set(_stageRecords[route].AsSpan(0, _stageLengths[route]), false, _storeBarrier);
         }
 
         ClearStage();
@@ -178,7 +178,7 @@ public sealed partial class GesNetworkConnection
                 continue;
             }
 
-            slot.Set(kind == StagePublished ? _stageRecords[route].AsSpan(0, _stageLengths[route]) : _lastRecords[route].AsSpan(0, _lastLengths[route]), true);
+            slot.Set(kind == StagePublished ? _stageRecords[route].AsSpan(0, _stageLengths[route]) : _lastRecords[route].AsSpan(0, _lastLengths[route]), true, _storeBarrier);
             _tickUnsent[route] = true;
             _tickPending++;
         }

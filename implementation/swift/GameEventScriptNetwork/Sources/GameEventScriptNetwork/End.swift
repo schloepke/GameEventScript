@@ -73,6 +73,8 @@ public enum GesNetworkEndEventKind: Sendable, Equatable {
     case transferProgress
     /// A transfer was cancelled; the session continues.
     case transferCancelled
+    /// A receiver store changed; `GesNetworkEndEvent.route` tells the store's index.
+    case storeUpdated
     /// The last event of a poll that reported at least one message or tick.
     case received
 }
@@ -144,6 +146,7 @@ public struct GesNetworkEndEvent {
         case .message: .message
         case .tick: .tick
         case .transferProgress: .transferProgress
+        case .storeUpdated: .storeUpdated
         case .none, .transferCancelled: .transferCancelled
         }
     }

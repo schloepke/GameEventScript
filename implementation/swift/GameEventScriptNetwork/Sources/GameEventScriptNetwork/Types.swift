@@ -39,6 +39,8 @@ public enum GesNetworkCodes {
     public static let insecure = "network.insecure"
     /// A sealed `hello`, `welcome` or packet does not authenticate.
     public static let authenticationFailed = "network.authenticationFailed"
+    /// The owner's resolver of a store failed or gave an invalid answer.
+    public static let storeFailed = "network.storeFailed"
 }
 
 /// The result of queueing a message.
@@ -114,6 +116,9 @@ public enum GesNetworkEventKind: Sendable, Equatable {
     /// A tick is complete: the message events of its changed members precede it. `GesNetworkEvent.tickNumber` tells
     /// its number.
     case tick
+    /// A receiver store changed: entries of a fetch, a resolve or sending state arrived. `GesNetworkEvent.route` tells the
+    /// store's index in `GesBoundNetwork.stores`.
+    case storeUpdated
 }
 
 /// One event of a connection.
@@ -165,6 +170,9 @@ public struct GesNetworkOptions: Sendable, Equatable {
     public var keepaliveMicroseconds: Int64 = 1_000_000
     /// How long an acknowledgement may wait for frames to travel with, 0 to 3600000000.
     public var ackDelayMicroseconds: Int64 = 10_000
+    /// The limit of the encoded entry bytes all receiver stores of a connection hold together, 1 to 1073741824. The
+    /// default is 67108864.
+    public var maxStoreBytes: Int64 = GesNetworkOptions.defaultStoreBytes
     /// The bytes per second this side sends, 0 to 1073741824; 0 sends without a budget.
     public var sendBudgetBytesPerSecond: Int64 = 0
     /// The baseline limit this side announces, 0 to 1073741824: the full record bytes a topic's ring of recent states
@@ -246,6 +254,7 @@ public struct GesNetworkOptions: Sendable, Equatable {
     static let defaultSendQueueBytes: Int64 = 1_048_576
     static let defaultBaselineBytes: Int64 = 65536
     static let defaultTransferBytes: Int64 = 67_108_864
+    static let defaultStoreBytes: Int64 = 67_108_864
 
     // The largest byte limits and send budget, frame rate and time interval in microseconds.
     static let maximumBytes: Int64 = 1 << 30
@@ -262,6 +271,7 @@ public struct GesNetworkOptions: Sendable, Equatable {
         if let maxPendingReceiveBytes, !(1...Self.maximumBytes).contains(maxPendingReceiveBytes) { throw GesApiError.invalidArgument("The pending receive limit is 1 to 1073741824 bytes.") }
         if !(1...Self.maximumFramesPerSecond).contains(maxFramesPerSecond) { throw GesApiError.invalidArgument("The frame rate is 1 to 1000000 frames per second.") }
         if let maxSendQueueBytes, !(1...Self.maximumBytes).contains(maxSendQueueBytes) { throw GesApiError.invalidArgument("The send queue limit is 1 to 1073741824 bytes.") }
+        if !(1...Self.maximumBytes).contains(maxStoreBytes) { throw GesApiError.invalidArgument("The store limit is 1 to 1073741824 bytes.") }
         if !(0...Self.maximumInterval).contains(timeoutMicroseconds) { throw GesApiError.invalidArgument("The timeout is 0 to 3600000000 microseconds.") }
         if !(0...Self.maximumInterval).contains(keepaliveMicroseconds) { throw GesApiError.invalidArgument("The keepalive is 0 to 3600000000 microseconds.") }
         if !(0...Self.maximumInterval).contains(ackDelayMicroseconds) { throw GesApiError.invalidArgument("The acknowledgement delay is 0 to 3600000000 microseconds.") }

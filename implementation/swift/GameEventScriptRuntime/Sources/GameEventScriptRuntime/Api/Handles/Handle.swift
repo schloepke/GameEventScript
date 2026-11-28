@@ -125,8 +125,13 @@ public final class GesHandle: Hashable, Comparable, @unchecked Sendable, CustomS
         version.isNothing && ref.isNothing ? self : GesHandle(typeName: typeName, id: id, version: .nothing, ref: .nothing, part: part, isKeyed: isKeyed, projection: projection)
     }
 
-    // A checked version and a projection name at once, as narrowing needs them.
-    func withView(_ version: GesValue, _ projection: String) -> GesHandle {
+    /// The handle with a checked version and a projection name at once, as narrowing needs them, and without a ref.
+    /// - Parameters:
+    ///   - version: The version, or Nothing.
+    ///   - projection: The projection name, or empty for the full state.
+    /// - Returns: The handle.
+    @_spi(Network)
+    public func withView(_ version: GesValue, _ projection: String) -> GesHandle {
         GesHandle(typeName: typeName, id: id, version: version, ref: .nothing, part: part, isKeyed: isKeyed, projection: projection)
     }
 

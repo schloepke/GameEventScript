@@ -382,7 +382,7 @@ module hull {
 ### The store model
 
 A store is one read API, whatever its entries come from: [files](#reading-a-store), versioned
-[sources through handles](#reading-from-handles), or later the cache of a network receiver. Every store
+[sources through handles](#reading-from-handles), or the cache of a [network receiver](Network.md#stores). Every store
 offers the same reads:
 
 - the entry of an id, with its handle, state and origin;

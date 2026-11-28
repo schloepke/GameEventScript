@@ -303,8 +303,8 @@ public struct GesValue: Hashable, CustomStringConvertible {
         }
     }
 
-    // Whether the value is a handle or a container with a handle inside.
-    var mayHoldHandle: Bool { handleBits != 0 }
+    /// Whether the value is a handle or a container with a handle inside.
+    @_spi(Network) public var mayHoldHandle: Bool { handleBits != 0 }
 
     private var handleBits: UInt64 {
         switch storageKind {

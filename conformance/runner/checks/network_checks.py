@@ -9,14 +9,15 @@ SIDES = ('client', 'server')
 STATES = {'hello', 'awaitHello', 'awaitAccept', 'connected', 'closed'}
 OPTIONS = {'transport', 'maxPacketBytes', 'maxPendingReceiveBytes', 'maxFramesPerSecond', 'maxSendQueueBytes',
            'timeoutMicroseconds', 'keepaliveMicroseconds', 'ackDelayMicroseconds', 'sendBudgetBytesPerSecond', 'maxBaselineBytes',
-           'maxTransferBytes', 'deflateTransfers', 'clientSecurity', 'serverSecurity', 'key', 'serverPublicKey', 'testKeySeed'}
+           'maxTransferBytes', 'maxStoreBytes', 'deflateTransfers', 'clientSecurity', 'serverSecurity', 'key', 'serverPublicKey', 'testKeySeed'}
 # The corpus default: a case states the security it tests, while the API requires one on each side.
 DEFAULT_SECURITY = 'none'
 SECURITY = ('none', 'encrypted', 'verified')
 CLIENT_SECURITY = ('none', 'development', 'pinned')
 SERVER_SECURITY = ('none', 'key')
 STEPS = {'advance', 'accept', 'refuse', 'close', 'send', 'receive', 'transmit', 'transportClosed', 'budget',
-         'publish', 'subscribe', 'unsubscribe', 'deliver', 'cookie', 'cancel', 'beginTick', 'include', 'endTick'}
+         'publish', 'subscribe', 'unsubscribe', 'deliver', 'cookie', 'cancel', 'beginTick', 'include', 'endTick',
+         'own', 'fetch', 'resolve', 'read'}
 TRANSPORTS = ('message', 'stream', 'datagram')
 LINK_FIELDS = {'seed', 'latencyMicroseconds', 'jitterMicroseconds', 'lossPerMille', 'duplicatePerMille', 'reorder'}
 SIDE_FIELDS = {'state', 'security', 'roundTripMicroseconds', 'queuedSendBytes', 'pendingReceiveBytes'}
@@ -40,6 +41,13 @@ def hexadecimal(raw, label):
     if not isinstance(raw, str) or not HEX.fullmatch(raw):
         raise InvalidDocument('Expected lowercase hexadecimal bytes: ' + label)
     return raw
+
+
+def key(raw, label):
+    """A handle id or part: Text or an integer."""
+    if isinstance(raw, str):
+        return raw
+    return integer(raw, label, -2**63, 2**63 - 1)
 
 
 def side(raw):
@@ -133,6 +141,42 @@ def step(raw):
         if 'code' in value:
             result['code'] = text(value['code'], 'cancel code')
         return result
+    if name == 'own':
+        # Registers an owner's objects of a store: GES literal states, a revision for revision types, invisible objects.
+        closed(value, {'side', 'type', 'objects'}, 'own step')
+        objects = value.get('objects')
+        if not isinstance(objects, list):
+            raise InvalidDocument('An own step lists objects')
+        for item in objects:
+            closed(item, {'id', 'part', 'state', 'revision', 'visible'}, 'owned object')
+            key(item.get('id'), 'object id')
+            if 'part' in item:
+                key(item['part'], 'object part')
+            text(item.get('state'), 'object state')
+            if 'revision' in item:
+                integer(item['revision'], 'revision', -2**63, 2**63 - 1)
+            if 'visible' in item and type(item['visible']) is not bool:
+                raise InvalidDocument('visible is true or false')
+        return {'action': name, 'side': side(value.get('side')), 'type': text(value.get('type'), 'handle type'), 'objects': objects}
+    if name == 'fetch':
+        closed(value, {'side', 'type', 'module'}, 'fetch step')
+        return {'action': name, 'side': side(value.get('side')), 'type': text(value.get('type'), 'handle type'),
+                'module': text(value.get('module', ''), 'module')}
+    if name == 'resolve':
+        closed(value, {'side', 'handles'}, 'resolve step')
+        handles = value.get('handles')
+        if not isinstance(handles, list):
+            raise InvalidDocument('A resolve step lists handles')
+        for item in handles:
+            closed(item, {'type', 'id', 'part'}, 'handle')
+            text(item.get('type'), 'handle type')
+            key(item.get('id'), 'handle id')
+            if 'part' in item:
+                key(item['part'], 'handle part')
+        return {'action': name, 'side': side(value.get('side')), 'handles': handles}
+    if name == 'read':
+        closed(value, {'side', 'type'}, 'read step')
+        return {'action': name, 'side': side(value.get('side')), 'type': text(value.get('type'), 'handle type')}
     closed(value, {'side', 'detail', 'route', 'payload', 'count', 'bytes', 'bytesPerSecond'}, name + ' step')
     result = {'action': name, 'side': side(value.get('side'))}
     if name == 'close':

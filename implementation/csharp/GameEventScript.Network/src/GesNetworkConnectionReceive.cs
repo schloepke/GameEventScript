@@ -403,7 +403,7 @@ public sealed partial class GesNetworkConnection
         if (_packetFrames >= _framesPerSecond) return Fail(GesNetworkCodes.RateExceeded);
         _packetFrames++;
         _frameUnits -= MicrosecondsPerSecond;
-        if (Wire.ReadVarint(packet, ref position, out var channel) != 1 || channel > _routeCount) return Fail(GesNetworkCodes.Malformed);
+        if (Wire.ReadVarint(packet, ref position, out var channel) != 1 || channel > _channelCount) return Fail(GesNetworkCodes.Malformed);
         if (channel == 0)
         {
             // Control frames: a stream or message transport carries only cancels and ticks.
@@ -476,6 +476,7 @@ public sealed partial class GesNetworkConnection
     // latest message or the topic's count of reliable states. False when it closed the connection.
     private bool Deliver(int route, ushort id, ReadOnlySpan<byte> message)
     {
+        if (route >= _routeCount) return ReceiveStoreFrame(route - _routeCount, message);
         if (_classes[route] == GesNetworkClass.Bulk) return DeliverTransfer(route, id, message);
         if (_topics[route] is { } topic)
         {

@@ -113,7 +113,7 @@ public sealed partial class GesNetworkConnection
         if (_tickFrameDue || _cancels.PendingCount > 0 || _sendReliable.Lost.Count > 0 || _sendReliable.HasNew || _sendBulk.Lost.Count > 0 || _sendBulk.HasNew) return true;
         foreach (var slot in _sendLatest)
         {
-            if (slot is { HasPending: true }) return true;
+            if (slot is { HasPending: true } && !Barred(slot)) return true;
         }
 
         return false;
@@ -390,7 +390,7 @@ public sealed partial class GesNetworkConnection
     {
         if (_frameUnits < MicrosecondsPerSecond) return Fail(GesNetworkCodes.RateExceeded);
         _frameUnits -= MicrosecondsPerSecond;
-        if (Wire.ReadVarint(packet, ref position, out var channel) != 1 || channel > _routeCount) return Fail(GesNetworkCodes.Malformed);
+        if (Wire.ReadVarint(packet, ref position, out var channel) != 1 || channel > _channelCount) return Fail(GesNetworkCodes.Malformed);
         if (channel == 0)
         {
             if (position == packet.Length) return Fail(GesNetworkCodes.Malformed);
@@ -703,7 +703,7 @@ public sealed partial class GesNetworkConnection
             lost.Consume(chunk);
         }
 
-        while (slot.HasCurrent && !slot.Sent && _fragmentRoom > 0)
+        while (slot.HasCurrent && !slot.Sent && _fragmentRoom > 0 && !Barred(slot))
         {
             var message = slot.Current;
             if (topic is not null)

@@ -1,0 +1,578 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+
+@_spi(Network) import GameEventScriptRuntime
+
+// The stores of a connection (specs/Network.md#stores): the owner answers index and resolve requests with entries and
+// sends the entries a sent value names; the receiver keeps the cache a program reads through its resolver.
+extension GesNetworkConnection {
+    private typealias Link = GesNetworkStoreLink
+
+    private static let networkOrigin = GesSourceLocation(sourceName: "network")
+
+    /// Registers the resolver that answers the other side's index and resolve requests for a store this side owns, and
+    /// whose states a value sent on a route with `sending state` carries. A later call replaces it.
+    /// - Parameters:
+    ///   - type: The handle type of a store this side owns.
+    ///   - resolver: The resolver; its `GesHandleResolver.handles(root:)` lists the store's objects.
+    ///   - party: The party passed to every resolve call.
+    /// - Throws: `GesApiError.invalidArgument` when the network has no store of the type that this side owns.
+    public func own(_ type: GesHandleType, resolver: any GesHandleResolver, party: Int = 0) throws {
+        let link = try storeLink(type, true).link
+        link.binding = GesHandleBinding(type: link.type, resolver: resolver)
+        link.party = party
+    }
+
+    /// Asks the owner for the index of a module of a store this side receives: the identity and version of each object.
+    /// The receiver then requests the entries that are new or changed and drops those no longer listed; a
+    /// `GesNetworkEventKind.storeUpdated` event follows. Never throws for the connection's state.
+    /// - Parameters:
+    ///   - type: The handle type of a store the other side owns.
+    ///   - module: The module whose entries are listed, such as `drone`; empty for every entry.
+    /// - Returns: The send status.
+    /// - Throws: `GesApiError.invalidArgument` when the network has no store of the type that this side receives, or the
+    ///   module name is longer than 256 UTF-8 bytes.
+    public func fetch(_ type: GesHandleType, module: String) throws -> GesNetworkSendStatus {
+        let (link, index) = try storeLink(type, false)
+        if module.utf8.count > Link.maxModuleBytes { throw GesApiError.invalidArgument("The module name is longer than 256 UTF-8 bytes.") }
+        if state != .connected { return .notConnected }
+        storeFrame.clear()
+        storeFrame.writeByte(Link.indexRequest)
+        storeFrame.writeText(module)
+        if !hasStoreRoom(storeFrame.length, true) { return .queueFull }
+        enqueueStoreFrame(index)
+        link.fetches.append(module)
+        return .queued
+    }
+
+    /// Requests the entries of handles of stores this side receives, as a program's miss does; handles already
+    /// requested are skipped. Never throws for the connection's state.
+    /// - Parameter handles: The handles; versions and projections are ignored.
+    /// - Returns: The send status.
+    /// - Throws: `GesApiError.invalidArgument` when a handle's type has no store this side receives.
+    public func resolve(_ handles: [GesHandle]) throws -> GesNetworkSendStatus {
+        var links = [Int](repeating: 0, count: handles.count)
+        for position in 0..<handles.count { links[position] = try storeIndex(handles[position].typeName, false) }
+        if state != .connected { return .notConnected }
+        for index in 0..<storeLinks.count {
+            let link = storeLinks[index]
+            link.misses.removeAll(keepingCapacity: true)
+            for position in 0..<handles.count where links[position] == index { Self.addMiss(link, handles[position]) }
+            let status = requestEntries(index, link, true)
+            if status != .queued { return status }
+        }
+        return .queued
+    }
+
+    /// The current cache of a store this side receives; each change replaces it by a new store.
+    /// - Parameter type: The handle type of a store the other side owns.
+    /// - Returns: The cache.
+    /// - Throws: `GesApiError.invalidArgument` when the network has no store of the type that this side receives.
+    public func store(_ type: GesHandleType) throws -> GesStore { try storeLink(type, false).link.cache }
+
+    /// The resolver a host registers for a store this side receives. It answers from the cache; a miss answers missing
+    /// and requests the entry, so a later read finds it.
+    /// - Parameter type: The handle type of a store the other side owns.
+    /// - Returns: The resolver, the same on each call.
+    /// - Throws: `GesApiError.invalidArgument` when the network has no store of the type that this side receives.
+    public func resolver(_ type: GesHandleType) throws -> any GesHandleResolver {
+        let (link, index) = try storeLink(type, false)
+        if let resolver = link.resolver { return resolver }
+        let resolver = StoreResolver(self, index)
+        link.resolver = resolver
+        return resolver
+    }
+
+    private func storeLink(_ type: GesHandleType, _ owner: Bool) throws -> (link: GesNetworkStoreLink, index: Int) {
+        let index = try storeIndex(type.name, owner)
+        return (storeLinks[index], index)
+    }
+
+    private func storeIndex(_ typeName: String, _ owner: Bool) throws -> Int {
+        guard let store = network.findStore(typeName), storeLinks[store.index].owner == owner else {
+            throw GesApiError.invalidArgument(owner ? "The network has no store of @\(typeName) that this side owns." : "The network has no store of @\(typeName) that this side receives.")
+        }
+        return store.index
+    }
+
+    // Whether a latest slot's message waits for store frames queued before it (specs/Network.md#store-frames).
+    func barred(_ slot: GesNetworkLatestSlot) -> Bool { !slot.started && slot.barrier > sendReliable.serial(0) }
+
+    // The text of a wire error as the close detail of a malformed frame.
+    private static func wireMessage(_ error: GesWireError) -> String {
+        error.detail.isEmpty ? "\(error.code) at '\(error.path)'" : "\(error.code) at '\(error.path)': \(error.detail)"
+    }
+
+    // Handles a complete store frame. False when it closed the connection.
+    func receiveStoreFrame(_ index: Int, _ message: UnsafeRawBufferPointer) -> Bool {
+        let link = storeLinks[index]
+        if message.isEmpty { return fail(GesNetworkCodes.malformed) }
+        let kind = message[0]
+        let request = kind == Link.indexRequest || kind == Link.resolveRequest
+        let answer = kind == Link.indexAnswer || kind == Link.entries
+        if !(request && link.owner) && !(answer && !link.owner) { return fail(GesNetworkCodes.malformed) }
+        let bytes = Array(message)
+        if request && (link.hasDeferred || sendReliable.byteCount >= maxSendQueue) {
+            // The send queue is full: the request waits, counted against the pending receive bytes.
+            storeDeferredBytes += Int64(bytes.count)
+            if storeDeferredBytes > maxPending { return fail(GesNetworkCodes.queueFull) }
+            link.deferred.append(bytes)
+            return true
+        }
+
+        do {
+            if request { return try serveRequest(index, link, bytes) }
+            return kind == Link.indexAnswer ? try receiveIndex(index, link, bytes) : try receiveEntries(index, link, bytes)
+        } catch let error as GesWireError {
+            return fail(GesNetworkCodes.malformed, Self.wireMessage(error))
+        } catch {
+            return fail(GesNetworkCodes.malformed)
+        }
+    }
+
+    // Serves deferred requests while the send queue has room; called before a connected packet is written.
+    func serveDeferred() {
+        for index in 0..<storeLinks.count {
+            let link = storeLinks[index]
+            while link.hasDeferred && sendReliable.byteCount < maxSendQueue && state == .connected {
+                let message = link.takeDeferred()
+                storeDeferredBytes -= Int64(message.count)
+                do {
+                    if try !serveRequest(index, link, message) { return }
+                } catch {
+                    fail(GesNetworkCodes.malformed, Self.wireMessage(error))
+                    return
+                }
+            }
+        }
+    }
+
+    // Owner: reads a request and answers it.
+    private func serveRequest(_ index: Int, _ link: GesNetworkStoreLink, _ message: [UInt8]) throws(GesWireError) -> Bool {
+        var cursor = GesWireCursor(Array(message[1...]))
+        if message[0] == Link.indexRequest {
+            let module = try cursor.readText(Int64(Link.maxModuleBytes))
+            if !cursor.atEnd { return fail(GesNetworkCodes.malformed) }
+            return serving(link) { try serveIndex(index, link, module) }
+        }
+
+        let count = try cursor.readCount(Int64(message.count))
+        storeIdentities.removeAll(keepingCapacity: true)
+        for _ in 0..<count { storeIdentities.append(try GesEntryDelta.readIdentity(&cursor, link.type)) }
+        if !cursor.atEnd { return fail(GesNetworkCodes.malformed) }
+        let identities = storeIdentities
+        return serving(link) { try serveEntries(index, link, identities, false) }
+    }
+
+    // Runs an owner answer: a failing resolver or an entry that fits no frame closes the connection; the detail names the
+    // type.
+    private func serving(_ link: GesNetworkStoreLink, _ serve: () throws -> Bool) -> Bool {
+        do {
+            return try serve()
+        } catch {
+            return fail(GesNetworkCodes.storeFailed, link.type.name)
+        }
+    }
+
+    // Owner: answers an index request with pages of the identities and versions of the module's visible objects.
+    private func serveIndex(_ index: Int, _ link: GesNetworkStoreLink, _ module: String) throws -> Bool {
+        storeIdentities.removeAll(keepingCapacity: true)
+        storeStates.removeAll(keepingCapacity: true)
+        if let binding = link.binding {
+            for handle in try GesHandleStates.handles(binding, nil) ?? [] {
+                if handle.typeName != link.type.name { throw GesHandleStates.invalidHandles(link.type, "a handle of another type") }
+                let identity = handle.withView(.nothing, "")
+                if Link.inModule(GesStore.entryId(identity), module) { storeIdentities.append(identity) }
+            }
+
+            storeIdentities.sort { GesEntryDelta.compare($0, $1) < 0 }
+            var kept = 0
+            for position in 0..<storeIdentities.count where kept == 0 || GesEntryDelta.compare(storeIdentities[kept - 1], storeIdentities[position]) != 0 {
+                storeIdentities[kept] = storeIdentities[position]
+                kept += 1
+            }
+            storeIdentities.removeSubrange(kept...)
+            try resolveStates(link, binding, storeIdentities)
+        }
+
+        var listed = Set<GesNetworkStoreLink.Key>()
+        let view = link.store.view
+        storeBody.clear()
+        storeCount = 0
+        for position in 0..<storeIdentities.count {
+            let state = storeStates[position]
+            if state.state.isNothing { continue }
+            let identity = storeIdentities[position]
+            listed.insert(.init(GesStore.entryId(identity)))
+            storeEntry.clear()
+            GesEntryDelta.writeIndexItem(storeEntry, identity, try GesEntryDelta.compareVersion(link.type, view, state.state, state.version))
+            if storeBody.length + storeEntry.length + Link.headerBytes + Link.maxModuleBytes + 2 > link.frameLimit && !writeIndexPage(index, module, false) { return false }
+            storeBody.writeBytes(storeEntry.bytes[0..<storeEntry.length])
+            storeCount += 1
+        }
+
+        // The receiver drops what the index no longer lists, so the owner forgets it too.
+        let forgotten = link.held.keys.filter { Link.inModule($0.text, module) && !listed.contains($0) }
+        for id in forgotten { link.held.removeValue(forKey: id) }
+        return writeIndexPage(index, module, true)
+    }
+
+    private func writeIndexPage(_ index: Int, _ module: String, _ final: Bool) -> Bool {
+        storeFrame.clear()
+        storeFrame.writeByte(Link.indexAnswer)
+        storeFrame.writeText(module)
+        storeFrame.writeByte(final ? 1 : 0)
+        storeFrame.writeVarint(UInt64(storeCount))
+        storeFrame.writeBytes(storeBody.bytes[0..<storeBody.length])
+        storeBody.clear()
+        storeCount = 0
+        return enqueueOwnerFrame(index)
+    }
+
+    // Owner: answers identities with entries: their states in full or as deltas against what the receiver holds, or
+    // markers. Sending state writes only entries the receiver lacks or holds at another version, and markers only for
+    // entries it holds.
+    private func serveEntries(_ index: Int, _ link: GesNetworkStoreLink, _ identities: [GesHandle], _ changedOnly: Bool) throws -> Bool {
+        if identities.isEmpty { return true }
+        // Without a resolver every object answers missing.
+        let bound = link.binding != nil
+        if let binding = link.binding { try resolveStates(link, binding, identities) }
+
+        let view = link.store.view
+        storeBody.clear()
+        storeCount = 0
+        for position in 0..<identities.count {
+            let identity = identities[position]
+            let id = GesNetworkStoreLink.Key(GesStore.entryId(identity))
+            let holding = link.held[id]
+            let state = bound ? storeStates[position].state : .nothing
+            storeEntry.clear()
+            if state.isNothing {
+                link.held.removeValue(forKey: id)
+                if changedOnly && holding == nil { continue }
+                GesEntryDelta.writeMarker(storeEntry, identity, bound && storeStates[position].notVisible ? .notVisible : .missing)
+            } else {
+                let stateVersion = storeStates[position].version
+                let version = try GesEntryDelta.compareVersion(link.type, view, state, stateVersion)
+                if let holding, holding.version == version {
+                    if changedOnly { continue }
+                    GesEntryDelta.writeMarker(storeEntry, identity, .unchanged)
+                } else {
+                    let encoded = try GesSchemaValues.encode(link.store.boundView, state, bufferSize: link.scratchLength)
+                    let item = GesEntryItem(identity, version, GesEntryDelta.nativeVersion(link.type, stateVersion), encoded)
+                    try GesEntryDelta.writeEntry(storeEntry, link.store.boundView, item, holding?.encoded, &link.deltaScratch)
+                    link.held[id] = (version, encoded)
+                }
+            }
+
+            if storeEntry.length + Link.headerBytes > link.frameLimit { return fail(GesNetworkCodes.storeFailed, link.type.name) }
+            if storeBody.length + storeEntry.length + Link.headerBytes > link.frameLimit && !writeEntriesPage(index) { return false }
+            storeBody.writeBytes(storeEntry.bytes[0..<storeEntry.length])
+            storeCount += 1
+        }
+
+        return storeCount == 0 || writeEntriesPage(index)
+    }
+
+    private func writeEntriesPage(_ index: Int) -> Bool {
+        storeFrame.clear()
+        storeFrame.writeByte(Link.entries)
+        storeFrame.writeVarint(UInt64(storeCount))
+        storeFrame.writeBytes(storeBody.bytes[0..<storeBody.length])
+        storeBody.clear()
+        storeCount = 0
+        return enqueueOwnerFrame(index)
+    }
+
+    // Asks the resolver for the states of the identities at once and checks each answer into storeStates.
+    private func resolveStates(_ link: GesNetworkStoreLink, _ binding: GesHandleBinding, _ identities: [GesHandle]) throws {
+        storeStates.removeAll(keepingCapacity: true)
+        if identities.isEmpty { return }
+        defer { storeBatch.end() }
+        for identity in identities { _ = storeBatch.add(identity, link.type, link.projection, link.party) }
+        try GesHandleStates.resolveMany(binding, storeBatch)
+        for position in 0..<storeBatch.count { storeStates.append(try GesHandleStates.check(link.type, storeBatch[position])) }
+    }
+
+    // Owner: queues an answer frame; only the count of reliable messages limits it, since the request was let in.
+    private func enqueueOwnerFrame(_ index: Int) -> Bool {
+        if sendReliable.count >= GesNetworkSendQueue.maximumReliable { return fail(GesNetworkCodes.queueFull) }
+        enqueueStoreFrame(index)
+        return true
+    }
+
+    // Queues the store frame on the store's channel.
+    private func enqueueStoreFrame(_ index: Int) {
+        let length = storeFrame.length
+        storeFrame.bytes.withUnsafeBytes { sendReliable.enqueue(routeCount + index, UnsafeRawBufferPointer(rebasing: $0[0..<length])) }
+        storeBarrier = sendReliable.nextSerial
+    }
+
+    // Whether the reliable queue takes another message of the length; strict also applies the byte limit.
+    private func hasStoreRoom(_ length: Int, _ strict: Bool) -> Bool {
+        sendReliable.count < GesNetworkSendQueue.maximumReliable && (!strict || sendReliable.byteCount + Int64(length) <= maxSendQueue)
+    }
+
+    // Receiver: collects a page of an index answer; the final page compares the index with the cache.
+    private func receiveIndex(_ index: Int, _ link: GesNetworkStoreLink, _ message: [UInt8]) throws(GesWireError) -> Bool {
+        var cursor = GesWireCursor(Array(message[1...]))
+        let module = try cursor.readText(Int64(Link.maxModuleBytes))
+        let final = try cursor.readByte()
+        guard final <= 1, let fetch = link.firstFetch, fetch.utf16.elementsEqual(module.utf16) else { return fail(GesNetworkCodes.malformed) }
+        let count = try cursor.readCount(Int64(message.count))
+        for _ in 0..<count {
+            let item = try GesEntryDelta.readIndexItem(&cursor, link.type)
+            if !Link.inModule(GesStore.entryId(item.identity), module) { return fail(GesNetworkCodes.malformed) }
+            if let last = link.indexItems.last, GesEntryDelta.compare(last.identity, item.identity) >= 0 { return fail(GesNetworkCodes.malformed) }
+            link.indexItems.append(item)
+        }
+
+        if !cursor.atEnd { return fail(GesNetworkCodes.malformed) }
+        // The items of an unfinished index count against the cache bytes.
+        link.indexBytes += Int64(message.count)
+        if storeBytes + link.indexBytes > maxStoreBytes { return fail(GesNetworkCodes.queueFull) }
+        if final == 0 { return true }
+
+        link.completeFetch()
+        link.indexBytes = 0
+        let entries = module.isEmpty ? link.cache.entries : link.cache.module(module)
+        var cached: [GesEntryItem] = []
+        cached.reserveCapacity(entries.count)
+        for entry in entries { cached.append(GesEntryItem(entry.handle.withView(.nothing, ""), entry.contentVersion, .nothing, nil)) }
+        cached.sort { GesEntryDelta.compare($0.identity, $1.identity) < 0 }
+        storeChanges.removeAll(keepingCapacity: true)
+        GesEntryDelta.diff(cached, link.indexItems, &storeChanges)
+        link.indexItems.removeAll(keepingCapacity: true)
+
+        var removes: [String] = []
+        var removed = Set<GesNetworkStoreLink.Key>()
+        link.misses.removeAll(keepingCapacity: true)
+        for change in storeChanges {
+            if change.kind == .removed {
+                let id = GesStore.entryId(change.baseline!.identity)
+                if removed.insert(.init(id)).inserted { removes.append(id) }
+            } else {
+                Self.addMiss(link, change.current!.identity)
+            }
+        }
+
+        let requested = link.misses.count
+        if requestEntries(index, link, false) != .queued { return fail(GesNetworkCodes.queueFull) }
+        if !removes.isEmpty && !applyCache(link, [], removes) { return false }
+        if removes.isEmpty && requested > 0 { return true }
+        return addEvent(.storeUpdated, index, UnsafeRawBufferPointer(start: nil, count: 0), .none, "", "", false) || fail(GesNetworkCodes.queueFull)
+    }
+
+    // Receiver: applies a page of entries to the cache.
+    private func receiveEntries(_ index: Int, _ link: GesNetworkStoreLink, _ message: [UInt8]) throws -> Bool {
+        var cursor = GesWireCursor(Array(message[1...]))
+        let count = try cursor.readCount(Int64(message.count))
+        let view = link.store.view
+        // The entries put in arrival order of their first put, and the ids removed.
+        var puts: [GesStoreEntry?] = []
+        var putIndex: [GesNetworkStoreLink.Key: Int] = [:]
+        var removes = Set<GesNetworkStoreLink.Key>()
+        for _ in 0..<count {
+            let entry = try GesEntryDelta.readEntry(&cursor, link.type, Int64(link.frameLimit))
+            let text = GesStore.entryId(entry.identity)
+            let id = GesNetworkStoreLink.Key(text)
+            link.requested.remove(id)
+            switch entry.form {
+            case .unchanged:
+                break
+            case .removed, .missing, .notVisible:
+                if let position = putIndex.removeValue(forKey: id) { puts[position] = nil }
+                removes.insert(id)
+            case .full, .delta:
+                let baseline: [UInt8]?
+                if let position = putIndex[id], let put = puts[position] {
+                    baseline = put.encoded
+                } else {
+                    baseline = removes.contains(id) ? nil : link.cache[text]?.encoded
+                }
+                let encoded = try GesEntryDelta.encoding(link.store.boundView, entry, baseline, &link.deltaScratch)
+                let value = try GesEntryDelta.decode(link.store.boundView, encoded)
+                if try GesEntryDelta.contentHash(link.type, view, value) != entry.version { return fail(GesNetworkCodes.malformed, "An entry's content hash differs.") }
+                let handle = entry.identity.withView(GesEntryDelta.answerVersion(link.type, entry.version, entry.native), "")
+                let put = GesStoreEntry(id: text, handle: handle, value: value, origin: Self.networkOrigin, contentVersion: entry.version, native: entry.native, encoded: encoded)
+                if let position = putIndex[id] {
+                    puts[position] = put
+                } else {
+                    putIndex[id] = puts.count
+                    puts.append(put)
+                }
+                removes.remove(id)
+            }
+        }
+
+        if !cursor.atEnd { return fail(GesNetworkCodes.malformed) }
+        let entries = puts.compactMap { $0 }
+        if entries.isEmpty && removes.isEmpty { return true }
+        return applyCache(link, entries, removes.map(\.text))
+            && (addEvent(.storeUpdated, index, UnsafeRawBufferPointer(start: nil, count: 0), .none, "", "", false) || fail(GesNetworkCodes.queueFull))
+    }
+
+    // Replaces the cache by one with the entries put and removed, within the limit of the cache bytes.
+    private func applyCache(_ link: GesNetworkStoreLink, _ puts: [GesStoreEntry], _ removes: [String]) -> Bool {
+        var bytes: Int64 = 0
+        for put in puts { bytes += Int64(put.encoded!.count - (link.cache[put.id]?.encoded?.count ?? 0)) }
+        for id in removes { bytes -= Int64(link.cache[id]?.encoded?.count ?? 0) }
+        if storeBytes + bytes > maxStoreBytes { return fail(GesNetworkCodes.queueFull, "The store caches exceed their limit.") }
+        storeBytes += bytes
+        link.bytes += bytes
+        link.cache = link.cache.apply(puts, removes)
+        return true
+    }
+
+    // Receiver: notes an identity to request unless it is requested already.
+    fileprivate static func addMiss(_ link: GesNetworkStoreLink, _ handle: GesHandle) {
+        let identity = handle.withView(.nothing, "")
+        let id = GesNetworkStoreLink.Key(GesStore.entryId(identity))
+        if link.requested.contains(id) || !link.missIds.insert(id).inserted { return }
+        link.misses.append(identity)
+    }
+
+    // Receiver: sends resolve requests for the noted misses in pages and marks them requested; strict applies the byte
+    // limit of the send queue. Misses that find no room stay unrequested.
+    fileprivate func requestEntries(_ index: Int, _ link: GesNetworkStoreLink, _ strict: Bool) -> GesNetworkSendStatus {
+        defer {
+            link.misses.removeAll(keepingCapacity: true)
+            link.missIds.removeAll(keepingCapacity: true)
+        }
+        storeBody.clear()
+        storeCount = 0
+        var first = 0
+        for position in 0..<link.misses.count {
+            storeEntry.clear()
+            GesEntryDelta.writeIdentity(storeEntry, link.misses[position])
+            if storeBody.length + storeEntry.length + Link.headerBytes > link.frameLimit {
+                if !writeRequestPage(index, link, first, position, strict) { return .queueFull }
+                first = position
+            }
+
+            storeBody.writeBytes(storeEntry.bytes[0..<storeEntry.length])
+            storeCount += 1
+        }
+
+        if storeCount > 0 && !writeRequestPage(index, link, first, link.misses.count, strict) { return .queueFull }
+        return .queued
+    }
+
+    private func writeRequestPage(_ index: Int, _ link: GesNetworkStoreLink, _ first: Int, _ end: Int, _ strict: Bool) -> Bool {
+        storeFrame.clear()
+        storeFrame.writeByte(Link.resolveRequest)
+        storeFrame.writeVarint(UInt64(storeCount))
+        storeFrame.writeBytes(storeBody.bytes[0..<storeBody.length])
+        storeBody.clear()
+        storeCount = 0
+        if !hasStoreRoom(storeFrame.length, strict) { return false }
+        enqueueStoreFrame(index)
+        for position in first..<end { link.requested.insert(.init(GesStore.entryId(link.misses[position]))) }
+        return true
+    }
+
+    // Sending state (specs/Network.md#sending-state): before a value on a route that carries state is queued, the owner
+    // queues the entries of the handles it names that the receiver lacks or holds at another version. False when it closed
+    // the connection.
+    func sendState(_ route: Int, _ payload: UnsafeRawBufferPointer) -> Bool {
+        if storeLinks.isEmpty || !network.carriesState(route) { return true }
+        let value: GesValue
+        do {
+            value = try GesSchemaValues.decode(network.roots[route], Array(payload), byteLimit: payload.count).value
+        } catch {
+            // A payload that does not decode carries no state; the receiver rejects it.
+            return true
+        }
+
+        var pending = [value]
+        while let current = pending.popLast() {
+            switch current.valueKind {
+            case .handle:
+                if let handle = current.handleValue { noteSent(handle) }
+            case .list:
+                for item in current.asList where item.mayHoldHandle { pending.append(item) }
+            case .message:
+                guard let message = current.messageValue else { break }
+                for position in 0..<message.arguments.count {
+                    let argument = message.arguments.valueAt(position)
+                    if argument.mayHoldHandle { pending.append(argument) }
+                }
+            case .map, .custom:
+                guard let map = current.asMap else { break }
+                for position in 0..<map.length {
+                    if let key = map.handleKey(at: position) { noteSent(key) }
+                    let item = map.value(at: position)
+                    if item.mayHoldHandle { pending.append(item) }
+                }
+            default:
+                break
+            }
+        }
+
+        return sendMisses()
+    }
+
+    // Owner: sends the entries the sent handles named that the parties do not hold yet.
+    private func sendMisses() -> Bool {
+        for index in 0..<storeLinks.count {
+            let link = storeLinks[index]
+            if link.misses.isEmpty { continue }
+            link.misses.sort { GesEntryDelta.compare($0, $1) < 0 }
+            let identities = link.misses
+            link.misses.removeAll(keepingCapacity: true)
+            link.missIds.removeAll(keepingCapacity: true)
+            if !serving(link, { try serveEntries(index, link, identities, true) }) { return false }
+        }
+        return true
+    }
+
+    // Notes a sent handle whose store this side owns with sending state.
+    private func noteSent(_ handle: GesHandle) {
+        guard let store = network.findStore(handle.typeName) else { return }
+        let link = storeLinks[store.index]
+        if !link.owner || !store.sendsState || link.binding == nil { return }
+        let identity = handle.withView(.nothing, "")
+        if link.missIds.insert(.init(GesStore.entryId(identity))).inserted { link.misses.append(identity) }
+    }
+}
+
+// The resolver a host registers for a receiver store: it answers from the cache and requests what it misses. It holds
+// its connection weakly, since the connection keeps it.
+private final class StoreResolver: GesHandleResolver {
+    private weak var connection: GesNetworkConnection?
+    private let index: Int
+
+    init(_ connection: GesNetworkConnection, _ index: Int) {
+        self.connection = connection
+        self.index = index
+    }
+
+    func resolve(_ call: GesHandleResolveCall) throws {
+        guard let connection else { return try call.setMissing() }
+        try answer(connection, call)
+        request(connection)
+    }
+
+    func resolveMany(_ batch: GesHandleResolveBatch) throws {
+        guard let connection else {
+            for position in 0..<batch.count { try batch[position].setMissing() }
+            return
+        }
+        for position in 0..<batch.count { try answer(connection, batch[position]) }
+        request(connection)
+    }
+
+    func handles(root: GesHandle?) throws -> [GesHandle]? { connection?.storeLinks[index].cache.handles(root: root) }
+
+    private func answer(_ connection: GesNetworkConnection, _ call: GesHandleResolveCall) throws {
+        let link = connection.storeLinks[index]
+        if connection.state == .connected && !link.cache.contains(call.handle) { GesNetworkConnection.addMiss(link, call.handle) }
+        try link.cache.resolve(call)
+    }
+
+    // A full queue leaves the misses unrequested, so a later read asks again.
+    private func request(_ connection: GesNetworkConnection) {
+        let link = connection.storeLinks[index]
+        if !link.misses.isEmpty { _ = connection.requestEntries(index, link, true) }
+    }
+}

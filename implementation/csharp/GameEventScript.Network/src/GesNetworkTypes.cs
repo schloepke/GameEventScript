@@ -58,6 +58,9 @@ public static class GesNetworkCodes
 
     /// <summary>A sealed <c>hello</c>, <c>welcome</c> or packet does not authenticate.</summary>
     public const string AuthenticationFailed = "network.authenticationFailed";
+
+    /// <summary>The owner's resolver of a store failed or gave an invalid answer.</summary>
+    public const string StoreFailed = "network.storeFailed";
 }
 
 /// <summary>The result of sending a payload on a route.</summary>
@@ -150,7 +153,13 @@ public enum GesNetworkEventKind
     /// A tick is complete: the message events of its changed members precede it. <see cref="GesNetworkEvent.TickNumber"/>
     /// tells its number.
     /// </summary>
-    Tick
+    Tick,
+
+    /// <summary>
+    /// A receiver store changed: entries of a fetch, a resolve or sending state arrived. <see cref="GesNetworkEvent.Route"/>
+    /// tells the store's index in <see cref="GameEventScript.Api.GesBoundNetwork.Stores"/>.
+    /// </summary>
+    StoreUpdated
 }
 
 /// <summary>
@@ -314,6 +323,12 @@ public sealed class GesNetworkOptions
     /// <summary>Gets or sets the delay of an acknowledgement in microseconds, 0 to 3600000000. The default is 10 milliseconds.</summary>
     public long AckDelayMicroseconds { get; set; } = 10_000;
 
+    /// <summary>
+    /// Gets or sets the limit of the encoded entry bytes all receiver stores of a connection hold together, 1 to
+    /// 1073741824. The default is 67108864.
+    /// </summary>
+    public long MaxStoreBytes { get; set; } = DefaultStoreBytes;
+
     // A copy whose changes leave these options alone.
     internal GesNetworkOptions Copy() => (GesNetworkOptions)MemberwiseClone();
 
@@ -359,6 +374,7 @@ public sealed class GesNetworkOptions
     internal const long DefaultSendQueueBytes = 1048576;
     internal const long DefaultBaselineBytes = 65536;
     internal const long DefaultTransferBytes = 67108864;
+    internal const long DefaultStoreBytes = 67108864;
 
     // The largest byte limits and send budget, frame rate and time interval in microseconds.
     internal const long MaximumBytes = 1 << 30;
@@ -375,6 +391,7 @@ public sealed class GesNetworkOptions
         if (MaxPendingReceiveBytes is < 1 or > MaximumBytes) throw new ArgumentOutOfRangeException(nameof(MaxPendingReceiveBytes));
         if (MaxFramesPerSecond is < 1 or > MaximumFramesPerSecond) throw new ArgumentOutOfRangeException(nameof(MaxFramesPerSecond));
         if (MaxSendQueueBytes is < 1 or > MaximumBytes) throw new ArgumentOutOfRangeException(nameof(MaxSendQueueBytes));
+        if (MaxStoreBytes is < 1 or > MaximumBytes) throw new ArgumentOutOfRangeException(nameof(MaxStoreBytes));
         if (TimeoutMicroseconds is < 0 or > MaximumInterval) throw new ArgumentOutOfRangeException(nameof(TimeoutMicroseconds));
         if (KeepaliveMicroseconds is < 0 or > MaximumInterval) throw new ArgumentOutOfRangeException(nameof(KeepaliveMicroseconds));
         if (AckDelayMicroseconds is < 0 or > MaximumInterval) throw new ArgumentOutOfRangeException(nameof(AckDelayMicroseconds));

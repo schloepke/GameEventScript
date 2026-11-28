@@ -40,6 +40,8 @@ public sealed partial class GesNetworkConnection
     private bool _peerDeflate;
 
     private readonly int _routeCount;
+    // Routes and store channels: a store's channel follows the routes (specs/Network.md#store-frames).
+    private readonly int _channelCount;
     private readonly GesNetworkClass[] _classes;
     private readonly bool[] _localSends;
     private readonly long[] _maxBytes;
@@ -126,17 +128,23 @@ public sealed partial class GesNetworkConnection
             else if (route.DeliveryClass == GesNetworkClass.Reliable) sent = Math.Max(sent, publishes ? bytes + 1 : bytes);
         }
 
+        // Both sides send and receive store frames.
+        var storeFrames = GesNetworkStoreLink.FrameLimitOf(network);
+        received = Math.Max(received, storeFrames);
+        sent = Math.Max(sent, storeFrames);
+
         _maxPending = Derived(options.MaxPendingReceiveBytes, GesNetworkOptions.DefaultPendingReceiveBytes, received, GesNetworkOptions.MaximumBytes);
         _maxSendQueue = Derived(options.MaxSendQueueBytes, GesNetworkOptions.DefaultSendQueueBytes, sent, GesNetworkOptions.MaximumBytes);
         _maxBaseline = Derived(options.MaxBaselineBytes, GesNetworkOptions.DefaultBaselineBytes, baseline, GesNetworkWire.MaximumBaselineBytes);
         _maxTransfer = Derived(options.MaxTransferBytes, GesNetworkOptions.DefaultTransferBytes, transfer, GesNetworkWire.MaximumTransferBytes);
         _routeCount = routes.Count;
-        _classes = new GesNetworkClass[_routeCount];
-        _localSends = new bool[_routeCount];
-        _maxBytes = new long[_routeCount];
+        _channelCount = _routeCount + network.Stores.Count;
+        _classes = new GesNetworkClass[_channelCount];
+        _localSends = new bool[_channelCount];
+        _maxBytes = new long[_channelCount];
         _sendLatest = new GesNetworkLatestSlot?[_routeCount];
         _receiveLatest = new GesNetworkReassembly?[_routeCount];
-        _topics = new GesNetworkTopic?[_routeCount];
+        _topics = new GesNetworkTopic?[_channelCount];
         // Only a datagram connection records its packets and restores the order of what it receives.
         var datagramRoutes = _datagram ? _routeCount : 0;
         var records = _datagram ? RecordedPackets : 0;
@@ -178,6 +186,17 @@ public sealed partial class GesNetworkConnection
             else _receiveLatest[index] = new GesNetworkReassembly();
         }
 
+        // A store channel is reliable, and both sides send on it.
+        _storeLinks = new GesNetworkStoreLink[network.Stores.Count];
+        for (var index = 0; index < _storeLinks.Length; index++)
+        {
+            var store = network.Stores[index];
+            _classes[_routeCount + index] = GesNetworkClass.Reliable;
+            _maxBytes[_routeCount + index] = storeFrames;
+            _storeLinks[index] = new GesNetworkStoreLink(store, store.Side == GesNetworkSide.Client == client, storeFrames);
+        }
+
+        _maxStoreBytes = options.MaxStoreBytes;
         _lastRecords = new byte[]?[_routeCount];
         _lastLengths = new int[_routeCount];
         _hasLast = new bool[_routeCount];
@@ -350,11 +369,12 @@ public sealed partial class GesNetworkConnection
     {
         if ((uint)route >= (uint)_routeCount || !_localSends[route] || _topics[route] is not null) return GesNetworkSendStatus.InvalidRoute;
         if (State != GesNetworkState.Connected) return GesNetworkSendStatus.NotConnected;
+        if (!SendState(route, payload)) return GesNetworkSendStatus.NotConnected;
         if (_classes[route] == GesNetworkClass.Bulk) return SendTransfer(route, payload);
         if (payload.Length > _maxBytes[route]) return GesNetworkSendStatus.MessageTooLarge;
         if (_sendLatest[route] is { } slot)
         {
-            slot.Set(payload);
+            slot.Set(payload, false, _storeBarrier);
             return GesNetworkSendStatus.Queued;
         }
 
@@ -376,11 +396,12 @@ public sealed partial class GesNetworkConnection
         if (State != GesNetworkState.Connected) return GesNetworkSendStatus.NotConnected;
         if (!topic.Subscribed) return GesNetworkSendStatus.NotSubscribed;
         if (payload.Length >= _maxBytes[route]) return GesNetworkSendStatus.MessageTooLarge;
+        if (!SendState(route, payload)) return GesNetworkSendStatus.NotConnected;
         if (_sendLatest[route] is { } slot)
         {
             KeepLast(route, payload);
             if (_tickOpen) StageState(route, payload);
-            else slot.Set(payload);
+            else slot.Set(payload, false, _storeBarrier);
             return GesNetworkSendStatus.Queued;
         }
 
@@ -571,7 +592,7 @@ public sealed partial class GesNetworkConnection
         if (_sendReliable.Count > 0 || _sendBulk.Count > 0 || _cancelCount > 0 || _tickFrameDue) return true;
         foreach (var slot in _sendLatest)
         {
-            if (slot is { HasCurrent: true }) return true;
+            if (slot is { HasCurrent: true } && !Barred(slot)) return true;
         }
 
         return false;

@@ -99,6 +99,31 @@ class NetworkInputTests(unittest.TestCase):
             with self.assertRaises(InvalidDocument, msg=options):
                 prepare(self.case('handshake-loopback', options=options))
 
+    def test_store_steps_reach_the_adapter(self):
+        request = prepare(self.case('handshake-loopback', options={'maxStoreBytes': 64}, steps=[
+            {'own': {'side': 'server', 'type': 'Unit', 'objects': [{'id': 'a.b', 'state': ':Unit(hp: 1)', 'revision': 3},
+                                                                    {'id': 4, 'part': 'x', 'state': 'nothing', 'visible': False}]}},
+            {'fetch': {'side': 'client', 'type': 'Unit'}},
+            {'resolve': {'side': 'client', 'handles': [{'type': 'Unit', 'id': 'a.b'}, {'type': 'Unit', 'id': -1, 'part': 2}]}},
+            {'read': {'side': 'client', 'type': 'Unit'}}]))
+        self.assertEqual(64, request['options']['maxStoreBytes'])
+        steps = request['steps']
+        self.assertEqual('own', steps[0]['action'])
+        self.assertEqual(2, len(steps[0]['objects']))
+        self.assertEqual({'action': 'fetch', 'side': 'client', 'type': 'Unit', 'module': ''}, steps[1])
+        self.assertEqual({'action': 'resolve', 'side': 'client', 'handles': [{'type': 'Unit', 'id': 'a.b'}, {'type': 'Unit', 'id': -1, 'part': 2}]}, steps[2])
+        self.assertEqual({'action': 'read', 'side': 'client', 'type': 'Unit'}, steps[3])
+        for step in ({'own': {'side': 'server', 'type': 'Unit'}},
+                     {'own': {'side': 'server', 'type': 'Unit', 'objects': [{'id': 1}]}},
+                     {'own': {'side': 'server', 'type': 'Unit', 'objects': [{'id': 1.5, 'state': 'nothing'}]}},
+                     {'own': {'side': 'server', 'type': 'Unit', 'objects': [{'id': 1, 'state': 'nothing', 'visible': 0}]}},
+                     {'own': {'side': 'server', 'type': 'Unit', 'objects': [{'id': 1, 'state': 'nothing', 'hp': 1}]}},
+                     {'fetch': {'side': 'client'}}, {'fetch': {'side': 'client', 'type': 'Unit', 'module': 1}},
+                     {'resolve': {'side': 'client'}}, {'resolve': {'side': 'client', 'handles': [{'type': 'Unit'}]}},
+                     {'read': {'side': 'client', 'type': 'Unit', 'module': ''}}):
+            with self.assertRaises(InvalidDocument, msg=step):
+                prepare(self.case('handshake-loopback', steps=[step]))
+
     def test_send_count_reaches_the_adapter(self):
         steps = prepare(self.cases['send-queue-message-limit'])['steps']
         self.assertEqual({'action': 'send', 'side': 'server', 'route': 0, 'payload': {'hex': ''}, 'count': 65537}, steps[3])

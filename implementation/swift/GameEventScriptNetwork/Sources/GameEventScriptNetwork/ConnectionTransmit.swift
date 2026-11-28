@@ -41,6 +41,8 @@ extension GesNetworkConnection {
             length = writeWelcome(packet)
             welcomePending = false
         } else if state == .connected {
+            serveDeferred()
+            if state != .connected { return 0 }
             let limit = Int(min(sendPacketLimit, Int64(packet.count)))
             length = encrypted ? writeSealedData(packet, limit) : datagram ? writeDatagramData(packet, limit) : writeData(packet, limit)
             if length == 0 { return 0 }
@@ -211,7 +213,7 @@ extension GesNetworkConnection {
     private func writeLatest(_ route: Int, _ slot: GesNetworkLatestSlot, _ packet: UnsafeMutableRawBufferPointer, _ position: Int, _ limit: Int) -> Int {
         let topic = topics[route]
         var position = position
-        while slot.hasCurrent {
+        while slot.hasCurrent && !barred(slot) {
             let id = slot.started ? slot.id : slot.nextId
             let offset = slot.offset
             var chunk = 0

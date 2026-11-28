@@ -6,7 +6,9 @@ import GameEventScriptRuntime
 
 // Runs scripted steps over a client and a server connection and records their events and packets as trace lines.
 enum NetworkApiObservations {
-    private static let steps: Set<String> = ["advance", "accept", "refuse", "close", "send", "publish", "subscribe", "unsubscribe", "receive", "transmit", "transportClosed", "budget", "deliver", "cookie", "cancel", "beginTick", "include", "endTick"]
+    private static let steps: Set<String> = [
+        "advance", "accept", "refuse", "close", "send", "publish", "subscribe", "unsubscribe", "receive", "transmit", "transportClosed", "budget", "deliver", "cookie", "cancel", "beginTick", "include", "endTick", "own", "fetch", "resolve", "read",
+    ]
 
     static func validate(_ input: Input) throws {
         try Validation.fields(input, ["sources", "clientSources", "network", "options", "clientOptions", "token", "link", "steps"])
@@ -21,10 +23,15 @@ enum NetworkApiObservations {
     static func run(_ input: Input) throws -> [String: Any] {
         let client: GesNetworkConnection
         let server: GesNetworkConnection
+        // The sets stay alive for the whole run: a bound network and its handle types refer to them weakly.
+        let serverSet: GesSchemaSet
+        let clientSet: GesSchemaSet
         do {
             let name = try input.text("network")
-            let serverNetwork = try bind(input.values("sources"), name)
-            let clientNetwork = try bind(input.values("clientSources"), name)
+            serverSet = try schemaSet(input.values("sources"))
+            clientSet = try schemaSet(input.values("clientSources"))
+            let serverNetwork = try serverSet.network(name).bind()
+            let clientNetwork = try clientSet.network(name).bind()
             client = try GesNetworkConnection.makeClient(network: clientNetwork, token: bytes(input.text("token")), now: 0, options: options(input.required("clientOptions")))
             server = try GesNetworkConnection.makeServer(network: serverNetwork, now: 0, options: options(input.required("options")))
         } catch let error as GesSchemaError {
@@ -55,6 +62,7 @@ enum NetworkApiObservations {
             let action = try step.text("action")
             let connection = step["side"]?.stringValue == "client" ? client : server
             let name = action == "cookie" ? "cookie" : connection === client ? "client" : "server"
+            let set = connection === client ? clientSet : serverSet
             do {
                 switch action {
                 case "advance":
@@ -117,6 +125,20 @@ enum NetworkApiObservations {
                     }
                 case "cookie": trace.append("cookie \(try cookie(step, clientSent))")
                 case "transportClosed": connection.transportClosed()
+                case "own":
+                    let owned = try handleType(set, step.text("type"))
+                    try connection.own(owned, resolver: Objects(owned, step.values("objects")))
+                case "fetch": trace.append("\(name) fetch \(try connection.fetch(handleType(set, step.text("type")), module: step.text("module")))")
+                case "resolve":
+                    let handles = try step.values("handles").map { try handle(handleType(set, $0.text("type")), $0) }
+                    trace.append("\(name) resolve \(try connection.resolve(handles))")
+                case "read":
+                    let cache = try connection.store(handleType(set, step.text("type")))
+                    trace.append("\(name) cache \(cache.type.name) \(cache.entries.count)")
+                    for entry in cache.entries {
+                        let part = entry.handle.hasPart ? " " + key(entry.handle.part) : ""
+                        trace.append("\(name) entry \(key(entry.handle.id))\(part) \(version(entry.handle.version)) \(try entry.value.json())")
+                    }
                 default: try connection.setSendBudgetBytesPerSecond(integer(step.required("bytesPerSecond")))
                 }
             } catch GesApiError.invalidOperation {
@@ -168,9 +190,69 @@ enum NetworkApiObservations {
         bytes.count <= 512 ? hexadecimal(bytes) : bytes.withUnsafeBytes { text($0) }
     }
 
-    private static func bind(_ sources: [Input], _ network: String) throws -> GesBoundNetwork {
-        let parsed = sources.enumerated().map { GesSchemaSource(name: "schema\($0.offset).gess", text: $0.element.stringValue ?? "") }
-        return try GesSchemaSet(sources: parsed).network(network).bind()
+    private static func schemaSet(_ sources: [Input]) throws -> GesSchemaSet {
+        try GesSchemaSet(sources: sources.enumerated().map { GesSchemaSource(name: "schema\($0.offset).gess", text: $0.element.stringValue ?? "") })
+    }
+
+    private static func handleType(_ set: GesSchemaSet, _ name: String) throws -> GesHandleType {
+        do {
+            return try set.handleType(name)
+        } catch {
+            throw GesApiError.invalidArgument("No such handle type.")
+        }
+    }
+
+    // A handle of {"id", "part"}: the id belongs to the root of an attached or keyed type.
+    fileprivate static func handle(_ type: GesHandleType, _ raw: Input) throws -> GesHandle {
+        let id = try keyValue(raw.required("id"))
+        let part = try raw["part"].map(keyValue) ?? .nothing
+        guard let root = type.root else { return try GesHandle(typeName: type.name, id: id) }
+        let rootHandle = try GesHandle(typeName: root.name, id: id)
+        return type.isKeyed ? try GesHandle(typeName: type.name, keyedBy: rootHandle, part: part) : try GesHandle(typeName: type.name, attachedTo: rootHandle, part: part)
+    }
+
+    private static func keyValue(_ raw: Input) throws -> GesValue {
+        if raw.numberValue != nil { return .integer(try integer(raw)) }
+        guard let text = raw.stringValue else { throw ConformanceExecutionError.invalidInput("Expected a number or a string") }
+        return .text(text)
+    }
+
+    private static func key(_ value: GesValue) -> String { value.integerValue.map { String($0) } ?? value.textValue ?? "" }
+
+    private static func version(_ value: GesValue) -> String {
+        if value.isNothing { return "-" }
+        if let integer = value.integerValue { return String(integer) }
+        return hexadecimal(value.bytesValue ?? [])
+    }
+
+    // The objects of an owner: states parsed from GES literals, an optional revision, and objects the receiver may not read.
+    private final class Objects: GesHandleResolver {
+        private var order: [GesHandle] = []
+        private var objects: [GesHandle: (state: GesValue, revision: Int64?, visible: Bool)] = [:]
+
+        init(_ type: GesHandleType, _ raw: [Input]) throws {
+            for item in raw {
+                let handle = try NetworkApiObservations.handle(type, item)
+                order.append(handle)
+                let visible: Bool
+                if let flag = item["visible"] {
+                    guard let value = flag.boolValue else { throw ConformanceExecutionError.invalidInput("Expected a Boolean") }
+                    visible = value
+                } else {
+                    visible = true
+                }
+                objects[handle] = (try GesValue(literal: item.text("state")), try item["revision"].map(NetworkApiObservations.integer), visible)
+            }
+        }
+
+        func resolve(_ call: GesHandleResolveCall) throws {
+            guard let entry = objects[call.handle] else { return try call.setMissing() }
+            if !entry.visible { return try call.setNotVisible() }
+            if let revision = entry.revision { return try call.setState(entry.state, version: .integer(revision)) }
+            try call.setState(entry.state)
+        }
+
+        func handles(root: GesHandle?) throws -> [GesHandle]? { order }
     }
 
     private static func options(_ raw: Input) throws -> GesNetworkOptions {
@@ -193,6 +275,7 @@ enum NetworkApiObservations {
             case "ackDelayMicroseconds": options.ackDelayMicroseconds = try integer(entry.value)
             case "sendBudgetBytesPerSecond": options.sendBudgetBytesPerSecond = try integer(entry.value)
             case "maxTransferBytes": options.maxTransferBytes = try integer(entry.value)
+            case "maxStoreBytes": options.maxStoreBytes = try integer(entry.value)
             case "deflateTransfers":
                 guard let value = entry.value.boolValue else { throw ConformanceExecutionError.invalidInput("Expected a Boolean") }
                 options.deflateTransfers = value
@@ -217,7 +300,7 @@ enum NetworkApiObservations {
         return options
     }
 
-    private static func integer(_ raw: Input) throws -> Int64 {
+    fileprivate static func integer(_ raw: Input) throws -> Int64 {
         guard let text = raw.numberValue, let value = Int64(text) else { throw ConformanceExecutionError.invalidInput("Expected an integer") }
         return value
     }
@@ -241,6 +324,7 @@ enum NetworkApiObservations {
             case .transferProgress: trace.append("\(name) progress \(next.route) \(next.transferId) \(next.bytes)/\(next.total)")
             case .transferCancelled: trace.append("\(name) cancelled \(next.route) \(next.transferId) \(next.code) \(next.byPeer ? "peer" : "local")")
             case .tick: trace.append("\(name) tick \(next.tickNumber)")
+            case .storeUpdated: trace.append("\(name) store \(next.route)")
             }
         }
     }

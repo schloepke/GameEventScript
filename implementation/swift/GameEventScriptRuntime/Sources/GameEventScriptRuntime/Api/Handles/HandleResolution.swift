@@ -77,7 +77,9 @@ public final class GesHandleResolveBatch {
     /// The number of calls, at least one during an invocation.
     public private(set) var count = 0
 
-    init() {}
+    /// Creates an empty batch.
+    @_spi(Network)
+    public init() {}
 
     /// A call; the first is the read that started the batch.
     ///
@@ -87,7 +89,15 @@ public final class GesHandleResolveBatch {
         return calls[index]
     }
 
-    func add(_ handle: GesHandle, _ handleType: GesHandleType, _ projection: GesSchema?, _ party: Int) -> GesHandleResolveCall {
+    /// Adds a call for a read and begins it.
+    /// - Parameters:
+    ///   - handle: The handle read.
+    ///   - handleType: Its type.
+    ///   - projection: The projection read, or nil for the full state.
+    ///   - party: The reading party.
+    /// - Returns: The begun call.
+    @_spi(Network)
+    public func add(_ handle: GesHandle, _ handleType: GesHandleType, _ projection: GesSchema?, _ party: Int) -> GesHandleResolveCall {
         if count == calls.count { calls.append(GesHandleResolveCall()) }
         let call = calls[count]
         count += 1
@@ -95,7 +105,9 @@ public final class GesHandleResolveBatch {
         return call
     }
 
-    func end() {
+    /// Ends every call and empties the batch.
+    @_spi(Network)
+    public func end() {
         for index in 0..<count { calls[index].end() }
         count = 0
     }

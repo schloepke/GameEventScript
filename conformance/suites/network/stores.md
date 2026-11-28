@@ -1,0 +1,492 @@
+---
+formatVersion: 1
+suiteId: network.stores
+title: GES network stores
+kind: networkApi
+level: atomic
+categories: [conformance]
+tags: [portable-api, network]
+---
+
+# GES network stores
+
+> [!CAUTION]
+> **Executable Conformance Test Markdown**
+>
+> - This file controls executable conformance tests; it is not free-form documentation.
+> - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
+> - Validate every edit with a conforming parser and runner.
+
+This suite verifies [stores](../../../specs/Network.md#stores), [sending state](../../../specs/Network.md#sending-state)
+and [store frames](../../../specs/Network.md#store-frames) with the [entry deltas](../../../specs/Schemas.md#entry-deltas)
+they carry. Traces follow the [session suite](sessions.md); a store adds `<side> store <index>` for an updated store,
+`<side> fetch <status>` and `<side> resolve <status>` for the calls, and for a read step `<side> cache <type> <count>`
+followed by `<side> entry <id>[ <part>] <version> <value JSON>` per entry, where the version is the native version or `-`.
+
+---
+
+## Test: A fetch syncs the index and loads the entries of one module
+
+The receiver asks for the index of module `fleet`; the owner answers with identity and content hash of `fleet.alpha` and `fleet.beta` and leaves out `home.gamma`. The receiver requests both entries and its cache holds the projection `:UnitPublic`. A second fetch after a change of `fleet.beta` loads that entry alone.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: fetch-module
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Brain as { level: :Number integer between 0 and 9 }\nprojection :UnitPublic of :Composition as { name }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Drone of :Composition with id :Number integer between 0 and 99 versioned by revision max 65535\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Body of :Contact attached to @Drone\nhandle @Slot of :Contact attached to @Unit with part :Number integer between 0 and 15\nhandle @Stats of :Brain keyed by @Target with part :Number integer between 0 and 9 versioned by revision\nhandle @Mind of :Brain keyed by @Target\nwire schema :Look as { drones: :List(@Drone) max 2 }\nwire schema :Forms as { unit: @Unit(:UnitPublic), body: @Body, slot: @Slot, stats: @Stats, mind: @Mind }\nwire schema :Tick as { drone: @Drone }\nnetwork :Game as {\n  server sends :Look reliable\n  server sends :Forms reliable\n  server publishes :Tick latest\n  server owns @Unit as :UnitPublic sending state\n  server owns @Drone sending state\n  server owns @Stats sending state\n  server owns @Mind\n  client owns @Target\n}\n"]
+  network: "Game"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Unit", "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\", mass: 10])"}, {"id": "fleet.beta", "state": ":Record(\"Composition\", [name: \"beta\"])"}, {"id": "home.gamma", "state": ":Record(\"Composition\", [name: \"gamma\"])"}]}}
+    - {"fetch": {"side": "client", "type": "Unit", "module": "fleet"}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"read": {"side": "client", "type": "Unit"}}
+    - {"own": {"side": "server", "type": "Unit", "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\", mass: 11])"}, {"id": "fleet.beta", "state": ":Record(\"Composition\", [name: \"bravo\"])"}, {"id": "home.gamma", "state": ":Record(\"Composition\", [name: \"gamma\"])"}]}}
+    - {"fetch": {"side": "client", "type": "Unit", "module": "fleet"}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"read": {"side": "client", "type": "Unit"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "client fetch queued"
+    - "client store 4"
+    - "client cache Unit 2"
+    - "client entry fleet.alpha 711ee0a1ee95cc4dd290d4d8e5629853eca0d2e26033ab5d1fc4ff87c82fd47a {\"value\":{\"entries\":[{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"alpha\"}}],\"name\":\"UnitPublic\",\"type\":\"Record\"},\"version\":1}"
+    - "client entry fleet.beta e1a443788de3d6d91b6a6d7aa58e7df8f793246c02638fabf8a088daf6db921f {\"value\":{\"entries\":[{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"beta\"}}],\"name\":\"UnitPublic\",\"type\":\"Record\"},\"version\":1}"
+    - "client fetch queued"
+    - "client store 4"
+    - "client cache Unit 2"
+    - "client entry fleet.alpha 711ee0a1ee95cc4dd290d4d8e5629853eca0d2e26033ab5d1fc4ff87c82fd47a {\"value\":{\"entries\":[{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"alpha\"}}],\"name\":\"UnitPublic\",\"type\":\"Record\"},\"version\":1}"
+    - "client entry fleet.beta 8957f3d71b74cff6ba74a55921cd42aa55d7ccfc607941c1b07d3c4f752a2b7f {\"value\":{\"entries\":[{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"bravo\"}}],\"name\":\"UnitPublic\",\"type\":\"Record\"},\"version\":1}"
+```
+
+---
+
+## Test: A resolve reports missing and invisible objects
+
+The receiver resolves three identities in one batch: one the owner has, one it does not know and one the receiving party may not see. The cache holds only the first.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: resolve-missing
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Brain as { level: :Number integer between 0 and 9 }\nprojection :UnitPublic of :Composition as { name }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Drone of :Composition with id :Number integer between 0 and 99 versioned by revision max 65535\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Body of :Contact attached to @Drone\nhandle @Slot of :Contact attached to @Unit with part :Number integer between 0 and 15\nhandle @Stats of :Brain keyed by @Target with part :Number integer between 0 and 9 versioned by revision\nhandle @Mind of :Brain keyed by @Target\nwire schema :Look as { drones: :List(@Drone) max 2 }\nwire schema :Forms as { unit: @Unit(:UnitPublic), body: @Body, slot: @Slot, stats: @Stats, mind: @Mind }\nwire schema :Tick as { drone: @Drone }\nnetwork :Game as {\n  server sends :Look reliable\n  server sends :Forms reliable\n  server publishes :Tick latest\n  server owns @Unit as :UnitPublic sending state\n  server owns @Drone sending state\n  server owns @Stats sending state\n  server owns @Mind\n  client owns @Target\n}\n"]
+  network: "Game"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Unit", "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}, {"id": "fleet.hidden", "state": ":Record(\"Composition\", [name: \"hidden\"])", "visible": false}]}}
+    - {"resolve": {"side": "client", "handles": [{"type": "Unit", "id": "fleet.alpha"}, {"type": "Unit", "id": "fleet.none"}, {"type": "Unit", "id": "fleet.hidden"}]}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"read": {"side": "client", "type": "Unit"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "client resolve queued"
+    - "client store 4"
+    - "client cache Unit 1"
+    - "client entry fleet.alpha 711ee0a1ee95cc4dd290d4d8e5629853eca0d2e26033ab5d1fc4ff87c82fd47a {\"value\":{\"entries\":[{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"alpha\"}}],\"name\":\"UnitPublic\",\"type\":\"Record\"},\"version\":1}"
+```
+
+---
+
+## Test: Sending state sends what the receiver lacks before the message
+
+A message naming `@Drone` 1 and 2 brings both entries first; the same message again sends no entry; after a new revision of drone 2 only its entry travels again, as a delta.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: sending-state
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Brain as { level: :Number integer between 0 and 9 }\nprojection :UnitPublic of :Composition as { name }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Drone of :Composition with id :Number integer between 0 and 99 versioned by revision max 65535\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Body of :Contact attached to @Drone\nhandle @Slot of :Contact attached to @Unit with part :Number integer between 0 and 15\nhandle @Stats of :Brain keyed by @Target with part :Number integer between 0 and 9 versioned by revision\nhandle @Mind of :Brain keyed by @Target\nwire schema :Look as { drones: :List(@Drone) max 2 }\nwire schema :Forms as { unit: @Unit(:UnitPublic), body: @Body, slot: @Slot, stats: @Stats, mind: @Mind }\nwire schema :Tick as { drone: @Drone }\nnetwork :Game as {\n  server sends :Look reliable\n  server sends :Forms reliable\n  server publishes :Tick latest\n  server owns @Unit as :UnitPublic sending state\n  server owns @Drone sending state\n  server owns @Stats sending state\n  server owns @Mind\n  client owns @Target\n}\n"]
+  network: "Game"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Drone", "objects": [{"id": 1, "state": ":Record(\"Composition\", [name: \"one\", mass: 1])", "revision": 1}, {"id": 2, "state": ":Record(\"Composition\", [name: \"two\", mass: 2])", "revision": 1}]}}
+    - {"send": {"side": "server", "route": 0, "payload": "0604"}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"read": {"side": "client", "type": "Drone"}}
+    - {"send": {"side": "server", "route": 0, "payload": "0604"}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"own": {"side": "server", "type": "Drone", "objects": [{"id": 1, "state": ":Record(\"Composition\", [name: \"one\", mass: 1])", "revision": 1}, {"id": 2, "state": ":Record(\"Composition\", [name: \"two\", mass: 22])", "revision": 2}]}}
+    - {"send": {"side": "server", "route": 0, "payload": "0604"}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"read": {"side": "client", "type": "Drone"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "server send queued"
+    - "client store 0"
+    - "client message 0 0604"
+    - "client cache Drone 2"
+    - "client entry 1 1 {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"1\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"one\"}}],\"name\":\"Composition\",\"type\":\"Record\"},\"version\":1}"
+    - "client entry 2 1 {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"2\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"two\"}}],\"name\":\"Composition\",\"type\":\"Record\"},\"version\":1}"
+    - "server send queued"
+    - "client message 0 0604"
+    - "server send queued"
+    - "client store 0"
+    - "client message 0 0604"
+    - "client cache Drone 2"
+    - "client entry 1 1 {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"1\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"one\"}}],\"name\":\"Composition\",\"type\":\"Record\"},\"version\":1}"
+    - "client entry 2 2 {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"22\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"two\"}}],\"name\":\"Composition\",\"type\":\"Record\"},\"version\":1}"
+```
+
+---
+
+## Test: Every handle form travels
+
+A message with a projected `@Unit`, an attached `@Body` without part, an attached `@Slot` with part, a keyed `@Stats` with part and a keyed `@Mind` without part sends the states of `@Unit` and `@Stats`. Attached types have no store of their own, so `@Body` and `@Slot` send no state, and `@Mind` does not send state.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handle-forms
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Brain as { level: :Number integer between 0 and 9 }\nprojection :UnitPublic of :Composition as { name }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Drone of :Composition with id :Number integer between 0 and 99 versioned by revision max 65535\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Body of :Contact attached to @Drone\nhandle @Slot of :Contact attached to @Unit with part :Number integer between 0 and 15\nhandle @Stats of :Brain keyed by @Target with part :Number integer between 0 and 9 versioned by revision\nhandle @Mind of :Brain keyed by @Target\nwire schema :Look as { drones: :List(@Drone) max 2 }\nwire schema :Forms as { unit: @Unit(:UnitPublic), body: @Body, slot: @Slot, stats: @Stats, mind: @Mind }\nwire schema :Tick as { drone: @Drone }\nnetwork :Game as {\n  server sends :Look reliable\n  server sends :Forms reliable\n  server publishes :Tick latest\n  server owns @Unit as :UnitPublic sending state\n  server owns @Drone sending state\n  server owns @Stats sending state\n  server owns @Mind\n  client owns @Target\n}\n"]
+  network: "Game"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Unit", "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
+    - {"own": {"side": "server", "type": "Drone", "objects": [{"id": 1, "state": ":Record(\"Composition\", [name: \"one\"])", "revision": 4}]}}
+    - {"own": {"side": "server", "type": "Stats", "objects": [{"id": 4, "part": 1, "state": ":Record(\"Brain\", [level: 6])", "revision": 2}]}}
+    - {"own": {"side": "server", "type": "Mind", "objects": [{"id": 4, "state": ":Record(\"Brain\", [level: 1])"}]}}
+    - {"send": {"side": "server", "route": 1, "payload": "8b195b59199d4b181b1c5a586031632b2ba373096383430b130280200000"}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"read": {"side": "client", "type": "Unit"}}
+    - {"read": {"side": "client", "type": "Drone"}}
+    - {"read": {"side": "client", "type": "Stats"}}
+    - {"read": {"side": "client", "type": "Mind"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "server send queued"
+    - "client store 2"
+    - "client store 4"
+    - "client message 1 8b195b59199d4b181b1c5a586031632b2ba373096383430b130280200000"
+    - "client cache Unit 1"
+    - "client entry fleet.alpha 711ee0a1ee95cc4dd290d4d8e5629853eca0d2e26033ab5d1fc4ff87c82fd47a {\"value\":{\"entries\":[{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"alpha\"}}],\"name\":\"UnitPublic\",\"type\":\"Record\"},\"version\":1}"
+    - "client cache Drone 0"
+    - "client cache Stats 1"
+    - "client entry 4 1 2 {\"value\":{\"entries\":[{\"key\":\"level\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"6\"}}],\"name\":\"Brain\",\"type\":\"Record\"},\"version\":1}"
+    - "client cache Mind 0"
+```
+
+---
+
+## Test: A latest message waits for earlier store frames
+
+A latest publication right after a reliable message that sends state arrives after the store entries it may name.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: latest-waits
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Brain as { level: :Number integer between 0 and 9 }\nprojection :UnitPublic of :Composition as { name }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Drone of :Composition with id :Number integer between 0 and 99 versioned by revision max 65535\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Body of :Contact attached to @Drone\nhandle @Slot of :Contact attached to @Unit with part :Number integer between 0 and 15\nhandle @Stats of :Brain keyed by @Target with part :Number integer between 0 and 9 versioned by revision\nhandle @Mind of :Brain keyed by @Target\nwire schema :Look as { drones: :List(@Drone) max 2 }\nwire schema :Forms as { unit: @Unit(:UnitPublic), body: @Body, slot: @Slot, stats: @Stats, mind: @Mind }\nwire schema :Tick as { drone: @Drone }\nnetwork :Game as {\n  server sends :Look reliable\n  server sends :Forms reliable\n  server publishes :Tick latest\n  server owns @Unit as :UnitPublic sending state\n  server owns @Drone sending state\n  server owns @Stats sending state\n  server owns @Mind\n  client owns @Target\n}\n"]
+  network: "Game"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Drone", "objects": [{"id": 1, "state": ":Record(\"Composition\", [name: \"one\"])", "revision": 1}]}}
+    - {"subscribe": {"side": "server", "route": 2}}
+    - {"send": {"side": "server", "route": 0, "payload": "0500"}}
+    - {"publish": {"side": "server", "route": 2, "payload": "01"}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "server send queued"
+    - "server publish queued"
+    - "client store 0"
+    - "client message 0 0500"
+    - "client message 2 01"
+```
+
+---
+
+## Test: A state outside the store's schema fails the store
+
+An owner resolver that answers a state the view cannot encode closes the connection with `network.storeFailed`; the detail names the handle type.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-failed
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Brain as { level: :Number integer between 0 and 9 }\nprojection :UnitPublic of :Composition as { name }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Drone of :Composition with id :Number integer between 0 and 99 versioned by revision max 65535\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Body of :Contact attached to @Drone\nhandle @Slot of :Contact attached to @Unit with part :Number integer between 0 and 15\nhandle @Stats of :Brain keyed by @Target with part :Number integer between 0 and 9 versioned by revision\nhandle @Mind of :Brain keyed by @Target\nwire schema :Look as { drones: :List(@Drone) max 2 }\nwire schema :Forms as { unit: @Unit(:UnitPublic), body: @Body, slot: @Slot, stats: @Stats, mind: @Mind }\nwire schema :Tick as { drone: @Drone }\nnetwork :Game as {\n  server sends :Look reliable\n  server sends :Forms reliable\n  server publishes :Tick latest\n  server owns @Unit as :UnitPublic sending state\n  server owns @Drone sending state\n  server owns @Stats sending state\n  server owns @Mind\n  client owns @Target\n}\n"]
+  network: "Game"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Unit", "objects": [{"id": "fleet.alpha", "state": "1"}]}}
+    - {"fetch": {"side": "client", "type": "Unit", "module": ""}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "client fetch queued"
+    - "client closed network.storeFailed peer \"Unit\""
+    - "server closed network.storeFailed local \"Unit\""
+```
+
+---
+
+## Test: A receiver store beyond its limit closes the connection
+
+With `maxStoreBytes` 8 the receiver's cache cannot hold the entry and closes with `network.queueFull`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-limit
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Brain as { level: :Number integer between 0 and 9 }\nprojection :UnitPublic of :Composition as { name }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Drone of :Composition with id :Number integer between 0 and 99 versioned by revision max 65535\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Body of :Contact attached to @Drone\nhandle @Slot of :Contact attached to @Unit with part :Number integer between 0 and 15\nhandle @Stats of :Brain keyed by @Target with part :Number integer between 0 and 9 versioned by revision\nhandle @Mind of :Brain keyed by @Target\nwire schema :Look as { drones: :List(@Drone) max 2 }\nwire schema :Forms as { unit: @Unit(:UnitPublic), body: @Body, slot: @Slot, stats: @Stats, mind: @Mind }\nwire schema :Tick as { drone: @Drone }\nnetwork :Game as {\n  server sends :Look reliable\n  server sends :Forms reliable\n  server publishes :Tick latest\n  server owns @Unit as :UnitPublic sending state\n  server owns @Drone sending state\n  server owns @Stats sending state\n  server owns @Mind\n  client owns @Target\n}\n"]
+  network: "Game"
+  token: ""
+  clientOptions: {"maxStoreBytes": 8}
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Unit", "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
+    - {"fetch": {"side": "client", "type": "Unit", "module": ""}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "client fetch queued"
+    - "client closed network.queueFull local \"\""
+    - "server closed network.queueFull peer \"\""
+```
+
+---
+
+## Test: Store calls of the wrong side are invalid
+
+Only the owner registers objects and only the receiver fetches and resolves.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: wrong-side
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Brain as { level: :Number integer between 0 and 9 }\nprojection :UnitPublic of :Composition as { name }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Drone of :Composition with id :Number integer between 0 and 99 versioned by revision max 65535\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Body of :Contact attached to @Drone\nhandle @Slot of :Contact attached to @Unit with part :Number integer between 0 and 15\nhandle @Stats of :Brain keyed by @Target with part :Number integer between 0 and 9 versioned by revision\nhandle @Mind of :Brain keyed by @Target\nwire schema :Look as { drones: :List(@Drone) max 2 }\nwire schema :Forms as { unit: @Unit(:UnitPublic), body: @Body, slot: @Slot, stats: @Stats, mind: @Mind }\nwire schema :Tick as { drone: @Drone }\nnetwork :Game as {\n  server sends :Look reliable\n  server sends :Forms reliable\n  server publishes :Tick latest\n  server owns @Unit as :UnitPublic sending state\n  server owns @Drone sending state\n  server owns @Stats sending state\n  server owns @Mind\n  client owns @Target\n}\n"]
+  network: "Game"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "client", "type": "Unit", "objects": []}}
+    - {"fetch": {"side": "server", "type": "Unit", "module": ""}}
+    - {"resolve": {"side": "server", "handles": [{"type": "Unit", "id": "x"}]}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "client error invalidArgument"
+    - "server error invalidArgument"
+    - "server error invalidArgument"
+```
+
+---
+
+## Test: The store frames on the wire
+
+A fetch sends an index request on channel 8, the route count plus the store index plus one; the owner answers with the index, the receiver requests the entry and the owner sends it in full with its content hash. All of them are reliable frames.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-frames
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Brain as { level: :Number integer between 0 and 9 }\nprojection :UnitPublic of :Composition as { name }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Drone of :Composition with id :Number integer between 0 and 99 versioned by revision max 65535\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Body of :Contact attached to @Drone\nhandle @Slot of :Contact attached to @Unit with part :Number integer between 0 and 15\nhandle @Stats of :Brain keyed by @Target with part :Number integer between 0 and 9 versioned by revision\nhandle @Mind of :Brain keyed by @Target\nwire schema :Look as { drones: :List(@Drone) max 2 }\nwire schema :Forms as { unit: @Unit(:UnitPublic), body: @Body, slot: @Slot, stats: @Stats, mind: @Mind }\nwire schema :Tick as { drone: @Drone }\nnetwork :Game as {\n  server sends :Look reliable\n  server sends :Forms reliable\n  server publishes :Tick latest\n  server owns @Unit as :UnitPublic sending state\n  server owns @Drone sending state\n  server owns @Stats sending state\n  server owns @Mind\n  client owns @Target\n}\n"]
+  network: "Game"
+  token: ""
+  link: "none"
+  steps:
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"accept": true}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"own": {"side": "server", "type": "Unit", "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
+    - {"fetch": {"side": "client", "type": "Unit", "module": ""}}
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "client packet 014745534e01c013ec76c44d3ce4034dc1715d6b328ef81d5985cdfa78aa3135c95c14c9292ff28080018080048080802001000000"
+    - "server connecting -"
+    - "server connected"
+    - "server packet 03018080018080048080802001"
+    - "client connected"
+    - "client fetch queued"
+    - "client packet 050200000800000002020000"
+    - "server packet 0503000000000000000008000000323201000101000b666c6565742e616c70686102711ee0a1ee95cc4dd290d4d8e5629853eca0d2e26033ab5d1fc4ff87c82fd47a"
+    - "client packet 050301000000000000000801000010100201000b666c6565742e616c70686102"
+    - "server packet 050301000100010000000801000039390301000b666c6565742e616c7068610200711ee0a1ee95cc4dd290d4d8e5629853eca0d2e26033ab5d1fc4ff87c82fd47a0006258c0d0e2d0c"
+    - "client store 4"
+```
+
+---
+
+## Test: A store frame of an unknown kind is malformed
+
+The index request of the previous case with kind 9 instead of 0 is `network.malformed`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: malformed-store-frame
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Brain as { level: :Number integer between 0 and 9 }\nprojection :UnitPublic of :Composition as { name }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Drone of :Composition with id :Number integer between 0 and 99 versioned by revision max 65535\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Body of :Contact attached to @Drone\nhandle @Slot of :Contact attached to @Unit with part :Number integer between 0 and 15\nhandle @Stats of :Brain keyed by @Target with part :Number integer between 0 and 9 versioned by revision\nhandle @Mind of :Brain keyed by @Target\nwire schema :Look as { drones: :List(@Drone) max 2 }\nwire schema :Forms as { unit: @Unit(:UnitPublic), body: @Body, slot: @Slot, stats: @Stats, mind: @Mind }\nwire schema :Tick as { drone: @Drone }\nnetwork :Game as {\n  server sends :Look reliable\n  server sends :Forms reliable\n  server publishes :Tick latest\n  server owns @Unit as :UnitPublic sending state\n  server owns @Drone sending state\n  server owns @Stats sending state\n  server owns @Mind\n  client owns @Target\n}\n"]
+  network: "Game"
+  token: ""
+  link: "none"
+  steps:
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"accept": true}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"own": {"side": "server", "type": "Unit", "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
+    - {"fetch": {"side": "client", "type": "Unit", "module": ""}}
+    - {"transmit": "client"}
+    - {"receive": {"side": "server", "bytes": "050200000800000002020900"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "client packet 014745534e01c013ec76c44d3ce4034dc1715d6b328ef81d5985cdfa78aa3135c95c14c9292ff28080018080048080802001000000"
+    - "server connecting -"
+    - "server connected"
+    - "server packet 03018080018080048080802001"
+    - "client connected"
+    - "client fetch queued"
+    - "client packet 050200000800000002020000"
+    - "server closed network.malformed local \"\""
+```

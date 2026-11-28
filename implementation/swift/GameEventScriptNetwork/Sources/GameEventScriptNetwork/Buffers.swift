@@ -82,6 +82,9 @@ final class GesNetworkSendQueue {
 
     func serial(_ index: Int) -> Int64 { firstSerial + Int64(index) }
 
+    // The serial the next queued message gets.
+    var nextSerial: Int64 { firstSerial + Int64(count) }
+
     func isCancelled(_ index: Int) -> Bool { cancelled[slot(index)] }
 
     func code(_ index: Int) -> String { codes[slot(index)] }
@@ -364,14 +367,20 @@ final class GesNetworkLatestSlot {
     // Whether a message was ever completely sent: id then names the newest one.
     var hasSent = false
 
+    // The reliable serial below which every message must be written, on a datagram transport acknowledged, before the current
+    // or the waiting message starts: the store frames queued before it (specs/Network.md#store-frames).
+    var barrier: Int64 = 0
+    var waitingBarrier: Int64 = 0
+
     // Calls the body with the current message's bytes.
     func withCurrent<Result>(_ body: (UnsafeRawBufferPointer) -> Result) -> Result {
         let length = currentLength
         return current.withUnsafeBytes { body(UnsafeRawBufferPointer(rebasing: $0[0..<length])) }
     }
 
-    func set(_ payload: UnsafeRawBufferPointer, member: Bool = false) {
+    func set(_ payload: UnsafeRawBufferPointer, member: Bool = false, barrier: Int64 = 0) {
         if hasCurrent && started && !sent {
+            waitingBarrier = barrier
             Self.copy(payload, into: &waiting)
             waitingLength = payload.count
             waitingMember = member || (hasWaiting && waitingMember)
@@ -381,6 +390,7 @@ final class GesNetworkLatestSlot {
         }
         Self.copy(payload, into: &current)
         currentMember = member || (hasCurrent && !started && currentMember)
+        self.barrier = barrier
         currentLength = payload.count
         hasCurrent = true
         started = false
@@ -399,6 +409,7 @@ final class GesNetworkLatestSlot {
             swap(&current, &waiting)
             currentLength = waitingLength
             currentMember = waitingMember
+            barrier = waitingBarrier
             hasWaiting = false
             lost.clear()
             return

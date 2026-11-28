@@ -75,7 +75,7 @@ extension GesNetworkConnection {
     private func releaseStage() {
         for route in 0..<routeCount where stageKinds[route] == Self.stagePublished && topics[route]!.subscribed {
             let length = stageLengths[route]
-            stageRecords[route].withUnsafeBytes { sendLatest[route]!.set(UnsafeRawBufferPointer(rebasing: $0[0..<length])) }
+            stageRecords[route].withUnsafeBytes { sendLatest[route]!.set(UnsafeRawBufferPointer(rebasing: $0[0..<length]), barrier: storeBarrier) }
         }
         clearStage()
     }
@@ -110,7 +110,7 @@ extension GesNetworkConnection {
             }
             let length = kind == Self.stagePublished ? stageLengths[route] : lastLengths[route]
             let record = kind == Self.stagePublished ? stageRecords[route] : lastRecords[route]
-            record.withUnsafeBytes { slot.set(UnsafeRawBufferPointer(rebasing: $0[0..<length]), member: true) }
+            record.withUnsafeBytes { slot.set(UnsafeRawBufferPointer(rebasing: $0[0..<length]), member: true, barrier: storeBarrier) }
             tickUnsent[route] = true
             tickPending += 1
         }

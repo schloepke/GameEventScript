@@ -92,6 +92,44 @@ public struct GesStoreEntry {
     /// The position of the entry's key: `moduleName` is the root, `sourceName` the root-relative path of the file, with
     /// line and column.
     public let origin: GesSourceLocation
+    /// The content hash of the view state of a network cache entry, which the next sync compares; a zero hash elsewhere.
+    @_spi(Network) public let contentVersion: GesHash32
+    /// The native version of a network cache entry; Nothing elsewhere.
+    @_spi(Network) public let native: GesValue
+    /// The encoding of a network cache entry, which deltas start from; nil elsewhere.
+    @_spi(Network) public let encoded: [UInt8]?
+
+    init(id: String, handle: GesHandle, value: GesValue, origin: GesSourceLocation) {
+        self.id = id
+        self.handle = handle
+        self.value = value
+        self.origin = origin
+        contentVersion = Self.zeroHash
+        native = .nothing
+        encoded = nil
+    }
+
+    /// Creates an entry of a network cache (specs/Network.md#stores).
+    /// - Parameters:
+    ///   - id: The entry's id.
+    ///   - handle: The entry's handle with its answer version.
+    ///   - value: The view state.
+    ///   - origin: The origin.
+    ///   - contentVersion: The content hash of the view state.
+    ///   - native: The native version, or Nothing.
+    ///   - encoded: The encoding of the view state.
+    @_spi(Network)
+    public init(id: String, handle: GesHandle, value: GesValue, origin: GesSourceLocation, contentVersion: GesHash32, native: GesValue, encoded: [UInt8]) {
+        self.id = id
+        self.handle = handle
+        self.value = value
+        self.origin = origin
+        self.contentVersion = contentVersion
+        self.native = native
+        self.encoded = encoded
+    }
+
+    private static let zeroHash = GesHash32(bytes: [UInt8](repeating: 0, count: GesHash32.length))!
 }
 
 /// One error of reading a store (specs/Documents.md#reading-a-store).
@@ -169,10 +207,65 @@ public final class GesStore: GesHandleResolver {
     /// Every entry, sorted by id in ordinal UTF-16 order.
     public let entries: [GesStoreEntry]
 
-    private init(_ type: GesHandleType, _ entries: [GesStoreEntry], _ sources: [GesHandle]) {
+    /// The view a network cache holds, the owner's projection or the full state; nil for a store read from documents.
+    let view: GesResolvedDeclaration?
+
+    private init(_ type: GesHandleType, _ entries: [GesStoreEntry], _ sources: [GesHandle], _ view: GesResolvedDeclaration? = nil) {
         self.type = type
         self.entries = entries
         self.sources = sources
+        self.view = view
+    }
+
+    /// Creates an empty network cache of an owned type (specs/Network.md#stores).
+    /// - Parameters:
+    ///   - type: The handle type.
+    ///   - view: The view the cache holds, the owner's projection or the full state.
+    /// - Returns: The empty cache.
+    @_spi(Network)
+    public static func cache(_ type: GesHandleType, view: GesSchema) -> GesStore { GesStore(type, [], [], view.declaration) }
+
+    /// Returns a copy of a network cache with entries put by id and ids removed; the receiver replaces its cache by it.
+    /// - Parameters:
+    ///   - puts: The entries to put.
+    ///   - removes: The ids to remove.
+    /// - Returns: The new cache.
+    @_spi(Network)
+    public func apply(_ puts: [GesStoreEntry], _ removes: [String]) -> GesStore {
+        var replaced: [[UInt16]: GesStoreEntry] = [:]
+        var order: [[UInt16]] = []
+        for put in puts {
+            let key = Array(put.id.utf16)
+            if replaced.updateValue(put, forKey: key) == nil { order.append(key) }
+        }
+        let removed = Set(removes.map { Array($0.utf16) })
+        var result: [GesStoreEntry] = []
+        result.reserveCapacity(entries.count + puts.count)
+        for entry in entries {
+            let key = Array(entry.id.utf16)
+            if !removed.contains(key) && replaced[key] == nil { result.append(entry) }
+        }
+        for key in order { result.append(replaced[key]!) }
+        result.sort { Self.ordinalLess($0.id, $1.id) }
+        return GesStore(type, result, sources, view)
+    }
+
+    /// The id of an entry for a handle: the handle's text after `@Name:`, without version or projection.
+    /// - Parameter handle: The handle.
+    /// - Returns: The entry id.
+    @_spi(Network)
+    public static func entryId(_ handle: GesHandle) -> String {
+        let text = handle.withView(.nothing, "").description
+        return String(text.unicodeScalars.dropFirst(handle.typeName.unicodeScalars.count + 2))
+    }
+
+    /// Returns whether the store holds an entry for a handle's identity, its id and part; its version is not compared.
+    /// - Parameter handle: The handle.
+    /// - Returns: true when the store has an entry of the handle's type with its identity.
+    public func contains(_ handle: GesHandle) -> Bool {
+        if !GesText.scalarEqual(handle.typeName, type.name) { return false }
+        if view != nil { return self[Self.entryId(handle)] != nil }
+        return !handle.hasPart && handle.id.valueKind == .text && self[handle.id.asText] != nil
     }
 
     /// The entry with an id, or nil when the store has none with that id.
@@ -269,6 +362,20 @@ public final class GesStore: GesHandleResolver {
     /// - Throws: `GesApiError.invalidOperation` outside the resolver invocation.
     public func resolve(_ call: GesHandleResolveCall) throws {
         let handle = call.handle
+        if let view {
+            guard let cached = self[Self.entryId(handle)] else {
+                try call.setMissing()
+                return
+            }
+            let requested = call.projection?.declaration ?? type.resolved.state!
+            if requested !== view && !requested.narrows(view) {
+                try call.setNotVisible()
+                return
+            }
+            let version = GesEntryDelta.answerVersion(type, cached.contentVersion, cached.native)
+            if version.isNothing { try call.setState(cached.value) } else { try call.setState(cached.value, version: version) }
+            return
+        }
         guard !handle.hasPart, handle.id.valueKind == .text, let entry = self[handle.id.asText] else {
             try call.setMissing()
             return
@@ -280,12 +387,19 @@ public final class GesStore: GesHandleResolver {
         }
     }
 
-    /// Lists the handle of every entry, sorted by id, without versions; a store's type has no root, so a root lists none.
-    /// - Parameter root: Ignored unless set: a store's type has no root, so nothing is attached to or keyed by one.
-    /// - Returns: The entry handles, or an empty list for a root.
+    /// Lists the handle of every entry, sorted by id, without versions. A document store's type has no root, so a root lists
+    /// none; a network cache of a keyed type lists for a root the entries keyed by it.
+    /// - Parameter root: nil for every entry, else the root whose keyed entries are listed.
+    /// - Returns: The entry handles.
     public func handles(root: GesHandle?) -> [GesHandle]? {
-        if root != nil { return [] }
-        return entries.map { $0.handle.withView(.nothing, "") }
+        var result: [GesHandle] = []
+        result.reserveCapacity(root == nil ? entries.count : 0)
+        for entry in entries {
+            // Only a network cache of a keyed type has entries keyed by a root: those with the root's id.
+            if let root, type.root.map({ !GesText.scalarEqual($0.name, root.typeName) }) ?? true || !GesHandleStates.versionEquals(entry.handle.id, root.id) { continue }
+            result.append(entry.handle.withView(.nothing, ""))
+        }
+        return result
     }
 
     // The maximum id length of a store's type and the dependencies by type name, after checking both.

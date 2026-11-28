@@ -59,6 +59,8 @@ public sealed partial class GesNetworkConnection
         }
         else if (State == GesNetworkState.Connected)
         {
+            ServeDeferred();
+            if (State != GesNetworkState.Connected) return 0;
             var limit = (int)Math.Min(SendPacketLimit, packet.Length);
             length = _encrypted ? WriteSealedData(packet, limit) : _datagram ? WriteDatagramData(packet, limit) : WriteData(packet, limit);
             if (length == 0) return 0;
@@ -226,7 +228,7 @@ public sealed partial class GesNetworkConnection
     private int WriteLatest(int route, GesNetworkLatestSlot slot, Span<byte> packet, int position, int limit)
     {
         var topic = _topics[route];
-        while (slot.HasCurrent)
+        while (slot.HasCurrent && !Barred(slot))
         {
             var message = slot.Current;
             if (topic is not null)

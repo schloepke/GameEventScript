@@ -59,7 +59,15 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `server owns @Unit as :UnitPublic sending state`. Routes from the owner must carry that projection or a narrower one
   (`schema.invalidProjection`) and cannot pin revision handles (`schema.invalidHandle`); both enter the network hash
   and `GesNetworkOwner.Projection`/`SendsState` (Swift `projection`/`sendsState`) (specs/Network.md#declaration).
-  Sessions do not yet send handle state or resolve handles over the network; `sending state` is declaration only.
+- Network sessions carry stores (specs/Network.md#stores): the receiver of an `owns` route holds a cache store of the
+  owned type (`GesNetworkConnection.Store(type)`, Swift `store(_:)`) that it fills with `Fetch(type, module)`, which
+  syncs the index of one module by identity and content hash and loads only new or changed entries, and with a batched
+  `Resolve(handles)`; `Resolver(type)` reads the cache. The owner registers its objects with `Own(type, resolver)` and
+  answers with full entries or entry deltas (specs/Schemas.md#entry-deltas), remembering per connection what the
+  receiver holds. `sending state` routes send the entries a message names before the message, and a `latest`
+  message never arrives before the state it names. Store frames are reliable and travel on channels after the routes;
+  `StoreUpdated` events, `MaxStoreBytes` and `network.storeFailed` report on them, and the network hash gains a `store`
+  line per owned type.
 - Both CLIs take `--schema <file.gess>` (repeatable, with file-name patterns) for `compile`, `check` and `run`: the
   files are read as one schema set, and the handle types it declares reach every compilation, including scenarios,
   console input, `:load`, `:reload` and `:edit`. With `--schema`, every handle type a `.gesb` input imports must match

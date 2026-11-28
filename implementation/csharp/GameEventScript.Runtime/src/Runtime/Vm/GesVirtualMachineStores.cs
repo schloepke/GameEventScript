@@ -160,7 +160,7 @@ internal partial class GesVirtualMachine
     // The full states of the handles, nothing for a missing or invisible one; uncached ones resolve in one batch.
     private GesValue[] StoreStates(GesHandleBinding binding, GesHandle[] handles)
     {
-        var states = _handleStates ??= new Dictionary<GesHandle, GesHandleState>(HandleStateComparer.Instance);
+        var states = _handleStates ??= new Dictionary<GesHandle, GesHandleState>(GesHandleStateComparer.Instance);
         var batch = _handleResolveBatch ??= new GesHandleResolveBatch();
         try
         {

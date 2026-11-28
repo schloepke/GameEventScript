@@ -4,7 +4,7 @@
 import GameEventScriptCompiler
 import XCTest
 
-@testable import GameEventScriptRuntime
+@_spi(Network) @testable import GameEventScriptRuntime
 
 /// Markdown Conformance covers store reading (api/stores.md); these tests keep the argument checks, the lookups of the
 /// result and the path arithmetic that the corpus reaches only through its file table.

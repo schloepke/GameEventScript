@@ -202,7 +202,7 @@ internal static class GesProgramReader
         {
             var kind = (GesBinaryBindKind)reader.ReadByte();
             var flags = reader.ReadByte();
-            if ((flags & ~GesBindingSegment.TagAlternativesFlag) != 0) Throw(GesProgramFormatErrorCode.InvalidSectionFlags, "Binding Flags contain an unknown bit.", reader.AbsoluteOffset - 1, section.Type, index);
+            if ((flags & ~(GesBindingSegment.TagAlternativesFlag | GesBindingSegment.ResolvedArgumentsFlag)) != 0) Throw(GesProgramFormatErrorCode.InvalidSectionFlags, "Binding Flags contain an unknown bit.", reader.AbsoluteOffset - 1, section.Type, index);
             var id = reader.ReadUInt16();
             var name = reader.ReadUInt16();
             var arguments = ResolveList(lists, resolvedLists, reader.ReadUInt16(), section, index);
@@ -213,16 +213,21 @@ internal static class GesProgramReader
             var requiredDepth = reader.ReadUInt16();
             var alternativesList = reader.ReadUInt16();
             GesBindingSegment.SharedTagGroups? alternatives = null;
+            ushort[]? resolvedArguments = null;
             if (flags == 0)
             {
-                if (alternativesList != 0) Throw(GesProgramFormatErrorCode.InvalidSectionReserved, "Binding TagAlternativesList must be zero without the alternatives flag.", reader.AbsoluteOffset - 2, section.Type, index);
+                if (alternativesList != 0) Throw(GesProgramFormatErrorCode.InvalidSectionReserved, "Binding HandlerList must be zero without a handler flag.", reader.AbsoluteOffset - 2, section.Type, index);
             }
-            else
+            else if (flags == GesBindingSegment.TagAlternativesFlag)
             {
                 alternatives = ReadTagAlternatives(lists, resolvedAlternatives ??= new GesBindingSegment.SharedTagGroups?[lists.Slices.Count], alternativesList, section, index);
             }
+            else
+            {
+                (resolvedArguments, alternatives) = ReadHandlerList(lists, alternativesList, (flags & GesBindingSegment.TagAlternativesFlag) != 0, section, index);
+            }
 
-            entries[index] = new GesBindingSegment.Entry(kind, name, arguments, entryAddress, id, requiredTags, excludedTags, requiredRegisters, requiredDepth, alternatives);
+            entries[index] = new GesBindingSegment.Entry(kind, name, arguments, entryAddress, id, requiredTags, excludedTags, requiredRegisters, requiredDepth, alternatives, resolvedArguments);
         }
         reader.RequireEnd();
         return new GesBindingSegment(entries);
@@ -343,23 +348,47 @@ internal static class GesProgramReader
     // Bindings naming the same list share one immutable group set, so a repeated list costs its size only once.
     private static GesBindingSegment.SharedTagGroups ReadTagAlternatives(GesUInt16IndexListSegment lists, GesBindingSegment.SharedTagGroups?[] resolved, ushort index, SectionDescriptor section, int entryIndex)
     {
-        if (index == ushort.MaxValue) Throw(GesProgramFormatErrorCode.InvalidProgram, "Binding with tag alternatives names no TagAlternativesList.", section.PayloadOffset, section.Type, entryIndex);
-        if (index >= lists.Slices.Count) Throw(GesProgramFormatErrorCode.InvalidListIndex, "Binding references a missing UInt16 index list.", section.PayloadOffset, section.Type, entryIndex);
+        RequireHandlerList(lists, index, section, entryIndex);
         if (resolved[index] is { } shared) return shared;
+        return resolved[index] = ReadTagGroups(lists.Resolve(index), 0, section, entryIndex);
+    }
+
+    // A handler with resolved arguments names a list that begins with their count and ascending positions; the
+    // alternative groups, when flagged, follow them.
+    private static (ushort[] Resolved, GesBindingSegment.SharedTagGroups? Alternatives) ReadHandlerList(GesUInt16IndexListSegment lists, ushort index, bool alternatives, SectionDescriptor section, int entryIndex)
+    {
+        RequireHandlerList(lists, index, section, entryIndex);
         var list = lists.Resolve(index);
+        var count = list.Length > 0 ? list[0] : 0;
+        if (count == 0 || count > list.Length - 1) Throw(GesProgramFormatErrorCode.InvalidProgram, "Binding HandlerList is malformed.", section.PayloadOffset, section.Type, entryIndex);
+        var positions = new ushort[count];
+        for (var position = 0; position < count; position++) positions[position] = list[1 + position];
+        if (alternatives) return (positions, ReadTagGroups(list, 1 + count, section, entryIndex));
+        if (list.Length != 1 + count) Throw(GesProgramFormatErrorCode.InvalidProgram, "Binding HandlerList is malformed.", section.PayloadOffset, section.Type, entryIndex);
+        return (positions, null);
+    }
+
+    private static void RequireHandlerList(GesUInt16IndexListSegment lists, ushort index, SectionDescriptor section, int entryIndex)
+    {
+        if (index == ushort.MaxValue) Throw(GesProgramFormatErrorCode.InvalidProgram, "Binding with handler flags names no HandlerList.", section.PayloadOffset, section.Type, entryIndex);
+        if (index >= lists.Slices.Count) Throw(GesProgramFormatErrorCode.InvalidListIndex, "Binding references a missing UInt16 index list.", section.PayloadOffset, section.Type, entryIndex);
+    }
+
+    private static GesBindingSegment.SharedTagGroups ReadTagGroups(GesUInt16IndexList list, int start, SectionDescriptor section, int entryIndex)
+    {
         var groups = new List<GesReadOnlyArray<ushort>>();
-        var position = 0;
+        var position = start;
         while (position < list.Length)
         {
             var count = list[position++];
-            if (count == 0 || count > list.Length - position) Throw(GesProgramFormatErrorCode.InvalidProgram, "Binding TagAlternativesList is malformed.", section.PayloadOffset, section.Type, entryIndex);
+            if (count == 0 || count > list.Length - position) Throw(GesProgramFormatErrorCode.InvalidProgram, "Binding tag alternatives are malformed.", section.PayloadOffset, section.Type, entryIndex);
             var tags = new ushort[count];
             for (var tag = 0; tag < count; tag++) tags[tag] = list[position++];
             groups.Add(GesReadOnlyArray<ushort>.FromOwnedArray(tags));
         }
 
-        if (groups.Count == 0) Throw(GesProgramFormatErrorCode.InvalidProgram, "Binding TagAlternativesList is empty.", section.PayloadOffset, section.Type, entryIndex);
-        return resolved[index] = new GesBindingSegment.SharedTagGroups(GesReadOnlyArray<GesReadOnlyArray<ushort>>.FromOwnedArray([.. groups]));
+        if (groups.Count == 0) Throw(GesProgramFormatErrorCode.InvalidProgram, "Binding tag alternatives are empty.", section.PayloadOffset, section.Type, entryIndex);
+        return new GesBindingSegment.SharedTagGroups(GesReadOnlyArray<GesReadOnlyArray<ushort>>.FromOwnedArray([.. groups]));
     }
 
     private static SectionDescriptor Require(List<SectionDescriptor> sections, GesSectionType type)

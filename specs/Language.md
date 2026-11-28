@@ -2052,13 +2052,10 @@ type of handles checks without converting: a value that is no handle of one of t
 expression. `as @Name` outside a parameter or field declaration is `validate.invalidHandleUse`; a handle type the
 store does not declare is `validate.unknownHandleType`.
 
-**Members.** `h.id` is the identity: an integer Number or a Text. `h.version` is the version a handle carries, a Number
-for a revision or Bytes for a hash, and `nothing` without one; on a type without versions it is
-`validate.invalidHandleUse`. For a type [attached to or keyed by](Schemas.md#handles) a root, `h.root` is the root's
-handle without a version, `h.id.root` the root's id and `h.id.part` the part, `nothing` without one. An attached handle's
-`h.version` is the root's version; a keyed handle carries its own. These members need no state and never resolve.
-Every other member reads a field of the object's state, and `h as :State`, with the handle type's state schema, gives
-the whole state as a plain Record of that name. A missing object reads as `nothing`. On a
+**Members.** A plain member `h.name` reads the field `name` of the object's state, so a state may have fields named
+`id`, `version`, `root` or `part`. What a handle knows about itself is read through its
+[meta members](#handle-meta-members), written `.@`. `h as :State`, with the handle type's state schema, gives the whole
+state as a plain Record of that name. A missing object reads as `nothing`. On a
 [stateless type](Schemas.md#stateless-types), declared without `of`, a state read or a cast to a state is
 `validate.invalidHandleUse`, whose message names the missing `of`. `h as :Text` gives the
 [text form](#handle-text-form). Any other cast gives `nothing`. Resolution, caching and failures are owned by
@@ -2082,6 +2079,68 @@ name only Text keys. `[:Map]` checks treat both alike.
 **Timers.** A [named timer](#named-timers-and-heartbeats) may be named by a handle, so `emit after 5s named target
 Forget(target: target)` keeps one timer per target. A handle name differs from every Text name.
 
+#### Handle meta members
+
+> **Since: Unreleased**
+
+A meta member reads the handle itself or what the host knows about its object; it never reads a state field and has
+no alias without `@`. Meta members chain like other members, so `h.@id.root` and `h.@root.@id` are valid.
+
+| Member | Value |
+| --- | --- |
+| `h.@id` | the identity: an integer Number or a Text; for a type [attached to or keyed by](Schemas.md#handles) a root a Map with `root`, the root's id, and `part`, the part, `nothing` without one |
+| `h.@version` | the version the handle carries, a Number for a revision or Bytes for a hash, and `nothing` without one; an attached handle's is the root's version, a keyed handle carries its own |
+| `h.@root` | the root's handle without a version, for a type with a root |
+| `h.@part` | the part, `nothing` without one |
+| `h.@cached` | whether the host holds the object's state without asking another side |
+| `h.@resolved` | whether the state the handler reads is current |
+| `h.@missing` | whether the object is missing, `nothing` when that is not known |
+
+`@id`, `@version`, `@root` and `@part` need no state and never resolve. `@version` on a type without versions, and
+`@root` on a union whose alternatives do not share one root type, are `validate.invalidHandleUse`. On an authoritative
+[resolver](HostRuntime.md#resolver-authority) `@resolved` is true, and `@cached` and `@missing` tell whether the object
+exists; a type without a resolver counts as resolved and missing. On a cache resolver `@cached` tells whether the cache
+holds the object; only a [resolved argument](#resolved-parameters), a handle whose state came with the message and a
+pinned handle that the cache holds in exactly that version count as resolved, and `@missing` is `nothing` for every
+other handle.
+
+An unknown meta member, such as `h.@name`, and `.@` on a value whose static type is no handle type are
+`validate.invalidHandleUse`. Without a static type a meta member of a value that is no handle gives `nothing`.
+
+**Not deterministic.** `@cached`, `@resolved` and `@missing` describe the receiving host's cache, which depends on
+arrival times, eviction and the network. Two hosts that receive the same messages may read different values, so a
+script that branches on them is not [deterministic](Semantics/Determinism.md) on receivers. A script that must agree on
+every receiver marks its arguments [`resolved`](#resolved-parameters) instead.
+
+#### Resolved parameters
+
+> **Since: Unreleased**
+
+A handler parameter of a handle type may be marked `resolved`: the handler then runs only with the current state of
+that object.
+
+```ges
+on Steer(self as @Drone resolved, target as @Target) {
+  emit Heading(altitude: self.altitude, label: target.label)
+}
+```
+
+- **Where.** `resolved` follows the declared type of a handler parameter, also a union of handle types. After any other
+  type, and on a function or predicate parameter, it is `validate.invalidHandleUse`; without a declared type it is a
+  syntax error.
+- **Waiting.** Before the handler runs, the host makes the state of every `resolved` argument current. A cache resolver
+  may have to ask the object's owner; the host then holds the message until the answer arrives. The wait happens before
+  the handler: a handler never pauses for it. No round trip is needed when the state came with the message, when a
+  pinned handle's exact version is cached, or when the script runs on the owner.
+- **Missing.** When a `resolved` argument is missing, the handlers that mark it do not run; the host counts each such
+  skip. The message's other handlers run.
+- **One state per message.** Every handler of the message reads the state the host resolved for it, and reads the same
+  state for a handle again; `@resolved` is true for it. Handles nested in that state, a List or a Record are not
+  resolved.
+
+Holding, ordering, replacing and dropping held messages are owned by
+[Host runtime](HostRuntime.md#resolved-arguments).
+
 #### Projections
 
 > **Since: Unreleased**
@@ -2100,7 +2159,7 @@ on Listed(units as @Unit(:UnitDisplay)) {
 - **Types.** A projected handle type stands wherever `@Name` stands in a parameter or field type, also in a union
   `@Unit(:UnitDisplay) | @Drone`. A name that is no projection of the type's state, a projection of an attached type, and
   `@Name` beside `@Name(:P)` in one union are `validate.invalidProjection`.
-- **Members.** `id`, `version` and `root` read the identity as for `@Unit`, and `version` is the projection's version.
+- **Members.** The meta members read the identity as for `@Unit`, and `@version` is the projection's version.
   Any other member must be a field of the projection: `units.mass` is `validate.invalidProjection` although `:Composition`
   has `mass`. `h as :P` gives the projected state as a Record named `P`, and so does `h as :Q` for a projection `:Q` that
   narrows `:P`.

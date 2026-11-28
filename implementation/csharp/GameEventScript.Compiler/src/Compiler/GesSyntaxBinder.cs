@@ -403,12 +403,12 @@ internal sealed partial class GesSyntaxBinder
             c.SkipNewLines();
             var localName = c.Expect(Identifier).Text;
             var declaredType = allowDeclaredType ? OptionalDeclaredType(ref c) : null;
-            return Set(new GesParameterNode(null, localName, declaredType), start, c.Previous);
+            return Set(new GesParameterNode(null, localName, declaredType, declaredType is not null && c.MatchWord("resolved")), start, c.Previous);
         }
 
         var name = c.Expect(Identifier).Text;
         var typeName = allowDeclaredType ? OptionalDeclaredType(ref c) : null;
-        return Set(new GesParameterNode(name, name, typeName), start, c.Previous);
+        return Set(new GesParameterNode(name, name, typeName, typeName is not null && c.MatchWord("resolved")), start, c.Previous);
     }
 
     private string? OptionalDeclaredType(ref Cursor c)

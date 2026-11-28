@@ -23,6 +23,12 @@ public protocol GesRuntimeObserver {
     /// nothing.
     func dispatchCompleted(_ message: GameEventScriptMessage, id: Int64, signatureID: String)
 
+    /// Observes a handler that did not run because one of its `resolved` arguments names a missing object
+    /// (specs/HostRuntime.md#resolved-arguments), with the message's send ID and the stable matched signature
+    /// identifier. No `dispatchStarted(_:id:signatureID:)` or `dispatchCompleted(_:id:signatureID:)` follows; the default
+    /// implementation does nothing.
+    func dispatchSkipped(_ message: GameEventScriptMessage, id: Int64, signatureID: String)
+
     /// Observes a named runtime limit with its configured value and explanatory detail; the default implementation does
     /// nothing.
     func runtimeLimitReached(_ limitName: String, detail: String, limit: Int)
@@ -61,6 +67,9 @@ extension GesRuntimeObserver {
 
     /// Observes completion of a selected handler; the default implementation does nothing.
     public func dispatchCompleted(_ message: GameEventScriptMessage, id: Int64, signatureID: String) {}
+
+    /// Observes a handler skipped for a missing `resolved` argument; the default implementation does nothing.
+    public func dispatchSkipped(_ message: GameEventScriptMessage, id: Int64, signatureID: String) {}
 
     /// Observes a named runtime limit with its configured value and explanatory detail; the default implementation does
     /// nothing.

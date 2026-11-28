@@ -186,6 +186,18 @@ def rejection(raw, expectation=False):
     return raw
 
 
+def route(raw):
+    """The ordered route a step receives its input on (specs/HostRuntime.md#resolved-arguments)."""
+    closed(raw, {'source', 'route', 'latest'}, 'step route')
+    if raw.keys() != {'source', 'route', 'latest'}:
+        raise InvalidDocument('A step route has source, route and latest')
+    if type(raw['source']) is not int or not -2**53 < raw['source'] < 2**53 or type(raw['route']) is not int or not -2**31 <= raw['route'] < 2**31:
+        raise InvalidDocument('Invalid step route')
+    if type(raw['latest']) is not bool:
+        raise InvalidDocument('Invalid step route')
+    return raw
+
+
 def phase_expectation(case, exp, initialization=False):
     allowed = {'local', 'outbound', 'runtimeLimits', 'diagnostics', 'hostReady', 'programStarts', 'idleDurationMicroseconds', 'pendingTimers', 'trace'}
     allowed |= {'pump'} if initialization else {'input', 'accepted', 'paused', 'waiting', 'rejection'}
@@ -203,7 +215,9 @@ def phase_expectation(case, exp, initialization=False):
     for item in diagnostics:
         diagnostic(item, expectation=True, phases=('runtime',))
     input_value = exp.get('input', {})
-    closed(input_value, {'args', 'tags'}, 'step input')
+    closed(input_value, {'args', 'tags', 'route'}, 'step input')
+    if 'route' in input_value:
+        route(input_value['route'])
     for key in ('accepted', 'paused', 'waiting'):
         if key in exp and type(exp[key]) is not bool:
             raise InvalidDocument('Expected Boolean step constraint')
@@ -255,8 +269,9 @@ def prepare(case):
             raise InvalidDocument('Invalid frame budget')
         exp = expected.get(step['step'], {})
         input_value = phase_expectation(case, exp)
-        steps.append({'id': step['step'], 'input': message({'name': step['receive'], **input_value}),
-                      'pump': step['pump'], 'budget': budget})
+        sent = {key: item for key, item in input_value.items() if key != 'route'}
+        steps.append({'id': step['step'], 'input': message({'name': step['receive'], **sent}),
+                      'pump': step['pump'], 'budget': budget, 'route': input_value.get('route')})
     native = native_handlers.prepare(case.metadata, message)
     lifecycle = host_actions.prepare(case, native)
     return {**lifecycle, 'publishSink': publish_sink, 'initializationPump': initialization_pump, 'limits': limits, 'steps': steps, 'random': random_config.prepare(case.metadata), 'hostCount': host_count(case),

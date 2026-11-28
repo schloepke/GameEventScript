@@ -280,7 +280,6 @@ public sealed class GesSchemaSet
             if (declaration.Kind == GesSchemaKind.Schema) Compose(declaration, [], composed);
         var visited = new Dictionary<GesResolvedDeclaration, int>();
         foreach (var declaration in _ordered) CheckNesting(declaration, [], visited);
-        foreach (var handle in _orderedHandles) handle.Scope.CheckHandleState(handle);
         foreach (var file in files) file.ResolveRecordDefaults();
         foreach (var declaration in _ordered)
             if (declaration.Packed) GesSchemaBinder.CheckPacked(declaration);
@@ -724,14 +723,6 @@ internal sealed partial class GesFileScope
         return type;
     }
 
-    // A state field named `id`, `version` or `root` would collide with the handle's members; a type without state has none.
-    internal void CheckHandleState(GesResolvedHandle handle)
-    {
-        if (handle.State is not { } state) return;
-        foreach (var name in new[] { "id", "version", "root" })
-            if (Array.Exists(state.Fields, field => field.Name == name) || Array.Exists(state.Computed, field => field.Name == name))
-                throw Error(Code.InvalidHandle, handle.Syntax.StateOffset, $"The state ':{state.Name}' of '@{handle.Name}' has a field '{name}', which collides with the handle's members.");
-    }
 
     private GesResolvedHandle Handle(string name, int offset)
         => _handles.TryGetValue(name, out var handle) ? handle : throw Error(Code.UnknownName, offset, $"Handle type '@{name}' is not declared.");

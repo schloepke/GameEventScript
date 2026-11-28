@@ -297,7 +297,7 @@ resolver per handle type that reads state. GES never owns, stores or changes the
 
 **Program and link.** A Program records every handle type it names, with the [link hash](Schemas.md#canonical-form) of
 the declaration the compiler used, which covers its state schema, and whether the Program reads state of that type: a
-member other than `id`, `version` and `root`, or a cast of a statically typed handle to the state schema or, **Since:
+plain member, which is no [meta member](Language.md#handle-meta-members), or a cast of a statically typed handle to the state schema or, **Since:
 Unreleased**, to one of its projections; a cast of any other value reads no state. Load compares each recorded link hash with
 the host's catalog, if one is configured, and fails with
 `link.mismatchedHandleType` on a difference. A type whose state the Program reads needs a resolver, otherwise Load
@@ -331,7 +331,7 @@ handle that carries none fails with `runtime.invalidHandleState`, because no rec
 *missing* answer needs no version. A passed version that differs from the computed hash, or from the version the
 handle carries, fails with `runtime.handleVersionMismatch`. A resolver of an unversioned type passes none; passing one
 fails with `runtime.invalidHandleState`. A handle read without a version
-picks up the resolved version for `as :State` and later reads in the same handler, but `h.version` keeps
+picks up the resolved version for `as :State` and later reads in the same handler, but `h.@version` keeps
 reporting the version the value itself carries.
 
 **Projections.** *Since: Unreleased.* A handle that a parameter or field of type `@Name(:P)` bound carries the
@@ -366,7 +366,8 @@ handler builds or takes from other values resolve one by one.
 **Cache.** Each handler invocation owns one cache keyed by handle type, identity, carried version and projection. Every state
 read of the same object in that invocation, including across pauses, uses the first answer, so a handler sees one
 consistent state per object. A full state answer also serves later reads of the same object through any projection,
-which the host derives from it. The cache ends with the invocation; nothing is shared between handlers or hosts. Cached
+which the host derives from it. The cache starts with the states of the message's
+[resolved arguments](#resolved-arguments) and ends with the invocation; nothing else is shared between handlers or hosts. Cached
 states are immutable values, so entries, and the values a handler took from them, may share storage.
 Resolvers are called only from script execution on the host's serial path, never from loading or the pump itself.
 Pausing resolvers are not part of this version; a later version may let resolution pause the handler like a frame.
@@ -383,6 +384,64 @@ values reject a value that contains one with `wire.unresolvedRef`, before anythi
 Network routes `owns` declare which side holds the objects of a type; the owner answers index and resolve requests for
 its stores and the other side resolves from a cache that a session fills, as [Network stores](Network.md#stores)
 specifies.
+
+### Resolver authority
+
+> **Since: Unreleased**
+
+A resolver declares its authority (C# `Authority`, Swift `authority`, a `GesHandleAuthority`):
+
+- **Authoritative**, the default: the resolver reads the objects themselves, such as the owner's store. Every read is
+  current, so `h.@resolved` is true; `h.@cached` and `h.@missing` tell whether the object exists.
+- **Cache**: the resolver reads a local copy of another side's objects, such as a [network cache](Network.md#stores).
+  A read answers from the copy and may be stale. Only the handles of a message's snapshot, which its
+  [resolved arguments](#resolved-arguments) filled, and a pinned handle that the cache holds in exactly that version count
+  as resolved.
+
+`Contains` (Swift `contains`) answers whether the resolver holds an object, with the version the handle carries if it
+carries one; `nothing` (C# null, Swift nil) lets the host find out with a state read. The host asks it for `h.@cached`,
+`h.@resolved` and `h.@missing` and never for anything else. These answers depend on the receiving host's cache, so a
+script that branches on them is not deterministic on receivers ([meta members](Language.md#handle-meta-members)).
+
+### Resolved arguments
+
+> **Since: Unreleased**
+
+A handler parameter marked [`resolved`](Language.md#resolved-parameters) needs the current state of its argument before
+the handler runs. The Program records the positions of these parameters per handler; a message whose captured handlers
+mark none is queued as before.
+
+- **Asking.** When a message whose handlers mark `resolved` arguments is enqueued, the host asks each cache resolver
+  for the current state of those arguments, in one batch per resolver (C# `ResolveCurrent`, Swift `resolveCurrent`).
+  Each call answers as a state read does, or *pending* when the answer is not current yet; the resolver keeps the
+  waiter and calls its `Arrived` (Swift `arrived`) from the host's serial path once anything it waited for has
+  arrived. The default `ResolveCurrent` answers every call through the batch entry. Authoritative resolvers are not
+  asked at enqueue time; their state is read when the message is dispatched, once per message.
+- **Holding.** A message with a pending answer is held outside the queue. `Receive(message, source, route,
+  latestReplaces)` (Swift `receive(_:source:route:latestReplaces:)`) receives a message on an ordered route of one
+  source, such as a connection's channel: while a message of a route is held, every later message of that route is held
+  behind it, also one that needs no state. A message received without a route, and every local send, is held alone and
+  holds back nothing. Held messages count towards `PendingMessageCount` and `MaxQueuedMessages`; `HeldMessageCount`
+  (Swift `heldMessageCount`) reports them alone. While messages are held and nothing else is due, a pump reports
+  `Waiting`.
+- **Release.** After a waiter reports an arrival, the next frame asks again for the calls still pending, before due
+  delayed work is promoted. A call asked again reports `Repeated` (Swift `isRepeated`), so the resolver can tell that an
+  answer that arrived since it answered pending is current; a [network cache](Network.md#stores) answers it from the
+  cache once its request is answered. It queues every held message whose answers are complete, in route order: a message whose
+  answer is still pending blocks the later messages of its route. Unrouted messages are queued in hold order.
+- **Latest replaces.** A message received with `latestReplaces` drops the held messages of its route with the same
+  signature before it is held itself; each dropped message is reported through `MessageDiscarded` with its send ID.
+- **Dropping.** `DiscardHeld(source)` (Swift `discardHeld(source:)`) drops the held messages of one source, for example
+  when its connection closes, and reports each through `MessageDiscarded`. A host reset drops all of them.
+- **Snapshot.** The answers become the message's snapshot. Before each handler of the message runs, the host reads the
+  state of its `resolved` arguments from the snapshot, resolving an authoritative resolver's handles once into it, and
+  seeds the handler's [cache](#handles) with the snapshot's states, so every handler of the message reads the same
+  state. A handle without a registered resolver counts as missing. Handles nested in the states are not resolved.
+- **Skipping.** When a `resolved` argument of a handler is missing, that handler does not run. The host increments
+  `SkippedDispatchCount` (Swift `skippedDispatchCount`) and reports `DispatchSkipped` (Swift `dispatchSkipped`) to the
+  observer with the message's send ID and the handler's signature; the message's other handlers run. An invalid answer or
+  a failing resolver records `runtime.invalidHandleState` or `runtime.handleResolveFailed` for the handler, which is
+  skipped too.
 
 ### Stores
 

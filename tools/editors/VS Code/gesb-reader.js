@@ -127,7 +127,7 @@ const segmentReaders = new Map([
         return {
             kind, flags, id: payload.u16(), nameIndex: payload.u16(), argumentsList: payload.u16(), requiredList: payload.u16(),
             excludedList: payload.u16(), entry: payload.u16(), registers: payload.u16(), callDepth: payload.u16(),
-            alternativesList: payload.u16(),
+            handlerList: payload.u16(),
         };
     })],
     [0x0010, payload => {
@@ -292,26 +292,45 @@ function readGesb(bytes) {
         }
         return textLists.get(index);
     };
-    // Flags bit 0x01 marks tag alternatives: one list of groups, each its tag count
-    // followed by that many text indexes.
-    const alternatives = entry => {
-        if ((entry.flags & 1) === 0) return [];
-        if (entry.alternativesList >= lists.length) {
-            problem(`A reference names list ${entry.alternativesList}, which does not exist.`);
-            return [];
+    // The handler list: with Flags bit 0x02 first the count of resolved argument
+    // positions and the positions, then with bit 0x01 the tag alternative groups,
+    // each its tag count followed by that many text indexes.
+    const handlerList = entry => {
+        const none = { resolved: [], groups: [] };
+        if ((entry.flags & 3) === 0) return none;
+        if (entry.handlerList >= lists.length) {
+            problem(`A reference names list ${entry.handlerList}, which does not exist.`);
+            return none;
         }
-        const flat = lists[entry.alternativesList];
+        const flat = lists[entry.handlerList];
+        const malformed = () => problem(`Handler list ${entry.handlerList} is malformed.`);
+        let offset = 0;
+        let resolved = [];
+        if ((entry.flags & 2) !== 0) {
+            const count = flat[0] ?? 0;
+            if (count === 0 || 1 + count > flat.length) {
+                malformed();
+                return none;
+            }
+            resolved = flat.slice(1, 1 + count).slice(0, MAX_SHOWN_LIST_ENTRIES);
+            offset = 1 + count;
+        }
         const groups = [];
-        for (let offset = 0; offset < flat.length && groups.length < MAX_SHOWN_LIST_ENTRIES;) {
+        if ((entry.flags & 1) === 0) {
+            if (offset < flat.length) malformed();
+            return { resolved, groups };
+        }
+        if (offset >= flat.length) malformed();
+        while (offset < flat.length && groups.length < MAX_SHOWN_LIST_ENTRIES) {
             const count = flat[offset];
             if (count === 0 || offset + 1 + count > flat.length) {
-                problem(`Tag alternatives list ${entry.alternativesList} is malformed.`);
+                malformed();
                 break;
             }
             groups.push(flat.slice(offset + 1, offset + 1 + count).slice(0, MAX_SHOWN_LIST_ENTRIES).map(text));
             offset += 1 + count;
         }
-        return groups;
+        return { resolved, groups };
     };
     const handleTypeHash = entry => {
         if (entry.argumentsList >= lists.length) {
@@ -346,8 +365,8 @@ function readGesb(bytes) {
             return {
                 kind: BINDING_KINDS.get(entry.kind), id: entry.id === NO_INDEX ? null : entry.id,
                 name: text(entry.nameIndex), arguments: [], hash: handleTypeHash(entry),
-                requiredTags: textList(entry.requiredList), tagAlternatives: alternatives(entry),
-                excludedTags: textList(entry.excludedList), entry: null,
+                requiredTags: textList(entry.requiredList), tagAlternatives: handlerList(entry).groups,
+                resolvedArguments: handlerList(entry).resolved, excludedTags: textList(entry.excludedList), entry: null,
                 stateAddress: entry.entry === NO_INDEX ? null : entry.entry,
                 registers: entry.registers, callDepth: entry.callDepth, location: null,
             };
@@ -356,7 +375,8 @@ function readGesb(bytes) {
             kind: BINDING_KINDS.get(entry.kind) ?? `0x${entry.kind.toString(16).padStart(2, '0')}`,
             id: entry.id === NO_INDEX ? null : entry.id,
             name: text(entry.nameIndex), arguments: textList(entry.argumentsList),
-            requiredTags: textList(entry.requiredList), tagAlternatives: alternatives(entry),
+            ...(list => ({ tagAlternatives: list.groups, resolvedArguments: list.resolved }))(handlerList(entry)),
+            requiredTags: textList(entry.requiredList),
             excludedTags: textList(entry.excludedList), entry: entry.entry === NO_INDEX ? null : entry.entry,
             registers: entry.registers, callDepth: entry.callDepth,
             location: locate(entry.entry, nextAddresses.get(entry.entry), sourceMap),

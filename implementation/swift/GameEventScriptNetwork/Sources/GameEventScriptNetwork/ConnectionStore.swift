@@ -57,6 +57,7 @@ extension GesNetworkConnection {
         for index in 0..<storeLinks.count {
             let link = storeLinks[index]
             link.misses.removeAll(keepingCapacity: true)
+            link.missIds.removeAll(keepingCapacity: true)
             for position in 0..<handles.count where links[position] == index { Self.addMiss(link, handles[position]) }
             let status = requestEntries(index, link, true)
             if status != .queued { return status }
@@ -108,6 +109,15 @@ extension GesNetworkConnection {
         let link = storeLinks[index]
         if message.isEmpty { return fail(GesNetworkCodes.malformed) }
         let kind = message[0]
+        if kind == Link.forget {
+            if !link.owner { return fail(GesNetworkCodes.malformed) }
+            do {
+                return try receiveForget(link, Array(message))
+            } catch {
+                return fail(GesNetworkCodes.malformed)
+            }
+        }
+
         let request = kind == Link.indexRequest || kind == Link.resolveRequest
         let answer = kind == Link.indexAnswer || kind == Link.entries
         if !(request && link.owner) && !(answer && !link.owner) { return fail(GesNetworkCodes.malformed) }
@@ -162,6 +172,20 @@ extension GesNetworkConnection {
         if !cursor.atEnd { return fail(GesNetworkCodes.malformed) }
         let identities = storeIdentities
         return serving(link) { try serveEntries(index, link, identities, false) }
+    }
+
+    // Owner: forgets the entries the receiver evicted from its cache, so later answers send them in full. A forget frame
+    // sends nothing, so it never waits for room in the send queue.
+    private func receiveForget(_ link: GesNetworkStoreLink, _ message: [UInt8]) throws(GesWireError) -> Bool {
+        var cursor = GesWireCursor(Array(message[1...]))
+        let count = try cursor.readCount(Int64(message.count))
+        if count == 0 { return fail(GesNetworkCodes.malformed) }
+        storeIdentities.removeAll(keepingCapacity: true)
+        for _ in 0..<count { storeIdentities.append(try GesEntryDelta.readIdentity(&cursor, link.type)) }
+        if !cursor.atEnd { return fail(GesNetworkCodes.malformed) }
+        for identity in storeIdentities { link.held.removeValue(forKey: .init(GesStore.entryId(identity))) }
+        storeIdentities.removeAll(keepingCapacity: true)
+        return true
     }
 
     // Runs an owner answer: a failing resolver or an entry that fits no frame closes the connection; the detail names the
@@ -374,17 +398,23 @@ extension GesNetworkConnection {
         var puts: [GesStoreEntry?] = []
         var putIndex: [GesNetworkStoreLink.Key: Int] = [:]
         var removes = Set<GesNetworkStoreLink.Key>()
+        var arrived = false
+        link.misses.removeAll(keepingCapacity: true)
+        link.missIds.removeAll(keepingCapacity: true)
         for _ in 0..<count {
             let entry = try GesEntryDelta.readEntry(&cursor, link.type, Int64(link.frameLimit))
             let text = GesStore.entryId(entry.identity)
             let id = GesNetworkStoreLink.Key(text)
             link.requested.remove(id)
+            if link.awaited.contains(id) { arrived = true }
             switch entry.form {
             case .unchanged:
-                break
+                // The owner sent it before it read a forget frame: the receiver requests the entry again.
+                if putIndex[id] == nil && (removes.contains(id) || link.cache[text] == nil) { Self.addMiss(link, entry.identity) }
             case .removed, .missing, .notVisible:
                 if let position = putIndex.removeValue(forKey: id) { puts[position] = nil }
                 removes.insert(id)
+                link.forgotten.remove(id)
             case .full, .delta:
                 let baseline: [UInt8]?
                 if let position = putIndex[id], let put = puts[position] {
@@ -392,6 +422,13 @@ extension GesNetworkConnection {
                 } else {
                     baseline = removes.contains(id) ? nil : link.cache[text]?.encoded
                 }
+                if entry.form == .delta && baseline == nil && link.forgotten.contains(id) {
+                    // A delta against an evicted entry, sent before the owner read the forget frame: requested again.
+                    Self.addMiss(link, entry.identity)
+                    break
+                }
+
+                link.forgotten.remove(id)
                 let encoded = try GesEntryDelta.encoding(link.store.boundView, entry, baseline, &link.deltaScratch)
                 let value = try GesEntryDelta.decode(link.store.boundView, encoded)
                 if try GesEntryDelta.contentHash(link.type, view, value) != entry.version { return fail(GesNetworkCodes.malformed, "An entry's content hash differs.") }
@@ -408,6 +445,8 @@ extension GesNetworkConnection {
         }
 
         if !cursor.atEnd { return fail(GesNetworkCodes.malformed) }
+        if !link.misses.isEmpty && requestEntries(index, link, false) != .queued { return fail(GesNetworkCodes.queueFull) }
+        if arrived { Self.notifyWaiters(link) }
         let entries = puts.compactMap { $0 }
         if entries.isEmpty && removes.isEmpty { return true }
         return applyCache(link, entries, removes.map(\.text))
@@ -419,10 +458,123 @@ extension GesNetworkConnection {
         var bytes: Int64 = 0
         for put in puts { bytes += Int64(put.encoded!.count - (link.cache[put.id]?.encoded?.count ?? 0)) }
         for id in removes { bytes -= Int64(link.cache[id]?.encoded?.count ?? 0) }
-        if storeBytes + storeIndexBytes + bytes > maxStoreBytes { return fail(GesNetworkCodes.queueFull, "The store caches exceed their limit.") }
+        let excess = storeBytes + storeIndexBytes + bytes - maxStoreBytes
+        if excess > 0 && !evict(link, puts, removes, excess) { return fail(GesNetworkCodes.queueFull, "The store caches exceed their limit.") }
         storeBytes += bytes
         link.bytes += bytes
         link.cache = link.cache.apply(puts, removes)
+        for id in removes { link.uses.removeValue(forKey: .init(id)) }
+        for put in puts {
+            storeClock += 1
+            link.uses[.init(put.id)] = storeClock
+        }
+        return true
+    }
+
+    // Receiver: tells the waiters of held messages that answers have arrived; each asks again at its host's next frame.
+    fileprivate static func notifyWaiters(_ link: GesNetworkStoreLink) {
+        if link.waiters.isEmpty { return }
+        let waiters = link.waiters
+        link.waiters.removeAll()
+        for waiter in waiters { waiter.arrived() }
+    }
+
+    // Receiver: a closed connection answers from the cache, so every held message is asked again.
+    func notifyStoreWaiters() {
+        for link in storeLinks {
+            link.awaited.removeAll()
+            Self.notifyWaiters(link)
+        }
+    }
+
+    // Receiver: evicts the least recently read or received cache entries until the bytes fit the limit again
+    // (specs/Network.md#cache-eviction) and forgets them towards the owner. Entries a held message waits for, entries
+    // requested and not yet answered, and the entries being put are kept. False when that does not free enough.
+    private func evict(_ current: GesNetworkStoreLink, _ puts: [GesStoreEntry], _ removes: [String], _ excess: Int64) -> Bool {
+        var kept = Set<GesNetworkStoreLink.Key>()
+        for put in puts { kept.insert(.init(put.id)) }
+        for id in removes { kept.insert(.init(id)) }
+        var candidates: [(use: Int64, index: Int, entry: GesStoreEntry)] = []
+        for index in 0..<storeLinks.count {
+            let link = storeLinks[index]
+            if link.owner { continue }
+            for entry in link.cache.entries {
+                let id = GesNetworkStoreLink.Key(entry.id)
+                if link.awaited.contains(id) || link.requested.contains(id) { continue }
+                if link === current && kept.contains(id) { continue }
+                candidates.append((link.uses[id] ?? 0, index, entry))
+            }
+        }
+
+        candidates.sort { left, right in
+            if left.use != right.use { return left.use < right.use }
+            if left.index != right.index { return left.index < right.index }
+            return left.entry.id.utf16.lexicographicallyPrecedes(right.entry.id.utf16)
+        }
+
+        var freed: Int64 = 0
+        var chosen = 0
+        while freed < excess && chosen < candidates.count {
+            freed += Int64(candidates[chosen].entry.encoded?.count ?? 0)
+            chosen += 1
+        }
+        if freed < excess { return false }
+
+        for index in 0..<storeLinks.count {
+            let link = storeLinks[index]
+            var evicted: [String] = []
+            storeIdentities.removeAll(keepingCapacity: true)
+            for position in 0..<chosen where candidates[position].index == index {
+                let entry = candidates[position].entry
+                evicted.append(entry.id)
+                storeIdentities.append(entry.handle.withView(.nothing, ""))
+            }
+
+            if evicted.isEmpty { continue }
+            storeIdentities.sort()
+            if !writeForget(index, link) { return false }
+            var bytes: Int64 = 0
+            for id in evicted {
+                bytes += Int64(link.cache[id]?.encoded?.count ?? 0)
+                link.uses.removeValue(forKey: .init(id))
+                link.forgotten.insert(.init(id))
+            }
+
+            storeBytes -= bytes
+            link.bytes -= bytes
+            link.cache = link.cache.apply([], evicted)
+            if link !== current && !addEvent(.storeUpdated, index, UnsafeRawBufferPointer(start: nil, count: 0), .none, "", "", false) { return false }
+        }
+
+        return true
+    }
+
+    // Receiver: queues forget frames for the identities in storeIdentities, in pages; only the count of reliable messages
+    // limits them.
+    private func writeForget(_ index: Int, _ link: GesNetworkStoreLink) -> Bool {
+        storeBody.clear()
+        storeCount = 0
+        for identity in storeIdentities {
+            storeEntry.clear()
+            GesEntryDelta.writeIdentity(storeEntry, identity)
+            if storeBody.length + storeEntry.length + Link.headerBytes > link.frameLimit && !writeForgetPage(index) { return false }
+            storeBody.writeBytes(storeEntry.bytes[0..<storeEntry.length])
+            storeCount += 1
+        }
+
+        storeIdentities.removeAll(keepingCapacity: true)
+        return storeCount == 0 || writeForgetPage(index)
+    }
+
+    private func writeForgetPage(_ index: Int) -> Bool {
+        storeFrame.clear()
+        storeFrame.writeByte(Link.forget)
+        storeFrame.writeVarint(UInt64(storeCount))
+        storeFrame.writeBytes(storeBody.bytes[0..<storeBody.length])
+        storeBody.clear()
+        storeCount = 0
+        if !hasStoreRoom(storeFrame.length, false) { return false }
+        enqueueStoreFrame(index)
         return true
     }
 
@@ -566,9 +718,62 @@ private final class StoreResolver: GesHandleResolver {
 
     func handles(root: GesHandle?) throws -> [GesHandle]? { connection?.storeLinks[index].cache.handles(root: root) }
 
+    var authority: GesHandleAuthority { .cache }
+
+    func contains(_ handle: GesHandle) throws -> Bool? {
+        guard let connection, let entry = connection.storeLinks[index].cache[GesStore.entryId(handle)] else { return false }
+        return handle.version.isNothing || GesHandleStates.versionEquals(handle.version, entry.handle.version)
+    }
+
+    // Answers from the cache what is current: everything once the connection is not connected, a pinned handle the cache
+    // holds in exactly its version, an entry of a store that sends state, which came before the message, and a repeated
+    // ask whose request was answered. Everything else is requested and answered pending.
+    func resolveCurrent(_ batch: GesHandleResolveBatch, waiter: any GesHandleWaiter) throws {
+        guard let connection, connection.state == .connected else { return try resolveMany(batch) }
+        let link = connection.storeLinks[index]
+        link.misses.removeAll(keepingCapacity: true)
+        link.missIds.removeAll(keepingCapacity: true)
+        for position in 0..<batch.count {
+            let call = batch[position]
+            let id = GesNetworkStoreLink.Key(GesStore.entryId(call.handle))
+            if try link.requested.contains(id) || call.isRepeated || contains(call.handle) == true && !call.handle.version.isNothing { continue }
+            if link.store.sendsState && !link.forgotten.contains(id) { continue }
+            GesNetworkConnection.addMiss(link, call.handle)
+        }
+
+        if !link.misses.isEmpty { _ = connection.requestEntries(index, link, false) }
+        var pending = false
+        for position in 0..<batch.count {
+            let call = batch[position]
+            let id = GesNetworkStoreLink.Key(GesStore.entryId(call.handle))
+            if link.requested.contains(id) {
+                try call.setPending()
+                link.awaited.insert(id)
+                pending = true
+                continue
+            }
+
+            // Current from the cache: a missing entry is missing, not a miss to request.
+            link.awaited.remove(id)
+            if link.cache[id.text] != nil {
+                connection.storeClock += 1
+                link.uses[id] = connection.storeClock
+            }
+            try link.cache.resolve(call)
+        }
+
+        if pending && !link.waiters.contains(where: { $0 === waiter }) { link.waiters.append(waiter) }
+    }
+
     private func answer(_ connection: GesNetworkConnection, _ call: GesHandleResolveCall) throws {
         let link = connection.storeLinks[index]
-        if connection.state == .connected && !link.cache.contains(call.handle) { GesNetworkConnection.addMiss(link, call.handle) }
+        let id = GesStore.entryId(call.handle)
+        if link.cache[id] != nil {
+            connection.storeClock += 1
+            link.uses[.init(id)] = connection.storeClock
+        } else if connection.state == .connected {
+            GesNetworkConnection.addMiss(link, call.handle)
+        }
         try link.cache.resolve(call)
     }
 

@@ -16,6 +16,7 @@ def normalize(events, message, limit, expectation=False):
         event = item.get('event')
         fields = {'emit': {'message', 'id', 'accepted'}, 'publish': {'message', 'id', 'result'},
                   'dispatchStarted': {'message', 'id', 'signatureId'}, 'dispatchCompleted': {'message', 'id', 'signatureId'},
+                  'dispatchSkipped': {'message', 'id', 'signatureId'},
                   'runtimeLimit': {'runtimeLimit'}, 'diagnostic': {'diagnostic'},
                   'scheduled': {'message', 'id', 'deadline', 'publish'}, 'discarded': {'id'}, 'reset': set()}
         if not isinstance(event, str) or event not in fields:

@@ -141,8 +141,8 @@ Constant, Number, String, Comment, Symbol, Function, Module, Label and Register.
 | Category | GES | GESA | GES documents | GES schemas |
 | --- | --- | --- | --- | --- |
 | Plain | whitespace, line breaks, a BOM, unrecognized text | whitespace, other words | whitespace, line breaks, a BOM, unquoted words | whitespace, line breaks, a BOM, punctuation |
-| Keyword | keywords, contextual keywords such as `between`, `from`, `first`, operators, `true`, `false`, `nothing` | directives, mnemonics, `unit`, `=` | `:Schema`, `true`, `false`, `nothing`, `with` | the schema keywords |
-| Builtin | intrinsics, selectors, `:namespace.name` extension names, units of `:Quantity(...)`, inline-assembly opcodes | — | `fibonacci` and `factorial` of `:Series` | — |
+| Keyword | keywords, contextual keywords such as `between`, `from`, `first`, `resolved`, operators, `true`, `false`, `nothing` | directives, mnemonics, `unit`, `=` | `:Schema`, `true`, `false`, `nothing`, `with` | the schema keywords |
+| Builtin | intrinsics, selectors, `:namespace.name` extension names, units of `:Quantity(...)`, inline-assembly opcodes, handle meta members such as `@id` after `.` | — | `fibonacci` and `factorial` of `:Series` | — |
 | Identifier | variables, bindings, parameters, fields, members, argument labels, map keys | attribute names before `=` | keys, labels, handler parameters | other words starting in lowercase, such as field and parameter names |
 | Message | message and handler names | — | message names of `:Message` and `:Handler` | other words starting in uppercase |
 | Type | type names such as `:Number` and record types, handle types such as `@Target~` and `@Unit(:UnitDisplay)` | capitalized words that name no label | `:Name` of typed forms and the schema type, the `@Type` of a handle | `:Name`, `@Name` and `@Name~` |

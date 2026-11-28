@@ -135,13 +135,13 @@ internal sealed partial class GesBinaryBuilder
     }
 
     public GesBindRef AddBind(GesBinaryBindKind kind, string name, IReadOnlyList<string>? argumentNames = null, GesLabelRef? entryLabel = null, ushort? id = null, IReadOnlyList<string>? requiredTags = null,
-        IReadOnlyList<string>? excludedTags = null, IReadOnlyList<IReadOnlyList<string>>? requiredTagAlternatives = null)
+        IReadOnlyList<string>? excludedTags = null, IReadOnlyList<IReadOnlyList<string>>? requiredTagAlternatives = null, IReadOnlyList<ushort>? resolvedArguments = null)
     {
         if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("Bind name must be non-empty.", nameof(name));
         if (entryLabel.HasValue) RequireLabel(entryLabel.Value);
         var alternatives = new string[requiredTagAlternatives?.Count ?? 0][];
         for (var group = 0; group < alternatives.Length; group++) alternatives[group] = CopyStringList(requiredTagAlternatives![group]);
-        var bind = new BindPlan(_binds.Count, kind, name, CopyStringList(argumentNames), entryLabel, id, CopyStringList(requiredTags), CopyStringList(excludedTags), alternatives);
+        var bind = new BindPlan(_binds.Count, kind, name, CopyStringList(argumentNames), entryLabel, id, CopyStringList(requiredTags), CopyStringList(excludedTags), alternatives, resolvedArguments is null ? [] : [.. resolvedArguments]);
         _binds.Add(bind);
         return new GesBindRef(bind.Index);
     }
@@ -256,10 +256,21 @@ internal sealed partial class GesBinaryBuilder
                     encoded.AddRange(alternatives[group]);
                 }
 
-                builder.AddUInt16Slice([.. encoded]);
+                if (bind.ResolvedArguments.Length == 0) builder.AddUInt16Slice([.. encoded]);
             }
 
-            builder.AddBind(new GesBindingSegment.Entry(bind.Kind, resolveText(bind.Name), argumentNames, entryAddress, id, requiredTags, excludedTags, requirements.RequiredRegisterCount, requirements.RequiredCallStackDepth, alternatives));
+            // Resolved argument positions lead the handler's list, ahead of any alternative groups.
+            if (bind.ResolvedArguments.Length > 0)
+            {
+                var groups = new GesReadOnlyArray<ushort>[alternatives?.Length ?? 0];
+                for (var group = 0; group < groups.Length; group++) groups[group] = GesReadOnlyArray<ushort>.FromOwnedArray(alternatives![group]);
+                var list = GesBindingSegment.FlattenHandlerList(GesReadOnlyArray<ushort>.FromOwnedArray(bind.ResolvedArguments), GesReadOnlyArray<GesReadOnlyArray<ushort>>.FromOwnedArray(groups));
+                var copy = new ushort[list.Count];
+                for (var element = 0; element < copy.Length; element++) copy[element] = list[element];
+                builder.AddUInt16Slice(copy);
+            }
+
+            builder.AddBind(new GesBindingSegment.Entry(bind.Kind, resolveText(bind.Name), argumentNames, entryAddress, id, requiredTags, excludedTags, requirements.RequiredRegisterCount, requirements.RequiredCallStackDepth, alternatives, bind.ResolvedArguments.Length > 0 ? bind.ResolvedArguments : null));
         }
 
         return result;
@@ -423,6 +434,7 @@ internal sealed partial class GesBinaryBuilder
                 hash.MixList(bind.RequiredTags);
                 hash.MixList(bind.ExcludedTags);
                 for (var group = 0; group < bind.RequiredTagAlternatives.Count; group++) hash.MixList(bind.RequiredTagAlternatives[group]);
+                if (bind.ResolvedArguments.Count > 0) hash.MixList(bind.ResolvedArguments);
             }
 
             foreach (var instruction in _instructions)
@@ -898,7 +910,7 @@ internal sealed partial class GesBinaryBuilder
         public string DisplayName => Name ?? $"L_{Id}";
     }
 
-    private sealed record BindPlan(int Index, GesBinaryBindKind Kind, string Name, IReadOnlyList<string> ArgumentNames, GesLabelRef? EntryLabel, ushort? Id, IReadOnlyList<string> RequiredTags, IReadOnlyList<string> ExcludedTags, string[][] RequiredTagAlternatives);
+    private sealed record BindPlan(int Index, GesBinaryBindKind Kind, string Name, IReadOnlyList<string> ArgumentNames, GesLabelRef? EntryLabel, ushort? Id, IReadOnlyList<string> RequiredTags, IReadOnlyList<string> ExcludedTags, string[][] RequiredTagAlternatives, ushort[] ResolvedArguments);
 
     private struct RegisterInterval(int registerId, int start, int end)
     {

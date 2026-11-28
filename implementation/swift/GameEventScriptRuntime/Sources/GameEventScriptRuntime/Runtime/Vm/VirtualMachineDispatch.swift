@@ -138,7 +138,9 @@ extension GesVirtualMachine {
                     if instruction.unitAndFlags & 0x40 != 0 { numericCopy(d, x) } else { move(d, x) }
                 case .memberAccess:
                     let value = self.value(y)
-                    if let handle = value.handleValue { try readHandleMember(d, text(instruction.word1), handle) } else { try value.member(text(instruction.word1), sink: output(d)) }
+                    let key = text(instruction.word1)
+                    // The meta members `@...` belong to handles only; no other value has them.
+                    if let handle = value.handleValue { try readHandleMember(d, key, handle) } else if key.utf8.first == UInt8(ascii: "@") { setNothing(d) } else { try value.member(key, sink: output(d)) }
                 case .indexAccess: value(y).index(Int64(instruction.word1), sink: output(d))
                 case .propertyAccess:
                     let key = value(x)
@@ -146,7 +148,7 @@ extension GesVirtualMachine {
                     if let integer = key.integerValue {
                         value.index(integer, sink: output(d))
                     } else if let text = key.textValue {
-                        if let handle = value.handleValue { try readHandleMember(d, text, handle) } else { try value.member(text, sink: output(d)) }
+                        if let handle = value.handleValue { try readHandleMember(d, text, handle) } else if text.utf8.first == UInt8(ascii: "@") { setNothing(d) } else { try value.member(text, sink: output(d)) }
                     } else if let handle = key.handleValue, value.kind == .map, let field = value.asMap!.get(handle) {
                         setValue(d, field)
                     } else {

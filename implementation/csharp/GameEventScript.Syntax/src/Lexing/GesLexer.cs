@@ -17,6 +17,8 @@ internal enum GesTokenKind
     TypeName,
     // A handle type, `@Name` or `@Name~`.
     HandleTypeName,
+    // A handle meta member name after `.`, `@` and a lowercase word such as `@id`.
+    HandleMetaName,
     ConstantReference,
     Tag,
     // A `:word` that is not a selector keyword, such as an extension namespace or a pipeline selector name.
@@ -252,6 +254,7 @@ internal sealed class GesLexer
                 case '"': return ReadTextToken(startLine, startColumn);
                 case ':' when GesText.IsAsciiUpper(Peek()): return ReadTypeToken(startLine, startColumn);
                 case '@' when GesText.IsAsciiUpper(Peek()): return ReadHandleTypeToken(startLine, startColumn);
+                case '@' when GesText.IsAsciiLower(Peek()): return ReadHandleMetaNameToken(startLine, startColumn);
                 case ':' when GesText.IsAsciiLower(Peek()): return ReadSelectorToken(startLine, startColumn);
                 case '#' when GesText.IsAsciiLower(Peek()): return ReadTagToken(startLine, startColumn);
                 case '$' when GesText.IsAsciiLower(Peek()): return ReadConstantReferenceToken(startLine, startColumn);
@@ -596,6 +599,18 @@ internal sealed class GesLexer
     }
 
     // `@Name` with an attached `~` for a handle type with a version.
+    // `@word`: a handle meta member such as `@id`; the word reads like an identifier.
+    private GesToken ReadHandleMetaNameToken(int line, int column)
+    {
+        var start = _index;
+        Advance();
+        ReadWordName();
+        if (IsAtEnd || (!StartsAttachedIllegalOperatorSequence() && IsValidWordBoundary(Current)))
+            return CreateToken(GesTokenKind.HandleMetaName, _input[start.._index], line, column);
+        while (!IsAtEnd && !GesText.IsTokenWhitespace(Current)) Advance();
+        return CreateToken(GesTokenKind.Illegal, _input[start.._index], line, column);
+    }
+
     private GesToken ReadHandleTypeToken(int line, int column)
     {
         var start = _index;

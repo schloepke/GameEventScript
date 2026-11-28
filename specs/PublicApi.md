@@ -303,7 +303,9 @@ The portable segment model contains these data records and operations:
   and per-handler resource requirements. Each entry also exposes its handler
   tag alternatives as ordered groups of tag string indices (C#
   `RequiredTagAlternatives`, Swift `requiredTagAlternatives`; empty without
-  alternatives; **Since: 0.6.0**).
+  alternatives; **Since: 0.6.0**) and the ascending indices of its `resolved`
+  arguments (C# `ResolvedArguments`, Swift `resolvedArguments`; empty without
+  them; **Since: Unreleased**).
 - `CodeSegment`: ordered 16-byte logical instructions; `Count`/`Length` and
   indexed access do not expose mutable program storage.
 
@@ -1023,7 +1025,11 @@ rules are in [Host runtime](HostRuntime.md).
 | `RunToCompletion()` | Synchronously pumps until idle, only future messages remain, or a runtime limit/error terminates this pump call. The host must be ready. It creates no worker thread. |
 | `IsIdle` | True only when no active message/handler and no queued logical message exists. |
 | `IdleDurationMicroseconds` | Optional Int64 idle duration on a ready Host; see [idle observation](HostRuntime.md#idle-duration-observation). |
-| `PendingMessageCount` | Number of queued logical messages according to HostRuntime; it never counts handler invocations. |
+| `PendingMessageCount` | Number of queued logical messages according to HostRuntime, held messages included; it never counts handler invocations. |
+| `Receive(message, source, route, latestReplaces)` | Receives a message on an ordered route of one source; it may be held until the state of its `resolved` arguments is current, and with `latestReplaces` it drops the held messages of its route and signature. Swift `receive(_:source:route:latestReplaces:)`; see [resolved arguments](HostRuntime.md#resolved-arguments). *Since: Unreleased.* |
+| `HeldMessageCount` | Number of messages held for their `resolved` arguments. Swift `heldMessageCount`. *Since: Unreleased.* |
+| `SkippedDispatchCount` | Number of handler dispatches skipped because a `resolved` argument was missing, since the host was built. Swift `skippedDispatchCount`. *Since: Unreleased.* |
+| `DiscardHeld(source)` | Drops the held messages of one source and returns their number; each is reported as discarded. Swift `discardHeld(source:)`. *Since: Unreleased.* |
 | `ResolveRef(handle)` | Returns the handle with its ref resolved to a version; see [Handle API](#handle-api). *Since: Unreleased.* |
 | `PendingTimers` | A new snapshot list of `TimerInfo` values for the registered named timers, ordered by deadline and then send ID; reading never pumps. |
 
@@ -1117,6 +1123,8 @@ RuntimeObserver receives synchronous callbacks in exact dispatch order:
 - `MessagePublished(message, id, result)` after local/outbound Publish processing;
 - `DispatchStarted(message, id, dispatchSignatureId)` immediately before a handler;
 - `DispatchCompleted(message, id, dispatchSignatureId)` when the handler boundary closes, including cleanup after a handler failure or limit;
+- `DispatchSkipped(message, id, dispatchSignatureId)` instead of the two dispatch callbacks when a `resolved` argument of
+  the handler is missing (*Since: Unreleased*);
 - `RuntimeLimitReached(name, detail, limit)` for a limit stop;
 - `RuntimeError(diagnostic)` for a runtime diagnostic;
 - `MessageScheduled(message, id, deadline, publish, name, period)` once when a
@@ -1378,8 +1386,10 @@ receives the declarations, the host one resolver per type that reads state. Cont
 | from schemas | `GesSchemaSet.HandleTypes`, `HandleType(name)` | `GesSchemaSet.handleTypes`, `handleType(_:)` |
 | compiler | `GesProgramBuilder.WithHandleTypes(types)` | `withHandleTypes(_:)` |
 | enumerable types | `GesProgramBuilder.WithEnumerableHandleTypes(names)`, `Warnings` (`IReadOnlyList<GesDiagnostic>`) *Since: Unreleased.* | `withEnumerableHandleTypes(_:)`, `warnings` |
-| resolver | `interface IGesHandleResolver` with `Resolve(GesHandleResolveCall call)` and `ResolveRef(GesHandle handle)` returning a version `GesValue`, `ResolveMany(GesHandleResolveBatch batch)` and `Handles(GesHandle? root)` returning `IReadOnlyList<GesHandle>?`, the last three with a default implementation | `protocol GesHandleResolver` with `resolve(_:) throws`, `resolveRef(_:) throws -> GesValue`, `resolveMany(_:) throws` and `handles(root:) throws -> [GesHandle]?`, the last three with a default implementation in a protocol extension |
-| resolve call | `sealed class GesHandleResolveCall` with `Handle`, `HandleType`, `Projection` (`GesSchema` or null), `Party` (0 for the local host), `SetState(record)`, `SetState(record, version)`, `SetDocument(text)`, `SetDocument(text, version)`, `SetMissing()`, `SetNotVisible()` | `final class GesHandleResolveCall` with `handle`, `handleType`, `projection`, `party`, `setState(_:version:)`, `setDocument(_:version:)`, `setMissing()`, `setNotVisible()` |
+| resolver | `interface IGesHandleResolver` with `Resolve(GesHandleResolveCall call)` and `ResolveRef(GesHandle handle)` returning a version `GesValue`, `ResolveMany(GesHandleResolveBatch batch)`, `Handles(GesHandle? root)` returning `IReadOnlyList<GesHandle>?`, `Authority` returning `GesHandleAuthority`, `Contains(GesHandle handle)` returning `bool?` and `ResolveCurrent(GesHandleResolveBatch batch, IGesHandleWaiter waiter)`, all but the first two with a default implementation | `protocol GesHandleResolver` with `resolve(_:) throws`, `resolveRef(_:) throws -> GesValue`, `resolveMany(_:) throws`, `handles(root:) throws -> [GesHandle]?`, `authority`, `contains(_:) throws -> Bool?` and `resolveCurrent(_:waiter:) throws`, all but the first two with a default implementation in a protocol extension |
+| authority | `enum GesHandleAuthority` with `Authoritative` and `Cache` | `enum GesHandleAuthority` with `authoritative` and `cache` |
+| waiter | `interface IGesHandleWaiter` with `Arrived()` | `protocol GesHandleWaiter: AnyObject` with `arrived()` |
+| resolve call | `sealed class GesHandleResolveCall` with `Handle`, `HandleType`, `Projection` (`GesSchema` or null), `Party` (0 for the local host), `Repeated`, `SetState(record)`, `SetState(record, version)`, `SetDocument(text)`, `SetDocument(text, version)`, `SetMissing()`, `SetNotVisible()`, `SetPending()` | `final class GesHandleResolveCall` with `handle`, `handleType`, `projection`, `party`, `isRepeated`, `setState(_:version:)`, `setDocument(_:version:)`, `setMissing()`, `setNotVisible()`, `setPending()` |
 | resolve batch | `sealed class GesHandleResolveBatch` with `Count` and `this[index]` returning a `GesHandleResolveCall` | `final class GesHandleResolveBatch` with `count` and `subscript(_:)` |
 | host builder | `WithHandleResolver(type, resolver)` | `withHandleResolver(_:for:)` |
 | refs | `GameEventScriptHost.ResolveRef(handle)` returning `GesHandle?` | `GameEventScriptHost.resolveRef(_:) throws -> GesHandle?` |
@@ -1417,6 +1427,9 @@ receives the declarations, the host one resolver per type that reads state. Cont
   to. `SetNotVisible()` answers that the party may not see the object; the read behaves like a missing state.
   `WithProjection` returns a handle that reads through a projection; `Projection` is part of neither equality, order,
   hash nor text form.
+- `Authority`, `Contains` and `ResolveCurrent` follow [resolver authority](HostRuntime.md#resolver-authority) and
+  [resolved arguments](HostRuntime.md#resolved-arguments). `ResolveCurrent` may answer a call with `SetPending()`
+  (Swift `setPending()`) and keep the waiter until the answer arrives; its default calls `ResolveMany`. *Since: Unreleased.*
 - `ResolveMany` receives the uncached handles of one type and projection of a List in the current message, the read
   handle first; its default calls `Resolve` for each call in order. Every call of the batch follows the rules of a
   single call; an exception ends only the read of the first handle, the others stay unresolved.

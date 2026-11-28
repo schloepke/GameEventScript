@@ -13,6 +13,13 @@ internal partial class GesVirtualMachine
     {
         switch (obj.Kind)
         {
+            case GesBytecodeTypeKind.Handle when obj.ObjectValue is GesHandle handle:
+                ReadHandleMember(destinationRegister, key, handle);
+                return;
+            // The meta members `@...` belong to handles only; no other value has them.
+            case not GesBytecodeTypeKind.Handle when key.Length > 0 && key[0] == '@':
+                SetNothing(destinationRegister);
+                return;
             case Map when obj.ObjectValue is GesValueMap map && map.Get(key) is { } value:
                 SetValue(destinationRegister, in value);
                 return;
@@ -24,9 +31,6 @@ internal partial class GesVirtualMachine
                 return;
             case Vector or Point when obj.ObjectValue is GesSpatialValue vp && vp.GetComponent(key) is { } value:
                 SetFloat(destinationRegister, value, obj.Unit);
-                return;
-            case GesBytecodeTypeKind.Handle when obj.ObjectValue is GesHandle handle:
-                ReadHandleMember(destinationRegister, key, handle);
                 return;
             case Message when obj.ObjectValue is GameEventScriptMessage message:
                 switch (key)

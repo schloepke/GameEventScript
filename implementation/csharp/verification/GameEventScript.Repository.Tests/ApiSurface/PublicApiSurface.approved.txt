@@ -9,12 +9,16 @@ sealed class GameEventScript.Api.GameEventScriptHost
   method GameEventScript.Api.GesSubscription Subscribe(System.String message, System.Collections.Generic.IReadOnlyCollection<System.String> parameterNames, GameEventScript.Api.IGesNativeMessageHandler handler, System.Int32 priority)
   method GameEventScript.Api.GesSubscription SubscribeMessageName(System.String messageName, GameEventScript.Api.IGesNativeMessageHandler handler, System.Collections.Generic.IReadOnlyCollection<System.String> matchingTags, System.Collections.Generic.IReadOnlyCollection<System.String> withoutTags, System.Int32 priority)
   method System.Boolean Receive(GameEventScript.Api.GameEventScriptMessage message)
+  method System.Boolean Receive(GameEventScript.Api.GameEventScriptMessage message, System.Int64 source, System.Int32 route, System.Boolean latestReplaces)
+  method System.Int32 DiscardHeld(System.Int64 source)
   method System.Void Reset()
   method static GameEventScript.Api.GesHostBuilder CreateBuilder()
   property System.Boolean IsIdle { get }
   property System.Boolean IsReady { get }
   property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesTimerInfo> PendingTimers { get }
+  property System.Int32 HeldMessageCount { get }
   property System.Int32 PendingMessageCount { get }
+  property System.Int64 SkippedDispatchCount { get }
   property System.Int64? IdleDurationMicroseconds { get }
   property System.Int64? NextMessageDelay { get }
 sealed class GameEventScript.Api.GameEventScriptMessage
@@ -79,12 +83,13 @@ struct GameEventScript.Api.GesBindingSegment
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesBindingSegment.Entry> Entries { get }
   property System.UInt16 EntryCount { get }
 struct GameEventScript.Api.GesBindingSegment.Entry
-  ctor Entry(GameEventScript.Api.GesBinaryBindKind kind, System.UInt16 name, System.Collections.Generic.IReadOnlyList<System.UInt16> argumentNames, System.UInt16 entryAddress, System.UInt16 id, System.Collections.Generic.IReadOnlyList<System.UInt16> requiredTags, System.Collections.Generic.IReadOnlyList<System.UInt16> excludedTags, System.UInt16 requiredRegisterCount, System.UInt16 requiredCallStackDepth, System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<System.UInt16>> requiredTagAlternatives)
+  ctor Entry(GameEventScript.Api.GesBinaryBindKind kind, System.UInt16 name, System.Collections.Generic.IReadOnlyList<System.UInt16> argumentNames, System.UInt16 entryAddress, System.UInt16 id, System.Collections.Generic.IReadOnlyList<System.UInt16> requiredTags, System.Collections.Generic.IReadOnlyList<System.UInt16> excludedTags, System.UInt16 requiredRegisterCount, System.UInt16 requiredCallStackDepth, System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<System.UInt16>> requiredTagAlternatives, System.Collections.Generic.IReadOnlyList<System.UInt16> resolvedArguments)
   property GameEventScript.Api.GesBinaryBindKind Kind { get }
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesReadOnlyArray<System.UInt16>> RequiredTagAlternatives { get }
   property GameEventScript.Api.GesReadOnlyArray<System.UInt16> ArgumentNames { get }
   property GameEventScript.Api.GesReadOnlyArray<System.UInt16> ExcludedTags { get }
   property GameEventScript.Api.GesReadOnlyArray<System.UInt16> RequiredTags { get }
+  property GameEventScript.Api.GesReadOnlyArray<System.UInt16> ResolvedArguments { get }
   property System.UInt16 EntryAddress { get }
   property System.UInt16 Id { get }
   property System.UInt16 Name { get }
@@ -788,6 +793,9 @@ sealed class GameEventScript.Api.GesHandle
   property System.Boolean IsKeyed { get }
   property System.String Projection { get }
   property System.String TypeName { get }
+enum GameEventScript.Api.GesHandleAuthority
+  enum-field Authoritative = 0
+  enum-field Cache = 1
 sealed class GameEventScript.Api.GesHandleException
   ctor GesHandleException(System.String code, System.String symbol, System.String message, System.Exception innerException)
   property System.String Code { get }
@@ -805,11 +813,13 @@ sealed class GameEventScript.Api.GesHandleResolveCall
   method System.Void SetDocument(System.String text, GameEventScript.Runtime.Values.GesValue version)
   method System.Void SetMissing()
   method System.Void SetNotVisible()
+  method System.Void SetPending()
   method System.Void SetState(GameEventScript.Runtime.Values.GesValue record)
   method System.Void SetState(GameEventScript.Runtime.Values.GesValue record, GameEventScript.Runtime.Values.GesValue version)
   property GameEventScript.Api.GesHandle Handle { get }
   property GameEventScript.Api.GesHandleType HandleType { get }
   property GameEventScript.Api.GesSchema Projection { get }
+  property System.Boolean Repeated { get }
   property System.Int32 Party { get }
 sealed class GameEventScript.Api.GesHandleType
   property GameEventScript.Api.GesHandleKey? Id { get }
@@ -1666,9 +1676,14 @@ interface GameEventScript.Api.IGesExternalValue
   property GameEventScript.Api.GesExternalTypeDefinition Definition { get }
 interface GameEventScript.Api.IGesHandleResolver
   method GameEventScript.Runtime.Values.GesValue ResolveRef(GameEventScript.Api.GesHandle handle)
+  method System.Boolean? Contains(GameEventScript.Api.GesHandle handle)
   method System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> Handles(GameEventScript.Api.GesHandle root)
   method System.Void Resolve(GameEventScript.Api.GesHandleResolveCall call)
+  method System.Void ResolveCurrent(GameEventScript.Api.GesHandleResolveBatch batch, GameEventScript.Api.IGesHandleWaiter waiter)
   method System.Void ResolveMany(GameEventScript.Api.GesHandleResolveBatch batch)
+  property GameEventScript.Api.GesHandleAuthority Authority { get }
+interface GameEventScript.Api.IGesHandleWaiter
+  method System.Void Arrived()
 interface GameEventScript.Api.IGesNativeMessageHandler
   method System.Void Handle(GameEventScript.Api.GameEventScriptMessage message, GameEventScript.Api.GesContext context)
 interface GameEventScript.Api.IGesProfiler
@@ -1681,6 +1696,7 @@ interface GameEventScript.Api.IGesPublishSink
   method System.Boolean Publish(GameEventScript.Api.GameEventScriptMessage message)
 interface GameEventScript.Api.IGesRuntimeObserver
   method System.Void DispatchCompleted(GameEventScript.Api.GameEventScriptMessage message, System.Int64 id, System.String dispatchSignatureId)
+  method System.Void DispatchSkipped(GameEventScript.Api.GameEventScriptMessage message, System.Int64 id, System.String dispatchSignatureId)
   method System.Void DispatchStarted(GameEventScript.Api.GameEventScriptMessage message, System.Int64 id, System.String dispatchSignatureId)
   method System.Void HostReset()
   method System.Void MessageDiscarded(System.Int64 id)

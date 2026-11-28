@@ -43,6 +43,35 @@ public protocol GesHandleResolver {
     /// - Throws: Any error, which ends the read with `runtime.handleResolveFailed`, as does a handle of another type or
     ///   root or a repeated handle; a `GesFatalRuntimeError` keeps its own diagnostic.
     func handles(root: GesHandle?) throws -> [GesHandle]?
+
+    /// Whether this resolver reads the objects themselves or a copy of another side's objects
+    /// (specs/HostRuntime.md#resolver-authority). The default is `GesHandleAuthority.authoritative`. It tells whether
+    /// reads are current, not who may change the objects.
+    var authority: GesHandleAuthority { get }
+
+    /// Answers `h.@cached` without reading the state and without asking another side: whether the local store holds the
+    /// object, and for a handle that carries a version exactly that version. The host calls it on its serial path at most
+    /// once per handle and handler invocation. The default implementation returns nil: an authoritative resolver then
+    /// answers through a state read, a cache through false.
+    ///
+    /// - Parameter handle: A handle of this resolver's type, with the version it carries, if any.
+    /// - Returns: Whether the store holds the object, or nil to let the host find out.
+    /// - Throws: Any error, which ends the read with `runtime.handleResolveFailed`; a `GesFatalRuntimeError` keeps its
+    ///   own diagnostic.
+    func contains(_ handle: GesHandle) throws -> Bool?
+
+    /// Answers the state reads of the `resolved` arguments of a message before its handlers run
+    /// (specs/HostRuntime.md#resolved-arguments), without blocking. Each call takes an answer of `resolve(_:)` or
+    /// `GesHandleResolveCall.setPending()` when the answer is not current yet; the resolver then calls
+    /// `GesHandleWaiter.arrived()` of `waiter` once anything it waited for has arrived, and the host asks again for the
+    /// calls still pending. The default implementation calls `resolveMany(_:)`, so every answer is current.
+    ///
+    /// - Parameters:
+    ///   - batch: The reusable batch of calls; valid only during this invocation.
+    ///   - waiter: The waiter to notify when a pending answer has arrived; it may be retained until then.
+    /// - Throws: Any error, which ends the message's held state with `runtime.handleResolveFailed`; a
+    ///   `GesFatalRuntimeError` keeps its own diagnostic.
+    func resolveCurrent(_ batch: GesHandleResolveBatch, waiter: any GesHandleWaiter) throws
 }
 
 extension GesHandleResolver {
@@ -67,6 +96,43 @@ extension GesHandleResolver {
     /// - Parameter root: Ignored.
     /// - Returns: Always nil.
     public func handles(root: GesHandle?) throws -> [GesHandle]? { nil }
+
+    /// The default: the resolver reads the objects themselves.
+    public var authority: GesHandleAuthority { .authoritative }
+
+    /// The default: lets the host find out, through a state read for an authoritative resolver and as false for a
+    /// cache.
+    ///
+    /// - Parameter handle: Ignored.
+    /// - Returns: Always nil.
+    public func contains(_ handle: GesHandle) throws -> Bool? { nil }
+
+    /// The default: calls `resolveMany(_:)`, so every answer is current.
+    ///
+    /// - Parameters:
+    ///   - batch: The reusable batch of calls; valid only during this invocation.
+    ///   - waiter: Ignored, since no answer is pending.
+    /// - Throws: The error of `resolveMany(_:)`.
+    public func resolveCurrent(_ batch: GesHandleResolveBatch, waiter: any GesHandleWaiter) throws { try resolveMany(batch) }
+}
+
+/// Whether a `GesHandleResolver` reads the objects themselves or a copy of them
+/// (specs/HostRuntime.md#resolver-authority).
+public enum GesHandleAuthority: Sendable {
+    /// The resolver reads the objects themselves: every read is current and `h.@resolved` is true.
+    case authoritative
+
+    /// The resolver reads a local copy of another side's objects, such as a network cache: only the `resolved`
+    /// arguments of a message and the handles that came with it are current for its handlers.
+    case cache
+}
+
+/// Notified by a `GesHandleResolver` when an answer it gave as pending in
+/// `GesHandleResolver.resolveCurrent(_:waiter:)` has arrived. The host asks again at its next pump.
+public protocol GesHandleWaiter: AnyObject {
+    /// Reports that answers have arrived. The resolver calls it from the host's serial path, for example while the host
+    /// pumps its network connection; it does nothing but mark the host's held messages for another ask.
+    func arrived()
 }
 
 /// The state reads a host asks a `GesHandleResolver` to answer together (`GesHandleResolver.resolveMany(_:)`). The host
@@ -116,12 +182,15 @@ public final class GesHandleResolveBatch {
 /// One state read a host asks a `GesHandleResolver` to answer. The host reuses the instance; it is valid only during
 /// the synchronous `GesHandleResolver.resolve(_:)` call.
 public final class GesHandleResolveCall {
-    enum AnswerKind: UInt8 {
+    /// The kind of answer the resolver gave so far; network tests read it through the SPI.
+    @_spi(Network)
+    public enum AnswerKind: UInt8 {
         case none
         case state
         case document
         case missing
         case notVisible
+        case pending
         case several
     }
 
@@ -129,7 +198,10 @@ public final class GesHandleResolveCall {
     private var currentHandleType: GesHandleType?
     private var currentProjection: GesSchema?
     private var currentParty = 0
-    private(set) var answer = AnswerKind.none
+    private var repeated = false
+    /// The answer the resolver gave so far; network tests read it through the SPI.
+    @_spi(Network)
+    public private(set) var answer = AnswerKind.none
     private(set) var record = GesValue.nothing
     private(set) var text: String?
     private(set) var version = GesValue.nothing
@@ -169,6 +241,15 @@ public final class GesHandleResolveCall {
         return currentParty
     }
 
+    /// Whether `GesHandleResolver.resolveCurrent(_:waiter:)` asks again for a call it answered pending, after the waiter
+    /// reported an arrival: an answer that arrived since then is current. False for every other call.
+    ///
+    /// Reading it outside the resolver invocation is a programming error and traps.
+    public var isRepeated: Bool {
+        guard currentHandle != nil else { preconditionFailure("The resolve call is only valid during its resolver invocation.") }
+        return repeated
+    }
+
     /// Answers with the state as a Record of the state schema and, optionally, the version of the object it describes.
     ///
     /// - Parameters:
@@ -197,11 +278,19 @@ public final class GesHandleResolveCall {
     /// - Throws: `GesApiError.invalidOperation` outside the resolver invocation.
     public func setNotVisible() throws(GesApiError) { try set(.notVisible, .nothing, nil, .nothing) }
 
+    /// Answers that the state is not current yet, only from `GesHandleResolver.resolveCurrent(_:waiter:)`: the resolver
+    /// notifies the waiter once it arrives. Any other resolver method that answers pending fails with
+    /// `runtime.invalidHandleState`.
+    ///
+    /// - Throws: `GesApiError.invalidOperation` outside the resolver invocation.
+    public func setPending() throws(GesApiError) { try set(.pending, .nothing, nil, .nothing) }
+
     func begin(_ handle: GesHandle, _ handleType: GesHandleType, _ projection: GesSchema?, _ party: Int) {
         currentHandle = handle
         currentHandleType = handleType
         currentProjection = projection
         currentParty = party
+        repeated = false
         answer = .none
         record = .nothing
         text = nil
@@ -213,10 +302,16 @@ public final class GesHandleResolveCall {
         currentHandleType = nil
         currentProjection = nil
         currentParty = 0
+        repeated = false
         record = .nothing
         text = nil
         version = .nothing
     }
+
+    /// Marks the call as a repeated ask after an arrival, as a host does for a held message; network tests use it
+    /// through the SPI.
+    @_spi(Network)
+    public func markRepeated() { repeated = true }
 
     private func set(_ answer: AnswerKind, _ record: GesValue, _ text: String?, _ version: GesValue) throws(GesApiError) {
         guard currentHandle != nil else { throw .invalidOperation("The resolve call is only valid during its resolver invocation.") }

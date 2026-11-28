@@ -134,7 +134,7 @@ extension GesVirtualMachine {
         let batch = handleResolveBatch
         do {
             defer { batch.end() }
-            for handle in handles where handleStates[HandleStateKey(handle: handle)] == nil {
+            for handle in handles where handleStates[GesHandleStateComparer(handle)] == nil {
                 _ = batch.add(handle, binding.type, nil, handleParty)
             }
             if batch.count > 0 {
@@ -143,6 +143,6 @@ extension GesVirtualMachine {
             }
         }
 
-        return handles.map { handleStates[HandleStateKey(handle: $0)]!.state }
+        return handles.map { handleStates[GesHandleStateComparer($0)]!.state }
     }
 }

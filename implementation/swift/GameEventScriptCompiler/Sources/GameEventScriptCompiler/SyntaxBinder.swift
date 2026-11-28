@@ -351,12 +351,14 @@ final class GesSyntaxBinder {
             let name = try p.identifier()
             try p.newlines()
             var type: String?
+            var resolved = false
             if allowType, try p.match(.as) {
                 try p.newlines()
                 type = try typeName(p.takeNode(.typeReference))
+                resolved = try p.matchWord("resolved")
                 try p.newlines()
             }
-            result.append(.init(label: unlabeled ? "_" : name, name: name, type: type, location: location(start, p.previous)))
+            result.append(.init(label: unlabeled ? "_" : name, name: name, type: type, location: location(start, p.previous), resolved: resolved))
         } while try c.match(.comma)
         try c.expect(.rightParen)
         return result

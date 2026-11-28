@@ -162,20 +162,28 @@ repeat EntryCount:
     EntryAddress            u16
     RequiredRegisterCount   u16
     RequiredCallStackDepth  u16
-    TagAlternativesList     u16
+    HandlerList             u16
 ```
 
-`Flags & 0x01` marks an entry with tag alternatives; every other flag bit fails
-with `InvalidSectionFlags`. Without that flag `TagAlternativesList` must be `0`,
-otherwise `InvalidSectionReserved`. With it, `TagAlternativesList` indexes one
-list holding the alternative groups in order, each as its tag count followed by
-that many tag string indexes; an index outside the list table fails with
-`InvalidListIndex`, and the sentinel, an empty list, a zero count or a count
-running past the list's end fail with `InvalidProgram`. Only `MessageHandler`
-and `MessageNameHandler` entries may carry alternatives; each group holds at
-least two distinct plain tag names, and any other use fails with
-`InvalidProgram`. The groups' semantics and normalization are defined in
-[Language](Language.md#messages-and-dispatch).
+`Flags & 0x01` marks an entry with tag alternatives and `Flags & 0x02` an entry
+with resolved arguments (*Since: Unreleased* — resolved arguments); every other
+flag bit fails with `InvalidSectionFlags`. Without either flag `HandlerList` must
+be `0`, otherwise `InvalidSectionReserved`. With one, `HandlerList` indexes one
+list; an index outside the list table fails with `InvalidListIndex`, and the
+sentinel or an empty list fails with `InvalidProgram`. With `0x02` the list
+starts with the count of resolved arguments followed by that many argument
+positions; with `0x01` the alternative groups follow in order, each as its tag
+count followed by that many tag string indexes. A zero count, a count running
+past the list's end or data left after the resolved positions without `0x01`
+fail with `InvalidProgram`.
+
+Only `MessageHandler` and `MessageNameHandler` entries may carry alternatives;
+each group holds at least two distinct plain tag names. Only `MessageHandler`
+entries may carry resolved arguments; their positions ascend strictly and are
+less than the argument count. Any other use fails with `InvalidProgram`. The
+groups' semantics and normalization are defined in
+[Language](Language.md#messages-and-dispatch), resolved arguments in
+[Language](Language.md#resolved-parameters).
 
 `0xFFFF` is the missing ID/list/address sentinel. Executable binds require a valid
 entry address; non-executable binds use the sentinel. The program-level resource

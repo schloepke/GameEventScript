@@ -76,7 +76,7 @@ public sealed partial class GameEventScriptHost
     /// <summary>
     /// Gets the number of logical messages waiting behind the currently active message.
     /// </summary>
-    public int PendingMessageCount => _queue.Count + _startupQueue.Count + (_delayed?.Count ?? 0);
+    public int PendingMessageCount => _queue.Count + _startupQueue.Count + (_delayed?.Count ?? 0) + _heldCount;
     /// <summary>
     /// Gets a value indicating whether no message is active or queued.
     /// </summary>
@@ -329,6 +329,7 @@ public sealed partial class GameEventScriptHost
         {
             if (!_hasActiveMessage)
             {
+                if (!_starting && _heldArrived) ReleaseHeld();
                 if (!_starting) PromoteDelayed();
                 if (!_starting && _limits.MaxProcessedMessagesPerRun > 0 && _stepProcessedMessages >= _limits.MaxProcessedMessagesPerRun && _queue.Count > 0)
                 {
@@ -396,6 +397,28 @@ public sealed partial class GameEventScriptHost
                 continue;
             }
 
+            if (next.ResolvedArguments is not null)
+            {
+                bool missing;
+                try { missing = ResolvedArgumentMissing(next); }
+                catch (GesVmException exception)
+                {
+                    RecordRuntimeError(exception.Diagnostic with { ProgramName = next.Instance?.Program.ModuleName, HandlerName = next.DispatchSignatureId });
+                    continue;
+                }
+                catch (GesFatalRuntimeException exception)
+                {
+                    RecordRuntimeError(exception.Diagnostic with { ProgramName = next.Instance?.Program.ModuleName, HandlerName = next.DispatchSignatureId });
+                    continue;
+                }
+
+                if (missing)
+                {
+                    SkipDispatch(next);
+                    continue;
+                }
+            }
+
             StartHandler(next);
             if (next.NativeHandler is not null)
             {
@@ -422,6 +445,7 @@ public sealed partial class GameEventScriptHost
                 _executingScript = true;
                 _vm!.Begin(next.Instance!.LinkedProgram, _activeMessage.Message,
                     next.MatchArguments, next.EntryAddress, next.DispatchSignatureId, _context);
+                _vm.SeedHandleSnapshot(_activeMessage.Snapshot);
             }
             catch (GesFatalRuntimeException exception)
             {
@@ -654,7 +678,7 @@ public sealed partial class GameEventScriptHost
             return false;
         }
 
-        _queue.Enqueue(message);
+        if (!Admit(message)) return false;
         _idleSinceMicroseconds = null;
         return true;
     }

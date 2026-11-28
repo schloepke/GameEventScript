@@ -464,8 +464,21 @@ of that store reads. The receiver keeps a *cache*: a store of the same type and 
 the receiver reads but does not own. Each change replaces the cache by a new store, and the connection reports
 `storeUpdated` with the store index. The cache is the receiver's only copy; a host registers the connection's
 resolver of the store to let scripts read it. That resolver answers from the cache; a handle the cache lacks answers
-*missing* and, while the connection is connected, queues a resolve request for it, so a later read finds it. A store
-answers whether it holds an entry, so a later language form can tell an unresolved handle from a missing one.
+*missing* and, while the connection is connected, queues a resolve request for it, so a later read finds it. Its
+authority is `cache`, and it answers `contains` for a handle the cache holds, a pinned handle only in exactly its version.
+
+For a [`resolved` parameter](HostRuntime.md#resolved-arguments) the resolver gives the *current* answer, or answers
+pending and requests the entry. Current from the cache are:
+
+- every answer once the connection is no longer connected;
+- a pinned handle whose exact version the cache holds;
+- an entry of a store that [sends state](#sending-state), unless the receiver evicted it: the owner sent it before the
+  message, so a handle the cache lacks is missing;
+- an identity asked again after the waiter reported an arrival, once its request is answered.
+
+Every other identity is requested, joining a request that is already on its way, and answered pending. When an answer to
+an identity a held message waits for arrives, the resolver reports it to the waiter of each host that asked; the host
+asks again in its next frame. Closing the connection reports an arrival to every waiter, and the cache then answers.
 
 Requests and answers:
 
@@ -490,6 +503,20 @@ against it only when the delta is shorter than the full encoding. A fetch or res
 reports `queueFull`, and the host repeats it; the receiver's own resolve requests after an index or a miss wait in the
 queue regardless of its byte limit. An owner request that arrives while the send queue holds its byte limit waits, in
 arrival order, until the queue has room; waiting requests count toward the pending received bytes.
+
+#### Cache eviction
+
+When an apply would take the store bytes past their [limit](#limits), the receiver evicts the least recently used
+entries of all its caches first, until the new entries fit: an entry is used when it is received or read, and entries
+of equal use go in store index and then entry id order. It keeps the entries it is applying, entries a held message
+waits for and entries it has requested and not yet received. A snapshot of a held message and the states a running
+handler reads are copies, so eviction never changes them. For the evicted entries of each store the receiver queues
+forget frames in identity order and reports `storeUpdated` for every other store it changed. Only when the entries it
+may evict do not free enough bytes does it close with `network.queueFull`.
+
+The owner drops what it remembers of a forgotten entry, so its next answer sends the entry in full. A delta against an
+evicted entry, or `unchanged` for an entry the receiver no longer holds, that the owner sent before it read the forget
+frame is dropped, and the receiver requests the entry again.
 
 An owner without a registered resolver answers every index with no entries and every identity with `missing`. A resolver
 that throws, answers a handle of another type, or gives a state that does not encode in the view, and an entry that does
@@ -993,11 +1020,14 @@ byte:
 | `1` index answer | owner | the module; 1 byte, `1` on the final page, else `0`; varint count; per object its [identity and content hash](Schemas.md#entry-deltas) in ascending identity order |
 | `2` resolve request | receiver | varint count; per object its identity |
 | `3` entries | owner | varint count; per object an [entry](Schemas.md#entry-deltas) |
+| `4` forget | receiver | varint count, at least 1; per object its identity |
 
 A page fills a frame up to the store frame limit. The receiver closes with `network.malformed` when a kind is unknown or
 sent by the wrong side, an index answer names another module than the oldest unanswered index request or lists an
 identity outside it or out of order, an identity, entry or count is malformed, a delta does not apply, a content hash
-differs from the decoded state, or bytes are left over.
+differs from the decoded state, or bytes are left over. The owner closes with `network.malformed` when a forget frame
+has no identity or a malformed one, or bytes are left over; it reads a forget frame at once, even while earlier requests
+wait for room in the send queue.
 
 ### Transports
 

@@ -50,6 +50,23 @@ public final class GameEventScriptHost {
     // repeating one stays until it is cancelled, replaced or its sender is detached.
     private var timers: [GesNamedTimer.Key: GesNamedTimer] = [:]
     var handleResolvers: [String: GesHandleBinding]?
+    // Held messages per route in arrival order; messages without a route wait on their own
+    // (specs/HostRuntime.md#resolved-arguments).
+    private var heldRoutes: [(route: HeldRoute, messages: [HeldMessage])] = []
+    private var heldUnrouted: [HeldMessage] = []
+    private var heldCount = 0
+    fileprivate var heldArrived = false
+    private lazy var heldWaiter = HeldWaiter(host: self)
+    private var resolvingEntries: [GesSubscriptionEntry] = []
+    private var heldAsks: [(binding: GesHandleBinding, handle: GesHandle)] = []
+    private lazy var heldBatch = GesHandleResolveBatch()
+    private lazy var heldCall = GesHandleResolveCall()
+    /// The number of handler dispatches skipped because a `resolved` argument was missing. Each skip is also reported
+    /// through `GesRuntimeObserver.dispatchSkipped(_:id:signatureID:)`; the count survives `reset()`.
+    public private(set) var skippedDispatchCount: Int64 = 0
+    // The route of the message `receive(_:source:route:latestReplaces:)` is enqueueing, or nil for local and unrouted
+    // messages.
+    private var heldNextRoute: (route: HeldRoute, latest: Bool)?
 
     // Hosts are created only through `GesHostBuilder.build()`, which forwards its complete configuration here.
     init(
@@ -80,7 +97,7 @@ public final class GameEventScriptHost {
     /// Whether the complete initial load group started successfully; later instance failures do not clear readiness.
     public private(set) var isReady = false
     /// Number of queued ordinary and initialization messages, excluding an active dispatch.
-    public var pendingMessageCount: Int { queue.count + startupQueue.count + delayed.count }
+    public var pendingMessageCount: Int { queue.count + startupQueue.count + delayed.count + heldCount }
     /// Whether no dispatch is active and both message queues are empty; this does not imply readiness.
     public var isIdle: Bool { active == nil && pendingMessageCount == 0 }
 
@@ -150,7 +167,8 @@ public final class GameEventScriptHost {
                 id: 0,
                 native: nil,
                 instance: instance,
-                address: Int(handler.binding.entryAddress)
+                address: Int(handler.binding.entryAddress),
+                resolvedArguments: handler.binding.resolvedArguments.isEmpty ? nil : handler.binding.resolvedArguments
             )
             if handler.signature.name == "initialization" { initialization.append(entry) } else { register(entry) }
         }
@@ -255,6 +273,7 @@ public final class GameEventScriptHost {
         var limitReached = false
         while remaining > 0 {
             if active == nil {
+                if !starting && heldArrived { releaseHeld() }
                 if !starting { promoteDelayed() }
                 if !starting && limits.maxProcessedMessagesPerRun > 0 && processed >= limits.maxProcessedMessagesPerRun && queue.count > 0 {
                     context.reportLimit("MaxProcessedMessagesPerRun", limits.maxProcessedMessagesPerRun)
@@ -307,6 +326,20 @@ public final class GameEventScriptHost {
                 if let timer { completeTimerDispatch(timer) }
                 continue
             }
+            if next.resolvedArguments != nil {
+                let missing: Bool
+                do { missing = try resolvedArgumentMissing(next) } catch {
+                    var value = (error as? any GesFatalRuntimeError)?.diagnostic ?? runtimeDiagnostic(GesDiagnosticCodes.runtimeHandleResolveFailed, error: error)
+                    value.programName = next.instance?.program.moduleName
+                    value.handlerName = next.dispatchSignature
+                    record(value)
+                    continue
+                }
+                if missing {
+                    skipDispatch(next)
+                    continue
+                }
+            }
             activeHandler = next
             activeHandlerFailed = false
             randomBoundary = context.beginHandler()
@@ -325,6 +358,7 @@ public final class GameEventScriptHost {
                 defer { executingScript = false }
                 do {
                     try vm!.begin(linked: next.instance!.linked, message: active!.message, matchArguments: next.matchArguments, entry: next.address, signature: next.dispatchSignature)
+                    vm!.seedHandleSnapshot(active!.snapshot, context: context)
                     scriptActive = true
                 } catch let fault as any GesFatalRuntimeError {
                     record(fault.diagnostic)
@@ -443,8 +477,7 @@ public final class GameEventScriptHost {
                 promoteTimer(entry, now: now)
                 continue
             }
-            let local = entry.pending.hasRecipients
-            if local { queue.enqueue(entry.pending) }
+            let local = entry.pending.hasRecipients && admit(entry.pending)
             if entry.publish {
                 let attempted = sink != nil
                 var accepted = false
@@ -555,9 +588,9 @@ public final class GameEventScriptHost {
             }
             return 0
         }
-        idleSinceMicroseconds = nil
         let id = reservedID != 0 ? reservedID : lastSendID + 1
-        queue.enqueue(GesPendingMessage(message: message, exact: exact, names: names, id: id, initializationOutputID: initializationOutput ? (initializationInstance?.registrationID ?? 0) : 0))
+        guard admit(GesPendingMessage(message: message, exact: exact, names: names, id: id, initializationOutputID: initializationOutput ? (initializationInstance?.registrationID ?? 0) : 0)) else { return 0 }
+        idleSinceMicroseconds = nil
         if reservedID == 0 { lastSendID = id }
         return id
     }
@@ -809,6 +842,7 @@ extension GameEventScriptHost {
         queue.reset()
         startupQueue.reset()
         delayed.removeAll()
+        clearHeld()
         for timer in timers.values { timer.registered = false }
         timers.removeAll()
         startupResult = nil
@@ -1023,5 +1057,265 @@ extension GameEventScriptHost {
         for timer in ended {
             if timer.repeats && !failed && timer.state == .delayed { removeTimer(timer, report: true) } else { unregisterTimer(timer) }
         }
+    }
+}
+
+// Messages held until the `resolved` arguments their handlers read are current (specs/HostRuntime.md#resolved-arguments).
+extension GameEventScriptHost {
+    // The order key of a received message: the source it came from and its route within that source.
+    fileprivate struct HeldRoute: Equatable {
+        let source: Int64
+        let route: Int
+    }
+
+    // One held message: its captured plan with the answers received so far, the route it arrived on and the handles
+    // whose answers are still pending.
+    fileprivate final class HeldMessage {
+        var pending: GesPendingMessage
+        let route: HeldRoute?
+        var waiting: [GesHandle] = []
+
+        init(_ pending: GesPendingMessage, _ route: HeldRoute?) {
+            self.pending = pending
+            self.route = route
+        }
+    }
+
+    // Marks the held messages for another ask once a resolver reports arrived answers.
+    fileprivate final class HeldWaiter: GesHandleWaiter {
+        private weak var host: GameEventScriptHost?
+
+        init(host: GameEventScriptHost) { self.host = host }
+
+        func arrived() { host?.heldArrived = true }
+    }
+
+    /// The number of messages held until the state their `resolved` arguments read is current. Held messages count
+    /// towards `pendingMessageCount` and the queue limit.
+    public var heldMessageCount: Int { heldCount }
+
+    /// Enqueues one externally received message on an ordered route, for local dispatch only
+    /// (specs/HostRuntime.md#resolved-arguments).
+    ///
+    /// A message whose captured handlers mark an argument `resolved` asks the resolvers for current state through
+    /// `GesHandleResolver.resolveCurrent(_:waiter:)`; while an answer is pending, the message and every later message of
+    /// its route are held outside the queue. This method never invokes the publish sink or pumps the host.
+    ///
+    /// - Parameters:
+    ///   - message: The immutable message to enqueue.
+    ///   - source: The host-local number of the connection or party the message came from.
+    ///   - route: The order key within the source: messages of one route are dispatched in arrival order.
+    ///   - latestReplaces: Whether this message replaces the held messages of the same route and signature that wait for
+    ///     state.
+    /// - Returns: True when the host accepted the message, queued or held; otherwise false.
+    /// - Throws: `GesWireError` with `wire.unresolvedRef` when an argument contains a handle that carries a ref; nothing
+    ///   is enqueued.
+    @discardableResult public func receive(_ message: GameEventScriptMessage, source: Int64, route: Int, latestReplaces: Bool) throws(GesWireError) -> Bool {
+        try Self.rejectRefs(message)
+        if !isReady || message.name.isEmpty || message.name == "initialization" { return false }
+        heldNextRoute = (HeldRoute(source: source, route: route), latestReplaces)
+        defer { heldNextRoute = nil }
+        return enqueue(message) != 0
+    }
+
+    /// Drops the held messages of one source, for example when its connection closes.
+    ///
+    /// - Parameter source: The source number passed to `receive(_:source:route:latestReplaces:)`.
+    /// - Returns: The number of dropped messages; each is reported through `GesRuntimeObserver.messageDiscarded(id:)`.
+    @discardableResult public func discardHeld(source: Int64) -> Int {
+        var dropped = 0
+        var kept: [(route: HeldRoute, messages: [HeldMessage])] = []
+        for entry in heldRoutes {
+            if entry.route.source != source {
+                kept.append(entry)
+                continue
+            }
+            heldCount -= entry.messages.count
+            dropped += entry.messages.count
+            for message in entry.messages { observer?.messageDiscarded(id: message.pending.id) }
+        }
+        if dropped > 0 { heldRoutes = kept }
+        return dropped
+    }
+
+    // Queues the message, or holds it while an answer for its `resolved` arguments is pending or an earlier message of its
+    // route is held. False when the message was dropped.
+    fileprivate func admit(_ pending: GesPendingMessage) -> Bool {
+        let next = heldNextRoute
+        let routeIndex = next.flatMap { next in heldRoutes.firstIndex { $0.route == next.route } }
+        if routeIndex == nil && !pending.hasResolving {
+            queue.enqueue(pending)
+            return true
+        }
+        let held = HeldMessage(pending, next?.route)
+        if !ask(held, initial: true) {
+            observer?.messageDiscarded(id: pending.id)
+            return false
+        }
+        if routeIndex == nil && held.waiting.isEmpty {
+            queue.enqueue(held.pending)
+            return true
+        }
+        if let next {
+            let index: Int
+            if let routeIndex {
+                index = routeIndex
+            } else {
+                index = heldRoutes.count
+                heldRoutes.append((next.route, []))
+            }
+            if next.latest { replaceHeld(index, held.pending.message.signatureId) }
+            heldRoutes[index].messages.append(held)
+        } else {
+            heldUnrouted.append(held)
+        }
+        heldCount += 1
+        return true
+    }
+
+    // Drops the held messages of the route with the signature a latest-replaces message carries.
+    private func replaceHeld(_ routeIndex: Int, _ signatureId: String) {
+        var index = heldRoutes[routeIndex].messages.count - 1
+        while index >= 0 {
+            let message = heldRoutes[routeIndex].messages[index]
+            if message.pending.message.signatureId.utf8.elementsEqual(signatureId.utf8) {
+                heldRoutes[routeIndex].messages.remove(at: index)
+                heldCount -= 1
+                observer?.messageDiscarded(id: message.pending.id)
+            }
+            index -= 1
+        }
+    }
+
+    // Asks the cache resolvers for the current state of the message's `resolved` arguments, first all of them, later
+    // those still pending. False when a resolver failed, which drops the message.
+    private func ask(_ held: HeldMessage, initial: Bool) -> Bool {
+        heldAsks.removeAll(keepingCapacity: true)
+        defer { heldAsks.removeAll(keepingCapacity: true) }
+        if initial {
+            resolvingEntries.removeAll(keepingCapacity: true)
+            defer { resolvingEntries.removeAll(keepingCapacity: true) }
+            if !held.pending.collectResolving(into: &resolvingEntries) { return true }
+            let arguments = held.pending.message.arguments
+            for entry in resolvingEntries {
+                for position in entry.resolvedArguments! {
+                    guard Int(position) < arguments.count, let handle = arguments.valueAt(Int(position)).handleValue else { continue }
+                    guard let binding = heldBinding(handle), binding.resolver.authority == .cache, binding.type.hasState else { continue }
+                    if !heldAsks.contains(where: { GesHandleStateComparer($0.handle) == GesHandleStateComparer(handle) }) { heldAsks.append((binding, handle)) }
+                }
+            }
+        } else {
+            for handle in held.waiting { if let binding = heldBinding(handle) { heldAsks.append((binding, handle)) } }
+            held.waiting.removeAll()
+        }
+        if heldAsks.isEmpty { return true }
+        let snapshot = held.pending.snapshot ?? GesHeldSnapshot()
+        held.pending.snapshot = snapshot
+        let batch = heldBatch
+        do {
+            for start in heldAsks.indices {
+                let binding = heldAsks[start].binding
+                // An earlier ask of the list used the binding, so its batch already ran.
+                if start > 0 && heldAsks[..<start].contains(where: { $0.binding === binding }) { continue }
+                defer { batch.end() }
+                for index in start..<heldAsks.count where heldAsks[index].binding === binding {
+                    let handle = heldAsks[index].handle
+                    let call = batch.add(handle, binding.type, Self.projection(binding, handle), 0)
+                    if !initial { call.markRepeated() }
+                }
+                do {
+                    try binding.resolver.resolveCurrent(batch, waiter: heldWaiter)
+                } catch let fault as any GesFatalRuntimeError {
+                    throw fault
+                } catch {
+                    let first = batch[0].handle
+                    throw GesHandleStates.fault(GesDiagnosticCodes.runtimeHandleResolveFailed, "The resolver of @\(first.typeName) failed.", first.description, error)
+                }
+                for index in 0..<batch.count {
+                    let call = batch[index]
+                    if call.answer == .pending {
+                        held.waiting.append(call.handle)
+                        continue
+                    }
+                    let state = try GesHandleStates.check(binding.type, call)
+                    if state.notVisible { context.recordHandleNotVisible(call.handle.description) }
+                    snapshot.add(call.handle, state)
+                }
+            }
+        } catch {
+            record((error as? any GesFatalRuntimeError)?.diagnostic ?? runtimeDiagnostic(GesDiagnosticCodes.runtimeHandleResolveFailed, error: error))
+            return false
+        }
+        return true
+    }
+
+    private static func projection(_ binding: GesHandleBinding, _ handle: GesHandle) -> GesSchema? { handle.projection.isEmpty ? nil : binding.type.findProjection(handle.projection) }
+
+    private func heldBinding(_ handle: GesHandle) -> GesHandleBinding? { handleResolvers?[handle.typeName] }
+
+    // Asks again for the answers still pending once a resolver reported arrivals, and queues every held message whose
+    // answers are complete and that no earlier message of its route waits ahead of.
+    fileprivate func releaseHeld() {
+        heldArrived = false
+        if heldCount == 0 { return }
+        if !heldRoutes.isEmpty {
+            for index in heldRoutes.indices { heldRoutes[index].messages = release(heldRoutes[index].messages, ordered: true) }
+            heldRoutes.removeAll { $0.messages.isEmpty }
+        }
+        if !heldUnrouted.isEmpty { heldUnrouted = release(heldUnrouted, ordered: false) }
+    }
+
+    private func release(_ held: [HeldMessage], ordered: Bool) -> [HeldMessage] {
+        var kept: [HeldMessage] = []
+        for message in held {
+            let blocked = ordered && !kept.isEmpty
+            if !blocked && !message.waiting.isEmpty && !ask(message, initial: false) {
+                heldCount -= 1
+                observer?.messageDiscarded(id: message.pending.id)
+                continue
+            }
+            if !blocked && message.waiting.isEmpty {
+                heldCount -= 1
+                queue.enqueue(message.pending)
+                continue
+            }
+            kept.append(message)
+        }
+        return kept
+    }
+
+    fileprivate func clearHeld() {
+        heldRoutes.removeAll()
+        heldUnrouted.removeAll()
+        heldCount = 0
+        heldArrived = false
+    }
+
+    // Whether a `resolved` argument of the handler is missing, so the dispatch is skipped. Authoritative resolvers answer
+    // here, once per message; the answers join the message's snapshot.
+    fileprivate func resolvedArgumentMissing(_ handler: GesSubscriptionEntry) throws -> Bool {
+        guard let positions = handler.resolvedArguments else { return false }
+        let arguments = active!.message.arguments
+        for position in positions {
+            guard Int(position) < arguments.count, let handle = arguments.valueAt(Int(position)).handleValue else { continue }
+            let snapshot = active!.snapshot ?? GesHeldSnapshot()
+            active!.snapshot = snapshot
+            if let missing = snapshot.missing[handle] {
+                if missing { return true }
+                continue
+            }
+            guard let binding = heldBinding(handle) else { return true }
+            if !binding.type.hasState { continue }
+            let state = try GesHandleStates.resolve(binding, heldCall, handle, Self.projection(binding, handle), 0)
+            if state.notVisible { context.recordHandleNotVisible(handle.description) }
+            snapshot.add(handle, state)
+            if state.state.isNothing { return true }
+        }
+        return false
+    }
+
+    fileprivate func skipDispatch(_ handler: GesSubscriptionEntry) {
+        skippedDispatchCount += 1
+        observer?.dispatchSkipped(active!.message, id: active!.id, signatureID: handler.dispatchSignature)
     }
 }

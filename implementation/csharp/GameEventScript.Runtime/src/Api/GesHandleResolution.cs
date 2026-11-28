@@ -57,6 +57,66 @@ public interface IGesHandleResolver
         if (batch is null) throw new ArgumentNullException(nameof(batch));
         for (var index = 0; index < batch.Count; index++) Resolve(batch[index]);
     }
+
+    /// <summary>
+    /// Gets whether this resolver reads the objects themselves or a copy of another side's objects
+    /// (specs/HostRuntime.md#resolver-authority). The default is <see cref="GesHandleAuthority.Authoritative"/>. It tells
+    /// whether reads are current, not who may change the objects.
+    /// </summary>
+    GesHandleAuthority Authority => GesHandleAuthority.Authoritative;
+
+    /// <summary>
+    /// Answers <c>h.@cached</c> without reading the state and without asking another side: whether the local store holds
+    /// the object, and for a handle that carries a version exactly that version. The host calls it on its serial path at
+    /// most once per handle and handler invocation. The default implementation returns <see langword="null"/>: an
+    /// authoritative resolver then answers through a state read, a cache through <see langword="false"/>. Throwing ends
+    /// the read with <c>runtime.handleResolveFailed</c>.
+    /// </summary>
+    /// <param name="handle">A handle of this resolver's type, with the version it carries, if any.</param>
+    /// <returns>Whether the store holds the object, or <see langword="null"/> to let the host find out.</returns>
+    bool? Contains(GesHandle handle) => null;
+
+    /// <summary>
+    /// Answers the state reads of the <c>resolved</c> arguments of a message before its handlers run
+    /// (specs/HostRuntime.md#resolved-arguments), without blocking. Each call takes an answer of
+    /// <see cref="Resolve(GesHandleResolveCall)"/> or <see cref="GesHandleResolveCall.SetPending"/> when the answer
+    /// is not current yet; the resolver then calls <see cref="IGesHandleWaiter.Arrived"/> of
+    /// <paramref name="waiter"/> once anything it waited for has arrived, and the host asks again for the calls still
+    /// pending. The default implementation calls <see cref="ResolveMany(GesHandleResolveBatch)"/>, so every answer is
+    /// current. Throwing ends the message's held state with <c>runtime.handleResolveFailed</c>.
+    /// </summary>
+    /// <param name="batch">The reusable batch of calls; valid only during this invocation.</param>
+    /// <param name="waiter">The waiter to notify when a pending answer has arrived; it may be retained until then.</param>
+    void ResolveCurrent(GesHandleResolveBatch batch, IGesHandleWaiter waiter) => ResolveMany(batch);
+}
+
+/// <summary>
+/// Whether a <see cref="IGesHandleResolver"/> reads the objects themselves or a copy of them
+/// (specs/HostRuntime.md#resolver-authority).
+/// </summary>
+public enum GesHandleAuthority
+{
+    /// <summary>The resolver reads the objects themselves: every read is current and <c>h.@resolved</c> is true.</summary>
+    Authoritative,
+
+    /// <summary>
+    /// The resolver reads a local copy of another side's objects, such as a network cache: only the <c>resolved</c>
+    /// arguments of a message and the handles that came with it are current for its handlers.
+    /// </summary>
+    Cache,
+}
+
+/// <summary>
+/// Notified by a <see cref="IGesHandleResolver"/> when an answer it gave as pending in
+/// <see cref="IGesHandleResolver.ResolveCurrent"/> has arrived. The host asks again at its next pump.
+/// </summary>
+public interface IGesHandleWaiter
+{
+    /// <summary>
+    /// Reports that answers have arrived. The resolver calls it from the host's serial path, for example while the
+    /// host pumps its network connection; it does nothing but mark the host's held messages for another ask.
+    /// </summary>
+    void Arrived();
 }
 
 /// <summary>
@@ -110,6 +170,7 @@ public sealed class GesHandleResolveCall
         Document,
         Missing,
         NotVisible,
+        Pending,
         Several,
     }
 
@@ -117,6 +178,7 @@ public sealed class GesHandleResolveCall
     private GesHandleType? _handleType;
     private GesSchema? _projection;
     private int _party;
+    private bool _repeated;
 
     internal GesHandleResolveCall()
     {
@@ -140,6 +202,13 @@ public sealed class GesHandleResolveCall
     /// <summary>Gets the party the read is for: 0 for the host itself, otherwise the host-local number of a network party.</summary>
     /// <exception cref="InvalidOperationException">The call is used outside its resolver invocation.</exception>
     public int Party => _handle is null ? throw new InvalidOperationException("The resolve call is only valid during its resolver invocation.") : _party;
+
+    /// <summary>
+    /// Gets whether <see cref="IGesHandleResolver.ResolveCurrent"/> asks again for a call it answered pending, after the
+    /// waiter reported an arrival: an answer that arrived since then is current. False for every other call.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The call is used outside its resolver invocation.</exception>
+    public bool Repeated => _handle is null ? throw new InvalidOperationException("The resolve call is only valid during its resolver invocation.") : _repeated;
 
     internal AnswerKind Answer { get; private set; }
     internal GesValue Record { get; private set; }
@@ -175,12 +244,20 @@ public sealed class GesHandleResolveCall
     /// </summary>
     public void SetNotVisible() => Set(AnswerKind.NotVisible, default, null, default);
 
+    /// <summary>
+    /// Answers that the state is not current yet, only from <see cref="IGesHandleResolver.ResolveCurrent"/>: the
+    /// resolver notifies the waiter once it arrives. Any other resolver method that answers pending fails with
+    /// <c>runtime.invalidHandleState</c>.
+    /// </summary>
+    public void SetPending() => Set(AnswerKind.Pending, default, null, default);
+
     internal void Begin(GesHandle handle, GesHandleType handleType, GesSchema? projection, int party)
     {
         _handle = handle;
         _handleType = handleType;
         _projection = projection;
         _party = party;
+        _repeated = false;
         Answer = AnswerKind.None;
         Record = default;
         Text = null;
@@ -193,10 +270,13 @@ public sealed class GesHandleResolveCall
         _handleType = null;
         _projection = null;
         _party = 0;
+        _repeated = false;
         Record = default;
         Text = null;
         Version = default;
     }
+
+    internal void MarkRepeated() => _repeated = true;
 
     private void Set(AnswerKind answer, GesValue record, string? text, GesValue version)
     {

@@ -32,8 +32,10 @@ extension GesBinaryBuilder {
             _ = list(required.map(Int.init))
             _ = list(excluded.map(Int.init))
             // Only a handler with `|` groups adds their encoded list, so Programs without one keep their list indexes.
+            // Resolved argument positions lead the handler's list, ahead of any alternative groups.
             let alternatives = binding.requiredTagAlternatives.map { $0.map(resolve) }
-            if !alternatives.isEmpty { _ = list(alternatives.flatMap { [$0.count] + $0.map(Int.init) }) }
+            let resolved = binding.resolvedArguments
+            if !alternatives.isEmpty || !resolved.isEmpty { _ = list(GesBindingSegment.flattenHandlerList(resolved, alternatives).map(Int.init)) }
             return GesBindingSegment.Entry(
                 kind: binding.kind,
                 name: resolve(binding.name),
@@ -44,7 +46,8 @@ extension GesBinaryBuilder {
                 excludedTags: excluded,
                 requiredRegisterCount: binding.requiredRegisterCount,
                 requiredCallStackDepth: binding.requiredCallStackDepth,
-                requiredTagAlternatives: alternatives
+                requiredTagAlternatives: alternatives,
+                resolvedArguments: resolved
             )
         }
         // Handle type imports follow all other bindings; their arguments are the raw hash words, not texts.

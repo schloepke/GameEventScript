@@ -56,6 +56,17 @@ public interface IGesRuntimeObserver
     }
 
     /// <summary>
+    /// Observes a handler that did not run because one of its <c>resolved</c> arguments names a missing object
+    /// (specs/HostRuntime.md#resolved-arguments). No <see cref="DispatchStarted"/> or <see cref="DispatchCompleted"/> follows.
+    /// </summary>
+    /// <param name="message">The message whose handler was skipped.</param>
+    /// <param name="id">The send ID of the message.</param>
+    /// <param name="dispatchSignatureId">The stable matched signature identifier.</param>
+    void DispatchSkipped(GameEventScriptMessage message, long id, string dispatchSignatureId)
+    {
+    }
+
+    /// <summary>
     /// Observes exhaustion of a configured runtime safety limit.
     /// </summary>
     /// <param name="limitName">The portable limit property name.</param>

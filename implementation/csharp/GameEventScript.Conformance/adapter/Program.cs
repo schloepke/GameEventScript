@@ -290,7 +290,15 @@ static void ValidateRuntime(JsonElement runtime)
     var stepIds = new HashSet<string>(StringComparer.Ordinal);
     foreach (var step in runtime.GetProperty("steps").EnumerateArray())
     {
-        Fields(step, "id", "input", "pump", "budget");
+        Fields(step, "id", "input", "pump", "budget", "route");
+        var route = step.GetProperty("route");
+        if (route.ValueKind != JsonValueKind.Null)
+        {
+            Fields(route, "source", "route", "latest");
+            _ = route.GetProperty("source").GetInt64();
+            _ = route.GetProperty("route").GetInt32();
+            _ = route.GetProperty("latest").GetBoolean();
+        }
         var pump = Text(step, "pump");
         if (pump is not ("completion" or "enqueue" or "frame" or "frames")) throw new ArgumentException("Invalid pump mode.");
         if (pump is "frame" or "frames")

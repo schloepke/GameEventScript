@@ -892,6 +892,19 @@ namespace GameEventScript.Tests.Generator.Store.Model
         /// <param name="batch">The calls of one type, projection and part shape.</param>
         public void ResolveMany(GesHandleResolveBatch batch) => ((IGesHandleResolver)Store).ResolveMany(batch);
 
+        /// <summary>Gets whether the untyped store reads the entries themselves or a copy of another side's entries.</summary>
+        public GesHandleAuthority Authority => ((IGesHandleResolver)Store).Authority;
+
+        /// <summary>Answers whether the untyped store holds an entry, without reading its state.</summary>
+        /// <param name="handle">The handle, with the version it carries, if any.</param>
+        /// <returns>Whether the store holds the entry, or null to let the host find out.</returns>
+        public bool? Contains(GesHandle handle) => ((IGesHandleResolver)Store).Contains(handle);
+
+        /// <summary>Answers the reads of a message's resolved arguments through the untyped store, without blocking.</summary>
+        /// <param name="batch">The calls of one type, projection and part shape.</param>
+        /// <param name="waiter">The waiter to notify when a pending answer has arrived.</param>
+        public void ResolveCurrent(GesHandleResolveBatch batch, IGesHandleWaiter waiter) => ((IGesHandleResolver)Store).ResolveCurrent(batch, waiter);
+
         private static GesHandleType __HandleType => __GesModelDocuments614175444c65c71a.Set.HandleType("Hull");
 
         private int LowerBound(string id)
@@ -1085,6 +1098,19 @@ namespace GameEventScript.Tests.Generator.Store.Model
         /// <summary>Answers a batch of reads through the untyped store.</summary>
         /// <param name="batch">The calls of one type, projection and part shape.</param>
         public void ResolveMany(GesHandleResolveBatch batch) => ((IGesHandleResolver)Store).ResolveMany(batch);
+
+        /// <summary>Gets whether the untyped store reads the entries themselves or a copy of another side's entries.</summary>
+        public GesHandleAuthority Authority => ((IGesHandleResolver)Store).Authority;
+
+        /// <summary>Answers whether the untyped store holds an entry, without reading its state.</summary>
+        /// <param name="handle">The handle, with the version it carries, if any.</param>
+        /// <returns>Whether the store holds the entry, or null to let the host find out.</returns>
+        public bool? Contains(GesHandle handle) => ((IGesHandleResolver)Store).Contains(handle);
+
+        /// <summary>Answers the reads of a message's resolved arguments through the untyped store, without blocking.</summary>
+        /// <param name="batch">The calls of one type, projection and part shape.</param>
+        /// <param name="waiter">The waiter to notify when a pending answer has arrived.</param>
+        public void ResolveCurrent(GesHandleResolveBatch batch, IGesHandleWaiter waiter) => ((IGesHandleResolver)Store).ResolveCurrent(batch, waiter);
 
         private static GesHandleType __HandleType => __GesModelDocuments614175444c65c71a.Set.HandleType("Unit");
 

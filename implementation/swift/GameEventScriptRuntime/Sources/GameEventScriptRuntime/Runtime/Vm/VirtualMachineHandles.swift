@@ -6,26 +6,55 @@
 private let partIdKeys = ["part", "root"]
 private let rootIdKeys = ["root"]
 
-// Handle members, type checks and lazy state reads (specs/Language.md#handles, specs/HostRuntime.md#handles).
-extension GesVirtualMachine {
-    // Keys of the per-invocation state cache: type and identity as handle equality has them, the carried version and the
-    // projection.
-    struct HandleStateKey: Hashable {
-        let handle: GesHandle
+// Keys of a state cache: type and identity as handle equality has them, the carried version and the projection.
+struct GesHandleStateComparer: Hashable {
+    let handle: GesHandle
 
-        static func == (left: Self, right: Self) -> Bool {
-            left.handle == right.handle && GesHandleStates.versionEquals(left.handle.version, right.handle.version) && left.handle.projection.utf8.elementsEqual(right.handle.projection.utf8)
-        }
+    init(_ handle: GesHandle) { self.handle = handle }
 
-        func hash(into hasher: inout Hasher) { handle.hash(into: &hasher) }
+    static func == (left: Self, right: Self) -> Bool {
+        left.handle == right.handle && GesHandleStates.versionEquals(left.handle.version, right.handle.version) && left.handle.projection.utf8.elementsEqual(right.handle.projection.utf8)
     }
 
+    func hash(into hasher: inout Hasher) { handle.hash(into: &hasher) }
+}
+
+// The answers a message's `resolved` arguments received before its handlers ran (specs/HostRuntime.md#resolved-arguments):
+// the states by handle and view in answer order, and by object whether it was answered missing.
+final class GesHeldSnapshot {
+    private(set) var states: [(handle: GesHandle, state: GesHandleState)] = []
+    private var stateIndexes: [GesHandleStateComparer: Int] = [:]
+    private(set) var missing: [GesHandle: Bool] = [:]
+
+    func add(_ handle: GesHandle, _ state: GesHandleState) {
+        let key = GesHandleStateComparer(handle)
+        if let index = stateIndexes[key] {
+            states[index] = (handle, state)
+        } else {
+            stateIndexes[key] = states.count
+            states.append((handle, state))
+        }
+        missing[handle] = state.state.isNothing
+    }
+}
+
+// Handle members, type checks and lazy state reads (specs/Language.md#handles, specs/HostRuntime.md#handles).
+extension GesVirtualMachine {
     func clearHandleStates() {
         if !handleStates.isEmpty { handleStates.removeAll(keepingCapacity: true) }
         if !handleLists.isEmpty { handleLists.removeAll(keepingCapacity: true) }
         handleListsCollected = false
         clearStoreHandles()
         handleContext = nil
+        handleSnapshot = nil
+    }
+
+    // Seeds the invocation's state cache with the snapshot of the message it runs for (specs/HostRuntime.md#resolved-arguments).
+    func seedHandleSnapshot(_ snapshot: GesHeldSnapshot?, context: GesContext) {
+        guard let snapshot else { return }
+        handleContext = context
+        handleSnapshot = snapshot.missing
+        for entry in snapshot.states { cacheHandleState(entry.handle, entry.state) }
     }
 
     // The parts of a handle type text `@Name`, `@Name(:P)`, `@Name~` or `@Name(:P)~`, located without allocating.
@@ -105,7 +134,7 @@ extension GesVirtualMachine {
                 if !wider.state.isNothing {
                     let state = try GesHandleStates.narrow(binding.type, handle.withView(.nothing, projection), target, wider)
                     let result = handle.withView(state.version, projection)
-                    let key = HandleStateKey(handle: result)
+                    let key = GesHandleStateComparer(result)
                     if handleStates[key] == nil { handleStates[key] = state }
                     narrowed = result
                 }
@@ -115,35 +144,11 @@ extension GesVirtualMachine {
         if let narrowed { setValue(destination, .handle(narrowed)) } else { setNothing(destination) }
     }
 
-    // Reads a member of a handle: the identity members need no state, every other member reads the resolved state.
+    // Reads a member of a handle: the meta members `@...` read the identity and the local view without a state read
+    // (specs/Language.md#meta-members), every other member reads the resolved state.
     func readHandleMember(_ destination: Int, _ key: String, _ handle: GesHandle) throws {
-        switch key {
-        case "id":
-            if handle.hasPart { setMap(destination, GesValueMap(canonicalKeys: partIdKeys, values: [handle.part, handle.id])) } else { setValue(destination, handle.id) }
-            return
-        case "version":
-            setValue(destination, handle.version)
-            return
-        // Without a static type the root type is unknown, so `root` gives nothing and never reads state.
-        case "root":
-            setNothing(destination)
-            return
-        // `@id` is `id` of a type with a root, statically known: `root` and, for a type with a part, `part`; a handle
-        // without a part holds only its root's id.
-        case "@id":
-            if handle.hasPart {
-                setMap(destination, GesValueMap(canonicalKeys: partIdKeys, values: [handle.part, handle.id]))
-            } else {
-                setMap(destination, GesValueMap(canonicalKeys: rootIdKeys, values: [handle.id]))
-            }
-            return
-        default:
-            break
-        }
-
-        // `@Root` names the root type of an attached or keyed type: the root's handle, from the root's id, without a version.
-        if key.unicodeScalars.count > 1 && key.unicodeScalars.first == "@" {
-            setValue(destination, .handle(GesHandle.fromWire(typeName: String(key.unicodeScalars.dropFirst()), id: handle.id, version: .nothing, part: .nothing, isKeyed: false)))
+        if key.utf8.count > 1 && key.utf8.first == UInt8(ascii: "@") {
+            try readHandleMetaMember(destination, key, handle)
             return
         }
 
@@ -153,6 +158,114 @@ extension GesVirtualMachine {
             return
         }
         setNothing(destination)
+    }
+
+    private func readHandleMetaMember(_ destination: Int, _ key: String, _ handle: GesHandle) throws {
+        switch key {
+        // `@id` of a type with a part reads part and root; of a type with a root and without a part, which holds its
+        // root's id as its own, only the root; otherwise the plain id. `@rootId` is `@id` of a statically known type with
+        // a root.
+        case "@id", "@rootId":
+            if handle.hasPart {
+                setMap(destination, GesValueMap(canonicalKeys: partIdKeys, values: [handle.part, handle.id]))
+            } else if key == "@rootId" || handleBinding(handle)?.type.root != nil {
+                setMap(destination, GesValueMap(canonicalKeys: rootIdKeys, values: [handle.id]))
+            } else {
+                setValue(destination, handle.id)
+            }
+            return
+        case "@version":
+            setValue(destination, handle.version)
+            return
+        case "@part":
+            if handle.hasPart { setValue(destination, handle.part) } else { setNothing(destination) }
+            return
+        // Without a static type the root type is the one the host's type names, if it is known.
+        case "@root":
+            if let rootType = handleBinding(handle)?.type.root { setRootHandle(destination, rootType.name, handle) } else { setNothing(destination) }
+            return
+        case "@cached":
+            setBoolean(destination, try handleCached(handle))
+            return
+        case "@resolved":
+            setBoolean(destination, try handleResolved(handle))
+            return
+        case "@missing":
+            if let missing = try handleMissing(handle) { setBoolean(destination, missing) } else { setNothing(destination) }
+            return
+        default:
+            break
+        }
+
+        // `@Root` names the statically known root type of an attached or keyed type.
+        let second = key.utf8[key.utf8.index(after: key.utf8.startIndex)]
+        if second >= UInt8(ascii: "A") && second <= UInt8(ascii: "Z") { setRootHandle(destination, String(key.unicodeScalars.dropFirst()), handle) } else { setNothing(destination) }
+    }
+
+    // The root's handle, from the root's id, without a version.
+    private func setRootHandle(_ destination: Int, _ rootName: String, _ handle: GesHandle) {
+        setValue(destination, .handle(GesHandle.fromWire(typeName: rootName, id: handle.id, version: .nothing, part: .nothing, isKeyed: false)))
+    }
+
+    // `h.@cached`: on an authoritative resolver whether the object exists, on a cache whether it holds the object, a state
+    // of this message's snapshot included (specs/HostRuntime.md#resolver-authority).
+    private func handleCached(_ handle: GesHandle) throws -> Bool {
+        if let missing = snapshotMissing(handle) { return !missing }
+        guard let binding = handleBinding(handle) else { return false }
+        if let contained = try resolverContains(binding, handle) { return contained }
+        if binding.resolver.authority != .authoritative { return false }
+        return try exists(binding, handle)
+    }
+
+    // `h.@resolved`: always on an authoritative resolver; on a cache for a handle of this message's snapshot and for a
+    // pinned handle the cache holds in exactly that version.
+    private func handleResolved(_ handle: GesHandle) throws -> Bool {
+        guard let binding = handleBinding(handle), binding.resolver.authority != .authoritative else { return true }
+        if snapshotMissing(handle) != nil { return true }
+        if !handle.hasVersion { return false }
+        return try resolverContains(binding, handle) == true
+    }
+
+    // `h.@missing`: whether the object is missing where that is known, otherwise nothing.
+    private func handleMissing(_ handle: GesHandle) throws -> Bool? {
+        if let missing = snapshotMissing(handle) { return missing }
+        guard let binding = handleBinding(handle) else { return true }
+        if binding.resolver.authority == .authoritative {
+            if let contained = try resolverContains(binding, handle) { return !contained }
+            return !(try exists(binding, handle))
+        }
+        if !handle.hasVersion { return nil }
+        return try resolverContains(binding, handle) == true ? false : nil
+    }
+
+    // Whether this message's snapshot holds the object: false when it was resolved present, true when missing, nil when
+    // the snapshot does not hold it.
+    private func snapshotMissing(_ handle: GesHandle) -> Bool? { handleSnapshot?[handle] }
+
+    private func resolverContains(_ binding: GesHandleBinding, _ handle: GesHandle) throws -> Bool? {
+        do {
+            return try binding.resolver.contains(handle)
+        } catch let fault as any GesFatalRuntimeError {
+            throw fault
+        } catch {
+            throw GesHandleStates.fault(GesDiagnosticCodes.runtimeHandleResolveFailed, "The resolver of @\(handle.typeName) failed.", handle.description, error)
+        }
+    }
+
+    // Whether an authoritative resolver's object exists: a type with state reads the full state, a type without state
+    // lists its objects.
+    private func exists(_ binding: GesHandleBinding, _ handle: GesHandle) throws -> Bool {
+        if binding.type.hasState { return !(try resolveHandleState(handle.withView(.nothing, "")).state.isNothing) }
+        let handles: [GesHandle]?
+        do {
+            let root = binding.type.part == nil ? nil : GesHandle.fromWire(typeName: binding.type.root!.name, id: handle.id, version: .nothing, part: .nothing, isKeyed: false)
+            handles = try binding.resolver.handles(root: root)
+        } catch let fault as any GesFatalRuntimeError {
+            throw fault
+        } catch {
+            throw GesHandleStates.fault(GesDiagnosticCodes.runtimeHandleResolveFailed, "The resolver of @\(handle.typeName) failed.", handle.description, error)
+        }
+        return handles?.contains(handle) ?? false
     }
 
     // `h as :State` gives the whole state of a handle with the full view, `h as :P` the state of a projection that is the
@@ -204,7 +317,7 @@ extension GesVirtualMachine {
     // The state of the object through the handle's view, or nothing when it is missing or not visible; the first answer
     // of the invocation is reused, and a cached full state serves narrower views.
     func resolveHandleState(_ handle: GesHandle) throws -> GesHandleState {
-        let key = HandleStateKey(handle: handle)
+        let key = GesHandleStateComparer(handle)
         if let cached = handleStates[key] { return cached }
         // Without a resolver, which only a read without a static type reaches, the object reads as missing.
         guard let binding = handleBinding(handle) else { return GesHandleState(state: .nothing, version: .nothing) }
@@ -231,13 +344,13 @@ extension GesVirtualMachine {
 
     // A full state the invocation already read for the same object and version, or for the object without a version.
     private func cachedFull(_ handle: GesHandle) -> GesHandleState? {
-        if let full = handleStates[HandleStateKey(handle: handle.withView(handle.version, ""))], !full.state.isNothing { return full }
-        if handle.hasVersion, let full = handleStates[HandleStateKey(handle: handle.withView(.nothing, ""))], !full.state.isNothing { return full }
+        if let full = handleStates[GesHandleStateComparer(handle.withView(handle.version, ""))], !full.state.isNothing { return full }
+        if handle.hasVersion, let full = handleStates[GesHandleStateComparer(handle.withView(.nothing, ""))], !full.state.isNothing { return full }
         return nil
     }
 
     func cacheHandleState(_ handle: GesHandle, _ resolved: GesHandleState) {
-        handleStates[HandleStateKey(handle: handle)] = resolved
+        handleStates[GesHandleStateComparer(handle)] = resolved
         if resolved.notVisible { handleContext?.recordHandleNotVisible(handle.description) }
         // A read without a version picks up the resolved one, so a later read of that version sees the same state.
         if !handle.hasVersion && !resolved.version.isNothing { addState(handle.withView(resolved.version, handle.projection), resolved) }
@@ -248,7 +361,7 @@ extension GesVirtualMachine {
     }
 
     private func addState(_ handle: GesHandle, _ state: GesHandleState) {
-        let key = HandleStateKey(handle: handle)
+        let key = GesHandleStateComparer(handle)
         if handleStates[key] == nil { handleStates[key] = state }
     }
 
@@ -269,11 +382,11 @@ extension GesVirtualMachine {
                 handleBatchSeen.removeAll(keepingCapacity: true)
             }
             _ = batch.add(handle, binding.type, projection, handleParty)
-            handleBatchSeen.insert(HandleStateKey(handle: handle))
+            handleBatchSeen.insert(GesHandleStateComparer(handle))
             for item in list {
                 guard let element = item.handleValue, element.typeName == handle.typeName, GesText.scalarEqual(element.projection, handle.projection), element.hasPart == handle.hasPart else { continue }
                 let other = element.withView(handle.hasVersion ? element.version : .nothing, handle.projection)
-                let key = HandleStateKey(handle: other)
+                let key = GesHandleStateComparer(other)
                 if handleStates[key] != nil || !handleBatchSeen.insert(key).inserted { continue }
                 _ = batch.add(other, binding.type, projection, handleParty)
             }

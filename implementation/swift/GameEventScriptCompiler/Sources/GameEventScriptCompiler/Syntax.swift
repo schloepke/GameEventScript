@@ -132,6 +132,8 @@ struct GesParameter {
     let name: String
     let type: String?
     let location: GesSourceLocation
+    // Marked `resolved`: the host makes the handle's state current before the handler runs.
+    var resolved = false
 }
 
 struct GesArgument {

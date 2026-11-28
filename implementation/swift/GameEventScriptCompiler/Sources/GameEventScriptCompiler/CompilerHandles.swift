@@ -79,27 +79,28 @@ extension GesCompiler {
         r.emit(.checkCustomType, d, value, builder.text(typeName))
     }
 
-    // `h.id`, `h.version` and `h.root` read the identity; any other member of a statically typed handle reads its
-    // state, which the binding of each possible type locates.
+    // The meta members `h.@...` read the identity and the local view of a handle without its state; any other member
+    // of a statically typed handle reads its state, which the binding of each possible type locates.
     func handleMemberAccess(_ target: GesExpression, _ member: String, _ d: Int, _ value: Int, _ r: GesRoutine, _ scope: GesScope) throws {
         guard let typeName = staticTypeName(target, scope), GesHandleTypeNames.isHandleType(typeName) else {
             r.emit(.memberAccess, d, builder.text(member), value)
             return
         }
         switch member {
-        case "id":
-            // A type with a root and without a part holds its root's id as its own, so only `@id` reads its identity as a
-            // root without a part; types that all have a part keep the plain member.
-            r.emit(.memberAccess, d, builder.text(GesHandleTypeNames.hasRootWithoutPart(typeName, handleTypes) ? "@id" : "id"), value)
-        case "version":
-            r.emit(.memberAccess, d, builder.text(member), value)
-        case "root":
+        case "@id":
+            // A type with a root and without a part holds its root's id as its own, so its identity reads as a root
+            // without a part.
+            r.emit(.memberAccess, d, builder.text(GesHandleTypeNames.hasRootWithoutPart(typeName, handleTypes) ? "@rootId" : "@id"), value)
+        case "@root":
             if let root = GesHandleTypeNames.commonRoot(typeName, handleTypes) {
                 namedHandleTypes.insert(root.name)
                 r.emit(.memberAccess, d, builder.text("@" + root.name), value)
             } else {
                 r.emit(.memberAccess, d, builder.text(member), value)
             }
+        case "@version", "@part", "@cached", "@resolved", "@missing":
+            for name in GesHandleTypeNames.names(typeName) { namedHandleTypes.insert(name) }
+            r.emit(.memberAccess, d, builder.text(member), value)
         default:
             let names = GesHandleTypeNames.names(typeName)
             for name in names { namedHandleTypes.insert(name) }
@@ -138,7 +139,7 @@ extension GesCompiler {
     }
 
     // The static type of an expression as far as handle lowering needs it: bindings with a declared type, record
-    // fields, `h.root` of types with a root and casts.
+    // fields, `h.@root` of types with a root and casts.
     func staticTypeName(_ e: GesExpression, _ scope: GesScope) -> String? {
         switch e.kind {
         case .name(let name): return scope.type(name)
@@ -146,7 +147,7 @@ extension GesCompiler {
         case .member(let target, let member):
             guard let targetType = staticTypeName(target, scope) else { return nil }
             if GesHandleTypeNames.isHandleType(targetType) {
-                return member == "root" ? GesHandleTypeNames.commonRoot(targetType, handleTypes).map { "@" + $0.name } : nil
+                return member == "@root" ? GesHandleTypeNames.commonRoot(targetType, handleTypes).map { "@" + $0.name } : nil
             }
             return records[targetType]?.fields.first { $0.name == member }?.type
         default: return nil

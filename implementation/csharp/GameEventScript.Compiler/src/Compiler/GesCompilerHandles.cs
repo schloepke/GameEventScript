@@ -126,8 +126,8 @@ internal static partial class GesCompiler
             _builder.CheckCustomType(destination, value, typeName);
         }
 
-        // `h.id`, `h.version` and `h.root` read the identity; any other member of a statically typed handle reads its
-        // state, which the binding of each possible type locates.
+        // The meta members `h.@...` read the identity and the local view of a handle without its state; any other member
+        // of a statically typed handle reads its state, which the binding of each possible type locates.
         private void EmitMemberAccessInto(GesMemberAccessExpressionNode member, GesRegisterRef destination, LoweringContext context, ExpressionState state)
         {
             var target = EmitExpressionForRead(member.Target, context, state);
@@ -139,15 +139,12 @@ internal static partial class GesCompiler
 
             switch (member.Member)
             {
-                case "id":
-                    // A type with a root and without a part holds its root's id as its own, so only `@id` reads its identity
-                    // as a root without a part; types that all have a part keep the plain member.
-                    _builder.MemberAccess(destination, GesHandleTypeNames.HasRootWithoutPart(typeName, module.HandleTypes) ? "@id" : "id", target);
+                case "@id":
+                    // A type with a root and without a part holds its root's id as its own, so its identity reads as a root
+                    // without a part.
+                    _builder.MemberAccess(destination, GesHandleTypeNames.HasRootWithoutPart(typeName, module.HandleTypes) ? "@rootId" : "@id", target);
                     return;
-                case "version":
-                    _builder.MemberAccess(destination, member.Member, target);
-                    return;
-                case "root":
+                case "@root":
                     if (GesHandleTypeNames.CommonRoot(typeName, module.HandleTypes) is { } root)
                     {
                         NameHandleType(root.Name);
@@ -155,6 +152,10 @@ internal static partial class GesCompiler
                     }
                     else _builder.MemberAccess(destination, member.Member, target);
 
+                    return;
+                case "@version" or "@part" or "@cached" or "@resolved" or "@missing":
+                    foreach (var name in GesHandleTypeNames.Names(typeName)) NameHandleType(name);
+                    _builder.MemberAccess(destination, member.Member, target);
                     return;
             }
 
@@ -201,7 +202,7 @@ internal static partial class GesCompiler
         }
 
         // The static type of an expression as far as handle lowering needs it: bindings with a declared type, record
-        // fields, `h.root` of types with a root and casts.
+        // fields, `h.@root` of types with a root and casts.
         private string? StaticTypeName(GesExpressionNode expression, LoweringContext context)
         {
             switch (expression)
@@ -214,7 +215,7 @@ internal static partial class GesCompiler
                 {
                     if (StaticTypeName(member.Target, context) is not { } targetType) return null;
                     if (GesHandleTypeNames.IsHandleType(targetType))
-                        return member.Member == "root" && GesHandleTypeNames.CommonRoot(targetType, module.HandleTypes) is { } root ? "@" + root.Name : null;
+                        return member.Member == "@root" && GesHandleTypeNames.CommonRoot(targetType, module.HandleTypes) is { } root ? "@" + root.Name : null;
                     if (!module.TypeDefinitions.TryGetValue(targetType, out var record)) return null;
                     foreach (var field in record.Fields)
                         if (string.Equals(field.Name, member.Member, StringComparison.Ordinal)) return field.TypeName;

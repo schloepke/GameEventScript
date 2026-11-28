@@ -278,9 +278,9 @@ schema: {"error": {"code": "schema.invalidHandle"}}
 
 ---
 
-## Test: a state field named id
+## Test: a state field may be named id
 
-A state field named like a handle member collides with it.
+A state field may be named like a handle meta member: meta members are written with `.@`, so nothing collides.
 
 ### Case description
 
@@ -296,7 +296,7 @@ schemaApi:
 
 ```yaml
 gesBlock: expect
-schema: {"error": {"code": "schema.invalidHandle"}}
+schema: {"handle": {"canonical": "gess1\nhandle X\nid Number integer between 0e0 9e0\nversion none\n", "hash": "5c70d66e7075221d"}}
 ```
 
 ---

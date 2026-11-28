@@ -477,7 +477,9 @@
             case .memberAccessExpression:
                 if validate {
                     let member = text(ownToken(node, .member))
-                    labelCase(member, "Member name '\(member)' must start with a lowercase ASCII letter and contain only ASCII letters or digits", member, .variable, range(node))
+                    // A meta member `@name` checks the spelling of its name after the `@`.
+                    let spelled = member.utf8.count > 1 && member.utf8.first == 0x40 ? String(member.dropFirst()) : member
+                    labelCase(spelled, "Member name '\(member)' must start with a lowercase ASCII letter and contain only ASCII letters or digits", member, .variable, range(node))
                 }
                 elements(node, scope, validate: validate, shadow: shadow)
             case .collectionAccessExpression: collectionAccess(node, scope, validate: validate, shadow: shadow)

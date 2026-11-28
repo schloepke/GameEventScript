@@ -31,7 +31,7 @@ class RuntimeChecksTests(unittest.TestCase):
             request = prepare(case)
             self.assertEqual({'limits', 'steps', 'random', 'hostCount', 'nativeHandlers', 'stepActions', 'deferredPrograms', 'initializationPump', 'publishSink'}, set(request))
             for step in request['steps']:
-                self.assertEqual({'id', 'input', 'pump', 'budget'}, set(step))
+                self.assertEqual({'id', 'input', 'pump', 'budget', 'route'}, set(step))
             self.assertEqual([], compare(case, self.observation(case)))
 
     def test_exact_numeric_storage_and_unicode(self):

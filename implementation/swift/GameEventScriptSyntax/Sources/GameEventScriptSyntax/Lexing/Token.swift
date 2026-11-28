@@ -13,6 +13,8 @@
     case typeName
     // A handle type, `@Name` or `@Name~`.
     case handleTypeName
+    // A handle meta member name after `.`, `@` and a lowercase word such as `@id`.
+    case handleMetaName
     case constantReference
     case tag
     case selector

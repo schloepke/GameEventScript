@@ -53,7 +53,12 @@ internal sealed class RuntimeObservations(string publishSink) : IGesRuntimeObser
             object? rejection = null;
             try
             {
-                accepted = host.Receive(RuntimeValues.DecodeMessage(step.GetProperty("input")));
+                handles?.Arrive();
+                var input = RuntimeValues.DecodeMessage(step.GetProperty("input"));
+                var route = step.GetProperty("route");
+                accepted = route.ValueKind == JsonValueKind.Null
+                    ? host.Receive(input)
+                    : host.Receive(input, route.GetProperty("source").GetInt64(), route.GetProperty("route").GetInt32(), route.GetProperty("latest").GetBoolean());
             }
             catch (GesWireException exception)
             {
@@ -178,6 +183,10 @@ internal sealed class RuntimeObservations(string publishSink) : IGesRuntimeObser
     /// <summary>Records dispatch completion in callback order.</summary>
     public void DispatchCompleted(GameEventScriptMessage message, long id, string dispatchSignatureId)
         => _trace.Add(new() { ["event"] = "dispatchCompleted", ["message"] = message, ["id"] = Id(id), ["signatureId"] = dispatchSignatureId });
+
+    /// <summary>Records a dispatch the host skipped because a <c>resolved</c> argument is missing.</summary>
+    public void DispatchSkipped(GameEventScriptMessage message, long id, string dispatchSignatureId)
+        => _trace.Add(new() { ["event"] = "dispatchSkipped", ["message"] = message, ["id"] = Id(id), ["signatureId"] = dispatchSignatureId });
 
     /// <summary>Records a delayed send with its send ID and absolute deadline, and a named send's name and period, as exact decimal text.</summary>
     public void MessageScheduled(GameEventScriptMessage message, long id, long deadline, bool publish, GesValue name, long period)

@@ -29,6 +29,11 @@
       "comment": "A name in backticks is a plain name, whatever word it holds. The keyword-like words of an argument label are names before a label colon and after a member dot.",
       "patterns": [
         {
+          "comment": "Handle meta members such as .@id and .@version.",
+          "match": "(?<=\\.)@(?:id|version|root|part|cached|resolved|missing)\\b",
+          "name": "support.function.meta.gameeventscript"
+        },
+        {
           "match": "(`)([a-z][A-Za-z0-9]*(?:_(?:0|[1-9][0-9]*))?)(`)",
           "name": "variable.other.quoted.gameeventscript",
           "captures": {
@@ -99,6 +104,11 @@
         },
         {
           "match": "\\b(?:as|be|where|nothing|constant)\\b",
+          "name": "keyword.other.definition.gameeventscript"
+        },
+        {
+          "comment": "resolved after a handle parameter type: the handler waits for the current state.",
+          "match": "\\bresolved\\b(?=[ \\t]*[,)])",
           "name": "keyword.other.definition.gameeventscript"
         },
         {

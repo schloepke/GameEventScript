@@ -17,6 +17,7 @@ internal sealed class GesNetworkStoreLink
     internal const byte IndexAnswer = 1;
     internal const byte ResolveRequest = 2;
     internal const byte Entries = 3;
+    internal const byte Forget = 4;
 
     // The longest module name of an index request, in UTF-8 bytes.
     internal const int MaxModuleBytes = 256;
@@ -85,6 +86,18 @@ internal sealed class GesNetworkStoreLink
 
     // Receiver: the resolver programs read the cache through.
     internal IGesHandleResolver? Resolver { get; set; }
+
+    // Receiver: the ids a held message waits for, answered pending until a repeated ask reads them; never evicted.
+    internal HashSet<string> Awaited { get; } = new(StringComparer.Ordinal);
+
+    // Receiver: the waiters to notify once a requested entry arrives.
+    internal List<IGesHandleWaiter> Waiters { get; } = [];
+
+    // Receiver: the use stamp of each cached entry, the last read or receipt; the lowest is evicted first.
+    internal Dictionary<string, long> Uses { get; } = new(StringComparer.Ordinal);
+
+    // Receiver: the ids evicted and forgotten towards the owner until a full entry or a marker answers them again.
+    internal HashSet<string> Forgotten { get; } = new(StringComparer.Ordinal);
 
     // Buffers of the view's largest encoding, at most a frame.
     internal byte[] Scratch => _scratch ??= new byte[ScratchLength];

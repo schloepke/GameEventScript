@@ -12,6 +12,11 @@ enum GesHandleTypeNames {
         return first == "@" || typeName.unicodeScalars.contains("|")
     }
 
+    // The handle meta members (specs/Language.md#meta-members), which read the identity and the local view of a handle.
+    static func isKnownMetaMember(_ member: String) -> Bool {
+        ["@id", "@version", "@root", "@part", "@cached", "@resolved", "@missing"].contains(member)
+    }
+
     // The alternatives of a type name in source order.
     static func alternatives(_ typeName: String) -> [String] { typeName.split(separator: "|", omittingEmptySubsequences: false).map(String.init) }
 

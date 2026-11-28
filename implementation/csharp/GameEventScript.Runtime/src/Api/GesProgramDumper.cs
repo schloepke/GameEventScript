@@ -206,6 +206,18 @@ internal static class GesProgramDumper
                 builder.Append(']');
             }
 
+            if (entry.ResolvedArguments.Count > 0)
+            {
+                builder.Append(" resolvedArguments=[");
+                for (var position = 0; position < entry.ResolvedArguments.Count; position++)
+                {
+                    if (position > 0) builder.Append(", ");
+                    builder.Append(entry.ResolvedArguments[position].ToString(CultureInfo.InvariantCulture));
+                }
+
+                builder.Append(']');
+            }
+
             if (entry.ExcludedTags.Count > 0)
             {
                 builder

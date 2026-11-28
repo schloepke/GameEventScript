@@ -298,6 +298,17 @@
             }
             return token(.handleTypeName, slice(start))
         }
+        // `@word`: a handle meta member such as `@id`; the word reads like an identifier.
+        if first == "@" && Self.lower(peek()) {
+            advance()
+            while Self.letter(current) || Self.digit(current) { advance() }
+            let attachedIllegal = current == "&" && peek() == "&" || current == "|" && peek() == "|" || current == "^" && ["&", "|", "^"].contains(peek())
+            if attachedIllegal || (index < scalars.count && !Self.space(current) && !Self.boundaries.contains(current)) {
+                while index < scalars.count && !Self.space(current) { advance() }
+                return token(.illegal, slice(start))
+            }
+            return token(.handleMetaName, slice(start))
+        }
         if Self.letter(first) || ((first == ":" || first == "#" || first == "$") && Self.letter(peek())) {
             if !Self.letter(first) {
                 if (first == "#" || first == "$") && !Self.lower(peek()) {

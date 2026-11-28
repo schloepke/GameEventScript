@@ -88,7 +88,7 @@ are stored as the type name.
 `HandleType` import (`0x22`) whose name is the handle type name without `@`. Its argument-name
 list holds the type's 64-bit [link hash](Schemas.md#canonical-form) as four `u16`
 elements, least significant first. Its `EntryAddress` is the first instruction that reads the
-type's state, a `MemberAccess` of another member than `id`, `version` and `root` or a
+type's state, a `MemberAccess` of a key without `@` or a
 `CastCustom` to its state schema, and `0xFFFF` when the Program reads none. Handle type names
 are unique among these imports. Instructions name handle types by text: `CheckCustomType` and
 `CastCustom` take `@Name` or `@Name~`, whose name must have a `HandleType` import; a
@@ -101,11 +101,15 @@ Record of a schema in `P`'s source chain to `P`, reading `P` from the host's reg
 counts as a state read for an `EntryAddress` only when the compiler knows its operand statically as a handle of that
 type; a conversion of any other value reads no state. The view is no part of the Program's
 other data and needs no import of its own. On a
-handle, `MemberAccess` reads `id` and `version` from the identity, `root` gives `nothing`, `@Root` (the
-root type's name with `@`, which needs a `HandleType` import) reads the root handle, without a version, of a type
-attached to or keyed by that root, `@id` reads the identity as a Map with `root` and `part` for a handle with a part and
-with `root` alone for any other handle (the compiler emits it for `h.id` of a type with a root; *Since: Unreleased*),
-and every other member reads the resolved state.
+handle, `MemberAccess` reads the [meta members](Language.md#handle-meta-members) under keys that start with `@`
+(*Since: Unreleased*): `@version`, `@part`, `@cached`, `@resolved` and `@missing` read as their source members; `@id`
+reads the identity as a Map with `root` and `part` for a handle with a part, as a Map with `root` alone for a handle
+whose host type has a root, and otherwise as the plain id; `@rootId` (the compiler emits it for `h.@id` of a type with a
+root and without a part) reads the identity as a Map with `root` and `part` or with `root` alone; `@Root` (the root
+type's name with `@`, which needs a `HandleType` import) reads the root handle, without a version, of a type attached
+to or keyed by that root; `@root` reads the root handle of the type the host knows for the handle, otherwise `nothing`.
+Another key with `@` and a lowercase letter gives `nothing`, on a handle and on every other value. Every key without
+`@` reads a field of the resolved state.
 
 Existing string and compact list pools remain important. Constants that fit the
 linear instruction shape are encoded directly in typed load instructions:

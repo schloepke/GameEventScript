@@ -28,6 +28,32 @@ internal readonly struct GesHandleState(GesValue state, GesValue version, bool n
     internal GesValue FullVersion { get; } = fullVersion;
 }
 
+// Keys of a state cache: type and identity as handle equality has them, the carried version and the projection.
+internal sealed class GesHandleStateComparer : IEqualityComparer<GesHandle>
+{
+    internal static readonly GesHandleStateComparer Instance = new();
+
+    public bool Equals(GesHandle? left, GesHandle? right)
+        => left is not null && right is not null && left.Equals(right) && GesHandleStates.VersionEquals(left.Version, right.Version) &&
+           string.Equals(left.Projection, right.Projection, StringComparison.Ordinal);
+
+    public int GetHashCode(GesHandle handle) => handle.GetHashCode();
+}
+
+// The answers a message's `resolved` arguments received before its handlers ran (specs/HostRuntime.md#resolved-arguments):
+// the states by handle and view, and by object whether it was answered missing.
+internal sealed class GesHeldSnapshot
+{
+    internal Dictionary<GesHandle, GesHandleState> States { get; } = new(GesHandleStateComparer.Instance);
+    internal Dictionary<GesHandle, bool> Missing { get; } = new();
+
+    internal void Add(GesHandle handle, GesHandleState state)
+    {
+        States[handle] = state;
+        Missing[handle] = state.State.IsNothing;
+    }
+}
+
 // Resolves handle states for the VM and refs for the host (specs/HostRuntime.md#handles).
 internal static class GesHandleStates
 {
@@ -86,6 +112,8 @@ internal static class GesHandleStates
         var passed = call.Version;
         if (answer is GesHandleResolveCall.AnswerKind.None or GesHandleResolveCall.AnswerKind.Several)
             throw Fault(GesDiagnosticCodes.RuntimeInvalidHandleState, $"The resolver of @{handle.TypeName} must give exactly one answer.", symbol);
+        if (answer == GesHandleResolveCall.AnswerKind.Pending)
+            throw Fault(GesDiagnosticCodes.RuntimeInvalidHandleState, $"The resolver of @{handle.TypeName} answered pending outside a resolve of current state.", symbol);
         if (!passed.IsNothing && !IsVersionOf(type.Version, passed))
             throw Fault(GesDiagnosticCodes.RuntimeInvalidHandleState, $"The resolver of @{handle.TypeName} passed no valid version of its type.", symbol);
         if (answer is GesHandleResolveCall.AnswerKind.Missing or GesHandleResolveCall.AnswerKind.NotVisible)
@@ -282,7 +310,7 @@ internal static class GesHandleStates
     internal static GesVmException InvalidHandles(GesHandleType type, string reason)
         => Fault(GesDiagnosticCodes.RuntimeHandleResolveFailed, $"The resolver of @{type.Name} listed {reason}.", "@" + type.Name);
 
-    private static GesVmException Fault(string code, string message, string symbol, Exception? inner = null)
+    internal static GesVmException Fault(string code, string message, string symbol, Exception? inner = null)
         => new(new GesDiagnostic(GesDiagnosticPhase.Runtime, code, message, Symbol: symbol,
             TechnicalDetails: inner is null ? null : GesRuntimeExceptionText.Describe(inner)), inner);
 

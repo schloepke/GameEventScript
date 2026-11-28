@@ -26,7 +26,7 @@ class HandleSetupTests(unittest.TestCase):
 
     def test_corpus_setups_normalize_with_defaults(self):
         setup = handle_setup.prepare(self.script)
-        self.assertEqual({'schemas', 'hostSchemas', 'resolvers', 'answers', 'refAnswers', 'resolveRefs', 'stores', 'lists', 'enumerable'}, set(setup))
+        self.assertEqual({'schemas', 'hostSchemas', 'resolvers', 'answers', 'refAnswers', 'resolveRefs', 'stores', 'lists', 'enumerable', 'caches', 'held'}, set(setup))
         self.assertTrue(setup['answers'])
         for answer in setup['answers']:
             self.assertEqual({'handle', 'answer', 'text', 'version'}, set(answer))
@@ -39,6 +39,23 @@ class HandleSetupTests(unittest.TestCase):
         self.assertIsNone(defaulted['stores'])
         self.assertEqual([], defaulted['lists'])
         self.assertIsNone(defaulted['enumerable'])
+        self.assertEqual([], defaulted['caches'])
+        self.assertEqual([], defaulted['held'])
+
+    def test_cache_resolvers_and_held_handles(self):
+        setup = handle_setup.prepare(self.with_setup(self.script, caches=['Drone'], held=['@Drone:7~3']))
+        self.assertEqual(['Drone'], setup['caches'])
+        self.assertEqual(['@Drone:7~3'], setup['held'])
+        invalid = [
+            (self.script, {'caches': ['Drone', 'Drone']}),
+            (self.script, {'held': ['@Drone:7']}),
+            (self.script, {'caches': ['Drone'], 'held': ['Drone:7']}),
+            (self.script, {'caches': ['Drone'], 'held': ['@Drone:7', '@Drone:7']}),
+            (self.compile, {'caches': ['Drone']}),
+        ]
+        for case, changes in invalid:
+            with self.subTest(changes=changes), self.assertRaises(InvalidDocument):
+                handle_setup.prepare(self.with_setup(case, **changes))
 
     def test_store_listings_and_enumerable_types(self):
         store = {'files': [{'root': 'base', 'path': 'a.gesd', 'text': 'x: 1'}], 'stores': [{'type': 'Item', 'roots': [{'name': 'base', 'path': ''}]}]}

@@ -504,7 +504,8 @@ extension GesSyntaxParser {
             if match(.dot) {
                 startNode(at: start, .memberAccessExpression)
                 newlines()
-                _ = try fieldName()
+                // `.@name` reads a handle meta member, `.name` a field.
+                if currentKind == .handleMetaName { _ = advance() } else { _ = try fieldName() }
                 role(.member)
                 result = finishNode(try ranged(result))
             } else if match(.leftBracket) {

@@ -93,7 +93,15 @@ final class HostScenario {
             let accepted: Bool
             var rejection: Any = NSNull()
             do {
-                accepted = try host.receive(RuntimeValues.decodeMessage(step.required("input")))
+                handles?.arrive()
+                let input = try RuntimeValues.decodeMessage(step.required("input"))
+                let route = try step.required("route")
+                if route == .null {
+                    accepted = try host.receive(input)
+                } else {
+                    guard let source = route["source"]?.integerValue, let number = route["route"]?.integerValue, let latest = route["latest"]?.boolValue else { throw ConformanceExecutionError.invalidInput("Invalid step route") }
+                    accepted = try host.receive(input, source: Int64(source), route: Int(number), latestReplaces: latest)
+                }
             } catch let error as GesWireError {
                 // Receive rejects an input it cannot enqueue, such as a handle with an unresolved ref.
                 accepted = false
@@ -303,6 +311,9 @@ final class RuntimeObservations: GesRuntimeObserver, GesPublishSink {
     func dispatchStarted(_ message: GameEventScriptMessage, id: Int64, signatureID: String) { trace.append(.init(kind: "dispatchStarted", message: message, signature: signatureID, id: id)) }
 
     func dispatchCompleted(_ message: GameEventScriptMessage, id: Int64, signatureID: String) { trace.append(.init(kind: "dispatchCompleted", message: message, signature: signatureID, id: id)) }
+
+    // Records a dispatch the host skipped because a `resolved` argument is missing.
+    func dispatchSkipped(_ message: GameEventScriptMessage, id: Int64, signatureID: String) { trace.append(.init(kind: "dispatchSkipped", message: message, signature: signatureID, id: id)) }
 
     func runtimeLimitReached(_ limitName: String, detail: String, limit: Int) {
         let value = Limit(name: limitName, detail: detail, limit: limit)

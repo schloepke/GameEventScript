@@ -398,7 +398,7 @@ error:
 
 ---
 
-## Test: `h.version` needs a versioned type
+## Test: `h.@version` needs a versioned type
 
 Reading the version of a handle whose type has no versions is `validate.invalidHandleUse`.
 
@@ -419,7 +419,7 @@ handles:
 
 ```ges
 module main
-on Seen(target as @Target) { emit Out(version: target.version) }
+on Seen(target as @Target) { emit Out(version: target.@version) }
 ```
 
 ### Expectation
@@ -435,6 +435,88 @@ error:
   column: 48
   endLine: 2
   endColumn: 54
+```
+
+---
+
+## Test: an unknown meta member
+
+A meta member names one of `@id`, `@version`, `@root`, `@part`, `@cached`, `@resolved` and `@missing`; any other is `validate.invalidHandleUse`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: unknown-meta-member
+sources:
+  - name: unknown-meta-member.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nschema :DroneState as { altitude: :Number integer between 0 and 1000, callsign: :Text max 16 }\nschema :Source as { text: :Text }\nhandle @Drone of :DroneState with id :Number integer between 0 and 255 versioned by revision max 1000\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Contacted of :Contact with id :Number integer between 0 and 65535 versioned by hash(#ges)\nhandle @Repository of :Source with id :Text max 64 versioned by hash(#sha1)\nhandle @RepoFile of :Contact attached to @Repository with part :Text max 256\n"]
+  resolvers: []
+```
+
+### Source code under test
+
+```ges
+module main
+on Seen(target as @Target) { emit Out(size: target.@size) }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error:
+  phase: validate
+  code: validate.invalidHandleUse
+  symbol: "@size"
+  sourceName: unknown-meta-member.ges
+  line: 2
+  column: 45
+  endLine: 2
+  endColumn: 51
+```
+
+---
+
+## Test: a meta member of another value
+
+Meta members belong to handles: `.@` on a value whose static type is not a handle type is `validate.invalidHandleUse`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: meta-member-of-non-handle
+sources:
+  - name: meta-member-of-non-handle.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nschema :DroneState as { altitude: :Number integer between 0 and 1000, callsign: :Text max 16 }\nschema :Source as { text: :Text }\nhandle @Drone of :DroneState with id :Number integer between 0 and 255 versioned by revision max 1000\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Contacted of :Contact with id :Number integer between 0 and 65535 versioned by hash(#ges)\nhandle @Repository of :Source with id :Text max 64 versioned by hash(#sha1)\nhandle @RepoFile of :Contact attached to @Repository with part :Text max 256\n"]
+  resolvers: []
+```
+
+### Source code under test
+
+```ges
+module main
+on Seen(count as :Number) { emit Out(id: count.@id) }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error:
+  phase: validate
+  code: validate.invalidHandleUse
+  symbol: "@id"
+  sourceName: meta-member-of-non-handle.ges
+  line: 2
+  column: 42
+  endLine: 2
+  endColumn: 47
 ```
 
 ---
@@ -480,9 +562,9 @@ error:
 
 ---
 
-## Test: `h.root` of a union needs one root type
+## Test: `h.@root` of a union needs one root type
 
-The alternatives of a union must be composites of the same root type for `.root`.
+The alternatives of a union must be composites of the same root type for `.@root`.
 
 ### Case description
 
@@ -501,7 +583,7 @@ handles:
 
 ```ges
 module main
-on Seen(item as @RepoFile | @Drone) { emit Out(root: item.root) }
+on Seen(item as @RepoFile | @Drone) { emit Out(root: item.@root) }
 ```
 
 ### Expectation
@@ -589,7 +671,7 @@ handles:
 ```ges
 module main
 on Seen(target as @Target) {
-  emit Out(id: target.id)
+  emit Out(id: target.@id)
   emit Out(label: target.label, strength: target.strength)
 }
 ```
@@ -676,7 +758,7 @@ handles:
 ```ges
 module main
 on Seen(file as @RepoFile, drone as @Drone) {
-  emit Out(id: file.id, version: file.version, root: file.root)
+  emit Out(id: file.@id, version: file.@version, root: file.@root)
   emit Out(altitude: drone.altitude)
 }
 ```
@@ -720,7 +802,7 @@ handles:
 
 ```ges
 module main
-on Seen(target as @Target) { emit Out(id: target.id) }
+on Seen(target as @Target) { emit Out(id: target.@id) }
 ```
 
 ### Expectation
@@ -764,7 +846,7 @@ handles:
 
 ```ges
 module main
-on Seen(target as @Target) { emit Out(id: target.id) }
+on Seen(target as @Target) { emit Out(id: target.@id) }
 ```
 
 ### Expectation
@@ -887,7 +969,7 @@ handles:
 
 ```ges
 module main
-on Seen(unit as @Unit(:UnitDisplay)) { emit Out(id: unit.id, mass: unit.mass) }
+on Seen(unit as @Unit(:UnitDisplay)) { emit Out(id: unit.@id, mass: unit.mass) }
 ```
 
 ### Expectation
@@ -900,9 +982,9 @@ error:
   symbol: "mass"
   sourceName: member-outside-view.ges
   line: 2
-  column: 68
+  column: 69
   endLine: 2
-  endColumn: 72
+  endColumn: 73
 ```
 
 ---
@@ -1259,7 +1341,7 @@ handles:
 ```ges
 module handles
 on Seen(file as @RepoFile, other) {
-  emit Out(root: file.root, label: file.label, drone: other is @Drone~)
+  emit Out(root: file.@root, label: file.label, drone: other is @Drone~)
 }
 ```
 
@@ -1283,7 +1365,7 @@ on Seen(file as @RepoFile, other) {
 
 module handles
 on Seen(file as @RepoFile, other) {
-  emit Out(root: file.root, label: file.label, drone: other is @Drone~)
+  emit Out(root: file.@root, label: file.label, drone: other is @Drone~)
 }
 
 .region-end "Source: import-and-members.ges"
@@ -1352,7 +1434,7 @@ Seen:				 // handler Seen(file, other)
 					RegisterLocals #3
 					CastCustom r0(file), r0(file), T__RepoFile // "@RepoFile"
 
-.source-line "import-and-members.ges" 3 |   emit Out(root: file.root, label: file.label, drone: other is @Drone~)
+.source-line "import-and-members.ges" 3 |   emit Out(root: file.@root, label: file.label, drone: other is @Drone~)
 					MemberAccess r2, T__Repository, r0(file) // "@Repository"
 Seen_3:				MemberAccess r3, T_label, r0(file) // "label"
 					CheckCustomType r4, r1(other), T__Drone_ // "@Drone~"
@@ -1366,3 +1448,125 @@ Seen_3:				MemberAccess r3, T_label, r0(file) // "label"
 
 ```
 
+---
+
+## Test: resolved marks only handle parameters
+
+`resolved` after a type that is no handle type is `validate.invalidHandleUse`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: resolved-non-handle
+sources:
+  - name: resolved-non-handle.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nschema :DroneState as { altitude: :Number integer between 0 and 1000, callsign: :Text max 16 }\nschema :Source as { text: :Text }\nhandle @Drone of :DroneState with id :Number integer between 0 and 255 versioned by revision max 1000\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Contacted of :Contact with id :Number integer between 0 and 65535 versioned by hash(#ges)\nhandle @Repository of :Source with id :Text max 64 versioned by hash(#sha1)\nhandle @RepoFile of :Contact attached to @Repository with part :Text max 256\n"]
+  resolvers: []
+```
+
+### Source code under test
+
+```ges
+module main
+on Seen(count as :Number resolved) { emit Out(count: count) }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error:
+  phase: validate
+  code: validate.invalidHandleUse
+  symbol: "count"
+  sourceName: resolved-non-handle.ges
+  line: 2
+  column: 9
+  endLine: 2
+  endColumn: 34
+```
+
+---
+
+## Test: resolved marks only handler parameters
+
+A function parameter cannot wait for current state; `resolved` there is `validate.invalidHandleUse`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: resolved-function-parameter
+sources:
+  - name: resolved-function-parameter.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nschema :DroneState as { altitude: :Number integer between 0 and 1000, callsign: :Text max 16 }\nschema :Source as { text: :Text }\nhandle @Drone of :DroneState with id :Number integer between 0 and 255 versioned by revision max 1000\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Contacted of :Contact with id :Number integer between 0 and 65535 versioned by hash(#ges)\nhandle @Repository of :Source with id :Text max 64 versioned by hash(#sha1)\nhandle @RepoFile of :Contact attached to @Repository with part :Text max 256\n"]
+  resolvers: []
+```
+
+### Source code under test
+
+```ges
+module main
+function twice(drone as @Drone resolved) be drone
+on Seen(drone as @Drone) { emit Out(value: twice(drone: drone)) }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error:
+  phase: validate
+  code: validate.invalidHandleUse
+  symbol: "drone"
+  sourceName: resolved-function-parameter.ges
+  line: 2
+  column: 16
+  endLine: 2
+  endColumn: 40
+```
+
+---
+
+## Test: resolved follows a declared type
+
+`resolved` without a declared handle type is a syntax error.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: resolved-without-type
+sources:
+  - name: resolved-without-type.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nschema :DroneState as { altitude: :Number integer between 0 and 1000, callsign: :Text max 16 }\nschema :Source as { text: :Text }\nhandle @Drone of :DroneState with id :Number integer between 0 and 255 versioned by revision max 1000\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Contacted of :Contact with id :Number integer between 0 and 65535 versioned by hash(#ges)\nhandle @Repository of :Source with id :Text max 64 versioned by hash(#sha1)\nhandle @RepoFile of :Contact attached to @Repository with part :Text max 256\n"]
+  resolvers: []
+```
+
+### Source code under test
+
+```ges
+module main
+on Seen(drone resolved) { emit Out(drone: drone) }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error:
+  phase: parse
+  code: parse.syntax
+  sourceName: resolved-without-type.ges
+  line: 2
+  column: 15
+  endLine: 2
+  endColumn: 23
+```

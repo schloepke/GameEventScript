@@ -46,7 +46,7 @@ internal sealed record GesParsedScript(
 
 internal sealed record GesConstantDefinitionNode(string Name, GesExpressionNode Value) : GesScriptNode;
 
-internal sealed record GesParameterNode(string? ExternalLabel, string LocalName, string? DeclaredType = null) : GesScriptNode
+internal sealed record GesParameterNode(string? ExternalLabel, string LocalName, string? DeclaredType = null, bool Resolved = false) : GesScriptNode
 {
     public string SignatureLabel => ExternalLabel ?? GesMessageSignature.UnlabeledParameterName;
 }
@@ -75,6 +75,17 @@ internal static class GesSyntaxTreeNodeLists
         for (var index = 0; index < names.Length; index++) names[index] = parameters[index].LocalName;
 
         return names;
+    }
+
+    public static IReadOnlyList<ushort>? ToResolvedPositions(IReadOnlyList<GesParameterNode> parameters)
+    {
+        List<ushort>? positions = null;
+        for (var index = 0; index < parameters.Count; index++)
+        {
+            if (parameters[index].Resolved) (positions ??= []).Add((ushort)index);
+        }
+
+        return positions;
     }
 
     public static IReadOnlyList<string> ToSignatureLabels(IReadOnlyList<GesParameterNode> parameters)
@@ -123,6 +134,9 @@ internal sealed record GesEventHandlerNode(
 
     // The `|` groups of the matching filters, each of at least two tags; empty without any.
     public IReadOnlyList<IReadOnlyList<string>> MatchingAlternatives { get; } = RequiredTagAlternatives ?? [];
+
+    // The ascending positions of the parameters marked `resolved`; null without any.
+    public IReadOnlyList<ushort>? ResolvedArguments { get; } = GesSyntaxTreeNodeLists.ToResolvedPositions(ParameterList);
 }
 
 internal sealed record GesTypeDefinitionNode(string Name, IReadOnlyList<GesTypeFieldDefinitionNode> Fields) : GesScriptNode;

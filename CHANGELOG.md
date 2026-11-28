@@ -18,12 +18,23 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   [with part ...] [versioned by ...]` objects identified by a root and a part with their own version, owner and
   source; a root that has a root is `schema.invalidHandle`. A type without `of` is stateless: a state read is a
   compile error naming the missing `of` (specs/Schemas.md#handles). Scripts name them `@Drone`
-  and `@Drone~`, read `h.id`, `h.version`, `h.root` and the state's fields, which a host resolver delivers lazily per
+  and `@Drone~`, read `h.@id`, `h.@version`, `h.@root`, `h.@part` and the state's fields, which a host resolver delivers lazily per
   handler, compare them by type and identity, test them with `is`, and use them as Map keys and timer names
   (specs/Language.md#handles, specs/HostRuntime.md#handles). Text form `@Drone:7~120`, document literals with refs
   (`~#live`), product JSON `Handle` objects, wire encodings of ids and versions, network `owns` routes, generated
   `<Name>Handle` model types, `GesHandle`, `GesHash20`/`GesHash32`, `WithHandleTypes`, `WithHandleResolver`,
   `ResolveRef` and the `HandleType` import (0x22) (specs/PublicApi.md#handle-api).
+- `resolved` handler parameters: `on Shoot(shotAt as @Target resolved)` holds a message until the state of the named
+  handles is current and skips the handler, counted by `SkippedDispatchCount`, when one is missing or not visible.
+  Messages wait per route, a newer `latest` message replaces a held one and closing a connection drops them; nested
+  handles are not resolved. A network receiver batches one resolve request and asks nothing when the state came with
+  the message or a pinned version is cached (specs/HostRuntime.md#resolved-arguments). Handle meta members
+  `.@id`, `.@version`, `.@root`, `.@part`, `.@cached`, `.@resolved` and `.@missing` chain; an unknown one or `.@` on
+  another value is `validate.invalidHandleUse`, and state fields may now be named `id`, `version` or `root`
+  (specs/Language.md#handles).
+- A full network store cache evicts its least recently used entries that no held message waits for and tells the
+  owner with a batched forget frame (store frame kind 4); `network.queueFull` remains only when eviction cannot free
+  enough (specs/Network.md#cache-eviction).
 - Stores collect content objects of one Text-id handle type in documents: `:Store(@Unit)` files hold entries,
   `module drone.heavy { ... }` blocks and `import 'path'` of further store files or of one entry's document; entries
   refer to each other with `@scout`, `@drone.heavy` or `@Unit:scout` and pin with `~`, which fills in the content hash

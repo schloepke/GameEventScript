@@ -53,6 +53,9 @@
       "scope": "variable.language.placeholder.gameeventscript"
   "names":
     -
+      "match": "(?<=\\.)@(?:id|version|root|part|cached|resolved|missing)\\b"
+      "scope": "support.function.meta.gameeventscript"
+    -
       "match": "(`)([a-z][A-Za-z0-9]*(?:_(?:0|[1-9][0-9]*))?)(`)"
       "scope": "variable.other.quoted.gameeventscript"
       "captures":
@@ -93,6 +96,9 @@
       "scope": "keyword.control.gameeventscript"
     -
       "match": "\\b(?:as|be|where|nothing|constant)\\b"
+      "scope": "keyword.other.definition.gameeventscript"
+    -
+      "match": "\\bresolved\\b(?=[ \\t]*[,)])"
       "scope": "keyword.other.definition.gameeventscript"
     -
       "match": "\\b(?:or|xor|and|not|is|empty|div|mod|rem|of)\\b"

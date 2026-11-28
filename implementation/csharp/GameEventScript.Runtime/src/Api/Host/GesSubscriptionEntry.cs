@@ -23,7 +23,8 @@ internal sealed class GesSubscriptionEntry
         long registrationId,
         IGesNativeMessageHandler? nativeHandler,
         GesProgramInstance? instance,
-        ushort entryAddress)
+        ushort entryAddress,
+        ushort[]? resolvedArguments = null)
     {
         Signature = signature;
         RequiredTags = requiredTags;
@@ -37,6 +38,7 @@ internal sealed class GesSubscriptionEntry
         NativeHandler = nativeHandler;
         Instance = instance;
         EntryAddress = entryAddress;
+        ResolvedArguments = resolvedArguments;
     }
 
     internal GesMessageSignature Signature { get; }
@@ -51,6 +53,8 @@ internal sealed class GesSubscriptionEntry
     internal IGesNativeMessageHandler? NativeHandler { get; }
     internal GesProgramInstance? Instance { get; }
     internal ushort EntryAddress { get; }
+    // The ascending positions of the handler's `resolved` arguments, or null.
+    internal ushort[]? ResolvedArguments { get; }
     internal GesSubscriptionEntry? NextNativeRegistration { get; set; }
     internal string DispatchSignatureId { get; }
 
@@ -66,7 +70,7 @@ internal sealed class GesSubscriptionEntry
         => new(signature, Copy(requiredTags), null, Copy(excludedTags), matchArguments, priority, order, registrationId, handler, null, 0);
 
     internal static GesSubscriptionEntry ForScript(GesProgramInstance instance, GesLinkedProgram.Handler handler, int priority, long order)
-        => new(handler.Signature, handler.RequiredTags, handler.RequiredTagAlternatives, handler.ExcludedTags, handler.MatchArguments, priority, order, 0, null, instance, handler.EntryAddress);
+        => new(handler.Signature, handler.RequiredTags, handler.RequiredTagAlternatives, handler.ExcludedTags, handler.MatchArguments, priority, order, 0, null, instance, handler.EntryAddress, handler.ResolvedArguments);
 
     internal bool Matches(GameEventScriptMessage message)
     {

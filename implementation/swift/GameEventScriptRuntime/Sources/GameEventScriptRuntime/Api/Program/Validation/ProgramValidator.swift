@@ -57,6 +57,7 @@ enum GesProgramValidator {
             if binding.kind == .messageNameHandler, binding.argumentNames.count != 1 || !GesText.scalarEqual(p.stringConstants[Int(binding.argumentNames[0])], "message") { throw failure(.invalidProgram, 4, index) }
             for tag in binding.requiredTags + binding.excludedTags { if !GesNames.plain(p.stringConstants[Int(tag)]) { throw failure(.invalidProgram, 4, index) } }
             try validateTagAlternatives(p, binding, index, &validatedAlternatives)
+            try validateResolvedArguments(binding, index)
             if binding.kind == .function || binding.kind == .predicate {
                 let signature = "\(binding.kind.rawValue):\(name)(" + binding.argumentNames.map { p.stringConstants[Int($0)] }.joined(separator: ",") + ")"
                 if !signatures.insert(signature).inserted { throw failure(.invalidProgram, 4, index) }
@@ -89,6 +90,17 @@ enum GesProgramValidator {
         try GesProgramCallGraphValidator.validate(p)
     }
 
+    // The resolved arguments of a message handler name distinct argument positions in ascending order
+    // (specs/BinaryFormat.md#bindings).
+    private static func validateResolvedArguments(_ binding: GesBindingSegment.Entry, _ index: Int) throws {
+        let positions = binding.resolvedArguments
+        if positions.isEmpty { return }
+        if binding.kind != .messageHandler { throw failure(.invalidProgram, 4, index) }
+        for (offset, position) in positions.enumerated() where Int(position) >= binding.argumentNames.count || (offset > 0 && position <= positions[offset - 1]) {
+            throw failure(.invalidProgram, 4, index)
+        }
+    }
+
     // Each alternative group of a handler holds at least two distinct tags; a single tag belongs to requiredTags.
     // Group sets shared by several handlers (as the Program reader produces) are checked once.
     private static func validateTagAlternatives(_ p: GameEventScriptProgram, _ binding: GesBindingSegment.Entry, _ index: Int, _ validated: inout Set<UnsafeRawPointer>) throws {
@@ -111,7 +123,7 @@ enum GesProgramValidator {
     private static func validateHandleTypeBinding(_ p: GameEventScriptProgram, _ binding: GesBindingSegment.Entry, _ index: Int, _ names: inout Set<String>) throws {
         let name = p.stringConstants[Int(binding.name)]
         if !GesNames.type(name) || binding.argumentNames.count != 4 || binding.id != .max || !binding.requiredTags.isEmpty || !binding.excludedTags.isEmpty
-            || !binding.requiredTagAlternatives.isEmpty || binding.requiredRegisterCount != 0 || binding.requiredCallStackDepth != 0
+            || !binding.requiredTagAlternatives.isEmpty || !binding.resolvedArguments.isEmpty || binding.requiredRegisterCount != 0 || binding.requiredCallStackDepth != 0
         {
             throw failure(.invalidProgram, 4, index)
         }
@@ -122,8 +134,9 @@ enum GesProgramValidator {
     // Whether an `@Name`, `@Name(:P)`, `@Name~` or `@Name(:P)~` type operand names a handle type binding; nil for any
     // other type name.
     private static func isHandleTypeOperand(_ text: String, _ handleTypeNames: Set<String>) -> Bool? {
-        // `@id` is the identity member of the root of a type without a part, not a handle type name.
-        guard text.utf8.first == UInt8(ascii: "@"), text != "@id" else { return nil }
+        // A lowercase `@name` is a handle meta member such as `@id` or `@cached`, not a handle type name.
+        let bytes = Array(text.utf8.prefix(2))
+        guard bytes.count == 2, bytes[0] == UInt8(ascii: "@"), !(UInt8(ascii: "a")...UInt8(ascii: "z")).contains(bytes[1]) else { return nil }
         var name = text.utf8.last == UInt8(ascii: "~") ? Substring(text.unicodeScalars.dropFirst().dropLast()) : Substring(text.unicodeScalars.dropFirst())
         if let open = name.firstIndex(of: "(") {
             let afterOpen = name.index(after: open)

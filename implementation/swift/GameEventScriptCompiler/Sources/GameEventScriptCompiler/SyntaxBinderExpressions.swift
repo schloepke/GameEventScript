@@ -396,7 +396,8 @@ extension GesSyntaxBinder {
         let target = try expression(&c)
         try c.expect(.dot)
         try c.newlines()
-        return ranged(.member(target, try c.fieldName()), target)
+        let member = c.is(.handleMetaName) ? try c.advance().text : try c.fieldName()
+        return ranged(.member(target, member), target)
     }
 
     func collectionAccess(_ access: GesSyntaxNode) throws -> GesExpression {

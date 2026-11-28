@@ -363,6 +363,118 @@ public sealed class GesNetworkStoreTests
         CollectionAssert.Contains(Drain(loop.Client), "closed network.queueFull");
     }
 
+    private sealed class Waiter : IGesHandleWaiter
+    {
+        public int Arrivals { get; private set; }
+
+        public void Arrived() => Arrivals++;
+    }
+
+    // Asks the resolver for the current answer of one handle, as a host does for a resolved parameter.
+    private static GesHandleResolveCall.AnswerKind Current(IGesHandleResolver resolver, GesHandleType type, GesHandle handle, IGesHandleWaiter waiter, bool repeated)
+    {
+        var batch = new GesHandleResolveBatch();
+        try
+        {
+            var call = batch.Add(handle, type, null, 0);
+            if (repeated) call.MarkRepeated();
+            resolver.ResolveCurrent(batch, waiter);
+            return call.Answer;
+        }
+        finally
+        {
+            batch.End();
+        }
+    }
+
+    [TestMethod]
+    public void TheCacheResolverWaitsForWhatIsNotCurrentAndAnswersFromTheCacheOtherwise()
+    {
+        var set = Set;
+        var network = set.Network("Game").Bind();
+        var loop = Connected(network);
+        var minds = new Objects();
+        minds.States[GesHandle.CreateKeyed("Mind", Target(4))] = (Brain(3), 0);
+        var drones = new Objects();
+        drones.States[Drone(2)] = (Composition("two", 2), 4);
+        var mind = Type(set, "Mind");
+        var drone = Type(set, "Drone");
+        loop.Server.Own(mind, minds);
+        loop.Server.Own(drone, drones);
+        var mindResolver = loop.Client.Resolver(mind);
+        var droneResolver = loop.Client.Resolver(drone);
+        Assert.AreEqual(GesHandleAuthority.Cache, mindResolver.Authority);
+        var waiter = new Waiter();
+        var now = 0L;
+
+        // A store without sending state is asked; the waiter hears of the answer, and the repeated ask takes it.
+        var handle = GesHandle.CreateKeyed("Mind", Target(4));
+        Assert.AreEqual(GesHandleResolveCall.AnswerKind.Pending, Current(mindResolver, mind, handle, waiter, false));
+        Assert.AreEqual(GesHandleResolveCall.AnswerKind.Pending, Current(mindResolver, mind, handle, waiter, false));
+        Settle(loop, ref now);
+        Assert.AreEqual(1, waiter.Arrivals);
+        Assert.AreEqual(GesHandleResolveCall.AnswerKind.State, Current(mindResolver, mind, handle, waiter, true));
+        Assert.IsTrue(mindResolver.Contains(handle));
+
+        // A later message asks again even though the cache holds the entry.
+        Assert.AreEqual(GesHandleResolveCall.AnswerKind.Pending, Current(mindResolver, mind, handle, waiter, false));
+        Settle(loop, ref now);
+        Assert.AreEqual(2, waiter.Arrivals);
+
+        // A store with sending state already sent what the message names: its cache answers at once, missing included.
+        Assert.AreEqual(GesHandleResolveCall.AnswerKind.Missing, Current(droneResolver, drone, Drone(2), waiter, false));
+        Assert.AreEqual(GesNetworkSendStatus.Queued, loop.Client.Resolve([Drone(2)]));
+        Settle(loop, ref now);
+        Assert.AreEqual(GesHandleResolveCall.AnswerKind.State, Current(droneResolver, drone, Drone(2), waiter, false));
+        Assert.IsTrue(droneResolver.Contains(GesHandle.Create("Drone", GesValue.GesInteger(2), GesValue.GesInteger(4))));
+        Assert.IsFalse(droneResolver.Contains(GesHandle.Create("Drone", GesValue.GesInteger(2), GesValue.GesInteger(5))));
+
+        // A closed connection answers from the cache and wakes every waiter.
+        Assert.AreEqual(GesHandleResolveCall.AnswerKind.Pending, Current(mindResolver, mind, handle, waiter, false));
+        loop.Client.Close("");
+        Assert.AreEqual(3, waiter.Arrivals);
+        Assert.AreEqual(GesHandleResolveCall.AnswerKind.State, Current(mindResolver, mind, handle, waiter, true));
+    }
+
+    [TestMethod]
+    public void AFullCacheEvictsTheLeastRecentlyUsedEntriesAndTheOwnerForgetsThem()
+    {
+        var set = Set;
+        var network = set.Network("Game").Bind();
+        var options = new GesNetworkOptions { ClientSecurity = GesNetworkClientSecurity.None, ServerSecurity = GesNetworkServerSecurity.None, MaxStoreBytes = 25 };
+        var loop = Connected(network, options);
+        var drones = new Objects();
+        for (var id = 0; id < 3; id++) drones.States[Drone(id)] = (Composition($"drone {id}", id), 1);
+        var drone = Type(set, "Drone");
+        loop.Server.Own(drone, drones);
+        var resolver = loop.Client.Resolver(drone);
+        var binding = new GameEventScript.Runtime.Vm.GesHandleBinding(drone, resolver);
+        var now = 0L;
+        var link = loop.Server.StoreLinkAt(network.FindStore("Drone")!.Index);
+
+        Assert.AreEqual(GesNetworkSendStatus.Queued, loop.Client.Resolve([Drone(0)]));
+        Settle(loop, ref now);
+        Assert.AreEqual(GesNetworkSendStatus.Queued, loop.Client.Resolve([Drone(1)]));
+        Settle(loop, ref now);
+        Assert.HasCount(2, loop.Client.Store(drone).Entries);
+        // Each entry takes 10 bytes, so a third exceeds the limit. Reading drone 0 makes drone 1 the least recently used entry.
+        Assert.IsFalse(Read(binding, drone, Drone(0)).State.IsNothing);
+        Assert.HasCount(2, link.Held);
+
+        Assert.AreEqual(GesNetworkSendStatus.Queued, loop.Client.Resolve([Drone(2)]));
+        Settle(loop, ref now);
+        Assert.AreEqual(GesNetworkState.Connected, loop.Client.State);
+        CollectionAssert.AreEquivalent(new[] { Drone(0), Drone(2) }, loop.Client.Store(drone).Entries.Select(entry => entry.Handle.WithView(default, "")).ToArray());
+        Assert.HasCount(2, link.Held);
+        Assert.IsFalse(link.Held.ContainsKey(GesStore.EntryId(Drone(1))));
+
+        // The owner sends a forgotten entry in full again.
+        Assert.IsTrue(Read(binding, drone, Drone(1)).State.IsNothing);
+        Settle(loop, ref now);
+        Assert.AreEqual(GesNetworkState.Connected, loop.Client.State);
+        StringAssert.Contains(Read(binding, drone, Drone(1)).State.ToString(), "drone 1");
+    }
+
     [TestMethod]
     public void AnOwnerWithoutAResolverAnswersAnEmptyIndex()
     {

@@ -402,6 +402,9 @@
             if allowType && match(.`as`) {
                 newlines()
                 try typeName(allowHandle: true, allowUnion: true)
+                // `resolved` marks a handle parameter whose state must be current before the handler runs; the
+                // validator restricts it to handler parameters of handle types.
+                if current.isIdentifier("resolved") { advanceKeyword() }
                 newlines()
             }
             finishNode()

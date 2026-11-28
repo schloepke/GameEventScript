@@ -11,8 +11,21 @@ struct GesPendingMessage {
     /// The named timer whose firing this message is, or nil.
     var timer: GesNamedTimer? = nil
     var exactIndex = 0, nameIndex = 0
+    /// The answers for the message's `resolved` arguments that released it, or nil (specs/HostRuntime.md#resolved-arguments).
+    var snapshot: GesHeldSnapshot? = nil
 
     func canReceive(_ entry: GesSubscriptionEntry) -> Bool { !(entry.instance?.initializationFailed ?? false) && entry.matches(message) }
+
+    /// Adds the captured handlers that mark an argument `resolved` to the list; false when there are none.
+    func collectResolving(into entries: inout [GesSubscriptionEntry]) -> Bool {
+        let start = entries.count
+        for entry in exact where entry.resolvedArguments != nil && canReceive(entry) { entries.append(entry) }
+        for entry in names where entry.resolvedArguments != nil && canReceive(entry) { entries.append(entry) }
+        return entries.count > start
+    }
+
+    /// Whether any captured handler marks an argument `resolved`.
+    var hasResolving: Bool { exact.contains { $0.resolvedArguments != nil } || names.contains { $0.resolvedArguments != nil } }
 
     var hasRecipients: Bool { exact.contains(where: canReceive) || names.contains(where: canReceive) }
 

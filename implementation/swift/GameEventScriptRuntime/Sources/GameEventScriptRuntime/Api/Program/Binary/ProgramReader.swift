@@ -104,13 +104,35 @@ enum GesProgramReader {
         // naming the same list share one parsed group array, so a repeated list costs its size only once.
         var resolvedAlternatives: [Int: [[UInt16]]] = [:]
 
-        func tagAlternatives(_ index: UInt16, entry: Int) throws -> [[UInt16]] {
+        func requireHandlerList(_ index: UInt16, entry: Int) throws {
             if index == .max { throw bindingsReader.error(.invalidProgram, offset: bindingsReader.bytes.startIndex, entry: entry) }
             guard Int(index) < lists.count else { throw bindingsReader.error(.invalidListIndex, offset: bindingsReader.bytes.startIndex, entry: entry) }
+        }
+
+        func tagAlternatives(_ index: UInt16, entry: Int) throws -> [[UInt16]] {
+            try requireHandlerList(index, entry: entry)
             if let shared = resolvedAlternatives[Int(index)] { return shared }
+            let groups = try tagGroups(lists[Int(index)], from: 0, entry: entry)
+            resolvedAlternatives[Int(index)] = groups
+            return groups
+        }
+
+        // A handler with resolved arguments names a list that begins with their count and ascending positions; the
+        // alternative groups, when flagged, follow them.
+        func handlerList(_ index: UInt16, alternatives: Bool, entry: Int) throws -> (resolved: [UInt16], alternatives: [[UInt16]]) {
+            try requireHandlerList(index, entry: entry)
             let flat = lists[Int(index)]
+            let count = flat.isEmpty ? 0 : Int(flat[0])
+            if count == 0 || count > flat.count - 1 { throw bindingsReader.error(.invalidProgram, offset: bindingsReader.bytes.startIndex, entry: entry) }
+            let positions = Array(flat[1...count])
+            if alternatives { return (positions, try tagGroups(flat, from: 1 + count, entry: entry)) }
+            if flat.count != 1 + count { throw bindingsReader.error(.invalidProgram, offset: bindingsReader.bytes.startIndex, entry: entry) }
+            return (positions, [])
+        }
+
+        func tagGroups(_ flat: [UInt16], from start: Int, entry: Int) throws -> [[UInt16]] {
             var groups: [[UInt16]] = []
-            var position = 0
+            var position = start
             while position < flat.count {
                 let count = Int(flat[position])
                 position += 1
@@ -119,14 +141,13 @@ enum GesProgramReader {
                 position += count
             }
             if groups.isEmpty { throw bindingsReader.error(.invalidProgram, offset: bindingsReader.bytes.startIndex, entry: entry) }
-            resolvedAlternatives[Int(index)] = groups
             return groups
         }
 
         for index in 0..<bindCount {
             let rawKind = try bindingsReader.u8()
             let flags = try bindingsReader.u8()
-            if flags & ~GesBindingSegment.tagAlternativesFlag != 0 { throw bindingsReader.error(.invalidSectionFlags, offset: bindingsReader.offset - 1, entry: index) }
+            if flags & ~(GesBindingSegment.tagAlternativesFlag | GesBindingSegment.resolvedArgumentsFlag) != 0 { throw bindingsReader.error(.invalidSectionFlags, offset: bindingsReader.offset - 1, entry: index) }
             let id = try bindingsReader.u16()
             let name = try bindingsReader.u16()
             let argsIndex = try bindingsReader.u16()
@@ -140,10 +161,13 @@ enum GesProgramReader {
             let depth = try bindingsReader.u16()
             let alternativesIndex = try bindingsReader.u16()
             var alternatives: [[UInt16]] = []
+            var resolved: [UInt16] = []
             if flags == 0 {
                 if alternativesIndex != 0 { throw bindingsReader.error(.invalidSectionReserved, offset: bindingsReader.offset - 2, entry: index) }
-            } else {
+            } else if flags == GesBindingSegment.tagAlternativesFlag {
                 alternatives = try tagAlternatives(alternativesIndex, entry: index)
+            } else {
+                (resolved, alternatives) = try handlerList(alternativesIndex, alternatives: flags & GesBindingSegment.tagAlternativesFlag != 0, entry: index)
             }
             guard let kind = GesBinaryBindKind(rawValue: rawKind) else { throw bindingsReader.error(.invalidBindingKind, entry: index) }
             bindings.append(
@@ -157,7 +181,8 @@ enum GesProgramReader {
                     excludedTags: excluded,
                     requiredRegisterCount: registers,
                     requiredCallStackDepth: depth,
-                    requiredTagAlternatives: alternatives
+                    requiredTagAlternatives: alternatives,
+                    resolvedArguments: resolved
                 )
             )
         }

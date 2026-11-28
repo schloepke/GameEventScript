@@ -3891,7 +3891,7 @@ steps:
 
 ## Test: Unknown binding flag bit is a read error
 
-Only binding flag bit `0x01` is defined; this fixture also sets bit `0x02` on the handler binding.
+Only binding flag bits `0x01` and `0x02` are defined; this fixture also sets bit `0x04` on the handler binding.
 
 ### Case description
 
@@ -3904,11 +3904,11 @@ binaryFixture:
   id: gesb-v1-tag-alternatives-unknown-flag
   resourceId: gesb-v1.tag-alternatives-unknown-flag
   relativePath: GesbV1/tag-alternatives-unknown-flag.gesb
-  sha256: BCD1B0DFA933BB7DE905297D48D0552857024DBCD8C8A2BAE0F356B40FBB518B
+  sha256: 4409D4454ACAB65F13B320A073AEF11765EDD68DED762D6BB596B3B14C845EF8
   compilerId: steph.ges.compiler.csharp
   compilerVersion: 0.1.0
   programVersion: 0
-  derivation: "set handler binding Flags to 0x03 at file byte offset 219; retain all other bytes"
+  derivation: "set handler binding Flags to 0x05 at file byte offset 219; retain all other bytes"
 ```
 
 ### Source code under test
@@ -3939,7 +3939,7 @@ binary:
 
 ## Test: Tag alternatives field without its flag is a read error
 
-Without Flags bit `0x01` the TagAlternativesList field must be zero; this fixture clears the flag and keeps the list index 3.
+Without Flags bits `0x01` and `0x02` the HandlerList field must be zero; this fixture clears the flag and keeps the list index 3.
 
 ### Case description
 
@@ -4109,7 +4109,7 @@ binaryFixture:
 ```ges
 module handles
 on Seen(file as @RepoFile, other) {
-  emit Out(root: file.root, label: file.label, drone: other is @Drone~)
+  emit Out(root: file.@root, label: file.label, drone: other is @Drone~)
 }
 ```
 
@@ -4156,7 +4156,7 @@ binaryFixture:
 ```ges
 module handles
 on Seen(file as @RepoFile, other) {
-  emit Out(root: file.root, label: file.label, drone: other is @Drone~)
+  emit Out(root: file.@root, label: file.label, drone: other is @Drone~)
 }
 ```
 
@@ -4169,4 +4169,226 @@ binary:
   errorCode: InvalidProgram
   sectionType: 4
   entryIndex: 4
+```
+
+---
+
+## Test: Canonical resolved arguments read and rewrite
+
+> **Since: Unreleased**
+
+Binding Flags bit `0x02` marks the parameters a handler marks `resolved`: its HandlerList names one list holding their count and ascending positions, here `[2, 0, 2]`; the Program rewrites byte for byte.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: resolved-arguments
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-resolved-arguments
+  resourceId: gesb-v1.resolved-arguments
+  relativePath: GesbV1/resolved-arguments.gesb
+  sha256: B1B550EDE4D8EF4EAA1E571F2397398566C06FEB2F732942850727BB6A9848A9
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+```
+
+### Source code under test
+
+```ges
+module resolved
+on Seen(drone as @Drone resolved, count, other as @Drone resolved) {
+  emit Out(id: drone.@id, altitude: other.altitude)
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: valid
+  rewriteByteExact: true
+  rewriteSha256: B1B550EDE4D8EF4EAA1E571F2397398566C06FEB2F732942850727BB6A9848A9
+  moduleName: resolved
+  opaqueSectionCount: 0
+```
+
+---
+
+## Test: Resolved argument positions out of order are invalid
+
+> **Since: Unreleased**
+
+Resolved argument positions ascend strictly; this fixture lists them as 2, 0.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: resolved-arguments-order
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-resolved-arguments-order
+  resourceId: gesb-v1.resolved-arguments-order
+  relativePath: GesbV1/resolved-arguments-order.gesb
+  sha256: 2C28CE61E78139FBAD4F7F9342E8035E42EFF9AEF20511B6CD0E6BFDFD2FAA44
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "swap the two positions of UInt16IndexList 2 to 2, 0 at file byte offsets 194 and 196; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module resolved
+on Seen(drone as @Drone resolved, count, other as @Drone resolved) {
+  emit Out(id: drone.@id, altitude: other.altitude)
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidProgram
+```
+
+---
+
+## Test: A resolved argument position past the arguments is invalid
+
+> **Since: Unreleased**
+
+Each resolved position is less than the handler's argument count; this fixture names position 3 of three arguments.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: resolved-arguments-position
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-resolved-arguments-position
+  resourceId: gesb-v1.resolved-arguments-position
+  relativePath: GesbV1/resolved-arguments-position.gesb
+  sha256: 3CCAC85F3EA8DC18605D7A95E4EE8DB05D235C1EC061656CEE44AFB99D176B4D
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "set the last element of UInt16IndexList 2 from 2 to 3 at file byte offset 196; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module resolved
+on Seen(drone as @Drone resolved, count, other as @Drone resolved) {
+  emit Out(id: drone.@id, altitude: other.altitude)
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidProgram
+```
+
+---
+
+## Test: A resolved argument count running past its list is invalid
+
+> **Since: Unreleased**
+
+The count 3 claims more positions than the two the list still holds.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: resolved-arguments-count
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-resolved-arguments-count
+  resourceId: gesb-v1.resolved-arguments-count
+  relativePath: GesbV1/resolved-arguments-count.gesb
+  sha256: 1DC1B9DD2ED76D104BF6922395310CF4B3F37501ACB4F43A4BA9F70AD2E12548
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "set the first element of UInt16IndexList 2 from 2 to 3 at file byte offset 192; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module resolved
+on Seen(drone as @Drone resolved, count, other as @Drone resolved) {
+  emit Out(id: drone.@id, altitude: other.altitude)
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidProgram
+```
+
+---
+
+## Test: Resolved arguments on a binding other than a message handler are invalid
+
+> **Since: Unreleased**
+
+Only `MessageHandler` bindings may carry resolved arguments; this fixture gives the outbound `Out` binding the flag and the list.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: resolved-arguments-kind
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-resolved-arguments-kind
+  resourceId: gesb-v1.resolved-arguments-kind
+  relativePath: GesbV1/resolved-arguments-kind.gesb
+  sha256: A2C228630224A0F398F220273D88C6F32BE5D8C76D07D7635422D06750542E0F
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "set the Flags of the second binding to 0x02 at file byte offset 263 and its HandlerList to 2 at file byte offset 280; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module resolved
+on Seen(drone as @Drone resolved, count, other as @Drone resolved) {
+  emit Out(id: drone.@id, altitude: other.altitude)
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidProgram
 ```

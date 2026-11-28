@@ -270,7 +270,8 @@ final class GesBinaryBuilder {
                     excludedTags: d.excluded.map { UInt16(text($0)) },
                     requiredRegisterCount: isHandler ? UInt16(registers) : 0,
                     requiredCallStackDepth: isHandler ? UInt16(depth) : 0,
-                    requiredTagAlternatives: d.alternatives.map { $0.map { UInt16(text($0)) } }
+                    requiredTagAlternatives: d.alternatives.map { $0.map { UInt16(text($0)) } },
+                    resolvedArguments: d.parameters.indices.filter { d.parameters[$0].resolved }.map { UInt16($0) }
                 )
             )
             if options.debugInfo.contains(.symbols) {
@@ -342,6 +343,10 @@ final class GesBinaryBuilder {
             for list in [b.requiredTags, b.excludedTags] + b.requiredTagAlternatives {
                 mix(UInt64(list.count), 4)
                 for value in list { mix(UInt64(value), 2) }
+            }
+            if !b.resolvedArguments.isEmpty {
+                mix(UInt64(b.resolvedArguments.count), 4)
+                for value in b.resolvedArguments { mix(UInt64(value), 2) }
             }
         }
         for i in code {

@@ -29,7 +29,7 @@ internal sealed class GesLinkedProgram
         internal string SignatureId { get; }
     }
 
-    internal readonly struct Handler(GesMessageSignature signature, string[] requiredTags, string[][]? requiredTagAlternatives, string[] excludedTags, bool matchArguments, ushort entryAddress, ushort requiredRegisterCount, ushort requiredCallStackDepth)
+    internal readonly struct Handler(GesMessageSignature signature, string[] requiredTags, string[][]? requiredTagAlternatives, string[] excludedTags, bool matchArguments, ushort entryAddress, ushort requiredRegisterCount, ushort requiredCallStackDepth, ushort[]? resolvedArguments = null)
     {
         internal GesMessageSignature Signature { get; } = signature;
         internal string[] RequiredTags { get; } = requiredTags;
@@ -39,6 +39,8 @@ internal sealed class GesLinkedProgram
         internal ushort EntryAddress { get; } = entryAddress;
         internal ushort RequiredRegisterCount { get; } = requiredRegisterCount;
         internal ushort RequiredCallStackDepth { get; } = requiredCallStackDepth;
+        // The ascending positions of the `resolved` arguments, or null (specs/HostRuntime.md#resolved-arguments).
+        internal ushort[]? ResolvedArguments { get; } = resolvedArguments;
     }
 
     internal IGesProgramProfiler? Profiler { get; set; }
@@ -136,7 +138,8 @@ internal sealed class GesLinkedProgram
                 bind.Kind == MessageHandler,
                 bind.EntryAddress,
                 bind.RequiredRegisterCount,
-                bind.RequiredCallStackDepth);
+                bind.RequiredCallStackDepth,
+                bind.ResolvedArguments.Count > 0 ? [.. bind.ResolvedArguments] : null);
         }
 
         return handlers;

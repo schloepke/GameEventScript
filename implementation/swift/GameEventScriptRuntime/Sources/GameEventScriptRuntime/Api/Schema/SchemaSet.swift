@@ -80,7 +80,6 @@ public final class GesSchemaSet: @unchecked Sendable {
             var path: [GesResolvedDeclaration] = []
             try Self.checkNesting(declaration, &path, &visited)
         }
-        for handle in orderedHandles { try handle.scope.checkHandleState(handle) }
         for file in files { try file.resolveRecordDefaults() }
         for declaration in ordered where declaration.isPacked { try GesSchemaBinder.checkPacked(declaration) }
         for declaration in ordered where declaration.syntax.wireGroup != nil { try GesSchemaBinder.checkEncodable(declaration) }
@@ -646,18 +645,6 @@ final class GesFileScope {
             }
         }
         return type
-    }
-
-    // A state field named `id`, `version` or `root` would collide with the handle's members; a type without state has none.
-    func checkHandleState(_ handle: GesResolvedHandle) throws {
-        guard let state = handle.state else { return }
-        for name in ["id", "version", "root"] where state.fields.contains(where: { $0.name == name }) || state.computed.contains(where: { $0.name == name }) {
-            throw error(
-                Code.invalidHandle,
-                handle.syntax.stateOffset,
-                "The state ':\(state.name)' of '@\(handle.name)' has a field '\(name)', which collides with the handle's members."
-            )
-        }
     }
 
     func handle(_ name: String, _ offset: Int) throws -> GesResolvedHandle {

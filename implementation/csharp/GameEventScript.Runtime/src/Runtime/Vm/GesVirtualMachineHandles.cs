@@ -11,24 +11,14 @@ namespace GameEventScript.Runtime.Vm;
 // Handle members, type checks and lazy state reads (specs/Language.md#handles, specs/HostRuntime.md#handles).
 internal partial class GesVirtualMachine
 {
-    // Keys of the per-invocation state cache: type and identity as handle equality has them, the carried version and the
-    // projection.
-    private sealed class HandleStateComparer : IEqualityComparer<GesHandle>
-    {
-        internal static readonly HandleStateComparer Instance = new();
-
-        public bool Equals(GesHandle? left, GesHandle? right)
-            => left is not null && right is not null && left.Equals(right) && GesHandleStates.VersionEquals(left.Version, right.Version) &&
-               string.Equals(left.Projection, right.Projection, StringComparison.Ordinal);
-
-        public int GetHashCode(GesHandle handle) => handle.GetHashCode();
-    }
-
     private static readonly string[] PartIdKeys = ["part", "root"];
     private static readonly string[] RootIdKeys = ["root"];
 
     // The states the running handler invocation has read; it survives pauses and ends with the invocation.
     private Dictionary<GesHandle, GesHandleState>? _handleStates;
+    // The handles of the running message's snapshot: its `resolved` arguments and the handles that came with it, each
+    // with whether it was answered missing (specs/HostRuntime.md#resolved-arguments).
+    private Dictionary<GesHandle, bool>? _handleSnapshot;
     private GesHandleResolveCall? _handleResolveCall;
     private GesHandleResolveBatch? _handleResolveBatch;
     private HashSet<GesHandle>? _handleBatchSeen;
@@ -46,7 +36,17 @@ internal partial class GesVirtualMachine
         _handleLists?.Clear();
         _handleListsCollected = false;
         _handleContext = null;
+        _handleSnapshot = null;
         ClearStoreHandles();
+    }
+
+    // Seeds the invocation's state cache with the snapshot of the message it runs for (specs/HostRuntime.md#resolved-arguments).
+    internal void SeedHandleSnapshot(GesHeldSnapshot? snapshot)
+    {
+        if (snapshot is null) return;
+        _handleSnapshot = snapshot.Missing;
+        var states = _handleStates ??= new Dictionary<GesHandle, GesHandleState>(GesHandleStateComparer.Instance);
+        foreach (var entry in snapshot.States) Cache(states, entry.Key, entry.Value);
     }
 
     // The parts of a handle type text `@Name`, `@Name(:P)`, `@Name~` or `@Name(:P)~`, located without allocating.
@@ -129,7 +129,7 @@ internal partial class GesVirtualMachine
             {
                 var state = GesHandleStates.Narrow(binding.Type, handle.WithView(default, projection), target, wider);
                 narrowed = handle.WithView(state.Version, projection);
-                (_handleStates ??= new Dictionary<GesHandle, GesHandleState>(HandleStateComparer.Instance)).TryAdd(narrowed, state);
+                (_handleStates ??= new Dictionary<GesHandle, GesHandleState>(GesHandleStateComparer.Instance)).TryAdd(narrowed, state);
             }
         }
 
@@ -144,55 +144,13 @@ internal partial class GesVirtualMachine
         SetValue(destinationRegister, in result);
     }
 
-    // Reads a member of a handle: the identity members need no state, every other member reads the resolved state.
+    // Reads a member of a handle: the meta members `@...` read the identity and the local view without a state read
+    // (specs/Language.md#meta-members), every other member reads the resolved state.
     private void ReadHandleMember(ushort destinationRegister, string key, GesHandle handle)
     {
-        switch (key)
-        {
-            case "id":
-                if (handle.HasPart)
-                {
-                    var values = new GesValue[2];
-                    values[0] = handle.Part;
-                    values[1] = handle.Id;
-                    SetMap(destinationRegister, new GesValueMap(PartIdKeys, values));
-                }
-                else
-                {
-                    var id = handle.Id;
-                    SetValue(destinationRegister, in id);
-                }
-
-                return;
-            case "version":
-                var version = handle.Version;
-                SetValue(destinationRegister, in version);
-                return;
-            // Without a static type the root type is unknown, so `root` gives nothing and never reads state.
-            case "root":
-                SetNothing(destinationRegister);
-                return;
-            // `@id` is `id` of a type with a root, statically known: `root` and, for a type with a part, `part`; a handle
-            // without a part holds only its root's id.
-            case "@id":
-                if (handle.HasPart)
-                {
-                    var values = new GesValue[2];
-                    values[0] = handle.Part;
-                    values[1] = handle.Id;
-                    SetMap(destinationRegister, new GesValueMap(PartIdKeys, values));
-                }
-                else SetMap(destinationRegister, new GesValueMap(RootIdKeys, [handle.Id]));
-
-                return;
-        }
-
-        // `@Root` names the root type of an attached or keyed type: the root's handle, from the root's id, without a version.
         if (key.Length > 1 && key[0] == '@')
         {
-            var root = new GesValue();
-            root.SetHandle(GesHandle.FromWire(key.Substring(1), handle.Id, default, default, false));
-            SetValue(destinationRegister, in root);
+            ReadHandleMetaMember(destinationRegister, key, handle);
             return;
         }
 
@@ -204,6 +162,147 @@ internal partial class GesVirtualMachine
         }
 
         SetNothing(destinationRegister);
+    }
+
+    private void ReadHandleMetaMember(ushort destinationRegister, string key, GesHandle handle)
+    {
+        switch (key)
+        {
+            // `@id` of a type with a part reads part and root; of a type with a root and without a part, which holds its
+            // root's id as its own, only the root; otherwise the plain id. `@rootId` is `@id` of a statically known type
+            // with a root.
+            case "@id":
+            case "@rootId":
+                if (handle.HasPart)
+                {
+                    var values = new GesValue[2];
+                    values[0] = handle.Part;
+                    values[1] = handle.Id;
+                    SetMap(destinationRegister, new GesValueMap(PartIdKeys, values));
+                }
+                else if (key == "@rootId" || HandleBinding(handle)?.Type.Root is not null) SetMap(destinationRegister, new GesValueMap(RootIdKeys, [handle.Id]));
+                else
+                {
+                    var id = handle.Id;
+                    SetValue(destinationRegister, in id);
+                }
+
+                return;
+            case "@version":
+                var version = handle.Version;
+                SetValue(destinationRegister, in version);
+                return;
+            case "@part":
+                if (handle.HasPart)
+                {
+                    var part = handle.Part;
+                    SetValue(destinationRegister, in part);
+                }
+                else SetNothing(destinationRegister);
+
+                return;
+            // Without a static type the root type is the one the host's type names, if it is known.
+            case "@root":
+                if (HandleBinding(handle)?.Type.Root is { } rootType) SetRootHandle(destinationRegister, rootType.Name, handle);
+                else SetNothing(destinationRegister);
+                return;
+            case "@cached":
+                SetBoolean(destinationRegister, HandleCached(handle));
+                return;
+            case "@resolved":
+                SetBoolean(destinationRegister, HandleResolved(handle));
+                return;
+            case "@missing":
+                if (HandleMissing(handle) is { } missing) SetBoolean(destinationRegister, missing);
+                else SetNothing(destinationRegister);
+                return;
+        }
+
+        // `@Root` names the statically known root type of an attached or keyed type.
+        if (key[1] is >= 'A' and <= 'Z') SetRootHandle(destinationRegister, key.Substring(1), handle);
+        else SetNothing(destinationRegister);
+    }
+
+    // The root's handle, from the root's id, without a version.
+    private void SetRootHandle(ushort destinationRegister, string rootName, GesHandle handle)
+    {
+        var root = new GesValue();
+        root.SetHandle(GesHandle.FromWire(rootName, handle.Id, default, default, false));
+        SetValue(destinationRegister, in root);
+    }
+
+    // `h.@cached`: on an authoritative resolver whether the object exists, on a cache whether it holds the object, a
+    // state of this message's snapshot included (specs/HostRuntime.md#resolver-authority).
+    private bool HandleCached(GesHandle handle)
+    {
+        if (SnapshotMissing(handle) is { } missing) return !missing;
+        if (HandleBinding(handle) is not { } binding) return false;
+        if (ResolverContains(binding, handle) is { } contained) return contained;
+        return binding.Resolver.Authority == GesHandleAuthority.Authoritative && Exists(binding, handle);
+    }
+
+    // `h.@resolved`: always on an authoritative resolver; on a cache for a handle of this message's snapshot and for a
+    // pinned handle the cache holds in exactly that version.
+    private bool HandleResolved(GesHandle handle)
+    {
+        if (HandleBinding(handle) is not { } binding || binding.Resolver.Authority == GesHandleAuthority.Authoritative) return true;
+        return SnapshotMissing(handle) is not null || handle.HasVersion && ResolverContains(binding, handle) == true;
+    }
+
+    // `h.@missing`: whether the object is missing where that is known, otherwise nothing.
+    private bool? HandleMissing(GesHandle handle)
+    {
+        if (SnapshotMissing(handle) is { } missing) return missing;
+        if (HandleBinding(handle) is not { } binding) return true;
+        if (binding.Resolver.Authority == GesHandleAuthority.Authoritative)
+            return !(ResolverContains(binding, handle) ?? Exists(binding, handle));
+        return handle.HasVersion && ResolverContains(binding, handle) == true ? false : null;
+    }
+
+    // Whether this message's snapshot holds the object: false when it was resolved present, true when missing, null when
+    // the snapshot does not hold it.
+    private bool? SnapshotMissing(GesHandle handle)
+        => _handleSnapshot is { } snapshot && snapshot.TryGetValue(handle, out var missing) ? missing : null;
+
+    private static bool? ResolverContains(GesHandleBinding binding, GesHandle handle)
+    {
+        try
+        {
+            return binding.Resolver.Contains(handle);
+        }
+        catch (GesFatalRuntimeException)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            throw GesHandleStates.Fault(GesDiagnosticCodes.RuntimeHandleResolveFailed, $"The resolver of @{handle.TypeName} failed.", handle.ToString(), exception);
+        }
+    }
+
+    // Whether an authoritative resolver's object exists: a type with state reads the full state, a type without state
+    // lists its objects.
+    private bool Exists(GesHandleBinding binding, GesHandle handle)
+    {
+        if (binding.Type.HasState) return !ResolveHandleState(handle.WithView(default, "")).State.IsNothing;
+        IReadOnlyList<GesHandle>? handles;
+        try
+        {
+            handles = binding.Resolver.Handles(binding.Type.Part is null ? null : GesHandle.FromWire(binding.Type.Root!.Name, handle.Id, default, default, false));
+        }
+        catch (GesFatalRuntimeException)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            throw GesHandleStates.Fault(GesDiagnosticCodes.RuntimeHandleResolveFailed, $"The resolver of @{handle.TypeName} failed.", handle.ToString(), exception);
+        }
+
+        if (handles is null) return false;
+        for (var index = 0; index < handles.Count; index++)
+            if (handles[index] is { } listed && listed.Equals(handle)) return true;
+        return false;
     }
 
     // `h as :State` gives the whole state of a handle with the full view, `h as :P` the state of a projection that is the
@@ -269,7 +368,7 @@ internal partial class GesVirtualMachine
     // of the invocation is reused, and a cached full state serves narrower views.
     private GesHandleState ResolveHandleState(GesHandle handle)
     {
-        var states = _handleStates ??= new Dictionary<GesHandle, GesHandleState>(HandleStateComparer.Instance);
+        var states = _handleStates ??= new Dictionary<GesHandle, GesHandleState>(GesHandleStateComparer.Instance);
         if (states.TryGetValue(handle, out var cached)) return cached;
         // Without a resolver, which only a read without a static type reaches, the object reads as missing.
         if (HandleBinding(handle) is not { } binding) return default;
@@ -328,7 +427,7 @@ internal partial class GesVirtualMachine
                         (!handle.HasVersion || GesHandleStates.VersionEquals(element.Version, handle.Version));
             if (!found) continue;
             var batch = _handleResolveBatch ??= new GesHandleResolveBatch();
-            var seen = _handleBatchSeen ??= new HashSet<GesHandle>(HandleStateComparer.Instance);
+            var seen = _handleBatchSeen ??= new HashSet<GesHandle>(GesHandleStateComparer.Instance);
             try
             {
                 batch.Add(handle, binding.Type, projection, HandleParty);

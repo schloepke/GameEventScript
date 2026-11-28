@@ -17,8 +17,8 @@ function section(type, payload, { flags = 1, version = 1 } = {}) {
     return Buffer.concat([u16(type), u16(flags), u16(version), u16(0), u32(payload.length), payload]);
 }
 
-function binding(kind, id, name, args, { required = 0xFFFF, excluded = 0xFFFF, entry = 0xFFFF, registers = 0, depth = 0, alternatives = null } = {}) {
-    return Buffer.concat([Buffer.from([kind, alternatives === null ? 0 : 1]), ...[id, name, args, required, excluded, entry, registers, depth, alternatives ?? 0].map(u16)]);
+function binding(kind, id, name, args, { required = 0xFFFF, excluded = 0xFFFF, entry = 0xFFFF, registers = 0, depth = 0, alternatives = null, flags = null } = {}) {
+    return Buffer.concat([Buffer.from([kind, flags ?? (alternatives === null ? 0 : 1)]), ...[id, name, args, required, excluded, entry, registers, depth, alternatives ?? 0].map(u16)]);
 }
 
 function file(...sections) {
@@ -118,6 +118,21 @@ test('tag alternatives are read as groups and shown with |', () => {
     const malformed = Buffer.concat([u32(1), u32(2), u16(3), u16(2)]);
     const cut = readGesb(file(section(0x0002, strings), section(0x0003, malformed), section(0x0004, Buffer.concat([u32(1), binding(0x11, 0, 1, 0xFFFF, { alternatives: 0 })]))));
     assert.match(cut.problems.map(item => item.message).join('\n'), /malformed/);
+});
+
+test('resolved arguments lead the handler list and are shown in the signature', () => {
+    const strings = Buffer.concat([u32(5), ...['m', 'Hit', 'a', 'b', 'c'].map(text)]);
+    // List 0: the arguments; list 1: resolved [0, 2], then the group a | b.
+    const lists = Buffer.concat([u32(2), u32(3), u16(2), u16(3), u16(4), u32(6), u16(2), u16(0), u16(2), u16(2), u16(2), u16(3)]);
+    const metadata = Buffer.concat([u16(0), u16(1), u16(1), u16(0), Buffer.alloc(8)]);
+    const bindings = Buffer.concat([u32(1), binding(0x10, 0, 1, 0, { entry: 0, alternatives: 1, flags: 3 })]);
+    const program = readGesb(file(section(0x0001, metadata), section(0x0002, strings), section(0x0003, lists), section(0x0004, bindings), section(0x0010, u32(0))));
+    assert.deepEqual(program.problems, []);
+    assert.deepEqual(program.bindings[0].resolvedArguments, [0, 2]);
+    assert.deepEqual(program.bindings[0].tagAlternatives, [['a', 'b']]);
+    assert.match(renderBody(program, null), /Hit\(a resolved, b, c resolved\)/);
+    const trailing = readGesb(file(section(0x0002, strings), section(0x0003, lists), section(0x0004, Buffer.concat([u32(1), binding(0x10, 0, 1, 0, { alternatives: 1, flags: 2 })]))));
+    assert.match(trailing.problems.map(item => item.message).join('\n'), /malformed/);
 });
 
 test('highlighted sources keep one element per line', () => {

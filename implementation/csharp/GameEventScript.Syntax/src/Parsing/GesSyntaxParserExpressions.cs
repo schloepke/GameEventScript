@@ -661,7 +661,9 @@ internal sealed partial class GesSyntaxParser
             {
                 _tree.StartNodeAt(start, GesSyntaxNodeKind.MemberAccessExpression);
                 SkipNewLines();
-                ExpectFieldName();
+                // `.@name` reads a handle meta member, `.name` a field.
+                if (Current.Kind == HandleMetaName) Advance();
+                else ExpectFieldName();
                 Role(GesSyntaxRole.Member);
                 expression = FinishNode(Merged(expression.Depth, expression));
                 continue;

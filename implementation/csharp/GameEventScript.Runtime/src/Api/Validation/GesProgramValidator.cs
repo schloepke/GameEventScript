@@ -119,6 +119,7 @@ internal static class GesProgramValidator
             }
             ValidateBindingText(program, bind, index);
             ValidateTagAlternatives(program, bind, index, ref validatedAlternatives);
+            ValidateResolvedArguments(bind, index);
             // A message-name handler receives exactly one direct `:Message` argument under the fixed synthetic label.
             if (bind.Kind == MessageNameHandler && (bind.ArgumentNames.Count != 1 || !MatchesAscii(program.StringConstants, bind.ArgumentNames[0], "message")))
                 Throw(GesProgramFormatErrorCode.InvalidProgram, "A message-name handler binding must record exactly the argument name 'message'.", (ushort)GesSectionType.Bindings, index);
@@ -174,7 +175,7 @@ internal static class GesProgramValidator
     private static void ValidateHandleTypeBinding(GameEventScriptProgram program, GesBindingSegment.Entry bind, int index, ref HashSet<string>? names)
     {
         if (!IsPortableTypeName(program.StringConstants, bind.Name) || bind.ArgumentNames.Count != 4 || bind.Id != ushort.MaxValue
-            || bind.RequiredTags.Count != 0 || bind.ExcludedTags.Count != 0 || bind.RequiredTagAlternatives.Count != 0
+            || bind.RequiredTags.Count != 0 || bind.ExcludedTags.Count != 0 || bind.RequiredTagAlternatives.Count != 0 || bind.ResolvedArguments.Count != 0
             || bind.RequiredRegisterCount != 0 || bind.RequiredCallStackDepth != 0)
             Throw(GesProgramFormatErrorCode.InvalidProgram, "A handle type binding needs a type name, a four-word hash, no ID, no tags and no resources.", (ushort)GesSectionType.Bindings, index);
         if (bind.EntryAddress != ushort.MaxValue && bind.EntryAddress >= program.Code.Count)
@@ -192,8 +193,8 @@ internal static class GesProgramValidator
     private static bool? IsHandleTypeOperand(GameEventScriptProgram program, ushort stringIndex, HashSet<string>? handleTypeNames)
     {
         var text = program.StringConstants.Resolve(stringIndex);
-        // `@id` is the identity member of the root of a type without a part, not a handle type name.
-        if (text.Length == 0 || text[0] != '@' || text == "@id") return null;
+        // A lowercase `@name` is a handle meta member such as `@id` or `@cached`, not a handle type name.
+        if (text.Length < 2 || text[0] != '@' || text[1] is >= 'a' and <= 'z') return null;
         var name = text.EndsWith("~", StringComparison.Ordinal) ? text[1..^1] : text[1..];
         var open = name.IndexOf('(');
         if (open >= 0)
@@ -511,6 +512,21 @@ internal static class GesProgramValidator
 
     // Each alternative group of a handler holds at least two distinct tags; a single tag belongs to RequiredTags. Group
     // sets shared by several handlers (as the Program reader produces) are checked once.
+    // The resolved arguments of a message handler name distinct argument positions in ascending order
+    // (specs/BinaryFormat.md#bindings).
+    private static void ValidateResolvedArguments(GesBindingSegment.Entry bind, int index)
+    {
+        var positions = bind.ResolvedArguments;
+        if (positions.Count == 0) return;
+        if (bind.Kind != MessageHandler)
+            Throw(GesProgramFormatErrorCode.InvalidProgram, "Only a message handler binding may mark resolved arguments.", (ushort)GesSectionType.Bindings, index);
+        for (var position = 0; position < positions.Count; position++)
+        {
+            if (positions[position] >= bind.ArgumentNames.Count || (position > 0 && positions[position] <= positions[position - 1]))
+                Throw(GesProgramFormatErrorCode.InvalidProgram, "Resolved argument positions must ascend and name arguments of the handler.", (ushort)GesSectionType.Bindings, index);
+        }
+    }
+
     private static void ValidateTagAlternatives(GameEventScriptProgram program, GesBindingSegment.Entry bind, int bindingIndex, ref HashSet<object>? validated)
     {
         if (bind.RequiredTagAlternatives.Count == 0) return;

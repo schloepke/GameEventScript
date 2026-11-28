@@ -15,6 +15,10 @@ internal static class GesHandleTypeNames
     internal static bool IsHandleType(string? typeName)
         => !string.IsNullOrEmpty(typeName) && (typeName![0] == '@' || typeName.IndexOf('|') >= 0);
 
+    // The handle meta members (specs/Language.md#meta-members), which read the identity and the local view of a handle.
+    internal static bool IsKnownMetaMember(string member)
+        => member is "@id" or "@version" or "@root" or "@part" or "@cached" or "@resolved" or "@missing";
+
     // The name without `@` and projection and whether `~` requires a version.
     internal static (string Name, bool Versioned) Split(string alternative)
     {

@@ -154,6 +154,13 @@ final class GesAstValidator {
 
     private func parameterTypeHints(_ d: GesDefinition) {
         for p in d.parameters {
+            if p.resolved && !d.kind.hasSuffix("andler") {
+                let owner = d.kind.prefix(1).uppercased() + d.kind.dropFirst()
+                let message = "\(owner) '\(d.name)' parameter '\(p.name)' is marked 'resolved'; only handler parameters wait for current state."
+                report("validate.invalidHandleUse", p.location, symbol: p.name, kind: .variable, message: message)
+            } else if p.resolved && !GesHandleTypeNames.isHandleType(p.type) {
+                report("validate.invalidHandleUse", p.location, symbol: p.name, kind: .variable, message: "Parameter '\(p.name)' is marked 'resolved', but its type is no handle type.")
+            }
             if let type = p.type, GesHandleTypeNames.isHandleType(type) {
                 handleTypeName(type, p.location)
             } else if let type = p.type, !parameterType(type) {
@@ -333,10 +340,17 @@ final class GesAstValidator {
         switch e.kind {
         case .name, .handler: break
         case .member(let target, let member):
-            if case let type = infer(target, types), GesHandleTypeNames.isHandleType(type) {
-                if member == "version" || member == "root" || statelessAlternative(type) != nil {
+            let type = infer(target, types)
+            let meta = Self.isHandleMetaMember(member)
+            if meta && !GesHandleTypeNames.isKnownMetaMember(member) {
+                let message = "'.\(member)' is no handle meta member; they are '.@id', '.@version', '.@root', '.@part', '.@cached', '.@resolved' and '.@missing'."
+                report("validate.invalidHandleUse", e.location, symbol: member, kind: .type, message: message)
+            } else if meta && !type.isEmpty && type != "unknown" && !GesHandleTypeNames.isHandleType(type) {
+                report("validate.invalidHandleUse", e.location, symbol: member, kind: .type, message: "'.\(member)' reads a handle meta member, but the value is ':\(type)', no handle.")
+            } else if GesHandleTypeNames.isHandleType(type) {
+                if meta || statelessAlternative(type) != nil {
                     handleMember(e, member, type)
-                } else if member != "id" && GesHandleTypeNames.hasProjection(type) {
+                } else if GesHandleTypeNames.hasProjection(type) {
                     projectedMember(e, member, type)
                 }
             }
@@ -533,7 +547,9 @@ final class GesAstValidator {
         }
     }
 
-    // `h.version` needs a type with versions, `h.root` types with one root type and any state member types with state;
+    private static func isHandleMetaMember(_ member: String) -> Bool { member.utf8.count > 1 && member.utf8.first == 0x40 }
+
+    // `h.@version` needs a type with versions, `h.@root` types with one root type and any state member types with state;
     // other alternatives are not declared and already reported.
     private func handleMember(_ e: GesExpression, _ member: String, _ typeName: String) {
         var versioned = false
@@ -543,12 +559,12 @@ final class GesAstValidator {
             versioned = versioned || type.version != .none
             if !type.hasState && stateless == nil { stateless = type }
         }
-        if let stateless, member != "id" && member != "version" && member != "root" {
+        if let stateless, !Self.isHandleMetaMember(member) {
             let message = "'@\(stateless.name)' has no state, so '\(member)' reads nothing; declare it with 'of :State' to read state."
             report("validate.invalidHandleUse", e.location, symbol: member, kind: .type, message: message)
-        } else if member == "version" && !versioned {
+        } else if member == "@version" && !versioned {
             report("validate.invalidHandleUse", e.location, symbol: typeName, kind: .type, message: "'\(typeName)' has no versions.")
-        } else if member == "root" && typeName.unicodeScalars.contains("|") && GesHandleTypeNames.commonRoot(typeName, handleTypes) == nil {
+        } else if member == "@root" && typeName.unicodeScalars.contains("|") && GesHandleTypeNames.commonRoot(typeName, handleTypes) == nil {
             report("validate.invalidHandleUse", e.location, symbol: typeName, kind: .type, message: noCommonRoot(typeName))
         }
     }

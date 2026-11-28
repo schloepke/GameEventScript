@@ -182,6 +182,8 @@ internal static class GesSourceHighlighting
 
     private static GesSyntaxKind Classify(GesTokenKind kind, string text, GesSyntaxRole role)
     {
+        // A handle meta member such as `@id` keeps its member role but names a fixed language member.
+        if (kind == GesTokenKind.HandleMetaName) return GesSyntaxKind.Builtin;
         switch (role)
         {
             case GesSyntaxRole.None:

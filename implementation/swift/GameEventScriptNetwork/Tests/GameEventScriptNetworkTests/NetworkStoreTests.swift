@@ -1,9 +1,10 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-import GameEventScriptNetwork
 @_spi(Network) import GameEventScriptRuntime
 import XCTest
+
+@testable import GameEventScriptNetwork
 
 // Stores on a connection (specs/Network.md#stores): index and resolve requests, entries in full and as deltas, the
 // receiver cache, sending state and the order of store frames before latest messages.
@@ -367,6 +368,109 @@ final class NetworkStoreTests: XCTestCase {
         XCTAssertEqual(try loop.client.fetch(drone, module: ""), .queued)
         try settle(loop, &now)
         XCTAssertTrue(drain(loop.client).contains("closed network.queueFull"))
+    }
+
+    private final class Waiter: GesHandleWaiter {
+        private(set) var arrivals = 0
+
+        func arrived() { arrivals += 1 }
+    }
+
+    // Asks the resolver for the current answer of one handle, as a host does for a resolved parameter.
+    private func current(_ resolver: any GesHandleResolver, _ type: GesHandleType, _ handle: GesHandle, _ waiter: Waiter, _ repeated: Bool) throws -> GesHandleResolveCall.AnswerKind {
+        let batch = GesHandleResolveBatch()
+        defer { batch.end() }
+        let call = batch.add(handle, type, nil, 0)
+        if repeated { call.markRepeated() }
+        try resolver.resolveCurrent(batch, waiter: waiter)
+        return call.answer
+    }
+
+    func testTheCacheResolverWaitsForWhatIsNotCurrentAndAnswersFromTheCacheOtherwise() throws {
+        let set = try set()
+        let network = try set.network("Game").bind()
+        let loop = try connected(network)
+        let handle = try GesHandle(typeName: "Mind", keyedBy: try target(4))
+        let minds = Objects()
+        minds[handle] = (brain(3), 0)
+        let drones = Objects()
+        drones[try drone(2)] = (composition("two", 2), 4)
+        let mind = type(set, "Mind")
+        let drone = type(set, "Drone")
+        try loop.server.own(mind, resolver: minds)
+        try loop.server.own(drone, resolver: drones)
+        let mindResolver = try loop.client.resolver(mind)
+        let droneResolver = try loop.client.resolver(drone)
+        XCTAssertEqual(mindResolver.authority, .cache)
+        let waiter = Waiter()
+        var now: Int64 = 0
+
+        // A store without sending state is asked; the waiter hears of the answer, and the repeated ask takes it.
+        XCTAssertEqual(try current(mindResolver, mind, handle, waiter, false), .pending)
+        XCTAssertEqual(try current(mindResolver, mind, handle, waiter, false), .pending)
+        try settle(loop, &now)
+        XCTAssertEqual(waiter.arrivals, 1)
+        XCTAssertEqual(try current(mindResolver, mind, handle, waiter, true), .state)
+        XCTAssertEqual(try mindResolver.contains(handle), true)
+
+        // A later message asks again even though the cache holds the entry.
+        XCTAssertEqual(try current(mindResolver, mind, handle, waiter, false), .pending)
+        try settle(loop, &now)
+        XCTAssertEqual(waiter.arrivals, 2)
+
+        // A store with sending state already sent what the message names: its cache answers at once, missing included.
+        XCTAssertEqual(try current(droneResolver, drone, try self.drone(2), waiter, false), .missing)
+        XCTAssertEqual(try loop.client.resolve([try self.drone(2)]), .queued)
+        try settle(loop, &now)
+        XCTAssertEqual(try current(droneResolver, drone, try self.drone(2), waiter, false), .state)
+        XCTAssertEqual(try droneResolver.contains(try GesHandle(typeName: "Drone", id: .integer(2), version: .integer(4))), true)
+        XCTAssertEqual(try droneResolver.contains(try GesHandle(typeName: "Drone", id: .integer(2), version: .integer(5))), false)
+
+        // A closed connection answers from the cache and wakes every waiter.
+        XCTAssertEqual(try current(mindResolver, mind, handle, waiter, false), .pending)
+        loop.client.close("")
+        XCTAssertEqual(waiter.arrivals, 3)
+        XCTAssertEqual(try current(mindResolver, mind, handle, waiter, true), .state)
+    }
+
+    func testAFullCacheEvictsTheLeastRecentlyUsedEntriesAndTheOwnerForgetsThem() throws {
+        let set = try set()
+        let network = try set.network("Game").bind()
+        var options = GesNetworkOptions.plain
+        options.maxStoreBytes = 25
+        let loop = try connected(network, options)
+        let drones = Objects()
+        for id in 0..<3 { drones[try self.drone(Int64(id))] = (composition("drone \(id)", Int64(id)), 1) }
+        let drone = type(set, "Drone")
+        try loop.server.own(drone, resolver: drones)
+        let resolver = try loop.client.resolver(drone)
+        let binding = GesHandleBinding(type: drone, resolver: resolver)
+        var now: Int64 = 0
+        let link = loop.server.storeLinks[network.findStore("Drone")!.index]
+
+        XCTAssertEqual(try loop.client.resolve([try self.drone(0)]), .queued)
+        try settle(loop, &now)
+        XCTAssertEqual(try loop.client.resolve([try self.drone(1)]), .queued)
+        try settle(loop, &now)
+        XCTAssertEqual(try loop.client.store(drone).entries.count, 2)
+        // Each entry takes 10 bytes, so a third exceeds the limit. Reading drone 0 makes drone 1 the least recently used entry.
+        XCTAssertFalse(try read(binding, drone, try self.drone(0)).state.isNothing)
+        XCTAssertEqual(link.held.count, 2)
+
+        XCTAssertEqual(try loop.client.resolve([try self.drone(2)]), .queued)
+        try settle(loop, &now)
+        XCTAssertEqual(loop.client.state, .connected)
+        let cached = try loop.client.store(drone).entries.map { $0.handle.withView(.nothing, "") }
+        XCTAssertEqual(Set(cached), Set([try self.drone(0), try self.drone(2)]))
+        XCTAssertEqual(cached.count, 2)
+        XCTAssertEqual(link.held.count, 2)
+        XCTAssertNil(link.held[.init(GesStore.entryId(try self.drone(1)))])
+
+        // The owner sends a forgotten entry in full again.
+        XCTAssertTrue(try read(binding, drone, try self.drone(1)).state.isNothing)
+        try settle(loop, &now)
+        XCTAssertEqual(loop.client.state, .connected)
+        XCTAssertTrue(try read(binding, drone, try self.drone(1)).state.description.contains("drone 1"))
     }
 
     func testAnOwnerWithoutAResolverAnswersAnEmptyIndex() throws {

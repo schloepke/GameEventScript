@@ -146,6 +146,19 @@ internal static partial class GesCSharpModelEmitter
         code.Line("/// <param name=\"batch\">The calls of one type, projection and part shape.</param>");
         code.Line("public void ResolveMany(GesHandleResolveBatch batch) => ((IGesHandleResolver)Store).ResolveMany(batch);");
         code.Blank();
+        code.Line("/// <summary>Gets whether the untyped store reads the entries themselves or a copy of another side's entries.</summary>");
+        code.Line("public GesHandleAuthority Authority => ((IGesHandleResolver)Store).Authority;");
+        code.Blank();
+        code.Line("/// <summary>Answers whether the untyped store holds an entry, without reading its state.</summary>");
+        code.Line("/// <param name=\"handle\">The handle, with the version it carries, if any.</param>");
+        code.Line("/// <returns>Whether the store holds the entry, or null to let the host find out.</returns>");
+        code.Line("public bool? Contains(GesHandle handle) => ((IGesHandleResolver)Store).Contains(handle);");
+        code.Blank();
+        code.Line("/// <summary>Answers the reads of a message's resolved arguments through the untyped store, without blocking.</summary>");
+        code.Line("/// <param name=\"batch\">The calls of one type, projection and part shape.</param>");
+        code.Line("/// <param name=\"waiter\">The waiter to notify when a pending answer has arrived.</param>");
+        code.Line("public void ResolveCurrent(GesHandleResolveBatch batch, IGesHandleWaiter waiter) => ((IGesHandleResolver)Store).ResolveCurrent(batch, waiter);");
+        code.Blank();
         code.Line($"private static GesHandleType __HandleType => {set}.HandleType({GesSchemaPlanner.Literal(handle.Name, false)});");
         if (dependencies.Count > 0)
         {

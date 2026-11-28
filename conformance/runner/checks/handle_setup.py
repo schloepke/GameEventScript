@@ -7,7 +7,7 @@ from core.corpus import InvalidDocument, closed
 from checks import runtime_checks, schema_api_checks
 
 KINDS = {'scriptApi', 'loadError', 'compileError', 'compileMetadata', 'bytecode', 'bytecodeSnapshot'}
-ANSWERS = ('document', 'record', 'missing', 'notVisible', 'fail')
+ANSWERS = ('document', 'record', 'missing', 'notVisible', 'fail', 'pending')
 REF_ANSWERS = ('version', 'missing', 'fail')
 TYPE_NAME = re.compile(r'[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*\Z')
 HANDLE = re.compile(r'@[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*:.+', re.S)
@@ -27,13 +27,13 @@ def answer(raw):
         raise InvalidDocument('A handle answer names a handle in its text form')
     kinds = [key for key in ANSWERS if key in raw]
     if len(kinds) != 1:
-        raise InvalidDocument('A handle answer has exactly one of document, record, missing, notVisible and fail')
+        raise InvalidDocument('A handle answer has exactly one of document, record, missing, notVisible, fail and pending')
     kind = kinds[0]
-    if kind in ('missing', 'notVisible', 'fail'):
+    if kind in ('missing', 'notVisible', 'fail', 'pending'):
         if raw[kind] is not True:
-            raise InvalidDocument('missing, notVisible and fail are written as true')
+            raise InvalidDocument('missing, notVisible, fail and pending are written as true')
         if kind != 'missing' and 'version' in raw:
-            raise InvalidDocument('A failing or not visible answer has no version')
+            raise InvalidDocument('A failing, not visible or pending answer has no version')
         text = None
     elif not isinstance(raw[kind], str):
         raise InvalidDocument('A document or record answer is text')
@@ -97,13 +97,19 @@ def prepare(case):
         return None
     if case.kind not in KINDS:
         raise InvalidDocument('A handle setup belongs to compiler, loading and script cases')
-    closed(raw, {'schemas', 'hostSchemas', 'resolvers', 'answers', 'resolveRefs', 'stores', 'lists', 'enumerable'}, 'handle setup')
+    closed(raw, {'schemas', 'hostSchemas', 'resolvers', 'answers', 'resolveRefs', 'stores', 'lists', 'enumerable', 'caches', 'held'}, 'handle setup')
     schemas = texts(raw.get('schemas'), 'schemas')
     host = texts(raw['hostSchemas'], 'hostSchemas') if 'hostSchemas' in raw else schemas
     resolvers = raw.get('resolvers')
     if resolvers is not None:
         names(resolvers, 'Resolvers')
     enumerable = names(raw['enumerable'], 'Enumerable types') if 'enumerable' in raw else None
+    caches = names(raw['caches'], 'Cache types') if 'caches' in raw else []
+    held = raw.get('held', [])
+    if not isinstance(held, list) or any(not isinstance(text, str) or not HANDLE.fullmatch(text) for text in held) or len(set(held)) != len(held):
+        raise InvalidDocument('held lists distinct handles in their text form')
+    if held and not caches:
+        raise InvalidDocument('Only a cache resolver holds handles')
     stores = store_setup(raw['stores']) if 'stores' in raw else None
     lists = raw.get('lists', [])
     if not isinstance(lists, list):
@@ -119,8 +125,8 @@ def prepare(case):
     refs = raw.get('resolveRefs', [])
     if not isinstance(refs, list) or any(not isinstance(text, str) or not HANDLE.fullmatch(text) for text in refs):
         raise InvalidDocument('resolveRefs lists handles in their text form')
-    if (case.kind != 'scriptApi') and (answers or refs or lists or stores is not None):
-        raise InvalidDocument('Only script cases answer state reads, list handles, read stores and resolve refs')
+    if (case.kind != 'scriptApi') and (answers or refs or lists or stores is not None or caches or held):
+        raise InvalidDocument('Only script cases answer state reads, list handles, read stores, resolve refs and declare caches')
     expected = (case.expected or {}).get('resolvedRefs')
     if refs:
         resolved_refs(expected, refs)
@@ -129,7 +135,7 @@ def prepare(case):
     return {'schemas': schemas, 'hostSchemas': host, 'resolvers': resolvers,
             'answers': [answer(item) for item in answers if 'ref' not in item],
             'refAnswers': [ref_answer(item) for item in answers if 'ref' in item], 'resolveRefs': list(refs),
-            'stores': stores, 'lists': lists, 'enumerable': enumerable}
+            'stores': stores, 'lists': lists, 'enumerable': enumerable, 'caches': caches, 'held': list(held)}
 
 
 def outcome(raw, refs, index, expectation):

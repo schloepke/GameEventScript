@@ -35,10 +35,13 @@ final class GesVirtualMachine {
     let extensionCall = GesExtensionCall()
     lazy var constructorCall = GesExternalTypeConstructorCall()
     // The states the running handler invocation has read; it survives pauses and ends with the invocation.
-    var handleStates: [HandleStateKey: GesHandleState] = [:]
+    var handleStates: [GesHandleStateComparer: GesHandleState] = [:]
+    // The handles of the running message's snapshot: its `resolved` arguments and the handles that came with it, each
+    // with whether it was answered missing (specs/HostRuntime.md#resolved-arguments).
+    var handleSnapshot: [GesHandle: Bool]?
     lazy var handleResolveCall = GesHandleResolveCall()
     lazy var handleResolveBatch = GesHandleResolveBatch()
-    var handleBatchSeen: Set<HandleStateKey> = []
+    var handleBatchSeen: Set<GesHandleStateComparer> = []
     // The Lists of the message that hold handles, collected at the first uncached read of the invocation.
     var handleLists: [[GesValue]] = []
     var handleListsCollected = false

@@ -11,6 +11,7 @@ final class GesNetworkStoreLink {
     static let indexAnswer: UInt8 = 1
     static let resolveRequest: UInt8 = 2
     static let entries: UInt8 = 3
+    static let forget: UInt8 = 4
 
     // The longest module name of an index request, in UTF-8 bytes.
     static let maxModuleBytes = 256
@@ -80,6 +81,18 @@ final class GesNetworkStoreLink {
 
     // Receiver: the resolver programs read the cache through.
     var resolver: (any GesHandleResolver)?
+
+    // Receiver: the ids a held message waits for, answered pending until a repeated ask reads them; never evicted.
+    var awaited: Set<Key> = []
+
+    // Receiver: the waiters to notify once a requested entry arrives.
+    var waiters: [any GesHandleWaiter] = []
+
+    // Receiver: the use stamp of each cached entry, the last read or receipt; the lowest is evicted first.
+    var uses: [Key: Int64] = [:]
+
+    // Receiver: the ids evicted and forgotten towards the owner until a full entry or a marker answers them again.
+    var forgotten: Set<Key> = []
 
     // The largest encoding of the view an entry may have, at most a frame, and a buffer of that length for deltas.
     var scratchLength: Int { min(store.boundView.maxByteCount, frameLimit) }

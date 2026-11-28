@@ -51,6 +51,14 @@
 			<key>patterns</key>
 			<array>
 				<dict>
+					<key>comment</key>
+					<string>Handle meta members such as .@id and .@version.</string>
+					<key>match</key>
+					<string>(?&lt;=\.)@(?:id|version|root|part|cached|resolved|missing)\b</string>
+					<key>name</key>
+					<string>support.function.meta.gameeventscript</string>
+				</dict>
+				<dict>
 					<key>match</key>
 					<string>(`)([a-z][A-Za-z0-9]*(?:_(?:0|[1-9][0-9]*))?)(`)</string>
 					<key>name</key>
@@ -159,6 +167,14 @@
 				<dict>
 					<key>match</key>
 					<string>\b(?:as|be|where|nothing|constant)\b</string>
+					<key>name</key>
+					<string>keyword.other.definition.gameeventscript</string>
+				</dict>
+				<dict>
+					<key>comment</key>
+					<string>resolved after a handle parameter type: the handler waits for the current state.</string>
+					<key>match</key>
+					<string>\bresolved\b(?=[ \t]*[,)])</string>
 					<key>name</key>
 					<string>keyword.other.definition.gameeventscript</string>
 				</dict>

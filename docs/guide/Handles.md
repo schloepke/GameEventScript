@@ -44,8 +44,8 @@ on Spotted(target as @Target) {
 }
 ```
 
-`target.id` and `target.version` need no state, and neither do comparing handles, using them as Map keys or naming a
-timer with one. Every other member, and `target as :Contact`, reads the state. An object that does not exist reads as
+`target.@id` and `target.@version` read the handle itself and need no state, and neither do comparing handles, using
+them as Map keys or naming a timer with one. Every plain member, and `target as :Contact`, reads the state. An object that does not exist reads as
 `nothing`, so `target.strength > 50` is simply not true for it. A script has no handle literal and no cast to
 `@Target`: handles arrive in messages, documents, state and extension results.
 

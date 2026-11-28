@@ -74,6 +74,7 @@ public sealed partial class GameEventScriptHost
         _queue.Reset();
         _startupQueue.Reset();
         _delayed?.Clear();
+        ClearHeld();
         if (_timers is not null)
         {
             foreach (var timer in _timers.Values) timer.Registered = false;

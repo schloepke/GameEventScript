@@ -47,7 +47,10 @@ const literalGlob = name => name.replace(/[[\]{}*?]/g, '[$&]');
 function signature(binding) {
     const name = shortened(binding.name);
     if (binding.kind === 'MessageNameHandler') return `${name} as message`;
-    return `${name}(${joined(binding.arguments)})`;
+    // Arguments a handler marks `resolved` keep that marker, as in the source.
+    const resolved = new Set(binding.resolvedArguments ?? []);
+    const shown = binding.arguments.map((argument, index) => resolved.has(index) ? `${argument} resolved` : argument);
+    return `${name}(${joined(shown)})`;
 }
 
 function filter(binding) {

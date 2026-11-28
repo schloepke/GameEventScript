@@ -75,7 +75,7 @@ enum GesProgramWriter {
         func findAlternativesList(_ binding: GesBindingSegment.Entry) throws -> UInt16 {
             guard let identity = binding.tagAlternativesIdentity else { return 0 }
             if let index = alternativeLists[identity] { return index }
-            let index = try findList(GesBindingSegment.flattenTagAlternatives(binding.requiredTagAlternatives))
+            let index = try findList(GesBindingSegment.flattenHandlerList([], binding.requiredTagAlternatives))
             alternativeLists[identity] = index
             return index
         }
@@ -84,8 +84,9 @@ enum GesProgramWriter {
         try out.length(p.bindings.count)
         for binding in p.bindings {
             let alternatives = !binding.requiredTagAlternatives.isEmpty
+            let resolved = !binding.resolvedArguments.isEmpty
             try out.u8(binding.kind.rawValue)
-            try out.u8(alternatives ? GesBindingSegment.tagAlternativesFlag : 0)
+            try out.u8((alternatives ? GesBindingSegment.tagAlternativesFlag : 0) | (resolved ? GesBindingSegment.resolvedArgumentsFlag : 0))
             try out.u16(binding.id)
             try out.u16(binding.name)
             try out.u16(findList(binding.argumentNames))
@@ -94,7 +95,11 @@ enum GesProgramWriter {
             try out.u16(binding.entryAddress)
             try out.u16(binding.requiredRegisterCount)
             try out.u16(binding.requiredCallStackDepth)
-            try out.u16(alternatives ? findAlternativesList(binding) : 0)
+            if resolved {
+                try out.u16(findList(GesBindingSegment.flattenHandlerList(binding.resolvedArguments, binding.requiredTagAlternatives)))
+            } else {
+                try out.u16(alternatives ? findAlternativesList(binding) : 0)
+            }
         }
         try out.section(16, flags: 1, size: 4 + 16 * p.code.count)
         try out.length(p.code.count)

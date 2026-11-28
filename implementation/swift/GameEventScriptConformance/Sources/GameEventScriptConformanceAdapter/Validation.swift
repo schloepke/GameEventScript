@@ -212,7 +212,12 @@ enum Validation {
         }
         var steps = Set<String>()
         for step in try array(input.required("steps")) {
-            try fields(step, ["id", "input", "pump", "budget"])
+            try fields(step, ["id", "input", "pump", "budget", "route"])
+            let route = try step.required("route")
+            if route != .null {
+                try fields(route, ["source", "route", "latest"])
+                try require(route["source"]?.integerValue != nil && route["route"]?.integerValue != nil && route["latest"]?.boolValue != nil)
+            }
             try require(steps.insert(step.text("id")).inserted)
             let pump = try step.text("pump")
             try require(["completion", "enqueue", "frame", "frames"].contains(pump))

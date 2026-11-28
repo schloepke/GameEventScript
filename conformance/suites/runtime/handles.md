@@ -29,7 +29,7 @@ answers in a `handles` block ([Markdown format](../../../specs/Conformance/Markd
 
 ## Test: identity members need no state
 
-`id`, `version`, `root`, `id.root`, `id.part` and `as :Text` read the handle itself, so no resolver is registered.
+`@id`, `@version`, `@root`, `@id.root`, `@id.part` and `as :Text` read the handle itself, so no resolver is registered.
 
 ### Case description
 
@@ -49,7 +49,7 @@ handles:
 ```ges
 module main
 on Seen(target as @Target, drone as @Drone, file as @RepoFile) {
-  emit Out(targetId: target.id, droneVersion: drone.version, part: file.id.part, rootId: file.id.root, fileVersion: file.version, root: file.root, text: target as :Text, droneText: drone as :Text)
+  emit Out(targetId: target.@id, droneVersion: drone.@version, part: file.@id.part, rootId: file.@id.root, fileVersion: file.@version, root: file.@root, text: target as :Text, droneText: drone as :Text)
 }
 ```
 
@@ -96,6 +96,282 @@ steps:
 
 ---
 
+## Test: authoritative meta members ask the resolver
+
+On an authoritative resolver `@resolved` is true, and `@cached` and `@missing` tell whether the object exists. A handle of a type without a resolver counts as resolved and missing. Meta members chain.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: meta-members-authoritative
+sources:
+  - name: meta-members-authoritative.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nschema :DroneState as { altitude: :Number integer between 0 and 1000, callsign: :Text max 16 }\nschema :Source as { text: :Text }\nhandle @Drone of :DroneState with id :Number integer between 0 and 255 versioned by revision max 1000\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Contacted of :Contact with id :Number integer between 0 and 65535 versioned by hash(#ges)\nhandle @Repository of :Source with id :Text max 64 versioned by hash(#sha1)\nhandle @RepoFile of :Contact attached to @Repository with part :Text max 256\n"]
+  resolvers: [Target]
+  answers:
+    - { handle: "@Target:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\n" }
+    - { handle: "@Target:9", missing: true }
+```
+
+### Source code under test
+
+```ges
+module main
+on Seen(present as @Target, gone as @Target, drone as @Drone, file as @RepoFile) {
+  emit Out(cached: present.@cached, resolved: present.@resolved, missing: present.@missing, goneCached: gone.@cached, goneResolved: gone.@resolved, goneMissing: gone.@missing, droneCached: drone.@cached, droneResolved: drone.@resolved, droneMissing: drone.@missing, part: file.@part, dronePart: drone.@part, rootId: file.@root.@id, rootVersion: file.@root.@version)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| seen | Seen | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  seen:
+    input:
+      args:
+        - name: present
+          value: { type: ":Handle", value: "@Target:3" }
+        - name: gone
+          value: { type: ":Handle", value: "@Target:9" }
+        - name: drone
+          value: { type: ":Handle", value: "@Drone:7~120" }
+        - name: file
+          value: { type: ":Handle", value: "@RepoFile:content~3f2a000000000000000000000000000000000001/Units/radar.gesd" }
+    local:
+      - name: Out
+        args:
+          - name: cached
+            value: { type: ":Boolean", value: "true" }
+          - name: resolved
+            value: { type: ":Boolean", value: "true" }
+          - name: missing
+            value: { type: ":Boolean", value: "false" }
+          - name: goneCached
+            value: { type: ":Boolean", value: "false" }
+          - name: goneResolved
+            value: { type: ":Boolean", value: "true" }
+          - name: goneMissing
+            value: { type: ":Boolean", value: "true" }
+          - name: droneCached
+            value: { type: ":Boolean", value: "false" }
+          - name: droneResolved
+            value: { type: ":Boolean", value: "true" }
+          - name: droneMissing
+            value: { type: ":Boolean", value: "true" }
+          - name: part
+            value: { type: ":Text", value: "Units/radar.gesd" }
+          - name: dronePart
+            value: { type: ":Nothing" }
+          - name: rootId
+            value: { type: ":Text", value: "content" }
+          - name: rootVersion
+            value: { type: ":Nothing" }
+```
+
+---
+
+## Test: a cache resolver never resolves for meta members
+
+On a cache `@cached` tells whether it holds the object. Outside a resolved argument only a pinned handle the cache holds in exactly that version counts as resolved; otherwise `@resolved` is false and `@missing` is `nothing`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: meta-members-cache
+sources:
+  - name: meta-members-cache.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nschema :DroneState as { altitude: :Number integer between 0 and 1000, callsign: :Text max 16 }\nschema :Source as { text: :Text }\nhandle @Drone of :DroneState with id :Number integer between 0 and 255 versioned by revision max 1000\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Contacted of :Contact with id :Number integer between 0 and 65535 versioned by hash(#ges)\nhandle @Repository of :Source with id :Text max 64 versioned by hash(#sha1)\nhandle @RepoFile of :Contact attached to @Repository with part :Text max 256\n"]
+  resolvers: [Target, Drone]
+  caches: [Target, Drone]
+  held: ["@Target:3", "@Drone:7~120"]
+```
+
+### Source code under test
+
+```ges
+module main
+on Seen(held as @Target, other as @Target, pinned as @Drone, older as @Drone) {
+  emit Out(cached: held.@cached, resolved: held.@resolved, missing: held.@missing, otherCached: other.@cached, otherResolved: other.@resolved, otherMissing: other.@missing, pinnedCached: pinned.@cached, pinnedResolved: pinned.@resolved, pinnedMissing: pinned.@missing, olderCached: older.@cached, olderResolved: older.@resolved, olderMissing: older.@missing)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| seen | Seen | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  seen:
+    input:
+      args:
+        - name: held
+          value: { type: ":Handle", value: "@Target:3" }
+        - name: other
+          value: { type: ":Handle", value: "@Target:4" }
+        - name: pinned
+          value: { type: ":Handle", value: "@Drone:7~120" }
+        - name: older
+          value: { type: ":Handle", value: "@Drone:7~119" }
+    local:
+      - name: Out
+        args:
+          - name: cached
+            value: { type: ":Boolean", value: "true" }
+          - name: resolved
+            value: { type: ":Boolean", value: "false" }
+          - name: missing
+            value: { type: ":Nothing" }
+          - name: otherCached
+            value: { type: ":Boolean", value: "false" }
+          - name: otherResolved
+            value: { type: ":Boolean", value: "false" }
+          - name: otherMissing
+            value: { type: ":Nothing" }
+          - name: pinnedCached
+            value: { type: ":Boolean", value: "true" }
+          - name: pinnedResolved
+            value: { type: ":Boolean", value: "true" }
+          - name: pinnedMissing
+            value: { type: ":Boolean", value: "false" }
+          - name: olderCached
+            value: { type: ":Boolean", value: "false" }
+          - name: olderResolved
+            value: { type: ":Boolean", value: "false" }
+          - name: olderMissing
+            value: { type: ":Nothing" }
+```
+
+---
+
+## Test: state fields may be named like meta members
+
+A plain member always reads a field of the state, so a state may have fields named `id`, `version`, `root` and `part`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: state-fields-named-like-meta
+sources:
+  - name: state-fields-named-like-meta.ges
+    program: main
+handles:
+  schemas: ["schema :Meta as { id: :Text max 8, version: :Number integer between 0 and 9, root: :Boolean, part: :Text max 8 }\nhandle @Thing of :Meta with id :Number integer between 0 and 99\n"]
+  answers:
+    - { handle: "@Thing:5", document: ":Schema(:Meta)\nid: 'inner'\nversion: 4\nroot: true\npart: 'p'\n" }
+```
+
+### Source code under test
+
+```ges
+module main
+on Seen(thing as @Thing) {
+  emit Out(id: thing.id, version: thing.version, root: thing.root, part: thing.part, metaId: thing.@id)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| seen | Seen | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  seen:
+    input:
+      args:
+        - name: thing
+          value: { type: ":Handle", value: "@Thing:5" }
+    local:
+      - name: Out
+        args:
+          - name: id
+            value: { type: ":Text", value: "inner" }
+          - name: version
+            value: { type: ":Number.int64", value: "4" }
+          - name: root
+            value: { type: ":Boolean", value: "true" }
+          - name: part
+            value: { type: ":Text", value: "p" }
+          - name: metaId
+            value: { type: ":Number.int64", value: "5" }
+```
+
+---
+
+## Test: a meta member of another value is nothing
+
+Without a static type a meta member of a value that is not a handle gives `nothing`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: meta-member-of-plain-value
+sources:
+  - name: meta-member-of-plain-value.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nschema :DroneState as { altitude: :Number integer between 0 and 1000, callsign: :Text max 16 }\nschema :Source as { text: :Text }\nhandle @Drone of :DroneState with id :Number integer between 0 and 255 versioned by revision max 1000\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Contacted of :Contact with id :Number integer between 0 and 65535 versioned by hash(#ges)\nhandle @Repository of :Source with id :Text max 64 versioned by hash(#sha1)\nhandle @RepoFile of :Contact attached to @Repository with part :Text max 256\n"]
+  resolvers: []
+```
+
+### Source code under test
+
+```ges
+module main
+on Seen(value) { emit Out(id: value.@id, cached: value.@cached) }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| seen | Seen | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  seen:
+    input:
+      args:
+        - name: value
+          value: { type: ":Number.int64", value: "3" }
+    local:
+      - name: Out
+        args:
+          - name: id
+            value: { type: ":Nothing" }
+          - name: cached
+            value: { type: ":Nothing" }
+```
+
+---
+
 ## Test: a cast of a plain value reads no state
 
 A cast to a state schema reads state only when its operand is statically a handle of a type with that schema: `raw as
@@ -118,7 +394,7 @@ handles:
 
 ```ges
 module main
-on Seen(target as @Target, raw as :Number) { emit Out(id: target.id, state: raw as :Contact) }
+on Seen(target as @Target, raw as :Number) { emit Out(id: target.@id, state: raw as :Contact) }
 ```
 
 ### Steps
@@ -285,7 +561,7 @@ steps:
 ## Test: a part-less attached type is identified by its root's id
 
 An attached type without a part is one per root: `@Enemy:3` names the Enemy of the Drone 3 and equals itself across root versions, never
-the root. `root` gives the root without a version, `id.root` its id, and `id.part` is `nothing`. It orders by type name and
+the root. `@root` gives the root without a version, `@id.root` its id, and `@id.part` is `nothing`. It orders by type name and
 then the root's id.
 
 ### Case description
@@ -306,7 +582,7 @@ handles:
 ```ges
 module main
 on Seen(enemy as @Enemy, later as @Enemy, plain as @Enemy, drone as @Drone, items) {
-  emit Out(versions: enemy = later, root: enemy = drone, rootHandle: enemy.root, rootId: enemy.id.root, part: enemy.id.part, text: plain as :Text, versionText: enemy as :Text, sorted: items[:sort ascending])
+  emit Out(versions: enemy = later, root: enemy = drone, rootHandle: enemy.@root, rootId: enemy.@id.root, part: enemy.@id.part, text: plain as :Text, versionText: enemy as :Text, sorted: items[:sort ascending])
 }
 ```
 
@@ -381,7 +657,7 @@ handles:
 ```ges
 module main
 on Seen(stats as @Stats, later as @Stats, enemy as @Enemy, tag as @Tag, mind as @Mind, items) {
-  emit Out(versions: stats = later, root: mind = enemy, version: stats.version, rootHandle: stats.root, rootId: stats.id.root, part: stats.id.part, tagPart: tag.id.part, text: stats as :Text, tagText: tag as :Text, mindText: mind as :Text, sorted: items[:sort ascending])
+  emit Out(versions: stats = later, root: mind = enemy, version: stats.@version, rootHandle: stats.@root, rootId: stats.@id.root, part: stats.@id.part, tagPart: tag.@id.part, text: stats as :Text, tagText: tag as :Text, mindText: mind as :Text, sorted: items[:sort ascending])
 }
 ```
 
@@ -574,7 +850,7 @@ handles:
 ```ges
 module main
 on Seen(target as @Target) {
-  emit Out(label: target.label, state: target as :Contact, id: target.id)
+  emit Out(label: target.label, state: target as :Contact, id: target.@id)
 }
 ```
 
@@ -848,7 +1124,7 @@ steps:
 
 ## Test: a revision type takes the passed version
 
-A handle without a version picks up the version the resolver passed for later reads, while `h.version` keeps the carried one. A passed version that differs from the carried one fails with `runtime.handleVersionMismatch`.
+A handle without a version picks up the version the resolver passed for later reads, while `h.@version` keeps the carried one. A passed version that differs from the carried one fails with `runtime.handleVersionMismatch`.
 
 ### Case description
 
@@ -869,7 +1145,7 @@ handles:
 ```ges
 module main
 on Seen(drone as @Drone) {
-  emit Out(altitude: drone.altitude, version: drone.version)
+  emit Out(altitude: drone.altitude, version: drone.@version)
 }
 ```
 
@@ -1509,7 +1785,7 @@ handles:
 ```ges
 module main
 on Seen(drone as @Drone) {
-  emit Out(altitude: drone.altitude, version: drone.version)
+  emit Out(altitude: drone.altitude, version: drone.@version)
 }
 ```
 
@@ -1748,7 +2024,7 @@ handles:
 ```ges
 module main
 on Seen(drone as @Drone) {
-  emit Out(altitude: drone.altitude, version: drone.version)
+  emit Out(altitude: drone.altitude, version: drone.@version)
 }
 ```
 
@@ -1983,7 +2259,7 @@ handles:
 ```ges
 module main
 on Listed(unit as @Unit(:UnitDisplay)) {
-  emit Out(name: unit.name, view: unit as :UnitDisplay, id: unit.id)
+  emit Out(name: unit.name, view: unit as :UnitDisplay, id: unit.@id)
 }
 ```
 
@@ -2289,4 +2565,366 @@ steps:
             value: { type: ":Text", value: "Radar tower" }
           - name: second
             value: { type: ":Text", value: "Depot" }
+```
+
+---
+
+## Test: a resolved argument holds the message until its state is current
+
+A cache resolver answers pending: the message waits outside the queue, and so does every later message of its route. Once the answer arrives the host releases them in route order, and the handler reads the current state.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: resolved-held-until-current
+sources:
+  - name: resolved-held-until-current.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  resolvers: [Target]
+  caches: [Target]
+  answers:
+    - { handle: "@Target:3", pending: true }
+    - { handle: "@Target:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\n" }
+```
+
+### Source code under test
+
+```ges
+module main
+on Seen(target as @Target resolved) {
+  emit Out(label: target.label, resolved: target.@resolved, missing: target.@missing)
+}
+on Ping() {
+  emit Pong()
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| seen | Seen | completion | |
+| ping | Ping | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  seen:
+    input:
+      args:
+        - name: target
+          value: { type: ":Handle", value: "@Target:3" }
+      route: { source: 1, route: 0, latest: false }
+    waiting: true
+    local: []
+  ping:
+    input:
+      route: { source: 1, route: 0, latest: false }
+    local:
+      - name: Out
+        args:
+          - name: label
+            value: { type: ":Text", value: "Alpha" }
+          - name: resolved
+            value: { type: ":Boolean", value: "true" }
+          - name: missing
+            value: { type: ":Boolean", value: "false" }
+      - name: Pong
+```
+
+---
+
+## Test: an unrouted held message does not hold back others
+
+Without a route a held message waits alone: a later message is queued at once and its handlers run first.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: resolved-unrouted-held
+sources:
+  - name: resolved-unrouted-held.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  resolvers: [Target]
+  caches: [Target]
+  answers:
+    - { handle: "@Target:3", pending: true }
+    - { handle: "@Target:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\n" }
+```
+
+### Source code under test
+
+```ges
+module main
+on Seen(target as @Target resolved) {
+  emit Out(label: target.label)
+}
+on Ping() {
+  emit Pong()
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| seen | Seen | completion | |
+| ping | Ping | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  seen:
+    input:
+      args:
+        - name: target
+          value: { type: ":Handle", value: "@Target:3" }
+    waiting: true
+    local: []
+  ping:
+    local:
+      - name: Pong
+      - name: Out
+        args:
+          - name: label
+            value: { type: ":Text", value: "Alpha" }
+```
+
+---
+
+## Test: the latest message of a route replaces a held one
+
+With latest-replaces a message drops the held messages of its route and signature; the dropped message is reported as discarded.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: resolved-latest-replaces
+sources:
+  - name: resolved-latest-replaces.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  resolvers: [Target]
+  caches: [Target]
+  answers:
+    - { handle: "@Target:3", pending: true }
+    - { handle: "@Target:4", document: ":Schema(:Contact)\nlabel: 'Beta'\nstrength: 7\n" }
+```
+
+### Source code under test
+
+```ges
+module main
+on Seen(target as @Target resolved) {
+  emit Out(label: target.label)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| first | Seen | completion | |
+| second | Seen | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  first:
+    input:
+      args:
+        - name: target
+          value: { type: ":Handle", value: "@Target:3" }
+      route: { source: 1, route: 2, latest: true }
+    waiting: true
+    local: []
+  second:
+    input:
+      args:
+        - name: target
+          value: { type: ":Handle", value: "@Target:4" }
+      route: { source: 1, route: 2, latest: true }
+    local:
+      - name: Out
+        args:
+          - name: label
+            value: { type: ":Text", value: "Beta" }
+    trace:
+      - event: discarded
+        id: "1"
+      - event: dispatchStarted
+        id: "2"
+        message: { name: Seen, args: [{ name: target, value: { type: ":Handle", value: "@Target:4" } }] }
+        signatureId: "Seen(target)"
+      - event: emit
+        id: "0"
+        message: { name: Out, args: [{ name: label, value: { type: ":Text", value: "Beta" } }] }
+        accepted: false
+      - event: dispatchCompleted
+        id: "2"
+        message: { name: Seen, args: [{ name: target, value: { type: ":Handle", value: "@Target:4" } }] }
+        signatureId: "Seen(target)"
+```
+
+---
+
+## Test: a missing resolved argument skips only its handler
+
+When a `resolved` argument is missing the handlers that mark it do not run and are reported as skipped; the other handlers of the message run.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: resolved-missing-skips
+sources:
+  - name: resolved-missing-skips.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  answers:
+    - { handle: "@Target:9", missing: true }
+```
+
+### Source code under test
+
+```ges
+module main
+on Seen(target as @Target resolved) {
+  emit Out(label: target.label)
+}
+on Seen(target as @Target) {
+  emit Other(id: target.@id, missing: target.@missing)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| seen | Seen | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  seen:
+    input:
+      args:
+        - name: target
+          value: { type: ":Handle", value: "@Target:9" }
+    local:
+      - name: Other
+        args:
+          - name: id
+            value: { type: ":Number.int64", value: "9" }
+          - name: missing
+            value: { type: ":Boolean", value: "true" }
+    trace:
+      - event: dispatchSkipped
+        id: "1"
+        message: { name: Seen, args: [{ name: target, value: { type: ":Handle", value: "@Target:9" } }] }
+        signatureId: "Seen(target)"
+      - event: dispatchStarted
+        id: "1"
+        message: { name: Seen, args: [{ name: target, value: { type: ":Handle", value: "@Target:9" } }] }
+        signatureId: "Seen(target)"
+      - event: emit
+        id: "0"
+        message: { name: Other, args: [{ name: id, value: { type: ":Number.int64", value: "9" } }, { name: missing, value: { type: ":Boolean", value: "true" } }] }
+        accepted: false
+      - event: dispatchCompleted
+        id: "1"
+        message: { name: Seen, args: [{ name: target, value: { type: ":Handle", value: "@Target:9" } }] }
+        signatureId: "Seen(target)"
+```
+
+---
+
+## Test: all handlers of a message read one resolved state
+
+An authoritative resolver answers a `resolved` argument once per message; every handler of the message reads that state, and the next message reads again.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: resolved-shared-snapshot
+sources:
+  - name: resolved-shared-snapshot.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  answers:
+    - { handle: "@Target:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\n" }
+    - { handle: "@Target:3", document: ":Schema(:Contact)\nlabel: 'Beta'\nstrength: 7\n" }
+```
+
+### Source code under test
+
+```ges
+module main
+on Seen(target as @Target resolved) {
+  emit First(strength: target.strength)
+}
+on Seen(target as @Target resolved) {
+  emit Second(strength: target.strength)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| first | Seen | completion | |
+| second | Seen | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  first:
+    input:
+      args:
+        - name: target
+          value: { type: ":Handle", value: "@Target:3" }
+    local:
+      - name: First
+        args:
+          - name: strength
+            value: { type: ":Number.int64", value: "42" }
+      - name: Second
+        args:
+          - name: strength
+            value: { type: ":Number.int64", value: "42" }
+  second:
+    input:
+      args:
+        - name: target
+          value: { type: ":Handle", value: "@Target:3" }
+    local:
+      - name: First
+        args:
+          - name: strength
+            value: { type: ":Number.int64", value: "7" }
+      - name: Second
+        args:
+          - name: strength
+            value: { type: ":Number.int64", value: "7" }
 ```

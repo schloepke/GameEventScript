@@ -109,8 +109,7 @@ public sealed partial class GameEventScriptHost
                 continue;
             }
 
-            var localAccepted = delayed.Pending.HasRecipients();
-            if (localAccepted) _queue.Enqueue(delayed.Pending);
+            var localAccepted = delayed.Pending.HasRecipients() && Admit(delayed.Pending);
             if (!delayed.Publish) continue;
             var attempted = _publishSink is not null;
             var accepted = false;

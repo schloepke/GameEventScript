@@ -592,7 +592,8 @@ internal sealed partial class GesSyntaxBinder
         var target = Operand(ref c);
         c.Expect(Dot);
         c.SkipNewLines();
-        return Merge(new GesMemberAccessExpressionNode(target, c.ExpectFieldName().Text), target);
+        var member = c.Is(HandleMetaName) ? c.Advance() : c.ExpectFieldName();
+        return Merge(new GesMemberAccessExpressionNode(target, member.Text), target);
     }
 
     private GesExpressionNode BindCollectionAccess(GesSyntaxNode node)

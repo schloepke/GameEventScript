@@ -214,15 +214,6 @@ here.
   folding. Keep the portable dump and TextMate bundles free of IntelliJ-specific
   markers in the meantime.
 
-## Network
-
-- `resolved` handler parameters and `h is resolved` on network receivers: `on Shoot(shotAt as @Target resolved)` lets
-  the receiving end hold a message until the store entries of the named handles arrive, drop it when one is `missing`
-  or `notVisible`, keep the order per route and let a newer `latest` message replace a held one; `h is resolved` asks
-  whether the receiver's store caches an entry. The receiver store already answers `Contains` and the store frames keep
-  their order with the messages (specs/Network.md#stores). A per-field choice between sent-along state and lazy resolve
-  is not planned for now; each handle type has one choice per network.
-
 ## Performance and optimizer follow-ups
 
 - Check resolved handle states with a schema validator in the resolve path instead of the document round trip. Each

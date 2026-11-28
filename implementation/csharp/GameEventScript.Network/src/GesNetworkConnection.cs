@@ -558,6 +558,7 @@ public sealed partial class GesNetworkConnection
     {
         State = GesNetworkState.Closed;
         DropSending();
+        NotifyStoreWaiters();
         string reported = string.Empty;
         if (sendPacket)
         {

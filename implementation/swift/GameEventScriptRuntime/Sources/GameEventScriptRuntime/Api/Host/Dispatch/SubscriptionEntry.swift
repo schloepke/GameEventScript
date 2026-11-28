@@ -12,6 +12,8 @@ final class GesSubscriptionEntry {
     let native: (any GesNativeMessageHandler)?
     let instance: GesProgramInstance?
     let address: Int
+    // The ascending positions of the handler's `resolved` arguments, or nil.
+    let resolvedArguments: [UInt16]?
     let dispatchSignature: String
 
     init(
@@ -25,7 +27,8 @@ final class GesSubscriptionEntry {
         id: Int64,
         native: (any GesNativeMessageHandler)?,
         instance: GesProgramInstance?,
-        address: Int
+        address: Int,
+        resolvedArguments: [UInt16]? = nil
     ) {
         self.signature = signature
         self.requiredTags = requiredTags
@@ -38,6 +41,7 @@ final class GesSubscriptionEntry {
         self.native = native
         self.instance = instance
         self.address = address
+        self.resolvedArguments = resolvedArguments
         dispatchSignature = matchArguments ? signature.signatureId : signature.name + "(*)"
     }
 

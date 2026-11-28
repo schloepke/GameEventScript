@@ -125,6 +125,7 @@ private final class GesProgramDump {
             if binding.entryAddress != .max { output += " entry=" + code(binding.entryAddress) }
             if !binding.requiredTags.isEmpty { output += " requiredTags=" + texts(binding.requiredTags) }
             if !binding.requiredTagAlternatives.isEmpty { output += " tagAlternatives=[" + binding.requiredTagAlternatives.map(texts).joined(separator: ", ") + "]" }
+            if !binding.resolvedArguments.isEmpty { output += " resolvedArguments=[" + binding.resolvedArguments.map { String($0) }.joined(separator: ", ") + "]" }
             if !binding.excludedTags.isEmpty { output += " excludedTags=" + texts(binding.excludedTags) }
             output += " // \"" + signature(binding, escaped: true, tags: true) + "\"\n"
         }

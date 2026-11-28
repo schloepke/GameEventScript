@@ -340,3 +340,7 @@ and ANSI text preservation.
 ```highlight
 {"name":"document underscore names","language":"gesd","source":":Schema(:Unit_Weapon)\ndone: :Message(Unit_Fire(v: 1))\non: :Handler(Unit_Fire(v))\n","expect":[{"text":":Unit_Weapon","kind":"type"},{"text":"Unit_Fire","occurrence":0,"kind":"message"},{"text":"Unit_Fire","occurrence":1,"kind":"message"}],"diagnostics":[]}
 ```
+
+```highlight
+{"name":"resolved parameters and handle meta members","language":"ges","source":"on Hit(self as @Drone resolved, target as @Target) {\n  if self.@missing { emit Lost(id: target.@id) }\n  emit Seen(version: self.@version, level: self.level)\n}","expect":[{"text":"resolved","kind":"keyword"},{"text":"@missing","kind":"builtin"},{"text":"@id","kind":"builtin"},{"text":"@version","kind":"builtin"},{"text":"level","occurrence":1,"kind":"identifier"},{"text":"@Drone","kind":"type"}],"diagnostics":[]}
+```

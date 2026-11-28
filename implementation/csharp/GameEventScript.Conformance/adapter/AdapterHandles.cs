@@ -10,6 +10,7 @@ using GameEventScript.Runtime.Values;
 internal sealed class AdapterHandles
 {
     private readonly JsonElement _store;
+    private readonly List<IGesHandleWaiter> _waiters = new();
 
     private AdapterHandles(JsonElement store) => _store = store;
 
@@ -17,7 +18,7 @@ internal sealed class AdapterHandles
 
     internal static void Validate(JsonElement store)
     {
-        Fields(store, "schemas", "hostSchemas", "resolvers", "answers", "refAnswers", "resolveRefs", "stores", "lists", "enumerable");
+        Fields(store, "schemas", "hostSchemas", "resolvers", "answers", "refAnswers", "resolveRefs", "stores", "lists", "enumerable", "caches", "held");
         _ = Parse(store.GetProperty("schemas"));
         _ = Parse(store.GetProperty("hostSchemas"));
         var resolvers = store.GetProperty("resolvers");
@@ -26,7 +27,7 @@ internal sealed class AdapterHandles
         {
             Fields(answer, "handle", "answer", "text", "version");
             _ = GesHandle.Parse(answer.GetProperty("handle").GetString()!);
-            if (answer.GetProperty("answer").GetString() is not ("document" or "record" or "missing" or "notVisible" or "fail")) throw new ArgumentException("Invalid handle answer.");
+            if (answer.GetProperty("answer").GetString() is not ("document" or "record" or "missing" or "notVisible" or "fail" or "pending")) throw new ArgumentException("Invalid handle answer.");
         }
 
         foreach (var answer in store.GetProperty("refAnswers").EnumerateArray())
@@ -44,6 +45,8 @@ internal sealed class AdapterHandles
             foreach (var handle in listing.GetProperty("handles").EnumerateArray()) _ = GesHandle.Parse(handle.GetString()!);
         }
 
+        foreach (var handle in store.GetProperty("held").EnumerateArray()) _ = GesHandle.Parse(handle.GetString()!);
+        if (store.GetProperty("caches").ValueKind != JsonValueKind.Array) throw new ArgumentException("Invalid cache list.");
         if (store.GetProperty("enumerable").ValueKind is not (JsonValueKind.Null or JsonValueKind.Array)) throw new ArgumentException("Invalid enumerable list.");
         if (store.GetProperty("stores").ValueKind is not (JsonValueKind.Null or JsonValueKind.Object)) throw new ArgumentException("Invalid host stores.");
     }
@@ -87,11 +90,21 @@ internal sealed class AdapterHandles
             ? SchemaApiObservations.ReadStores(set, _store.GetProperty("stores")).ToDictionary(store => store.Type.Name, StringComparer.Ordinal)
             : new Dictionary<string, GesStore>(StringComparer.Ordinal);
         var calls = new Dictionary<GesHandle, int>();
+        var caches = _store.GetProperty("caches").EnumerateArray().Select(name => name.GetString()!).ToHashSet(StringComparer.Ordinal);
+        // Handle equality ignores the version, so a pinned handle is held only in exactly the text form's version.
+        var held = _store.GetProperty("held").EnumerateArray().Select(handle => GesHandle.Parse(handle.GetString()!).ToString()).ToHashSet(StringComparer.Ordinal);
         foreach (var type in set.HandleTypes)
         {
             if (stores.TryGetValue(type.Name, out var store)) builder.WithHandleResolver(type, store);
-            else if (selected is null || selected.Contains(type.Name)) builder.WithHandleResolver(type, new ScriptedResolver(type.Name, answers, refAnswers, lists, calls));
+            else if (selected is null || selected.Contains(type.Name)) builder.WithHandleResolver(type, new ScriptedResolver(type.Name, answers, refAnswers, lists, calls, caches.Contains(type.Name) ? held : null, _waiters));
         }
+    }
+
+    // Reports to the host that every answer given as pending has arrived; the host asks again at its next pump.
+    internal void Arrive()
+    {
+        foreach (var waiter in _waiters) waiter.Arrived();
+        _waiters.Clear();
     }
 
     // Resolves each scripted ref through the started host, in order: the returned handle or Nothing, or the failure.
@@ -126,24 +139,60 @@ internal sealed class AdapterHandles
     }
 
     // Answers each object's reads in the authored order; the last answer repeats, and an object without one fails. The
-    // resolvers of all types share the answers and the read counts; each lists its own type's scripted handles.
+    // resolvers of all types share the answers and the read counts; each lists its own type's scripted handles. A cache
+    // resolver holds exactly the case's held handles; an authoritative one leaves Contains to the host.
     private sealed class ScriptedResolver(
         string type,
         Dictionary<GesHandle, List<JsonElement>> answers,
         Dictionary<string, JsonElement> refAnswers,
         Dictionary<(string Type, GesHandle? Root), GesHandle[]> lists,
-        Dictionary<GesHandle, int> calls) : IGesHandleResolver
+        Dictionary<GesHandle, int> calls,
+        HashSet<string>? held,
+        List<IGesHandleWaiter> waiters) : IGesHandleResolver
     {
+        /// <summary>A cache when the case declares the type's resolver one, otherwise authoritative.</summary>
+        public GesHandleAuthority Authority => held is null ? GesHandleAuthority.Authoritative : GesHandleAuthority.Cache;
+
+        /// <summary>A cache holds the case's held handles in exactly their versions; an authoritative resolver answers through a state read.</summary>
+        public bool? Contains(GesHandle handle) => held?.Contains(handle.ToString());
+
         /// <summary>Lists the case's scripted handles of this type, or of one root's parts; without a listing the type does not enumerate.</summary>
         public IReadOnlyList<GesHandle>? Handles(GesHandle? root) => lists.TryGetValue((type, root), out var handles) ? handles : null;
 
-        /// <summary>Answers one state read from the case's scripted answers.</summary>
+        /// <summary>Answers one state read from the case's scripted answers; a pending answer fails outside a current read.</summary>
         public void Resolve(GesHandleResolveCall call)
         {
-            if (!answers.TryGetValue(call.Handle, out var list)) throw new InvalidOperationException("The case has no answer for " + call.Handle + ".");
-            calls.TryGetValue(call.Handle, out var count);
-            calls[call.Handle] = count + 1;
-            var answer = list[Math.Min(count, list.Count - 1)];
+            var answer = Next(call.Handle);
+            if (answer.GetProperty("answer").GetString() == "pending") throw new InvalidOperationException("The case's pending answer for " + call.Handle + " is no state read.");
+            Answer(call, answer);
+        }
+
+        /// <summary>Answers the current reads of held messages; a pending answer keeps the waiter until the next step.</summary>
+        public void ResolveCurrent(GesHandleResolveBatch batch, IGesHandleWaiter waiter)
+        {
+            for (var index = 0; index < batch.Count; index++)
+            {
+                var call = batch[index];
+                var answer = Next(call.Handle);
+                if (answer.GetProperty("answer").GetString() != "pending") Answer(call, answer);
+                else
+                {
+                    call.SetPending();
+                    if (!waiters.Contains(waiter)) waiters.Add(waiter);
+                }
+            }
+        }
+
+        private JsonElement Next(GesHandle handle)
+        {
+            if (!answers.TryGetValue(handle, out var list)) throw new InvalidOperationException("The case has no answer for " + handle + ".");
+            calls.TryGetValue(handle, out var count);
+            calls[handle] = count + 1;
+            return list[Math.Min(count, list.Count - 1)];
+        }
+
+        private static void Answer(GesHandleResolveCall call, JsonElement answer)
+        {
             var version = answer.GetProperty("version");
             var passed = version.ValueKind == JsonValueKind.Null ? (GesValue?)null : RuntimeValues.Decode(version);
             switch (answer.GetProperty("answer").GetString())

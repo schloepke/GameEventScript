@@ -188,6 +188,8 @@ enum GesSourceHighlighting {
     }
 
     private static func classify(_ token: GesToken, _ role: GesSyntaxRole) -> GesSyntaxKind {
+        // A handle meta member such as `@id` keeps its member role but names a fixed language member.
+        if token.kind == .handleMetaName { return .builtin }
         switch role {
         case .none: break
         case .keyword: return .keyword

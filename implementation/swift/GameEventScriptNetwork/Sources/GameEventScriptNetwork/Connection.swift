@@ -64,6 +64,8 @@ public final class GesNetworkConnection {
     var storeBytes: Int64 = 0
     // The bytes of every unfinished index; together with the cache bytes they make the account the store limit bounds.
     var storeIndexBytes: Int64 = 0
+    // The use clock of the receiver caches: each read or receipt of an entry takes the next stamp.
+    var storeClock: Int64 = 0
     let storeFrame = GesWireBuffer()
     let storeBody = GesWireBuffer()
     let storeEntry = GesWireBuffer()
@@ -734,6 +736,7 @@ public final class GesNetworkConnection {
     func closeLocal(_ code: String, _ detail: String, _ sendPacket: Bool) {
         state = .closed
         dropSending()
+        notifyStoreWaiters()
         var reported = ""
         if sendPacket {
             closePending = true

@@ -38,6 +38,12 @@ public sealed partial class GesNetworkConnection
     private readonly List<GesHandle> _storeIdentities = [];
     private int _storeCount;
 
+    // For tests: the store link of the store with index.
+    internal Link StoreLinkAt(int index) => _storeLinks[index];
+
+    // The use clock of the receiver caches: each read or receipt of an entry takes the next stamp.
+    private long _storeClock;
+
     /// <summary>
     /// Registers the resolver that answers the other side's index and resolve requests for a store this side owns, and whose
     /// states a value sent on a route with <c>sending state</c> carries. A later call replaces it.
@@ -103,6 +109,7 @@ public sealed partial class GesNetworkConnection
         {
             var link = _storeLinks[index];
             link.Misses.Clear();
+            link.MissIds.Clear();
             for (var position = 0; position < handles.Count; position++)
                 if (links[position] == index) AddMiss(link, handles[position]);
             var status = RequestEntries(index, link, true);
@@ -156,6 +163,19 @@ public sealed partial class GesNetworkConnection
         var link = _storeLinks[index];
         if (message.Length == 0) return Fail(GesNetworkCodes.Malformed);
         var kind = message[0];
+        if (kind == Link.Forget)
+        {
+            if (!link.Owner) return Fail(GesNetworkCodes.Malformed);
+            try
+            {
+                return ReceiveForget(link, message);
+            }
+            catch (Exception exception) when (exception is GesWireException or GesVmException or ArgumentException or InvalidOperationException)
+            {
+                return Fail(GesNetworkCodes.Malformed);
+            }
+        }
+
         var request = kind is Link.IndexRequest or Link.ResolveRequest;
         var answer = kind is Link.IndexAnswer or Link.Entries;
         if (!(request && link.Owner) && !(answer && !link.Owner)) return Fail(GesNetworkCodes.Malformed);
@@ -227,6 +247,21 @@ public sealed partial class GesNetworkConnection
         for (var position = 0; position < count; position++) _storeIdentities.Add(GesEntryDelta.ReadIdentity(ref cursor, link.Type));
         if (!cursor.AtEnd) return Fail(GesNetworkCodes.Malformed);
         return Serving(link, () => ServeEntries(index, link, _storeIdentities, false));
+    }
+
+    // Owner: forgets the entries the receiver evicted from its cache, so later answers send them in full. A forget frame
+    // sends nothing, so it never waits for room in the send queue.
+    private bool ReceiveForget(Link link, ReadOnlySpan<byte> message)
+    {
+        var cursor = new GesWireCursor(message.Slice(1));
+        var count = cursor.ReadCount(message.Length);
+        if (count == 0) return Fail(GesNetworkCodes.Malformed);
+        _storeIdentities.Clear();
+        for (var position = 0; position < count; position++) _storeIdentities.Add(GesEntryDelta.ReadIdentity(ref cursor, link.Type));
+        if (!cursor.AtEnd) return Fail(GesNetworkCodes.Malformed);
+        foreach (var identity in _storeIdentities) link.Held.Remove(GesStore.EntryId(identity));
+        _storeIdentities.Clear();
+        return true;
     }
 
     // Runs an owner answer: a failing resolver or an entry that fits no frame closes the connection; the detail names the type.
@@ -460,22 +495,37 @@ public sealed partial class GesNetworkConnection
         var view = link.Store.View.Declaration;
         var puts = new Dictionary<string, GesStoreEntry>(StringComparer.Ordinal);
         var removes = new HashSet<string>(StringComparer.Ordinal);
+        var arrived = false;
+        link.Misses.Clear();
+        link.MissIds.Clear();
         for (var position = 0; position < count; position++)
         {
             var entry = GesEntryDelta.ReadEntry(ref cursor, link.Type, link.FrameLimit);
             var id = GesStore.EntryId(entry.Identity);
             link.Requested.Remove(id);
+            arrived |= link.Awaited.Contains(id);
             switch (entry.Form)
             {
                 case GesEntryForm.Unchanged:
+                    // The owner sent it before it read a forget frame: the receiver requests the entry again.
+                    if (!puts.ContainsKey(id) && (removes.Contains(id) || link.Cache[id] is null)) AddMiss(link, entry.Identity);
                     break;
                 case GesEntryForm.Removed or GesEntryForm.Missing or GesEntryForm.NotVisible:
                     puts.Remove(id);
                     removes.Add(id);
+                    link.Forgotten.Remove(id);
                     break;
                 default:
                 {
                     var baseline = puts.TryGetValue(id, out var put) ? put.Encoded : removes.Contains(id) ? null : link.Cache[id]?.Encoded;
+                    if (entry.Form == GesEntryForm.Delta && baseline is null && link.Forgotten.Contains(id))
+                    {
+                        // A delta against an evicted entry, sent before the owner read the forget frame: requested again.
+                        AddMiss(link, entry.Identity);
+                        break;
+                    }
+
+                    link.Forgotten.Remove(id);
                     var encoded = GesEntryDelta.Encoding(link.Store.BoundView, in entry, baseline, link.DeltaScratch);
                     var value = GesEntryDelta.Decode(link.Store.BoundView, encoded);
                     if (GesSchemaValues.ProjectedHash(link.Type, view, value) != entry.Version) return Fail(GesNetworkCodes.Malformed, "An entry's content hash differs.");
@@ -488,9 +538,30 @@ public sealed partial class GesNetworkConnection
         }
 
         if (!cursor.AtEnd) return Fail(GesNetworkCodes.Malformed);
+        if (link.Misses.Count > 0 && RequestEntries(index, link, false) != GesNetworkSendStatus.Queued) return Fail(GesNetworkCodes.QueueFull);
+        if (arrived) NotifyWaiters(link);
         if (puts.Count == 0 && removes.Count == 0) return true;
         return ApplyCache(link, [.. puts.Values], removes)
             && (AddEvent(GesNetworkEventKind.StoreUpdated, index, default, Counter.None, string.Empty, string.Empty, false) || Fail(GesNetworkCodes.QueueFull));
+    }
+
+    // Receiver: tells the waiters of held messages that answers have arrived; each asks again at its host's next frame.
+    private static void NotifyWaiters(Link link)
+    {
+        if (link.Waiters.Count == 0) return;
+        var waiters = link.Waiters.ToArray();
+        link.Waiters.Clear();
+        foreach (var waiter in waiters) waiter.Arrived();
+    }
+
+    // Receiver: a closed connection answers from the cache, so every held message is asked again.
+    private void NotifyStoreWaiters()
+    {
+        foreach (var link in _storeLinks)
+        {
+            link.Awaited.Clear();
+            NotifyWaiters(link);
+        }
     }
 
     // Replaces the cache by one with the entries put and removed, within the limit of the cache bytes.
@@ -499,10 +570,110 @@ public sealed partial class GesNetworkConnection
         var bytes = 0L;
         foreach (var put in puts) bytes += put.Encoded!.Length - (link.Cache[put.Id]?.Encoded?.Length ?? 0);
         foreach (var id in removes) bytes -= link.Cache[id]?.Encoded?.Length ?? 0;
-        if (_storeBytes + _storeIndexBytes + bytes > _maxStoreBytes) return Fail(GesNetworkCodes.QueueFull, "The store caches exceed their limit.");
+        var excess = _storeBytes + _storeIndexBytes + bytes - _maxStoreBytes;
+        if (excess > 0 && !Evict(link, puts, removes, excess)) return Fail(GesNetworkCodes.QueueFull, "The store caches exceed their limit.");
         _storeBytes += bytes;
         link.Bytes += bytes;
         link.Cache = link.Cache.Apply(puts, removes);
+        foreach (var id in removes) link.Uses.Remove(id);
+        foreach (var put in puts) link.Uses[put.Id] = ++_storeClock;
+        return true;
+    }
+
+    // Receiver: evicts the least recently read or received cache entries until the bytes fit the limit again
+    // (specs/Network.md#cache-eviction) and forgets them towards the owner. Entries a held message waits for, entries
+    // requested and not yet answered, and the entries being put are kept. False when that does not free enough.
+    private bool Evict(Link current, IReadOnlyList<GesStoreEntry> puts, HashSet<string> removes, long excess)
+    {
+        var kept = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var put in puts) kept.Add(put.Id);
+        var candidates = new List<(long Use, int Index, GesStoreEntry Entry)>();
+        for (var index = 0; index < _storeLinks.Length; index++)
+        {
+            var link = _storeLinks[index];
+            if (link.Owner) continue;
+            foreach (var entry in link.Cache.Entries)
+            {
+                if (link.Awaited.Contains(entry.Id) || link.Requested.Contains(entry.Id)) continue;
+                if (ReferenceEquals(link, current) && (kept.Contains(entry.Id) || removes.Contains(entry.Id))) continue;
+                candidates.Add((link.Uses.TryGetValue(entry.Id, out var use) ? use : 0, index, entry));
+            }
+        }
+
+        candidates.Sort((left, right) =>
+        {
+            var order = left.Use.CompareTo(right.Use);
+            if (order == 0) order = left.Index.CompareTo(right.Index);
+            return order != 0 ? order : string.CompareOrdinal(left.Entry.Id, right.Entry.Id);
+        });
+
+        var freed = 0L;
+        var chosen = 0;
+        while (freed < excess && chosen < candidates.Count) freed += candidates[chosen++].Entry.Encoded?.Length ?? 0;
+        if (freed < excess) return false;
+
+        for (var index = 0; index < _storeLinks.Length; index++)
+        {
+            var link = _storeLinks[index];
+            var evicted = new HashSet<string>(StringComparer.Ordinal);
+            _storeIdentities.Clear();
+            for (var position = 0; position < chosen; position++)
+            {
+                if (candidates[position].Index != index) continue;
+                var entry = candidates[position].Entry;
+                evicted.Add(entry.Id);
+                _storeIdentities.Add(entry.Handle.WithView(default, ""));
+            }
+
+            if (evicted.Count == 0) continue;
+            _storeIdentities.Sort((left, right) => left.CompareTo(right));
+            if (!WriteForget(index, link)) return false;
+            var bytes = 0L;
+            foreach (var id in evicted)
+            {
+                bytes += link.Cache[id]?.Encoded?.Length ?? 0;
+                link.Uses.Remove(id);
+                link.Forgotten.Add(id);
+            }
+
+            _storeBytes -= bytes;
+            link.Bytes -= bytes;
+            link.Cache = link.Cache.Apply([], evicted);
+            if (!ReferenceEquals(link, current) && !AddEvent(GesNetworkEventKind.StoreUpdated, index, default, Counter.None, string.Empty, string.Empty, false)) return false;
+        }
+
+        return true;
+    }
+
+    // Receiver: queues forget frames for the identities in _storeIdentities, in pages; only the count of reliable messages
+    // limits them.
+    private bool WriteForget(int index, Link link)
+    {
+        _storeBody.Clear();
+        _storeCount = 0;
+        foreach (var identity in _storeIdentities)
+        {
+            _storeEntry.Clear();
+            GesEntryDelta.WriteIdentity(_storeEntry, identity);
+            if (_storeBody.Length + _storeEntry.Length + Link.HeaderBytes > link.FrameLimit && !WriteForgetPage(index)) return false;
+            _storeBody.WriteBytes(_storeEntry.Span);
+            _storeCount++;
+        }
+
+        _storeIdentities.Clear();
+        return _storeCount == 0 || WriteForgetPage(index);
+    }
+
+    private bool WriteForgetPage(int index)
+    {
+        _storeFrame.Clear();
+        _storeFrame.WriteByte(Link.Forget);
+        _storeFrame.WriteVarint((ulong)_storeCount);
+        _storeFrame.WriteBytes(_storeBody.Span);
+        _storeBody.Clear();
+        _storeCount = 0;
+        if (!HasStoreRoom(_storeFrame.Length, false)) return false;
+        EnqueueStoreFrame(index, _storeFrame.Span);
         return true;
     }
 
@@ -658,10 +829,70 @@ public sealed partial class GesNetworkConnection
 
         public IReadOnlyList<GesHandle>? Handles(GesHandle? root) => connection._storeLinks[index].Cache.Handles(root);
 
+        public GesHandleAuthority Authority => GesHandleAuthority.Cache;
+
+        public bool? Contains(GesHandle handle)
+        {
+            if (handle is null) throw new ArgumentNullException(nameof(handle));
+            var link = connection._storeLinks[index];
+            if (link.Cache[GesStore.EntryId(handle)] is not { } entry) return false;
+            return handle.Version.IsNothing || GesHandleStates.VersionEquals(handle.Version, entry.Handle.Version);
+        }
+
+        // Answers from the cache what is current: everything once the connection is not connected, a pinned handle the
+        // cache holds in exactly its version, an entry of a store that sends state, which came before the message, and a
+        // repeated ask whose request was answered. Everything else is requested and answered pending.
+        public void ResolveCurrent(GesHandleResolveBatch batch, IGesHandleWaiter waiter)
+        {
+            if (batch is null) throw new ArgumentNullException(nameof(batch));
+            if (waiter is null) throw new ArgumentNullException(nameof(waiter));
+            var link = connection._storeLinks[index];
+            if (connection.State != GesNetworkState.Connected)
+            {
+                ResolveMany(batch);
+                return;
+            }
+
+            link.Misses.Clear();
+            link.MissIds.Clear();
+            for (var position = 0; position < batch.Count; position++)
+            {
+                var call = batch[position];
+                var id = GesStore.EntryId(call.Handle);
+                if (link.Requested.Contains(id) || call.Repeated || Contains(call.Handle) == true && !call.Handle.Version.IsNothing) continue;
+                if (link.Store.SendsState && !link.Forgotten.Contains(id)) continue;
+                AddMiss(link, call.Handle);
+            }
+
+            if (link.Misses.Count > 0) connection.RequestEntries(index, link, false);
+            var pending = false;
+            for (var position = 0; position < batch.Count; position++)
+            {
+                var call = batch[position];
+                var id = GesStore.EntryId(call.Handle);
+                if (link.Requested.Contains(id))
+                {
+                    call.SetPending();
+                    link.Awaited.Add(id);
+                    pending = true;
+                    continue;
+                }
+
+                // Current from the cache: a missing entry is missing, not a miss to request.
+                link.Awaited.Remove(id);
+                if (link.Cache[id] is not null) link.Uses[id] = ++connection._storeClock;
+                link.Cache.Resolve(call);
+            }
+
+            if (pending && !link.Waiters.Contains(waiter)) link.Waiters.Add(waiter);
+        }
+
         private void Answer(GesHandleResolveCall call)
         {
             var link = connection._storeLinks[index];
-            if (connection.State == GesNetworkState.Connected && !link.Cache.Contains(call.Handle)) AddMiss(link, call.Handle);
+            var id = GesStore.EntryId(call.Handle);
+            if (link.Cache[id] is not null) link.Uses[id] = ++connection._storeClock;
+            else if (connection.State == GesNetworkState.Connected) AddMiss(link, call.Handle);
             link.Cache.Resolve(call);
         }
 

@@ -143,7 +143,7 @@ internal static partial class GesSwiftModelEmitter
         code.Line("/// Lists the handle of every entry, sorted by id, without versions, or those keyed by a root.");
         code.Line("/// - Parameter root: Nil for every entry, else the root whose keyed entries are listed.");
         code.Line("/// - Returns: The entry handles.");
-        code.Open($"{access}func handles(root: GesHandle?) throws -> [GesHandle]? {{");
+        code.Open($"{access}func handles(root: GesHandle?) -> [GesHandle]? {{");
         code.Line("store.handles(root: root)");
         code.Close();
         if (dependencies.Count > 0)

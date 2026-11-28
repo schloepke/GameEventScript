@@ -135,7 +135,7 @@ extension GesSwiftModelEmitter {
         code.line("/// Lists the handle of every entry, sorted by id, without versions, or those keyed by a root.")
         code.line("/// - Parameter root: Nil for every entry, else the root whose keyed entries are listed.")
         code.line("/// - Returns: The entry handles.")
-        code.open("\(access)func handles(root: GesHandle?) throws -> [GesHandle]? {")
+        code.open("\(access)func handles(root: GesHandle?) -> [GesHandle]? {")
         code.line("store.handles(root: root)")
         code.close()
         if !dependencies.isEmpty {

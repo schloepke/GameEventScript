@@ -530,7 +530,7 @@ extension StoreModel {
         /// Lists the handle of every entry, sorted by id, without versions, or those keyed by a root.
         /// - Parameter root: Nil for every entry, else the root whose keyed entries are listed.
         /// - Returns: The entry handles.
-        func handles(root: GesHandle?) throws -> [GesHandle]? {
+        func handles(root: GesHandle?) -> [GesHandle]? {
             store.handles(root: root)
         }
 
@@ -704,7 +704,7 @@ extension StoreModel {
         /// Lists the handle of every entry, sorted by id, without versions, or those keyed by a root.
         /// - Parameter root: Nil for every entry, else the root whose keyed entries are listed.
         /// - Returns: The entry handles.
-        func handles(root: GesHandle?) throws -> [GesHandle]? {
+        func handles(root: GesHandle?) -> [GesHandle]? {
             store.handles(root: root)
         }
 

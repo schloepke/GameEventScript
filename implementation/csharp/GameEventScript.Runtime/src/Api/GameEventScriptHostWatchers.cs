@@ -31,9 +31,11 @@ public sealed partial class GameEventScriptHost
         var transaction = string.Equals(typeName, GesHandleType.TransactionTypeName, StringComparison.Ordinal);
         if (outcome != transaction || transaction && key is null || every && (outcome || name is null)) return false;
         var store = transaction ? null : Storage.Store(typeName);
+        // A type the host does not own never fires, so its watch reports false and registers nothing.
+        if (!transaction && store is null) return false;
         var mode = transaction ? GesWatchMode.Transaction
             : key is null ? GesWatchMode.Store
-            : store?.Type.Part is not null && !key.HasPart ? GesWatchMode.Parts
+            : store!.Type.Part is not null && !key.HasPart ? GesWatchMode.Parts
             : GesWatchMode.Entry;
 
         // What already holds: a transaction's outcome, an absent entry's removal, a present entry's creation.
@@ -50,10 +52,10 @@ public sealed partial class GameEventScriptHost
             };
             if (!holds) return false;
         }
-        else if (mode == GesWatchMode.Entry && store is not null)
+        else if (mode == GesWatchMode.Entry)
         {
             // A native source is asked like a read of the handler; an entry it hides holds neither condition yet.
-            bool? present = store.Source is null ? store.Find(key!) >= 0 : _vm?.SourceHolds(key!);
+            bool? present = store!.Source is null ? store.Find(key!) >= 0 : _vm?.SourceHolds(key!);
             holds = present is { } known && (condition == GesWatchCondition.Removal ? !known : condition == GesWatchCondition.Creation && known);
         }
 

@@ -144,8 +144,12 @@ final class HostScenario {
         var results: [[String: Any]] = []
         for action in actions {
             let operation = try action.text("operation")
-            let target = try action.text("target")
             do {
+                if operation == "reportChanges" {
+                    results.append(["result": try handles?.report(host, action.required("target")) ?? false, "errors": [Any]()])
+                    continue
+                }
+                let target = try action.text("target")
                 let result: Bool
                 switch operation {
                 case "advanceMicroseconds": result = clock.advance(target)

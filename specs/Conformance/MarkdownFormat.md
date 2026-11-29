@@ -511,6 +511,16 @@ and false when the call is rejected.
 canonical nonnegative Int64 decimal string, and `"0"` removes the limit. It is allowed in `stepActions` and native-handler
 actions, accepts `expectResult` and reports true.
 
+> **Since: Unreleased** — reported changes action
+
+`reportChanges` reports one batch of changes of native sources to the host, as an embedding's
+[`ReportChanges`](../HostRuntime.md#deferred-sends) call does. Its target is a nonempty list of changes instead of a
+string; each change is `{ handle: "@Target:3", kind: changed, record: "..." }` with `kind` one of `created`, `changed`
+or `removed`, and `record` a strict literal of the new state, required unless the kind is `removed`, where it is absent.
+The adapter's scripted resolver and source answer later reads with the reported states. It is allowed in `stepActions`
+and native-handler actions, accepts `expectResult` and reports true; the batch is applied when the host's next pump
+starts, so all its changes fire each watcher at most once.
+
 ## Ordered steps
 
 Runtime and performance tests express chronological input in exactly one table

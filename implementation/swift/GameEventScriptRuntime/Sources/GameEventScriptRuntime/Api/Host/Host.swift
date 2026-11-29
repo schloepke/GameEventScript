@@ -1492,12 +1492,14 @@ extension GameEventScriptHost {
         let transaction = typeName == GesHandleType.transactionTypeName
         if outcome != transaction || transaction && key == nil || every && (outcome || name == nil) { return false }
         let store = transaction ? nil : storage.store(typeName)
+        // A type the host does not own never fires, so its watch reports false and registers nothing.
+        if !transaction && store == nil { return false }
         let mode: GesWatchMode =
             transaction
             ? .transaction
             : key == nil
                 ? .store
-                : store?.type.part != nil && !key!.hasPart
+                : store!.type.part != nil && !key!.hasPart
                     ? .parts
                     : .entry
 

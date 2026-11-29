@@ -228,6 +228,10 @@ enum Validation {
         func actions(_ values: [Input]) throws {
             for action in values {
                 try fields(action, ["operation", "target"])
+                if try action.text("operation") == "reportChanges" {
+                    try AdapterHandles.validateReport(action.required("target"))
+                    continue
+                }
                 let target = try action.text("target")
                 switch try action.text("operation") {
                 case "advanceMicroseconds", "setStorageLimit": try require(Int64(target).map { $0 >= 0 } == true)

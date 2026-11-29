@@ -73,7 +73,7 @@ Validation uses the following semantic codes:
 - `validate.invalidWatch` (a [deferred send](Language.md#deferred-sends) whose watched operand
   has a known type of the wrong kind: an outcome condition on a value that is not an
   `@Transaction`, or `change`, `creation` or `removal` on a value that is not a handle or a
-  store) and `validate.boundEntryArgument` (the `as` name of a deferred send not used exactly
+  store, or on a type the host cannot own) and `validate.boundEntryArgument` (the `as` name of a deferred send not used exactly
   once, as the whole value of one argument of the message literal); **Since: Unreleased** —
   deferred sends.
 

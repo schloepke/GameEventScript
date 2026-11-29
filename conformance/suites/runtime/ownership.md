@@ -21,7 +21,8 @@ tags: [stores, transactions, host, ownership]
 
 These cases verify [ownership](../../../specs/Language.md#ownership) of external handle types: a transaction block
 commits to a type the host owns through a writable [source](../../../specs/HostRuntime.md#sources), is rejected with
-`#readOnly` on a type only a read-only source serves and with `#notOwned` on a type no source serves, and the
+`#readOnly` on a type only a read-only source serves and with `#notOwned` on a type no source serves, deferred sends
+watch exactly the types the host owns and fire once per reported batch, and the
 [standard host library](../../../specs/Language.md#standard-libraries) reads the host's own storage.
 
 ---
@@ -98,6 +99,181 @@ steps:
       args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
     local:
       - { name: Out, args: [{ name: after, value: { type: ":Number.int64", value: "7" } }] }
+```
+
+---
+
+## Test: a reported batch fires each watcher once
+
+An authoritative read-only resolver serves `@Target`, marked `readOnly`, so the host owns it and its watches compile.
+One reported batch changes entry 3 twice and creates entry 4: the entry watcher fires once, the store's `every`
+watcher once per distinct entry, and the once watcher of the store once. The next batch fires only the repeating
+watchers again. The batch is applied when the host's next frame starts, so its firings queue behind `Read`, and reads
+show the last reported states.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: reported-batch-fires-watchers
+sources:
+  - name: reported-batch-fires-watchers.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  resolvers: [Target]
+  access: { Target: readOnly }
+  answers:
+    - { handle: "@Target:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\n" }
+stepActions:
+  first:
+    - reportChanges:
+        - { handle: "@Target:3", kind: changed, record: ":Record('Contact', [label: 'Alpha', strength: 6])" }
+        - { handle: "@Target:4", kind: created, record: ":Record('Contact', [label: 'Beta', strength: 5])" }
+        - { handle: "@Target:3", kind: changed, record: ":Record('Contact', [label: 'Alpha', strength: 7])" }
+      expectResult: true
+  second:
+    - reportChanges:
+        - { handle: "@Target:3", kind: changed, record: ":Record('Contact', [label: 'Alpha', strength: 8])" }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on Watch(target as @Target) {
+  let entry be emit on every change of target named 'entry' Entry()
+  let store be emit on every change of @Target as changed named 'store' Store(target: changed)
+  let once be emit on change of @Target Once()
+  emit Out(entry: entry, store: store, once: once, strength: target.strength)
+}
+on Read(target as @Target) { emit Out(strength: target.strength) }
+on Entry { emit Fired(watch: 'entry') }
+on Store(target as @Target) { emit Fired(watch: 'store', target: target, strength: target.strength) }
+on Once { emit Fired(watch: 'once') }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| watch | Watch | completion | |
+| first | Read | completion | |
+| second | Read | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  watch:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local:
+      - name: Out
+        args:
+          - { name: entry, value: { type: ":Boolean", value: true } }
+          - { name: store, value: { type: ":Boolean", value: true } }
+          - { name: once, value: { type: ":Boolean", value: true } }
+          - { name: strength, value: { type: ":Number.int64", value: "42" } }
+  first:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local:
+      - { name: Entry }
+      - { name: Store, args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }] }
+      - { name: Store, args: [{ name: target, value: { type: ":Handle", value: "@Target:4" } }] }
+      - { name: Once }
+      - { name: Out, args: [{ name: strength, value: { type: ":Number.int64", value: "7" } }] }
+      - name: Fired
+        args:
+          - { name: watch, value: { type: ":Text", value: "entry" } }
+      - name: Fired
+        args:
+          - { name: watch, value: { type: ":Text", value: "store" } }
+          - { name: target, value: { type: ":Handle", value: "@Target:3" } }
+          - { name: strength, value: { type: ":Number.int64", value: "7" } }
+      - name: Fired
+        args:
+          - { name: watch, value: { type: ":Text", value: "store" } }
+          - { name: target, value: { type: ":Handle", value: "@Target:4" } }
+          - { name: strength, value: { type: ":Number.int64", value: "5" } }
+      - name: Fired
+        args:
+          - { name: watch, value: { type: ":Text", value: "once" } }
+  second:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local:
+      - { name: Entry }
+      - { name: Store, args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }] }
+      - { name: Out, args: [{ name: strength, value: { type: ":Number.int64", value: "8" } }] }
+      - name: Fired
+        args:
+          - { name: watch, value: { type: ":Text", value: "entry" } }
+      - name: Fired
+        args:
+          - { name: watch, value: { type: ":Text", value: "store" } }
+          - { name: target, value: { type: ":Handle", value: "@Target:3" } }
+          - { name: strength, value: { type: ":Number.int64", value: "8" } }
+```
+
+---
+
+## Test: a watch of a type the host does not own yields false
+
+A cache resolver serves `@Target` and nothing serves `@Drone`: neither type is owned, so no commit or report could fire
+a watcher. Where the compiler does not know the access, each send yields false at run time and registers nothing.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: unowned-watch-yields-false
+sources:
+  - name: unowned-watch-yields-false.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Drone of :Contact with id :Number integer between 0 and 255\n"]
+  resolvers: [Target]
+  caches: [Target]
+  held: ["@Target:3"]
+  answers:
+    - { handle: "@Target:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\n" }
+```
+
+### Source code under test
+
+```ges
+module main
+on Seen(target as @Target, drone as @Drone) {
+  emit Out(cached: emit on change of target Changed(), store: emit on creation of @Target Created(), unserved: emit on removal of drone Removed())
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| seen | Seen | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  seen:
+    input:
+      args:
+        - { name: target, value: { type: ":Handle", value: "@Target:3" } }
+        - { name: drone, value: { type: ":Handle", value: "@Drone:5" } }
+    local:
+      - name: Out
+        args:
+          - { name: cached, value: { type: ":Boolean", value: false } }
+          - { name: store, value: { type: ":Boolean", value: false } }
+          - { name: unserved, value: { type: ":Boolean", value: false } }
 ```
 
 ---

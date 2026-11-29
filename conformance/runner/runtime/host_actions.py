@@ -1,11 +1,15 @@
 # Copyright 2026 Stephan Schlöpke
 # SPDX-License-Identifier: Apache-2.0
 """Lifecycle fixture inputs and independent action-result assertions."""
+import re
+
 from core.corpus import InvalidDocument, closed
 from checks.compiler_checks import LINK_NULLABLE, diagnostic
 from checks.lifecycle_checks import duration
 
-OPERATIONS = {'loadProgram', 'detachProgram', 'subscribeHandler', 'unsubscribeHandler', 'advanceMicroseconds', 'resetHost', 'startHost', 'setStorageLimit'}
+OPERATIONS = {'loadProgram', 'detachProgram', 'subscribeHandler', 'unsubscribeHandler', 'advanceMicroseconds', 'resetHost', 'startHost', 'setStorageLimit', 'reportChanges'}
+CHANGE_KINDS = ('created', 'changed', 'removed')
+HANDLE = re.compile(r'@[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*:.+', re.S)
 
 
 def actions(raw, programs, deferred, handlers):
@@ -23,6 +27,8 @@ def actions(raw, programs, deferred, handlers):
         if operation in ('advanceMicroseconds', 'setStorageLimit'):
             # A storage limit is a nonnegative Int64 byte count like a duration; 0 means no limit.
             duration(target)
+        elif operation == 'reportChanges':
+            changes(target)
         elif operation in ('resetHost', 'startHost'):
             # The host itself is the only target; the result reports whether the host accepted the call.
             if target != 'host':
@@ -42,6 +48,21 @@ def actions(raw, programs, deferred, handlers):
                 diagnostic(item, expectation=True, phases=('link',), nullable=LINK_NULLABLE)
         result.append({'operation': operation, 'target': target})
     return result
+
+
+def changes(raw):
+    # One reported batch: each change names a handle, its kind and, unless it removes the entry, the new state as a record
+    # literal the source answers from then on.
+    if not isinstance(raw, list) or not raw:
+        raise InvalidDocument('Expected a non-empty batch of reported changes')
+    for change in raw:
+        closed(change, {'handle', 'kind', 'record'}, 'reported change')
+        if not isinstance(change.get('handle'), str) or not HANDLE.fullmatch(change['handle']):
+            raise InvalidDocument('A reported change names a handle in its text form')
+        if change.get('kind') not in CHANGE_KINDS:
+            raise InvalidDocument('A reported change is created, changed or removed')
+        if (change['kind'] == 'removed') == ('record' in change) or ('record' in change and not isinstance(change['record'], str)):
+            raise InvalidDocument('A created or changed entry reports its record text, a removed one none')
 
 
 def prepare(case, native):

@@ -1128,8 +1128,10 @@ Unnamed delayed sends report no name and period 0.
 A deferred send (`emit|publish on … of`, [Language](Language.md#deferred-sends)) registers a watcher under the sending
 Program instance. Only script handlers set one up; a send without an active instance or during an active random-scope
 fault yields false and changes nothing, as a named send does. A watcher watches one entry, the parts of one root, a
-whole store or one transaction. A store the host does not keep internally never fires its watchers; the host sees no
-commits there.
+whole store or one transaction. A watcher needs a type the host [owns](Language.md#ownership): an internal type, an
+external type in the host's own storage, or one a writable or authoritative read-only [source](#sources) serves. Its
+commits and the batches its source reports fire the watchers. On a type the host does not own (a cache, no source, no
+state) the send yields false and registers nothing, because no commit or report would ever reach it.
 
 **Firing.** A [commit](#transactions) records which entries it inserted, modified with a changed field, and removed.
 When the commit is complete, the host fires the watchers it concerns: watchers in setup order, and for each watcher the

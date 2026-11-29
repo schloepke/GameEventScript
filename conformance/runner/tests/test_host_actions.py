@@ -25,6 +25,20 @@ class HostActionTests(unittest.TestCase):
         with self.assertRaises(InvalidDocument):
             prepare(case, [])
 
+    def test_report_changes_takes_one_batch(self):
+        batch = [{'handle': '@Target:3', 'kind': 'changed', 'record': ":Record('Contact', [strength: 9])"},
+                 {'handle': '@Target:4', 'kind': 'removed'}]
+        self.assertEqual([{'operation': 'reportChanges', 'target': batch}],
+                         actions([{'reportChanges': batch, 'expectResult': True}], {'main'}, [], set()))
+        for broken in ([], 'batch', [{'handle': '@Target:3', 'kind': 'changed'}],
+                       [{'handle': '@Target:3', 'kind': 'removed', 'record': ':Record()'}],
+                       [{'handle': 'Target:3', 'kind': 'created', 'record': 'x'}],
+                       [{'handle': '@Target:3', 'kind': 'moved', 'record': 'x'}],
+                       [{'handle': '@Target:3', 'kind': 'created', 'record': 1}],
+                       [{'handle': '@Target:3', 'kind': 'created', 'record': 'x', 'extra': 1}]):
+            with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
+                actions([{'reportChanges': broken}], {'main'}, [], set())
+
     def test_expect_errors_lists_every_diagnostic_in_order(self):
         first = {'phase': 'link', 'code': 'link.test', 'line': 1}
         second = {'phase': 'link', 'code': 'link.test', 'line': 2}

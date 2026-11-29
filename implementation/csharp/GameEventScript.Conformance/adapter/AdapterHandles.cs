@@ -11,6 +11,9 @@ internal sealed class AdapterHandles
 {
     private readonly JsonElement _store;
     private readonly List<IGesHandleWaiter> _waiters = new();
+    // The states the sources hold apart from the scripted answers: what a host committed or a step reported; Nothing for a
+    // removed entry. They answer reads in place of the scripted answers.
+    private readonly Dictionary<GesHandle, GesValue> _states = new();
 
     private AdapterHandles(JsonElement store) => _store = store;
 
@@ -104,9 +107,44 @@ internal sealed class AdapterHandles
         foreach (var type in set.HandleTypes)
         {
             if (stores.TryGetValue(type.Name, out var store)) builder.WithHandleResolver(type, store);
-            else if (sources.Contains(type.Name)) builder.WithHandleSource(type, new ScriptedSource(new ScriptedResolver(type.Name, answers, refAnswers, lists, calls, null, _waiters)));
-            else if (selected is null || selected.Contains(type.Name)) builder.WithHandleResolver(type, new ScriptedResolver(type.Name, answers, refAnswers, lists, calls, caches.Contains(type.Name) ? held : null, _waiters));
+            else if (sources.Contains(type.Name)) builder.WithHandleSource(type, new ScriptedSource(new ScriptedResolver(type.Name, answers, refAnswers, lists, calls, null, _waiters, _states), _states));
+            else if (selected is null || selected.Contains(type.Name)) builder.WithHandleResolver(type, new ScriptedResolver(type.Name, answers, refAnswers, lists, calls, caches.Contains(type.Name) ? held : null, _waiters, _states));
         }
+    }
+
+    // Checks one reported batch: each change names a handle, its kind and, unless removed, its record literal.
+    internal static void ValidateReport(JsonElement changes)
+    {
+        if (changes.ValueKind != JsonValueKind.Array || changes.GetArrayLength() == 0) throw new ArgumentException("Invalid reported batch.");
+        foreach (var change in changes.EnumerateArray()) _ = Change(change);
+    }
+
+    // Makes the sources answer the batch's states from now on and reports the batch to the host as one call.
+    internal bool Report(GameEventScriptHost host, JsonElement changes)
+    {
+        var batch = changes.EnumerateArray().Select(Change).ToArray();
+        foreach (var change in batch) _states[change.Handle] = change.Kind == GesHandleChangeKind.Removed ? default : change.State;
+        host.ReportChanges(batch);
+        return true;
+    }
+
+    private static GesHandleChange Change(JsonElement change)
+    {
+        if (change.ValueKind != JsonValueKind.Object || change.EnumerateObject().Any(property => property.Name is not ("handle" or "kind" or "record")))
+            throw new ArgumentException("Invalid reported change.");
+        var handle = GesHandle.Parse(change.GetProperty("handle").GetString()!);
+        var kind = change.GetProperty("kind").GetString() switch
+        {
+            "created" => GesHandleChangeKind.Created,
+            "changed" => GesHandleChangeKind.Changed,
+            "removed" => GesHandleChangeKind.Removed,
+            _ => throw new ArgumentException("Invalid reported change kind."),
+        };
+        var hasRecord = change.TryGetProperty("record", out var record);
+        if (hasRecord == (kind == GesHandleChangeKind.Removed)) throw new ArgumentException("A reported change has a record exactly unless it removes.");
+        if (!hasRecord) return new GesHandleChange(kind, handle);
+        var state = GesValue.ParseLiteralStrict(record.GetString()!) ?? throw new ArgumentException("The reported record is no data literal.");
+        return new GesHandleChange(kind, handle, state);
     }
 
     // Reports to the host that every answer given as pending has arrived; the host asks again at its next pump.
@@ -165,7 +203,8 @@ internal sealed class AdapterHandles
         Dictionary<(string Type, GesHandle? Root), GesHandle[]> lists,
         Dictionary<GesHandle, int> calls,
         HashSet<string>? held,
-        List<IGesHandleWaiter> waiters) : IGesHandleResolver
+        List<IGesHandleWaiter> waiters,
+        Dictionary<GesHandle, GesValue> states) : IGesHandleResolver
     {
         /// <summary>A cache when the case declares the type's resolver one, otherwise authoritative.</summary>
         public GesHandleAuthority Authority => held is null ? GesHandleAuthority.Authoritative : GesHandleAuthority.Cache;
@@ -179,6 +218,7 @@ internal sealed class AdapterHandles
         /// <summary>Answers one state read from the case's scripted answers; a pending answer fails outside a current read.</summary>
         public void Resolve(GesHandleResolveCall call)
         {
+            if (Held(call)) return;
             var answer = Next(call.Handle);
             if (answer.GetProperty("answer").GetString() == "pending") throw new InvalidOperationException("The case's pending answer for " + call.Handle + " is no state read.");
             Answer(call, answer);
@@ -190,6 +230,7 @@ internal sealed class AdapterHandles
             for (var index = 0; index < batch.Count; index++)
             {
                 var call = batch[index];
+                if (Held(call)) continue;
                 var answer = Next(call.Handle);
                 if (answer.GetProperty("answer").GetString() != "pending") Answer(call, answer);
                 else
@@ -198,6 +239,15 @@ internal sealed class AdapterHandles
                     if (!waiters.Contains(waiter)) waiters.Add(waiter);
                 }
             }
+        }
+
+        // Answers from a committed or reported state in place of the scripted answers.
+        private bool Held(GesHandleResolveCall call)
+        {
+            if (!states.TryGetValue(call.Handle, out var state)) return false;
+            if (state.IsNothing) call.SetMissing();
+            else call.SetState(state);
+            return true;
         }
 
         private JsonElement Next(GesHandle handle)
@@ -244,28 +294,21 @@ internal sealed class AdapterHandles
         }
     }
 
-    // A writable source over the case's scripted answers: it keeps the states its host commits and reads them in place of
-    // the answers, a removed entry as missing.
-    private sealed class ScriptedSource(ScriptedResolver answers) : IGesHandleSource
+    // A writable source over the case's scripted answers: it keeps the states its host commits, which then answer reads in
+    // place of the scripted answers, a removed entry as missing.
+    private sealed class ScriptedSource(ScriptedResolver answers, Dictionary<GesHandle, GesValue> states) : IGesHandleSource
     {
-        private readonly Dictionary<GesHandle, GesValue> _committed = new();
-
         public GesHandleAuthority Authority => GesHandleAuthority.Authoritative;
 
         public IReadOnlyList<GesHandle>? Handles(GesHandle? root) => answers.Handles(root);
 
         public GesValue ResolveRef(GesHandle handle) => answers.ResolveRef(handle);
 
-        public void Resolve(GesHandleResolveCall call)
-        {
-            if (!_committed.TryGetValue(call.Handle, out var state)) answers.Resolve(call);
-            else if (state.IsNothing) call.SetMissing();
-            else call.SetState(state);
-        }
+        public void Resolve(GesHandleResolveCall call) => answers.Resolve(call);
 
         public void Commit(IReadOnlyList<GesHandleChange> changes)
         {
-            foreach (var change in changes) _committed[change.Handle] = change.Kind == GesHandleChangeKind.Removed ? default : change.State;
+            foreach (var change in changes) states[change.Handle] = change.Kind == GesHandleChangeKind.Removed ? default : change.State;
         }
     }
 }

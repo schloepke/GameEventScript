@@ -687,7 +687,7 @@ emit on failure of x Report(shot: x)
 ```
 
 The form is `emit|publish on [every] condition of operand [as name] [named key] Message(...) with tags`. The
-conditions are `change`, `creation` and `removal`, which watch an [internal store](#internal-stores), and `success`,
+conditions are `change`, `creation` and `removal`, which watch a store the host [owns](#ownership), and `success`,
 `failure`, `conflict` and `result`, which watch an `@Transaction`. The operand uses unary precedence like the message
 operand. For `change`, `creation` and `removal` it is an entry handle (`drone`, `@Enemy(t)`), the partless handle of a
 root of a type with a part (`@Stats(t)`, all parts of that root) or a store expression without root (`@Wave`, the whole
@@ -717,10 +717,18 @@ store).
 
 The send yields true if the host set it up or queued its firing, otherwise false without effect. A watched operand
 that is nothing or of the wrong kind at run time (a Text, a non-transaction handle for an outcome, an `@Transaction`
-for `change`), an outcome condition that does not hold, `conflict`, and an `@Transaction` that has left the
-[transaction log](HostRuntime.md#transaction-log) all yield false. Where the compiler knows the operand's type and it
-is wrong (an outcome of a non-`@Transaction`, `change`, `creation` or `removal` of a non-handle, of `@Transaction`, or of
-a store that is not declared internal), the send is `validate.invalidWatch`; after `let y be x` the type is not known
+for `change`), a type its host does not own, an outcome condition that does not hold, `conflict`, and an
+`@Transaction` that has left the [transaction log](HostRuntime.md#transaction-log) all yield false. A watch reports
+true only where it can fire.
+
+**Owned stores.** `change`, `creation` and `removal` watch a type whose store the host keeps: an internal type, an
+external type the host stores itself, or one a writable or authoritative read-only native
+[source](HostRuntime.md#sources) serves. Commits and the batches such a source reports fire them. A type served by a
+cache, a type with no source and a type without a state are not owned.
+
+Where the compiler knows the operand's type and it is wrong (an outcome of a non-`@Transaction`, `change`, `creation`
+or `removal` of a non-handle, of `@Transaction`, of a type without a state, or of a type the compiler is told
+[accepts changes](#ownership) and is therefore served by a cache), the send is `validate.invalidWatch`; after `let y be x` the type is not known
 and the check happens at run time. There are no value conditions: a script that waits for `hp < 10` watches the entry
 and tests the value in its handler. Firing, coalescing, ordering, limits and lifecycle are defined in
 [Host runtime](HostRuntime.md#deferred-sends).
@@ -2438,8 +2446,9 @@ current; whether a block commits depends also on whether that source takes write
 - **Reads.** An external entry reads like any handle. On a writable source a committed block is visible at once; a
   native source reads as it last [reported](HostRuntime.md#sources) its changes, unchanged between reports within and
   across handlers.
-- **Watchers.** A [deferred send](#deferred-sends) may watch an external entry or store as it watches an internal one;
-  it fires on the host's own commits and on the changes a native source reports.
+- **Watchers.** A [deferred send](#deferred-sends) may watch an external entry or store the host owns as it watches an
+  internal one; it fires on the host's own commits and on the changes a native source reports. A watch of a type marked
+  accepts changes is `validate.invalidWatch`; at run time a watch of a type the host does not own yields false.
 - **One source.** A type has exactly one source in a host; registering a second one is an embedding fault.
 - **Network.** A network's `owns` side must hold an authoritative source of the type, never a cache
   ([Network](Network.md#stores)).

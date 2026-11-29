@@ -220,7 +220,9 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   specs/HostRuntime.md#sources, specs/PublicApi.md#handle-sources).
 - Native sources report changes in batches with `ReportChanges` (`GesHandleChange`, `GesHandleChangeKind`); each
   watcher fires at most once per batch. `IsWatched`, `WatchedHandles` and `IGesHandleResolver.WatchesChanged` tell a
-  source which entries scripts watch.
+  source which entries scripts watch. A watch works on every store the host owns: internal stores, its own storage of an
+  external type, a writable source and an authoritative read-only source. A watch on a type the host does not own yields
+  false and registers nothing; a type marked accepts changes or without a state is `validate.invalidWatch`.
 - The standard host library `GesHostLibrary` offers `:host.storage()` with `:HostStorage(free:, bytes:, limit:)`; the
   `host` namespace is a compile error without it (specs/Language.md#standard-host-library).
 - Network: the owning side of a store needs an authoritative resolver; a cache is an argument error

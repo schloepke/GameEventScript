@@ -1635,7 +1635,7 @@ internal static class GesAstValidator
         var outcome = watch >= GesWatchCondition.Success;
         if (watched is GesStoreExpressionNode store)
         {
-            if (!outcome && callables.HandleTypes.TryGetValue(store.TypeName.Substring(1), out var type) && type.IsInternal &&
+            if (!outcome && callables.HandleTypes.TryGetValue(store.TypeName.Substring(1), out var type) && MayOwn(type, callables) &&
                 (store.Root is null ? store.Part is null : store.Part is null || type.Part is not null))
             {
                 if (store.Root is not null) ValidateExpressionReferences(parsedScriptContext, store.Root, callables, typeDefinitions, errors, declaredTypes);
@@ -1643,7 +1643,7 @@ internal static class GesAstValidator
                 return;
             }
 
-            errors.Add(parsedScriptContext, outcome ? $"'on {WatchWord(watch)} of' watches an @Transaction, not '{store.TypeName}'." : $"'{store.TypeName}' is not a store this Program declares.",
+            errors.Add(parsedScriptContext, outcome ? $"'on {WatchWord(watch)} of' watches an @Transaction, not '{store.TypeName}'." : $"'{store.TypeName}' is not a store the host may own.",
                 store.TypeName, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidWatch, store);
             return;
         }
@@ -1653,10 +1653,15 @@ internal static class GesAstValidator
         if (info.Kind is StaticExpressionKind.Unknown or StaticExpressionKind.Nothing) return;
         var transaction = info.TypeName == "@" + GesHandleType.TransactionTypeName;
         var handle = info.TypeName is { Length: > 1 } name && name[0] == '@';
-        if (outcome ? transaction : handle && !transaction) return;
-        errors.Add(parsedScriptContext, outcome ? $"'on {WatchWord(watch)} of' watches an @Transaction." : $"'on {WatchWord(watch)} of' watches a handle or a store.",
+        if (outcome ? transaction : handle && !transaction && (!callables.HandleTypes.TryGetValue(info.TypeName!.Substring(1), out var watchedType) || MayOwn(watchedType, callables))) return;
+        errors.Add(parsedScriptContext, outcome ? $"'on {WatchWord(watch)} of' watches an @Transaction." : handle && !transaction ? $"'{info.TypeName}' is not a store the host may own." : $"'on {WatchWord(watch)} of' watches a handle or a store.",
             info.TypeName ?? info.Kind.ToString(), GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidWatch, watched);
     }
+
+    // A watch needs a store the host may own (specs/Language.md#deferred-sends): an internal type, or an external type with
+    // a state that the compiler does not know to be served by a cache.
+    private static bool MayOwn(GesHandleType type, ValidationCallables callables)
+        => type.IsInternal || type.HasState && callables.HandleAccess(type.Name) != GesHandleAccess.AcceptsChanges;
 
     private static string WatchWord(GesWatchCondition watch) => watch switch
     {

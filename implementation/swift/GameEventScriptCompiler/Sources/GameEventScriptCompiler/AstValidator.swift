@@ -700,12 +700,12 @@ final class GesAstValidator {
     private func watched(_ condition: GesWatchCondition, _ watched: GesExpression, _ types: [String: String]) {
         let outcome = condition.rawValue >= GesWatchCondition.success.rawValue
         if case .store(let typeName, let root, let part) = watched.kind {
-            if !outcome, let type = handleTypes[String(typeName.dropFirst())], type.isInternal, root == nil ? part == nil : part == nil || type.part != nil {
+            if !outcome, let type = handleTypes[String(typeName.dropFirst())], mayOwn(type), root == nil ? part == nil : part == nil || type.part != nil {
                 if let root { expression(root, types) }
                 if let part { expression(part, types) }
                 return
             }
-            let message = outcome ? "'on \(Self.watchWord(condition)) of' watches an @Transaction, not '\(typeName)'." : "'\(typeName)' is not a store this Program declares."
+            let message = outcome ? "'on \(Self.watchWord(condition)) of' watches an @Transaction, not '\(typeName)'." : "'\(typeName)' is not a store the host may own."
             report("validate.invalidWatch", watched.location, symbol: typeName, kind: .type, message: message)
             return
         }
@@ -714,9 +714,18 @@ final class GesAstValidator {
         if type == "unknown" || type == "nothing" { return }
         let transaction = type == "@" + GesHandleType.transactionTypeName
         let handle = type.utf8.count > 1 && type.utf8.first == UInt8(ascii: "@")
-        if outcome ? transaction : handle && !transaction { return }
-        let message = outcome ? "'on \(Self.watchWord(condition)) of' watches an @Transaction." : "'on \(Self.watchWord(condition)) of' watches a handle or a store."
+        if outcome ? transaction : handle && !transaction && handleTypes[String(type.dropFirst())].map(mayOwn) ?? true { return }
+        let message =
+            outcome
+            ? "'on \(Self.watchWord(condition)) of' watches an @Transaction."
+            : handle && !transaction ? "'\(type)' is not a store the host may own." : "'on \(Self.watchWord(condition)) of' watches a handle or a store."
         report("validate.invalidWatch", watched.location, symbol: type == "other" ? "Other" : type, kind: .type, message: message)
+    }
+
+    // A watch needs a store the host may own (specs/Language.md#deferred-sends): an internal type, or an external type with
+    // a state that the compiler does not know to be served by a cache.
+    private func mayOwn(_ type: GesHandleType) -> Bool {
+        type.isInternal || type.hasState && handleAccess[type.name] ?? .unknown != .acceptsChanges
     }
 
     private static func watchWord(_ condition: GesWatchCondition) -> String {

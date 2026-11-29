@@ -34,7 +34,7 @@ internal sealed class RuntimeObservations(string publishSink) : IGesRuntimeObser
         handles?.Register(builder);
         RuntimeRandom.Configure(builder, request.GetProperty("random"));
         var host = builder.Build();
-        var scenario = new HostScenario(host, programs, request, clock);
+        var scenario = new HostScenario(host, programs, request, clock, handles);
         scenario.Configure();
         host.Start();
         if (host.IsReady && request.GetProperty("initializationPump").GetString() == "completion") host.RunToCompletion();

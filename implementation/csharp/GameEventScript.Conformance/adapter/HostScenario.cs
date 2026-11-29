@@ -5,7 +5,7 @@ using System.Globalization;
 using System.Text.Json;
 using GameEventScript.Api;
 
-internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary<string, GameEventScriptProgram> programs, JsonElement request, VirtualClock clock)
+internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary<string, GameEventScriptProgram> programs, JsonElement request, VirtualClock clock, AdapterHandles? handles)
 {
     private readonly Dictionary<string, GesProgramInstance> _instances = new(StringComparer.Ordinal);
     private readonly Dictionary<string, GesSubscription> _subscriptions = new(StringComparer.Ordinal);
@@ -26,11 +26,13 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
         Actions.Add(new { origin, results });
         foreach (var action in actions.EnumerateArray())
         {
-            var target = action.GetProperty("target").GetString()!;
+            var operation = action.GetProperty("operation").GetString();
+            var target = operation == "reportChanges" ? "" : action.GetProperty("target").GetString()!;
             try
             {
-                var result = action.GetProperty("operation").GetString() switch
+                var result = operation switch
                 {
+                    "reportChanges" => handles is not null && handles.Report(host, action.GetProperty("target")),
                     "advanceMicroseconds" => clock.Advance(target),
                     "loadProgram" => Load(target),
                     "detachProgram" => _instances.TryGetValue(target, out var instance) && instance.Detach(),
@@ -135,8 +137,15 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
             foreach (var action in actions.EnumerateArray())
             {
                 RuntimeValues.Fields(action, "operation", "target");
+                var operation = action.GetProperty("operation").GetString();
+                if (operation == "reportChanges")
+                {
+                    AdapterHandles.ValidateReport(action.GetProperty("target"));
+                    continue;
+                }
+
                 var target = action.GetProperty("target").GetString();
-                var valid = action.GetProperty("operation").GetString() switch
+                var valid = operation switch
                 {
                     "advanceMicroseconds" or "setStorageLimit" => VirtualClock.ValidDuration(target),
                     "loadProgram" => deferred.Contains(target, StringComparer.Ordinal),

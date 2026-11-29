@@ -9,6 +9,9 @@ import GameEventScriptRuntime
 struct AdapterHandles {
     private let store: Input
     private let waiters = ScriptedWaiters()
+    // The states the sources hold apart from the scripted answers: what a host committed or a step reported; Nothing for a
+    // removed entry. They answer reads in place of the scripted answers.
+    private let states = ScriptedStates()
 
     private init(_ store: Input) { self.store = store }
 
@@ -87,11 +90,45 @@ struct AdapterHandles {
             if let read = stores[type.name] {
                 try builder.withHandleResolver(read, for: type)
             } else if sources.contains(type.name) {
-                try builder.withHandleSource(ScriptedSource(ScriptedResolver(type.name, shared, nil, waiters)), for: type)
+                try builder.withHandleSource(ScriptedSource(ScriptedResolver(type.name, shared, nil, waiters, states), states), for: type)
             } else if selected?.contains(type.name) ?? true {
-                try builder.withHandleResolver(ScriptedResolver(type.name, shared, caches.contains(type.name) ? held : nil, waiters), for: type)
+                try builder.withHandleResolver(ScriptedResolver(type.name, shared, caches.contains(type.name) ? held : nil, waiters, states), for: type)
             }
         }
+    }
+
+    // Checks one reported batch: each change names a handle, its kind and, unless removed, its record literal.
+    static func validateReport(_ changes: Input) throws {
+        let list = try Validation.array(changes)
+        try Validation.require(!list.isEmpty)
+        for change in list { _ = try Self.change(change) }
+    }
+
+    // Makes the sources answer the batch's states from now on and reports the batch to the host as one call.
+    func report(_ host: GameEventScriptHost, _ changes: Input) throws -> Bool {
+        let batch = try Validation.array(changes).map(Self.change)
+        for change in batch { states.values[change.handle] = change.kind == .removed ? .nothing : change.state }
+        try host.reportChanges(batch)
+        return true
+    }
+
+    private static func change(_ change: Input) throws -> GesHandleChange {
+        try Validation.fields(change, ["handle", "kind"], optional: ["record"])
+        let handle = try GesHandle(parsing: change.text("handle"))
+        let kind: GesHandleChangeKind
+        switch try change.text("kind") {
+        case "created": kind = .created
+        case "changed": kind = .changed
+        case "removed": kind = .removed
+        default: throw ConformanceExecutionError.invalidInput("Invalid reported change kind.")
+        }
+        guard change["record"] != nil else {
+            try Validation.require(kind == .removed)
+            return GesHandleChange(kind: kind, handle: handle)
+        }
+        try Validation.require(kind != .removed)
+        guard let state = try GesValue(strictLiteral: try change.text("record")) else { throw ConformanceExecutionError.invalidInput("The reported record is no data literal.") }
+        return GesHandleChange(kind: kind, handle: handle, state: state)
     }
 
     // Reports to the host that every answer given as pending has arrived; the host asks again at its next pump.
@@ -140,6 +177,11 @@ private final class ScriptedWaiters {
     var list: [any GesHandleWaiter] = []
 }
 
+// The committed and reported states, which the resolvers and sources of all types share.
+private final class ScriptedStates {
+    var values: [GesHandle: GesValue] = [:]
+}
+
 // The case's answers, listings and read counts, which the resolvers of all types share.
 private final class ScriptedAnswers {
     let answers: [GesHandle: [Input]]
@@ -162,12 +204,14 @@ private final class ScriptedResolver: GesHandleResolver {
     private let shared: ScriptedAnswers
     private let held: Set<String>?
     private let waiters: ScriptedWaiters
+    private let states: ScriptedStates
 
-    init(_ type: String, _ shared: ScriptedAnswers, _ held: Set<String>?, _ waiters: ScriptedWaiters) {
+    init(_ type: String, _ shared: ScriptedAnswers, _ held: Set<String>?, _ waiters: ScriptedWaiters, _ states: ScriptedStates) {
         self.type = type
         self.shared = shared
         self.held = held
         self.waiters = waiters
+        self.states = states
     }
 
     // A cache when the case declares the type's resolver one, otherwise authoritative.
@@ -181,6 +225,7 @@ private final class ScriptedResolver: GesHandleResolver {
 
     // Answers one state read from the case's scripted answers; a pending answer fails outside a current read.
     func resolve(_ call: GesHandleResolveCall) throws {
+        if try held(call) { return }
         let answer = try next(call.handle)
         if try answer.text("answer") == "pending" { throw ScriptedResolverError(description: "The case's pending answer for \(call.handle) is no state read.") }
         try Self.answer(call, answer)
@@ -190,6 +235,7 @@ private final class ScriptedResolver: GesHandleResolver {
     func resolveCurrent(_ batch: GesHandleResolveBatch, waiter: any GesHandleWaiter) throws {
         for index in 0..<batch.count {
             let call = batch[index]
+            if try held(call) { continue }
             let answer = try next(call.handle)
             if try answer.text("answer") != "pending" {
                 try Self.answer(call, answer)
@@ -198,6 +244,13 @@ private final class ScriptedResolver: GesHandleResolver {
             try call.setPending()
             if !waiters.list.contains(where: { $0 === waiter }) { waiters.list.append(waiter) }
         }
+    }
+
+    // Answers from a committed or reported state in place of the scripted answers.
+    private func held(_ call: GesHandleResolveCall) throws -> Bool {
+        guard let state = states.values[call.handle] else { return false }
+        if state.isNothing { try call.setMissing() } else { try call.setState(state) }
+        return true
     }
 
     private func next(_ handle: GesHandle) throws -> Input {
@@ -233,13 +286,16 @@ private final class ScriptedResolver: GesHandleResolver {
     }
 }
 
-// A writable source over the case's scripted answers: it keeps the states its host commits and reads them in place of
-// the answers, a removed entry as missing.
+// A writable source over the case's scripted answers: it keeps the states its host commits, which then answer reads in
+// place of the scripted answers, a removed entry as missing.
 private final class ScriptedSource: GesHandleSource {
     private let answers: ScriptedResolver
-    private var committed: [GesHandle: GesValue] = [:]
+    private let states: ScriptedStates
 
-    init(_ answers: ScriptedResolver) { self.answers = answers }
+    init(_ answers: ScriptedResolver, _ states: ScriptedStates) {
+        self.answers = answers
+        self.states = states
+    }
 
     var authority: GesHandleAuthority { .authoritative }
 
@@ -247,12 +303,9 @@ private final class ScriptedSource: GesHandleSource {
 
     func resolveRef(_ handle: GesHandle) throws -> GesValue { try answers.resolveRef(handle) }
 
-    func resolve(_ call: GesHandleResolveCall) throws {
-        guard let state = committed[call.handle] else { return try answers.resolve(call) }
-        if state.isNothing { try call.setMissing() } else { try call.setState(state) }
-    }
+    func resolve(_ call: GesHandleResolveCall) throws { try answers.resolve(call) }
 
     func commit(_ changes: [GesHandleChange]) throws {
-        for change in changes { committed[change.handle] = change.kind == .removed ? .nothing : change.state }
+        for change in changes { states.values[change.handle] = change.kind == .removed ? .nothing : change.state }
     }
 }

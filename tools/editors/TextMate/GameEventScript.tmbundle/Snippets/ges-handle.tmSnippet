@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Copyright 2026 Stephan Schlöpke -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>name</key>
+	<string>Internal store</string>
+	<key>uuid</key>
+	<string>5D1F9E4A-AD20-5503-843E-19910F9C3BE9</string>
+	<key>scope</key>
+	<string>source.gameeventscript - source.gameeventscript.assembler - source.gameeventscript.document - comment - string</string>
+	<key>tabTrigger</key>
+	<string>ges-handle</string>
+	<key>content</key>
+	<string>handle @${1:Unit} of :${2:Unit} with id :Number integer between ${3:1} and ${4:999}$0</string>
+</dict>
+</plist>

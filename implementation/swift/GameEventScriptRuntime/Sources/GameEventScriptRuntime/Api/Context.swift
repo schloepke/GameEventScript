@@ -11,16 +11,21 @@ public final class GesContext {
     /// The host's extension resolver; a host without one has an empty registry that resolves nothing, never nil.
     public let extensionRegistry: any GesExtensionRegistry
 
-    func send(_ message: GameEventScriptMessage, publish: Bool, microseconds: Int64) -> Bool { host?.send(message, publish: publish, microseconds: microseconds) ?? false }
+    func send(_ message: GameEventScriptMessage, publish: Bool, microseconds: Int64) throws(GesRuntimeError) -> Bool { try host?.send(message, publish: publish, microseconds: microseconds) ?? false }
 
     // The timer name is a Text or a handle; a handle name differs from every Text name.
-    func sendNamed(_ message: GameEventScriptMessage, publish: Bool, microseconds: Int64, name: GesValue, repeats: Bool) -> Bool {
-        host?.sendNamed(message, publish: publish, microseconds: microseconds, name: name, repeats: repeats) ?? false
+    func sendNamed(_ message: GameEventScriptMessage, publish: Bool, microseconds: Int64, name: GesValue, repeats: Bool) throws(GesRuntimeError) -> Bool {
+        try host?.sendNamed(message, publish: publish, microseconds: microseconds, name: name, repeats: repeats) ?? false
     }
 
     func cancelTimers(mode: Int, name: GesValue?) -> Bool { host?.cancelTimers(mode: mode, name: name) ?? false }
 
     let observer: (any GesRuntimeObserver)?
+
+    // The host's internal stores and transactions; only an executing handler asks, while its host exists.
+    var storage: GesStorage { host!.storage }
+
+    var runtimeObserver: (any GesRuntimeObserver)? { observer }
     lazy var budget = GesRuntimeBudget(context: self)
 
     init(host: GameEventScriptHost, random: GesRandomGenerator, limits: GesRuntimeLimits, extensions: (any GesExtensionRegistry)?, observer: (any GesRuntimeObserver)?) {
@@ -48,15 +53,23 @@ public final class GesContext {
     // Script sends: the VM never holds a ref, so they skip the check.
     func emitUnchecked(_ message: GameEventScriptMessage) -> Bool { host?.emit(message) ?? false }
 
-    func publishUnchecked(_ message: GameEventScriptMessage) -> GesPublishResult { host?.publish(message) ?? .init(localAccepted: false, outboundAttempted: false, outboundAccepted: false) }
+    // A script publish: the VM never holds a ref, and a message with an internal handle is a fault.
+    func publishUnchecked(_ message: GameEventScriptMessage) throws(GesRuntimeError) -> GesPublishResult {
+        guard let host else { return .init(localAccepted: false, outboundAttempted: false, outboundAccepted: false) }
+        try host.rejectInternal(message)
+        return host.publish(message)
+    }
 
     /// Enqueues local delivery and attempts outbound delivery, or stages publication during initialization. Returns
     /// separate acceptance flags. The name overload validates the message and may throw.
     ///
+    /// A message holding a handle of one of the host's internal types is not published; the running handler then fails with
+    /// `runtime.internalHandleOutbound` once it returns, and the result reports no acceptance.
+    ///
     /// - Throws: `GesWireError` with `wire.unresolvedRef` when an argument contains a handle that carries a ref.
     @discardableResult public func publish(_ message: GameEventScriptMessage) throws(GesWireError) -> GesPublishResult {
         try GameEventScriptHost.rejectRefs(message)
-        return publishUnchecked(message)
+        return host?.publishFromNative(message) ?? .init(localAccepted: false, outboundAttempted: false, outboundAccepted: false)
     }
 
     /// Enqueues local delivery without pumping. Returns false if the host no longer exists or rejects the message. The

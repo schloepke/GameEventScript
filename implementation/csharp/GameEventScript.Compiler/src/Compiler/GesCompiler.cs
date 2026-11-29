@@ -341,6 +341,10 @@ internal static partial class GesCompiler
 
                     case GesForStatementNode forStatement: EmitFor(forStatement, context); break;
 
+                    case GesTransactionStatementNode transaction: EmitTransaction(transaction, context); break;
+
+                    case GesVerbStatementNode verb: EmitVerb(verb, context); break;
+
                     case GesSeededRandomStatementNode seededRandom:
                     {
                         EmitRandomPush(seededRandom.SeedExpression, context, new ExpressionState(context.RegisterCount));
@@ -616,6 +620,7 @@ internal static partial class GesCompiler
                 case GesCombinedCollectionExpressionNode combined: EmitCombinedCollection(destination, combined, context, state); return true;
                 case GesCollectionAccessExpressionNode access: EmitCollectionAccessInto(access, destination, context, state); return true;
                 case GesStoreReadExpressionNode storeRead: EmitStoreReadInto(storeRead, destination, context, state); return true;
+                case GesStoreExpressionNode store: EmitStoreHandleInto(store, destination, context, state); return true;
                 default: return false;
             }
         }
@@ -810,6 +815,7 @@ internal static partial class GesCompiler
                 case GesAverageSelectorNode average: EmitInlineIteratorPipeline(destination, target, new GesCollectionSelectorNode[] { average }, 0, average, context, state); return;
                 case GesMinSelectorNode min: EmitInlineIteratorPipeline(destination, target, new GesCollectionSelectorNode[] { min }, 0, min, context, state); return;
                 case GesMaxSelectorNode max: EmitInlineIteratorPipeline(destination, target, new GesCollectionSelectorNode[] { max }, 0, max, context, state); return;
+                case GesArgExtremaSelectorNode arg: EmitInlineIteratorPipeline(destination, target, new GesCollectionSelectorNode[] { arg }, 0, arg, context, state); return;
                 case GesMapSelectorNode map: EmitMapSelectorLoop(destination, target, map, context, state); return;
                 case GesSortSelectorNode sort:
                     if (sort.Direction == "descending") _builder.SortDescending(destination, target);
@@ -891,6 +897,7 @@ internal static partial class GesCompiler
                     GesAverageSelectorNode or
                     GesMinSelectorNode or
                     GesMaxSelectorNode or
+                    GesArgExtremaSelectorNode or
                     GesMapSelectorNode or
                     GesDistinctSelectorNode { Identifier: not null, Projection: not null } or
                     GesGroupBySelectorNode or
@@ -995,13 +1002,22 @@ internal static partial class GesCompiler
                     _builder.LoadFalse(hasSum.Value);
                     _builder.LoadNothing(sum.Value);
                     break;
-                case GesMinSelectorNode or GesMaxSelectorNode:
+                case GesMinSelectorNode or GesMaxSelectorNode or GesArgExtremaSelectorNode:
                     hasSum = state.AllocateTemporary(_builder, context);
                     extremaKey = state.AllocateTemporary(_builder, context);
                     extremaCompare = state.AllocateTemporary(_builder, context);
                     _builder.LoadFalse(hasSum.Value);
                     _builder.LoadNothing(destination);
                     _builder.LoadNothing(extremaKey.Value);
+                    if (terminal is GesArgExtremaSelectorNode)
+                    {
+                        // The 1-based position of the current element, counted from 0 so that each step first advances it.
+                        count = state.AllocateTemporary(_builder, context);
+                        one = state.AllocateTemporary(_builder, context);
+                        _builder.LoadInteger(count.Value, 0);
+                        _builder.LoadInteger(one.Value, 1);
+                    }
+
                     break;
                 case GesEdgeSelectorNode { Mode: "single" }:
                     count = state.AllocateTemporary(_builder, context);
@@ -1064,6 +1080,15 @@ internal static partial class GesCompiler
                     _builder.JumpIfTrue(hasSum!.Value, closeLabel);
                     _builder.LoadInteger(destination, 0);
                     break;
+                case GesArgExtremaSelectorNode { Keys: { } keysExpression }:
+                {
+                    _builder.JumpIfNotTrue(hasSum!.Value, closeLabel);
+                    var keys = EmitExpressionForRead(keysExpression, context, state);
+                    var position = state.AllocateTemporary(_builder, context);
+                    _builder.Move(position, destination);
+                    _builder.PropertyAccess(destination, position, keys);
+                    break;
+                }
                 case GesAverageSelectorNode:
                 {
                     var noAverageLabel = _builder.AddLabel("pipeline_average_empty");
@@ -1273,6 +1298,10 @@ internal static partial class GesCompiler
                 case GesMaxSelectorNode maxSelector:
                     EmitInlineExtremaStep(destination, current, maxSelector.Identifier, maxSelector.Projection, maxSelector.BindingNames, hasSum!.Value, extremaKey!.Value, extremaCompare!.Value, isMax: true, nextLabel, context, state);
                     return;
+                case GesArgExtremaSelectorNode argSelector:
+                    _builder.Add(count!.Value, count.Value, one!.Value);
+                    EmitInlineExtremaStep(destination, current, argSelector.Identifier, argSelector.Projection, argSelector.BindingNames, hasSum!.Value, extremaKey!.Value, extremaCompare!.Value, argSelector.IsMax, nextLabel, context, state, count.Value);
+                    return;
                 case GesEdgeSelectorNode edge:
                     if (edge.Predicate is not null && edge.Identifier is not null)
                     {
@@ -1326,12 +1355,15 @@ internal static partial class GesCompiler
             bool isMax,
             GesLabelRef nextLabel,
             LoweringContext context,
-            ExpressionState state)
+            ExpressionState state,
+            GesRegisterRef? position = null)
         {
             var projection = EmitProjectionForRead(identifier, current, projectionExpression, context, state, names);
+            // `[:argmax]` and `[:argmin]` keep the winner's position instead of the winner.
+            var winner = position ?? current;
             var compareLabel = _builder.AddLabel(isMax ? "pipeline_max_compare" : "pipeline_min_compare");
             _builder.JumpIfTrue(hasWinner, compareLabel);
-            if (current.Id != destination.Id) _builder.Move(destination, current);
+            if (winner.Id != destination.Id) _builder.Move(destination, winner);
             if (projection.Id != winnerKey.Id) _builder.Move(winnerKey, projection);
             _builder.LoadTrue(hasWinner);
             _builder.Jump(nextLabel);
@@ -1344,7 +1376,7 @@ internal static partial class GesCompiler
             _builder.LoadTrue(hasWinner);
             _builder.Jump(nextLabel);
             _builder.MarkLabel(updateLabel);
-            if (current.Id != destination.Id) _builder.Move(destination, current);
+            if (winner.Id != destination.Id) _builder.Move(destination, winner);
             if (projection.Id != winnerKey.Id) _builder.Move(winnerKey, projection);
             _builder.LoadTrue(hasWinner);
         }

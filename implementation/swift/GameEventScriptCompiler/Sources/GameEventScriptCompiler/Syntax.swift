@@ -172,10 +172,11 @@ final class GesExpression {
         case list([GesExpression])
         case map([(String, GesExpression)])
         case member(GesExpression, String)
-        // `@X` and `@X(root)` before their selector; only a store read may hold one (specs/Language.md#stores). The type
-        // name keeps its `@`.
-        case store(String, GesExpression?)
-        // `@X[:count]`, `@X[:keys]`, `@X[:values]` and `@X[:entries]`, with a root the same of that root's parts.
+        // `@X`, `@X(root)` and `@X(root, part)` before their selector; only a store read may hold one, and with a root of
+        // an internal type it constructs that handle (specs/Language.md#stores). The type name keeps its `@`.
+        case store(String, GesExpression?, GesExpression?)
+        // `@X[:count]`, `@X[:keys]`, `@X[:values]` and `@X[:entries]`, with a root the same of that root's parts;
+        // `@X[:bytes]` and `@X[:entryBytes]` of an internal type.
         case storeRead(String, GesExpression?, GesStoreSelector)
         indirect case selector(GesExpression, GesSelector)
         case combined(String, [GesExpression])
@@ -207,6 +208,8 @@ enum GesStoreSelector {
     case keys
     case values
     case entries
+    case bytes
+    case entryBytes
 }
 
 struct GesSelector {
@@ -219,6 +222,8 @@ struct GesSelector {
     var mode = ""
     var weightName = ""
     var accumulator = ""
+    // `[:argmax]` and `[:argmin]` over a store: the read of its handles in the order of its values.
+    var keys: GesExpression?
     // The selector keyword through its last clause; diagnostics about its bindings point here.
     var location: GesSourceLocation?
 }
@@ -232,6 +237,10 @@ struct GesStatement {
         case condition([(binding: String?, value: GesExpression, location: GesSourceLocation)], [GesStatement], [GesStatement])
         case loop([String], GesExpression, Bool, [GesStatement])
         case seeded(GesExpression, [GesStatement])
+        // `transaction [overwrite] { … }`, or `let binding be transaction …` (specs/Language.md#transactions).
+        case transaction(Bool, [GesStatement], String?)
+        // One store verb: its path and, except for `remove` and `remove first`, its value.
+        case verb(GesVerbKind, GesExpression, GesExpression?)
     }
 
     let kind: Kind
@@ -278,6 +287,37 @@ struct GesField {
     var isTypedList: Bool { elementType != nil }
 }
 
+enum GesVerbKind {
+    case set
+    case add
+    case subtract
+    case scale
+    case raise
+    case lower
+    case append
+    case removeFirst
+    case remove
+}
+
+// `handle @X of :R with id <key>` or `handle @X of :R keyed by @Root [with part <key>]`: an internal handle type of the
+// script.
+struct GesHandleDefinition {
+    let name: String
+    let record: String
+    let root: String?
+    let key: GesHandleKeyDefinition?
+    let location: GesSourceLocation
+}
+
+// A handle key: `:Text max n` or `:Number integer between a and b`.
+struct GesHandleKeyDefinition {
+    let isText: Bool
+    let minimum: Int64
+    let maximum: Int64
+    let maximumLength: Int64
+    let location: GesSourceLocation
+}
+
 struct GesRecord {
     let name: String
     let fields: [GesField]
@@ -289,6 +329,8 @@ struct GesModule {
     let definitions: [GesDefinition]
     let constants: [(name: String, value: GesExpression, location: GesSourceLocation)]
     let records: [GesRecord]
+    // The internal handle types the script declares, in source order.
+    var handleDefinitions: [GesHandleDefinition] = []
     let location: GesSourceLocation
 }
 

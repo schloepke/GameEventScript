@@ -77,6 +77,7 @@
     case emit
     case publish
     case cancel
+    case transaction
     case matching
     case without
     case `let`

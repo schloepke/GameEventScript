@@ -417,6 +417,29 @@ test('a handle type shows its 64-bit schema hash and no entry point', () => {
     assert.match(cut.problems.map(item => item.message).join('\n'), /four words/);
 });
 
+test('a store type shows its record, root and hash and no entry point', () => {
+    const strings = Buffer.concat([u32(4), text('m'), text('Stats'), text('Stats'), text('Wave')]);
+    const words = [0x3210, 0x7654, 0xBA98, 0xFEDC, 2, 3, 3, ...new Array(20).fill(0)];
+    const lists = Buffer.concat([u32(1), u32(words.length), ...words.map(u16)]);
+    const bindings = Buffer.concat([u32(1), binding(0x23, 0xFFFF, 1, 0)]);
+    const metadata = Buffer.concat([u16(0), u16(1), u16(1), u16(0), Buffer.alloc(8)]);
+    const program = readGesb(file(section(0x0001, metadata), section(0x0002, strings), section(0x0003, lists), section(0x0004, bindings), section(0x0010, Buffer.concat([u32(4), Buffer.alloc(64)]))));
+    assert.deepEqual(program.problems, []);
+    const store = program.bindings[0];
+    assert.equal(store.kind, 'StoreType');
+    assert.equal(store.stateRecord, 'Stats');
+    assert.equal(store.root, 'Wave');
+    assert.equal(store.hash, '0xfedcba9876543210');
+    assert.equal(store.entry, null);
+    const html = renderBody(program, null);
+    assert.match(html, /<h2>Store types /);
+    assert.match(html, /@Wave/);
+    assert.doesNotMatch(html, /Other bindings/);
+    const cut = readGesb(file(section(0x0002, strings), section(0x0003, Buffer.concat([u32(1), u32(1), u16(1)])), section(0x0004, bindings)));
+    assert.equal(cut.bindings[0].hash, null);
+    assert.match(cut.problems.map(item => item.message).join('\n'), /27 words/);
+});
+
 test('every checked-in binary is readable', () => {
     const root = path.join(__dirname, '..');
     const directories = ['conformance/fixtures/GesbV1', 'conformance/fixtures/Release050', 'examples/cli-example', 'examples/compute-benchmark'];

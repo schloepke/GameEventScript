@@ -123,8 +123,9 @@ extension GesBinaryBuilder {
         static func of(_ instruction: GesBytecodeInstruction, _ cache: inout [Int: OperandSlots]) -> OperandSlots {
             let opcode = instruction.opcode
             if let slots = fixed[Int(opcode.rawValue)] { return slots }
-            // The remaining shapes also depend on the flags (iterator and send modes) or on payload word a (split and pattern modes).
-            let key = Int(opcode.rawValue) << 32 | Int(instruction.unitAndFlags) << 16 | Int(instruction.a)
+            // The remaining shapes also depend on the flags (iterator, send and transaction modes), on payload word a (split and
+            // pattern modes) or on payload word d (transaction verbs).
+            let key = Int(opcode.rawValue) << 32 | Int(instruction.unitAndFlags) << 16 | Int(opcode == .transactionVerb ? instruction.d : instruction.a)
             if let slots = cache[key] { return slots }
             let slots = OperandSlots(instruction)
             cache[key] = slots
@@ -147,7 +148,9 @@ extension GesBinaryBuilder {
 
         private static func hasVariableShape(_ opcode: GesBytecodeOpCode) -> Bool {
             switch opcode {
-            case .iteratorCreate, .iteratorCreateOrJump, .iteratorNext, .splitText, .hasPattern, .takePattern, .emitInstant, .emitAfter, .publishInstant, .publishAfter, .emitNamed, .publishNamed, .cancelTimers: true
+            case .iteratorCreate, .iteratorCreateOrJump, .iteratorNext, .splitText, .hasPattern, .takePattern, .emitInstant, .emitAfter, .publishInstant, .publishAfter, .emitNamed, .publishNamed, .cancelTimers,
+                .transactionArithmetic, .transactionStore, .transactionVerb, .transactionCommit, .makeHandle:
+                true
             default: false
             }
         }
@@ -224,7 +227,7 @@ extension GesBinaryBuilder {
 extension GesBinaryBuilder {
     static func isBranch(_ opcode: GesBytecodeOpCode) -> Bool {
         switch opcode {
-        case .jump, .jumpIfTrue, .jumpIfFalse, .jumpIfNotTrue, .jumpIfNothing, .iteratorNext, .iteratorCreateOrJump: true
+        case .jump, .jumpIfTrue, .jumpIfFalse, .jumpIfNotTrue, .jumpIfNothing, .iteratorNext, .iteratorCreateOrJump, .transactionNext, .transactionDefaults: true
         default: false
         }
     }

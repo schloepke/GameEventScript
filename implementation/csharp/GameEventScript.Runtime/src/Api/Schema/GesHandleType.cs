@@ -1,6 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+using System;
 using System.Collections.Generic;
 using System.Text;
 using GameEventScript.Syntax;
@@ -39,6 +40,7 @@ public sealed class GesHandleType
 {
     private readonly GesResolvedHandle _handle;
     private readonly IReadOnlyDictionary<string, GesResolvedDeclaration> _declarations;
+    private readonly GesHandleType? _internalRoot;
 
     internal GesHandleType(GesResolvedHandle handle, IReadOnlyDictionary<string, GesResolvedDeclaration> declarations)
     {
@@ -54,6 +56,50 @@ public sealed class GesHandleType
         CanonicalForm = GesSchemaCanonical.HandleForm(handle);
         Hash = GesSchemaCanonical.Hash(CanonicalForm);
     }
+
+    // An internal type, declared by a script's `handle` and stored by the host (specs/Language.md#internal-stores): it has no
+    // schema declaration, its state is a record of the Program, and its canonical form names its identity only.
+    private GesHandleType(string name, string stateName, GesHandleKey key, GesHandleType? root, bool hasPart)
+    {
+        _handle = null!;
+        _declarations = NoDeclarations;
+        _internalRoot = root;
+        IsInternal = true;
+        Name = name;
+        StateName = stateName;
+        IsKeyed = root is not null;
+        if (hasPart) Part = key;
+        else Id = root is null ? key : root.Id;
+        Version = GesHandleVersionKind.Revision;
+        var form = new StringBuilder("internal @").Append(name).Append(" of :").Append(stateName);
+        if (root is not null) form.Append(" keyed by @").Append(root.Name);
+        if (root is null || hasPart)
+            form.Append(root is null ? " with id " : " with part ").Append(key.IsText ? $":Text max {key.MaxLength}" : $":Number integer between {key.Minimum} and {key.Maximum}");
+        form.Append('\n');
+        if (root is not null) form.Append(root.CanonicalForm);
+        CanonicalForm = form.ToString();
+        Hash = GesSchemaCanonical.Hash(CanonicalForm);
+        LinkHash = Hash;
+    }
+
+    // Creates an internal type; `key` is the id of a type without a root, else the part (ignored when `hasPart` is false).
+    internal static GesHandleType CreateInternal(string name, string stateName, GesHandleKey key, GesHandleType? root, bool hasPart)
+        => new(name, stateName, key, root, hasPart);
+
+    // The name of the built-in internal type of the transaction log (specs/Language.md#transactions).
+    internal const string TransactionTypeName = "Transaction";
+
+    // The built-in `@Transaction`: its id is the host's transaction id, its state the log entry.
+    internal static GesHandleType Transaction { get; } = new(TransactionTypeName, TransactionTypeName, new GesHandleKey(false, 1, long.MaxValue, 0), null, false);
+
+    // Creates a key of an internal type.
+    internal static GesHandleKey InternalKey(bool isText, long minimum, long maximum, long maxLength) => new(isText, minimum, maximum, maxLength);
+
+    /// <summary>
+    /// Gets whether the type is internal: declared by a script's <c>handle</c>, owned and stored by the host and never sent
+    /// to another party (specs/Language.md#internal-stores).
+    /// </summary>
+    internal bool IsInternal { get; }
 
     /// <summary>Gets the name, without the leading <c>@</c>.</summary>
     public string Name { get; }
@@ -77,7 +123,7 @@ public sealed class GesHandleType
     public GesHandleVersionKind Version { get; }
 
     /// <summary>Gets the root a type is attached to or keyed by; null for a type without a root.</summary>
-    public GesHandleType? Root => _handle.Root?.Public;
+    public GesHandleType? Root => IsInternal ? _internalRoot : _handle.Root?.Public;
 
     /// <summary>
     /// Gets whether the type is keyed by its root (<c>keyed by @Root</c>): its objects have their own version, lifetime and source;
@@ -108,6 +154,7 @@ public sealed class GesHandleType
     // Each projection of the state adds its name and schema hash, so a Program and a host agree on what it reads.
     internal void CompleteLinkHash()
     {
+        if (IsInternal) return;
         if (_handle.State is null)
         {
             LinkHash = Hash;
@@ -134,6 +181,8 @@ public sealed class GesHandleType
 
     // The declarations of the schema set, by name, so that a nested record of the state finds its schema.
     internal IReadOnlyDictionary<string, GesResolvedDeclaration> Declarations => _declarations;
+
+    private static readonly Dictionary<string, GesResolvedDeclaration> NoDeclarations = new(StringComparer.Ordinal);
 
 
     private static GesHandleKey Key(GesResolvedType type)

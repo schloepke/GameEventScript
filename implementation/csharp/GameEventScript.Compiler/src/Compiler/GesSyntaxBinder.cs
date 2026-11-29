@@ -230,6 +230,7 @@ internal sealed partial class GesSyntaxBinder
         var predicates = new List<GesPredicateDefinitionNode>();
         var functions = new List<GesFunctionDefinitionNode>();
         var handlers = new List<GesEventHandlerNode>();
+        var handleDefinitions = new List<GesHandleDefinitionNode>();
         var c = new Cursor(this, _tree.Root);
         c.SkipSeparators();
         if (c.IsNode(NodeKind.ModuleDeclaration)) BindModule(c.TakeNode());
@@ -241,6 +242,7 @@ internal sealed partial class GesSyntaxBinder
             {
                 case NodeKind.ConstantDefinition: constants.Add(BindConstant(node)); break;
                 case NodeKind.RecordDefinition: types.Add(BindRecord(node)); break;
+                case NodeKind.HandleDefinition: handleDefinitions.Add(BindHandleDefinition(node)); break;
                 case NodeKind.PredicateDefinition: predicates.Add(BindPredicate(node)); break;
                 case NodeKind.FunctionDefinition: functions.Add(BindFunction(node)); break;
                 case NodeKind.EventHandler: handlers.Add(BindHandler(node)); break;
@@ -254,6 +256,7 @@ internal sealed partial class GesSyntaxBinder
         var first = _tokens[0];
         return new GesParsedScript(_moduleName, _sourceName, constants, types, predicates, functions, handlers)
         {
+            HandleDefinitions = handleDefinitions,
             SourceRange = first.Kind == EndOfFile ? Range(first) : Range(first, _tokens[_tokens.Count - 2])
         };
     }
@@ -298,6 +301,71 @@ internal sealed partial class GesSyntaxBinder
 
         c.Expect(RightBrace);
         return Set(new GesTypeDefinitionNode(name, fields), start, c.Previous);
+    }
+
+    private GesHandleDefinitionNode BindHandleDefinition(GesSyntaxNode node)
+    {
+        var c = new Cursor(this, node);
+        var start = c.Advance();
+        c.SkipNewLines();
+        var name = c.Expect(HandleTypeName).Text;
+        c.SkipNewLines();
+        c.Expect(Of);
+        c.SkipNewLines();
+        var record = BindTypeName(c.TakeNode(NodeKind.TypeReference));
+        c.SkipNewLines();
+        if (c.MatchWord("keyed"))
+        {
+            c.ExpectWord("by");
+            c.SkipNewLines();
+            var root = c.Expect(HandleTypeName).Text;
+            GesHandleKeyNode? part = null;
+            c.SkipNewLines();
+            if (c.Match(With))
+            {
+                c.ExpectWord("part");
+                part = BindHandleKey(ref c);
+            }
+
+            return Set(new GesHandleDefinitionNode(name, record, root, part), start, c.Previous);
+        }
+
+        c.Expect(With);
+        c.ExpectWord("id");
+        var id = BindHandleKey(ref c);
+        return Set(new GesHandleDefinitionNode(name, record, null, id), start, c.Previous);
+    }
+
+    private GesHandleKeyNode BindHandleKey(ref Cursor c)
+    {
+        c.SkipNewLines();
+        var start = c.Current;
+        var type = BindTypeName(c.TakeNode(NodeKind.TypeReference));
+        c.SkipNewLines();
+        if (type == "text")
+        {
+            c.Expect(Max);
+            var length = HandleKeyBound(ref c);
+            return Set(new GesHandleKeyNode(true, 0, 0, length), start, c.Previous);
+        }
+
+        c.ExpectWord("integer");
+        c.ExpectWord("between");
+        var minimum = HandleKeyBound(ref c);
+        c.Expect(OperatorAnd);
+        var maximum = HandleKeyBound(ref c);
+        return Set(new GesHandleKeyNode(false, minimum, maximum, 0), start, c.Previous);
+    }
+
+    // A whole-number bound; one beyond Int64 saturates, which the validator rejects as out of range.
+    private static long HandleKeyBound(ref Cursor c)
+    {
+        c.SkipNewLines();
+        var negative = c.Match(OperatorMinus);
+        var text = c.Expect(GesTokenKind.Float).Text;
+        if (!ulong.TryParse(text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var value)) value = ulong.MaxValue;
+        if (negative) return value > (ulong)long.MaxValue + 1 ? long.MinValue : unchecked(-(long)value);
+        return value > long.MaxValue ? long.MaxValue : (long)value;
     }
 
     private GesTypeFieldDefinitionNode BindRecordField(GesSyntaxNode node)
@@ -708,11 +776,20 @@ internal sealed partial class GesSyntaxBinder
                 var tags = OptionalTags(ref c);
                 return Set(new GesPublishStatementNode(kind, message, tags), start, c.Previous);
             }
+            case NodeKind.TransactionBlock: return BindTransaction(node, null);
+            case NodeKind.VerbStatement: return BindVerb(node);
             case NodeKind.LetStatement:
             {
                 var start = c.Expect(Let);
                 var identifier = c.Expect(Identifier).Text;
                 c.Expect(Be);
+                c.SkipNewLines();
+                if (c.IsNode(NodeKind.TransactionBlock))
+                {
+                    var transaction = BindTransaction(c.TakeNode(), identifier);
+                    return Set(transaction, start, c.Previous);
+                }
+
                 var expression = AssemblyOrExpression(ref c, identifier, allowSend: true);
                 return Set(new GesLetStatementNode(identifier, expression), start, c.Previous);
             }
@@ -725,6 +802,79 @@ internal sealed partial class GesSyntaxBinder
             }
             default: throw Mismatch(node.FirstToken);
         }
+    }
+
+    private GesTransactionStatementNode BindTransaction(GesSyntaxNode node, string? binding)
+    {
+        var c = new Cursor(this, node);
+        var start = c.Expect(Transaction);
+        c.SkipNewLines();
+        var overwrite = c.MatchWord("overwrite");
+        c.SkipNewLines();
+        var statements = BindBlock(c.TakeNode(NodeKind.Block));
+        return Set(new GesTransactionStatementNode(overwrite, statements, binding), start, c.Previous);
+    }
+
+    private GesVerbStatementNode BindVerb(GesSyntaxNode node)
+    {
+        var c = new Cursor(this, node);
+        var start = c.Advance();
+        GesExpressionNode path;
+        GesExpressionNode? value = null;
+        GesVerbKind verb;
+        switch (start.Text)
+        {
+            case "set":
+                verb = GesVerbKind.Set;
+                path = VerbOperand(ref c);
+                c.Expect(To);
+                value = VerbOperand(ref c);
+                break;
+            case "add" or "append":
+                verb = start.Text == "add" ? GesVerbKind.Add : GesVerbKind.Append;
+                value = VerbOperand(ref c);
+                c.Expect(To);
+                path = VerbOperand(ref c);
+                break;
+            case "subtract":
+                verb = GesVerbKind.Subtract;
+                value = VerbOperand(ref c);
+                c.ExpectWord("from");
+                path = VerbOperand(ref c);
+                break;
+            case "scale":
+                verb = GesVerbKind.Scale;
+                path = VerbOperand(ref c);
+                c.ExpectWord("by");
+                value = VerbOperand(ref c);
+                break;
+            case "raise" or "lower":
+                verb = start.Text == "raise" ? GesVerbKind.Raise : GesVerbKind.Lower;
+                path = VerbOperand(ref c);
+                c.Expect(To);
+                c.ExpectWord("at");
+                c.ExpectWord(verb == GesVerbKind.Raise ? "least" : "most");
+                value = VerbOperand(ref c);
+                break;
+            default:
+                verb = GesVerbKind.Remove;
+                if (c.MatchWord("first"))
+                {
+                    c.ExpectWord("from");
+                    verb = GesVerbKind.RemoveFirst;
+                }
+
+                path = VerbOperand(ref c);
+                break;
+        }
+
+        return Set(new GesVerbStatementNode(verb, path, value), start, c.Previous);
+    }
+
+    private GesExpressionNode VerbOperand(ref Cursor c)
+    {
+        c.SkipNewLines();
+        return Expression(ref c);
     }
 
     private IReadOnlyList<GesExpressionNode> OptionalTags(ref Cursor c)

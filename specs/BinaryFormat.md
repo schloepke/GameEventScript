@@ -214,6 +214,42 @@ entry point. Its tag lists name empty lists, it has no tag alternatives, and its
 register count and call depth are `0`. Any other shape fails with `InvalidProgram`. See
 [Bytecode](Bytecode.md#top-level-artifact).
 
+> **Since: Unreleased** — internal stores
+
+A `StoreType` entry (`0x23`) declares one [internal store](Language.md#internal-stores)
+the Program's `handle` declarations define. Its name is the type name without `@`,
+unique among `HandleType` and `StoreType` entries together, and serves as a handle type
+name for instructions; its `Id` and `EntryAddress` are the sentinel, its tag lists are
+empty, it has no tag alternatives or resolved arguments, and its register count and
+call depth are `0`. `ArgumentNamesListIndex` names a list of exactly 27 `u16` words:
+
+| Words | Content |
+| --- | --- |
+| 0..3 | the store's type hash, least significant 16 bits first |
+| 4 | string index of the state record's name, a portable type name with a `Record` entry |
+| 5 | flags: `0x1` root, `0x2` part, `0x4` Text id, `0x8` Text part |
+| 6 | string index of the root type's name, which has a `HandleType` or `StoreType` entry; `0xFFFF` without a root |
+| 7..10, 11..14 | the id's integer minimum and maximum |
+| 15..16 | the id's maximum Text length in UTF-8 bytes |
+| 17..20, 21..24 | the part's integer minimum and maximum |
+| 25..26 | the part's maximum Text length in UTF-8 bytes |
+
+Multi-word integers are little-endian sequences of 16-bit words; minima and maxima
+are two's-complement 64-bit integers. A store has an id exactly when it has no root and
+a part only with a root. A present Text key has zero minimum and maximum and a positive
+maximum length; a present integer key has a minimum no greater than its maximum and a
+zero maximum length; an absent key is all zero. Unknown flags or any other shape fail
+with `InvalidProgram`.
+
+The type hash is the [FNV-1a 64](Schemas.md#canonical-form) hash of the handle type's
+canonical form followed by one line per field of the state record, computed fields
+included, in declaration order: `field <name> <type>`, then ` of <element type>` for a
+typed List, then ` exactly <n>` or ` max <n>` for a bounded List, and a line feed. Hosts compare these hashes when several Programs
+declare the same store ([HostRuntime](HostRuntime.md#storage)).
+
+The built-in handle type `Transaction` needs neither a `HandleType` nor a `StoreType`
+entry; see [Bytecode](Bytecode.md#transactions).
+
 Matching resource declarations alone do not establish validity. The independent
 code-derived bounds and frame/staging rules are defined in
 [Bytecode](Bytecode.md). Underdeclarations and inconsistent resource states are

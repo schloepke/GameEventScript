@@ -25,6 +25,8 @@ internal static class GesSyntaxValidator
     internal const string DuplicatePublishArgument = "validate.duplicatePublishArgument";
     internal const string UnresolvedVariable = "validate.unresolvedVariable";
     internal const string InvalidTagFilter = "validate.invalidTagFilter";
+    internal const string VerbOutsideTransaction = "validate.verbOutsideTransaction";
+    internal const string ForbiddenInTransaction = "validate.forbiddenInTransaction";
 
     // The tree must come from a source without syntax errors.
     internal static IReadOnlyList<GesSyntaxDiagnostic> Validate(GesSyntaxTree tree) => new Walker(tree).Run();
@@ -62,6 +64,8 @@ internal static class GesSyntaxValidator
         private readonly IReadOnlyList<GesSyntaxRole> _roles = tree.Roles;
         private readonly List<(GesSyntaxDiagnostic Diagnostic, int Line, int Column, bool Shadowing, int Order)> _found = [];
         private string _module = "UnknownModule";
+        // The transaction blocks around the current statement; a block admits no send, cancel or nested block.
+        private int _transactionDepth;
 
         internal IReadOnlyList<GesSyntaxDiagnostic> Run()
         {
@@ -320,14 +324,27 @@ internal static class GesSyntaxValidator
         {
             switch (node.Kind)
             {
-                case NodeKind.EmitStatement or NodeKind.PublishStatement or NodeKind.ExpressionStatement:
+                case NodeKind.EmitStatement or NodeKind.PublishStatement:
+                    if (_transactionDepth > 0) Forbidden(node, "A transaction block cannot send messages");
                     Elements(node, shadow, validate: true, shadow: true);
+                    return;
+                case NodeKind.ExpressionStatement:
+                    Elements(node, shadow, validate: true, shadow: true);
+                    return;
+                case NodeKind.VerbStatement:
+                    if (_transactionDepth == 0)
+                        Report(VerbOutsideTransaction, "A store verb is written only inside a transaction block", null, GesSyntaxSymbolKind.Variable, Span(node));
+                    Elements(node, shadow, validate: true, shadow: true);
+                    return;
+                case NodeKind.TransactionBlock:
+                    Transaction(node, validation, shadow);
                     return;
                 case NodeKind.AssemblyBlock:
                     Assembly(node, validation, shadow);
                     return;
                 case NodeKind.LetStatement:
-                    Elements(node, shadow, validate: true, shadow: true);
+                    if (Child(node, NodeKind.TransactionBlock) is { } transaction) Transaction(transaction, validation, shadow);
+                    else Elements(node, shadow, validate: true, shadow: true);
                     Binding(Text(OwnToken(node, GesSyntaxRole.LetBinding)), Span(node), validation, shadow);
                     return;
                 case NodeKind.IfStatement:
@@ -344,6 +361,18 @@ internal static class GesSyntaxValidator
                     return;
             }
         }
+
+        // A transaction block: its body opens a scope of its own and admits only data work.
+        private void Transaction(GesSyntaxNode node, Scope validation, Scope shadow)
+        {
+            if (_transactionDepth > 0) Forbidden(node, "Transaction blocks cannot be nested");
+            _transactionDepth++;
+            if (Child(node, NodeKind.Block) is { } block) Statements(block, new Scope(validation), new Scope(shadow));
+            _transactionDepth--;
+        }
+
+        private void Forbidden(GesSyntaxNode node, string message)
+            => Report(ForbiddenInTransaction, message, null, GesSyntaxSymbolKind.Variable, Span(node));
 
         // The seed of a seeded random statement: every element before its body.
         private void Seed(GesSyntaxNode node, GesSyntaxNode body, Scope shadow)
@@ -546,6 +575,8 @@ internal static class GesSyntaxValidator
 
         private void Expression(GesSyntaxNode node, Scope scope, bool validate, bool shadow)
         {
+            if (_transactionDepth > 0 && node.Kind is NodeKind.SendExpression or NodeKind.CancelExpression)
+                Forbidden(node, node.Kind == NodeKind.CancelExpression ? "A transaction block cannot cancel sends" : "A transaction block cannot send messages");
             switch (node.Kind)
             {
                 case NodeKind.AssemblyBlock:

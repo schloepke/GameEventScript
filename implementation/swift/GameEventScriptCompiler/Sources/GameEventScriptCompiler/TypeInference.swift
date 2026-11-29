@@ -1,7 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-import GameEventScriptRuntime
+@_spi(Compiler) import GameEventScriptRuntime
 @_spi(Syntax) import GameEventScriptSyntax
 
 extension GesAstValidator {
@@ -46,6 +46,10 @@ extension GesAstValidator {
             if d.kind == "predicate" { return "boolean" }
             return callResult(key, callables)
         case .send, .cancel: return "boolean"
+        // `@X(key)` of an internal type constructs a handle of that type.
+        case .store(let typeName, let root, let part) where root != nil:
+            guard let type = handleTypes[String(typeName.dropFirst())], type.isInternal, (type.part == nil) == (part == nil) else { return "other" }
+            return typeName
         case .unary(let op, let value):
             if [.predicate, .empty, .hasValue, .chance].contains(op) { return "boolean" }
             if op == .parse || op == .parseStrict { return "unknown" }

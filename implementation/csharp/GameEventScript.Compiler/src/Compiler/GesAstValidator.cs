@@ -145,6 +145,7 @@ internal static class GesAstValidator
         {
             case GesPublishStatementNode publish:
                 ValidateExpressionReferences(parsedScriptContext, publish.MessageExpression, callables, typeDefinitions, errors, scope.DeclaredTypes);
+                if (publish.Kind == GesPublishStatementKind.Publish) ValidateInternalHandlesStayLocal(parsedScriptContext, publish.MessageExpression, callables, typeDefinitions, errors, scope.DeclaredTypes);
                 for (var tagIndex = 0; tagIndex < publish.TagExpressions.Count; tagIndex++)
                 {
                     var tagExpression = publish.TagExpressions[tagIndex];
@@ -207,8 +208,104 @@ internal static class GesAstValidator
                 return;
 
             case GesExpressionStatementNode expressionStatement: ValidateExpressionReferences(parsedScriptContext, expressionStatement.Expression, callables, typeDefinitions, errors, scope.DeclaredTypes); return;
+
+            case GesTransactionStatementNode transaction:
+            {
+                var transactionScope = ValidationScope.CreateChild(scope);
+                foreach (var nested in transaction.Statements)
+                    ValidateStatementReferences(parsedScriptContext, nested, callables, typeDefinitions, errors, transactionScope);
+                if (transaction.Binding is { } binding && !scope.ContainsInCurrentScope(binding)) scope.Declare(binding, "@" + GesHandleType.TransactionTypeName);
+                return;
+            }
+
+            case GesVerbStatementNode verb:
+                ValidateVerb(parsedScriptContext, verb, callables, typeDefinitions, errors, scope);
+                return;
         }
     }
+
+    // A published message leaves the host, so none of its arguments may be a handle of an internal type; a value the
+    // compiler cannot type is checked by the host when it publishes (specs/Language.md#internal-stores).
+    private static void ValidateInternalHandlesStayLocal(GesParsedScript parsedScriptContext, GesExpressionNode message, ValidationCallables callables,
+        IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions, GesValidationErrors errors, IReadOnlyDictionary<string, string>? declaredTypes)
+    {
+        if (message is not GesMessageLiteralExpressionNode literal) return;
+        foreach (var argument in literal.Arguments)
+        {
+            var type = ClassifyExpression(argument.Expression, callables, typeDefinitions, declaredTypes ?? new Dictionary<string, string>(StringComparer.Ordinal), new CallableResults()).TypeName;
+            if (!GesHandleTypeNames.IsHandleType(type)) continue;
+            foreach (var alternative in type!.Split('|'))
+            {
+                if (!callables.HandleTypes.TryGetValue(GesHandleTypeNames.Split(alternative).Name, out var handleType) || !handleType.IsInternal) continue;
+                errors.Add(parsedScriptContext, $"'@{handleType.Name}' is stored by this host and never leaves it, so a published message cannot carry it; send its id instead.", alternative, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInternalHandleOutbound, argument.Expression);
+                break;
+            }
+        }
+    }
+
+    // A verb changes a part of an internal store that its kind applies to (specs/Language.md#transactions).
+    private static void ValidateVerb(GesParsedScript parsedScriptContext, GesVerbStatementNode verb, ValidationCallables callables,
+        IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions, GesValidationErrors errors, ValidationScope scope)
+    {
+        // A path's keys and index are expressions; `@X` and `@X(root)` name a store only here, for `remove`.
+        var path = verb.Path;
+        while (true)
+        {
+            if (path is GesCollectionAccessExpressionNode { Selector: GesExpressionSelectorNode index } access)
+            {
+                ValidateExpressionReferences(parsedScriptContext, index.Expression, callables, typeDefinitions, errors, scope.DeclaredTypes);
+                path = access.Target;
+            }
+            else if (path is GesMemberAccessExpressionNode member) path = member.Target;
+            else break;
+        }
+
+        if (path is GesStoreExpressionNode store)
+        {
+            if (store.Root is not null) ValidateExpressionReferences(parsedScriptContext, store.Root, callables, typeDefinitions, errors, scope.DeclaredTypes);
+            if (store.Part is not null) ValidateExpressionReferences(parsedScriptContext, store.Part, callables, typeDefinitions, errors, scope.DeclaredTypes);
+        }
+        else ValidateExpressionReferences(parsedScriptContext, path, callables, typeDefinitions, errors, scope.DeclaredTypes);
+        if (verb.Value is not null) ValidateExpressionReferences(parsedScriptContext, verb.Value, callables, typeDefinitions, errors, scope.DeclaredTypes);
+        var target = GesVerbPaths.Resolve(verb.Path, name => scope.DeclaredTypes.TryGetValue(name, out var declared) ? declared : null, callables.HandleTypes, typeDefinitions, out var error);
+        error ??= target is null ? null : VerbError(verb.Verb, target);
+        if (error is not null) errors.Add(parsedScriptContext, error, VerbName(verb.Verb), GesDiagnosticSymbolKind.Variable, GesDiagnosticCodes.ValidateInvalidVerb, verb);
+    }
+
+    private static string? VerbError(GesVerbKind verb, GesVerbTarget target)
+    {
+        var field = target.Field;
+        if (field?.ComputedExpression is not null) return $"'{field.Name}' is computed by its record, so no verb sets it.";
+        switch (verb)
+        {
+            case GesVerbKind.Remove:
+                return target.Kind is GesVerbTargetKind.Entry or GesVerbTargetKind.Parts or GesVerbTargetKind.Store ? null : "'remove' removes an entry, the parts of a root or a whole store; use 'set' to clear a field.";
+            case GesVerbKind.Set:
+                return target.Kind is GesVerbTargetKind.Parts or GesVerbTargetKind.Store ? "'set' writes one entry, a field or a list element." : null;
+            case GesVerbKind.Append or GesVerbKind.RemoveFirst:
+                if (target.Kind != GesVerbTargetKind.Field || !field!.IsTypedList) return $"'{VerbName(verb)}' changes a bounded List field.";
+                return field.ListExact ? $"'{field.Name}' has exactly {field.ListBound} elements, so '{VerbName(verb)}' cannot change its length." : null;
+            default:
+                if (target.Kind is not (GesVerbTargetKind.Field or GesVerbTargetKind.Element)) return $"'{VerbName(verb)}' changes a number field or element.";
+                var numberType = target.Kind == GesVerbTargetKind.Element || field!.IsTypedList ? field!.ElementTypeName : field!.TypeName;
+                return numberType is "number" || numberType?.StartsWith("quantity:", StringComparison.Ordinal) == true
+                    ? null
+                    : $"'{VerbName(verb)}' changes numbers, but '{field.Name}' holds ':{numberType}'.";
+        }
+    }
+
+    private static string VerbName(GesVerbKind verb) => verb switch
+    {
+        GesVerbKind.Set => "set",
+        GesVerbKind.Add => "add",
+        GesVerbKind.Subtract => "subtract",
+        GesVerbKind.Scale => "scale",
+        GesVerbKind.Raise => "raise",
+        GesVerbKind.Lower => "lower",
+        GesVerbKind.Append => "append",
+        GesVerbKind.RemoveFirst => "remove first",
+        _ => "remove",
+    };
 
     private static void ValidateParameterTypeHints(
         GesParsedScript parsedScriptContext,
@@ -455,6 +552,11 @@ internal static class GesAstValidator
 
             // A type that does not enumerate reads nothing, so a store read has no static type beyond its shape.
             case GesStoreReadExpressionNode: return StaticExpressionInfo.Unknown;
+
+            // `@X(key)` of an internal type constructs a handle of that type.
+            case GesStoreExpressionNode { Root: not null } store when callables.HandleTypes.TryGetValue(store.TypeName.Substring(1), out var storeType) && storeType.IsInternal &&
+                                                                       (storeType.Part is null) == (store.Part is null):
+                return StaticExpressionInfo.Other(store.TypeName);
 
             case GesCallExpressionNode call: return ClassifyCall(call, callables, typeDefinitions, declaredTypes, callableResults);
 
@@ -866,6 +968,7 @@ internal static class GesAstValidator
 
                 case GesSendExpressionNode send:
                     ValidateExpressionReferences(parsedScriptContext, send.Message, callables, typeDefinitions, errors, declaredTypes);
+                    if (send.Kind == GesPublishStatementKind.Publish) ValidateInternalHandlesStayLocal(parsedScriptContext, send.Message, callables, typeDefinitions, errors, declaredTypes);
                     if (send.Delay is not null)
                     {
                         ValidateExpressionReferences(parsedScriptContext, send.Delay, callables, typeDefinitions, errors, declaredTypes);
@@ -995,8 +1098,17 @@ internal static class GesAstValidator
                 expression = memberAccess.Target;
                 continue;
 
+                case GesStoreExpressionNode store when callables.HandleTypes.TryGetValue(store.TypeName.Substring(1), out var internalType) && internalType.IsInternal &&
+                                                       store.Root is not null && (internalType.Part is null) == (store.Part is null):
+                    // The owner constructs its own handles: `@X(id)`, `@X(root)` or `@X(root, part)` (specs/Language.md#internal-stores).
+                    if (store.Part is not null) ValidateExpressionReferences(parsedScriptContext, store.Part, callables, typeDefinitions, errors, declaredTypes);
+                    expression = store.Root;
+                    continue;
+
                 case GesStoreExpressionNode store:
-                    errors.Add(parsedScriptContext, $"'{store.TypeName}' reads a store only with '[:count]', '[:keys]', '[:values]' or '[:entries]'.", store.TypeName, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidHandleUse, store);
+                    if (store.Part is not null)
+                        errors.Add(parsedScriptContext, $"'{store.TypeName}(root, part)' constructs a handle only of an internal type with a part.", store.TypeName, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidHandleUse, store);
+                    else errors.Add(parsedScriptContext, $"'{store.TypeName}' reads a store only with '[:count]', '[:keys]', '[:values]', '[:entries]', '[:bytes]', '[:entryBytes]', '[:argmax]' or '[:argmin]'.", store.TypeName, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidHandleUse, store);
                     if (store.Root is null) return;
                     expression = store.Root;
                     continue;
@@ -1084,6 +1196,10 @@ internal static class GesAstValidator
                 return;
             case GesMinSelectorNode minSelector: Visit(minSelector.Projection); return;
             case GesMaxSelectorNode maxSelector: Visit(maxSelector.Projection); return;
+            case GesArgExtremaSelectorNode argSelector:
+                Visit(argSelector.Projection);
+                if (argSelector.Keys is not null) Visit(argSelector.Keys);
+                return;
             case GesContainsSelectorNode containsSelector: Visit(containsSelector.ValueExpression); return;
             case GesDistinctSelectorNode { Projection: not null } distinctSelector: Visit(distinctSelector.Projection); return;
             case GesGroupBySelectorNode groupBySelector: Visit(groupBySelector.Projection); return;
@@ -1363,9 +1479,13 @@ internal static class GesAstValidator
             errors.Add(parsedScriptContext, $"Handle type '{typeName}' is not declared.", typeName, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateUnknownHandleType, storeRead);
         else if (storeRead.Root is not null && type.Part is null)
             errors.Add(parsedScriptContext, $"'{typeName}(root)' lists the parts of one root; '{typeName}' has no part.", typeName, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidHandleUse, storeRead);
+        else if (storeRead.Selector is GesStoreSelector.Bytes or GesStoreSelector.EntryBytes && !type.IsInternal)
+            errors.Add(parsedScriptContext, $"'{typeName}' is no internal type, so the host keeps no bytes for it.", typeName, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidHandleUse, storeRead);
+        else if (storeRead.Selector is GesStoreSelector.Bytes && storeRead.Root is not null)
+            errors.Add(parsedScriptContext, $"'{typeName}(root)[:bytes]' is not available; '{typeName}[:bytes]' reads the bytes of the whole store.", typeName, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidHandleUse, storeRead);
         else if (!type.HasState && storeRead.Selector is GesStoreSelector.Values or GesStoreSelector.Entries)
             errors.Add(parsedScriptContext, $"'{typeName}' has no state, so its store has no values; declare it with 'of :State' to read them.", typeName, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidHandleUse, storeRead);
-        else if (callables.EnumerableHandleTypes is { } enumerable && !enumerable.Contains(name))
+        else if (!type.IsInternal && callables.EnumerableHandleTypes is { } enumerable && !enumerable.Contains(name))
             errors.AddWarning(parsedScriptContext, $"The host does not enumerate '{typeName}', so this store reads as nothing.", typeName, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateHandleTypeNotEnumerable, storeRead);
     }
 

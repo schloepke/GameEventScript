@@ -226,7 +226,7 @@ internal sealed partial class GesSyntaxParser
         SkipStatementSeparators();
         while (!Is(EndOfFile))
         {
-            if (_fragment && !Is(Constant) && !Is(Record) && !Is(Predicate) && !Is(Function) && !Is(Module) && !Is(On) && !Is(Illegal))
+            if (_fragment && !Is(Constant) && !Is(Record) && !IsHandleDefinitionStart() && !Is(Predicate) && !Is(Function) && !Is(Module) && !Is(On) && !Is(Illegal))
             {
                 ParseFragmentStatement();
                 continue;
@@ -236,7 +236,7 @@ internal sealed partial class GesSyntaxParser
             EnterRecoveryPoint();
             try
             {
-                _tree.StartNode(Current.Kind switch
+                _tree.StartNode(IsHandleDefinitionStart() ? GesSyntaxNodeKind.HandleDefinition : Current.Kind switch
                 {
                     Constant => GesSyntaxNodeKind.ConstantDefinition,
                     Record => GesSyntaxNodeKind.RecordDefinition,
@@ -255,6 +255,7 @@ internal sealed partial class GesSyntaxParser
                 if (Match(Module)) throw new ParseException("A module declaration must precede all other declarations and appear once.", Previous);
                 if (Match(Constant)) ParseConstantDefinition();
                 else if (Match(Record)) ParseTypeDefinition();
+                else if (IsHandleDefinitionStart()) ParseHandleDefinition();
                 else if (Match(Predicate) || Match(Function)) ParseCallableDefinition();
                 else ParseEventHandler();
                 _tree.FinishNode();
@@ -348,6 +349,83 @@ internal sealed partial class GesSyntaxParser
         }
 
         Expect(RightBrace);
+    }
+
+    // `handle @X of :R with id <key>` or `handle @X of :R keyed by @Root [with part <key>]` declares an internal handle type
+    // (specs/Language.md#internal-handle-types).
+    private bool IsHandleDefinitionStart() => IsWord("handle") && _reader.PeekSignificant(1).Kind == HandleTypeName;
+
+    private void ParseHandleDefinition()
+    {
+        AdvanceKeyword();
+        SkipNewLines();
+        Expect(HandleTypeName);
+        SkipNewLines();
+        Expect(Of);
+        SkipNewLines();
+        ParseTypeName();
+        SkipNewLines();
+        if (MatchWord("keyed"))
+        {
+            ExpectWord("by");
+            SkipNewLines();
+            Expect(HandleTypeName);
+            if (!IsHandleKeyClauseAhead("part")) return;
+            SkipNewLines();
+            Expect(With);
+            ExpectWord("part");
+            ParseHandleKeyType();
+            return;
+        }
+
+        Expect(With);
+        ExpectWord("id");
+        ParseHandleKeyType();
+    }
+
+    private bool IsHandleKeyClauseAhead(string word) => _reader.PeekSignificant(0).Kind == With && _reader.PeekSignificant(1).IsWord(word);
+
+    // `:Number integer between <integer> and <integer>` or `:Text max <whole number>`.
+    private void ParseHandleKeyType()
+    {
+        SkipNewLines();
+        var typeToken = Current;
+        var typeName = ParseTypeName();
+        SkipNewLines();
+        if (typeName == "Text")
+        {
+            Expect(Max);
+            Role(GesSyntaxRole.Keyword);
+            ExpectHandleKeyBound(negative: false);
+            return;
+        }
+
+        if (typeName != "Number") throw new ParseException("A handle key is ':Number integer between' or ':Text max'.", typeToken);
+        ExpectWord("integer");
+        ExpectWord("between");
+        ExpectHandleKeyBound(negative: true);
+        Expect(OperatorAnd);
+        ExpectHandleKeyBound(negative: true);
+    }
+
+    private void ExpectHandleKeyBound(bool negative)
+    {
+        SkipNewLines();
+        if (negative) Match(OperatorMinus);
+        var bound = Current;
+        if (bound.Kind != Float || !IsHandleKeyBound(bound.Text)) throw new ParseException("A handle key bound is a whole number.", bound);
+        Advance();
+    }
+
+    internal static bool IsHandleKeyBound(string text)
+    {
+        if (text.Length is 0 or > 19 || (text[0] == '0' && text.Length > 1)) return false;
+        foreach (var c in text)
+        {
+            if (c is < '0' or > '9') return false;
+        }
+
+        return true;
     }
 
     private void ParseTypeFieldDefinition()
@@ -593,15 +671,17 @@ internal sealed partial class GesSyntaxParser
 
     private void ParseStatement()
     {
-        _tree.StartNode(IsWord("asm") ? GesSyntaxNodeKind.AssemblyBlock : IsSeededRandomStatementStart() ? GesSyntaxNodeKind.SeededRandomStatement : Current.Kind switch
-        {
-            Emit => GesSyntaxNodeKind.EmitStatement,
-            Publish => GesSyntaxNodeKind.PublishStatement,
-            Let => GesSyntaxNodeKind.LetStatement,
-            If => GesSyntaxNodeKind.IfStatement,
-            For => GesSyntaxNodeKind.ForStatement,
-            _ => GesSyntaxNodeKind.ExpressionStatement
-        });
+        _tree.StartNode(IsWord("asm") ? GesSyntaxNodeKind.AssemblyBlock : IsSeededRandomStatementStart() ? GesSyntaxNodeKind.SeededRandomStatement :
+            IsVerbStatementStart() ? GesSyntaxNodeKind.VerbStatement : Current.Kind switch
+            {
+                Transaction => GesSyntaxNodeKind.TransactionBlock,
+                Emit => GesSyntaxNodeKind.EmitStatement,
+                Publish => GesSyntaxNodeKind.PublishStatement,
+                Let => GesSyntaxNodeKind.LetStatement,
+                If => GesSyntaxNodeKind.IfStatement,
+                For => GesSyntaxNodeKind.ForStatement,
+                _ => GesSyntaxNodeKind.ExpressionStatement
+            });
         ParseStatementCore();
         _tree.FinishNode();
     }
@@ -614,7 +694,101 @@ internal sealed partial class GesSyntaxParser
         else if (Match(Let)) ParseLetStatement();
         else if (Match(If)) ParseIfStatement();
         else if (Match(For)) ParseForStatement();
+        else if (Is(Transaction)) ParseTransactionBlockCore();
+        else if (IsVerbStatementStart()) ParseVerbStatement();
         else ParseExpression();
+    }
+
+    // `transaction [overwrite] { … }`: the statements of one transaction (specs/Language.md#transactions).
+    private void ParseTransactionBlockCore()
+    {
+        Expect(Transaction);
+        SkipNewLines();
+        MatchWord("overwrite");
+        SkipNewLines();
+        if (!Is(LeftBrace)) throw new ParseException($"Expected '{{' but found {Current.Kind}", Current);
+        if (_statementNesting >= MaximumStatementDepth) ThrowNestingLimitAtCurrent();
+        _statementNesting++;
+        try
+        {
+            _tree.StartNode(GesSyntaxNodeKind.Block);
+            Advance();
+            ParseStatementsUntil(RightBrace);
+            Expect(RightBrace);
+            _tree.FinishNode();
+        }
+        finally { _statementNesting--; }
+    }
+
+    // The verbs of a transaction are contextual: a verb word starts a verb statement only when an operand follows it on the
+    // same line, so a variable named like a verb still reads as an expression.
+    private bool IsVerbStatementStart()
+    {
+        if (Current.Kind != Identifier || !IsVerbWord(Current.Text)) return false;
+        var next = _reader.Peek(1);
+        return next.Kind is HandleTypeName or Identifier or GesTokenKind.Float or UnitNumber or Percentage or Text or True or False or Nothing or Tag or TypeName or
+            ConstantReference or OperatorMinus or MathConstantPi or MathConstantE or MathConstantTau or MathConstantInfinity;
+    }
+
+    internal static bool IsVerbWord(string text) => text is "set" or "add" or "subtract" or "scale" or "raise" or "lower" or "append" or "remove";
+
+    private void ParseVerbStatement()
+    {
+        var verb = Current.Text;
+        AdvanceKeyword();
+        switch (verb)
+        {
+            case "set":
+                ParseVerbPath();
+                Expect(To);
+                ParseVerbValue();
+                break;
+            case "add":
+            case "append":
+                ParseVerbValue();
+                Expect(To);
+                ParseVerbPath();
+                break;
+            case "subtract":
+                ParseVerbValue();
+                ExpectWord("from");
+                ParseVerbPath();
+                break;
+            case "scale":
+                ParseVerbPath();
+                ExpectWord("by");
+                ParseVerbValue();
+                break;
+            case "raise":
+            case "lower":
+                ParseVerbPath();
+                Expect(To);
+                ExpectWord("at");
+                ExpectWord(verb == "raise" ? "least" : "most");
+                ParseVerbValue();
+                break;
+            default:
+                if (IsWord("first") && IsNextSignificantWord("from"))
+                {
+                    AdvanceKeyword();
+                    ExpectWord("from");
+                }
+
+                ParseVerbPath();
+                break;
+        }
+    }
+
+    private void ParseVerbPath()
+    {
+        SkipNewLines();
+        ParseUnaryExpression();
+    }
+
+    private void ParseVerbValue()
+    {
+        SkipNewLines();
+        ParseExpression();
     }
 
     private void ParsePublishStatement()
@@ -755,6 +929,15 @@ internal sealed partial class GesSyntaxParser
         Role(GesSyntaxRole.LetBinding);
         if (Match(Be))
         {
+            if (_reader.PeekSignificant(0).Kind == Transaction)
+            {
+                SkipNewLines();
+                _tree.StartNode(GesSyntaxNodeKind.TransactionBlock);
+                ParseTransactionBlockCore();
+                _tree.FinishNode();
+                return;
+            }
+
             ParseAssemblyOrExpression();
             return;
         }

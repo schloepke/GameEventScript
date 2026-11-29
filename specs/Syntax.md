@@ -82,6 +82,17 @@ source nesting limit turns the innermost open statement and the rest of the
 source into one error node and ends parsing. The tree carries the source's
 syntax diagnostics in source order.
 
+> **Since: Unreleased** — internal stores and transactions
+
+A `handle` declaration of an [internal store](Language.md#internal-stores) is a
+`HandleDefinition` node; `handle` starts one only when a handle-type token follows it,
+otherwise the word keeps its existing meanings. A `transaction` block is a
+`TransactionBlock` node holding one `Block`, whether it stands as a statement or as the
+value of a `let`. Each [verb](Language.md#transactions) is a `VerbStatement` node: a verb
+word (`set`, `add`, `subtract`, `scale`, `raise`, `lower`, `append`, `remove`) starts one
+only when the next token on the same line can begin an operand, so a variable named like a
+verb still starts an expression statement.
+
 ## Roles
 
 The parser records a role for each token whose meaning depends on its
@@ -90,7 +101,8 @@ weight, fold accumulator, generated collection), parameters and fields with or
 without label, called and declared callables, predicate tests, argument
 labels, members, map keys, message names, inline-assembly declarations,
 opcodes and labels, and identifiers that the grammar reads as contextual
-keywords such as `between` or `first`. Other tokens have no role. Validation
+keywords such as `between` or `first`, including `handle`, the verb words and their
+connecting words such as `from` or `least` (**Since: Unreleased**). Other tokens have no role. Validation
 and highlighting read roles instead of reinterpreting the tokens.
 
 An expression node additionally records the token range its diagnostics point
@@ -109,7 +121,10 @@ block. Fragment parsing serves highlighting; compilation parses whole sources.
 `GesSyntaxValidator` checks the rules a single source decides on its own tree:
 name spelling, repeated parameters, argument labels, record fields and
 bindings, the forms of the system endpoints, removed type names,
-shadowing and variable references without a visible binding. It runs only on a
+shadowing, variable references without a visible binding, and the placement of
+verbs and transaction blocks (`validate.verbOutsideTransaction` for a verb outside a
+block, `validate.forbiddenInTransaction` for a send, `cancel` or nested block inside one;
+**Since: Unreleased**). It runs only on a
 tree without syntax errors. The Compiler keeps
 the rules that need other sources, the external catalog or the host, and
 reports both groups in the order

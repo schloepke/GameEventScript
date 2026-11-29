@@ -47,9 +47,20 @@ internal sealed partial class GesSyntaxBinder
             else
             {
                 var selector = BindSelector(ref s);
-                source = source is GesStoreExpressionNode store && StoreSelector(selector) is { } read
-                    ? Merge(new GesStoreReadExpressionNode(store.TypeName, store.Root, read), source, selector)
-                    : Merge(new GesCollectionAccessExpressionNode(source!, selector), source, selector);
+                if (source is GesStoreExpressionNode { Part: null } store && selector is GesArgExtremaSelectorNode arg)
+                {
+                    // `@X[:argmax e => …]` runs over the records and gives the handle of the winner, from the keys in the
+                    // same order.
+                    var values = Merge(new GesStoreReadExpressionNode(store.TypeName, store.Root, GesStoreSelector.Values), source);
+                    var keys = Merge(new GesStoreReadExpressionNode(store.TypeName, store.Root, GesStoreSelector.Keys), source);
+                    source = Merge(new GesCollectionAccessExpressionNode(values, Merge(arg with { Keys = keys }, selector)), source, selector);
+                }
+                else
+                {
+                    source = source is GesStoreExpressionNode { Part: null } storeSource && StoreSelector(selector) is { } read
+                        ? Merge(new GesStoreReadExpressionNode(storeSource.TypeName, storeSource.Root, read), source, selector)
+                        : Merge(new GesCollectionAccessExpressionNode(source!, selector), source, selector);
+                }
             }
 
             c.SkipNewLines();
@@ -59,13 +70,16 @@ internal sealed partial class GesSyntaxBinder
         return source!;
     }
 
-    // The selectors a store reads directly: `[:count]` without a condition, `[:keys]`, `[:values]` and `[:entries]`.
+    // The selectors a store reads directly: `[:count]` without a condition, `[:keys]`, `[:values]`, `[:entries]`, `[:bytes]`
+    // and `[:entryBytes]`.
     private static GesStoreSelector? StoreSelector(GesCollectionSelectorNode selector) => selector switch
     {
         GesCountSelectorNode { BindingNames.Count: 0, Predicate: GesBooleanLiteralExpressionNode { Value: true } } count when count.Identifier == "value" => GesStoreSelector.Count,
         GesExpressionSelectorNode { Expression: GesTagLiteralExpressionNode { Name: "keys" } } => GesStoreSelector.Keys,
         GesExpressionSelectorNode { Expression: GesTagLiteralExpressionNode { Name: "values" } } => GesStoreSelector.Values,
         GesExpressionSelectorNode { Expression: GesTagLiteralExpressionNode { Name: "entries" } } => GesStoreSelector.Entries,
+        GesExpressionSelectorNode { Expression: GesTagLiteralExpressionNode { Name: "bytes" } } => GesStoreSelector.Bytes,
+        GesExpressionSelectorNode { Expression: GesTagLiteralExpressionNode { Name: "entryBytes" } } => GesStoreSelector.EntryBytes,
         _ => null,
     };
 
@@ -158,6 +172,15 @@ internal sealed partial class GesSyntaxBinder
             if (c.AtEnd) return Set(new GesSumSelectorNode("value", new GesIdentifierExpressionNode("value")), start, c.Previous);
             var (identifier, names, projection) = BoundProjection(ref c);
             return Set(new GesSumSelectorNode(identifier, projection) { BindingNames = names }, start, c.Previous);
+        }
+
+        if (c.IsSelector(":argmax") || c.IsSelector(":argmin"))
+        {
+            var isMax = c.Advance().Text == ":argmax";
+            c.SkipNewLines();
+            if (c.AtEnd) return Set(new GesArgExtremaSelectorNode("value", new GesIdentifierExpressionNode("value"), isMax), start, c.Previous);
+            var (identifier, names, projection) = BoundProjection(ref c);
+            return Set(new GesArgExtremaSelectorNode(identifier, projection, isMax) { BindingNames = names }, start, c.Previous);
         }
 
         if (c.Match(SelectorAverage))
@@ -264,7 +287,7 @@ internal sealed partial class GesSyntaxBinder
             return Set(new GesOrderBySelectorNode(direction, identifier, projection) { BindingNames = names }, start, c.Previous);
         }
 
-        if (c.IsSelector(":keys") || c.IsSelector(":values") || c.IsSelector(":entries"))
+        if (c.IsSelector(":keys") || c.IsSelector(":values") || c.IsSelector(":entries") || c.IsSelector(":bytes") || c.IsSelector(":entryBytes"))
         {
             var selectorToken = c.Advance();
             var tag = Set(new GesTagLiteralExpressionNode(selectorToken.Text[1..]), Range(selectorToken));

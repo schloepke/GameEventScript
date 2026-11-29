@@ -54,6 +54,22 @@ public protocol GesRuntimeObserver {
     /// because an initialization failed, by its send ID. A dispatched or due message is not reported here; its ordinary
     /// callbacks follow. The default implementation does nothing.
     func messageDiscarded(id: Int64)
+
+    /// Observes the commit of a transaction block of this host (specs/HostRuntime.md#transactions), after its writes are
+    /// in the stores. The default implementation does nothing.
+    ///
+    /// - Parameters:
+    ///   - id: The host-local transaction id, which the block's `@Transaction` carries as `@id`.
+    ///   - delta: The change of the logical bytes the host's storage uses; negative when the block freed bytes.
+    func transactionCommitted(id: Int64, delta: Int64)
+
+    /// Observes the rejection of a transaction block of this host, which applied none of its writes. A rejection is not a
+    /// runtime error: the handler goes on. The default implementation does nothing.
+    ///
+    /// - Parameters:
+    ///   - id: The host-local transaction id, which the block's `@Transaction` carries as `@id`.
+    ///   - reason: Why the block was rejected.
+    func transactionRejected(id: Int64, reason: GesTransactionReason)
 }
 
 extension GesRuntimeObserver {
@@ -87,4 +103,10 @@ extension GesRuntimeObserver {
 
     /// Observes removal of a message before it was dispatched; the default implementation does nothing.
     public func messageDiscarded(id: Int64) {}
+
+    /// Observes the commit of a transaction block; the default implementation does nothing.
+    public func transactionCommitted(id: Int64, delta: Int64) {}
+
+    /// Observes the rejection of a transaction block; the default implementation does nothing.
+    public func transactionRejected(id: Int64, reason: GesTransactionReason) {}
 }

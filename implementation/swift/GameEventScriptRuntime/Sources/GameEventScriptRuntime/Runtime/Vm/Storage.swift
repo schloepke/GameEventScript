@@ -1,0 +1,296 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+
+// The host's own storage (specs/HostRuntime.md#storage): the internal stores of every loaded Program, shared by all
+// instances and kept across detach, the storage limit and usage, the transaction ids and log, and the running block.
+// A block stages its verbs as pending rows, one per entry it touches; reads see the stores before the block, and the
+// commit checks the limit against the summed byte delta and writes the rows in place.
+final class GesStorage {
+    private final class Row {
+        var store: GesInternalStore?
+        var key: GesHandle?
+        var fields: [GesValue] = []
+        var existed = false
+        var exists = false
+        var newBytes: Int64 = 0
+    }
+
+    private var stores: [String: GesInternalStore] = [:]
+    private var rows: [Row] = []
+    private var rowCount = 0
+    private var reason = GesTransactionReason.none
+
+    let log: GesTransactionLog
+    // The limit in logical bytes; 0 or less is no limit.
+    var limit: Int64 = 0
+    private(set) var bytes: Int64 = 0
+    private(set) var droppedWrites: Int64 = 0
+    private(set) var inBlock = false
+
+    init(logCapacity: Int) { log = GesTransactionLog(capacity: logCapacity) }
+
+    var allStores: Dictionary<String, GesInternalStore>.Values { stores.values }
+
+    func store(_ typeName: String) -> GesInternalStore? { stores[typeName] }
+
+    // Whether a handle type name is one of the host's internal types, the built-in `@Transaction` included.
+    func isInternal(_ typeName: String) -> Bool { stores[typeName] != nil || typeName == GesHandleType.transactionTypeName }
+
+    // The store of a declaration and whether it was created; the same name with another declaration hash is a conflict
+    // and gives nil.
+    func declare(_ type: GesHandleType, _ hash: UInt64) -> (store: GesInternalStore, created: Bool)? {
+        if let store = stores[type.name] { return store.hash == hash ? (store, false) : nil }
+        let store = GesInternalStore(type: type, hash: hash)
+        stores[type.name] = store
+        return (store, true)
+    }
+
+    // Takes back a store that a failed Load created and no Program uses.
+    func forget(_ typeName: String) {
+        if let store = stores[typeName], store.count == 0 { stores[typeName] = nil }
+    }
+
+    func clear() {
+        for store in stores.values { store.clear() }
+        bytes = 0
+    }
+
+    func countDroppedWrite() { droppedWrites += 1 }
+
+    func begin() {
+        inBlock = true
+        rowCount = 0
+        reason = .none
+    }
+
+    var rejected: Bool { reason != .none }
+
+    // Rejects the running block; the first reason stays.
+    func reject(_ reason: GesTransactionReason) {
+        if self.reason == .none { self.reason = reason }
+    }
+
+    // The pending row of an entry, made from its committed fields or from the defaults when it is missing or removed.
+    func upsert(_ store: GesInternalStore, _ key: GesHandle) -> Int {
+        let found = findRow(store, key)
+        if found >= 0 {
+            let existing = rows[found]
+            if !existing.exists {
+                for field in 0..<store.fieldCount { existing.fields[field] = store.defaults[field] }
+                existing.exists = true
+            }
+            return found
+        }
+        let made = newRow(store, key)
+        let slot = store.find(key)
+        made.existed = slot >= 0
+        made.exists = true
+        if slot >= 0 {
+            for field in 0..<store.fieldCount { made.fields[field] = store.field(slot, field) }
+        } else {
+            for field in 0..<store.fieldCount { made.fields[field] = store.defaults[field] }
+        }
+        return rowCount - 1
+    }
+
+    // Marks an entry removed; a missing one stays missing.
+    func remove(_ store: GesInternalStore, _ key: GesHandle) {
+        let found = findRow(store, key)
+        if found >= 0 {
+            rows[found].exists = false
+            return
+        }
+        if store.find(key) < 0 { return }
+        let made = newRow(store, key)
+        made.existed = true
+        made.exists = false
+    }
+
+    // Removes every entry of a store, or every part of one root.
+    func removeAll(_ store: GesInternalStore, _ root: GesHandle?) {
+        for index in 0..<rowCount {
+            let row = rows[index]
+            if row.store === store && (root == nil || GesHandle.keyEquals(row.key!.id, root!.id)) { row.exists = false }
+        }
+        for slot in 0..<store.count {
+            let key = store.key(slot)
+            if let root, !GesHandle.keyEquals(key.id, root.id) { continue }
+            if findRow(store, key) >= 0 { continue }
+            let made = newRow(store, key)
+            made.existed = true
+            made.exists = false
+        }
+    }
+
+    func field(_ row: Int, _ field: Int) -> GesValue { rows[row].fields[field] }
+
+    func setField(_ row: Int, _ field: Int, _ value: GesValue) { rows[row].fields[field] = value }
+
+    func fields(_ row: Int) -> ArraySlice<GesValue> { rows[row].fields[0..<rows[row].store!.fieldCount] }
+
+    // Overwrites the fields of a row from a Record of its store's state type; false when it is no such Record.
+    func readRecord(_ row: Int, _ record: GesValue) -> Bool {
+        let target = rows[row]
+        return target.store!.readRecord(record, into: &target.fields, 0)
+    }
+
+    // The next row of the store from the cursor on that exists, for the normalization loop; -1 when none is left.
+    func next(_ store: GesInternalStore, _ cursor: inout Int) -> Int {
+        while cursor < rowCount {
+            let row = rows[cursor]
+            cursor += 1
+            if row.store === store && row.exists { return cursor - 1 }
+        }
+        return -1
+    }
+
+    // Commits or rejects the running block and returns its transaction id.
+    func commit(_ observer: (any GesRuntimeObserver)?, _ vm: GesVirtualMachine?) -> Int64 {
+        inBlock = false
+        var delta: Int64 = 0
+        if reason == .none {
+            for index in 0..<rowCount {
+                let row = rows[index]
+                let store = row.store!
+                let slot = row.existed ? store.find(row.key!) : -1
+                row.newBytes = row.exists ? GesInternalStore.entryBytesOf(row.key!, row.fields[0..<store.fieldCount]) : 0
+                delta += row.newBytes - (slot >= 0 ? store.entryBytes(slot) : 0)
+            }
+            if limit > 0 && delta > 0 && bytes + delta > limit { reason = .storageLimit }
+        }
+
+        let id = log.add(reason)
+        if reason != .none {
+            clearRows()
+            observer?.transactionRejected(id: id, reason: reason)
+            return id
+        }
+
+        for index in 0..<rowCount {
+            let row = rows[index]
+            let store = row.store!
+            let key = row.key!
+            var slot = store.find(key)
+            if !row.exists {
+                if slot < 0 { continue }
+                vm?.forgetHandleState(key, store.revision(slot), true)
+                store.remove(slot)
+                continue
+            }
+            let fields = row.fields[0..<store.fieldCount]
+            if slot < 0 {
+                slot = store.insert(~slot, key)
+                vm?.forgetHandleState(key, -1, true)
+                store.write(slot, fields, row.newBytes, true)
+                continue
+            }
+            var changed = false
+            var field = 0
+            while field < fields.count && !changed {
+                changed = fields[field] != store.field(slot, field)
+                field += 1
+            }
+            if changed { vm?.forgetHandleState(key, store.revision(slot), false) }
+            store.write(slot, fields, row.newBytes, changed)
+        }
+
+        bytes += delta
+        clearRows()
+        observer?.transactionCommitted(id: id, delta: delta)
+        return id
+    }
+
+    private func findRow(_ store: GesInternalStore, _ key: GesHandle) -> Int {
+        for index in 0..<rowCount {
+            let row = rows[index]
+            if row.store === store && GesHandle.compare(row.key!, key) == 0 { return index }
+        }
+        return -1
+    }
+
+    private func newRow(_ store: GesInternalStore, _ key: GesHandle) -> Row {
+        let row: Row
+        if rowCount < rows.count {
+            row = rows[rowCount]
+        } else {
+            row = Row()
+            rows.append(row)
+        }
+        rowCount += 1
+        row.store = store
+        row.key = key
+        if row.fields.count < store.fieldCount { row.fields = [GesValue](repeating: .nothing, count: store.fieldCount) }
+        return row
+    }
+
+    private func clearRows() {
+        for index in 0..<rowCount {
+            let row = rows[index]
+            for field in 0..<row.fields.count { row.fields[field] = .nothing }
+            row.store = nil
+            row.key = nil
+        }
+        rowCount = 0
+    }
+}
+
+// The store of the built-in `@Transaction`, the transaction log: a ring of the latest transactions, read only to scripts.
+final class GesTransactionLog: GesHandleResolver {
+    static let defaultCapacity = 64
+    private static let fieldNames = ["conflicts", "reason", "status"]
+
+    private var reasons: [GesTransactionReason]
+
+    init(capacity: Int) { reasons = [GesTransactionReason](repeating: .none, count: capacity > 0 ? capacity : Self.defaultCapacity) }
+
+    // The id of the latest transaction; ids start at 1.
+    private(set) var lastId: Int64 = 0
+
+    var capacity: Int { reasons.count }
+
+    func add(_ reason: GesTransactionReason) -> Int64 {
+        lastId += 1
+        reasons[Int(lastId % Int64(reasons.count))] = reason
+        return lastId
+    }
+
+    func clear() { lastId = 0 }
+
+    private func holds(_ id: Int64) -> Bool { id >= 1 && id <= lastId && lastId - id < Int64(reasons.count) }
+
+    func resolve(_ call: GesHandleResolveCall) throws {
+        let id = call.handle.id
+        guard id.kind == .integer, holds(id.asInteger) else {
+            try call.setMissing()
+            return
+        }
+        let reason = reasons[Int(id.asInteger % Int64(reasons.count))]
+        let values: [GesValue] = [
+            .integer(0),
+            reason == .none ? .nothing : Self.tag(Self.reasonTag(reason)),
+            Self.tag(reason == .none ? "applied" : "rejected"),
+        ]
+        try call.setState(.record(typeName: GesHandleType.transactionTypeName, fields: GesValueMap(canonicalKeys: Self.fieldNames, values: values)), version: .integer(0))
+    }
+
+    func handles(root: GesHandle?) throws -> [GesHandle]? {
+        let first = max(1, lastId - Int64(reasons.count) + 1)
+        guard lastId >= first else { return [] }
+        return (first...lastId).map { GesHandle.fromWire(typeName: GesHandleType.transactionTypeName, id: .integer($0), version: .nothing, part: .nothing, isKeyed: false) }
+    }
+
+    func contains(_ handle: GesHandle) throws -> Bool? { handle.id.kind == .integer && holds(handle.id.asInteger) }
+
+    // The names are valid tags.
+    private static func tag(_ name: String) -> GesValue { try! GesValue.tag(name) }
+
+    static func reasonTag(_ reason: GesTransactionReason) -> String {
+        switch reason {
+        case .storageLimit: "storageLimit"
+        case .indexOutOfBounds: "indexOutOfBounds"
+        case .typeMismatch: "typeMismatch"
+        case .fieldRule: "fieldRule"
+        default: "notOwned"
+        }
+    }
+}

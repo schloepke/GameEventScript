@@ -1,0 +1,139 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+
+using GameEventScript.Api;
+using GameEventScript.Runtime.Values;
+
+namespace GameEventScript.Tests.Native.Compiler;
+
+// Host configuration of the storage (limit, log capacity, reset) has no Conformance transport, and the commit's
+// allocation behaviour needs a native measurement.
+[TestClass]
+[DoNotParallelize]
+public sealed class GesTransactionTests
+{
+    private const string Declarations = """
+        record :Wave as { origin: :Number default 0, direction: :Number default 1, speed: :Number default 0 }
+        handle @Wave of :Wave with id :Number integer between 0 and 65535
+        """;
+
+    [TestMethod]
+    public void AStorageLimitRejectsAGrowingTransaction()
+    {
+        var host = Start($$"""
+            {{Declarations}}
+            on Go(key) {
+              let result be transaction { set @Wave(key as :Number).speed to 1 }
+              emit Seen(reason: result.reason)
+            }
+            """, builder => builder.WithStorageLimit(100));
+        var seen = Subscribe(host);
+        Send(host, 1);
+        Send(host, 2);
+        Assert.AreEqual(2 * Entry(host), host.StorageBytes);
+        Send(host, 3);
+        Send(host, 1);
+        CollectionAssert.AreEqual(new[] { "", "", "storageLimit", "" }, seen);
+        Assert.AreEqual(host.StorageBytes, host.StorageBytesOf("Wave"));
+        Assert.AreEqual(4, host.LastTransactionId);
+    }
+
+    [TestMethod]
+    public void ResetClearsTheStoresAndRestartsTransactionIdsUnlessKept()
+    {
+        var host = Start($$"""
+            {{Declarations}}
+            on Go(key) {
+              transaction { set @Wave(key as :Number).speed to 1 }
+            }
+            """);
+        Send(host, 1);
+        Send(host, 2);
+        host.Reset(keepStorage: true);
+        Assert.AreEqual(2, host.LastTransactionId);
+        Assert.AreEqual(2 * Entry(host), host.StorageBytes);
+        host.Reset();
+        Assert.AreEqual(0, host.LastTransactionId);
+        Assert.AreEqual(0, host.StorageBytes);
+    }
+
+    [TestMethod]
+    public void TheLogCapacityFollowsTheRuntimeLimit()
+    {
+        var host = Start($$"""
+            {{Declarations}}
+            on Go(key) {
+              transaction { set @Wave(1).speed to key }
+              emit Seen(reason: @Transaction[:count] as :Text)
+            }
+            """, builder => builder.WithRuntimeLimits(new GesRuntimeLimits { MaxTransactionLog = 3 }));
+        var seen = Subscribe(host);
+        for (var key = 1; key <= 5; key++) Send(host, key);
+        CollectionAssert.AreEqual(new[] { "1", "2", "3", "3", "3" }, seen);
+    }
+
+    [TestMethod]
+    [TestCategory("Performance")]
+    [TestCategory("Allocation")]
+    public void CommittingAnExistingEntryHasNoPerTransactionAllocation()
+    {
+        // The handles are built once: making a handle value allocates it, the block and its commit must not.
+        var host = Start($$"""
+            {{Declarations}}
+            on Go(key) {
+              let first be @Wave(1)
+              let second be @Wave(2)
+              for step in (from 1 to key) as :Range {
+                transaction {
+                  add 1 to first.speed
+                  scale second.direction by 1
+                }
+              }
+            }
+            """, builder => builder.WithRuntimeLimits(new GesRuntimeLimits { MaxExecutionSteps = 0, MaxLoopIterations = 0 }));
+        var iterations = 16;
+        void Run() => Send(host, iterations);
+        for (var index = 0; index < 10; index++) Run();
+        var small = AllocationMeasurement.MeasureBytes(Run);
+        iterations = 1024;
+        for (var index = 0; index < 10; index++) Run();
+        var large = AllocationMeasurement.MeasureBytes(Run);
+        Assert.AreEqual(small, large, "Additional transactions on existing entries must not allocate additional heap storage.");
+    }
+
+    private static GameEventScriptHost Start(string source, Func<GesHostBuilder, GesHostBuilder>? configure = null)
+    {
+        var program = new GesProgramBuilder().AddScript(source).Compile();
+        var builder = GameEventScriptHost.CreateBuilder();
+        var host = (configure?.Invoke(builder) ?? builder).Build();
+        host.Load(program);
+        Assert.AreEqual(GesStartState.Ready, host.Start().State);
+        return host;
+    }
+
+    private static List<string> Subscribe(GameEventScriptHost host)
+    {
+        var handler = new SeenHandler();
+        host.Subscribe(GesMessageSignature.Create("Seen", ["reason"]), handler);
+        return handler.Seen;
+    }
+
+    private static void Send(GameEventScriptHost host, long key)
+    {
+        if (!host.Receive(GameEventScriptMessage.Create("Go", [new("key", GesValue.GesInteger(key))])) || host.RunToCompletion().State != GesExecutionState.Completed)
+            throw new InvalidOperationException("The transaction workload did not complete.");
+    }
+
+    // The logical bytes of one @Wave entry, as the script reads them.
+    private static long Entry(GameEventScriptHost host) => host.StorageBytesOf("Wave") / Math.Max(1, host.SnapshotStores()[0].Count);
+
+    private sealed class SeenHandler : IGesNativeMessageHandler
+    {
+        public List<string> Seen { get; } = [];
+
+        public void Handle(GameEventScriptMessage message, GesContext context)
+        {
+            Seen.Add(message.Arguments.IsNothingAt(0) ? "" : message.Arguments.GetAsText(0));
+        }
+    }
+}

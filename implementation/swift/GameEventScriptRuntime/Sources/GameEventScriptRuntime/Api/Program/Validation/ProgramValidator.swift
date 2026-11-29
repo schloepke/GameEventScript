@@ -21,11 +21,20 @@ enum GesProgramValidator {
         var maxRegisters: UInt16 = 0
         var maxDepth: UInt16 = 0
         var handleTypeNames: Set<String> = []
+        var storeTypeNames: Set<String> = []
+        var storeTypes: [(index: Int, layout: GesStoreTypeLayout)] = []
         for (index, binding) in p.bindings.enumerated() {
             let stringCount = p.stringConstants.count
             if binding.kind == .handleType {
                 if Int(binding.name) >= stringCount { throw failure(.invalidStringIndex, 4, index) }
                 try validateHandleTypeBinding(p, binding, index, &handleTypeNames)
+                continue
+            }
+            if binding.kind == .storeType {
+                if Int(binding.name) >= stringCount { throw failure(.invalidStringIndex, 4, index) }
+                let layout = try validateStoreTypeBinding(p, binding, index, &handleTypeNames)
+                storeTypeNames.insert(p.stringConstants[Int(binding.name)])
+                storeTypes.append((index, layout))
                 continue
             }
             let textIndices = [binding.name] + binding.argumentNames + binding.requiredTags + binding.excludedTags
@@ -44,7 +53,7 @@ enum GesProgramValidator {
             case .function, .predicate: valid = GesNames.plain(name)
             case .record, .externalType: valid = GesNames.type(name)
             case .extensionCall: valid = GesNames.extensionName(name)
-            case .handleType: valid = false
+            case .handleType, .storeType: valid = false
             }
             if !valid { throw failure(.invalidProgram, 4, index) }
             var names: Set<String> = []
@@ -77,6 +86,11 @@ enum GesProgramValidator {
                 maxDepth = max(maxDepth, binding.requiredCallStackDepth)
             }
         }
+        // A store's state is a record of the Program and its root another handle type of it.
+        for (index, layout) in storeTypes {
+            if !records.contains(p.stringConstants[Int(layout.stateName)]) { throw failure(.invalidProgram, 4, index) }
+            if layout.rooted && !handleTypeNames.contains(p.stringConstants[Int(layout.rootName)]) { throw failure(.invalidProgram, 4, index) }
+        }
         if !functions.isDisjoint(with: predicates) { throw failure(.invalidProgram, 4) }
         if maxRegisters != p.requiredRegisterCount || maxDepth != p.requiredCallStackDepth { throw failure(.invalidResourceMetadata, 1) }
         if !p.stringConstants.contains(where: { GesText.scalarEqual($0, p.moduleName) }) { throw failure(.invalidStringIndex, 1) }
@@ -84,7 +98,7 @@ enum GesProgramValidator {
         var validatedLists: [Int: Set<UInt16>?] = [:]
         // A tag or type name shared by many instructions is checked once, so that a long name cannot make validation quadratic.
         var validatedNames: Set<Int> = []
-        for (index, instruction) in p.code.enumerated() { try validateInstruction(p, instruction, index, ids, handleTypeNames, &validatedLists, &validatedNames) }
+        for (index, instruction) in p.code.enumerated() { try validateInstruction(p, instruction, index, ids, handleTypeNames, storeTypeNames, &validatedLists, &validatedNames) }
         try GesProgramDebugValidator.validate(p)
         try GesProgramDebugValidator.validateOpaque(p)
         try GesProgramCallGraphValidator.validate(p)
@@ -131,6 +145,35 @@ enum GesProgramValidator {
         if !names.insert(name).inserted { throw failure(.invalidProgram, 4, index) }
     }
 
+    // An internal store type: a unique type name, the layout words of `GesStoreTypeLayout`, no ID, tags, entry or
+    // resources.
+    private static func validateStoreTypeBinding(_ p: GameEventScriptProgram, _ binding: GesBindingSegment.Entry, _ index: Int, _ names: inout Set<String>) throws -> GesStoreTypeLayout {
+        let name = p.stringConstants[Int(binding.name)]
+        if !GesNames.type(name) || binding.argumentNames.count != GesStoreTypeLayout.wordCount || binding.id != .max || binding.entryAddress != .max || !binding.requiredTags.isEmpty
+            || !binding.excludedTags.isEmpty || !binding.requiredTagAlternatives.isEmpty || !binding.resolvedArguments.isEmpty || binding.requiredRegisterCount != 0
+            || binding.requiredCallStackDepth != 0
+        {
+            throw failure(.invalidProgram, 4, index)
+        }
+        let layout = GesStoreTypeLayout.read(binding.argumentNames)
+        let strings = p.stringConstants.count
+        let valid =
+            Int(layout.stateName) < strings && GesNames.type(p.stringConstants[Int(layout.stateName)])
+            && layout.flags & ~GesStoreTypeLayout.knownFlags == 0
+            && (!layout.parted || layout.rooted)
+            && (layout.rooted ? Int(layout.rootName) < strings && GesNames.type(p.stringConstants[Int(layout.rootName)]) : layout.rootName == GesStoreTypeLayout.noRoot)
+            && validStoreKey(!layout.rooted, layout.flags & GesStoreTypeLayout.idText != 0, layout.idMinimum, layout.idMaximum, layout.idMaxLength)
+            && validStoreKey(layout.parted, layout.flags & GesStoreTypeLayout.partText != 0, layout.partMinimum, layout.partMaximum, layout.partMaxLength)
+        if !valid || !names.insert(name).inserted { throw failure(.invalidProgram, 4, index) }
+        return layout
+    }
+
+    // A key that is present is a Text with a positive maximum or an integer range; one that is absent is all zero.
+    private static func validStoreKey(_ present: Bool, _ text: Bool, _ minimum: Int64, _ maximum: Int64, _ maxLength: UInt32) -> Bool {
+        if !present { return !text && minimum == 0 && maximum == 0 && maxLength == 0 }
+        return text ? minimum == 0 && maximum == 0 && maxLength > 0 : minimum <= maximum && maxLength == 0
+    }
+
     // Whether an `@Name`, `@Name(:P)`, `@Name~` or `@Name(:P)~` type operand names a handle type binding; nil for any
     // other type name.
     private static func isHandleTypeOperand(_ text: String, _ handleTypeNames: Set<String>) -> Bool? {
@@ -146,6 +189,8 @@ enum GesProgramValidator {
             guard start < end, GesText.isUpperName(String(name[start..<end])) else { return false }
             name = name[..<open]
         }
+        // The host's transaction log owns the built-in `@Transaction`, which needs no binding.
+        if name == Substring(GesHandleType.transactionTypeName) { return true }
         return handleTypeNames.contains(String(name))
     }
 
@@ -157,6 +202,7 @@ enum GesProgramValidator {
         _ index: Int,
         _ ids: Set<UInt64>,
         _ handleTypeNames: Set<String>,
+        _ storeTypeNames: Set<String>,
         _ validatedLists: inout [Int: Set<UInt16>?],
         _ validatedNames: inout Set<Int>
     ) throws {
@@ -172,6 +218,8 @@ enum GesProgramValidator {
             if i.unitAndFlags & ~UInt8(32) != 0 || i.payload != 0 { throw failure(.invalidOperand, 16, index) }
         } else if [.move, .add, .subtract, .multiply, .divide, .power, .integerDivide, .modulo, .remainder, .min, .max, .negate, .abs, .clamp].contains(i.opcode) {
             if i.unitAndFlags & ~UInt8(64) != 0 || (i.opcode == .clamp ? i.payload & ~UInt64(0xffff) != 0 : i.payload != 0) { throw failure(.invalidOperand, 16, index) }
+        } else if i.opcode.isTransaction {
+            if i.unitAndFlags & ~transactionFlags(i.opcode) != 0 || !validTransactionOperands(i) { throw failure(.invalidOperand, 16, index) }
         } else if i.opcode == .parseLiteral {
             if i.unitAndFlags & ~UInt8(64) != 0 || i.word2 != 0 || i.payload != 0 { throw failure(.invalidOperand, 16, index) }
         } else if GesQuantityUnit(unitID: i.unitAndFlags & 0x1f) == nil || i.unitAndFlags & 0xc0 != 0 {
@@ -186,6 +234,9 @@ enum GesProgramValidator {
                 if i.register(operand, position) == .max { throw failure(.invalidOperand, 16, index) }
             } else if operand.isAddress {
                 if Int(i.address(operand)) >= p.code.count { throw failure(.invalidJumpAddress, 16, index) }
+            } else if operand == .storeName {
+                if Int(i.word1) >= p.stringConstants.count { throw failure(.invalidStringIndex, 16, index) }
+                if !storeTypeNames.contains(p.stringConstants[Int(i.word1)]) { throw failure(.invalidOperand, 16, index) }
             } else if operand.isString {
                 let stringIndex = operand == .customTypeName ? i.word2 : i.word1
                 if Int(stringIndex) >= p.stringConstants.count { throw failure(.invalidStringIndex, 16, index) }
@@ -268,6 +319,49 @@ enum GesProgramValidator {
         }
     }
 
+    // The flags each transaction opcode accepts.
+    private static func transactionFlags(_ opcode: GesBytecodeOpCode) -> UInt8 {
+        switch opcode {
+        case .transactionBegin, .transactionArithmetic, .transactionCommit, .makeHandle: 0x20
+        case .transactionStore: 0x60
+        default: 0
+        }
+    }
+
+    // The words a transaction instruction leaves unused are zero, its verb and reason are known and an element names a field.
+    private static func validTransactionOperands(_ i: GesBytecodeInstruction) -> Bool {
+        let element = i.unitAndFlags & 0x20 != 0
+        switch i.opcode {
+        case .transactionBegin:
+            return i.word0 == 0 && i.word1 == 0 && i.word2 == 0 && i.payload == 0
+        case .transactionArithmetic:
+            return i.word0 == 0 && i.c != .max && (element || i.b == 0) && i.d <= GesTransactionOperator.lower.rawValue
+        case .transactionStore:
+            let checkedCast = i.unitAndFlags & 0x40 != 0
+            return i.word0 == 0 && (element ? i.c != .max : i.b == 0) && (checkedCast || i.d == 0)
+        case .transactionVerb:
+            if i.word0 != 0 || i.b != 0 && i.d != GesTransactionVerbKind.append.rawValue { return false }
+            switch GesTransactionVerbKind(rawValue: i.d) {
+            case .append: return i.c != .max && i.b != 0
+            case .removeFirst: return i.a == 0 && i.c != .max
+            case .setDefaults, .removeEntry, .removeParts: return i.a == 0 && i.c == 0
+            case .removeStore: return i.word2 == 0 && i.a == 0 && i.c == 0
+            case .reject: return i.word1 == 0 && i.word2 == 0 && i.a == 0 && (GesTransactionReason.storageLimit.rawValue...GesTransactionReason.notOwned.rawValue).contains(i.c)
+            case nil: return false
+            }
+        case .transactionNext:
+            return i.payload == 0
+        case .transactionDefaults, .transactionReplace:
+            return i.word0 == 0 && i.payload == 0
+        case .transactionCommit:
+            return (element || i.word0 == 0) && i.word1 == 0 && i.word2 == 0 && i.payload == 0
+        case .makeHandle:
+            return i.b == 0 && i.c == 0 && i.d == 0 && (element || i.a == 0)
+        default:
+            return i.word2 == 0 && i.payload == 0
+        }
+    }
+
     static func validateFrame(_ p: GameEventScriptProgram, _ i: GesBytecodeInstruction, _ index: Int, _ length: Int, _ lists: GesProgramListMembers) throws {
         for (position, operand) in i.operands.enumerated() {
             if operand.isRegister && Int(i.register(operand, position)) >= length { throw failure(.invalidOperand, 16, index) }
@@ -280,7 +374,7 @@ enum GesProgramValidator {
 extension GesOperand {
     var isRegister: Bool { self != .outboundMessage && (rawValue <= Self.auxDRegister.rawValue || self == .faceRegister) }
     var isAddress: Bool { (Self.jumpTarget.rawValue...Self.valueEntry.rawValue).contains(rawValue) }
-    var isString: Bool { (Self.string.rawValue...Self.typeName.rawValue).contains(rawValue) && self != .typeKind && self != .patternKind && self != .seriesKind }
+    var isString: Bool { (Self.string.rawValue...Self.storeName.rawValue).contains(rawValue) && self != .typeKind && self != .patternKind && self != .seriesKind }
     var isList: Bool { (Self.messageShapeList.rawValue...Self.tagRegisterList.rawValue).contains(rawValue) }
     var isTextList: Bool { self == .messageShapeList || self == .argumentNameList || self == .keyNameList }
 }
@@ -304,11 +398,36 @@ extension GesBytecodeInstruction {
             return result
         }
         if opcode == .cancelTimers && a == 0 { return [.targetRegister, .sourceRegister, .countImmediate] }
+        if opcode.isTransaction { return transactionOperands }
         if opcode == .hasPattern || opcode == .takePattern {
             if a == 1 { return opcode.operands + [.countImmediate, .faceRegister] }
             if a == 0 { return opcode.operands + [.countImmediate] }
         }
         return opcode.operands
+    }
+
+    // The flag- and verb-dependent transaction layouts (C# `GesOpcodePrinter`).
+    private var transactionOperands: [GesOperand] {
+        let element = unitAndFlags & 0x20 != 0
+        switch opcode {
+        case .transactionArithmetic: return element ? opcode.operands + [.auxBRegister] : opcode.operands
+        case .transactionStore:
+            var result = opcode.operands
+            if element { result.append(.auxBRegister) }
+            if unitAndFlags & 0x40 != 0 { result.append(.auxDRegister) }
+            return result
+        case .transactionVerb:
+            switch GesTransactionVerbKind(rawValue: d) {
+            case .append: return [.verbKind, .storeName, .objectRegister, .valueRegister, .fieldImmediate, .countImmediate]
+            case .removeFirst: return [.verbKind, .storeName, .objectRegister, .fieldImmediate]
+            case .setDefaults, .removeEntry, .removeParts: return [.verbKind, .storeName, .objectRegister]
+            case .removeStore: return [.verbKind, .storeName]
+            default: return opcode.operands
+            }
+        case .transactionCommit: return element ? [.targetRegister] : []
+        case .makeHandle: return element ? opcode.operands + [.auxARegister] : opcode.operands
+        default: return opcode.operands
+        }
     }
 
     func register(_ operand: GesOperand, _ position: Int) -> UInt16 {

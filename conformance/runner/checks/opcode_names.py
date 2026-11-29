@@ -16,6 +16,8 @@ CreateDice CreateVector CreatePoint CreateList CreateMap CreateRange
 CreateRangeWithStep CreateRangeIterator CreateRangeIteratorWithStep CreateRangeIteratorShort CreateRecord CreateRecordValue
 CreateExternalType HasValue IsEmpty Default CountStore KeysOfStore
 ValuesOfStore EntriesOfStore CountParts KeysOfParts ValuesOfParts EntriesOfParts
+TransactionBegin TransactionStore TransactionArithmetic TransactionVerb TransactionNext TransactionReplace
+TransactionCommit MakeHandle StoreBytes TransactionDefaults
 Or And
 Xor Implies Not Equal NotEqual Less
 Greater LessOrEqual GreaterOrEqual Add Subtract Multiply

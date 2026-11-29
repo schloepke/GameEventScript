@@ -39,6 +39,11 @@ final class GesVirtualMachine {
     // The handles of the running message's snapshot: its `resolved` arguments and the handles that came with it, each
     // with whether it was answered missing (specs/HostRuntime.md#resolved-arguments).
     var handleSnapshot: [GesHandle: Bool]?
+    // The snapshot itself, from which a commit drops the entries it wrote.
+    var heldSnapshot: GesHeldSnapshot?
+    // The normalization loop's position among the pending rows and the row transactionNext read last.
+    var transactionCursor = 0
+    var transactionRow = -1
     lazy var handleResolveCall = GesHandleResolveCall()
     lazy var handleResolveBatch = GesHandleResolveBatch()
     var handleBatchSeen: Set<GesHandleStateComparer> = []

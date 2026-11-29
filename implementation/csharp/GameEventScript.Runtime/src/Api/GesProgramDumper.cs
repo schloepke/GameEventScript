@@ -173,6 +173,10 @@ internal static class GesProgramDumper
             {
                 builder.Append(" hash=0x").Append(HandleTypeHash(entry).ToString("x16", CultureInfo.InvariantCulture));
             }
+            else if (entry.Kind == GesBinaryBindKind.StoreType)
+            {
+                AppendStoreType(builder, context, GesStoreTypeLayout.Read(entry.ArgumentNames));
+            }
             else
             {
                 builder.Append(" args=[");
@@ -449,7 +453,8 @@ internal static class GesProgramDumper
             DiceCount => Immediate(instruction.Count),
             DiceSideCount => Immediate(instruction.ImmediateY),
             SpatialStart => Immediate(instruction.ImmediateX),
-            CountImmediate => Immediate(instruction.OpCode is GesBytecodeOpCode.SplitText or GesBytecodeOpCode.CancelTimers ? instruction.AU : instruction.ImmediateY),
+            CountImmediate => Immediate(instruction.OpCode is GesBytecodeOpCode.SplitText or GesBytecodeOpCode.CancelTimers ? instruction.AU
+                : instruction.OpCode == GesBytecodeOpCode.TransactionVerb ? instruction.BU : instruction.ImmediateY),
             IndexImmediate => Immediate(instruction.Index),
             FromImmediate => Immediate(instruction.ImmediateX),
             ToImmediate => Immediate(instruction.ImmediateY),
@@ -457,6 +462,11 @@ internal static class GesProgramDumper
             IntegerImmediate => Immediate(instruction.I64),
             FloatImmediate => Immediate(instruction.F64),
             Unit => FormatUnit(instruction.UnitAndFlags),
+            FieldImmediate => instruction.CU == ushort.MaxValue ? "entry" : instruction.OpCode == GesBytecodeOpCode.TransactionVerb && instruction.DU == (ushort)GesTransactionVerbKind.Reject
+                ? ((GesTransactionReason)instruction.CU).ToString()
+                : Immediate(instruction.CU),
+            VerbKind => ((GesTransactionVerbKind)instruction.DU).ToString(),
+            ArithmeticOperator => ((GesTransactionOperator)instruction.DU).ToString(),
 
             JumpTarget => context.CodeLabel(instruction.TargetAddress),
             EntryTarget => context.CodeLabel(instruction.EntryAddress),
@@ -477,6 +487,7 @@ internal static class GesProgramDumper
             SeriesKind => ((GesBytecodeSeriesKind)instruction.TypeOperand).ToString(),
             CustomTypeName => FormatTextReference(context, instruction.SecondaryStringIndex),
             TypeName => FormatTextReference(context, instruction.StringIndex),
+            StoreName => FormatTextReference(context, instruction.StringIndex),
 
             MessageShapeList => context.ListLabel(instruction.OpCode == GesBytecodeOpCode.LoadMessage ? instruction.SecondaryListIndex : instruction.ListIndex),
             ArgumentNameList => context.ListLabel(instruction.OpCode == GesBytecodeOpCode.ConstructData ? instruction.AU : instruction.ListIndex),
@@ -547,6 +558,26 @@ internal static class GesProgramDumper
             if ((sendFlags & 0x80) != 0) builder.Append(separator).Append("Indirect");
             return;
         }
+        if (instruction.OpCode is >= GesBytecodeOpCode.TransactionBegin and <= GesBytecodeOpCode.TransactionDefaults)
+        {
+            var transactionFlags = instruction.UnitAndFlags & 0xE0;
+            if (transactionFlags == 0) return;
+            var separator = " flags=";
+            if ((transactionFlags & 0x20) != 0)
+            {
+                builder.Append(separator).Append(instruction.OpCode switch
+                {
+                    GesBytecodeOpCode.TransactionBegin => "Overwrite",
+                    GesBytecodeOpCode.TransactionCommit => "WithHandle",
+                    _ => "Element",
+                });
+                separator = ", ";
+            }
+
+            if ((transactionFlags & 0x40) != 0) builder.Append(separator).Append("CheckedCast");
+            return;
+        }
+
         var flags = GesBytecodeInstruction.DecodeInstructionFlags(instruction.UnitAndFlags);
         if (flags != GesInstructionFlag.None)
         {
@@ -566,6 +597,7 @@ internal static class GesProgramDumper
                 case Tag:
                 case MemberName:
                 case TypeName:
+                case StoreName:
                     AddTextComment(comments, context, instruction.StringIndex);
                     break;
                 case CustomTypeName:
@@ -772,6 +804,24 @@ internal static class GesProgramDumper
         }
     }
 
+    // An internal store type: its hash, state record, root and the forms of its id and part.
+    private static void AppendStoreType(StringBuilder builder, DisassemblyContext context, GesStoreTypeLayout layout)
+    {
+        builder.Append(" hash=0x").Append(layout.Hash.ToString("x16", CultureInfo.InvariantCulture))
+            .Append(" state=").Append(context.TextLabel(layout.StateName));
+        if (layout.Rooted) builder.Append(" root=").Append(context.TextLabel(layout.RootName));
+        if (!layout.Rooted)
+            AppendStoreKey(builder.Append(" id="), (layout.Flags & GesStoreTypeLayout.IdText) != 0, layout.IdMinimum, layout.IdMaximum, layout.IdMaxLength);
+        if (layout.Parted)
+            AppendStoreKey(builder.Append(" part="), (layout.Flags & GesStoreTypeLayout.PartText) != 0, layout.PartMinimum, layout.PartMaximum, layout.PartMaxLength);
+    }
+
+    private static void AppendStoreKey(StringBuilder builder, bool text, long minimum, long maximum, uint maxLength)
+    {
+        if (text) builder.Append("text(").Append(maxLength.ToString(CultureInfo.InvariantCulture)).Append(')');
+        else builder.Append("integer(").Append(minimum.ToString(CultureInfo.InvariantCulture)).Append("..").Append(maximum.ToString(CultureInfo.InvariantCulture)).Append(')');
+    }
+
     // The 64-bit schema hash of a handle type import, stored as four 16-bit words with the least significant first.
     internal static ulong HandleTypeHash(GesBindingSegment.Entry entry)
     {
@@ -789,7 +839,7 @@ internal static class GesProgramDumper
     {
         var name = Escape(context.ResolveText(entry.Name));
         string signature;
-        if (entry.Kind == GesBinaryBindKind.HandleType)
+        if (entry.Kind is GesBinaryBindKind.HandleType or GesBinaryBindKind.StoreType)
         {
             return "\"@" + name + "\"";
         }
@@ -1431,6 +1481,7 @@ internal static class GesProgramDumper
                 GesBinaryBindKind.Record => "Record",
                 GesBinaryBindKind.ExternalType => "ExternalType",
                 GesBinaryBindKind.HandleType => "HandleType",
+                GesBinaryBindKind.StoreType => "StoreType",
                 _ => "Bind"
             };
 

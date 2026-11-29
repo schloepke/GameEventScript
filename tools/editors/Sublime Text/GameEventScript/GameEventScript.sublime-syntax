@@ -126,6 +126,23 @@
       "match": "\\bnamed\\b(?=\\s+(?:['\"#$(]|[A-Za-z_]))"
       "scope": "keyword.control.emit.gameeventscript"
     -
+      "match": "\\b(transaction)(?:\\s+(overwrite))?\\b"
+      "captures":
+        1: "keyword.control.gameeventscript"
+        2: "keyword.control.gameeventscript"
+    -
+      "match": "^[ \\t]*(set|add|subtract|scale|raise|lower|append|remove)(?=[ \\t]+[-@A-Za-z0-9_\"#:$`])(?:[ \\t]+(first)[ \\t]+(from)\\b)?"
+      "captures":
+        1: "keyword.control.verb.gameeventscript"
+        2: "keyword.control.gameeventscript"
+        3: "keyword.control.gameeventscript"
+    -
+      "match": "\\b(to)[ \\t]+(at)[ \\t]+(least|most)\\b"
+      "captures":
+        1: "keyword.control.gameeventscript"
+        2: "keyword.control.gameeventscript"
+        3: "keyword.control.gameeventscript"
+    -
       "match": "\\b(?:emit|publish|after|cancel)\\b"
       "scope": "keyword.control.emit.gameeventscript"
   "declarations":
@@ -141,6 +158,22 @@
       "captures":
         1: "keyword.other.definition.gameeventscript"
         2: "entity.name.type.record.gameeventscript"
+    -
+      "match": "\\b(handle)\\s+(@[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*)(?![A-Za-z0-9_~(])"
+      "scope": "meta.handle.gameeventscript"
+      "captures":
+        1: "keyword.other.definition.gameeventscript"
+        2: "entity.name.type.custom.gameeventscript"
+    -
+      "match": "\\b(keyed)\\s+(by)(?=\\s+@[A-Z])"
+      "captures":
+        1: "keyword.other.definition.gameeventscript"
+        2: "keyword.other.definition.gameeventscript"
+    -
+      "match": "\\b(with)\\s+(id|part)(?=\\s+:[A-Z])"
+      "captures":
+        1: "keyword.control.gameeventscript"
+        2: "keyword.other.definition.gameeventscript"
     -
       "match": "\\b(function)\\s+([a-z][A-Za-z0-9]*)\\b"
       "scope": "meta.function.gameeventscript"
@@ -285,7 +318,7 @@
         3: "variable.other.gameeventscript"
         5: "keyword.other.definition.gameeventscript"
     -
-      "match": ":(?:any|all|filter|has|take|drop|count|choose|draw|shuffle|reverse|sum|average|select|foreach|cartesian|lockstep|zip|union|intersect|difference|fold|reduce|split|contains|sort|first|last|single|min|max|highest|lowest|map|distinct|group|order|term|keys|values|entries)\\b"
+      "match": ":(?:any|all|filter|has|take|drop|count|choose|draw|shuffle|reverse|sum|average|select|foreach|cartesian|lockstep|zip|union|intersect|difference|fold|reduce|split|contains|sort|first|last|single|min|max|highest|lowest|map|distinct|group|order|term|keys|values|entries|argmax|argmin|bytes|entryBytes)\\b"
       "scope": "support.function.selector.pipeline.gameeventscript"
   "extensions-and-types":
     -

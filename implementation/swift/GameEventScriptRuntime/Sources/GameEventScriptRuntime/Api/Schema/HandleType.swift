@@ -18,7 +18,11 @@ public struct GesHandleKey: Sendable, Equatable {
 /// The declarative description of one `handle` declaration of a schema set: a reference type to objects that live outside
 /// the host, the schema of their state and the form of their identity and version.
 public final class GesHandleType: @unchecked Sendable {
-    let resolved: GesResolvedHandle
+    /// The resolved declaration; nil only for an internal type, which has none.
+    let resolved: GesResolvedHandle!
+    /// Whether the type is internal: declared by a script's `handle`, owned and stored by the host and never sent to
+    /// another party (specs/Language.md#internal-stores).
+    @_spi(Compiler) public let isInternal: Bool
     /// The declarations of the schema set, by name, so that a nested record of the state finds its schema.
     let declarations: [String: GesResolvedDeclaration]
     /// The name, without the leading `@`.
@@ -62,12 +66,62 @@ public final class GesHandleType: @unchecked Sendable {
         version = handle.versionKind
         canonicalForm = GesSchemaCanonical.handleForm(handle)
         hash = GesSchemaCanonical.hash(canonicalForm)
+        isInternal = false
+    }
+
+    // An internal type, declared by a script's `handle` and stored by the host (specs/Language.md#internal-stores): it
+    // has no schema declaration, its state is a record of the Program, and its canonical form names its identity only.
+    private init(internal name: String, stateName: String, key: GesHandleKey, root: GesHandleType?, hasPart: Bool) {
+        resolved = nil
+        declarations = [:]
+        isInternal = true
+        self.name = name
+        self.stateName = stateName
+        self.root = root
+        isKeyed = root != nil
+        part = hasPart ? key : nil
+        id = hasPart ? nil : root == nil ? key : root!.id
+        version = .revision
+        var form = "internal @" + name + " of :" + stateName
+        if let root { form += " keyed by @" + root.name }
+        if root == nil || hasPart {
+            form += root == nil ? " with id " : " with part "
+            form += key.isText ? ":Text max \(key.maxLength)" : ":Number integer between \(key.minimum) and \(key.maximum)"
+        }
+        form += "\n"
+        if let root { form += root.canonicalForm }
+        canonicalForm = form
+        hash = GesSchemaCanonical.hash(form)
+        linkHash = hash
+    }
+
+    /// Creates an internal type; `key` is the id of a type without a root, else the part (ignored when `hasPart` is false).
+    @_spi(Compiler) public static func createInternal(_ name: String, _ stateName: String, _ key: GesHandleKey, _ root: GesHandleType?, _ hasPart: Bool) -> GesHandleType {
+        GesHandleType(internal: name, stateName: stateName, key: key, root: root, hasPart: hasPart)
+    }
+
+    /// The name of the built-in internal type of the transaction log (specs/Language.md#transactions).
+    @_spi(Compiler) public static let transactionTypeName = "Transaction"
+
+    /// The built-in `@Transaction`: its id is the host's transaction id, its state the log entry.
+    @_spi(Compiler) public static let transaction = GesHandleType(
+        internal: transactionTypeName,
+        stateName: transactionTypeName,
+        key: GesHandleKey(isText: false, minimum: 1, maximum: .max, maxLength: 0),
+        root: nil,
+        hasPart: false
+    )
+
+    /// Creates a key of an internal type.
+    @_spi(Compiler) public static func internalKey(_ isText: Bool, _ minimum: Int64, _ maximum: Int64, _ maxLength: Int64) -> GesHandleKey {
+        GesHandleKey(isText: isText, minimum: minimum, maximum: maximum, maxLength: maxLength)
     }
 
     // Called once the state schema has its hash, after every schema of the set is complete. A type without state has its
     // handle hash as its link hash.
     // Each projection of the state adds its name and schema hash, so a Program and a host agree on what it reads.
     func completeLinkHash() {
+        if isInternal { return }
         if let state = resolved.state {
             projections = Self.projections(of: state, declarations)
             var text = canonicalForm + "state " + GesSchemaCanonical.hex(state.schema!.hash) + "\n"

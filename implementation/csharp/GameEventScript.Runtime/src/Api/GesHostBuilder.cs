@@ -147,12 +147,29 @@ public sealed class GesHostBuilder
     /// <param name="resolver">The resolver. It is shared by every host this builder builds afterwards.</param>
     /// <returns>This builder.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="type"/> or <paramref name="resolver"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The type is named <c>Transaction</c>, which the host's transaction log owns.</exception>
     public GesHostBuilder WithHandleResolver(GesHandleType type, IGesHandleResolver resolver)
     {
         if (type is null) throw new ArgumentNullException(nameof(type));
         if (resolver is null) throw new ArgumentNullException(nameof(resolver));
+        if (string.Equals(type.Name, GesHandleType.TransactionTypeName, StringComparison.Ordinal))
+            throw new ArgumentException("The handle type Transaction belongs to the host's transaction log.", nameof(type));
         _handleResolvers ??= new Dictionary<string, GesHandleBinding>(StringComparer.Ordinal);
         _handleResolvers[type.Name] = new GesHandleBinding(type, resolver);
+        return this;
+    }
+
+    private long _storageLimit;
+
+    /// <summary>
+    /// Configures the storage limit of subsequently built hosts: the logical bytes all internal stores may hold together
+    /// (specs/HostRuntime.md#storage).
+    /// </summary>
+    /// <param name="bytes">The limit in logical bytes; 0 or less means no limit, the default.</param>
+    /// <returns>This builder.</returns>
+    public GesHostBuilder WithStorageLimit(long bytes)
+    {
+        _storageLimit = bytes;
         return this;
     }
 
@@ -183,7 +200,10 @@ public sealed class GesHostBuilder
             random = GesRandomGenerator.CreateForHost(maxRandomScopeDepth);
 
         var host = new GameEventScriptHost(random, _observer, _extensionRegistry, _externalTypeRegistry, _limits, _publishSink, _clock, _profiler);
-        if (_handleResolvers is { } resolvers) host.HandleResolvers = new Dictionary<string, GesHandleBinding>(resolvers, StringComparer.Ordinal);
+        if (_handleResolvers is { } resolvers)
+            foreach (var binding in resolvers)
+                host.HandleResolvers.Add(binding.Key, binding.Value);
+        host.Storage.Limit = _storageLimit;
         return host;
     }
 }

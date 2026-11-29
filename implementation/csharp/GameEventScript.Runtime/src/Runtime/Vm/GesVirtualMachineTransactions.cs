@@ -1,0 +1,469 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+
+using System;
+using System.Text;
+using GameEventScript.Api;
+using GameEventScript.Runtime.Values;
+using static GameEventScript.Api.GesBytecodeTypeKind;
+using static GameEventScript.Api.GesQuantityUnit;
+
+namespace GameEventScript.Runtime.Vm;
+
+// Transaction blocks on the host's internal stores (specs/Language.md#transactions, specs/HostRuntime.md#storage): the
+// verbs stage pending rows in GesStorage, the commit writes them. A rejected block skips its remaining verbs; nothing a
+// verb does is a script fault.
+internal partial class GesVirtualMachine
+{
+    private const ushort WholeRecord = ushort.MaxValue;
+
+    // The normalization loop's position among the pending rows and the row TransactionNext read last.
+    private int _transactionCursor;
+    private int _transactionRow = -1;
+
+    private GesStorage Storage => _handleContext!.Storage;
+
+    private void ExecuteTransactionBegin()
+    {
+        Storage.Begin();
+        _transactionCursor = 0;
+        _transactionRow = -1;
+    }
+
+    private void ExecuteTransactionStore(in GesBytecodeInstruction instruction)
+    {
+        var storage = Storage;
+        if (storage.Rejected || PendingRow(storage, instruction) is not { } pending) return;
+        var (store, row) = pending;
+        ref readonly var value = ref Register(instruction.AU);
+        var field = instruction.CU;
+        if (field == WholeRecord)
+        {
+            var fields = storage.Fields(row);
+            if (!store.ReadRecord(in value, storage.Scratch(fields.Length))) storage.Reject(GesTransactionReason.TypeMismatch);
+            else storage.Scratch(fields.Length).CopyTo(fields);
+            return;
+        }
+
+        if (field >= store.FieldCount)
+        {
+            storage.Reject(GesTransactionReason.TypeMismatch);
+            return;
+        }
+
+        ref var slot = ref storage.Field(row, field);
+        if ((instruction.InstructionFlags & GesInstructionFlag.Element) != 0)
+        {
+            if (value.IsNothing)
+            {
+                storage.Reject(GesTransactionReason.TypeMismatch);
+                return;
+            }
+
+            if (ElementIndex(storage, in slot, in Register(instruction.BU)) is not { } index) return;
+            var copy = CopyList(in slot);
+            copy[index] = value;
+            slot.SetList(copy);
+            return;
+        }
+
+        if (value.IsNothing)
+        {
+            // A cast that turned a value into nothing is a type mismatch; a nothing written as such clears to the default.
+            if ((instruction.InstructionFlags & GesInstructionFlag.CheckedCast) != 0 && !Register(instruction.DU).IsNothing)
+                storage.Reject(GesTransactionReason.TypeMismatch);
+            else slot = store.Defaults[field];
+            return;
+        }
+
+        slot = value;
+    }
+
+    private void ExecuteTransactionArithmetic(in GesBytecodeInstruction instruction)
+    {
+        var storage = Storage;
+        if (storage.Rejected || PendingRow(storage, instruction) is not { } pending) return;
+        var (store, row) = pending;
+        var field = instruction.CU;
+        if (field >= store.FieldCount)
+        {
+            storage.Reject(GesTransactionReason.TypeMismatch);
+            return;
+        }
+
+        var op = (GesTransactionOperator)instruction.DU;
+        ref readonly var operand = ref Register(instruction.AU);
+        ref var slot = ref storage.Field(row, field);
+        if ((instruction.InstructionFlags & GesInstructionFlag.Element) != 0)
+        {
+            if (ElementIndex(storage, in slot, in Register(instruction.BU)) is not { } index) return;
+            var element = slot.AsList()[index];
+            var status = Combine(op, ref element, in operand);
+            if (status == ArithmeticStatus.Mismatch)
+            {
+                storage.Reject(GesTransactionReason.TypeMismatch);
+                return;
+            }
+
+            if (status == ArithmeticStatus.NotANumber)
+            {
+                storage.CountDroppedWrite();
+                return;
+            }
+
+            var copy = CopyList(in slot);
+            copy[index] = element;
+            slot.SetList(copy);
+            return;
+        }
+
+        if (slot.Kind == List)
+        {
+            var copy = CopyList(in slot);
+            for (var index = 0; index < copy.Length; index++)
+            {
+                var status = Combine(op, ref copy[index], in operand);
+                if (status == ArithmeticStatus.Mismatch)
+                {
+                    storage.Reject(GesTransactionReason.TypeMismatch);
+                    return;
+                }
+
+                if (status == ArithmeticStatus.NotANumber) storage.CountDroppedWrite();
+            }
+
+            slot.SetList(copy);
+            return;
+        }
+
+        var result = slot;
+        switch (Combine(op, ref result, in operand))
+        {
+            case ArithmeticStatus.Mismatch:
+                storage.Reject(GesTransactionReason.TypeMismatch);
+                return;
+            case ArithmeticStatus.NotANumber:
+                storage.CountDroppedWrite();
+                return;
+            default:
+                slot = result;
+                return;
+        }
+    }
+
+    private void ExecuteTransactionVerb(in GesBytecodeInstruction instruction)
+    {
+        var storage = Storage;
+        if (storage.Rejected) return;
+        var kind = (GesTransactionVerbKind)instruction.DU;
+        if (kind == GesTransactionVerbKind.Reject)
+        {
+            storage.Reject((GesTransactionReason)instruction.CU);
+            return;
+        }
+
+        if (StoreOf(storage, instruction.StringIndex) is not { } store) return;
+        switch (kind)
+        {
+            case GesTransactionVerbKind.SetDefaults:
+                store.SetDefaults(in Register(instruction.YRegister));
+                return;
+            case GesTransactionVerbKind.RemoveStore:
+                storage.RemoveAll(store, null);
+                return;
+            case GesTransactionVerbKind.RemoveEntry:
+                if (EntryKey(storage, store, in Register(instruction.YRegister)) is { } key) storage.Remove(store, key);
+                return;
+            case GesTransactionVerbKind.RemoveParts:
+                if (Register(instruction.YRegister).ObjectValue is not GesHandle root || root.HasPart || store.Type.Root is not { } rootType ||
+                    !string.Equals(root.TypeName, rootType.Name, StringComparison.Ordinal))
+                {
+                    storage.Reject(GesTransactionReason.TypeMismatch);
+                    return;
+                }
+
+                storage.RemoveAll(store, root);
+                return;
+        }
+
+        if (PendingRow(storage, instruction) is not { } pending) return;
+        var field = instruction.CU;
+        if (field >= store.FieldCount)
+        {
+            storage.Reject(GesTransactionReason.TypeMismatch);
+            return;
+        }
+
+        ref var slot = ref storage.Field(pending.Row, field);
+        var length = slot.Kind == List ? slot.AsList().Length : 0;
+        if (slot.Kind is not (List or Nothing))
+        {
+            storage.Reject(GesTransactionReason.TypeMismatch);
+            return;
+        }
+
+        if (kind == GesTransactionVerbKind.Append)
+        {
+            ref readonly var value = ref Register(instruction.AU);
+            if (value.IsNothing)
+            {
+                storage.Reject(GesTransactionReason.TypeMismatch);
+                return;
+            }
+
+            if (length >= instruction.BU)
+            {
+                storage.Reject(GesTransactionReason.IndexOutOfBounds);
+                return;
+            }
+
+            var grown = new GesValue[length + 1];
+            var items = slot.AsList();
+            for (var index = 0; index < length; index++) grown[index] = items[index];
+            grown[length] = value;
+            slot.SetList(grown);
+            return;
+        }
+
+        if (length == 0)
+        {
+            storage.Reject(GesTransactionReason.IndexOutOfBounds);
+            return;
+        }
+
+        var shrunk = new GesValue[length - 1];
+        var list = slot.AsList();
+        for (var index = 1; index < length; index++) shrunk[index - 1] = list[index];
+        slot.SetList(shrunk);
+    }
+
+    private void ExecuteTransactionNext(in GesBytecodeInstruction instruction)
+    {
+        var storage = Storage;
+        var store = storage.Store(FetchStringByPointer(instruction.StringIndex));
+        var row = storage.Rejected || store is null ? -1 : storage.Next(store, ref _transactionCursor);
+        if (row < 0)
+        {
+            _transactionCursor = 0;
+            _transactionRow = -1;
+            JumpAddress(instruction.TargetAddress);
+            return;
+        }
+
+        _transactionRow = row;
+        SetValue(instruction.DestinationRegister, store!.RecordOf(storage.Fields(row)));
+    }
+
+    private void ExecuteTransactionReplace(in GesBytecodeInstruction instruction)
+    {
+        var storage = Storage;
+        if (storage.Rejected || _transactionRow < 0 || storage.Store(FetchStringByPointer(instruction.StringIndex)) is not { } store) return;
+        var fields = storage.Fields(_transactionRow);
+        var scratch = storage.Scratch(fields.Length);
+        if (!store.ReadRecord(in Register(instruction.YRegister), scratch))
+        {
+            storage.Reject(GesTransactionReason.FieldRule);
+            return;
+        }
+
+        // The constructor clamps and recomputes; a field it turns from a value into nothing broke a field rule.
+        for (var field = 0; field < fields.Length; field++)
+            if (scratch[field].IsNothing && !fields[field].IsNothing)
+            {
+                storage.Reject(GesTransactionReason.FieldRule);
+                return;
+            }
+
+        scratch.CopyTo(fields);
+    }
+
+    private void ExecuteTransactionCommit(in GesBytecodeInstruction instruction)
+    {
+        var id = Storage.Commit(_handleContext!.RuntimeObserver, this);
+        _transactionCursor = 0;
+        _transactionRow = -1;
+        if ((instruction.InstructionFlags & GesInstructionFlag.WithHandle) == 0) return;
+        var handle = new GesValue();
+        handle.SetHandle(GesHandle.Create(GesHandleType.TransactionTypeName, GesValue.GesInteger(id)));
+        SetValue(instruction.DestinationRegister, handle);
+    }
+
+    private void ExecuteMakeHandle(in GesBytecodeInstruction instruction)
+    {
+        var store = Storage.Store(FetchStringByPointer(instruction.StringIndex));
+        var handle = store is null ? null : MakeStoreHandle(store.Type, in Register(instruction.YRegister),
+            (instruction.InstructionFlags & GesInstructionFlag.Element) != 0, in Register(instruction.AU));
+        if (handle is null)
+        {
+            SetNothing(instruction.DestinationRegister);
+            return;
+        }
+
+        var value = new GesValue();
+        value.SetHandle(handle);
+        SetValue(instruction.DestinationRegister, value);
+    }
+
+    private void ExecuteStoreBytes(in GesBytecodeInstruction instruction)
+        => SetInteger(instruction.DestinationRegister, Storage.Store(FetchStringByPointer(instruction.StringIndex))?.Bytes ?? 0);
+
+    private void ExecuteTransactionDefaults(in GesBytecodeInstruction instruction)
+    {
+        if (Storage.Store(FetchStringByPointer(instruction.StringIndex))?.HasDefaults == true) JumpAddress(instruction.TargetAddress);
+    }
+
+    // The handle of an entry of an internal type from its id, or its root and part; null for a key outside the type's range.
+    private static GesHandle? MakeStoreHandle(GesHandleType type, in GesValue idOrRoot, bool hasPart, in GesValue part)
+    {
+        if (type.Root is not { } rootType)
+            return type.Id is { } key && KeyValue(key, in idOrRoot) is { } id ? GesHandle.FromWire(type.Name, id, default, default, false) : null;
+        if (idOrRoot.ObjectValue is not GesHandle root || root.HasPart || !string.Equals(root.TypeName, rootType.Name, StringComparison.Ordinal)) return null;
+        if (!hasPart) return GesHandle.FromWire(type.Name, root.Id, default, default, false);
+        return type.Part is { } partKey && KeyValue(partKey, in part) is { } partValue ? GesHandle.FromWire(type.Name, root.Id, default, partValue, true) : null;
+    }
+
+    // A key value inside the key's range: an integer between its bounds, or a Text of at most MaxLength UTF-8 bytes.
+    private static GesValue? KeyValue(GesHandleKey key, in GesValue value)
+    {
+        if (key.IsText)
+        {
+            if (value.Kind != Text) return null;
+            return key.MaxLength <= 0 || Encoding.UTF8.GetByteCount(value.AsText()) <= key.MaxLength ? value : null;
+        }
+
+        long integer;
+        if (value.Kind == Integer && value.Unit == UnitNone) integer = value.IntegerValue;
+        else if (value.Kind == Float && value.Unit == UnitNone && Math.Floor(value.FloatValue) == value.FloatValue &&
+                 value.FloatValue >= long.MinValue && value.FloatValue < 9.2233720368547758E18)
+            integer = (long)value.FloatValue;
+        else return null;
+        return integer >= key.Minimum && integer <= key.Maximum ? GesValue.GesInteger(integer) : null;
+    }
+
+    private static GesInternalStore? StoreOf(GesStorage storage, string typeName)
+    {
+        var store = storage.Store(typeName);
+        if (store is null) storage.Reject(GesTransactionReason.NotOwned);
+        return store;
+    }
+
+    private GesInternalStore? StoreOf(GesStorage storage, ushort typeTextPointer) => StoreOf(storage, FetchStringByPointer(typeTextPointer));
+
+    // The key of an entry of the store from a handle of its type, without version, ref or projection; null rejects.
+    private static GesHandle? EntryKey(GesStorage storage, GesInternalStore store, in GesValue value)
+    {
+        if (value.ObjectValue is not GesHandle handle || !string.Equals(handle.TypeName, store.Type.Name, StringComparison.Ordinal))
+        {
+            storage.Reject(GesTransactionReason.TypeMismatch);
+            return null;
+        }
+
+        return handle.HasVersion || !handle.Ref.IsNothing || handle.Projection.Length > 0 ? handle.WithView(default, "") : handle;
+    }
+
+    // The store and pending row of the entry an instruction's object register names, inserted with defaults if missing.
+    private (GesInternalStore Store, int Row)? PendingRow(GesStorage storage, in GesBytecodeInstruction instruction)
+    {
+        if (StoreOf(storage, instruction.StringIndex) is not { } store || EntryKey(storage, store, in Register(instruction.YRegister)) is not { } key) return null;
+        return (store, storage.Upsert(store, key));
+    }
+
+    // The index of a list element inside the list's bounds; anything else rejects the block.
+    private static int? ElementIndex(GesStorage storage, in GesValue list, in GesValue index)
+    {
+        if (list.Kind != List)
+        {
+            storage.Reject(list.Kind == Nothing ? GesTransactionReason.IndexOutOfBounds : GesTransactionReason.TypeMismatch);
+            return null;
+        }
+
+        if (index.Kind != Integer || index.Unit != UnitNone)
+        {
+            storage.Reject(GesTransactionReason.TypeMismatch);
+            return null;
+        }
+
+        // Positions are 1-based, as in reads.
+        var length = list.AsList().Length;
+        if (index.IntegerValue < 1 || index.IntegerValue > length)
+        {
+            storage.Reject(GesTransactionReason.IndexOutOfBounds);
+            return null;
+        }
+
+        return (int)index.IntegerValue - 1;
+    }
+
+    private static GesValue[] CopyList(in GesValue list)
+    {
+        var items = list.AsList();
+        var copy = new GesValue[items.Length];
+        for (var index = 0; index < copy.Length; index++) copy[index] = items[index];
+        return copy;
+    }
+
+    private enum ArithmeticStatus : byte
+    {
+        Changed,
+        Mismatch,
+        NotANumber,
+    }
+
+    // Applies an arithmetic verb to one number: units must agree (a scale factor is unitless or a percentage), a
+    // percentage adds to a quantity by its own magnitude, and a result that is not a number keeps the old value.
+    private static ArithmeticStatus Combine(GesTransactionOperator op, ref GesValue target, in GesValue operand)
+    {
+        if (target.Kind is not (Integer or Float or Percentage) || operand.Kind is not (Integer or Float or Percentage)) return ArithmeticStatus.Mismatch;
+        var result = new GesValue();
+        switch (op)
+        {
+            case GesTransactionOperator.Add or GesTransactionOperator.Subtract:
+            {
+                var sign = op == GesTransactionOperator.Add ? 1d : -1d;
+                if (target.Kind == Percentage)
+                {
+                    if (operand.Kind != Percentage) return ArithmeticStatus.Mismatch;
+                    result.SetPercentage(target.FloatValue + (sign * operand.FloatValue));
+                }
+                else if (operand.Kind == Percentage)
+                {
+                    if (!target.Unit.AcceptsPercentage()) return ArithmeticStatus.Mismatch;
+                    result.SetFloat(target.AsNumeric + (sign * target.AsNumeric * operand.FloatValue), target.Unit);
+                }
+                else if (target.Unit != operand.Unit) return ArithmeticStatus.Mismatch;
+                else if (target.Kind == Integer && operand.Kind == Integer)
+                {
+                    var exact = op == GesTransactionOperator.Add
+                        ? GesNumber.AddExact(target.IntegerValue, operand.IntegerValue)
+                        : GesNumber.SubtractExact(target.IntegerValue, operand.IntegerValue);
+                    if (exact is { } integer) result.SetInteger(integer, target.Unit);
+                    else result.SetFloat(target.AsNumeric + (sign * operand.AsNumeric), target.Unit);
+                }
+                else result.SetFloat(target.AsNumeric + (sign * operand.AsNumeric), target.Unit);
+
+                break;
+            }
+            case GesTransactionOperator.Scale:
+            {
+                if (operand.Kind != Percentage && operand.Unit != UnitNone) return ArithmeticStatus.Mismatch;
+                if (target.Kind == Percentage) result.SetPercentage(target.FloatValue * operand.AsNumeric);
+                else if (target.Kind == Integer && operand.Kind == Integer && GesNumber.MultiplyExact(target.IntegerValue, operand.IntegerValue) is { } product)
+                    result.SetInteger(product, target.Unit);
+                else result.SetFloat(target.AsNumeric * operand.AsNumeric, target.Unit);
+                break;
+            }
+            default:
+            {
+                if ((target.Kind == Percentage) != (operand.Kind == Percentage) || target.Unit != operand.Unit) return ArithmeticStatus.Mismatch;
+                var raise = op == GesTransactionOperator.Raise;
+                var take = raise ? operand.AsNumeric > target.AsNumeric : operand.AsNumeric < target.AsNumeric;
+                result = take ? operand : target;
+                break;
+            }
+        }
+
+        if (result.IsNothing) return ArithmeticStatus.NotANumber;
+        target = result;
+        return ArithmeticStatus.Changed;
+    }
+}

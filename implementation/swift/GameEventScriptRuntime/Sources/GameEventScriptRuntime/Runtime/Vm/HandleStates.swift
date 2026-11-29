@@ -93,6 +93,11 @@ public enum GesHandleStates {
         if answer == .missing || answer == .notVisible {
             return GesHandleState(state: .nothing, version: try resolved(type, handle, passed, symbol, required: false), notVisible: answer == .notVisible)
         }
+        // The host's own stores answer Records of the Program's state type, normalized when they were committed.
+        if type.isInternal {
+            let revision = try resolved(type, handle, passed, symbol, required: true)
+            return GesHandleState(state: call.record, version: revision, notVisible: false, full: .nothing, fullVersion: revision)
+        }
 
         let projection = call.projection
         let text = answer == .document ? call.text! : try print(type, projection, call.record, symbol)
@@ -283,25 +288,37 @@ public enum GesHandleStates {
     // beyond recursionDepth levels it continues on an explicit stack, so no nesting escapes the check.
     static func holdsRef(_ value: GesValue) -> Bool {
         var none: [GesValue]?
-        return value.mayHoldHandle && holdsRef(value, 0, &none)
+        return value.mayHoldHandle && holds(value, nil, 0, &none)
+    }
+
+    // Values that hold a handle of one of the host's internal types, which never leave the host.
+    static func holdsInternal(_ value: GesValue, _ storage: GesStorage) -> Bool {
+        var none: [GesValue]?
+        return value.mayHoldHandle && holds(value, storage, 0, &none)
     }
 
     private static let recursionDepth = 256
 
+    // A handle with a ref, or with `internals` a handle of an internal type.
+    private static func matches(_ handle: GesHandle, _ internals: GesStorage?) -> Bool {
+        guard let internals else { return !handle.ref.isNothing }
+        return internals.isInternal(handle.typeName)
+    }
+
     // Checks the value and its children at once, or pushes the children onto `deep` when it is given.
-    private static func holdsRef(_ value: GesValue, _ depth: Int, _ deep: inout [GesValue]?) -> Bool {
+    private static func holds(_ value: GesValue, _ internals: GesStorage?, _ depth: Int, _ deep: inout [GesValue]?) -> Bool {
         switch value.kind {
         case .handle:
-            return !value.handleValue!.ref.isNothing
+            return matches(value.handleValue!, internals)
         case .list:
-            for item in value.asList where childHoldsRef(item, depth, &deep) { return true }
+            for item in value.asList where childHolds(item, internals, depth, &deep) { return true }
             return false
         case .message:
-            for argument in value.messageValue!.arguments.values where childHoldsRef(argument, depth, &deep) { return true }
+            for argument in value.messageValue!.arguments.values where childHolds(argument, internals, depth, &deep) { return true }
             return false
         case .map, .record:
             let map = value.asMap!
-            for index in 0..<map.length where map.handleKey(at: index).map({ !$0.ref.isNothing }) == true || childHoldsRef(map.value(at: index), depth, &deep) {
+            for index in 0..<map.length where map.handleKey(at: index).map({ matches($0, internals) }) == true || childHolds(map.value(at: index), internals, depth, &deep) {
                 return true
             }
             return false
@@ -310,7 +327,7 @@ public enum GesHandleStates {
         }
     }
 
-    private static func childHoldsRef(_ child: GesValue, _ depth: Int, _ deep: inout [GesValue]?) -> Bool {
+    private static func childHolds(_ child: GesValue, _ internals: GesStorage?, _ depth: Int, _ deep: inout [GesValue]?) -> Bool {
         if !child.mayHoldHandle { return false }
         if deep != nil {
             deep!.append(child)
@@ -318,17 +335,24 @@ public enum GesHandleStates {
         }
         if depth + 1 < recursionDepth {
             var none: [GesValue]?
-            return holdsRef(child, depth + 1, &none)
+            return holds(child, internals, depth + 1, &none)
         }
-        return deepHoldsRef(child)
+        return deepHolds(child, internals)
     }
 
-    private static func deepHoldsRef(_ value: GesValue) -> Bool {
+    private static func deepHolds(_ value: GesValue, _ internals: GesStorage?) -> Bool {
         var pending: [GesValue]? = [value]
         while let current = pending!.popLast() {
-            if holdsRef(current, 0, &pending) { return true }
+            if holds(current, internals, 0, &pending) { return true }
         }
         return false
+    }
+
+    // The first message argument that holds a handle of an internal type, or -1.
+    static func internalArgument(_ message: GameEventScriptMessage, _ storage: GesStorage) -> Int {
+        let arguments = message.arguments
+        for index in 0..<arguments.count where holdsInternal(arguments.valueAt(index), storage) { return index }
+        return -1
     }
 
     // The first message argument that holds a ref, or -1.

@@ -53,6 +53,7 @@ public sealed partial class GameEventScriptHost
             else EmitFromContext(message);
             return !_context.RuntimeBudget.IsExhausted;
         }
+        if (publish) RejectInternal(message);
         var now = _clock.ElapsedMicroseconds;
         if (now < 0 || microseconds > long.MaxValue - now) return false;
         var exact = Get(_exact, message.SignatureId);

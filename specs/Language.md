@@ -60,22 +60,28 @@ contract itself. Previously invalid source has no acceptance guarantee.
 
 ## State ownership
 
-GES has immutable script bindings and data values, with no script-owned mutable
-store or persistence facility.
+Script bindings and data values are immutable. A script changes state in exactly
+one way: a [transaction](#transactions) writes the entries of the
+[internal stores](#internal-stores) its Program declares with `handle`. The host
+owns those stores, keeps them across handlers and detaches, applies each block
+atomically and counts their bytes ([Host runtime](HostRuntime.md#storage)). There
+is no assignment, no mutable collection and no other script-owned storage.
 
-The embedding application owns mutable game state and its persistence. Native
-message handlers and extensions may change that application state under the
-embedding's own contract. Script immutability does not imply that native calls
-are pure. External field access still obeys the per-handler logical-value
-stability required by the [External-type API](PublicApi.md#external-type-api);
-mutating application state does not relax that requirement. Such effects do not
-introduce assignment or mutable collections into GES.
+The embedding application owns every other mutable game state and all
+persistence, the internal stores included: it reads them through the host and
+decides whether and how to save them. Native message handlers and extensions may
+change application state under the embedding's own contract. Script immutability
+does not imply that native calls are pure. External field access still obeys the
+per-handler logical-value stability required by the
+[External-type API](PublicApi.md#external-type-api); mutating application state
+does not relax that requirement.
 
-The runtime does not provide a transaction or rollback guarantee for application
-state changed by native callbacks. The embedding defines synchronization,
-failure recovery and persistence for that state while respecting the host's
-serial execution contract. Reproducibility remains subject to the inputs and
-native behavior required by [Determinism](Semantics/Determinism.md).
+A transaction is atomic only for the internal stores. The runtime provides no
+transaction or rollback guarantee for application state changed by native
+callbacks. The embedding defines synchronization, failure recovery and
+persistence for that state while respecting the host's serial execution
+contract. Reproducibility remains subject to the inputs and native behavior
+required by [Determinism](Semantics/Determinism.md).
 
 ## Program Structure
 
@@ -106,6 +112,8 @@ Top-level declarations are:
 
 - `constant $name be scalarLiteral`
 - `record :Name as { ... }`
+- `handle @Name of :Record with id ...` and `handle @Name of :Record keyed by @Root ...`
+  ([internal stores](#internal-stores))
 - `predicate name(...) be expression`
 - `function name(...) be expression`
 - `on Message(...) { ... }`
@@ -128,9 +136,11 @@ from the complete compiler output. Module identity does not change expression
 semantics.
 
 Constants are immutable compile-time names rather than runtime storage. There are
-no global variables or mutable script storage. Each handler or callable
-invocation receives fresh parameters and locals. State that outlives a handler
-exists only through messages or host-provided facilities outside this language.
+no global variables. Each handler or callable invocation receives fresh
+parameters and locals. State that outlives a handler exists in the
+[internal stores](#internal-stores) a `handle` declaration creates and a
+[transaction](#transactions) changes, in messages, or in host-provided
+facilities outside this language.
 
 ### Functions and predicates
 
@@ -847,6 +857,71 @@ the scaled result equal the upper bound.
 The portable seeded PRNG algorithm, bounded sampling rules, and known-answer
 vectors are specified in
 [Determinism](Semantics/Determinism.md).
+
+### Transactions
+
+> **Since: Unreleased**
+
+A `transaction` block changes the Program's [internal stores](#internal-stores) atomically: its verbs stage changes,
+and the host applies all of them at the end of the block or none.
+
+```ges
+on Hit(unit as @Unit, damage) {
+  let result be transaction {
+    subtract damage from unit.hp
+    append "hit" to unit.tags
+  }
+  if result.status is #rejected { emit Failed(reason: result.reason) }
+}
+```
+
+`transaction { … }` is a statement, and `let name be transaction { … }` binds the block's entry in the
+[transaction log](HostRuntime.md#transaction-log) as an `@Transaction` handle. `transaction overwrite { … }` marks a
+block whose sets need no base; this host applies every block on the current state, so the flag does not change the
+result.
+
+**Body.** The body has its own scope like any block, may contain `let`, `if`, `for`, expression statements and verbs,
+and reads every store as it was before the block: a verb's change is visible only after the commit. A body cannot
+`emit`, `publish`, start or cancel a send, or contain another transaction block (`validate.forbiddenInTransaction`).
+A verb outside a block is `validate.verbOutsideTransaction`.
+
+**Verbs.** A verb starts a statement only when an operand follows on the same line, so the verb words remain ordinary
+names elsewhere. A *path* starts at one entry, `@Name(key)`, `@Name(root, part)` or a binding of an internal handle
+type, followed by at most one top-level field and at most one List index:
+
+| Verb | Path | Effect |
+| --- | --- | --- |
+| `set P to E` | entry, field or element | writes `E`; an entry takes a Record of its type, a field is cast to its type, and `nothing` resets a field to its default |
+| `add E to P`, `subtract E from P` | number field or element | adds or subtracts `E` |
+| `scale P by E` | number field or element | multiplies by a unitless or percentage `E` |
+| `raise P to at least E`, `lower P to at most E` | number field or element | keeps the larger or smaller of both |
+| `append E to P` | bounded List field | appends `E`, cast to the element type |
+| `remove first from P` | bounded List field | removes the first element |
+| `remove P` | entry, `@Name(root)` of a type with a part, or `@Name` | removes the entry, every part of the root, or every entry |
+
+An arithmetic verb on a whole number List applies to each element. A List index in a path counts from 1, as in a
+read. A path that names no internal entry, a field the record lacks, a computed field, a verb its
+target does not admit (such as `append` to a List with an exact length, or `add` to a Text field), and a `.@member`
+are `validate.invalidVerb`.
+
+**Entries.** Writing a missing entry creates it from the record defaults first. When the block ends, every entry it
+wrote passes through its record's constructor whenever the record clamps, computes or bounds a field, so the store holds
+only Records the constructor can build: `add 200 to @Unit(2).hp` with `clamped between 0 and 100` stores 100.
+
+**Rejection.** A verb that cannot apply rejects the whole block; the remaining verbs are skipped and no store changes.
+None of these is a script fault:
+
+| Reason | Cause |
+| --- | --- |
+| `#indexOutOfBounds` | an index outside the List, `append` beyond `max`, `remove first from` an empty List |
+| `#typeMismatch` | a value the field cannot hold, a handle of another type, arithmetic across units or on a non-number |
+| `#fieldRule` | normalization turned a field with a value into `nothing` |
+| `#storageLimit` | the commit would exceed the host's [storage limit](HostRuntime.md#storage) |
+| `#notOwned` | the store is not kept by this host |
+
+An arithmetic result that is not a number keeps the old value without rejecting. The `@Transaction` entry reads
+`status` (`#applied` or `#rejected`), `reason` (`nothing` when applied) and `conflicts` (0 on one host), and its
+`.@id` is the transaction's number from 1.
 
 ## Expressions and Operators
 
@@ -2209,6 +2284,7 @@ on Inspect(fleet as @Fleet) {
 | `@Name[:keys]` | a List of their handles, without version |
 | `@Name[:values]` | a List of their states, as `h as :State` gives them; `nothing` for a missing object |
 | `@Name[:entries]` | a List of Maps `{key: handle, value: state}` |
+| `@Name[:argmax e => …]`, `@Name[:argmin e => …]` | the handle of the first object whose projected state is greatest or least ([Aggregates](#aggregates)); `nothing` for an empty store |
 
 - **Order.** Every read lists in the [key order](#handles) of the handles, whatever order the host answers in.
 - **Scope.** A store covers the objects of the type in every loaded module, not only the reading Program's. Within one
@@ -2222,7 +2298,57 @@ on Inspect(fleet as @Fleet) {
   when the read runs and is no live view of later changes.
 - **Names.** A store is named by its plain type. `@Name` alone, `@Name~`, `@Name(:P)` before a selector, and
   `@Name(root)` of a type without a part are `validate.invalidHandleUse`; a type the store does not declare is
-  `validate.unknownHandleType`. Other selectors than these four on `@Name` are `validate.invalidHandleUse` as well.
+  `validate.unknownHandleType`. Other selectors than these, `[:argmax]`, `[:argmin]` and the size reads of [internal stores](#internal-stores) on
+  `@Name` are `validate.invalidHandleUse` as well.
+
+#### Internal stores
+
+> **Since: Unreleased**
+
+A Program declares an *internal store* with `handle`: a handle type whose objects the host itself keeps, each entry a
+Record of a record type of the Program. Scripts change internal stores only in [transactions](#transactions).
+
+```ges
+record :Unit as { hp: :Number clamped between 0 and 100 default 50, tags: :List(:Text) max 2 default [] }
+handle @Unit of :Unit with id :Number integer between 1 and 999
+record :Part as { mass: :Number default 1 }
+handle @Part of :Part keyed by @Unit with part :Number integer between 0 and 7
+```
+
+- **Keys.** `with id` gives a type without a root its key; `keyed by @Root` gives each entry the id of a root handle,
+  and `with part` adds a part key, so one root holds several parts. A key is `:Number integer between a and b`, whose
+  bounds are integer literals with an optional `-`, or `:Text max n`, a Text of at most `n` UTF-8 bytes with
+  `1 <= n <= 65535`.
+- **Roots.** The root is a declared or internal handle type without a part; internal types may name each other as
+  roots in any order, but not in a cycle.
+- **Bounded entries.** Every stored field has a bounded size: a List field needs `max n`, and no field holds an untyped
+  or unbounded List, a Map, a Handler, a Message or `:Any`; a nested record field follows the same rule. Computed fields
+  are exempt, since the record recomputes them.
+- **Handles.** `@Name(id)`, `@Name(root)` for a type keyed by a root without a part, and `@Name(root, part)` make the
+  handle of one entry, without version. A key outside the declared range, an integral unitless Float excepted, and a
+  root of another type give `nothing`. Only internal types construct handles this way, and only with the form their
+  declaration has.
+- **Reads.** An entry reads like any handle: its fields through member access, `nothing` for a missing entry, whose
+  `.@missing` is `true`. A field never written reads its record default. Every [store read](#stores) applies, and
+  two more selectors read sizes in [logical bytes](HostRuntime.md#logical-bytes):
+
+  | Read | Value |
+  | --- | --- |
+  | `@Name[:bytes]` | the bytes the store's entries hold now |
+  | `@Name[:entryBytes]` | the constant bytes of one entry with a Text key at its maximum length, every List full and each Text value counted by its length prefix only |
+
+  `@Name(root)[:bytes]` and both selectors on a type that is not internal are `validate.invalidHandleUse`.
+- **Local only.** A handle of an internal type never leaves the host: a `publish` whose message argument has an internal
+  handle type is `validate.internalHandleOutbound`, and the host rejects any other attempt at runtime
+  ([Host runtime](HostRuntime.md#internal-stores)). Send its id instead.
+- **Transaction log.** The built-in internal type `@Transaction` needs no declaration; its entries are the latest
+  transactions ([Transactions](#transactions)).
+
+An invalid declaration is `validate.invalidHandleDeclaration`: a handle type declared twice, a record that the Program
+does not declare, a field without a bounded size, an empty or too large key range, a root that has a part, and a root
+that names no handle type or closes a cycle. A Program that declares an internal type also declared by an already
+loaded Program shares its store when both declarations are equal; how the host keeps stores is owned by
+[Host runtime](HostRuntime.md#storage).
 
 #### Handle text form
 
@@ -2413,6 +2539,20 @@ identity exception is introduced.
 
 `min`/`max` and `highest`/`lowest` return the winning source item, selected by
 the projection.
+
+> **Since: Unreleased** — `argmax` and `argmin`
+
+```ges
+[3, 9, 9, 1][:argmax]
+units[:argmin unit => unit.hp]
+@Unit[:argmax unit => unit.hp]
+```
+
+`argmax` and `argmin` select the same winner as `max` and `min`, with the same
+comparison and optional projection, but return its 1-based position in the
+source: `[3, 9, 9, 1][:argmax]` is 2, since the first of equal winners wins.
+Empty input gives Nothing. Over a [store](#stores), `@Name[:argmax e => …]` and
+`@Name(root)[:argmax e => …]` project the states and return the winner's handle.
 
 ### Fold and Reduce Selectors
 
@@ -2997,9 +3137,13 @@ token separation is unambiguous.
 compilation_unit ::= separators [module_declaration separators] (top_level_declaration separators)* EOF
 separators ::= (NL | ';')*
 module_declaration ::= 'module' MODULE_NAME
-top_level_declaration ::= constant_definition | record_definition | predicate_definition | function_definition | event_handler
+top_level_declaration ::= constant_definition | record_definition | handle_definition | predicate_definition | function_definition | event_handler
 
 constant_definition ::= 'constant' CONSTANT_REFERENCE 'be' scalar_literal
+
+handle_definition ::= 'handle' HANDLE_TYPE 'of' custom_type_tag ('with' 'id' handle_key | 'keyed' 'by' HANDLE_TYPE ['with' 'part' handle_key])
+handle_key ::= ':Number' 'integer' 'between' handle_key_bound 'and' handle_key_bound | ':Text' 'max' POSITIVE_INTEGER
+handle_key_bound ::= ['-' | '−'] NUMBER
 
 record_definition ::= 'record' custom_type_tag 'as' '{' separators [record_field (record_field_separator record_field)*] separators '}'
 record_field_separator ::= ',' separators | separators
@@ -3019,7 +3163,7 @@ handler_tag_filter ::= 'matching' tag_alternatives (',' tag_alternatives)*
 tag_alternatives ::= TAG_LITERAL ('|' NL* TAG_LITERAL)*
 statement_separator ::= NL | ';'
 
-statement ::= emit_statement | publish_statement | let_statement | if_statement | for_statement | seeded_random_statement | expression_statement
+statement ::= emit_statement | publish_statement | let_statement | if_statement | for_statement | seeded_random_statement | transaction_block | verb_statement | expression_statement
 emit_statement ::= 'emit' (message_expression [tag_clause] | delayed_send)
 publish_statement ::= 'publish' (message_expression [tag_clause] | delayed_send)
 message_expression ::= MESSAGE_NAME [parenthesized_arguments] | expression
@@ -3030,7 +3174,13 @@ timer_name ::= 'named' unary_expression
 cancel_expression ::= 'cancel' ('named' | 'all' | unary_expression)
 send_message_expression ::= MESSAGE_NAME [parenthesized_arguments] | unary_expression
 send_tag_clause ::= 'with' unary_expression (',' unary_expression)*
-let_statement ::= 'let' VARIABLE_NAME 'be' expression
+let_statement ::= 'let' VARIABLE_NAME 'be' (transaction_block | expression)
+transaction_block ::= 'transaction' ['overwrite'] '{' separators [statement (statement_separator statement)*] separators '}'
+verb_statement ::= 'set' verb_path 'to' expression | 'add' expression 'to' verb_path | 'append' expression 'to' verb_path |
+                   'subtract' expression 'from' verb_path | 'scale' verb_path 'by' expression |
+                   'raise' verb_path 'to' 'at' 'least' expression | 'lower' verb_path 'to' 'at' 'most' expression |
+                   'remove' 'first' 'from' verb_path | 'remove' verb_path
+verb_path ::= (store_expression | HANDLE_TYPE | VARIABLE_NAME) ['.' field_name ['[' expression ']']]
 if_statement ::= 'if' if_check (';' if_check)* [';'] statement_body ['else' statement_body]
 if_check ::= expression | 'let' VARIABLE_NAME 'be' expression
 binding_names ::= VARIABLE_NAME (',' VARIABLE_NAME)*
@@ -3089,7 +3239,9 @@ postfix_suffix ::= '.' field_name | '[' collection_selector structured_selector*
 primary_expression ::= nullary_predicate_expression | literal | CONSTANT_REFERENCE | call_expression | uppercase_call_expression |
                        type_constructor_expression | VARIABLE_NAME |
                        '(' expression ')' | bracket_literal | generated_list_expression | combined_source_expression |
-                       range_expression | random_expression | seeded_random_expression | dice_expression | send_expression | cancel_expression
+                       range_expression | random_expression | seeded_random_expression | dice_expression | send_expression | cancel_expression |
+                       store_expression
+store_expression ::= HANDLE_TYPE ['(' expression [',' expression] ')']
 nullary_predicate_expression ::= 'is' [not_operator] LOWER_NAME
 call_expression ::= LOWER_NAME parenthesized_arguments
 uppercase_call_expression ::= MESSAGE_NAME parenthesized_arguments
@@ -3131,7 +3283,8 @@ structured_selector ::= quantified_selector | pattern_selector | take_selector |
                         shuffle_selector | reverse_selector | edge_selector | filter_selector |
                         sum_selector | average_selector | extrema_selector | projection_selector |
                         map_selector | contains_selector | distinct_selector | group_selector |
-                        sort_selector | order_selector | fold_selector | reduce_selector | split_selector | foreach_selector | combined_selector | ':keys' | ':values' | ':entries'
+                        sort_selector | order_selector | fold_selector | reduce_selector | split_selector | foreach_selector | combined_selector | arg_extrema_selector |
+                        ':keys' | ':values' | ':entries' | ':bytes' | ':entryBytes'
 quantified_selector ::= (':any' | ':all') binding_names 'where' expression
 pattern_selector ::= ':has' (object_pattern | dice_pattern)
 take_selector ::= ':take' (slice | dice_pattern)
@@ -3147,6 +3300,7 @@ filter_selector ::= ':filter' binding_names 'where' expression
 sum_selector ::= ':sum' [binding_names projection_arrow expression]
 average_selector ::= ':average' [binding_names projection_arrow expression]
 extrema_selector ::= (':min' | ':max' | ':highest' | ':lowest') binding_names projection_arrow expression
+arg_extrema_selector ::= (':argmax' | ':argmin') [binding_names projection_arrow expression]
 projection_selector ::= ':select' binding_names projection_arrow expression
 map_selector ::= ':map' binding_names 'by' expression [projection_arrow expression]
 contains_selector ::= ':contains' ['all' | 'any'] expression
@@ -3195,6 +3349,11 @@ Adjacent `NUMBER VARIABLE_NAME` tokens without whitespace are also accepted as
 implicit multiplication. This applies only to numeric literals followed by an
 identifier or math constant; ordinary expressions require an explicit
 multiplication operator.
+
+`transaction` is a keyword. `handle` begins a declaration only at the top level,
+and the verb words `set`, `add`, `append`, `subtract`, `scale`, `raise`, `lower`
+and `remove` begin a `verb_statement` only at the start of a statement when an
+operand follows on the same line; elsewhere they remain ordinary names.
 
 
 ## Inline assembly

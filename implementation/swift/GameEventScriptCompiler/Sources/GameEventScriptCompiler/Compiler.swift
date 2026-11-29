@@ -163,6 +163,9 @@ final class GesCompiler {
     // The names of all functions and predicates; calls of these never bind a local Handler.
     let callableNames: Set<String>
     let builder: GesBinaryBuilder
+    // The internal stores the running transaction block writes, in first-write order, for its normalization loops; nil
+    // outside a block.
+    var transactionWrites: [GesVerbTarget]?
 
     // Lowers the modules and declarations of a completed validation.
     init(_ validated: GesAstValidator, sources: [GesSource], options: GesCompileOptions) {
@@ -200,9 +203,11 @@ final class GesCompiler {
             return ak == bk ? a.offset < b.offset : ak < bk
         }.map(\.element)
         builder.routines = routines
+        addStoreTypes()
         // The validator reported every undeclared type before lowering.
         for name in namedHandleTypes {
             let type = handleTypes[name]!
+            if type.isInternal { continue }
             builder.handleTypes[name] = (type.linkHash, type.stateName, type.projections.map(\.name))
         }
         return try builder.build(moduleName: moduleName)

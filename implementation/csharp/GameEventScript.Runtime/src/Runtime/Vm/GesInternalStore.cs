@@ -1,0 +1,275 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+
+using System;
+using System.Collections.Generic;
+using System.Text;
+using GameEventScript.Api;
+using GameEventScript.Runtime.Values;
+
+namespace GameEventScript.Runtime.Vm;
+
+// The host's storage of one internal handle type (specs/Language.md#stores, specs/HostRuntime.md#internal-stores): the
+// keys in key order with one column per field in canonical field order, the revision and the logical bytes of each
+// entry. It answers state reads as the type's resolver, so reads take the same path as every other handle type.
+internal sealed class GesInternalStore : IGesHandleResolver
+{
+    private const int InitialCapacity = 8;
+
+    private GesHandle[] _keys = [];
+    private long[] _revisions = [];
+    private long[] _bytes = [];
+    private GesValue[][] _columns = [];
+    // The Record of each entry, built at its first read after a change.
+    private GesValue[] _records = [];
+    private string[] _fieldNames = [];
+    private GesValue[] _defaults = [];
+
+    internal GesInternalStore(GesHandleType type, ulong hash)
+    {
+        Type = type;
+        Hash = hash;
+    }
+
+    internal GesHandleType Type { get; }
+
+    // The canonical hash of the declaration the store was created for; a Program that declares the type again must match it.
+    internal ulong Hash { get; }
+
+    internal int Count { get; private set; }
+
+    // The logical bytes of all entries.
+    internal long Bytes { get; private set; }
+
+    // Whether the store knows its fields and defaults, which the first block that writes it passes once.
+    internal bool HasDefaults { get; private set; }
+
+    internal int FieldCount => _fieldNames.Length;
+
+    internal string FieldName(int field) => _fieldNames[field];
+
+    internal ReadOnlySpan<GesValue> Defaults => _defaults;
+
+    internal GesHandle Key(int slot) => _keys[slot];
+
+    internal long Revision(int slot) => _revisions[slot];
+
+    internal long EntryBytes(int slot) => _bytes[slot];
+
+    internal ref readonly GesValue Field(int slot, int field) => ref _columns[field][slot];
+
+    // Learns the fields and their defaults from the Record the type's constructor builds without arguments.
+    internal void SetDefaults(in GesValue record)
+    {
+        if (HasDefaults || record.ObjectValue is not GesCustomObject custom) return;
+        var map = custom.Map;
+        var names = new string[map.Length];
+        var defaults = new GesValue[map.Length];
+        for (var index = 0; index < names.Length; index++)
+        {
+            names[index] = map.KeyAt(index);
+            defaults[index] = map.ValueAt(index);
+        }
+
+        _fieldNames = names;
+        _defaults = defaults;
+        var columns = new GesValue[names.Length][];
+        for (var field = 0; field < columns.Length; field++) columns[field] = new GesValue[_keys.Length];
+        _columns = columns;
+        HasDefaults = true;
+    }
+
+    // The slot of the key, or the bitwise complement of the slot it would take.
+    internal int Find(GesHandle key)
+    {
+        int low = 0, high = Count - 1;
+        while (low <= high)
+        {
+            var middle = (int)((uint)(low + high) >> 1);
+            var comparison = _keys[middle].CompareTo(key);
+            if (comparison == 0) return middle;
+            if (comparison < 0) low = middle + 1;
+            else high = middle - 1;
+        }
+
+        return ~low;
+    }
+
+    // Inserts a key at the slot Find gave for it, with the default fields.
+    internal int Insert(int slot, GesHandle key)
+    {
+        if (Count == _keys.Length) Grow();
+        var move = Count - slot;
+        if (move > 0)
+        {
+            Array.Copy(_keys, slot, _keys, slot + 1, move);
+            Array.Copy(_revisions, slot, _revisions, slot + 1, move);
+            Array.Copy(_bytes, slot, _bytes, slot + 1, move);
+            Array.Copy(_records, slot, _records, slot + 1, move);
+            for (var field = 0; field < _columns.Length; field++) Array.Copy(_columns[field], slot, _columns[field], slot + 1, move);
+        }
+
+        _keys[slot] = key;
+        _revisions[slot] = 0;
+        _bytes[slot] = 0;
+        _records[slot] = default;
+        for (var field = 0; field < _columns.Length; field++) _columns[field][slot] = _defaults[field];
+        Count++;
+        return slot;
+    }
+
+    internal void Remove(int slot)
+    {
+        Bytes -= _bytes[slot];
+        var move = Count - slot - 1;
+        if (move > 0)
+        {
+            Array.Copy(_keys, slot + 1, _keys, slot, move);
+            Array.Copy(_revisions, slot + 1, _revisions, slot, move);
+            Array.Copy(_bytes, slot + 1, _bytes, slot, move);
+            Array.Copy(_records, slot + 1, _records, slot, move);
+            for (var field = 0; field < _columns.Length; field++) Array.Copy(_columns[field], slot + 1, _columns[field], slot, move);
+        }
+
+        Count--;
+        _keys[Count] = null!;
+        _records[Count] = default;
+        for (var field = 0; field < _columns.Length; field++) _columns[field][Count] = default;
+    }
+
+    // Writes the fields of a committed entry and moves its revision and bytes.
+    internal void Write(int slot, ReadOnlySpan<GesValue> fields, long bytes, bool changed)
+    {
+        for (var field = 0; field < _columns.Length; field++) _columns[field][slot] = fields[field];
+        Bytes += bytes - _bytes[slot];
+        _bytes[slot] = bytes;
+        if (!changed) return;
+        _revisions[slot]++;
+        _records[slot] = default;
+    }
+
+    internal void Clear()
+    {
+        Array.Clear(_keys, 0, Count);
+        Array.Clear(_records, 0, Count);
+        for (var field = 0; field < _columns.Length; field++) Array.Clear(_columns[field], 0, Count);
+        Count = 0;
+        Bytes = 0;
+    }
+
+    // The Record of an entry; built once per change.
+    internal GesValue Record(int slot)
+    {
+        ref var record = ref _records[slot];
+        if (record.ObjectValue is GesCustomObject) return record;
+        var values = new GesValue[_fieldNames.Length];
+        for (var field = 0; field < values.Length; field++) values[field] = _columns[field][slot];
+        record.SetRecord(Type.StateName, new GesValueMap(_fieldNames, values));
+        return record;
+    }
+
+    // A Record of the state type from fields in canonical order, for the normalization of a pending entry.
+    internal GesValue RecordOf(ReadOnlySpan<GesValue> fields)
+    {
+        var record = new GesValue();
+        record.SetRecord(Type.StateName, new GesValueMap(_fieldNames, fields.ToArray()));
+        return record;
+    }
+
+    // The fields of a Record of the state type in canonical order; false when it is no such Record.
+    internal bool ReadRecord(in GesValue record, Span<GesValue> fields)
+    {
+        if (record.ObjectValue is not GesCustomObject custom || !string.Equals(custom.TypeName, Type.StateName, StringComparison.Ordinal) ||
+            custom.Map.Length != _fieldNames.Length)
+            return false;
+        for (var field = 0; field < fields.Length; field++)
+        {
+            if (!string.Equals(custom.Map.KeyAt(field), _fieldNames[field], StringComparison.Ordinal)) return false;
+            fields[field] = custom.Map.ValueAt(field);
+        }
+
+        return true;
+    }
+
+    public void Resolve(GesHandleResolveCall call)
+    {
+        var slot = Find(call.Handle);
+        if (slot < 0) call.SetMissing();
+        else call.SetState(Record(slot), GesValue.GesInteger(_revisions[slot]));
+    }
+
+    public IReadOnlyList<GesHandle> Handles(GesHandle? root)
+    {
+        if (root is null)
+        {
+            var all = new GesHandle[Count];
+            Array.Copy(_keys, all, Count);
+            return all;
+        }
+
+        var parts = new List<GesHandle>();
+        for (var slot = 0; slot < Count; slot++)
+            if (GesHandle.KeyEquals(_keys[slot].Id, root.Id))
+                parts.Add(_keys[slot]);
+        return parts;
+    }
+
+    public bool? Contains(GesHandle handle) => Find(handle) >= 0;
+
+    private void Grow()
+    {
+        var capacity = Math.Max(InitialCapacity, _keys.Length * 2);
+        Array.Resize(ref _keys, capacity);
+        Array.Resize(ref _revisions, capacity);
+        Array.Resize(ref _bytes, capacity);
+        Array.Resize(ref _records, capacity);
+        for (var field = 0; field < _columns.Length; field++) Array.Resize(ref _columns[field], capacity);
+    }
+
+    // The logical bytes of a value (specs/HostRuntime.md#logical-bytes): what a document holds, not what a runtime uses.
+    internal static long ValueBytes(in GesValue value)
+    {
+        switch (value.ValueKind)
+        {
+            case GesBytecodeTypeKind.Nothing: return 0;
+            case GesBytecodeTypeKind.Boolean: return 1;
+            case GesBytecodeTypeKind.Integer or GesBytecodeTypeKind.Float or GesBytecodeTypeKind.Percentage: return 8;
+            case GesBytecodeTypeKind.Tag: return 4;
+            case GesBytecodeTypeKind.Text: return 2 + Encoding.UTF8.GetByteCount(value.AsText());
+            case GesBytecodeTypeKind.Vector or GesBytecodeTypeKind.Point: return 24;
+            case GesBytecodeTypeKind.Range: return 16;
+            case GesBytecodeTypeKind.Bytes: return 4 + value.AsBytes().Length;
+            case GesBytecodeTypeKind.Dice: return 4 + (4L * (value.ObjectValue is int[] rolls ? rolls.Length : 0));
+            case GesBytecodeTypeKind.Handle: return value.ObjectValue is GesHandle handle ? KeyBytes(handle) : 0;
+            case GesBytecodeTypeKind.List:
+            {
+                long bytes = 4;
+                var list = value.AsList();
+                for (var index = 0; index < list.Length; index++) bytes += ValueBytes(list[index]);
+                return bytes;
+            }
+            default:
+                if (value.ObjectValue is GesCustomObject custom)
+                {
+                    long bytes = 0;
+                    for (var index = 0; index < custom.Map.Length; index++) bytes += ValueBytes(custom.Map.ValueAt(index));
+                    return bytes;
+                }
+
+                return 0;
+        }
+    }
+
+    // The bytes of a handle as a key or a field: an integer id 8, a Text id as Text, a part adds its own.
+    internal static long KeyBytes(GesHandle handle) => KeyPartBytes(handle.Id) + (handle.HasPart ? KeyPartBytes(handle.Part) : 0);
+
+    private static long KeyPartBytes(in GesValue key) => key.ValueKind == GesBytecodeTypeKind.Text ? 2 + Encoding.UTF8.GetByteCount(key.AsText()) : 8;
+
+    // The bytes of an entry: 8, its key and its fields.
+    internal static long EntryBytesOf(GesHandle key, ReadOnlySpan<GesValue> fields)
+    {
+        var bytes = 8 + KeyBytes(key);
+        for (var field = 0; field < fields.Length; field++) bytes += ValueBytes(fields[field]);
+        return bytes;
+    }
+}

@@ -246,10 +246,22 @@ belongs to the CLI or embedding; the portable compiler accepts source text.
   a base name.
 - Lexical bindings cannot shadow visible ancestor bindings. Sibling scopes may
   independently reuse a name.
-- Script state is immutable. Mutable Tables are not a planned language feature.
-  The embedding owns mutation and persistence, including effects performed by
-  native handlers and extensions; no automatic rollback of external effects is
-  promised. See `specs/Language.md#state-ownership`.
+- Values and bindings are immutable. The only script-changeable state is the
+  internal stores a Program declares with `handle @X of :R with id ...` or
+  `keyed by @Root [with part ...]`, which the host keeps and only a `transaction`
+  block changes (`specs/Language.md#internal-stores`). The embedding owns all
+  other mutation and persistence, including effects performed by native handlers
+  and extensions; no automatic rollback of external effects is promised. See
+  `specs/Language.md#state-ownership`.
+- `transaction` is a keyword; `handle` and the verbs `set`, `add`, `subtract`,
+  `scale`, `raise`, `lower`, `append`, `remove` are contextual (a verb starts a
+  statement only when an operand follows on its line). A block stages its verbs,
+  reads the pre-block state, cannot send, cancel or nest, and commits all or
+  nothing; `let t be transaction { ... }` binds its `@Transaction` log entry.
+  The Syntax validator owns verb/block placement, the Compiler validator paths
+  and handle use. Opcodes `0xE4..0xED`, the StoreType binding (0x23) and
+  `[:argmax]`, `[:argmin]`, `@X[:bytes]`, `@X[:entryBytes]` belong to it; see
+  `specs/Language.md#transactions` and `specs/Bytecode.md#transactions`.
 - Series are limited to the built-in Fibonacci and factorial sequences. Custom
   native Series bindings are not planned; do not add a registry or callback API
   for them.
@@ -397,6 +409,15 @@ only native handlers or any number of additively loaded Programs.
 - Core is threadless and unsynchronized. A host is serial but not thread-affine:
   one caller at a time is required, while a paused handler may resume on another
   thread after an embedding-provided happens-before handoff.
+- Internal stores live in the host, shared by name between its Programs; a
+  differing redeclaration or a resolver of the same name is
+  `link.mismatchedStoreType`, and a failed Load forgets the stores it
+  created. A commit checks the record rules and the logical-byte limit
+  (`WithStorageLimit`, `StorageLimit`) and rejects the whole block with a
+  `GesTransactionReason`; the bounded transaction log (`MaxTransactionLog`)
+  backs `@Transaction`. Internal handles never leave the host
+  (`runtime.internalHandleOutbound`). `Reset(keepStorage)` chooses whether
+  stores survive. See `specs/HostRuntime.md#storage`.
 - Optional C# synchronization and automatic pumping live in
   `CSharpBridge/src/GesBridgeHostRunner.cs`.
 

@@ -45,6 +45,15 @@ public sealed class GesRuntimeLimits
     public int MaxNamedTimers { get; init; }
 
     /// <summary>
+    /// Specifies how many of the latest transactions the host's transaction log keeps for <c>@Transaction</c> reads.
+    /// </summary>
+    /// <remarks>
+    /// The default is 64; a nonpositive value selects that default. An older transaction reads as missing
+    /// (specs/HostRuntime.md#transaction-log).
+    /// </remarks>
+    public int MaxTransactionLog { get; init; } = 64;
+
+    /// <summary>
     /// Specifies the maximum number of opcodes one script handler may execute.
     /// </summary>
     /// <remarks>

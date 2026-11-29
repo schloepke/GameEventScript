@@ -434,7 +434,7 @@ groups are:
 0xA0 Group 3: collection slicing, text/collection operators, map projections
 0xB0 Group 3 membership, collection algebra, map projections, element terminals
 0xC0 Group 3 iterators, aggregations, weighted terminals, collect terminals
-0xD0 Group 3 generated collection/order/group/distinct builders, pattern operators, literal parsing, result-bearing sends, Cartesian, named timers, reserved tail 0xE4..0xFF
+0xD0 Group 3 generated collection/order/group/distinct builders, pattern operators, literal parsing, result-bearing sends, Cartesian, named timers, transactions, reserved tail 0xEE..0xFF
 ```
 
 The exhaustive [canonical opcode field map](#canonical-opcode-field-map) in this document lists every defined opcode as its own row, and every group ends with one `reserved` row for its unused tail range.
@@ -443,7 +443,7 @@ The exhaustive [canonical opcode field map](#canonical-opcode-field-map) in this
 
 `0xF8..0xFF` (eight values) is reserved exclusively for local experimental
 opcodes, within the reserved tail of Group 3. It must not be allocated to
-permanent standard opcodes. `0xE4..0xF7` remains available for future standard
+permanent standard opcodes. `0xEE..0xF7` remains available for future standard
 allocations.
 
 This reservation defines no executable instructions or operand layouts.
@@ -1747,7 +1747,17 @@ remain protection limits, not additional optimizer-observable effects.
 | 0xE1 | `EmitNamed` | Repeat / WithTags / Indirect | Boolean result | binding ID or Message register | argument-register list, or zero if indirect | `AU`=tags if flagged, `BU`=duration register, `CU`=timer-name register | Schedules or replaces a named timer; see named-timer instructions below. |
 | 0xE2 | `PublishNamed` | Repeat / WithTags / Indirect | Boolean result | binding ID or Message register | argument-register list, or zero if indirect | `AU`=tags if flagged, `BU`=duration register, `CU`=timer-name register | Schedules or replaces a named timer; see named-timer instructions below. |
 | 0xE3 | `CancelTimers` | zero | Boolean result | timer-name register in mode 0, else zero | zero | `AU`=mode: 0 name, 1 all named, 2 all | Cancels timers of the executing instance; see named-timer instructions below. |
-| 0xE4..0xFF | reserved | - | - | - | - | - | Reserved tail of Group 3: 0xE4..0xF7 for future standard opcodes; 0xF8..0xFF exclusively for local experiments. |
+| 0xE4 | `TransactionBegin` | Overwrite | zero | zero | zero | zero | Begins a transaction block; see transaction instructions below. |
+| 0xE5 | `TransactionArithmetic` | Element | zero | store type name | handle register | `AU`=value register, `BU`=element index register with Element, `CU`=field, `DU`=operator | Stages an arithmetic verb on a field or list element. |
+| 0xE6 | `TransactionStore` | Element / CheckedCast | zero | store type name | handle register | `AU`=value register, `BU`=element index register with Element, `CU`=field or `0xFFFF` for the entry, `DU`=uncast value register with CheckedCast | Stages a value for an entry, field or list element. |
+| 0xE7 | `TransactionVerb` | zero | zero | store type name, or zero for Reject | handle register, or zero | `AU`=value register, `BU`=List bound, `CU`=field or reason, `DU`=verb kind | Stages a list verb, a removal, the store's defaults or a rejection. |
+| 0xE8 | `TransactionNext` | zero | record register | store type name | exhausted target | zero | Reads the pending record of the next changed entry of the store, or jumps when none is left. |
+| 0xE9 | `TransactionReplace` | zero | zero | store type name | normalized record register | zero | Replaces the pending record `TransactionNext` read. |
+| 0xEA | `TransactionCommit` | WithHandle | `@Transaction` register with WithHandle, else zero | zero | zero | zero | Commits or rejects the running block. |
+| 0xEB | `MakeHandle` | Element | result register | store type name | id or root register | `AU`=part register with Element | Makes the handle of an internal store's entry; a key out of range gives `nothing`. |
+| 0xEC | `StoreBytes` | zero | result register | store type name | zero | zero | Reads the logical bytes an internal store uses. |
+| 0xED | `TransactionDefaults` | zero | zero | store type name | skip target | zero | Jumps when the running block already holds the store's default record. |
+| 0xEE..0xFF | reserved | - | - | - | - | - | Reserved tail of Group 3: 0xEE..0xF7 for future standard opcodes; 0xF8..0xFF exclusively for local experiments. |
 
 ## Side-Table Summary
 
@@ -1809,6 +1819,46 @@ cancels its unnamed delayed sends. Modes 1 and 2 require a zero `XRegister`;
 `AU` above 2, unit/flag bits and nonzero `YRegister`, `BU`, `CU` or `DU` are
 invalid. A mode 0 key that is neither Text, Tag nor handle yields `false`. Timer
 semantics are owned by [HostRuntime](HostRuntime.md#named-timers).
+
+### Transactions
+
+> **Since: Unreleased**
+
+Opcodes `0xE4..0xED` implement [transaction blocks](Language.md#transactions) on the
+host's [internal stores](HostRuntime.md#storage). Every instruction except
+`TransactionBegin`, `TransactionCommit` and a Reject `TransactionVerb` names its store
+in `XRegister` as a string index of the type name without `@`; that name must have a
+`StoreType` binding ([BinaryFormat](BinaryFormat.md#bindings)), otherwise the
+instruction is `InvalidOperand`. Unit bits must be zero. The accepted flags are
+`0x20` for `TransactionBegin` (Overwrite), `TransactionArithmetic` and `MakeHandle`
+(Element) and `TransactionCommit` (WithHandle), `0x20` and `0x40` for
+`TransactionStore` (Element and CheckedCast), and none for the others. A field operand
+`CU` is the field's position in the state record's canonical (sorted) field order;
+`0xFFFF` names the whole entry. A handle register holds a handle of the named store.
+
+| Opcode | Operand rules |
+| --- | --- |
+| `TransactionBegin` | Destination, X, Y and payload are zero. Opens a block whose staged rows reads do not see. Overwrite is recorded only and has no runtime effect. |
+| `TransactionArithmetic` | Destination zero; `CU` names a field, not `0xFFFF`; `BU` is zero without Element; `DU` is the operator: 0 Add, 1 Subtract, 2 Scale, 3 Raise, 4 Lower. |
+| `TransactionStore` | Destination zero; with Element `CU` names a field, without it `BU` is zero; `DU` is zero without CheckedCast. With CheckedCast, a `nothing` value whose uncast register `DU` was not `nothing` is a type mismatch; otherwise `nothing` resets the field to its default. |
+| `TransactionVerb` | Destination zero; `BU` is zero except for Append. `DU` is the verb kind: 0 Append (`CU` a field, `BU` the nonzero List bound), 1 RemoveFirst (`AU` zero, `CU` a field), 2 RemoveEntry and 3 RemoveParts (`AU` and `CU` zero), 4 RemoveStore (Y, `AU` and `CU` zero), 5 Reject (X, Y and `AU` zero, `CU` the reason 1..5), 6 SetDefaults (`AU` and `CU` zero, Y the default record). |
+| `TransactionNext` | Payload zero. Writes the pending record of the store's next changed entry to the destination and remembers that row, or jumps to `YRegister` when none is left or the block is rejected. |
+| `TransactionReplace` | Destination and payload zero. Writes the record in `YRegister`, built by the state's constructor, back to the row `TransactionNext` read; a record that does not fit, or that turns a field with a value into `nothing`, rejects the block with FieldRule. |
+| `TransactionDefaults` | Destination and payload zero. Jumps to `YRegister` when the store already holds its default record, else falls through to code that builds it and records it with SetDefaults. |
+| `TransactionCommit` | X, Y and payload zero; destination zero without WithHandle. Commits or rejects the block; with WithHandle it writes the block's `@Transaction` handle. |
+| `MakeHandle` | `BU`, `CU` and `DU` zero; `AU` is zero without Element. Makes a handle from the id in `YRegister`, or from the root handle in `YRegister` and with Element the part in `AU`; a key outside its range, an id of another form or a wrong root gives `nothing`. An integer key accepts an integral unitless Float. |
+| `StoreBytes` | Y and payload zero. Writes the store's logical bytes as an Integer, 0 when the host holds no such store. |
+
+Reasons are 0 None, 1 StorageLimit, 2 IndexOutOfBounds, 3 TypeMismatch, 4 FieldRule
+and 5 NotOwned (`GesTransactionReason`). After a rejection the remaining staging
+instructions of the block do nothing. The verbs' semantics are owned by
+[Language](Language.md#transactions), commits, limits and the log by
+[HostRuntime](HostRuntime.md#transaction-log).
+
+The built-in handle type `Transaction`, the host's transaction log, needs no
+`HandleType` or `StoreType` binding: `CastCustom`, `CheckCustomType` and the store
+reads may name `@Transaction` without one. The name of a `StoreType` binding also
+serves as a handle type name for casts, checks, store reads and root members.
 
 ### Explicit data instruction validation
 

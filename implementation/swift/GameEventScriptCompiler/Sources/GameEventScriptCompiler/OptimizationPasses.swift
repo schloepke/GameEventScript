@@ -461,6 +461,7 @@ extension GesBinaryBuilder {
 
         static let controlFlowBoundaries: Set<GesBytecodeOpCode> = [
             .jump, .jumpIfTrue, .jumpIfFalse, .jumpIfNotTrue, .jumpIfNothing, .returnVoid, .returnValue, .randomPush, .randomPushConstant, .randomPop, .iteratorCreateOrJump, .iteratorNext,
+            .transactionNext, .transactionDefaults,
         ]
 
         static func canRetargetDestination(_ opcode: GesBytecodeOpCode) -> Bool {
@@ -469,7 +470,7 @@ extension GesBinaryBuilder {
                 .emitMessage, .emitMessageWithTags, .emitMessageValue, .emitMessageValueWithTags, .publishMessage, .publishMessageWithTags,
                 .publishMessageValue, .publishMessageValueWithTags, .stageRegister, .stageNothing, .stageTrue, .stageFalse, .stageInteger, .stageFloat,
                 .stageText, .stageTag, .stagePercentage, .createRecord, .randomPush, .randomPushConstant, .randomPop, .iteratorCreateOrJump, .iteratorNext,
-                .iteratorClose, .listBuilderAdd, .mapBuilderAdd, .distinctBuilderAdd, .groupBuilderAdd, .orderBuilderAdd:
+                .iteratorClose, .listBuilderAdd, .mapBuilderAdd, .distinctBuilderAdd, .groupBuilderAdd, .orderBuilderAdd, .transactionNext:
                 return false
             default: return true
             }
@@ -486,7 +487,7 @@ extension GesBinaryBuilder {
             while index + 1 < context.count {
                 defer { index += 1 }
                 guard !context.isRemoved(index), !context.isRemoved(index + 1), let instruction = context.instruction(at: index), let move = context.instruction(at: index + 1), instruction.opcode != .iteratorNext,
-                    instruction.opcode != .iteratorCreateOrJump, move.opcode == .move, move.unitAndFlags == 0,
+                    instruction.opcode != .iteratorCreateOrJump, instruction.opcode != .transactionNext, move.opcode == .move, move.unitAndFlags == 0,
                     let temporary = context.destination(instruction), temporary == Int(move.word1), context.isTemporary(temporary),
                     !context.readsRegister(instruction, Int(move.word0)), context.reads[temporary] == 1, context.writes[temporary] == 1
                 else { continue }

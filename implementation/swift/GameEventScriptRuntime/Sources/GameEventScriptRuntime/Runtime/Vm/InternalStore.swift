@@ -1,0 +1,231 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+
+@_spi(Syntax) import GameEventScriptSyntax
+
+// The host's storage of one internal handle type (specs/Language.md#stores, specs/HostRuntime.md#internal-stores): the
+// keys in key order with one column per field in canonical field order, the revision and the logical bytes of each
+// entry. It answers state reads as the type's resolver, so reads take the same path as every other handle type.
+final class GesInternalStore: GesHandleResolver {
+    private static let initialCapacity = 8
+
+    private var keys: [GesHandle?] = []
+    private var revisions: [Int64] = []
+    private var entryByteCounts: [Int64] = []
+    private var columns: [[GesValue]] = []
+    // The Record of each entry, built at its first read after a change; Nothing until then.
+    private var records: [GesValue] = []
+    private var fieldNames: [String] = []
+    private(set) var defaults: [GesValue] = []
+
+    let type: GesHandleType
+    // The canonical hash of the declaration the store was created for; a Program that declares the type again must match it.
+    let hash: UInt64
+    private(set) var count = 0
+    // The logical bytes of all entries.
+    private(set) var bytes: Int64 = 0
+    // Whether the store knows its fields and defaults, which the first block that writes it passes once.
+    private(set) var hasDefaults = false
+
+    init(type: GesHandleType, hash: UInt64) {
+        self.type = type
+        self.hash = hash
+    }
+
+    var fieldCount: Int { fieldNames.count }
+
+    func fieldName(_ field: Int) -> String { fieldNames[field] }
+
+    func key(_ slot: Int) -> GesHandle { keys[slot]! }
+
+    func revision(_ slot: Int) -> Int64 { revisions[slot] }
+
+    func entryBytes(_ slot: Int) -> Int64 { entryByteCounts[slot] }
+
+    func field(_ slot: Int, _ field: Int) -> GesValue { columns[field][slot] }
+
+    // Learns the fields and their defaults from the Record the type's constructor builds without arguments.
+    func setDefaults(_ record: GesValue) {
+        guard !hasDefaults, record.kind == .record, let map = record.asMap else { return }
+        var names: [String] = []
+        var values: [GesValue] = []
+        names.reserveCapacity(map.length)
+        values.reserveCapacity(map.length)
+        for index in 0..<map.length {
+            names.append(map.key(at: index))
+            values.append(map.value(at: index))
+        }
+        fieldNames = names
+        defaults = values
+        columns = [[GesValue]](repeating: [GesValue](repeating: .nothing, count: keys.count), count: names.count)
+        hasDefaults = true
+    }
+
+    // The slot of the key, or the bitwise complement of the slot it would take.
+    func find(_ key: GesHandle) -> Int {
+        var low = 0
+        var high = count - 1
+        while low <= high {
+            let middle = Int(UInt(bitPattern: low + high) >> 1)
+            let comparison = GesHandle.compare(keys[middle]!, key)
+            if comparison == 0 { return middle }
+            if comparison < 0 { low = middle + 1 } else { high = middle - 1 }
+        }
+        return ~low
+    }
+
+    // Inserts a key at the slot `find` gave for it, with the default fields.
+    @discardableResult
+    func insert(_ slot: Int, _ key: GesHandle) -> Int {
+        if count == keys.count { grow() }
+        var index = count
+        while index > slot {
+            keys[index] = keys[index - 1]
+            revisions[index] = revisions[index - 1]
+            entryByteCounts[index] = entryByteCounts[index - 1]
+            records[index] = records[index - 1]
+            for field in 0..<columns.count { columns[field][index] = columns[field][index - 1] }
+            index -= 1
+        }
+        keys[slot] = key
+        revisions[slot] = 0
+        entryByteCounts[slot] = 0
+        records[slot] = .nothing
+        for field in 0..<columns.count { columns[field][slot] = defaults[field] }
+        count += 1
+        return slot
+    }
+
+    func remove(_ slot: Int) {
+        bytes -= entryByteCounts[slot]
+        var index = slot
+        while index < count - 1 {
+            keys[index] = keys[index + 1]
+            revisions[index] = revisions[index + 1]
+            entryByteCounts[index] = entryByteCounts[index + 1]
+            records[index] = records[index + 1]
+            for field in 0..<columns.count { columns[field][index] = columns[field][index + 1] }
+            index += 1
+        }
+        count -= 1
+        keys[count] = nil
+        records[count] = .nothing
+        for field in 0..<columns.count { columns[field][count] = .nothing }
+    }
+
+    // Writes the fields of a committed entry and moves its revision and bytes.
+    func write(_ slot: Int, _ fields: ArraySlice<GesValue>, _ entryBytes: Int64, _ changed: Bool) {
+        var source = fields.startIndex
+        for field in 0..<columns.count {
+            columns[field][slot] = fields[source]
+            source += 1
+        }
+        bytes += entryBytes - entryByteCounts[slot]
+        entryByteCounts[slot] = entryBytes
+        if !changed { return }
+        revisions[slot] += 1
+        records[slot] = .nothing
+    }
+
+    func clear() {
+        for slot in 0..<count {
+            keys[slot] = nil
+            records[slot] = .nothing
+            for field in 0..<columns.count { columns[field][slot] = .nothing }
+        }
+        count = 0
+        bytes = 0
+    }
+
+    // The Record of an entry; built once per change.
+    func record(_ slot: Int) -> GesValue {
+        if records[slot].kind == .record { return records[slot] }
+        var values: [GesValue] = []
+        values.reserveCapacity(fieldNames.count)
+        for field in 0..<fieldNames.count { values.append(columns[field][slot]) }
+        let record = GesValue.record(typeName: type.stateName, fields: GesValueMap(canonicalKeys: fieldNames, values: values))
+        records[slot] = record
+        return record
+    }
+
+    // A Record of the state type from fields in canonical order, for the normalization of a pending entry.
+    func recordOf(_ fields: ArraySlice<GesValue>) -> GesValue {
+        GesValue.record(typeName: type.stateName, fields: GesValueMap(canonicalKeys: fieldNames, values: Array(fields)))
+    }
+
+    // The fields of a Record of the state type in canonical order, written from `start`; false when it is no such Record.
+    func readRecord(_ record: GesValue, into fields: inout [GesValue], _ start: Int) -> Bool {
+        guard record.kind == .record, let name = record.customTypeName, GesText.scalarEqual(name, type.stateName), let map = record.asMap, map.length == fieldNames.count else {
+            return false
+        }
+        for field in 0..<fieldNames.count {
+            if !GesText.scalarEqual(map.key(at: field), fieldNames[field]) { return false }
+            fields[start + field] = map.value(at: field)
+        }
+        return true
+    }
+
+    func resolve(_ call: GesHandleResolveCall) throws {
+        let slot = find(call.handle)
+        if slot < 0 { try call.setMissing() } else { try call.setState(record(slot), version: .integer(revisions[slot])) }
+    }
+
+    func handles(root: GesHandle?) throws -> [GesHandle]? {
+        var result: [GesHandle] = []
+        for slot in 0..<count {
+            let key = keys[slot]!
+            if root == nil || GesHandle.keyEquals(key.id, root!.id) { result.append(key) }
+        }
+        return result
+    }
+
+    func contains(_ handle: GesHandle) throws -> Bool? { find(handle) >= 0 }
+
+    private func grow() {
+        let capacity = max(Self.initialCapacity, keys.count * 2)
+        let extra = capacity - keys.count
+        keys.append(contentsOf: repeatElement(nil, count: extra))
+        revisions.append(contentsOf: repeatElement(0, count: extra))
+        entryByteCounts.append(contentsOf: repeatElement(0, count: extra))
+        records.append(contentsOf: repeatElement(.nothing, count: extra))
+        for field in 0..<columns.count { columns[field].append(contentsOf: repeatElement(.nothing, count: extra)) }
+    }
+
+    // The logical bytes of a value (specs/HostRuntime.md#logical-bytes): what a document holds, not what a runtime uses.
+    static func valueBytes(_ value: GesValue) -> Int64 {
+        switch value.kind {
+        case .nothing: return 0
+        case .boolean: return 1
+        case .integer, .float, .percentage: return 8
+        case .tag: return 4
+        case .text: return 2 + Int64(value.textValue!.utf8.count)
+        case .vector, .point: return 24
+        case .integerRange, .floatRange: return 16
+        case .bytes: return 4 + Int64(value.bytesValue!.count)
+        case .dice: return 4 + 4 * Int64(value.diceRolls!.count)
+        case .handle: return keyBytes(value.handleValue!)
+        case .list:
+            var total: Int64 = 4
+            for element in value.listValue! { total += valueBytes(element) }
+            return total
+        case .record:
+            var total: Int64 = 0
+            let map = value.asMap!
+            for index in 0..<map.length { total += valueBytes(map.value(at: index)) }
+            return total
+        default: return 0
+        }
+    }
+
+    // The bytes of a handle as a key or a field: an integer id 8, a Text id as Text, a part adds its own.
+    static func keyBytes(_ handle: GesHandle) -> Int64 { keyPartBytes(handle.id) + (handle.hasPart ? keyPartBytes(handle.part) : 0) }
+
+    private static func keyPartBytes(_ key: GesValue) -> Int64 { key.kind == .text ? 2 + Int64(key.textValue!.utf8.count) : 8 }
+
+    // The bytes of an entry: 8, its key and its fields.
+    static func entryBytesOf(_ key: GesHandle, _ fields: ArraySlice<GesValue>) -> Int64 {
+        var total = 8 + keyBytes(key)
+        for value in fields { total += valueBytes(value) }
+        return total
+    }
+}

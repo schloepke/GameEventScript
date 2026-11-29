@@ -46,6 +46,9 @@ public enum GesBinaryBindKind: UInt8, Sendable, CaseIterable {
     /// Handle type the Program names, with its schema hash; its entry address is the first instruction that reads the
     /// type's state.
     case `handleType` = 0x22
+    /// Internal handle type the Program declares and the host stores, with its identity hash, state record and key forms;
+    /// its ID is the store index the transaction opcodes name (specs/BinaryFormat.md#bindings).
+    case storeType = 0x23
     /// Script record constructor.
     case `record` = 0x30
     /// Import resolved against the host external-type registry.
@@ -518,6 +521,79 @@ public enum GesBytecodeOpCode: UInt8, Sendable, CaseIterable {
     /// Cancels the sending instance's timers by name, all named timers, or all named and unnamed delayed sends, and stores
     /// whether anything was removed in the destination register.
     case cancelTimers = 0xE3
+    /// Begins a transaction block; the Overwrite flag marks a block without a base for its sets.
+    case transactionBegin = 0xE4
+    /// Stages an arithmetic verb (add, subtract, scale, raise, lower; the operator in DU) on a number field or list element,
+    /// or element-wise on a number list, of the internal store named by its StringIndex, against the value the verbs before
+    /// it in the running block left.
+    case transactionArithmetic = 0xE5
+    /// Stages a value for an entry, a field or a list element of an internal store in the running block.
+    case transactionStore = 0xE6
+    /// Stages a list verb (append, remove first), a removal (an entry, a root's parts, a store) or a rejection in the
+    /// running block.
+    case transactionVerb = 0xE7
+    /// Moves to the next entry of a store the running block changed and reads its pending record, or jumps when none is left.
+    case transactionNext = 0xE8
+    /// Replaces the pending record of the entry `transactionNext` read with its normalized record.
+    case transactionReplace = 0xE9
+    /// Commits or rejects the running block and optionally writes its `@Transaction` handle.
+    case transactionCommit = 0xEA
+    /// Makes the handle of an internal store's entry from its id, or its root and part; a key out of range gives Nothing.
+    case makeHandle = 0xEB
+    /// Reads the logical bytes an internal store uses.
+    case storeBytes = 0xEC
+    /// Jumps when the running block already holds the default record of the internal store named by its StringIndex;
+    /// otherwise falls through to the instructions that build it and record it with the SetDefaults verb.
+    case transactionDefaults = 0xED
+}
+
+/// The verb of a `transactionVerb` instruction, stored in its DU word.
+@_spi(Compiler) public enum GesTransactionVerbKind: UInt16 {
+    /// Appends a value to a bounded List field.
+    case append = 0
+    /// Removes the first element of a bounded List field.
+    case removeFirst = 1
+    /// Removes one entry.
+    case removeEntry = 2
+    /// Removes every part of one root.
+    case removeParts = 3
+    /// Removes every entry of a store.
+    case removeStore = 4
+    /// Rejects the running block with the reason in the CU word.
+    case reject = 5
+    /// Records the default record of an internal store that a missing entry reads.
+    case setDefaults = 6
+}
+
+/// The operator of a `transactionArithmetic` instruction, stored in its DU word.
+@_spi(Compiler) public enum GesTransactionOperator: UInt16 {
+    /// `add value to path`.
+    case add = 0
+    /// `subtract value from path`.
+    case subtract = 1
+    /// `scale path by factor`.
+    case scale = 2
+    /// `raise path to at least value`.
+    case raise = 3
+    /// `lower path to at most value`.
+    case lower = 4
+}
+
+/// The reason a transaction block was rejected (specs/Language.md#transactions); scripts read it as the tag of the same
+/// name from the `reason` field of the block's `@Transaction`.
+public enum GesTransactionReason: UInt16, Sendable, CaseIterable {
+    /// The block was not rejected.
+    case none = 0
+    /// The changed entries would exceed a store's byte limit.
+    case storageLimit = 1
+    /// A handle, key or list index named no entry or element.
+    case indexOutOfBounds = 2
+    /// A value did not have or convert to the field's type.
+    case typeMismatch = 3
+    /// A record failed a field rule of its type.
+    case fieldRule = 4
+    /// The host does not own a type the block writes.
+    case notOwned = 5
 }
 
 /// Portable value and VM-internal storage identifiers used as bytecode operands.

@@ -715,8 +715,8 @@ internal sealed partial class GesSyntaxParser
 
     private bool IsPipelineSelectorStart()
         => !IsExtensionCallStart() && (IsCombinedSelector() || Current.Text is
-            ":entries" or ":keys" or ":values" or ":filter" or ":select" or ":foreach" or ":any" or ":all" or ":count" or
-            ":sum" or ":average" or ":min" or ":max" or ":highest" or ":lowest" or ":fold" or ":reduce" or ":map" or
+            ":entries" or ":keys" or ":values" or ":bytes" or ":entryBytes" or ":filter" or ":select" or ":foreach" or ":any" or ":all" or ":count" or
+            ":sum" or ":average" or ":min" or ":max" or ":argmax" or ":argmin" or ":highest" or ":lowest" or ":fold" or ":reduce" or ":map" or
             ":first" or ":last" or ":single" or ":distinct" or ":order" or ":group" or ":sort" or ":reverse" or ":shuffle" or
             ":split" or ":choose" or ":draw" or ":take" or ":drop" or ":contains" or ":has" or ":term");
 
@@ -840,7 +840,7 @@ internal sealed partial class GesSyntaxParser
             return Selected(Current.Kind != Identifier ? 0 : ParseBoundWhere(), start);
         }
 
-        if (Match(SelectorSum) || Match(SelectorAverage))
+        if (Match(SelectorSum) || Match(SelectorAverage) || MatchSelector(":argmax") || MatchSelector(":argmin"))
         {
             SkipNewLines();
             if (Is(RightBracket) || IsPipelineSelectorStart()) return Selected(0, start);
@@ -932,8 +932,8 @@ internal sealed partial class GesSyntaxParser
             return Selected(depth, start);
         }
 
-        // `:keys`, `:values` and `:entries` select by a tag literal.
-        if (Current.Kind == Selector && Current.Text is ":keys" or ":values" or ":entries")
+        // `:keys`, `:values`, `:entries` and the store sizes `:bytes` and `:entryBytes` select by a tag literal.
+        if (Current.Kind == Selector && Current.Text is ":keys" or ":values" or ":entries" or ":bytes" or ":entryBytes")
         {
             Advance();
             return Selected(1, start);
@@ -1146,10 +1146,18 @@ internal sealed partial class GesSyntaxParser
             var storeStart = PreviousIndex;
             if (!Match(LeftParen)) return FinishNode(Node(0, storeStart));
             SkipNewLines();
-            var root = ParseExpression();
+            var depth = ParseExpression().Depth;
             SkipNewLines();
+            // `@X(root, part)` and `@X(id)` construct a handle of an internal type, whose owner is the script.
+            if (Match(Comma))
+            {
+                SkipNewLines();
+                depth = Deepest(depth, ParseExpression().Depth);
+                SkipNewLines();
+            }
+
             Expect(RightParen);
-            return FinishNode(Node(root.Depth, storeStart));
+            return FinishNode(Node(depth, storeStart));
         }
 
         if (Is(LeftParen))

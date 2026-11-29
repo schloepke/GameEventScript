@@ -234,11 +234,13 @@ final class GesSyntaxBinder {
         var definitions: [GesDefinition] = []
         var constants: [(name: String, value: GesExpression, location: GesSourceLocation)] = []
         var records: [GesRecord] = []
+        var handleDefinitions: [GesHandleDefinition] = []
         while let declaration = c.node {
             _ = try c.takeNode()
             switch declaration.kind {
             case .constantDefinition: constants.append(try bindConstant(declaration))
             case .recordDefinition: records.append(try bindRecord(declaration))
+            case .handleDefinition: handleDefinitions.append(try bindHandleDefinition(declaration))
             case .predicateDefinition, .functionDefinition: definitions.append(try bindRoutine(declaration))
             case .eventHandler: definitions.append(try bindHandler(declaration))
             default: throw Mismatch(token: declaration.firstToken)
@@ -246,7 +248,63 @@ final class GesSyntaxBinder {
             try c.separators()
         }
         guard c.is(.endOfFile) else { throw Mismatch(token: c.position) }
-        return .init(name: module, definitions: definitions, constants: constants, records: records, location: location(start, c.previous))
+        return .init(name: module, definitions: definitions, constants: constants, records: records, handleDefinitions: handleDefinitions, location: location(start, c.previous))
+    }
+
+    func bindHandleDefinition(_ declaration: GesSyntaxNode) throws -> GesHandleDefinition {
+        var c = cursor(declaration)
+        let begin = try c.advance()
+        try c.newlines()
+        let name = try c.expect(.handleTypeName).text
+        try c.newlines()
+        try c.expect(.of)
+        try c.newlines()
+        let record = try typeName(c.takeNode(.typeReference))
+        try c.newlines()
+        if try c.matchWord("keyed") {
+            try c.expectWord("by")
+            try c.newlines()
+            let root = try c.expect(.handleTypeName).text
+            var part: GesHandleKeyDefinition?
+            try c.newlines()
+            if try c.match(.with) {
+                try c.expectWord("part")
+                part = try bindHandleKey(&c)
+            }
+            return .init(name: name, record: record, root: root, key: part, location: location(begin, c.previous))
+        }
+        try c.expect(.with)
+        try c.expectWord("id")
+        let id = try bindHandleKey(&c)
+        return .init(name: name, record: record, root: nil, key: id, location: location(begin, c.previous))
+    }
+
+    func bindHandleKey(_ c: inout Cursor) throws -> GesHandleKeyDefinition {
+        try c.newlines()
+        let start = c.current
+        let type = try typeName(c.takeNode(.typeReference))
+        try c.newlines()
+        if type == "text" {
+            try c.expect(.max)
+            let length = try handleKeyBound(&c)
+            return .init(isText: true, minimum: 0, maximum: 0, maximumLength: length, location: location(start, c.previous))
+        }
+        try c.expectWord("integer")
+        try c.expectWord("between")
+        let minimum = try handleKeyBound(&c)
+        try c.expect(.operatorAnd)
+        let maximum = try handleKeyBound(&c)
+        return .init(isText: false, minimum: minimum, maximum: maximum, maximumLength: 0, location: location(start, c.previous))
+    }
+
+    // A whole-number bound; one beyond Int64 saturates, which the validator rejects as out of range.
+    func handleKeyBound(_ c: inout Cursor) throws -> Int64 {
+        try c.newlines()
+        let negative = try c.match(.operatorMinus)
+        let text = try c.expect(.float).text
+        let value = text.utf8.allSatisfy { $0 >= 48 && $0 <= 57 } ? UInt64(text) ?? UInt64.max : UInt64.max
+        if negative { return value > UInt64(Int64.max) + 1 ? Int64.min : Int64(truncatingIfNeeded: 0 &- value) }
+        return value > UInt64(Int64.max) ? Int64.max : Int64(value)
     }
 
     func bindConstant(_ declaration: GesSyntaxNode) throws -> (name: String, value: GesExpression, location: GesSourceLocation) {
@@ -568,8 +626,64 @@ final class GesSyntaxBinder {
         case .forStatement: return try forStatement(&c, start)
         case .seededRandomStatement: return try seededStatement(&c)
         case .expressionStatement: return try expressionStatement(&c)
+        case .transactionBlock: return try transactionStatement(&c, nil)
+        case .verbStatement: return try verbStatement(&c)
         default: throw Mismatch(token: node.firstToken)
         }
+    }
+
+    func transactionStatement(_ c: inout Cursor, _ binding: String?) throws -> GesStatement.Kind {
+        try c.expect(.transaction)
+        try c.newlines()
+        let overwrite = try c.matchWord("overwrite")
+        try c.newlines()
+        return .transaction(overwrite, try block(c.takeNode(.block)), binding)
+    }
+
+    func verbStatement(_ c: inout Cursor) throws -> GesStatement.Kind {
+        let start = try c.advance()
+        var value: GesExpression?
+        let path: GesExpression
+        let verb: GesVerbKind
+        switch start.text {
+        case "set":
+            verb = .set
+            path = try verbOperand(&c)
+            try c.expect(.to)
+            value = try verbOperand(&c)
+        case "add", "append":
+            verb = start.text == "add" ? .add : .append
+            value = try verbOperand(&c)
+            try c.expect(.to)
+            path = try verbOperand(&c)
+        case "subtract":
+            verb = .subtract
+            value = try verbOperand(&c)
+            try c.expectWord("from")
+            path = try verbOperand(&c)
+        case "scale":
+            verb = .scale
+            path = try verbOperand(&c)
+            try c.expectWord("by")
+            value = try verbOperand(&c)
+        case "raise", "lower":
+            verb = start.text == "raise" ? .raise : .lower
+            path = try verbOperand(&c)
+            try c.expect(.to)
+            try c.expectWord("at")
+            try c.expectWord(verb == .raise ? "least" : "most")
+            value = try verbOperand(&c)
+        default:
+            verb = try c.matchWord("first") ? .removeFirst : .remove
+            if verb == .removeFirst { try c.expectWord("from") }
+            path = try verbOperand(&c)
+        }
+        return .verb(verb, path, value)
+    }
+
+    func verbOperand(_ c: inout Cursor) throws -> GesExpression {
+        try c.newlines()
+        return try expression(&c)
     }
 
     // A delayed send statement is a send expression after its keyword that starts at `after`; a send expression
@@ -595,6 +709,11 @@ final class GesSyntaxBinder {
         try c.expect(.let)
         let name = try c.identifier()
         try c.expect(.be)
+        try c.newlines()
+        if c.isNode(.transactionBlock) {
+            var t = cursor(try c.takeNode())
+            return try transactionStatement(&t, name)
+        }
         return .letBinding(name, try assemblyOrExpression(&c, name, allowSend: true))
     }
 

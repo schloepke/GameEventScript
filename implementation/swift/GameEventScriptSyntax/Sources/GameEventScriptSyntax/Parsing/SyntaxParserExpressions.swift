@@ -45,7 +45,8 @@ extension GesSyntaxParser {
     static let combinedSelectors: Set<String> = [":cartesian", ":lockstep", ":zip", ":union", ":intersect", ":difference"]
 
     static let pipelineSelectors: Set<String> = [
-        ":entries", ":keys", ":values", ":filter", ":select", ":foreach", ":any", ":all", ":count", ":sum", ":average", ":min", ":max", ":highest", ":lowest", ":fold", ":reduce", ":map", ":first", ":last", ":single", ":choose", ":take",
+        ":entries", ":keys", ":values", ":bytes", ":entryBytes", ":filter", ":select", ":foreach", ":any", ":all", ":count", ":sum", ":average", ":min", ":max", ":argmax", ":argmin", ":highest", ":lowest", ":fold", ":reduce", ":map", ":first",
+        ":last", ":single", ":choose", ":take",
         ":drop", ":draw", ":shuffle", ":reverse", ":sort", ":distinct", ":group", ":order", ":contains", ":has", ":term", ":split",
     ]
 
@@ -680,6 +681,12 @@ extension GesSyntaxParser {
         newlines()
         _ = try expression()
         newlines()
+        // `@X(root, part)` and `@X(id)` construct a handle of an internal type, whose owner is the script.
+        if match(.comma) {
+            newlines()
+            _ = try expression()
+            newlines()
+        }
         try expect(.rightParen)
         return finishNode(try node(start))
     }
@@ -1174,9 +1181,10 @@ extension GesSyntaxParser {
     func selectorClauses(_ op: String, _ start: GesToken) throws -> SelectorClauses {
         let ends = currentKind == .rightBracket || isPipelineSelector
         switch op {
-        case "keys", "values", "entries", "shuffle", "reverse": return .none
+        // The store sizes `:bytes` and `:entryBytes` select by a tag literal, as `:keys` does.
+        case "keys", "values", "entries", "bytes", "entryBytes", "shuffle", "reverse": return .none
         case "any", "all", "filter": return .binding(word: "where")
-        case "count", "sum", "average": return ends ? .none : .binding(word: op == "count" ? "where" : nil)
+        case "count", "sum", "average", "argmax", "argmin": return ends ? .none : .binding(word: op == "count" ? "where" : nil)
         case "fold", "reduce": return .accumulator
         case "foreach", "select", "min", "max", "highest", "lowest": return .binding(word: nil)
         case "first", "last", "single": return ends ? .none : .binding(word: "where")

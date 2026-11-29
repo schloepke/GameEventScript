@@ -50,9 +50,12 @@ public sealed partial class GameEventScriptHost
     /// <see cref="IGesRuntimeObserver.HostReset"/>. The initialization of each attached instance is queued again in load
     /// order under new send IDs, so a following <see cref="Start"/> runs it as the initial group. Send IDs keep counting
     /// and the random generator is neither reseeded nor rewound. A reset is also allowed after a failed start, which has already detached its Programs.
+    /// Unless <paramref name="keepStorage"/> is set, every internal store is emptied, the transaction log cleared and transaction
+    /// ids start again at 1; the declared store types, the storage limit and the dropped-write count remain.
     /// </remarks>
+    /// <param name="keepStorage">Whether the internal stores and the transaction log keep their contents.</param>
     /// <exception cref="InvalidOperationException">Thrown while the host is starting or pumping, or from an observer or publish-sink callback of another host operation.</exception>
-    public void Reset()
+    public void Reset(bool keepStorage = false)
     {
         if (_pumping || _starting || _executingScript || _callbackDepth > 0)
             throw new InvalidOperationException("A host cannot be reset while it is starting or executing.");
@@ -83,6 +86,13 @@ public sealed partial class GameEventScriptHost
 
         _startResult = null;
         _idleSinceMicroseconds = null;
+        if (!keepStorage)
+        {
+            Storage.Clear();
+            Storage.Log.Clear();
+            _vm?.ClearHandleCaches();
+        }
+
         var ordered = new List<GesProgramInstance>();
         for (var instance = _instances; instance is not null; instance = instance.NextRegistration) ordered.Add(instance);
         // Instances are linked newest first; initialization runs again in load order.
@@ -99,6 +109,7 @@ public sealed partial class GameEventScriptHost
 
     internal bool SendNamedFromContext(GameEventScriptMessage message, bool publish, long microseconds, object name, bool repeat)
     {
+        if (publish) RejectInternal(message);
         if (_random.HasActiveScopeFault || _activeHandler?.Instance is not { } sender) return false;
         if (repeat ? microseconds <= 0 : microseconds < 0) return false;
         var now = _clock.ElapsedMicroseconds;

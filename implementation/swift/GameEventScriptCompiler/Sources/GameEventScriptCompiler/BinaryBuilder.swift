@@ -23,6 +23,24 @@ final class GesBinaryBuilder {
     // The handle types the Program names with their hash and state schema, and the type lists of state reads.
     var handleTypes: [String: (hash: UInt64, stateName: String, projections: [String])] = [:]
     var handleStateReads: [[String]] = []
+    // The internal handle types the Program declares, as StoreType bindings (specs/BinaryFormat.md#bindings).
+    var storeTypes: [String: StoreTypePlan] = [:]
+
+    // The data of a StoreType binding before its names become string indexes.
+    struct StoreTypePlan {
+        let hash: UInt64
+        let stateName: String
+        let rootName: String?
+        let hasPart: Bool
+        let idText: Bool
+        let idMinimum: Int64
+        let idMaximum: Int64
+        let idMaxLength: UInt32
+        let partText: Bool
+        let partMinimum: Int64
+        let partMaximum: Int64
+        let partMaxLength: UInt32
+    }
 
     init(sources: [GesSource], options: GesCompileOptions, fallbackLocation: GesSourceLocation) {
         self.sources = sources

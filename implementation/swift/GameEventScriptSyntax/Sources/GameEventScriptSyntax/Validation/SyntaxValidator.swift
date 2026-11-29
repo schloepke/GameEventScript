@@ -17,6 +17,8 @@
     static let duplicatePublishArgument = "validate.duplicatePublishArgument"
     static let unresolvedVariable = "validate.unresolvedVariable"
     static let invalidTagFilter = "validate.invalidTagFilter"
+    static let verbOutsideTransaction = "validate.verbOutsideTransaction"
+    static let forbiddenInTransaction = "validate.forbiddenInTransaction"
 
     /// The validation diagnostics of a source without syntax errors, in source order.
     @_spi(Syntax) public static func validate(_ tree: GesSyntaxTree) -> [GesSyntaxDiagnostic] { Walker(tree).run() }
@@ -54,6 +56,8 @@
         let roles: [GesSyntaxRole]
         var found: [(diagnostic: GesSyntaxDiagnostic, line: Int, column: Int, shadowing: Bool, order: Int)] = []
         var module = ""
+        // The transaction blocks around the current statement; a block admits no send, cancel or nested block.
+        var transactionDepth = 0
 
         init(_ tree: GesSyntaxTree) {
             self.tree = tree
@@ -301,10 +305,21 @@
 
         func statement(_ node: GesSyntaxNode, _ validation: Scope, _ shadow: Scope) {
             switch node.kind {
-            case .emitStatement, .publishStatement, .expressionStatement: elements(node, shadow, validate: true, shadow: true)
+            case .emitStatement, .publishStatement:
+                if transactionDepth > 0 { forbidden(node, "A transaction block cannot send messages") }
+                elements(node, shadow, validate: true, shadow: true)
+            case .expressionStatement: elements(node, shadow, validate: true, shadow: true)
+            case .verbStatement:
+                if transactionDepth == 0 { report(verbOutsideTransaction, "A store verb is written only inside a transaction block", nil, .variable, span(node)) }
+                elements(node, shadow, validate: true, shadow: true)
+            case .transactionBlock: transaction(node, validation, shadow)
             case .assemblyBlock: assembly(node, validation, shadow)
             case .letStatement:
-                elements(node, shadow, validate: true, shadow: true)
+                if let block = child(node, .transactionBlock) {
+                    transaction(block, validation, shadow)
+                } else {
+                    elements(node, shadow, validate: true, shadow: true)
+                }
                 binding(text(ownToken(node, .letBinding)), span(node), validation, shadow)
             case .ifStatement: condition(node, validation, shadow)
             case .forStatement: loop(node, validation, shadow, nested: false)
@@ -322,6 +337,16 @@
             default: break
             }
         }
+
+        // A transaction block: its body opens a scope of its own and admits only data work.
+        func transaction(_ node: GesSyntaxNode, _ validation: Scope, _ shadow: Scope) {
+            if transactionDepth > 0 { forbidden(node, "Transaction blocks cannot be nested") }
+            transactionDepth += 1
+            if let block = child(node, .block) { statements(block, Scope(validation), Scope(shadow)) }
+            transactionDepth -= 1
+        }
+
+        func forbidden(_ node: GesSyntaxNode, _ message: String) { report(forbiddenInTransaction, message, nil, .variable, span(node)) }
 
         // A let binding: its name, a repetition within its scope and the shadowing of an enclosing binding.
         func binding(_ name: String, _ anchor: Anchor, _ validation: Scope, _ shadow: Scope) {
@@ -468,6 +493,9 @@
         }
 
         func expression(_ node: GesSyntaxNode, _ scope: Scope, validate: Bool, shadow: Bool) {
+            if transactionDepth > 0 && (node.kind == .sendExpression || node.kind == .cancelExpression) {
+                forbidden(node, node.kind == .cancelExpression ? "A transaction block cannot cancel sends" : "A transaction block cannot send messages")
+            }
             switch node.kind {
             case .assemblyBlock: if validate { elements(node, scope, validate: true, shadow: false) }
             case .callExpression, .messageExpression: call(node, scope, validate: validate, shadow: shadow)

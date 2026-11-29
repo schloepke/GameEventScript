@@ -44,6 +44,11 @@ public enum GesBinaryBindKind : byte
     /// </summary>
     HandleType = 0x22,
     /// <summary>
+    /// Internal handle type the Program declares and the host stores, with its identity hash, state record and key forms;
+    /// its ID is the 0xFFFF sentinel, since the transaction opcodes name a store by its type name (specs/BinaryFormat.md#bindings).
+    /// </summary>
+    StoreType = 0x23,
+    /// <summary>
     /// Script record constructor.
     /// </summary>
     Record = 0x30,
@@ -77,7 +82,69 @@ internal enum GesInstructionFlag : byte
     /// <summary>Supplies an additional tag register list to a result-bearing send instruction.</summary>
     WithTags = 0x40,
     /// <summary>Reads a Message value rather than an outbound binding in a result-bearing send instruction.</summary>
-    Indirect = 0x80
+    Indirect = 0x80,
+    /// <summary>Marks a transaction block without a base for its sets.</summary>
+    Overwrite = 0x20,
+    /// <summary>Supplies the list element index of a transaction store or arithmetic verb, or the part of a made handle.</summary>
+    Element = 0x20,
+    /// <summary>Makes a transaction store reject a cast that turned a value into Nothing as a type mismatch.</summary>
+    CheckedCast = 0x40,
+    /// <summary>Makes a transaction commit write its <c>@Transaction</c> handle to the destination register.</summary>
+    WithHandle = 0x20,
+}
+
+/// <summary>The verb of a <see cref="GesBytecodeOpCode.TransactionVerb"/> instruction, stored in its DU word.</summary>
+internal enum GesTransactionVerbKind : ushort
+{
+    /// <summary>Appends a value to a bounded List field.</summary>
+    Append = 0,
+    /// <summary>Removes the first element of a bounded List field.</summary>
+    RemoveFirst = 1,
+    /// <summary>Removes one entry.</summary>
+    RemoveEntry = 2,
+    /// <summary>Removes every part of one root.</summary>
+    RemoveParts = 3,
+    /// <summary>Removes every entry of a store.</summary>
+    RemoveStore = 4,
+    /// <summary>Rejects the running block with the reason in the CU word.</summary>
+    Reject = 5,
+    /// <summary>Records the default record of an internal store that a missing entry reads.</summary>
+    SetDefaults = 6,
+}
+
+/// <summary>The operator of a <see cref="GesBytecodeOpCode.TransactionArithmetic"/> instruction, stored in its DU word.</summary>
+internal enum GesTransactionOperator : ushort
+{
+    /// <summary><c>add value to path</c>.</summary>
+    Add = 0,
+    /// <summary><c>subtract value from path</c>.</summary>
+    Subtract = 1,
+    /// <summary><c>scale path by factor</c>.</summary>
+    Scale = 2,
+    /// <summary><c>raise path to at least value</c>.</summary>
+    Raise = 3,
+    /// <summary><c>lower path to at most value</c>.</summary>
+    Lower = 4,
+}
+
+/// <summary>
+/// The reason a transaction block was rejected (specs/Language.md#transactions); scripts read it as the tag of the same
+/// name in camel case from the <c>reason</c> field of the block's <c>@Transaction</c>.
+/// </summary>
+public enum GesTransactionReason : ushort
+{
+    /// <summary>The block was not rejected.</summary>
+    None = 0,
+    /// <summary>The changed entries would exceed a store's byte limit.</summary>
+    StorageLimit = 1,
+    /// <summary>A handle, key or list index named no entry or element.</summary>
+    IndexOutOfBounds = 2,
+    /// <summary>A value did not have or convert to the field's type.</summary>
+    TypeMismatch = 3,
+    /// <summary>A record failed a field rule of its type.</summary>
+    FieldRule = 4,
+    /// <summary>The host does not own a type the block writes.</summary>
+    NotOwned = 5,
 }
 
 /// <summary>
@@ -1329,6 +1396,36 @@ public enum GesBytecodeOpCode : byte
     /// writes whether anything was removed to the destination register.
     /// </summary>
     CancelTimers = 0xE3,
+    /// <summary>Begins a transaction block; the Overwrite flag marks a block without a base for its sets.</summary>
+    TransactionBegin = 0xE4,
+    /// <summary>
+    /// Stages an arithmetic verb (add, subtract, scale, raise, lower; the operator in DU) on a number field or list element,
+    /// or element-wise on a number list, of the internal store named by its StringIndex, against the value the verbs before
+    /// it in the running block left.
+    /// </summary>
+    TransactionArithmetic = 0xE5,
+    /// <summary>Stages a value for an entry, a field or a list element of an internal store in the running block.</summary>
+    TransactionStore = 0xE6,
+    /// <summary>
+    /// Stages a list verb (append, remove first), a removal (an entry, a root's parts, a store) or a rejection in the
+    /// running block.
+    /// </summary>
+    TransactionVerb = 0xE7,
+    /// <summary>Moves to the next entry of a store the running block changed and reads its pending record, or jumps when none is left.</summary>
+    TransactionNext = 0xE8,
+    /// <summary>Replaces the pending record of the entry <see cref="TransactionNext"/> read with its normalized record.</summary>
+    TransactionReplace = 0xE9,
+    /// <summary>Commits or rejects the running block and optionally writes its <c>@Transaction</c> handle.</summary>
+    TransactionCommit = 0xEA,
+    /// <summary>Makes the handle of an internal store's entry from its id, or its root and part; a key out of range gives Nothing.</summary>
+    MakeHandle = 0xEB,
+    /// <summary>Reads the logical bytes an internal store uses.</summary>
+    StoreBytes = 0xEC,
+    /// <summary>
+    /// Jumps when the running block already holds the default record of the internal store named by its StringIndex; otherwise
+    /// falls through to the instructions that build it and record it with <see cref="GesTransactionVerbKind.SetDefaults"/>.
+    /// </summary>
+    TransactionDefaults = 0xED,
 
     #endregion
 }

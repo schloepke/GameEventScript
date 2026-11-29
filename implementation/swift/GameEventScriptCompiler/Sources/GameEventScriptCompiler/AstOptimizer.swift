@@ -92,6 +92,14 @@ struct GesAstOptimizer {
             let optimizedBody = statements(body)
             guard value != nil || optimizedBody != nil else { return nil }
             kind = .seeded(value ?? seed, optimizedBody ?? body)
+        case .transaction(let overwrite, let body, let binding):
+            guard let optimizedBody = statements(body) else { return nil }
+            kind = .transaction(overwrite, optimizedBody, binding)
+        case .verb(let verb, let path, let value):
+            let optimizedPath = changed(path)
+            let optimizedValue = value.flatMap(changed)
+            guard optimizedPath != nil || optimizedValue != nil else { return nil }
+            kind = .verb(verb, optimizedPath ?? path, optimizedValue ?? value)
         }
         return .init(kind: kind, location: s.location)
     }
@@ -167,7 +175,11 @@ struct GesAstOptimizer {
         case .cast(let value, let type): return changed(value).map { .cast($0, type) }
         case .check(let value, let type): return changed(value).map { .check($0, type) }
         case .predicate(let value, let name): return value.flatMap(changed).map { .predicate($0, name) }
-        case .store(let type, let root): return root.flatMap(changed).map { .store(type, $0) }
+        case .store(let type, let root, let part):
+            let optimizedRoot = root.flatMap(changed)
+            let optimizedPart = part.flatMap(changed)
+            guard optimizedRoot != nil || optimizedPart != nil else { return nil }
+            return .store(type, optimizedRoot ?? root, optimizedPart ?? part)
         case .storeRead(let type, let root, let read): return root.flatMap(changed).map { .storeRead(type, $0, read) }
         default: preconditionFailure()
         }
@@ -249,9 +261,11 @@ struct GesAstOptimizer {
                 return value === child ? nil : value
             } : changedList(selector.expressions)
         let optimizedTarget = changed(target)
-        guard expressions != nil || optimizedTarget != nil else { return nil }
+        let keys = selector.keys.flatMap(changed)
+        guard expressions != nil || optimizedTarget != nil || keys != nil else { return nil }
         var optimized = selector
         if let expressions { optimized.expressions = expressions }
+        if let keys { optimized.keys = keys }
         return .selector(optimizedTarget ?? target, optimized)
     }
 

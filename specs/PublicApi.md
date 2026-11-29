@@ -964,7 +964,8 @@ reentrancy requirements of those callbacks.
 | `WithRandomSequence(values, fallbackSeed?)` | Copies a finite Binary64 start sequence, optionally selects a deterministic fallback seed, and clears a prior direct seed. Exhaustion continues with the private fallback generator. |
 | `WithExtensionRegistry(registry)` | Selects the extension registry. Absence is represented by an empty registry, not null. |
 | `WithExternalTypeRegistry(registry)` | Selects the runtime external-constructor registry. |
-| `WithHandleResolver(type, resolver)` | Registers the resolver of one [handle type](#handle-api). *Since: Unreleased.* |
+| `WithHandleResolver(type, resolver)` | Registers the resolver of one [handle type](#handle-api); a type named `Transaction`, which the host's transaction log owns, is an invalid argument. *Since: Unreleased.* |
+| `WithStorageLimit(bytes)` | Sets the [storage limit](HostRuntime.md#transactions) of the hosts it builds in logical bytes; 0 or less, the default, means no limit. *Since: Unreleased.* |
 | `WithPublishSink(sink)` | Selects the single outbound sink. Not calling it means no sink. |
 | `WithProfiler(profiler)` | Selects optional synchronous opcode instrumentation; omission disables it. See [opcode instrumentation](#opcode-instrumentation). |
 | `WithRuntimeObserver(observer)` | Selects the single observer. Not calling it means no observer. |
@@ -978,7 +979,7 @@ settings: processed events per ordinary pump call (Start completes its whole
 initial group regardless), queued logical
 messages, execution steps per handler, register values, loop iterations, call
 depth, random scope depth, range items, generated collection items, value
-nesting depth, dice count, dice sides and named timers. The exact defaults are part of the public versioned API.
+nesting depth, dice count, dice sides, named timers and the transaction log. The exact defaults are part of the public versioned API.
 
 | Setting | Default |
 | --- | ---: |
@@ -995,10 +996,12 @@ nesting depth, dice count, dice sides and named timers. The exact defaults are p
 | `MaxDiceCount` | 1,000 |
 | `MaxDiceSides` | 1,000,000 |
 | `MaxNamedTimers` | 0 (unlimited) |
+| `MaxTransactionLog` | 64 |
 
 A nonpositive value disables the processed-event, queue, execution-step, loop,
 range, generated-item, value-depth, dice-count, dice-side or named-timer limit. A nonpositive register
-limit selects the portable default capacity of 512. Call depth is clamped to the
+limit selects the portable default capacity of 512, and a nonpositive
+`MaxTransactionLog` the default of 64 logged transactions ([Host runtime](HostRuntime.md#transaction-log); *Since: Unreleased*). Call depth is clamped to the
 encoded `u16` range for linking; zero permits only root handlers. Random scope
 depth alone must be in `0...65535` and is validated at Build. Host.Load checks
 static register/call requirements before registration. Dynamic limit exhaustion
@@ -1016,7 +1019,7 @@ rules are in [Host runtime](HostRuntime.md).
 | `CreateBuilder()` | Returns a new HostBuilder. |
 | `Load(program, priority = 0)` | Validates, links and atomically registers one instance with an initialization snapshot when present. During initial loading it joins the Start group; on a ready host it joins the ordinary FIFO. |
 | `Start()` | Synchronously initializes the initial group without processing ordinary messages and returns StartResult. Repeated calls return the original result. |
-| `Reset()` | Discards queued, delayed and active work, named timers and start results, keeps Programs, instances, subscriptions and random state, and requeues initialization for the next Start; see [Host reset](HostRuntime.md#host-reset). Throws `InvalidOperationException` (Swift `GesApiError.invalidOperation`) while the host starts or pumps. |
+| `Reset(keepStorage = false)` | Discards queued, delayed and active work, named timers and start results, keeps Programs, instances, subscriptions and random state, and requeues initialization for the next Start; it empties the internal stores and the transaction log unless `keepStorage` is set; see [Host reset](HostRuntime.md#host-reset). Throws `InvalidOperationException` (Swift `GesApiError.invalidOperation`) while the host starts or pumps. |
 | `IsReady` | True after successful initial Start; later instance failures and queued messages do not reset it, `Reset()` does. |
 | `Subscribe(signature, handler, matchingTags?, withoutTags?, priority = 0)` | Adds one exact-signature native subscription and returns a Subscription. Inputs are copied/retained as immutable registration data. |
 | `SubscribeMessageName(name, handler, matchingTags?, withoutTags?, priority = 0)` | Adds a native subscription matching every signature of that normalized message name. |
@@ -1070,6 +1073,37 @@ StartResult includes ExecutedOpcodes, ProcessedMessages, EmittedMessages, and
 PublishedMessages for initialization work, using the same counter meanings as
 ExecutionResult. A host result covers its initial group; an instance result covers
 that instance. Repeated Start returns the original counters.
+
+### Host storage
+
+> **Since: Unreleased**
+
+The host exposes its [storage](HostRuntime.md#storage) for inspection; reading never
+pumps.
+
+| Member | Contract |
+| --- | --- |
+| `StorageLimit` | Gets or sets the storage limit in logical bytes; 0 or less means no limit. Lowering it keeps the stored entries. |
+| `StorageBytes` | The logical bytes all internal stores hold now. |
+| `StorageBytesOf(typeName)` | The logical bytes of one store, named without `@`; 0 when no loaded Program declares the type. A null name is an invalid argument. |
+| `DroppedWrites` | The number of writes a transaction dropped, keeping the field's previous value. |
+| `LastTransactionId` | The id of the latest transaction, 0 before the first one. |
+| `SnapshotStores()` | A new list of `GesStoreSnapshot` values, one per store in type-name order. Throws `InvalidOperationException` from the host's own callbacks. |
+
+`GesStoreSnapshot` is an immutable table of one store: `TypeName` (without `@`),
+`Bytes`, `FieldNames` (canonical field order, empty before the store's first write),
+`Count`, `HandleAt(index)` and `RecordAt(index)` with zero-based indexes in key order.
+Later transactions do not change it.
+
+`GesTransactionReason` names why a block was rejected: `None` (0), `StorageLimit` (1),
+`IndexOutOfBounds` (2), `TypeMismatch` (3), `FieldRule` (4) and `NotOwned` (5); scripts
+read the same reasons as camel-case tags ([Language](Language.md#transactions)).
+
+Swift spells these `storageLimit`, `storageBytes`, `storageBytes(of:)`, `droppedWrites`,
+`lastTransactionId` and `snapshotStores()`, which throws `GesApiError.invalidOperation`;
+the snapshot's members are `typeName`, `bytes`, `fieldNames`, `count`, `handle(at:)` and
+`record(at:)`, and the reasons are the cases `none`, `storageLimit`, `indexOutOfBounds`,
+`typeMismatch`, `fieldRule` and `notOwned` of `GesTransactionReason`.
 
 
 ## Context, messaging, and execution results
@@ -1133,13 +1167,16 @@ RuntimeObserver receives synchronous callbacks in exact dispatch order:
   for each re-arming of a repeating named timer; `name` is the timer's Text or
   handle value, `nothing` and `period` 0 for an unnamed send;
 - `MessageDiscarded(id)` once for each message removed before it was dispatched;
-- `HostReset()` once for each successful `Reset()`, which reports no individual discards.
+- `HostReset()` once for each successful `Reset()`, which reports no individual discards;
+- `TransactionCommitted(id, delta)` after the writes of a committed transaction block, with its transaction id and the
+  change of the host's logical bytes, and `TransactionRejected(id, reason)` for a rejected one with its
+  `GesTransactionReason` ([Host runtime](HostRuntime.md#transactions); *Since: Unreleased*).
 
 Swift spells these `messageEmitted(_:id:accepted:)`, `messagePublished(_:id:result:)`,
 `dispatchStarted(_:id:signatureID:)`, `dispatchCompleted(_:id:signatureID:)`,
 `runtimeLimitReached(_:detail:limit:)`, `runtimeError(_:)`,
-`messageScheduled(_:id:deadline:publish:name:period:)`, `messageDiscarded(id:)` and
-`hostReset()`.
+`messageScheduled(_:id:deadline:publish:name:period:)`, `messageDiscarded(id:)`,
+`hostReset()`, `transactionCommitted(id:delta:)` and `transactionRejected(id:reason:)`.
 
 > **Since: 0.5.0** — send IDs, scheduling and discard callbacks, default implementations
 

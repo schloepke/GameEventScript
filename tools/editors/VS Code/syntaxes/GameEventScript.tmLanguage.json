@@ -160,6 +160,47 @@
           "name": "keyword.control.emit.gameeventscript"
         },
         {
+          "comment": "A transaction block, optionally overwrite.",
+          "match": "\\b(transaction)(?:\\s+(overwrite))?\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.control.gameeventscript"
+            },
+            "2": {
+              "name": "keyword.control.gameeventscript"
+            }
+          }
+        },
+        {
+          "comment": "Store verbs are contextual: a verb word starts a statement only when an operand follows on the same line.",
+          "match": "^[ \\t]*(set|add|subtract|scale|raise|lower|append|remove)(?=[ \\t]+[-@A-Za-z0-9_\"#:$`])(?:[ \\t]+(first)[ \\t]+(from)\\b)?",
+          "captures": {
+            "1": {
+              "name": "keyword.control.verb.gameeventscript"
+            },
+            "2": {
+              "name": "keyword.control.gameeventscript"
+            },
+            "3": {
+              "name": "keyword.control.gameeventscript"
+            }
+          }
+        },
+        {
+          "match": "\\b(to)[ \\t]+(at)[ \\t]+(least|most)\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.control.gameeventscript"
+            },
+            "2": {
+              "name": "keyword.control.gameeventscript"
+            },
+            "3": {
+              "name": "keyword.control.gameeventscript"
+            }
+          }
+        },
+        {
           "match": "\\b(?:emit|publish|after|cancel)\\b",
           "name": "keyword.control.emit.gameeventscript"
         }
@@ -188,6 +229,41 @@
             },
             "2": {
               "name": "entity.name.type.record.gameeventscript"
+            }
+          }
+        },
+        {
+          "comment": "handle @X of :R declares an internal store; handle is contextual and a keyword only before a handle type.",
+          "match": "\\b(handle)\\s+(@[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*)(?![A-Za-z0-9_~(])",
+          "name": "meta.handle.gameeventscript",
+          "captures": {
+            "1": {
+              "name": "keyword.other.definition.gameeventscript"
+            },
+            "2": {
+              "name": "entity.name.type.custom.gameeventscript"
+            }
+          }
+        },
+        {
+          "match": "\\b(keyed)\\s+(by)(?=\\s+@[A-Z])",
+          "captures": {
+            "1": {
+              "name": "keyword.other.definition.gameeventscript"
+            },
+            "2": {
+              "name": "keyword.other.definition.gameeventscript"
+            }
+          }
+        },
+        {
+          "match": "\\b(with)\\s+(id|part)(?=\\s+:[A-Z])",
+          "captures": {
+            "1": {
+              "name": "keyword.control.gameeventscript"
+            },
+            "2": {
+              "name": "keyword.other.definition.gameeventscript"
             }
           }
         },
@@ -468,7 +544,7 @@
           }
         },
         {
-          "match": ":(?:any|all|filter|has|take|drop|count|choose|draw|shuffle|reverse|sum|average|select|foreach|cartesian|lockstep|zip|union|intersect|difference|fold|reduce|split|contains|sort|first|last|single|min|max|highest|lowest|map|distinct|group|order|term|keys|values|entries)\\b",
+          "match": ":(?:any|all|filter|has|take|drop|count|choose|draw|shuffle|reverse|sum|average|select|foreach|cartesian|lockstep|zip|union|intersect|difference|fold|reduce|split|contains|sort|first|last|single|min|max|highest|lowest|map|distinct|group|order|term|keys|values|entries|argmax|argmin|bytes|entryBytes)\\b",
           "name": "support.function.selector.pipeline.gameeventscript"
         }
       ]

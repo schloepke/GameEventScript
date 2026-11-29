@@ -67,8 +67,9 @@ final class GesLinkedProgram {
             return names
         }
 
-        // Handle type bindings keep field data in their argument list; bindHandleTypes reads them.
-        for binding in program.bindings where binding.kind != .handleType {
+        // Handle and store type bindings keep field data and layout words in their argument list; bindHandleTypes and the
+        // host's store declaration read them.
+        for binding in program.bindings where binding.kind != .handleType && binding.kind != .storeType {
             let name = program.stringConstants[Int(binding.name)]
             let labels = binding.argumentNames.map { program.stringConstants[Int($0)] }
             switch binding.kind {

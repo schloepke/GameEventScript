@@ -174,7 +174,7 @@ reviews.
 
 | Boundary reviewed | Result and remaining responsibility |
 | --- | --- |
-| Immutable Program and script data | Application state stays outside the reusable Program and `.gesb`; no storage handles or persistence schema are added to them. |
+| Immutable Program and script data | The reusable Program and `.gesb` hold no application state. Since Unreleased a Program may declare internal stores, which the host keeps and only transactions change; their entries belong to the host, never to the Program. Application state outside them stays with the embedding. |
 | Native handlers and extensions | Existing synchronous callbacks can perform game-state changes. The application defines their effects and error recovery. |
 | External values | Field access must preserve the logical-value stability required during a handler. An extension changing the game does not authorize changing the same exposed logical value underneath a running or paused handler. |
 | Startup and failures | Initialization stages GES outputs; it does not undo external effects already performed by callbacks. Applications needing all-or-nothing changes must provide their own staging or compensation. |
@@ -183,9 +183,10 @@ reviews.
 
 The remaining risks are integration responsibilities: partially completed native
 operations, changing external observations, and concurrent access to shared game
-state. GES does not resolve them by adding mutable language state. Revisit this
-review if the project later proposes script-owned storage, transactional native
-calls, or persistence of live execution state.
+state. Internal stores and transactions (Unreleased) change only host-kept
+entries and do not make native calls transactional. Revisit this review if the
+project proposes transactional native calls or persistence of live execution
+state.
 
 See [Host runtime](../../../specs/HostRuntime.md),
 [External-type API](../../../specs/PublicApi.md#external-type-api),

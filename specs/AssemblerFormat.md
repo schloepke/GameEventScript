@@ -138,9 +138,9 @@ label: .bind Kind id=(unsigned|none) name=TextLabel args=[TextLabel, ...]
        [excludedTags=[TextLabel, ...]]
 ```
 
-A `HandleType` bind writes `hash=0x…` with the type's 64-bit canonical hash in 16 hexadecimal digits instead of `args`, for example `HandleType_Drone: .bind HandleType id=none name=T_Drone hash=0x9478731644d8e1e5 // "@Drone"` (*Since: Unreleased*). The `entry` field is present only when the bind has an entry address. Tag fields are emitted only when non-empty; `tagAlternatives` lists each alternative group in order; `resolvedArguments` lists the ascending argument positions a handler marks `resolved` and is emitted only when non-empty (*Since: Unreleased*). The trailing comment resolves the logical signature and tag constraints, writing each group as `#a | #b` inside the `matching` list.
+A `HandleType` bind writes `hash=0x…` with the type's 64-bit canonical hash in 16 hexadecimal digits instead of `args`, for example `HandleType_Drone: .bind HandleType id=none name=T_Drone hash=0x9478731644d8e1e5 // "@Drone"` (*Since: Unreleased*). A `StoreType` bind writes the same `hash=0x…` and then `state=` with the state record's name, `root=` with the root type's name when the store is keyed by a root, otherwise `id=` with the id form, and `part=` with the part form when the store has parts; a form is `integer(minimum..maximum)` or `text(maxLength)`, for example `StoreType_Part: .bind StoreType id=none name=T_Part hash=0x2c5502affb1ab64a state=T_Part root=T_Unit part=integer(0..7) // "@Part"` (*Since: Unreleased* — internal stores). The Lists segment keeps the binding's word list as its `.u16` entry. The `entry` field is present only when the bind has an entry address. Tag fields are emitted only when non-empty; `tagAlternatives` lists each alternative group in order; `resolvedArguments` lists the ascending argument positions a handler marks `resolved` and is emitted only when non-empty (*Since: Unreleased*). The trailing comment resolves the logical signature and tag constraints, writing each group as `#a | #b` inside the `matching` list.
 
-Bind-label prefixes are `Handler`, `Function`, `Predicate`, `Extension`, `Outbound`, `Record`, `ExternalType`, and `HandleType`. Unrecognized kinds use `Bind`. Labels derive from the binding name where possible and are made unique by numeric suffixes.
+Bind-label prefixes are `Handler`, `Function`, `Predicate`, `Extension`, `Outbound`, `Record`, `ExternalType`, `HandleType`, and `StoreType`. Unrecognized kinds use `Bind`. Labels derive from the binding name where possible and are made unique by numeric suffixes.
 
 ## Code segment
 
@@ -277,3 +277,34 @@ Result-bearing sends print their nonzero flags in the order `Repeat`, `WithTags`
 `Indirect`, for example `EmitNamed r3(ok), Outbound_Beat, Args_2, r1(delay), r2(name) flags=Repeat`.
 `CancelTimers` prints its destination, the key register in mode 0, and the mode
 as an integer immediate (`#0` key, `#1` named, `#2` all).
+
+### Transaction instructions
+
+> **Since: Unreleased** — transactions
+
+The [transaction instructions](Bytecode.md#transactions) print the store name as a text
+reference whose trailing comment quotes the name, for example
+`TransactionStore T_Unit, r3, r4, #0, r2 flags=CheckedCast // "Unit"`. Their operands are,
+in order:
+
+| Instruction | Operands |
+| --- | --- |
+| `TransactionBegin` | none |
+| `TransactionArithmetic` | operator, store, handle register, value register, field, and with `Element` the element register |
+| `TransactionStore` | store, handle register, value register, field, with `Element` the element register, and with `CheckedCast` the uncast register |
+| `TransactionVerb` | verb, then for `Append` store, handle register, value register, field and bound; for `RemoveFirst` store, handle register and field; for `SetDefaults`, `RemoveEntry` and `RemoveParts` store and register; for `RemoveStore` the store; for `Reject` the reason |
+| `TransactionNext` | destination register, store, end label |
+| `TransactionReplace` | store, record register |
+| `TransactionCommit` | with `WithHandle` the destination register, else none |
+| `MakeHandle` | destination register, store, key register, and with `Element` the part register |
+| `StoreBytes` | destination register, store |
+| `TransactionDefaults` | store, skip label |
+
+The operator prints as `Add`, `Subtract`, `Scale`, `Raise` or `Lower` and the verb as
+`Append`, `RemoveFirst`, `RemoveEntry`, `RemoveParts`, `RemoveStore`, `Reject` or
+`SetDefaults`. A field prints as an integer immediate, or as `entry` for the whole entry
+(`0xFFFF`); the bound of `Append` prints as an integer immediate, and the reason of `Reject`
+by its name (`StorageLimit`, `IndexOutOfBounds`, `TypeMismatch`, `FieldRule`, `NotOwned`).
+Nonzero flags print as `flags=` with `Overwrite` on `TransactionBegin`, `WithHandle` on
+`TransactionCommit`, `Element` for flag `0x20` elsewhere, and `CheckedCast`, comma-separated
+in that order.

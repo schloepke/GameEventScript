@@ -65,8 +65,13 @@ public sealed partial class GameEventScriptHost
         _limits = limits ?? GesRuntimeLimits.Default;
         _publishSink = publishSink;
         _clock = clock ?? new GesSystemClock();
+        Storage = new GesStorage(_limits.MaxTransactionLog);
+        HandleResolvers.Add(GesHandleType.TransactionTypeName, new GesHandleBinding(GesHandleType.Transaction, Storage.Log));
         _context = new GesContext(this, _random, _limits, _extensionRegistry, _observer);
     }
+
+    // The internal stores of the loaded Programs, the storage limit and the transaction log (specs/HostRuntime.md#storage).
+    internal GesStorage Storage { get; }
 
     /// <summary>
     /// Creates a builder for an independent host.
@@ -124,14 +129,24 @@ public sealed partial class GameEventScriptHost
                 program);
         }
 
-        var linked = new GesLinkedProgram(program, _extensionRegistry, _externalTypeRegistry, HandleResolvers);
-        if (IsMessageQueueFull)
+        var declared = DeclareStores(program);
+        GesLinkedProgram linked;
+        try
         {
-            for (var index = 0; index < linked.Handlers.Length; index++)
+            linked = new GesLinkedProgram(program, _extensionRegistry, _externalTypeRegistry, HandleResolvers);
+            if (IsMessageQueueFull)
             {
-                if (!GesSystemEndpoints.IsInitializationName(linked.Handlers[index].Signature.Name)) continue;
-                throw LinkError(GesDiagnosticCodes.LinkInitializationQueueFull, "The host message queue has no capacity for program initialization.", program);
+                for (var index = 0; index < linked.Handlers.Length; index++)
+                {
+                    if (!GesSystemEndpoints.IsInitializationName(linked.Handlers[index].Signature.Name)) continue;
+                    throw LinkError(GesDiagnosticCodes.LinkInitializationQueueFull, "The host message queue has no capacity for program initialization.", program);
+                }
             }
+        }
+        catch
+        {
+            ForgetStores(declared);
+            throw;
         }
 
         _vm ??= new GesVirtualMachine((ushort)maxRegisterCount, (ushort)maxCallStackDepth);
@@ -167,6 +182,80 @@ public sealed partial class GameEventScriptHost
 
         else if (IsReady) instance.StartResult = new(GesStartState.Ready);
         return instance;
+    }
+
+    // Declares the internal store of each `handle` of the Program, roots before the types keyed by them, and returns the
+    // names of the stores it created, which a failed Load takes back. A type another loaded Program declared with the
+    // same hash shares its store.
+    private List<string>? DeclareStores(GameEventScriptProgram program)
+    {
+        List<(string Name, GesStoreTypeLayout Layout)>? pending = null;
+        foreach (var bind in program.Bindings.Entries)
+            if (bind.Kind == GesBinaryBindKind.StoreType)
+                (pending ??= []).Add((program.StringConstants.Resolve(bind.Name), GesStoreTypeLayout.Read(bind.ArgumentNames)));
+        if (pending is null) return null;
+        List<string>? created = null;
+        try
+        {
+            while (pending.Count > 0)
+            {
+                var progress = false;
+                for (var index = 0; index < pending.Count; index++)
+                {
+                    var (name, layout) = pending[index];
+                    GesHandleType? root = null;
+                    if (layout.Rooted)
+                    {
+                        var rootName = program.StringConstants.Resolve(layout.RootName);
+                        if (!HandleResolvers.TryGetValue(rootName, out var rootBinding))
+                        {
+                            if (pending.Exists(item => item.Name == rootName)) continue;
+                            throw LinkError(GesDiagnosticCodes.LinkMismatchedStoreType, $"The internal handle type {name} is keyed by {rootName}, which no Program declares.", program);
+                        }
+
+                        // An external root links through the Program's HandleType binding, which checks its schema hash.
+                        root = rootBinding.Type;
+                    }
+
+                    pending.RemoveAt(index--);
+                    progress = true;
+                    var key = layout.Parted || !layout.Rooted ? StoreKey(layout, layout.Parted) : default;
+                    var type = GesHandleType.CreateInternal(name, program.StringConstants.Resolve(layout.StateName), key, root, layout.Parted);
+                    if (HandleResolvers.TryGetValue(name, out var existing) && existing.Resolver is not GesInternalStore)
+                        throw LinkError(GesDiagnosticCodes.LinkMismatchedStoreType, $"The handle type {name} has a resolver of the host and cannot be declared internal.", program);
+                    var store = Storage.Declare(type, layout.Hash, out var made)
+                        ?? throw LinkError(GesDiagnosticCodes.LinkMismatchedStoreType, $"A loaded Program declares the internal handle type {name} differently.", program);
+                    if (!made) continue;
+                    HandleResolvers.Add(name, new GesHandleBinding(type, store));
+                    (created ??= []).Add(name);
+                }
+
+                if (!progress) throw LinkError(GesDiagnosticCodes.LinkMismatchedStoreType, "The internal handle types of the Program are keyed in a cycle.", program);
+            }
+        }
+        catch
+        {
+            ForgetStores(created);
+            throw;
+        }
+
+        return created;
+    }
+
+    private static GesHandleKey StoreKey(GesStoreTypeLayout layout, bool part)
+        => part
+            ? GesHandleType.InternalKey((layout.Flags & GesStoreTypeLayout.PartText) != 0, layout.PartMinimum, layout.PartMaximum, layout.PartMaxLength)
+            : GesHandleType.InternalKey((layout.Flags & GesStoreTypeLayout.IdText) != 0, layout.IdMinimum, layout.IdMaximum, layout.IdMaxLength);
+
+    // Takes back the stores a failed Load created, newest first, so a keyed type goes before its root.
+    private void ForgetStores(List<string>? created)
+    {
+        if (created is null) return;
+        for (var index = created.Count - 1; index >= 0; index--)
+        {
+            HandleResolvers.Remove(created[index]);
+            Storage.Forget(created[index]);
+        }
     }
 
     private static GesDynamicLinkException LinkError(string code, string message, GameEventScriptProgram program)
@@ -285,14 +374,25 @@ public sealed partial class GameEventScriptHost
         _ = handle ?? throw new ArgumentNullException(nameof(handle));
         if (handle.Ref.IsNothing) return handle;
         GesHandleBinding? binding = null;
-        HandleResolvers?.TryGetValue(handle.TypeName, out binding);
+        HandleResolvers.TryGetValue(handle.TypeName, out binding);
         return GesHandleStates.ResolveRef(binding, handle);
     }
 
-    // The resolvers the builder registered, by handle type name.
-    internal Dictionary<string, GesHandleBinding>? HandleResolvers { get; set; }
+    // The resolvers by handle type name: those the builder registered, the transaction log and the internal store of each
+    // `handle` a loaded Program declares (specs/HostRuntime.md#storage). Linked Programs share this dictionary.
+    internal Dictionary<string, GesHandleBinding> HandleResolvers { get; } = new(StringComparer.Ordinal);
 
     // A ref never reaches the VM; the check runs before anything is enqueued.
+    // A message that would carry an internal handle out of the host is a fault (specs/HostRuntime.md#storage).
+    internal void RejectInternal(GameEventScriptMessage message)
+    {
+        var index = GesHandleStates.InternalArgument(message, Storage);
+        if (index < 0) return;
+        var label = message.Arguments.NameAt(index);
+        var symbol = message.Name + "." + (label.Length > 0 ? label : index.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        throw GesHandleStates.Fault(GesDiagnosticCodes.RuntimeInternalHandleOutbound, $"{symbol} holds a handle of an internal type, which never leaves the host.", symbol);
+    }
+
     internal static void RejectRefs(GameEventScriptMessage message)
     {
         var index = GesHandleStates.RefArgument(message);
@@ -507,6 +607,7 @@ public sealed partial class GameEventScriptHost
 
     private GesPublishResult PublishFromContextCore(GameEventScriptMessage message)
     {
+        RejectInternal(message);
         if (_initializationInstance is not null) _initializationPublishes++;
         var randomScopeFault = _random.HasActiveScopeFault;
         // A publish owns its ID even without local recipients; the local entry reuses it.

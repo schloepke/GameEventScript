@@ -67,6 +67,9 @@ internal static class GesOpcodePrinter
         IntegerImmediate,
         FloatImmediate,
         Unit,
+        FieldImmediate,
+        VerbKind,
+        ArithmeticOperator,
 
         JumpTarget,
         EntryTarget,
@@ -87,6 +90,7 @@ internal static class GesOpcodePrinter
         SeriesKind,
         CustomTypeName,
         TypeName,
+        StoreName,
 
         MessageShapeList,
         ArgumentNameList,
@@ -150,6 +154,34 @@ internal static class GesOpcodePrinter
             GesBytecodeOpCode.EmitInstant or GesBytecodeOpCode.EmitAfter or GesBytecodeOpCode.PublishInstant or GesBytecodeOpCode.PublishAfter
                 or GesBytecodeOpCode.EmitNamed or GesBytecodeOpCode.PublishNamed => SendOperands(instruction),
             GesBytecodeOpCode.CancelTimers => instruction.AU == 0 ? [TargetRegister, SourceRegister, CountImmediate] : [TargetRegister, CountImmediate],
+            GesBytecodeOpCode.TransactionBegin => [],
+            GesBytecodeOpCode.TransactionArithmetic => (instruction.InstructionFlags & GesInstructionFlag.Element) != 0
+                ? [ArithmeticOperator, StoreName, ObjectRegister, ValueRegister, FieldImmediate, AuxBRegister]
+                : [ArithmeticOperator, StoreName, ObjectRegister, ValueRegister, FieldImmediate],
+            GesBytecodeOpCode.TransactionStore => ((instruction.InstructionFlags & GesInstructionFlag.Element) != 0, (instruction.InstructionFlags & GesInstructionFlag.CheckedCast) != 0) switch
+            {
+                (false, false) => [StoreName, ObjectRegister, ValueRegister, FieldImmediate],
+                (true, false) => [StoreName, ObjectRegister, ValueRegister, FieldImmediate, AuxBRegister],
+                (false, true) => [StoreName, ObjectRegister, ValueRegister, FieldImmediate, AuxDRegister],
+                (true, true) => [StoreName, ObjectRegister, ValueRegister, FieldImmediate, AuxBRegister, AuxDRegister],
+            },
+            GesBytecodeOpCode.TransactionVerb => (GesTransactionVerbKind)instruction.DU switch
+            {
+                GesTransactionVerbKind.Append => [VerbKind, StoreName, ObjectRegister, ValueRegister, FieldImmediate, CountImmediate],
+                GesTransactionVerbKind.RemoveFirst => [VerbKind, StoreName, ObjectRegister, FieldImmediate],
+                GesTransactionVerbKind.SetDefaults => [VerbKind, StoreName, ObjectRegister],
+                GesTransactionVerbKind.RemoveEntry or GesTransactionVerbKind.RemoveParts => [VerbKind, StoreName, ObjectRegister],
+                GesTransactionVerbKind.RemoveStore => [VerbKind, StoreName],
+                _ => [VerbKind, FieldImmediate],
+            },
+            GesBytecodeOpCode.TransactionNext => [TargetRegister, StoreName, JumpTarget],
+            GesBytecodeOpCode.TransactionReplace => [StoreName, ObjectRegister],
+            GesBytecodeOpCode.TransactionCommit => (instruction.InstructionFlags & GesInstructionFlag.WithHandle) != 0 ? [TargetRegister] : [],
+            GesBytecodeOpCode.MakeHandle => (instruction.InstructionFlags & GesInstructionFlag.Element) != 0
+                ? [TargetRegister, StoreName, ObjectRegister, AuxARegister]
+                : [TargetRegister, StoreName, ObjectRegister],
+            GesBytecodeOpCode.StoreBytes => [TargetRegister, StoreName],
+            GesBytecodeOpCode.TransactionDefaults => [StoreName, JumpTarget],
             GesBytecodeOpCode.EmitMessage => [OutboundMessage, ArgumentRegisterList],
             GesBytecodeOpCode.EmitMessageWithTags => [OutboundMessage, ArgumentRegisterList, TagRegisterList],
             GesBytecodeOpCode.EmitMessageValue => [MessageRegister],

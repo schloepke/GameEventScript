@@ -16,6 +16,7 @@ internal sealed partial class GesBinaryBuilder
     private readonly List<PlanItem> _rootItems = [];
     private readonly List<BindPlan> _binds = [];
     private readonly Dictionary<string, (ulong Hash, string StateName, string[] Projections)> _handleTypes = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, StoreTypePlan> _storeTypes = new(StringComparer.Ordinal);
     private PlanItem[]? _rewrittenItems;
     private ushort _version = 1;
     private string _moduleName = "Unknown";
@@ -150,6 +151,14 @@ internal sealed partial class GesBinaryBuilder
     // one of its projections.
     public void AddHandleType(string name, ulong hash, string stateName, string[] projections) => _handleTypes[name] = (hash, stateName, projections);
 
+    // An internal handle type the Program declares; its binding names the state record and the root by string index and
+    // carries the hash and the key forms (specs/BinaryFormat.md#bindings).
+    public void AddStoreType(string name, StoreTypePlan plan) => _storeTypes[name] = plan;
+
+    // The data of a StoreType binding before its names become string indexes.
+    internal readonly record struct StoreTypePlan(ulong Hash, string StateName, string? RootName, bool HasPart, bool IdText, long IdMinimum, long IdMaximum, uint IdMaxLength,
+        bool PartText, long PartMinimum, long PartMaximum, uint PartMaxLength);
+
     // `h.member` of a statically typed handle reads the state of one of the named types (specs/Bytecode.md#handles).
     public GesBinaryBuilder HandleStateRead(GesRegisterRef destination, string memberName, GesRegisterRef target, string[] typeNames)
     {
@@ -217,6 +226,7 @@ internal sealed partial class GesBinaryBuilder
 
         var bindIds = ResolveBinds(builder, builder.AddText, labelAddresses, resourceAnalysis);
         AddHandleTypeBinds(builder, items);
+        AddStoreTypeBinds(builder);
         var resolver = new OperandResolver(registerMap, labelAddresses, bindIds, builder);
         foreach (var item in items)
             if (item.Instruction is { } instruction)
@@ -304,6 +314,26 @@ internal sealed partial class GesBinaryBuilder
             builder.AddUInt16Slice([]);
             var entryAddress = firstReads.TryGetValue(name, out var read) ? read : ushort.MaxValue;
             builder.AddBind(new GesBindingSegment.Entry(GesBinaryBindKind.HandleType, builder.AddText(name), words, entryAddress, ushort.MaxValue, [], [], 0, 0, null));
+        }
+    }
+
+    // Store type declarations follow the handle type imports in ordinal name order, without an entry address.
+    private void AddStoreTypeBinds(BinaryMaterializer builder)
+    {
+        if (_storeTypes.Count == 0) return;
+        string[] names = [.. _storeTypes.Keys];
+        Array.Sort(names, StringComparer.Ordinal);
+        foreach (var name in names)
+        {
+            var plan = _storeTypes[name];
+            var flags = (ushort)((plan.RootName is null ? 0 : GesStoreTypeLayout.HasRoot) | (plan.HasPart ? GesStoreTypeLayout.HasPart : 0)
+                | (plan.IdText ? GesStoreTypeLayout.IdText : 0) | (plan.PartText ? GesStoreTypeLayout.PartText : 0));
+            var layout = new GesStoreTypeLayout(plan.Hash, builder.AddText(plan.StateName), flags, plan.RootName is null ? GesStoreTypeLayout.NoRoot : builder.AddText(plan.RootName),
+                plan.IdMinimum, plan.IdMaximum, plan.IdMaxLength, plan.PartMinimum, plan.PartMaximum, plan.PartMaxLength);
+            var words = layout.Write();
+            builder.AddUInt16Slice(words);
+            builder.AddUInt16Slice([]);
+            builder.AddBind(new GesBindingSegment.Entry(GesBinaryBindKind.StoreType, builder.AddText(name), words, ushort.MaxValue, ushort.MaxValue, [], [], 0, 0, null));
         }
     }
 
@@ -543,6 +573,7 @@ internal sealed partial class GesBinaryBuilder
             GesBinaryBindKind.ExtensionCall => 5,
             GesBinaryBindKind.ExternalType => 6,
             GesBinaryBindKind.HandleType => 7,
+            GesBinaryBindKind.StoreType => 8,
             _ => 7
         };
 

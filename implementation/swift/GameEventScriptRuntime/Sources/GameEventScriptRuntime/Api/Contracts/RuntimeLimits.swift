@@ -13,6 +13,9 @@ public struct GesRuntimeLimits: Sendable {
     /// register one more name stops its handler with this limit; replacing an existing name of the same instance does
     /// not count again.
     public var maxNamedTimers = 0
+    /// How many of the latest transactions the host's transaction log keeps for `@Transaction` reads; nonpositive selects
+    /// the default 64. An older transaction reads as missing (specs/HostRuntime.md#transaction-log).
+    public var maxTransactionLog = 64
     /// Maximum script execution steps per handler; nonpositive disables this bound.
     public var maxExecutionSteps = 100_000
     /// Register limit used while linking and executing; nonpositive selects the runtime fallback capacity.

@@ -223,6 +223,13 @@ including from a native handler or another host callback, and from an observer o
 publish-sink callback of a host operation outside pumping, such as `Detach` or a
 captured context's `Emit` or `Publish`; the rejection changes nothing.
 
+`Reset(keepStorage)` (Swift `reset(keepStorage:)`) also decides the host's
+[storage](#storage) (*Since: Unreleased*). By default every internal store is
+emptied, the transaction log cleared, transaction ids start again at 1 and the VM
+drops its cached handle states; with `keepStorage` the stores and the log keep their
+contents. Either way the declared store types, the storage limit and the
+dropped-write count remain.
+
 ## Random Ownership, Boundaries, and Limits
 
 `MaxRandomScopeDepth` is the exact number of simultaneously active regular
@@ -468,6 +475,123 @@ resolver answers in any order, and the host checks the answer and sorts it into 
 - **Compiler.** A host may tell the compiler which types enumerate (C# `GesProgramBuilder.WithEnumerableHandleTypes`,
   Swift `withEnumerableHandleTypes`); a store read of another type then compiles with the warning
   `validate.handleTypeNotEnumerable`. Without it the compiler does not warn.
+
+## Storage
+
+> **Since: Unreleased**
+
+Each host owns the storage of the [internal stores](Language.md#internal-stores) its
+Programs declare, a storage limit, the transaction ids and the
+[transaction log](#transaction-log). Scripts change it only through
+[transaction blocks](Language.md#transactions); the embedding reads it.
+
+### Internal stores
+
+`Load` declares one store per `StoreType` binding of the Program
+([BinaryFormat](BinaryFormat.md#bindings)), roots before the types keyed by them. A
+store is the resolver of its handle type, so state reads, `has value`, meta members
+and [store reads](#stores) take the same path as for every other handle type: an
+entry resolves with its Record and a revision that starts at 0 and grows with every
+commit that changes a field, a missing key resolves as missing, and every store
+enumerates its entries in key order. A store is shared by all instances of the host:
+another Program that declares a type of the same name with the same type hash uses the
+existing store. Detaching an instance keeps the stores and their entries.
+
+`Load` fails with `link.mismatchedStoreType`, before any of the Program's
+registrations take effect, when
+
+- a type is keyed by a root that neither the Program nor the host declares;
+- the host already has a resolver of its own for the type's name;
+- a loaded Program declares the type with another type hash;
+- the Program's types are keyed in a cycle.
+
+A failed `Load` forgets the stores it created. A root that the
+host registers as an external handle type links through the Program's `HandleType`
+binding, whose hash is checked as for every other handle type ([Handles](#handles)).
+The builder rejects registering a handle type named `Transaction`.
+
+A message that carries a handle of an internal type, or of `@Transaction`, in an
+argument, also nested in a List, Map or Record, never leaves the host: publishing it,
+directly or through a delayed or named publication when it is due, fails with
+`runtime.internalHandleOutbound`, naming the message and the argument's label or
+position. The compiler rejects the statically visible cases
+([Language](Language.md#internal-stores)).
+
+The embedding inspects the storage through the host: `StorageBytes` (the logical bytes
+of all stores), `StorageBytesOf(typeName)` (0 for an undeclared type), `DroppedWrites`,
+`LastTransactionId` (0 before the first block) and `SnapshotStores()`, which returns
+an immutable `GesStoreSnapshot` per store in type-name order, with its entries in key
+order, and is rejected from the host's own callbacks (Swift spellings in
+[PublicApi](PublicApi.md#host-storage)).
+
+### Logical bytes
+
+The storage counts logical bytes, the size of what a document of the entries would
+hold, not what a runtime allocates. An entry counts 8, its key and its fields:
+
+| Value | Bytes |
+| --- | --- |
+| `nothing` | 0 |
+| Boolean | 1 |
+| Number, Quantity, Percentage | 8 |
+| Tag | 4 |
+| Text | 2 plus its UTF-8 length |
+| Vector, Point | 24 |
+| Range | 16 |
+| Bytes | 4 plus its length |
+| Dice | 4 plus 4 per roll |
+| Handle | its key: 8 for an integer and 2 plus the UTF-8 length for a Text, for the id or root and for the part |
+| List | 4 plus its elements |
+| Record | the sum of its fields |
+
+`[:bytes]` reads the bytes a store holds now; `[:entryBytes]` is the compiler's bound
+for one entry ([Language](Language.md#internal-stores)).
+
+### Transactions
+
+A block stages its changes as pending entries, one per entry it touches; reads during
+the block see the stores as they were before it. The commit of a block that no verb
+rejected sums the change of the bytes of every pending entry. With a limit above 0, a
+positive change that would raise the host's bytes above the limit rejects the block
+with `#storageLimit`; a block that frees bytes or keeps them always commits, also when
+the usage is already above a lowered limit. A rejected block applies none of its
+changes and is not a runtime error: the handler goes on.
+
+Every committed or rejected block takes the next transaction id, starting at 1, and
+enters the log. After the writes of a commit, an entry whose fields changed has a new
+revision, and the VM drops what the running invocation and its message's snapshot have
+cached of each changed, inserted or removed entry, so later reads in the same handler
+see the committed state; an insert or a removal also drops the cached store reads.
+Other handlers of a message see the stores as they are when they read them.
+
+The [observer](PublicApi.md#nativemessagehandler-and-runtimeobserver) receives `TransactionCommitted(id, delta)` with
+the change of the host's bytes, negative when the block freed bytes, after the writes,
+or `TransactionRejected(id, reason)` with the first reason (`GesTransactionReason`).
+
+A write whose value cannot be stored, an arithmetic result that is not a number,
+keeps the field's previous value and increments `DroppedWrites`; the block still
+commits.
+
+`WithStorageLimit(bytes)` on the builder sets the limit of the hosts it builds, and the
+host's `StorageLimit` property reads and changes it; 0 or less, the default, means no
+limit. Lowering the limit below the usage keeps the stored entries.
+
+### Transaction log
+
+The log keeps the latest `GesRuntimeLimits.MaxTransactionLog` transactions, 64 by
+default; a nonpositive value selects the default. It is the resolver of the built-in
+handle type `@Transaction`, whose id is the transaction id: a logged transaction
+resolves with revision 0 and a Record of type `Transaction` with the fields
+
+| Field | Value |
+| --- | --- |
+| `conflicts` | 0 |
+| `reason` | the reason tag of a rejected block (`#storageLimit`, `#indexOutOfBounds`, `#typeMismatch`, `#fieldRule`, `#notOwned`), absent for a committed one |
+| `status` | `#applied` or `#rejected` |
+
+An id that was never assigned or that the log has already dropped resolves as missing.
+`@Transaction[:keys]` lists the logged transactions in id order, at most the log's
+capacity.
 
 ## Message Semantics
 

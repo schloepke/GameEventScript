@@ -44,6 +44,22 @@ final class GesHeldSnapshot {
         failed[handle] = diagnostic
         missing[handle] = true
     }
+
+    // Drops the states of an entry a commit wrote: the plain read and, for a revision of 0 or more, that revision's read.
+    func forget(_ key: GesHandle, _ revision: Int64) {
+        let plain = GesHandleStateComparer(key)
+        let versioned = revision >= 0 ? GesHandleStateComparer(key.withView(.integer(revision), "")) : nil
+        if stateIndexes[plain] == nil && (versioned == nil || stateIndexes[versioned!] == nil) { return }
+        states.removeAll { entry in
+            let comparer = GesHandleStateComparer(entry.handle)
+            return comparer == plain || comparer == versioned
+        }
+        stateIndexes.removeAll(keepingCapacity: true)
+        for index in 0..<states.count { stateIndexes[GesHandleStateComparer(states[index].handle)] = index }
+    }
+
+    // Drops whether an entry a commit inserted or removed was answered missing.
+    func forgetMissing(_ key: GesHandle) { missing[key] = nil }
 }
 
 // Handle members, type checks and lazy state reads (specs/Language.md#handles, specs/HostRuntime.md#handles).
@@ -55,6 +71,31 @@ extension GesVirtualMachine {
         clearStoreHandles()
         handleContext = nil
         handleSnapshot = nil
+        heldSnapshot = nil
+    }
+
+    // Empties every state cache, for a host reset that clears the stores.
+    func clearHandleCaches() { clearHandleStates() }
+
+    // Drops what the running invocation and its message's snapshot hold of an entry a commit wrote, so later reads see
+    // the committed state (specs/HostRuntime.md#storage). `revision` is the entry's revision before the commit, or -1
+    // for a new entry; a structural change (an insert or a removal) also drops the cached handle lists of stores.
+    func forgetHandleState(_ key: GesHandle, _ revision: Int64, _ structural: Bool) {
+        if structural { clearStoreHandles() }
+        if !handleStates.isEmpty {
+            let plain = GesHandleStateComparer(key)
+            if handleStates[plain] != nil || revision >= 0 {
+                handleStates[plain] = nil
+                if revision >= 0 { handleStates[GesHandleStateComparer(key.withView(.integer(revision), ""))] = nil }
+            }
+        }
+        if let held = heldSnapshot {
+            if !held.states.isEmpty { held.forget(key, revision) }
+            if structural && held.missing[key] != nil {
+                held.forgetMissing(key)
+                handleSnapshot?[key] = nil
+            }
+        }
     }
 
     // Seeds the invocation's state cache with the snapshot of the message it runs for (specs/HostRuntime.md#resolved-arguments).
@@ -62,6 +103,7 @@ extension GesVirtualMachine {
         guard let snapshot else { return }
         handleContext = context
         handleSnapshot = snapshot.missing
+        heldSnapshot = snapshot
         for entry in snapshot.states { cacheHandleState(entry.handle, entry.state) }
     }
 

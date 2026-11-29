@@ -22,6 +22,16 @@ internal static partial class GesCompiler
         private void EmitStoreReadInto(GesStoreReadExpressionNode read, GesRegisterRef destination, LoweringContext context, ExpressionState state)
         {
             NameHandleType(read.TypeName.Substring(1));
+            switch (read.Selector)
+            {
+                case GesStoreSelector.EntryBytes:
+                    _builder.LoadInteger(destination, EntryBytes(module.HandleTypes[read.TypeName.Substring(1)]));
+                    return;
+                case GesStoreSelector.Bytes:
+                    _builder.StoreBytes(destination, read.TypeName.Substring(1));
+                    return;
+            }
+
             if (read.Root is null)
             {
                 _builder.ReadStore(read.Selector switch
@@ -54,14 +64,96 @@ internal static partial class GesCompiler
 
         private void AddHandleTypes()
         {
+            AddStoreTypes();
             foreach (var name in _namedHandleTypes)
             {
                 // The validator reported every undeclared type before lowering.
                 var type = module.HandleTypes[name];
+                if (type.IsInternal) continue;
                 var projections = new string[type.Projections.Count];
                 for (var index = 0; index < projections.Length; index++) projections[index] = type.Projections[index].Name;
                 _builder.AddHandleType(name, type.LinkHash, type.StateName, projections);
             }
+        }
+
+        // Every internal type the module declares becomes a StoreType binding, whether or not the Program names it, so that the
+        // host keeps its store; an external root becomes a HandleType binding, which checks its schema hash.
+        private void AddStoreTypes()
+        {
+            foreach (var type in module.HandleTypes.Values)
+            {
+                if (!type.IsInternal || ReferenceEquals(type, GesHandleType.Transaction)) continue;
+                var root = type.Root;
+                if (root is not null && !root.IsInternal) NameHandleType(root.Name);
+                var id = root is null ? type.Id : null;
+                var part = type.Part;
+                _builder.AddStoreType(type.Name, new GesBinaryBuilder.StoreTypePlan(StoreTypeHash(type), type.StateName, root?.Name, part is not null,
+                    id?.IsText ?? false, id is { IsText: false } idKey ? idKey.Minimum : 0, id is { IsText: false } idRange ? idRange.Maximum : 0, id is { IsText: true } idText ? checked((uint)idText.MaxLength) : 0,
+                    part?.IsText ?? false, part is { IsText: false } partKey ? partKey.Minimum : 0, part is { IsText: false } partRange ? partRange.Maximum : 0,
+                    part is { IsText: true } partText ? checked((uint)partText.MaxLength) : 0));
+            }
+        }
+
+        // The hash of an internal type covers its identity and the fields of its state record, so that two Programs whose
+        // records differ cannot share one store (specs/HostRuntime.md#storage).
+        private ulong StoreTypeHash(GesHandleType type)
+        {
+            var form = new System.Text.StringBuilder(type.CanonicalForm);
+            if (module.TypeDefinitions.TryGetValue(type.StateName, out var record))
+            {
+                foreach (var field in record.Fields)
+                {
+                    form.Append("field ").Append(field.Name).Append(' ').Append(field.TypeName);
+                    if (field.ElementTypeName is { } element) form.Append(" of ").Append(element);
+                    if (field.ListBound > 0) form.Append(field.ListExact ? " exactly " : " max ").Append(field.ListBound);
+                    form.Append('\n');
+                }
+            }
+
+            return GesSchemaCanonical.Hash(form.ToString());
+        }
+
+        // The logical bytes of one entry of an internal type with its lists full (specs/HostRuntime.md#storage): 8, the key
+        // with a Text at its maximum length, and each field; a Text field counts its length prefix only, since record Text
+        // has no bound.
+        private long EntryBytes(GesHandleType type)
+        {
+            var bytes = 8 + KeyBytes(type);
+            if (module.TypeDefinitions.TryGetValue(type.StateName, out var record)) bytes += RecordBytes(record, 0);
+            return bytes;
+        }
+
+        private static long KeyBytes(GesHandleType type)
+        {
+            var key = type.Root is null ? type.Id : type.Part;
+            var bytes = key is not { } k ? 0 : k.IsText ? 2 + k.MaxLength : 8;
+            return type.Root is null ? bytes : KeyBytes(type.Root) + bytes;
+        }
+
+        private long RecordBytes(GesTypeDefinitionNode record, int depth)
+        {
+            long bytes = 0;
+            foreach (var field in record.Fields)
+                bytes += field.IsTypedList ? 4 + (field.ListBound * TypeBytes(field.ElementTypeName!, depth)) : TypeBytes(field.TypeName, depth);
+            return bytes;
+        }
+
+        private long TypeBytes(string typeName, int depth)
+        {
+            if (typeName.Length > 1 && typeName[0] == '@')
+                return module.HandleTypes.TryGetValue(GesHandleTypeNames.Split(typeName).Name, out var handle) ? KeyBytes(handle) : 8;
+            var open = typeName.IndexOf('(');
+            switch (open < 0 ? typeName : typeName.Substring(0, open))
+            {
+                case "boolean": return 1;
+                case "tag": return 4;
+                case "text": return 2;
+                case "vector" or "point": return 24;
+                case "range": return 16;
+                case "bytes" or "dice": return 4;
+            }
+
+            return depth < 8 && module.TypeDefinitions.TryGetValue(typeName, out var nested) ? RecordBytes(nested, depth + 1) : 8;
         }
 
         // A parameter or field of a handle type keeps a matching handle and turns any other value into nothing.
@@ -211,6 +303,8 @@ internal static partial class GesCompiler
                     return context.TypeOf(identifier.Name);
                 case GesTypeCastExpressionNode cast:
                     return cast.TypeName;
+                case GesStoreExpressionNode { Root: not null } store:
+                    return store.TypeName;
                 case GesMemberAccessExpressionNode member:
                 {
                     if (StaticTypeName(member.Target, context) is not { } targetType) return null;

@@ -99,6 +99,22 @@ public static class GesDiagnosticCodes
     public const string ValidateInvalidProjection = "validate.invalidProjection";
     /// <summary>A projected handle passes to a wider view, or <c>as</c> converts it to a schema its projection does not narrow.</summary>
     public const string ValidateHandleWidening = "validate.handleWidening";
+    /// <summary>A verb (<c>set</c>, <c>add</c>, <c>remove</c>, ...) stands outside a <c>transaction</c> block.</summary>
+    public const string ValidateVerbOutsideTransaction = "validate.verbOutsideTransaction";
+    /// <summary>A <c>transaction</c> block contains <c>emit</c>, <c>publish</c>, <c>cancel</c> or another block.</summary>
+    public const string ValidateForbiddenInTransaction = "validate.forbiddenInTransaction";
+    /// <summary>
+    /// A <c>handle</c> declaration names an unknown record or root, a key out of range, a name already declared, or a record
+    /// with a field a store cannot hold.
+    /// </summary>
+    public const string ValidateInvalidHandleDeclaration = "validate.invalidHandleDeclaration";
+    /// <summary>
+    /// A verb writes a path that does not start at a handle of a known type, a computed field, a store this host does not
+    /// own or a read-only type, or applies to a value of the wrong kind.
+    /// </summary>
+    public const string ValidateInvalidVerb = "validate.invalidVerb";
+    /// <summary>A handle of an internal type is published or sent outbound, where it would leave the host.</summary>
+    public const string ValidateInternalHandleOutbound = "validate.internalHandleOutbound";
     /// <summary>The compiler cannot lower a construct to bytecode.</summary>
     public const string CompileUnsupportedConstruct = "compile.unsupportedConstruct";
     /// <summary>A lowered intrinsic or handler form has the wrong number of arguments or parameters.</summary>
@@ -133,6 +149,11 @@ public static class GesDiagnosticCodes
     public const string LinkMissingHandleResolver = "link.missingHandleResolver";
     /// <summary>The handle type registered with a resolver has another schema hash than the Program's.</summary>
     public const string LinkMismatchedHandleType = "link.mismatchedHandleType";
+    /// <summary>
+    /// The Program declares an internal handle type that a loaded Program declared differently, or whose name a resolver
+    /// of the host already owns (specs/HostRuntime.md#storage).
+    /// </summary>
+    public const string LinkMismatchedStoreType = "link.mismatchedStoreType";
     /// <summary>The Program's synchronous call graph contains a cycle.</summary>
     public const string LinkCyclicCallGraph = "link.cyclicCallGraph";
     /// <summary>The Program violates a call-graph or binding invariant that linking requires.</summary>
@@ -195,6 +216,11 @@ public static class GesDiagnosticCodes
     /// read gives <c>nothing</c> and the handler continues.
     /// </summary>
     public const string RuntimeHandleNotVisible = "runtime.handleNotVisible";
+    /// <summary>
+    /// A published or outbound scheduled message holds a handle of one of the host's internal types, which never leaves
+    /// the host; the send fails and ends the handler.
+    /// </summary>
+    public const string RuntimeInternalHandleOutbound = "runtime.internalHandleOutbound";
 
     /// <summary>
     /// The reserved code prefix for internally raised runtime diagnostics. Codes

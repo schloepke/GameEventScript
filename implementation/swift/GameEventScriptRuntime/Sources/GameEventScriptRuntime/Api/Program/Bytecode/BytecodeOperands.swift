@@ -50,6 +50,9 @@ enum GesOperand: Int, Sendable {
     case integerImmediate
     case floatImmediate
     case unit
+    case fieldImmediate
+    case verbKind
+    case arithmeticOperator
     case jumpTarget
     case entryTarget
     case callableEntry
@@ -68,6 +71,7 @@ enum GesOperand: Int, Sendable {
     case seriesKind
     case customTypeName
     case typeName
+    case storeName
     case messageShapeList
     case argumentNameList
     case argumentRegisterList
@@ -85,9 +89,20 @@ enum GesOperand: Int, Sendable {
 extension GesBytecodeOpCode {
     // The store reads `countStore` through `entriesOfParts`.
     var isStoreRead: Bool { rawValue >= Self.countStore.rawValue && rawValue <= Self.entriesOfParts.rawValue }
+    /// Whether the opcode is one of the transaction opcodes `transactionBegin` through `transactionDefaults`.
+    var isTransaction: Bool { rawValue >= Self.transactionBegin.rawValue && rawValue <= Self.transactionDefaults.rawValue }
     var isResultSend: Bool { rawValue >= 0xDA && rawValue <= 0xDD || isNamedSend }
 
     var isNamedSend: Bool { self == .emitNamed || self == .publishNamed }
+
+    private static let transactionOperands: [[GesOperand]] = [
+        [.arithmeticOperator, .storeName, .objectRegister, .valueRegister, .fieldImmediate],
+        [.storeName, .objectRegister, .valueRegister, .fieldImmediate],
+        [.verbKind, .fieldImmediate],
+        // transactionNext and transactionReplace have their own fixed layouts; transactionCommit has no base operand.
+        [], [], [],
+        [.targetRegister, .storeName, .objectRegister],
+    ]
 
     var operands: [GesOperand] {
         switch self {
@@ -189,6 +204,13 @@ extension GesBytecodeOpCode {
         case .`subtract`: [.targetRegister, .leftRegister, .rightRegister]
         case .cartesian: [.targetRegister, .leftRegister, .rightRegister]
         case .cancelTimers: [.targetRegister, .countImmediate]
+        case .transactionBegin: []
+        case .transactionNext: [.targetRegister, .storeName, .jumpTarget]
+        case .transactionReplace: [.storeName, .objectRegister]
+        case .storeBytes: [.targetRegister, .storeName]
+        case .transactionDefaults: [.storeName, .jumpTarget]
+        // The flag- and verb-dependent transaction layouts; `GesBytecodeInstruction.operands` adds their optional operands.
+        case .transactionArithmetic, .transactionStore, .transactionVerb, .transactionCommit, .makeHandle: Self.transactionOperands[Int(rawValue - Self.transactionArithmetic.rawValue)]
         case .`multiply`: [.targetRegister, .leftRegister, .rightRegister]
         case .`divide`: [.targetRegister, .leftRegister, .rightRegister]
         case .`power`: [.targetRegister, .leftRegister, .rightRegister]

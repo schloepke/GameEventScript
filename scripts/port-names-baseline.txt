@@ -57,6 +57,7 @@ handler-missing	swift	Runtime	OrderBuilderCreate
 handler-missing	swift	Runtime	OrderBuilderFinishAscending
 handler-missing	swift	Runtime	OrderBuilderFinishDescending
 handler-missing	swift	Runtime	PropertyAccess
+only	csharp	Compiler	GesArgExtremaSelectorNode
 only	csharp	Compiler	GesArgumentListNode
 only	csharp	Compiler	GesArgumentNode
 only	csharp	Compiler	GesAssemblyBlockNode
@@ -108,6 +109,8 @@ only	csharp	Compiler	GesGeneratedCollectionExpressionNode
 only	csharp	Compiler	GesGroupBySelectorNode
 only	csharp	Compiler	GesGuardedChoiceBranchNode
 only	csharp	Compiler	GesGuardedChoiceExpressionNode
+only	csharp	Compiler	GesHandleDefinitionNode
+only	csharp	Compiler	GesHandleKeyNode
 only	csharp	Compiler	GesHandlerLiteralExpressionNode
 only	csharp	Compiler	GesIdentifierExpressionNode
 only	csharp	Compiler	GesIfConditionNode
@@ -173,6 +176,7 @@ only	csharp	Compiler	GesSyntaxTreeNodeLists
 only	csharp	Compiler	GesTagLiteralExpressionNode
 only	csharp	Compiler	GesTakePatternSelectorNode
 only	csharp	Compiler	GesTextLiteralExpressionNode
+only	csharp	Compiler	GesTransactionStatementNode
 only	csharp	Compiler	GesTypeCastExpressionNode
 only	csharp	Compiler	GesTypeCheckExpressionNode
 only	csharp	Compiler	GesTypeConstructorExpressionNode
@@ -183,6 +187,7 @@ only	csharp	Compiler	GesUnitFloatLiteralExpressionNode
 only	csharp	Compiler	GesUnitIntegerLiteralExpressionNode
 only	csharp	Compiler	GesValidationErrors
 only	csharp	Compiler	GesVariadicTaggedExpressionNode
+only	csharp	Compiler	GesVerbStatementNode
 only	csharp	Network	GesNetworkEndHandler
 only	csharp	Network	GesNetworkEnds
 only	csharp	Runtime	GesCallbackFailureError
@@ -224,6 +229,8 @@ only	swift	Compiler	GesComponentRow
 only	swift	Compiler	GesDefinition
 only	swift	Compiler	GesExpression
 only	swift	Compiler	GesField
+only	swift	Compiler	GesHandleDefinition
+only	swift	Compiler	GesHandleKeyDefinition
 only	swift	Compiler	GesModule
 only	swift	Compiler	GesParameter
 only	swift	Compiler	GesRecord
@@ -232,6 +239,7 @@ only	swift	Compiler	GesScope
 only	swift	Compiler	GesSelector
 only	swift	Compiler	GesSource
 only	swift	Compiler	GesStatement
+only	swift	Compiler	GesVerbPathError
 only	swift	Runtime	GesBinaryCursor
 only	swift	Runtime	GesCallbacks
 only	swift	Runtime	GesCasts

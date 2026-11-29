@@ -75,6 +75,9 @@ internal enum GesSyntaxNodeKind : byte
     TypeConstructorExpression,
     ClampExpression,
     VariadicExpression,
+    HandleDefinition,
+    TransactionBlock,
+    VerbStatement,
     Error
 }
 

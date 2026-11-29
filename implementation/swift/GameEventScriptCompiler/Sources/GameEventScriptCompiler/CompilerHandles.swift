@@ -50,6 +50,18 @@ extension GesCompiler {
     // values or entries read states, so the type's binding needs a resolver at the first of them.
     func storeReadExpression(_ e: GesExpression, _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {
         guard case .storeRead(let typeName, let rootExpression, let read) = e.kind else { preconditionFailure() }
+        let name = String(typeName.dropFirst())
+        switch read {
+        case .entryBytes:
+            namedHandleTypes.insert(name)
+            r.emit(.loadInteger, d, payload: UInt64(bitPattern: entryBytes(handleTypes[name]!)))
+            return
+        case .bytes:
+            namedHandleTypes.insert(name)
+            r.emit(.storeBytes, d, builder.text(name))
+            return
+        default: break
+        }
         let root = try rootExpression.map { try expression($0, r, scope) }
         let opcode: GesBytecodeOpCode
         switch read {
@@ -57,6 +69,7 @@ extension GesCompiler {
         case .keys: opcode = root == nil ? .keysOfStore : .keysOfParts
         case .values: opcode = root == nil ? .valuesOfStore : .valuesOfParts
         case .entries: opcode = root == nil ? .entriesOfStore : .entriesOfParts
+        case .bytes, .entryBytes: preconditionFailure()
         }
         storeRead(opcode, d, root, typeName, r)
     }
@@ -144,6 +157,7 @@ extension GesCompiler {
         switch e.kind {
         case .name(let name): return scope.type(name)
         case .cast(_, let type): return type
+        case .store(let typeName, let root, _) where root != nil: return typeName
         case .member(let target, let member):
             guard let targetType = staticTypeName(target, scope) else { return nil }
             if GesHandleTypeNames.isHandleType(targetType) {
@@ -152,6 +166,93 @@ extension GesCompiler {
             return records[targetType]?.fields.first { $0.name == member }?.type
         default: return nil
         }
+    }
+}
+
+extension GesCompiler {
+    // Every internal type the modules declare becomes a StoreType binding, whether or not the Program names it, so that the
+    // host keeps its store; an external root becomes a HandleType binding, which checks its schema hash.
+    func addStoreTypes() {
+        for type in handleTypes.values {
+            if !type.isInternal || type === GesHandleType.transaction { continue }
+            let root = type.root
+            if let root, !root.isInternal { namedHandleTypes.insert(root.name) }
+            let id = root == nil ? type.id : nil
+            let part = type.part
+            builder.storeTypes[type.name] = .init(
+                hash: storeTypeHash(type),
+                stateName: type.stateName,
+                rootName: root?.name,
+                hasPart: part != nil,
+                idText: id?.isText ?? false,
+                idMinimum: id.map { $0.isText ? 0 : $0.minimum } ?? 0,
+                idMaximum: id.map { $0.isText ? 0 : $0.maximum } ?? 0,
+                idMaxLength: id.map { $0.isText ? UInt32($0.maxLength) : 0 } ?? 0,
+                partText: part?.isText ?? false,
+                partMinimum: part.map { $0.isText ? 0 : $0.minimum } ?? 0,
+                partMaximum: part.map { $0.isText ? 0 : $0.maximum } ?? 0,
+                partMaxLength: part.map { $0.isText ? UInt32($0.maxLength) : 0 } ?? 0
+            )
+        }
+    }
+
+    // The hash of an internal type covers its identity and the fields of its state record, so that two Programs whose
+    // records differ cannot share one store (specs/HostRuntime.md#storage).
+    func storeTypeHash(_ type: GesHandleType) -> UInt64 {
+        var form = type.canonicalForm
+        if let record = records[type.stateName] {
+            for field in record.fields {
+                form += "field " + field.name + " " + field.type
+                if let element = field.elementType { form += " of " + element }
+                if field.listBound > 0 { form += (field.listExact ? " exactly " : " max ") + String(field.listBound) }
+                form += "\n"
+            }
+        }
+        // FNV-1a 64 over the UTF-8 bytes, as the schema canonical hash.
+        var hash: UInt64 = 14_695_981_039_346_656_037
+        for byte in form.utf8 { hash = (hash ^ UInt64(byte)) &* 1_099_511_628_211 }
+        return hash
+    }
+
+    // The logical bytes of one entry of an internal type with its lists full (specs/HostRuntime.md#storage): 8, the key
+    // with a Text at its maximum length, and each field; a Text field counts its length prefix only, since record Text
+    // has no bound.
+    func entryBytes(_ type: GesHandleType) -> Int64 {
+        var bytes = 8 + Self.keyBytes(type)
+        if let record = records[type.stateName] { bytes += recordBytes(record, 0) }
+        return bytes
+    }
+
+    static func keyBytes(_ type: GesHandleType) -> Int64 {
+        let key = type.root == nil ? type.id : type.part
+        let bytes: Int64 = key.map { $0.isText ? 2 + $0.maxLength : 8 } ?? 0
+        guard let root = type.root else { return bytes }
+        return keyBytes(root) + bytes
+    }
+
+    func recordBytes(_ record: GesRecord, _ depth: Int) -> Int64 {
+        var bytes: Int64 = 0
+        for field in record.fields {
+            bytes += field.isTypedList ? 4 + field.listBound * typeBytes(field.elementType!, depth) : typeBytes(field.type, depth)
+        }
+        return bytes
+    }
+
+    func typeBytes(_ typeName: String, _ depth: Int) -> Int64 {
+        if typeName.count > 1 && typeName.hasPrefix("@") {
+            return handleTypes[GesHandleTypeNames.split(typeName).name].map(Self.keyBytes) ?? 8
+        }
+        switch typeName.split(separator: "(", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? typeName {
+        case "boolean": return 1
+        case "tag": return 4
+        case "text": return 2
+        case "vector", "point": return 24
+        case "range": return 16
+        case "bytes", "dice": return 4
+        default: break
+        }
+        if depth < 8, let nested = records[typeName] { return recordBytes(nested, depth + 1) }
+        return 8
     }
 }
 

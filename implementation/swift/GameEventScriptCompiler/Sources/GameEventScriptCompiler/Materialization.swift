@@ -56,6 +56,31 @@ extension GesBinaryBuilder {
             _ = rawList([])
             bindings.append(.init(kind: .handleType, name: UInt16(truncatingIfNeeded: text(handle.name)), argumentNames: handle.words, entryAddress: handle.entryAddress, id: 0xFFFF))
         }
+        // Store type declarations follow the handle type imports in ordinal name order, without an entry address.
+        for name in storeTypes.keys.sorted(by: GesBinaryBuilder.ordinal) {
+            let plan = storeTypes[name]!
+            var flags: UInt16 = plan.rootName == nil ? 0 : GesStoreTypeLayout.hasRoot
+            if plan.hasPart { flags |= GesStoreTypeLayout.hasPart }
+            if plan.idText { flags |= GesStoreTypeLayout.idText }
+            if plan.partText { flags |= GesStoreTypeLayout.partText }
+            let stateName = UInt16(truncatingIfNeeded: text(plan.stateName))
+            let rootName = plan.rootName.map { UInt16(truncatingIfNeeded: text($0)) } ?? GesStoreTypeLayout.noRoot
+            let words = GesStoreTypeLayout(
+                hash: plan.hash,
+                stateName: stateName,
+                flags: flags,
+                rootName: rootName,
+                idMinimum: plan.idMinimum,
+                idMaximum: plan.idMaximum,
+                idMaxLength: plan.idMaxLength,
+                partMinimum: plan.partMinimum,
+                partMaximum: plan.partMaximum,
+                partMaxLength: plan.partMaxLength
+            ).write()
+            _ = rawList(words)
+            _ = rawList([])
+            bindings.append(.init(kind: .storeType, name: UInt16(truncatingIfNeeded: text(name)), argumentNames: words, entryAddress: 0xFFFF, id: 0xFFFF))
+        }
         let instructions = sourceCode.map { instruction in
             var fields = instruction.fields
             let texts = GesCompilerSupport.textSlots(instruction)

@@ -86,7 +86,8 @@ public final class GesHostBuilder {
     }
 
     /// Registers the resolver that reads the state of one handle type's objects, replacing an earlier one for the same
-    /// type name. Loading compares the type's hash with each Program that names it. Returns this builder.
+    /// type name. Loading compares the type's hash with each Program that names it. Returns this builder. A type named
+    /// `Transaction` belongs to the host's transaction log; `build()` then throws an invalid-argument API error.
     ///
     /// - Parameters:
     ///   - resolver: The resolver. It is shared by every host this builder builds afterwards.
@@ -97,13 +98,26 @@ public final class GesHostBuilder {
         return self
     }
 
+    private var storageLimit: Int64 = 0
+
+    /// Sets the storage limit of subsequently built hosts: the logical bytes all internal stores may hold together
+    /// (specs/HostRuntime.md#storage); 0 or less means no limit, the default. Returns this builder.
+    @discardableResult public func withStorageLimit(_ bytes: Int64) -> Self {
+        storageLimit = bytes
+        return self
+    }
+
     /// Creates an independent loading host without executing initialization. Load all initial Programs, then call
     /// `start()`.
     ///
-    /// - Throws: An API error for invalid host configuration.
+    /// - Throws: An API error for invalid host configuration, such as a resolver for a handle type named `Transaction`.
     public func build() throws -> GameEventScriptHost {
+        if handleResolvers?[GesHandleType.transactionTypeName] != nil {
+            throw GesApiError.invalidArgument("The handle type Transaction belongs to the host's transaction log.")
+        }
         let host = try GameEventScriptHost(seed: seed, sequence: sequence, limits: limits, observer: observer, extensions: extensions, externalTypes: externalTypes, publishSink: sink, clock: clock, profiler: profiler)
-        host.handleResolvers = handleResolvers
+        for (name, binding) in handleResolvers ?? [:] { host.handleResolvers[name] = binding }
+        host.storage.limit = storageLimit
         return host
     }
 }

@@ -60,6 +60,16 @@ Validation uses the following semantic codes:
   value that is not of a source of `:P`) and `validate.handleWidening` (a handle of a
   projection converted or passed to the full view or to a projection it does not
   narrow); **Since: Unreleased**.
+- `validate.verbOutsideTransaction` (a [verb](Language.md#transactions) outside a
+  `transaction` block), `validate.forbiddenInTransaction` (`emit`, `publish`, `cancel` or
+  another `transaction` block inside a `transaction` block),
+  `validate.invalidHandleDeclaration` (a [`handle` declaration](Language.md#internal-stores)
+  that names an unknown record or root, a key out of range, a name already declared, or a
+  record with a field a store cannot hold), `validate.invalidVerb` (a verb whose path does not
+  start at a handle of a known type, that writes a computed field, a store the Program does
+  not declare or a read-only type, or that applies to a value of the wrong kind) and
+  `validate.internalHandleOutbound` (a handle of an internal type in a `publish` or an outbound
+  send); **Since: Unreleased** — transactions.
 
 A successful compilation may carry warnings, which never fail it: the compiler reports them
 in validation order through `GesProgramBuilder.Warnings` (Swift `warnings`) with the shape of an
@@ -146,7 +156,11 @@ Linking uses `link.requiredRegisterCountExceeded`,
 `link.invalidProgram`; **Since: Unreleased:** `link.missingHandleResolver` (the
 Program reads the state of a handle type without a registered resolver) and
 `link.mismatchedHandleType` (the registered handle type's link hash differs from the
-Program's), both with the handle type name in `symbol`. `link.initializationQueueFull` rejects loading when the
+Program's), both with the handle type name in `symbol`. **Since: Unreleased:**
+`link.mismatchedStoreType` (the Program declares an internal handle type that a loaded
+Program declared differently, or whose name a handle resolver of the host already owns;
+[Host runtime](HostRuntime.md#internal-stores)) with the Program's module name in
+`programName`. `link.initializationQueueFull` rejects loading when the
 host cannot enqueue the instance's initialization snapshot. It carries the
 Program's module name in `programName`; its atomicity and retry rules are defined
 in [Host runtime](HostRuntime.md#loading-and-startup).
@@ -199,6 +213,11 @@ Runtime uses these stable codes:
   the object) reaches only the host observer, with the handle's text form in
   `symbol`; the read yields `nothing` as for a missing state and the handler
   continues; **Since: Unreleased**.
+- `runtime.internalHandleOutbound` (a published or outbound scheduled message holds a
+  handle of one of the host's internal types; the send fails and ends the handler), with the
+  message name and the argument's label, or its zero-based index without one, joined by `.` in
+  `symbol`;
+  **Since: Unreleased** — transactions.
 
 `runtime.randomStackUnderflow` reports an attempted pop across an active runtime
 boundary, while `runtime.randomScopeImbalance` reports scopes left open by a

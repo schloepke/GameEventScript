@@ -442,7 +442,7 @@
         leaveRecoveryPoint()
         separators()
         while currentKind != .endOfFile {
-            if fragment && !Self.declarationKinds.contains(currentKind) && currentKind != .illegal {
+            if fragment && !Self.declarationKinds.contains(currentKind) && !isHandleDefinitionStart() && currentKind != .illegal {
                 try fragmentStatement()
                 continue
             }
@@ -503,14 +503,10 @@
     }
 
     func declaration() throws {
-        switch currentKind {
-        case .constant: startNode(.constantDefinition)
-        case .record: startNode(.recordDefinition)
-        case .predicate: startNode(.predicateDefinition)
-        case .function: startNode(.functionDefinition)
-        case .module: startNode(.moduleDeclaration)
-        case .illegal: startNode(.error)
-        default: startNode(.eventHandler)
+        if isHandleDefinitionStart() {
+            startNode(.handleDefinition)
+        } else {
+            declarationNode()
         }
         if currentKind == .illegal {
             let token = take()
@@ -521,6 +517,8 @@
             try constantDeclaration()
         } else if match(.record) {
             try recordDeclaration()
+        } else if isHandleDefinitionStart() {
+            try handleDeclaration()
         } else if currentKind == .function || currentKind == .predicate {
             try routineDeclaration()
         } else {
@@ -529,6 +527,82 @@
         finishNode()
         if currentKind != .endOfFile && currentKind != .newLine && currentKind != .semicolon { throw failure("Expected a declaration separator.") }
         separators()
+    }
+
+    func declarationNode() {
+        switch currentKind {
+        case .constant: startNode(.constantDefinition)
+        case .record: startNode(.recordDefinition)
+        case .predicate: startNode(.predicateDefinition)
+        case .function: startNode(.functionDefinition)
+        case .module: startNode(.moduleDeclaration)
+        case .illegal: startNode(.error)
+        default: startNode(.eventHandler)
+        }
+    }
+
+    // `handle @X of :R with id <key>` or `handle @X of :R keyed by @Root [with part <key>]` declares an internal handle type
+    // (specs/Language.md#internal-handle-types).
+    func isHandleDefinitionStart() -> Bool { current.isIdentifier("handle") && peekKind(1) == .handleTypeName }
+
+    func handleDeclaration() throws {
+        advanceKeyword()
+        newlines()
+        try expect(.handleTypeName)
+        newlines()
+        try expect(.of)
+        newlines()
+        try typeName()
+        newlines()
+        if matchWord("keyed") {
+            try expectWord("by")
+            newlines()
+            try expect(.handleTypeName)
+            guard peekKind(0) == .with && peek(1).isIdentifier("part") else { return }
+            newlines()
+            try expect(.with)
+            try expectWord("part")
+            try handleKeyType()
+            return
+        }
+        try expect(.with)
+        try expectWord("id")
+        try handleKeyType()
+    }
+
+    // `:Number integer between <integer> and <integer>` or `:Text max <whole number>`.
+    func handleKeyType() throws {
+        newlines()
+        let typeToken = current
+        let name = try typeName()
+        newlines()
+        if name == "text" {
+            try expect(.max)
+            role(.keyword)
+            try handleKeyBound(negative: false)
+            return
+        }
+        guard name == "number" else { throw failure("A handle key is ':Number integer between' or ':Text max'.", typeToken) }
+        try expectWord("integer")
+        try expectWord("between")
+        try handleKeyBound(negative: true)
+        try expect(.operatorAnd)
+        try handleKeyBound(negative: true)
+    }
+
+    func handleKeyBound(negative: Bool) throws {
+        newlines()
+        if negative { _ = match(.operatorMinus) }
+        let bound = current
+        if bound.kind != .float || !Self.isHandleKeyBound(bound.text) { throw failure("A handle key bound is a whole number.", bound) }
+        advance()
+    }
+
+    // 1 to 19 ASCII digits without a leading zero.
+    static func isHandleKeyBound(_ text: String) -> Bool {
+        let digits = text.utf8
+        guard (1...19).contains(digits.count), digits.first != UInt8(ascii: "0") || digits.count == 1 else { return false }
+        return digits.allSatisfy { $0 >= UInt8(ascii: "0") && $0 <= UInt8(ascii: "9") }
     }
 
     func constantDeclaration() throws {
@@ -725,8 +799,11 @@
             startNode(.assemblyBlock)
         } else if currentKind == .keywordRandom && peekKind() == .with {
             startNode(.seededRandomStatement)
+        } else if isVerbStatementStart() {
+            startNode(.verbStatement)
         } else {
             switch currentKind {
+            case .transaction: startNode(.transactionBlock)
             case .emit: startNode(.emitStatement)
             case .publish: startNode(.publishStatement)
             case .`let`: startNode(.letStatement)
@@ -756,6 +833,13 @@
             _ = try identifier()
             role(.letBinding)
             try expect(.be)
+            if peekKind(0) == .transaction {
+                newlines()
+                startNode(.transactionBlock)
+                try transactionBlock()
+                finishNode()
+                return
+            }
             _ = try assemblyOrExpression()
         } else if match(.`if`) {
             try conditionStatement()
@@ -767,9 +851,94 @@
             try expect(.with)
             _ = try expression()
             try body()
+        } else if currentKind == .transaction {
+            try transactionBlock()
+        } else if isVerbStatementStart() {
+            try verbStatement()
         } else {
             _ = try expression()
         }
+    }
+
+    // `transaction [overwrite] { … }`: the statements of one transaction (specs/Language.md#transactions).
+    func transactionBlock() throws {
+        try expect(.transaction)
+        newlines()
+        _ = matchWord("overwrite")
+        newlines()
+        guard currentKind == .leftBrace else { throw failure("Expected '{' but found \(currentKind).") }
+        if statementDepth >= 32 { throw failure("Statement nesting limit exceeded.", code: GesSyntaxDiagnostic.sourceNestingExceeded) }
+        statementDepth += 1
+        defer { statementDepth -= 1 }
+        startNode(.block)
+        advance()
+        try statements()
+        try expect(.rightBrace)
+        finishNode()
+    }
+
+    // The verbs of a transaction are contextual: a verb word starts a verb statement only when an operand follows it on the
+    // same line, so a variable named like a verb still reads as an expression.
+    func isVerbStatementStart() -> Bool {
+        guard currentKind == .identifier && Self.isVerbWord(current) else { return false }
+        return Self.verbOperandKinds.contains(tokens[index + 1].kind)
+    }
+
+    static let verbOperandKinds: Set<GesTokenKind> = [
+        .handleTypeName, .identifier, .float, .unitNumber, .percentage, .text, .true, .false, .nothing, .tag, .typeName, .constantReference, .operatorMinus,
+        .mathConstantPi, .mathConstantE, .mathConstantTau, .mathConstantInfinity,
+    ]
+
+    static func isVerbWord(_ token: GesToken) -> Bool {
+        switch token.text {
+        case "set", "add", "subtract", "scale", "raise", "lower", "append", "remove": true
+        default: false
+        }
+    }
+
+    func verbStatement() throws {
+        let verb = current.text
+        advanceKeyword()
+        switch verb {
+        case "set":
+            try verbPath()
+            try expect(.to)
+            try verbValue()
+        case "add", "append":
+            try verbValue()
+            try expect(.to)
+            try verbPath()
+        case "subtract":
+            try verbValue()
+            try expectWord("from")
+            try verbPath()
+        case "scale":
+            try verbPath()
+            try expectWord("by")
+            try verbValue()
+        case "raise", "lower":
+            try verbPath()
+            try expect(.to)
+            try expectWord("at")
+            try expectWord(verb == "raise" ? "least" : "most")
+            try verbValue()
+        default:
+            if current.isIdentifier("first") && peek(1).isIdentifier("from") {
+                advanceKeyword()
+                try expectWord("from")
+            }
+            try verbPath()
+        }
+    }
+
+    func verbPath() throws {
+        newlines()
+        _ = try expression(15)
+    }
+
+    func verbValue() throws {
+        newlines()
+        _ = try expression()
     }
 
     func publishStatement() throws {

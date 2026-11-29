@@ -119,6 +119,8 @@ private final class GesProgramDump {
             // A handle type import keeps its schema hash, not text, in its argument list.
             if binding.kind == .handleType {
                 output += " hash=0x" + GesProgramDump.hex16(GesProgramDumper.handleTypeHash(binding))
+            } else if binding.kind == .storeType {
+                output += storeType(GesStoreTypeLayout.read(binding.argumentNames))
             } else {
                 output += " args=" + texts(binding.argumentNames)
             }
@@ -178,6 +180,11 @@ private final class GesProgramDump {
                 if i.unitAndFlags & 64 != 0 { output += " mode=Strict" }
             } else if i.opcode == .iteratorNext && i.unitAndFlags & 32 != 0 {
                 output += " output=Components"
+            } else if i.opcode.isTransaction {
+                var flags: [String] = []
+                if i.unitAndFlags & 0x20 != 0 { flags.append(i.opcode == .transactionBegin ? "Overwrite" : i.opcode == .transactionCommit ? "WithHandle" : "Element") }
+                if i.unitAndFlags & 0x40 != 0 { flags.append("CheckedCast") }
+                if !flags.isEmpty { output += " flags=" + flags.joined(separator: ", ") }
             } else {
                 var flags: [String] = []
                 if i.opcode.isResultSend {
@@ -210,6 +217,7 @@ private final class GesProgramDump {
         case .outboundMessage, .recordReference, .externalReference: return binding(i, part).map { bindLabels[$0] } ?? "Bind_none"
         case .localRegisterDelta, .diceCount, .spatialStart, .fromImmediate: return "#" + String(i.signedWord1)
         case .countImmediate where i.opcode == .splitText || i.opcode == .cancelTimers: return "#" + String(i.a)
+        case .countImmediate where i.opcode == .transactionVerb: return "#" + String(i.b)
         case .diceSideCount, .countImmediate, .toImmediate: return "#" + String(i.signedWord2)
         case .indexImmediate: return "#" + String(i.word1)
         case .stepImmediate: return "#" + String(Int16(bitPattern: i.a))
@@ -219,8 +227,27 @@ private final class GesProgramDump {
         case .typeKind: return GesBytecodeTypeKind(rawValue: i.word2).map(enumName) ?? "Unknown"
         case .patternKind: return GesBytecodePatternKind(rawValue: i.a).map(enumName) ?? "Unknown"
         case .seriesKind: return GesBytecodeSeriesKind(rawValue: i.word2).map(enumName) ?? "Unknown"
+        case .fieldImmediate:
+            if i.c == .max { return "entry" }
+            if i.opcode == .transactionVerb && i.d == GesTransactionVerbKind.reject.rawValue { return GesTransactionReason(rawValue: i.c).map(enumName) ?? String(i.c) }
+            return "#" + String(i.c)
+        case .verbKind: return GesTransactionVerbKind(rawValue: i.d).map(enumName) ?? String(i.d)
+        case .arithmeticOperator: return GesTransactionOperator(rawValue: i.d).map(enumName) ?? String(i.d)
         default: return ""
         }
+    }
+
+    // An internal store type: its hash, state record, root and the forms of its id and part.
+    private func storeType(_ layout: GesStoreTypeLayout) -> String {
+        var result = " hash=0x" + GesProgramDump.hex16(layout.hash) + " state=" + textLabels[Int(layout.stateName)]
+        if layout.rooted { result += " root=" + textLabels[Int(layout.rootName)] }
+        if !layout.rooted { result += " id=" + storeKey(layout.flags & GesStoreTypeLayout.idText != 0, layout.idMinimum, layout.idMaximum, layout.idMaxLength) }
+        if layout.parted { result += " part=" + storeKey(layout.flags & GesStoreTypeLayout.partText != 0, layout.partMinimum, layout.partMaximum, layout.partMaxLength) }
+        return result
+    }
+
+    private func storeKey(_ text: Bool, _ minimum: Int64, _ maximum: Int64, _ maxLength: UInt32) -> String {
+        text ? "text(" + String(maxLength) + ")" : "integer(" + String(minimum) + ".." + String(maximum) + ")"
     }
 
     private func floatImmediate(_ value: Double) -> String {
@@ -277,7 +304,7 @@ private final class GesProgramDump {
         func resolve(_ id: UInt16) -> String { escaped ? escape(text(id)) : text(id) }
 
         var result = resolve(binding.name)
-        if binding.kind == .handleType { return "@" + result }
+        if binding.kind == .handleType || binding.kind == .storeType { return "@" + result }
         if binding.kind == .messageNameHandler { result += " as message" } else { result += "(" + binding.argumentNames.map(resolve).joined(separator: ", ") + ")" }
         if tags {
             let matching = binding.requiredTags.map { "#" + resolve($0) } + binding.requiredTagAlternatives.map { $0.map { "#" + resolve($0) }.joined(separator: " | ") }

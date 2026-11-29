@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using GameEventScript.Runtime;
+using GameEventScript.Runtime.Vm;
 
 namespace GameEventScript.Api;
 
@@ -41,6 +42,11 @@ public sealed class GesContext
     /// Gets the number of logical messages waiting in the host queue.
     /// </summary>
     public int PendingMessageCount => _host.PendingMessageCount;
+
+    // The host's internal stores and transactions.
+    internal GesStorage Storage => _host.Storage;
+
+    internal IGesRuntimeObserver? RuntimeObserver => _runtimeObserver;
     /// <summary>
     /// Gets a value indicating whether the host has neither active nor queued work.
     /// </summary>

@@ -957,8 +957,16 @@ internal sealed partial class GesSyntaxBinder
         c.SkipNewLines();
         var root = Expression(ref c);
         c.SkipNewLines();
+        GesExpressionNode? part = null;
+        if (c.Match(Comma))
+        {
+            c.SkipNewLines();
+            part = Expression(ref c);
+            c.SkipNewLines();
+        }
+
         c.Expect(RightParen);
-        return Set(new GesStoreExpressionNode(start.Text, root), start, c.Previous);
+        return Set(new GesStoreExpressionNode(start.Text, root, part), start, c.Previous);
     }
 
     private GesExpressionNode BindParenthesized(GesSyntaxNode node)

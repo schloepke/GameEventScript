@@ -32,7 +32,7 @@ public final class GameEventScriptHost {
     private var starting = false
     private var executingScript = false
     // Counts host operations outside pumping that may call the observer or publish sink, so those callbacks cannot reset the host.
-    private var callbackDepth = 0
+    private(set) var callbackDepth = 0
     private var initializationInstance: GesProgramInstance?
     private var initializationDiagnostic: GesStartDiagnostic?
     private var initializationPublications: [GesDeferredPublication] = []
@@ -43,13 +43,20 @@ public final class GameEventScriptHost {
     private var opcodes = 0, processed = 0, emitted = 0, published = 0
     private var diagnostic: GesDiagnostic?
     private var randomBoundary = 0
-    private var pumping = false
+    private(set) var pumping = false
     private var idleSinceMicroseconds: Int64?
     // Named timers of all instances, keyed by the sending instance's registration ID and the name
     // (specs/HostRuntime.md#named-timers). A one-shot timer leaves the registry when its firing starts dispatch; a
     // repeating one stays until it is cancelled, replaced or its sender is detached.
     private var timers: [GesNamedTimer.Key: GesNamedTimer] = [:]
-    var handleResolvers: [String: GesHandleBinding]?
+    // The resolvers by handle type name: those the builder registered, the transaction log and the internal store of each
+    // `handle` a loaded Program declares (specs/HostRuntime.md#storage). Each linked Program copies it at link time, after
+    // its own stores are declared.
+    var handleResolvers: [String: GesHandleBinding] = [:]
+    // The internal stores of the loaded Programs, the storage limit and the transaction log (specs/HostRuntime.md#storage).
+    let storage: GesStorage
+    // A fault a native publish raised; the typed-throwing publish API cannot carry it, so it ends the handler afterwards.
+    private var pendingFault: GesRuntimeError?
     // Held messages per route in arrival order; messages without a route wait on their own
     // (specs/HostRuntime.md#resolved-arguments).
     private var heldRoutes: [(route: HeldRoute, messages: [HeldMessage])] = []
@@ -89,6 +96,8 @@ public final class GameEventScriptHost {
         sink = publishSink
         self.clock = clock.map(GesClockSource.init)
         random = GesRandomGenerator(seed: seed ?? GesRandomGenerator.entropySeed(), sequence: sequence, maxScopeDepth: limits.maxRandomScopeDepth)
+        storage = GesStorage(logCapacity: limits.maxTransactionLog)
+        handleResolvers[GesHandleType.transactionTypeName] = GesHandleBinding(type: .transaction, resolver: storage.log)
     }
 
     /// Creates mutable configuration for independent hosts; equivalent to `GesHostBuilder()`.
@@ -145,9 +154,16 @@ public final class GameEventScriptHost {
                 message: "Program requires call-stack depth \(program.requiredCallStackDepth) but the host limit is \(depth)."
             )
         }
-        let linked = try GesLinkedProgram(program, extensions: extensions, types: externalTypes, handleResolvers: handleResolvers)
-        if queueFull && linked.handlers.contains(where: { $0.signature.name == "initialization" }) {
-            throw GesDynamicLinkError(code: "link.initializationQueueFull", program: program.moduleName, message: "The host message queue has no capacity for program initialization.")
+        let declared = try declareStores(program)
+        let linked: GesLinkedProgram
+        do {
+            linked = try GesLinkedProgram(program, extensions: extensions, types: externalTypes, handleResolvers: handleResolvers)
+            if queueFull && linked.handlers.contains(where: { $0.signature.name == "initialization" }) {
+                throw GesDynamicLinkError(code: "link.initializationQueueFull", program: program.moduleName, message: "The host message queue has no capacity for program initialization.")
+            }
+        } catch {
+            forgetStores(declared)
+            throw error
         }
         if vm == nil { vm = GesVirtualMachine(maxRegisters: registers, maxCallDepth: depth) }
         vm!.prepareCapacity(Int(program.requiredRegisterCount))
@@ -235,7 +251,100 @@ public final class GameEventScriptHost {
     ///   valid version; a `GesFatalRuntimeError` the resolver threw, unchanged.
     public func resolveRef(_ handle: GesHandle) throws -> GesHandle? {
         if handle.ref.isNothing { return handle }
-        return try GesHandleStates.resolveRef(handleResolvers?[handle.typeName], handle)
+        return try GesHandleStates.resolveRef(handleResolvers[handle.typeName], handle)
+    }
+
+    // Declares the internal store of each `handle` of the Program, roots before the types keyed by them, and returns the
+    // names of the stores it created, which a failed Load takes back. A type another loaded Program declared with the
+    // same hash shares its store.
+    private func declareStores(_ program: GameEventScriptProgram) throws -> [String] {
+        var pending: [(name: String, layout: GesStoreTypeLayout)] = []
+        for bind in program.bindings.entries where bind.kind == .storeType {
+            pending.append((program.stringConstants[Int(bind.name)], GesStoreTypeLayout.read(bind.argumentNames)))
+        }
+        var created: [String] = []
+        if pending.isEmpty { return created }
+        do {
+            while !pending.isEmpty {
+                var progress = false
+                var index = 0
+                while index < pending.count {
+                    let (name, layout) = pending[index]
+                    var root: GesHandleType?
+                    if layout.rooted {
+                        let rootName = program.stringConstants[Int(layout.rootName)]
+                        guard let rootBinding = handleResolvers[rootName] else {
+                            if pending.contains(where: { $0.name == rootName }) {
+                                index += 1
+                                continue
+                            }
+                            throw Self.linkError(GesDiagnosticCodes.linkMismatchedStoreType, "The internal handle type \(name) is keyed by \(rootName), which no Program declares.", program)
+                        }
+                        // An external root links through the Program's HandleType binding, which checks its schema hash.
+                        root = rootBinding.type
+                    }
+                    pending.remove(at: index)
+                    progress = true
+                    let key = layout.parted || !layout.rooted ? Self.storeKey(layout, layout.parted) : GesHandleType.internalKey(false, 0, 0, 0)
+                    let type = GesHandleType.createInternal(name, program.stringConstants[Int(layout.stateName)], key, root, layout.parted)
+                    if let existing = handleResolvers[name], !(existing.resolver is GesInternalStore) {
+                        throw Self.linkError(GesDiagnosticCodes.linkMismatchedStoreType, "The handle type \(name) has a resolver of the host and cannot be declared internal.", program)
+                    }
+                    guard let (store, made) = storage.declare(type, layout.hash) else {
+                        throw Self.linkError(GesDiagnosticCodes.linkMismatchedStoreType, "A loaded Program declares the internal handle type \(name) differently.", program)
+                    }
+                    if !made { continue }
+                    handleResolvers[name] = GesHandleBinding(type: type, resolver: store)
+                    created.append(name)
+                }
+                if !progress { throw Self.linkError(GesDiagnosticCodes.linkMismatchedStoreType, "The internal handle types of the Program are keyed in a cycle.", program) }
+            }
+        } catch {
+            forgetStores(created)
+            throw error
+        }
+        return created
+    }
+
+    private static func storeKey(_ layout: GesStoreTypeLayout, _ part: Bool) -> GesHandleKey {
+        part
+            ? GesHandleType.internalKey(layout.flags & GesStoreTypeLayout.partText != 0, layout.partMinimum, layout.partMaximum, Int64(layout.partMaxLength))
+            : GesHandleType.internalKey(layout.flags & GesStoreTypeLayout.idText != 0, layout.idMinimum, layout.idMaximum, Int64(layout.idMaxLength))
+    }
+
+    // Takes back the stores a failed Load created, newest first, so a keyed type goes before its root.
+    private func forgetStores(_ created: [String]) {
+        for name in created.reversed() {
+            handleResolvers[name] = nil
+            storage.forget(name)
+        }
+    }
+
+    private static func linkError(_ code: String, _ message: String, _ program: GameEventScriptProgram) -> GesDynamicLinkError {
+        GesDynamicLinkError(code: code, program: program.moduleName, message: message)
+    }
+
+    // A message that would carry an internal handle out of the host is a fault (specs/HostRuntime.md#storage).
+    func rejectInternal(_ message: GameEventScriptMessage) throws(GesRuntimeError) {
+        if let fault = internalFault(message) { throw fault }
+    }
+
+    private func internalFault(_ message: GameEventScriptMessage) -> GesRuntimeError? {
+        let index = GesHandleStates.internalArgument(message, storage)
+        if index < 0 { return nil }
+        let label = message.arguments.nameAt(index)
+        let symbol = message.name + "." + (label.isEmpty || label == GesMessageSignature.unlabeledParameterName ? String(index) : label)
+        return GesHandleStates.fault(GesDiagnosticCodes.runtimeInternalHandleOutbound, "\(symbol) holds a handle of an internal type, which never leaves the host.", symbol)
+    }
+
+    // The publish of a native handler or an extension: a message with an internal handle is not published, and its fault
+    // ends the running handler once control returns to the host.
+    func publishFromNative(_ message: GameEventScriptMessage) -> GesPublishResult {
+        if let fault = internalFault(message) {
+            if pendingFault == nil { pendingFault = fault }
+            return .init(localAccepted: false, outboundAttempted: false, outboundAccepted: false)
+        }
+        return publish(message)
     }
 
     // A ref never reaches the VM; the check runs before anything is enqueued.
@@ -303,7 +412,12 @@ public final class GameEventScriptHost {
                     limitReached = true
                     break
                 }
-                if vm!.processing { break }
+                if let fault = pendingFault {
+                    pendingFault = nil
+                    if vm!.error == nil { record(fault.diagnostic) }
+                } else if vm!.processing {
+                    break
+                }
                 if let error = vm!.error { record(error) }
                 vm!.reset()
                 completeHandler()
@@ -340,6 +454,10 @@ public final class GameEventScriptHost {
             if let handler = next.native {
                 do { try handler.handle(active!.message, context: context) } catch let fault as any GesFatalRuntimeError { record(fault.diagnostic) } catch {
                     record(runtimeDiagnostic("runtime.nativeHandlerFailure", error: error))
+                }
+                if let fault = pendingFault {
+                    pendingFault = nil
+                    record(fault.diagnostic)
                 }
                 completeHandler()
                 if context.budget.isExhausted {
@@ -404,15 +522,15 @@ public final class GameEventScriptHost {
     /// Whole microseconds until the earliest delayed message, or nil when none remain. Reading does not pump.
     public var nextMessageDelay: Int64? { delayed.first.map { max(0, $0.deadline - elapsedMicroseconds) } }
 
-    func send(_ message: GameEventScriptMessage, publish: Bool, microseconds: Int64) -> Bool {
+    func send(_ message: GameEventScriptMessage, publish: Bool, microseconds: Int64) throws(GesRuntimeError) -> Bool {
         // Pumping already rejects reset, so the hot path skips the guard.
-        if pumping { return sendCore(message, publish: publish, microseconds: microseconds) }
+        if pumping { return try sendCore(message, publish: publish, microseconds: microseconds) }
         callbackDepth += 1
         defer { callbackDepth -= 1 }
-        return sendCore(message, publish: publish, microseconds: microseconds)
+        return try sendCore(message, publish: publish, microseconds: microseconds)
     }
 
-    private func sendCore(_ message: GameEventScriptMessage, publish: Bool, microseconds: Int64) -> Bool {
+    private func sendCore(_ message: GameEventScriptMessage, publish: Bool, microseconds: Int64) throws(GesRuntimeError) -> Bool {
         guard microseconds >= 0 && !random.hasActiveScopeFault else { return false }
         if microseconds == 0 {
             let matches = (exact[message.signatureId] ?? []).contains { $0.matches(message) } || (byName[message.name] ?? []).contains { $0.matches(message) }
@@ -421,9 +539,15 @@ public final class GameEventScriptHost {
                 context.budget.exhaust("MaxQueuedMessages", limits.maxQueuedMessages)
                 return false
             }
-            if publish { _ = self.publish(message) } else { _ = emit(message) }
+            if publish {
+                try rejectInternal(message)
+                _ = self.publish(message)
+            } else {
+                _ = emit(message)
+            }
             return !context.budget.isExhausted
         }
+        if publish { try rejectInternal(message) }
         let now = elapsedMicroseconds
         guard now >= 0 && microseconds <= Int64.max - now else { return false }
         var exact = self.exact[message.signatureId] ?? []
@@ -815,10 +939,13 @@ extension GameEventScriptHost {
     /// `hostReset()`. The initialization of each attached instance is queued again in load order under new send IDs, so
     /// a following `start()` runs it as the initial group. Send IDs keep counting and the random generator is neither
     /// reseeded nor rewound. A reset is also allowed after a failed start, which has already detached its Programs.
+    /// Unless `keepStorage` is set, every internal store is emptied, the transaction log cleared and transaction ids start
+    /// again at 1; the declared store types, the storage limit and the dropped-write count remain.
     ///
+    /// - Parameter keepStorage: Whether the internal stores and the transaction log keep their contents.
     /// - Throws: An API error while the host is starting or pumping, or from an observer or publish-sink callback of another
     ///   host operation.
-    public func reset() throws {
+    public func reset(keepStorage: Bool = false) throws {
         guard !pumping, !starting, !executingScript, callbackDepth == 0 else { throw GesApiError.invalidOperation("A host cannot be reset while it is starting or executing.") }
         if active != nil {
             if scriptActive { vm?.reset() }
@@ -841,6 +968,11 @@ extension GameEventScriptHost {
         startupResult = nil
         isReady = false
         idleSinceMicroseconds = nil
+        if !keepStorage {
+            storage.clear()
+            storage.log.clear()
+            vm?.clearHandleCaches()
+        }
         // Initialization runs again in load order, which registration IDs follow.
         for instance in instances.values.sorted(by: { $0.registrationID < $1.registrationID }) {
             instance.startResult = nil
@@ -861,7 +993,8 @@ extension GameEventScriptHost {
         exact.contains(where: { $0.matches(message) }) || names.contains(where: { $0.matches(message) })
     }
 
-    func sendNamed(_ message: GameEventScriptMessage, publish: Bool, microseconds: Int64, name: GesValue, repeats: Bool) -> Bool {
+    func sendNamed(_ message: GameEventScriptMessage, publish: Bool, microseconds: Int64, name: GesValue, repeats: Bool) throws(GesRuntimeError) -> Bool {
+        if publish { try rejectInternal(message) }
         guard !random.hasActiveScopeFault, let sender = activeHandler?.instance else { return false }
         guard repeats ? microseconds > 0 : microseconds >= 0 else { return false }
         let now = elapsedMicroseconds
@@ -1250,7 +1383,7 @@ extension GameEventScriptHost {
 
     private static func projection(_ binding: GesHandleBinding, _ handle: GesHandle) -> GesSchema? { handle.projection.isEmpty ? nil : binding.type.findProjection(handle.projection) }
 
-    private func heldBinding(_ handle: GesHandle) -> GesHandleBinding? { handleResolvers?[handle.typeName] }
+    private func heldBinding(_ handle: GesHandle) -> GesHandleBinding? { handleResolvers[handle.typeName] }
 
     // Asks again for the answers still pending once a resolver reported arrivals, and queues every held message whose
     // answers are complete and that no earlier message of its route waits ahead of.

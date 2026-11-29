@@ -1,0 +1,102 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+
+@_spi(Compiler) import GameEventScriptRuntime
+@_spi(Syntax) import GameEventScriptSyntax
+
+// What a verb of a transaction block changes (specs/Language.md#transactions).
+enum GesVerbTargetKind {
+    // One entry, written whole or removed.
+    case entry
+    // A top-level field of one entry.
+    case field
+    // One element of a bounded List field of one entry.
+    case element
+    // All parts of one root of a type with a part.
+    case parts
+    // All entries of a store.
+    case store
+}
+
+// A resolved verb path: the internal type, the handle or store expression, the field and its index among the record's
+// fields in canonical (sorted) order, and the element index.
+struct GesVerbTarget {
+    let kind: GesVerbTargetKind
+    let type: GesHandleType
+    let record: GesRecord
+    let handle: GesExpression?
+    let field: GesField?
+    let fieldIndex: Int
+    let index: GesExpression?
+}
+
+enum GesVerbPaths {
+    // Resolves a path to its target, or an error message when the path does not name a part of an internal store. A path
+    // starts at a handle of an internal type, written `@X(key)` or a binding of that handle type, and goes through one
+    // top-level field and at most one list index.
+    static func resolve(
+        _ path: GesExpression,
+        _ typeOf: (String) -> String?,
+        _ handleTypes: [String: GesHandleType],
+        _ types: [String: GesRecord]
+    ) -> Result<GesVerbTarget, GesVerbPathError> {
+        var index: GesExpression?
+        var member: String?
+        var current = path
+        if case .selector(let target, let selector) = current.kind, selector.operation == "index" {
+            index = selector.expressions[0]
+            current = target
+            guard case .member = current.kind else { return .failure(.init("A list index of a verb path follows a field, such as '@Stats(t).bins[3]'.")) }
+        }
+        if case .member(let target, let name) = current.kind {
+            member = name
+            current = target
+            if name.utf8.first == UInt8(ascii: "@") { return .failure(.init("'.\(name)' belongs to the host; a verb changes record fields only.")) }
+        }
+
+        let typeName: String
+        var kind: GesVerbTargetKind = member == nil ? .entry : index == nil ? .field : .element
+        let failure = GesVerbPathError("A verb path starts at a handle of an internal type, such as '@Wave(id)' or a binding of that type.")
+        var handle: GesExpression? = current
+        switch current.kind {
+        case .store(let storeName, let root, let part):
+            typeName = GesAstValidator.trimmedHandleName(storeName)
+            if root == nil { handle = nil }
+            guard let storeType = handleTypes[typeName] else { break }
+            let complete = root != nil && (storeType.part == nil) == (part == nil)
+            if (part != nil && storeType.part == nil) || (member != nil && !complete) {
+                return .failure(.init("A verb path starts at one entry, such as '\(storeName)(\(keyText(storeType)))'."))
+            }
+            if member == nil && !complete { kind = root == nil ? .store : .parts }
+        case .name(let name):
+            guard let declared = typeOf(name), declared.utf8.first == UInt8(ascii: "@"), !declared.utf8.contains(UInt8(ascii: "|")) else { return .failure(failure) }
+            var trimmed = Substring(GesAstValidator.trimmedHandleName(declared))
+            while trimmed.last == "~" { trimmed = trimmed.dropLast() }
+            typeName = String(trimmed)
+        default:
+            return .failure(failure)
+        }
+
+        guard let type = handleTypes[typeName] else { return .failure(.init("Handle type '@\(typeName)' is not declared.")) }
+        if !type.isInternal { return .failure(.init("'@\(typeName)' is not stored by this host, so a transaction cannot change it.")) }
+        guard let record = types[type.stateName] else { return .failure(.init("'@\(typeName)' stores no record of the program.")) }
+        guard let member else { return .success(GesVerbTarget(kind: kind, type: type, record: record, handle: handle, field: nil, fieldIndex: -1, index: nil)) }
+
+        guard let field = record.fields.last(where: { $0.name == member }) else { return .failure(.init("':\(record.name)' has no field '\(member)'.")) }
+        let fieldIndex = canonicalFieldIndex(record, member)
+        if index != nil && !field.isTypedList { return .failure(.init("'\(member)' is no bounded List, so it has no elements.")) }
+        return .success(GesVerbTarget(kind: kind, type: type, record: record, handle: current, field: field, fieldIndex: fieldIndex, index: index))
+    }
+
+    // The position of a field among all fields of the record in canonical key order, which is the order of a Record value.
+    static func canonicalFieldIndex(_ record: GesRecord, _ field: String) -> Int { record.fields.count { GesText.scalarLess($0.name, field) } }
+
+    private static func keyText(_ type: GesHandleType) -> String { type.root == nil ? "id" : type.part == nil ? "root" : "root, part" }
+}
+
+// The message of a verb path that names no part of an internal store.
+struct GesVerbPathError: Error {
+    let message: String
+
+    init(_ message: String) { self.message = message }
+}

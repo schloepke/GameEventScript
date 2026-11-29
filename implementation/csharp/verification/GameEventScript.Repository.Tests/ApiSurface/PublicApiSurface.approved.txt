@@ -10,15 +10,21 @@ sealed class GameEventScript.Api.GameEventScriptHost
   method GameEventScript.Api.GesSubscription SubscribeMessageName(System.String messageName, GameEventScript.Api.IGesNativeMessageHandler handler, System.Collections.Generic.IReadOnlyCollection<System.String> matchingTags, System.Collections.Generic.IReadOnlyCollection<System.String> withoutTags, System.Int32 priority)
   method System.Boolean Receive(GameEventScript.Api.GameEventScriptMessage message)
   method System.Boolean Receive(GameEventScript.Api.GameEventScriptMessage message, System.Int64 source, System.Int32 route, System.Boolean latestReplaces)
+  method System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStoreSnapshot> SnapshotStores()
   method System.Int32 DiscardHeld(System.Int64 source)
-  method System.Void Reset()
+  method System.Int64 StorageBytesOf(System.String typeName)
+  method System.Void Reset(System.Boolean keepStorage)
   method static GameEventScript.Api.GesHostBuilder CreateBuilder()
   property System.Boolean IsIdle { get }
   property System.Boolean IsReady { get }
   property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesTimerInfo> PendingTimers { get }
   property System.Int32 HeldMessageCount { get }
   property System.Int32 PendingMessageCount { get }
+  property System.Int64 DroppedWrites { get }
+  property System.Int64 LastTransactionId { get }
   property System.Int64 SkippedDispatchCount { get }
+  property System.Int64 StorageBytes { get }
+  property System.Int64 StorageLimit { get set }
   property System.Int64? IdleDurationMicroseconds { get }
   property System.Int64? NextMessageDelay { get }
 sealed class GameEventScript.Api.GameEventScriptMessage
@@ -69,6 +75,7 @@ enum GameEventScript.Api.GesBinaryBindKind
   enum-field ExtensionCall = 32
   enum-field OutboundMessage = 33
   enum-field HandleType = 34
+  enum-field StoreType = 35
   enum-field Record = 48
   enum-field ExternalType = 49
 static class GameEventScript.Api.GesBinaryFormat
@@ -414,6 +421,16 @@ enum GameEventScript.Api.GesBytecodeOpCode
   enum-field EmitNamed = 225
   enum-field PublishNamed = 226
   enum-field CancelTimers = 227
+  enum-field TransactionBegin = 228
+  enum-field TransactionArithmetic = 229
+  enum-field TransactionStore = 230
+  enum-field TransactionVerb = 231
+  enum-field TransactionNext = 232
+  enum-field TransactionReplace = 233
+  enum-field TransactionCommit = 234
+  enum-field MakeHandle = 235
+  enum-field StoreBytes = 236
+  enum-field TransactionDefaults = 237
 enum GameEventScript.Api.GesBytecodePatternKind
   enum-field CountAny = 0
   enum-field CountFace = 1
@@ -535,6 +552,7 @@ static class GameEventScript.Api.GesDiagnosticCodes
   field static System.String LinkInvalidProgram
   field static System.String LinkMismatchedExternalTypeConstructor
   field static System.String LinkMismatchedHandleType
+  field static System.String LinkMismatchedStoreType
   field static System.String LinkMissingExtension
   field static System.String LinkMissingExternalTypeConstructor
   field static System.String LinkMissingHandleResolver
@@ -552,6 +570,7 @@ static class GameEventScript.Api.GesDiagnosticCodes
   field static System.String RuntimeIllegalOpcode
   field static System.String RuntimeInitializationLimitReached
   field static System.String RuntimeInstructionPointerOutOfRange
+  field static System.String RuntimeInternalHandleOutbound
   field static System.String RuntimeInvalidExtensionBinding
   field static System.String RuntimeInvalidExternalTypeBinding
   field static System.String RuntimeInvalidHandleState
@@ -574,8 +593,11 @@ static class GameEventScript.Api.GesDiagnosticCodes
   field static System.String ValidateDuplicatePublishArgument
   field static System.String ValidateDuplicateType
   field static System.String ValidateDuplicateVariable
+  field static System.String ValidateForbiddenInTransaction
   field static System.String ValidateHandleTypeNotEnumerable
   field static System.String ValidateHandleWidening
+  field static System.String ValidateInternalHandleOutbound
+  field static System.String ValidateInvalidHandleDeclaration
   field static System.String ValidateInvalidHandleUse
   field static System.String ValidateInvalidIdentifierCase
   field static System.String ValidateInvalidMessageCase
@@ -584,11 +606,13 @@ static class GameEventScript.Api.GesDiagnosticCodes
   field static System.String ValidateInvalidTag
   field static System.String ValidateInvalidTagFilter
   field static System.String ValidateInvalidTypeConstructor
+  field static System.String ValidateInvalidVerb
   field static System.String ValidateMissingCallable
   field static System.String ValidatePredicateFunctionConflict
   field static System.String ValidateShadowedVariable
   field static System.String ValidateUnknownHandleType
   field static System.String ValidateUnresolvedVariable
+  field static System.String ValidateVerbOutsideTransaction
   field static System.String ValidateWrongFunctionArity
   field static System.String ValidateWrongPredicateArity
   method static System.String Decode(GameEventScript.Api.GesProgramFormatErrorCode code)
@@ -879,6 +903,7 @@ sealed class GameEventScript.Api.GesHostBuilder
   method GameEventScript.Api.GesHostBuilder WithRandomSequence(System.Collections.Generic.IReadOnlyList<System.Double> values, System.Int64 fallbackSeed)
   method GameEventScript.Api.GesHostBuilder WithRuntimeLimits(GameEventScript.Api.GesRuntimeLimits limits)
   method GameEventScript.Api.GesHostBuilder WithRuntimeObserver(GameEventScript.Api.IGesRuntimeObserver observer)
+  method GameEventScript.Api.GesHostBuilder WithStorageLimit(System.Int64 bytes)
 sealed class GameEventScript.Api.GesIntegerRange
   ctor GesIntegerRange(System.Int64 from, System.Int64 to, System.Int64 step)
   property System.Int64 From { get }
@@ -1192,6 +1217,7 @@ sealed class GameEventScript.Api.GesRuntimeLimits
   property System.Int32 MaxRandomScopeDepth { get set }
   property System.Int32 MaxRangeItems { get set }
   property System.Int32 MaxRegisterValues { get set }
+  property System.Int32 MaxTransactionLog { get set }
   property System.Int32 MaxValueDepth { get set }
 sealed class GameEventScript.Api.GesSchema
   method GameEventScript.Api.GesBoundSchema Bind(GameEventScript.Api.GesSchemaParameters parameters)
@@ -1541,6 +1567,13 @@ sealed class GameEventScript.Api.GesStoreRoot
   method static System.Boolean op_Inequality(GameEventScript.Api.GesStoreRoot left, GameEventScript.Api.GesStoreRoot right)
   property System.String Name { get set }
   property System.String Path { get set }
+sealed class GameEventScript.Api.GesStoreSnapshot
+  method GameEventScript.Api.GesHandle HandleAt(System.Int32 index)
+  method GameEventScript.Runtime.Values.GesValue RecordAt(System.Int32 index)
+  property System.Collections.Generic.IReadOnlyList<System.String> FieldNames { get }
+  property System.Int32 Count { get }
+  property System.Int64 Bytes { get }
+  property System.String TypeName { get }
 sealed class GameEventScript.Api.GesStoreSourceRoot
   ctor GesStoreSourceRoot(GameEventScript.Api.GesHandle Handle, System.String Path)
   method GameEventScript.Api.GesStoreSourceRoot <Clone>$()
@@ -1574,6 +1607,13 @@ sealed class GameEventScript.Api.GesTimerInfo
   property System.Int64 Deadline { get }
   property System.Int64 Period { get }
   property System.String MessageName { get }
+enum GameEventScript.Api.GesTransactionReason
+  enum-field None = 0
+  enum-field StorageLimit = 1
+  enum-field IndexOutOfBounds = 2
+  enum-field TypeMismatch = 3
+  enum-field FieldRule = 4
+  enum-field NotOwned = 5
 struct GameEventScript.Api.GesUInt16IndexList
   property System.Int32 Length { get }
   property System.Int32 Start { get }
@@ -1705,6 +1745,8 @@ interface GameEventScript.Api.IGesRuntimeObserver
   method System.Void MessageScheduled(GameEventScript.Api.GameEventScriptMessage message, System.Int64 id, System.Int64 deadline, System.Boolean publish, GameEventScript.Runtime.Values.GesValue name, System.Int64 period)
   method System.Void RuntimeError(GameEventScript.Api.GesDiagnostic diagnostic)
   method System.Void RuntimeLimitReached(System.String limitName, System.String detail, System.Int32 limit)
+  method System.Void TransactionCommitted(System.Int64 id, System.Int64 delta)
+  method System.Void TransactionRejected(System.Int64 id, GameEventScript.Api.GesTransactionReason reason)
 interface GameEventScript.Api.IGesStoreFiles
   method System.String Read(System.String root, System.String path)
 interface GameEventScript.Api.IGesStoreSource

@@ -97,6 +97,12 @@ internal sealed class GesAstOptimizer(IReadOnlyDictionary<string, GesExpressionN
             {
                 Expression = OptimizeExpression(expressionStatement.Expression, knownTypeNames)
             },
+            GesTransactionStatementNode transaction => transaction with { Statements = OptimizeStatements(transaction.Statements, knownTypeNames) },
+            GesVerbStatementNode verb => verb with
+            {
+                Path = OptimizeExpression(verb.Path, knownTypeNames),
+                Value = verb.Value is null ? null : OptimizeExpression(verb.Value, knownTypeNames)
+            },
             _ => statement
         };
 
@@ -309,7 +315,11 @@ internal sealed class GesAstOptimizer(IReadOnlyDictionary<string, GesExpressionN
                 Target = OptimizeExpression(member.Target, knownTypeNames)
             },
             GesCombinedCollectionExpressionNode combined => combined with { Sources = OptimizeExpressions(combined.Sources, knownTypeNames) },
-            GesStoreExpressionNode store => store with { Root = store.Root is null ? null : OptimizeExpression(store.Root, knownTypeNames) },
+            GesStoreExpressionNode store => store with
+            {
+                Root = store.Root is null ? null : OptimizeExpression(store.Root, knownTypeNames),
+                Part = store.Part is null ? null : OptimizeExpression(store.Part, knownTypeNames)
+            },
             GesStoreReadExpressionNode storeRead => storeRead with { Root = storeRead.Root is null ? null : OptimizeExpression(storeRead.Root, knownTypeNames) },
             GesCollectionAccessExpressionNode access => access with
             {
@@ -434,6 +444,11 @@ internal sealed class GesAstOptimizer(IReadOnlyDictionary<string, GesExpressionN
             GesMaxSelectorNode maxSelector => maxSelector with
             {
                 Projection = OptimizeExpression(maxSelector.Projection, knownTypeNames)
+            },
+            GesArgExtremaSelectorNode argSelector => argSelector with
+            {
+                Projection = OptimizeExpression(argSelector.Projection, knownTypeNames),
+                Keys = argSelector.Keys is null ? null : OptimizeExpression(argSelector.Keys, knownTypeNames)
             },
             GesContainsSelectorNode containsSelector => containsSelector with
             {

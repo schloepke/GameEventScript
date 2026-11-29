@@ -1,0 +1,372 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+
+@_spi(Syntax) import GameEventScriptSyntax
+
+// Transaction blocks on the host's internal stores (specs/Language.md#transactions, specs/HostRuntime.md#storage): the
+// verbs stage pending rows in GesStorage, the commit writes them. A rejected block skips its remaining verbs; nothing a
+// verb does is a script fault.
+extension GesVirtualMachine {
+    private static let wholeRecord = UInt16.max
+    private static let elementFlag: UInt8 = 0x20
+    private static let withHandleFlag: UInt8 = 0x20
+    private static let checkedCastFlag: UInt8 = 0x40
+
+    private var storage: GesStorage { handleContext!.storage }
+
+    func executeTransactionBegin() {
+        storage.begin()
+        transactionCursor = 0
+        transactionRow = -1
+    }
+
+    func executeTransactionStore(_ instruction: GesBytecodeInstruction) {
+        let storage = self.storage
+        guard !storage.rejected, let (store, row) = pendingRow(storage, instruction) else { return }
+        let value = self.value(Int(instruction.a))
+        let field = instruction.c
+        if field == Self.wholeRecord {
+            if !storage.readRecord(row, value) { storage.reject(.typeMismatch) }
+            return
+        }
+
+        if Int(field) >= store.fieldCount {
+            storage.reject(.typeMismatch)
+            return
+        }
+
+        let slot = storage.field(row, Int(field))
+        if instruction.unitAndFlags & Self.elementFlag != 0 {
+            if value.isNothing {
+                storage.reject(.typeMismatch)
+                return
+            }
+
+            guard let index = Self.elementIndex(storage, slot, self.value(Int(instruction.b))) else { return }
+            var copy = slot.listValue!
+            copy[index] = value
+            storage.setField(row, Int(field), .list(copy))
+            return
+        }
+
+        if value.isNothing {
+            // A cast that turned a value into nothing is a type mismatch; a nothing written as such clears to the default.
+            if instruction.unitAndFlags & Self.checkedCastFlag != 0 && !self.value(Int(instruction.d)).isNothing {
+                storage.reject(.typeMismatch)
+            } else {
+                storage.setField(row, Int(field), store.defaults[Int(field)])
+            }
+            return
+        }
+
+        storage.setField(row, Int(field), value)
+    }
+
+    func executeTransactionArithmetic(_ instruction: GesBytecodeInstruction) {
+        let storage = self.storage
+        guard !storage.rejected, let (store, row) = pendingRow(storage, instruction) else { return }
+        let field = Int(instruction.c)
+        if field >= store.fieldCount {
+            storage.reject(.typeMismatch)
+            return
+        }
+
+        let op = GesTransactionOperator(rawValue: instruction.d) ?? .add
+        let operand = value(Int(instruction.a))
+        let slot = storage.field(row, field)
+        if instruction.unitAndFlags & Self.elementFlag != 0 {
+            guard let index = Self.elementIndex(storage, slot, value(Int(instruction.b))) else { return }
+            var copy = slot.listValue!
+            switch Self.combine(op, &copy[index], operand) {
+            case .mismatch: storage.reject(.typeMismatch)
+            case .notANumber: storage.countDroppedWrite()
+            case .changed: storage.setField(row, field, .list(copy))
+            }
+            return
+        }
+
+        if slot.kind == .list {
+            var copy = slot.listValue!
+            for index in 0..<copy.count {
+                switch Self.combine(op, &copy[index], operand) {
+                case .mismatch:
+                    storage.reject(.typeMismatch)
+                    return
+                case .notANumber: storage.countDroppedWrite()
+                case .changed: break
+                }
+            }
+            storage.setField(row, field, .list(copy))
+            return
+        }
+
+        var result = slot
+        switch Self.combine(op, &result, operand) {
+        case .mismatch: storage.reject(.typeMismatch)
+        case .notANumber: storage.countDroppedWrite()
+        case .changed: storage.setField(row, field, result)
+        }
+    }
+
+    func executeTransactionVerb(_ instruction: GesBytecodeInstruction) {
+        let storage = self.storage
+        if storage.rejected { return }
+        let kind = GesTransactionVerbKind(rawValue: instruction.d) ?? .reject
+        if kind == .reject {
+            storage.reject(GesTransactionReason(rawValue: instruction.c) ?? .none)
+            return
+        }
+
+        guard let store = Self.storeOf(storage, text(instruction.word1)) else { return }
+        let y = Int(instruction.word2)
+        switch kind {
+        case .setDefaults:
+            store.setDefaults(value(y))
+            return
+        case .removeStore:
+            storage.removeAll(store, nil)
+            return
+        case .removeEntry:
+            if let key = Self.entryKey(storage, store, value(y)) { storage.remove(store, key) }
+            return
+        case .removeParts:
+            guard let root = value(y).handleValue, !root.hasPart, let rootType = store.type.root, root.typeName == rootType.name else {
+                storage.reject(.typeMismatch)
+                return
+            }
+            storage.removeAll(store, root)
+            return
+        default: break
+        }
+
+        guard let (_, row) = pendingRow(storage, instruction) else { return }
+        let field = Int(instruction.c)
+        if field >= store.fieldCount {
+            storage.reject(.typeMismatch)
+            return
+        }
+
+        let slot = storage.field(row, field)
+        if slot.kind != .list && slot.kind != .nothing {
+            storage.reject(.typeMismatch)
+            return
+        }
+
+        let items = slot.listValue ?? []
+        if kind == .append {
+            let value = self.value(Int(instruction.a))
+            if value.isNothing {
+                storage.reject(.typeMismatch)
+                return
+            }
+
+            if items.count >= Int(instruction.b) {
+                storage.reject(.indexOutOfBounds)
+                return
+            }
+
+            var grown = items
+            grown.append(value)
+            storage.setField(row, field, .list(grown))
+            return
+        }
+
+        if items.isEmpty {
+            storage.reject(.indexOutOfBounds)
+            return
+        }
+
+        storage.setField(row, field, .list(Array(items.dropFirst())))
+    }
+
+    func executeTransactionNext(_ instruction: GesBytecodeInstruction) {
+        let storage = self.storage
+        let store = storage.store(text(instruction.word1))
+        let row = storage.rejected || store == nil ? -1 : storage.next(store!, &transactionCursor)
+        if row < 0 {
+            transactionCursor = 0
+            transactionRow = -1
+            ip = Int(instruction.word2)
+            return
+        }
+
+        transactionRow = row
+        setValue(Int(instruction.word0), store!.recordOf(storage.fields(row)))
+    }
+
+    func executeTransactionReplace(_ instruction: GesBytecodeInstruction) {
+        let storage = self.storage
+        guard !storage.rejected, transactionRow >= 0, let store = storage.store(text(instruction.word1)) else { return }
+        let fields = storage.fields(transactionRow)
+        var scratch = [GesValue](repeating: .nothing, count: fields.count)
+        if !store.readRecord(value(Int(instruction.word2)), into: &scratch, 0) {
+            storage.reject(.fieldRule)
+            return
+        }
+
+        // The constructor clamps and recomputes; a field it turns from a value into nothing broke a field rule.
+        var source = fields.startIndex
+        for field in 0..<scratch.count {
+            if scratch[field].isNothing && !fields[source].isNothing {
+                storage.reject(.fieldRule)
+                return
+            }
+            source += 1
+        }
+
+        for field in 0..<scratch.count { storage.setField(transactionRow, field, scratch[field]) }
+    }
+
+    func executeTransactionCommit(_ instruction: GesBytecodeInstruction) {
+        let id = storage.commit(handleContext!.runtimeObserver, self)
+        transactionCursor = 0
+        transactionRow = -1
+        if instruction.unitAndFlags & Self.withHandleFlag == 0 { return }
+        let handle = GesHandle.fromWire(typeName: GesHandleType.transactionTypeName, id: .integer(id), version: .nothing, part: .nothing, isKeyed: false)
+        setValue(Int(instruction.word0), .handle(handle))
+    }
+
+    func executeMakeHandle(_ instruction: GesBytecodeInstruction) {
+        let destination = Int(instruction.word0)
+        guard let store = storage.store(text(instruction.word1)),
+            let handle = Self.makeStoreHandle(store.type, value(Int(instruction.word2)), instruction.unitAndFlags & Self.elementFlag != 0, value(Int(instruction.a)))
+        else {
+            setNothing(destination)
+            return
+        }
+
+        setValue(destination, .handle(handle))
+    }
+
+    func executeStoreBytes(_ instruction: GesBytecodeInstruction) { setInteger(Int(instruction.word0), storage.store(text(instruction.word1))?.bytes ?? 0) }
+
+    func executeTransactionDefaults(_ instruction: GesBytecodeInstruction) {
+        if storage.store(text(instruction.word1))?.hasDefaults == true { ip = Int(instruction.word2) }
+    }
+
+    // The handle of an entry of an internal type from its id, or its root and part; nil for a key outside the type's range.
+    private static func makeStoreHandle(_ type: GesHandleType, _ idOrRoot: GesValue, _ hasPart: Bool, _ part: GesValue) -> GesHandle? {
+        guard let rootType = type.root else {
+            guard let key = type.id, let id = keyValue(key, idOrRoot) else { return nil }
+            return GesHandle.fromWire(typeName: type.name, id: id, version: .nothing, part: .nothing, isKeyed: false)
+        }
+        guard let root = idOrRoot.handleValue, !root.hasPart, root.typeName == rootType.name else { return nil }
+        if !hasPart { return GesHandle.fromWire(typeName: type.name, id: root.id, version: .nothing, part: .nothing, isKeyed: false) }
+        guard let partKey = type.part, let partValue = keyValue(partKey, part) else { return nil }
+        return GesHandle.fromWire(typeName: type.name, id: root.id, version: .nothing, part: partValue, isKeyed: true)
+    }
+
+    // A key value inside the key's range: an integer between its bounds, or a Text of at most maxLength UTF-8 bytes.
+    private static func keyValue(_ key: GesHandleKey, _ value: GesValue) -> GesValue? {
+        if key.isText {
+            guard value.kind == .text else { return nil }
+            return key.maxLength <= 0 || Int64(value.textValue!.utf8.count) <= key.maxLength ? value : nil
+        }
+
+        let integer: Int64
+        if value.kind == .integer && value.unit == .none {
+            integer = value.integerValue!
+        } else if value.kind == .float, value.unit == .none, let float = value.floatValue, float.rounded(.down) == float, float >= -9.2233720368547758E18, float < 9.2233720368547758E18 {
+            integer = Int64(float)
+        } else {
+            return nil
+        }
+        return integer >= key.minimum && integer <= key.maximum ? .integer(integer) : nil
+    }
+
+    private static func storeOf(_ storage: GesStorage, _ typeName: String) -> GesInternalStore? {
+        let store = storage.store(typeName)
+        if store == nil { storage.reject(.notOwned) }
+        return store
+    }
+
+    // The key of an entry of the store from a handle of its type, without version, ref or projection; nil rejects.
+    private static func entryKey(_ storage: GesStorage, _ store: GesInternalStore, _ value: GesValue) -> GesHandle? {
+        guard let handle = value.handleValue, handle.typeName == store.type.name else {
+            storage.reject(.typeMismatch)
+            return nil
+        }
+
+        return handle.hasVersion || !handle.ref.isNothing || !handle.projection.isEmpty ? handle.withView(.nothing, "") : handle
+    }
+
+    // The store and pending row of the entry an instruction's object register names, inserted with defaults if missing.
+    private func pendingRow(_ storage: GesStorage, _ instruction: GesBytecodeInstruction) -> (GesInternalStore, Int)? {
+        guard let store = Self.storeOf(storage, text(instruction.word1)), let key = Self.entryKey(storage, store, value(Int(instruction.word2))) else { return nil }
+        return (store, storage.upsert(store, key))
+    }
+
+    // The index of a list element inside the list's bounds; anything else rejects the block.
+    private static func elementIndex(_ storage: GesStorage, _ list: GesValue, _ index: GesValue) -> Int? {
+        guard let items = list.listValue else {
+            storage.reject(list.isNothing ? .indexOutOfBounds : .typeMismatch)
+            return nil
+        }
+
+        guard index.kind == .integer, index.unit == .none, let position = index.integerValue else {
+            storage.reject(.typeMismatch)
+            return nil
+        }
+
+        // Positions are 1-based, as in reads.
+        if position < 1 || position > Int64(items.count) {
+            storage.reject(.indexOutOfBounds)
+            return nil
+        }
+
+        return Int(position) - 1
+    }
+
+    private enum ArithmeticStatus {
+        case changed
+        case mismatch
+        case notANumber
+    }
+
+    private static func numeric(_ value: GesValue) -> Double { value.kind == .integer ? Double(value.integerValue!) : value.floatValue! }
+
+    private static func isNumber(_ value: GesValue) -> Bool { value.kind == .integer || value.kind == .float || value.kind == .percentage }
+
+    // Applies an arithmetic verb to one number: units must agree (a scale factor is unitless or a percentage), a
+    // percentage adds to a quantity by its own magnitude, and a result that is not a number keeps the old value.
+    private static func combine(_ op: GesTransactionOperator, _ target: inout GesValue, _ operand: GesValue) -> ArithmeticStatus {
+        guard isNumber(target), isNumber(operand) else { return .mismatch }
+        let result: GesValue
+        switch op {
+        case .add, .subtract:
+            let sign: Double = op == .add ? 1 : -1
+            if target.kind == .percentage {
+                guard operand.kind == .percentage else { return .mismatch }
+                result = .percentage(target.floatValue! + sign * operand.floatValue!)
+            } else if operand.kind == .percentage {
+                guard target.unit.acceptsPercentage else { return .mismatch }
+                let base = numeric(target)
+                result = .float(base + sign * base * operand.floatValue!, unit: target.unit)
+            } else if target.unit != operand.unit {
+                return .mismatch
+            } else if target.kind == .integer && operand.kind == .integer {
+                let (exact, overflow) = op == .add ? target.integerValue!.addingReportingOverflow(operand.integerValue!) : target.integerValue!.subtractingReportingOverflow(operand.integerValue!)
+                result = overflow ? .float(numeric(target) + sign * numeric(operand), unit: target.unit) : .integer(exact, unit: target.unit)
+            } else {
+                result = .float(numeric(target) + sign * numeric(operand), unit: target.unit)
+            }
+        case .scale:
+            if operand.kind != .percentage && operand.unit != .none { return .mismatch }
+            if target.kind == .percentage {
+                result = .percentage(target.floatValue! * numeric(operand))
+            } else if target.kind == .integer && operand.kind == .integer, case (let product, let overflow) = target.integerValue!.multipliedReportingOverflow(by: operand.integerValue!), !overflow {
+                result = .integer(product, unit: target.unit)
+            } else {
+                result = .float(numeric(target) * numeric(operand), unit: target.unit)
+            }
+        case .raise, .lower:
+            if (target.kind == .percentage) != (operand.kind == .percentage) || target.unit != operand.unit { return .mismatch }
+            let take = op == .raise ? numeric(operand) > numeric(target) : numeric(operand) < numeric(target)
+            result = take ? operand : target
+        }
+
+        if result.isNothing { return .notANumber }
+        target = result
+        return .changed
+    }
+}

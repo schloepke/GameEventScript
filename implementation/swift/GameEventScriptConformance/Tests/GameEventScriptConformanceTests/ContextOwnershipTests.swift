@@ -24,6 +24,6 @@ final class ContextOwnershipTests: XCTestCase {
         XCTAssertFalse(result.outboundAttempted)
         XCTAssertFalse(result.outboundAccepted)
         XCTAssertFalse(result.outboundDeferred)
-        XCTAssertFalse(context.send(message, publish: false, microseconds: 0))
+        XCTAssertFalse(try context.send(message, publish: false, microseconds: 0))
     }
 }

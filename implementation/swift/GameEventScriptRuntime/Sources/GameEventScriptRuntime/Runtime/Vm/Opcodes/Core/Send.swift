@@ -12,10 +12,10 @@ extension GesVirtualMachine {
             }
             micros = delay
         }
-        setBoolean(Int(i.word0), sendResolved(i, publish: i.opcode == .publishInstant || i.opcode == .publishAfter, c, delay: delayed ? micros : nil, name: nil, repeats: false))
+        setBoolean(Int(i.word0), try sendResolved(i, publish: i.opcode == .publishInstant || i.opcode == .publishAfter, c, delay: delayed ? micros : nil, name: nil, repeats: false))
     }
 
-    func sendNamed(_ i: GesBytecodeInstruction, _ c: GesContext) {
+    func sendNamed(_ i: GesBytecodeInstruction, _ c: GesContext) throws {
         guard let micros = readDelay(i.b), let name = readTimerName(i.c) else {
             setBoolean(Int(i.word0), false)
             return
@@ -25,7 +25,7 @@ extension GesVirtualMachine {
             setBoolean(Int(i.word0), false)
             return
         }
-        setBoolean(Int(i.word0), sendResolved(i, publish: i.opcode == .publishNamed, c, delay: micros, name: name, repeats: repeats))
+        setBoolean(Int(i.word0), try sendResolved(i, publish: i.opcode == .publishNamed, c, delay: micros, name: name, repeats: repeats))
     }
 
     func executeCancelTimers(_ i: GesBytecodeInstruction, _ c: GesContext) {
@@ -65,7 +65,7 @@ extension GesVirtualMachine {
         return Int64(rounded)
     }
 
-    private func sendResolved(_ i: GesBytecodeInstruction, publish: Bool, _ c: GesContext, delay: Int64?, name: GesValue?, repeats: Bool) -> Bool {
+    private func sendResolved(_ i: GesBytecodeInstruction, publish: Bool, _ c: GesContext, delay: Int64?, name: GesValue?, repeats: Bool) throws -> Bool {
         let message: GameEventScriptMessage?
         if i.unitAndFlags & 0x80 != 0 { message = value(Int(i.word1)).messageValue } else { message = linked!.outbound[i.word1]?.makeMessage(values(i.word2)) }
         guard var message else { return false }
@@ -73,7 +73,7 @@ extension GesVirtualMachine {
             guard let taggedMessage = try? Self.tagged(message, values(i.a)) else { return false }
             message = taggedMessage
         }
-        if let name { return c.sendNamed(message, publish: publish, microseconds: delay ?? 0, name: name, repeats: repeats) }
-        return c.send(message, publish: publish, microseconds: delay ?? 0)
+        if let name { return try c.sendNamed(message, publish: publish, microseconds: delay ?? 0, name: name, repeats: repeats) }
+        return try c.send(message, publish: publish, microseconds: delay ?? 0)
     }
 }

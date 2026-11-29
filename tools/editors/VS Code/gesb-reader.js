@@ -36,6 +36,10 @@ const SECTION_NAMES = new Map([
 // A HandleType entry's list holds its 64-bit schema hash as four words, least
 // significant first, and its entry address locates state reads instead of a routine.
 const HANDLE_TYPE = 0x22;
+// A StoreType entry's list holds raw words (specs/BinaryFormat.md#bindings): the
+// hash in words 0-3, the state record name in word 4 and the root name in word 6.
+const STORE_TYPE = 0x23;
+const STORE_TYPE_WORDS = 27;
 
 const BINDING_KINDS = new Map([
     [0x10, 'MessageHandler'],
@@ -45,6 +49,7 @@ const BINDING_KINDS = new Map([
     [0x20, 'ExtensionCall'],
     [0x21, 'OutboundMessage'],
     [0x22, 'HandleType'],
+    [0x23, 'StoreType'],
     [0x30, 'Record'],
     [0x31, 'ExternalType'],
 ]);
@@ -332,6 +337,7 @@ function readGesb(bytes) {
         }
         return { resolved, groups };
     };
+    const hashOf = words => '0x' + words.slice(0, 4).map(word => word.toString(16).padStart(4, '0')).reverse().join('');
     const handleTypeHash = entry => {
         if (entry.argumentsList >= lists.length) {
             problem(`A reference names list ${entry.argumentsList}, which does not exist.`);
@@ -342,7 +348,15 @@ function readGesb(bytes) {
             problem(`Handle type hash list ${entry.argumentsList} does not hold four words.`);
             return null;
         }
-        return '0x' + words.map(word => word.toString(16).padStart(4, '0')).reverse().join('');
+        return hashOf(words);
+    };
+    const storeTypeWords = entry => {
+        const words = entry.argumentsList < lists.length ? lists[entry.argumentsList] : null;
+        if (words === null || words.length !== STORE_TYPE_WORDS) {
+            problem(`Store type list ${entry.argumentsList} does not hold ${STORE_TYPE_WORDS} words.`);
+            return null;
+        }
+        return words;
     };
     const metadata = contents.get(0x0001);
     if (metadata) {
@@ -357,7 +371,7 @@ function readGesb(bytes) {
     const sourceMap = contents.get(0x0021) ?? null;
 
     const entries = contents.get(0x0004) ?? [];
-    const routines = entries.filter(entry => entry.kind !== HANDLE_TYPE);
+    const routines = entries.filter(entry => entry.kind !== HANDLE_TYPE && entry.kind !== STORE_TYPE);
     const addresses = [...new Set(routines.map(entry => entry.entry).filter(address => address !== NO_INDEX))].sort((a, b) => a - b);
     const nextAddresses = new Map(addresses.map((address, index) => [address, addresses[index + 1] ?? Infinity]));
     program.bindings = entries.map(entry => {
@@ -368,6 +382,16 @@ function readGesb(bytes) {
                 requiredTags: textList(entry.requiredList), tagAlternatives: handlerList(entry).groups,
                 resolvedArguments: handlerList(entry).resolved, excludedTags: textList(entry.excludedList), entry: null,
                 stateAddress: entry.entry === NO_INDEX ? null : entry.entry,
+                registers: entry.registers, callDepth: entry.callDepth, location: null,
+            };
+        }
+        if (entry.kind === STORE_TYPE) {
+            const words = storeTypeWords(entry);
+            return {
+                kind: BINDING_KINDS.get(entry.kind), id: entry.id === NO_INDEX ? null : entry.id,
+                name: text(entry.nameIndex), arguments: [], hash: words ? hashOf(words) : null,
+                stateRecord: words ? text(words[4]) : null, root: words && words[6] !== NO_INDEX ? text(words[6]) : null,
+                requiredTags: [], tagAlternatives: [], resolvedArguments: [], excludedTags: [], entry: null,
                 registers: entry.registers, callDepth: entry.callDepth, location: null,
             };
         }

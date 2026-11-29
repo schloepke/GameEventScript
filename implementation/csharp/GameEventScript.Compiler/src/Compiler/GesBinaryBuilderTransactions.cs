@@ -1,0 +1,66 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+
+using GameEventScript.Api;
+
+namespace GameEventScript.Compiler;
+
+// The transaction opcodes (specs/Bytecode.md#transactions); each names its internal store by the bare type name in StringIndex.
+internal sealed partial class GesBinaryBuilder
+{
+    // The field immediate of a TransactionStore that writes a whole entry.
+    internal const ushort WholeRecordField = 0xFFFF;
+
+    public GesBinaryBuilder TransactionBegin(bool overwrite)
+        => AddOpcode(GesBytecodeOpCode.TransactionBegin, flags: overwrite ? GesInstructionFlag.Overwrite : GesInstructionFlag.None);
+
+    public GesBinaryBuilder TransactionDefaults(string store, GesLabelRef skip)
+        => AddOpcode(GesBytecodeOpCode.TransactionDefaults, x: GesOperand.Text(store), y: GesOperand.Label(skip));
+
+    public GesBinaryBuilder TransactionSetDefaults(string store, GesRegisterRef record)
+        => TransactionVerb(GesTransactionVerbKind.SetDefaults, store, GesOperand.Register(record));
+
+    public GesBinaryBuilder TransactionStore(string store, GesRegisterRef target, GesRegisterRef value, ushort field, GesRegisterRef? element, GesRegisterRef? uncast)
+    {
+        var flags = (element.HasValue ? GesInstructionFlag.Element : GesInstructionFlag.None) | (uncast.HasValue ? GesInstructionFlag.CheckedCast : GesInstructionFlag.None);
+        return AddOpcode(GesBytecodeOpCode.TransactionStore, flags: flags, x: GesOperand.Text(store), y: GesOperand.Register(target), a: GesOperand.Register(value),
+            b: element is { } index ? GesOperand.Register(index) : default, c: GesOperand.U16(field), d: uncast is { } before ? GesOperand.Register(before) : default);
+    }
+
+    public GesBinaryBuilder TransactionArithmetic(GesTransactionOperator op, string store, GesRegisterRef target, GesRegisterRef value, ushort field, GesRegisterRef? element)
+        => AddOpcode(GesBytecodeOpCode.TransactionArithmetic, flags: element.HasValue ? GesInstructionFlag.Element : GesInstructionFlag.None, x: GesOperand.Text(store),
+            y: GesOperand.Register(target), a: GesOperand.Register(value), b: element is { } index ? GesOperand.Register(index) : default, c: GesOperand.U16(field), d: GesOperand.U16((ushort)op));
+
+    public GesBinaryBuilder TransactionAppend(string store, GesRegisterRef target, GesRegisterRef value, ushort field, ushort bound)
+        => AddOpcode(GesBytecodeOpCode.TransactionVerb, x: GesOperand.Text(store), y: GesOperand.Register(target), a: GesOperand.Register(value), b: GesOperand.U16(bound),
+            c: GesOperand.U16(field), d: GesOperand.U16((ushort)GesTransactionVerbKind.Append));
+
+    public GesBinaryBuilder TransactionRemoveFirst(string store, GesRegisterRef target, ushort field)
+        => AddOpcode(GesBytecodeOpCode.TransactionVerb, x: GesOperand.Text(store), y: GesOperand.Register(target), c: GesOperand.U16(field),
+            d: GesOperand.U16((ushort)GesTransactionVerbKind.RemoveFirst));
+
+    // Removes one entry, every part of a root, or with no target every entry of the store.
+    public GesBinaryBuilder TransactionRemove(GesTransactionVerbKind kind, string store, GesRegisterRef? target)
+        => TransactionVerb(kind, store, target is { } handle ? GesOperand.Register(handle) : default);
+
+    public GesBinaryBuilder TransactionNext(GesRegisterRef destination, string store, GesLabelRef exhausted)
+        => AddOpcode(GesBytecodeOpCode.TransactionNext, dst: GesOperand.Register(destination), x: GesOperand.Text(store), y: GesOperand.Label(exhausted));
+
+    public GesBinaryBuilder TransactionReplace(string store, GesRegisterRef record)
+        => AddOpcode(GesBytecodeOpCode.TransactionReplace, x: GesOperand.Text(store), y: GesOperand.Register(record));
+
+    public GesBinaryBuilder TransactionCommit(GesRegisterRef? handle)
+        => handle is { } destination
+            ? AddOpcode(GesBytecodeOpCode.TransactionCommit, flags: GesInstructionFlag.WithHandle, dst: GesOperand.Register(destination))
+            : AddOpcode(GesBytecodeOpCode.TransactionCommit);
+
+    public GesBinaryBuilder MakeHandle(GesRegisterRef destination, string store, GesRegisterRef key, GesRegisterRef? part)
+        => AddOpcode(GesBytecodeOpCode.MakeHandle, flags: part.HasValue ? GesInstructionFlag.Element : GesInstructionFlag.None, dst: GesOperand.Register(destination),
+            x: GesOperand.Text(store), y: GesOperand.Register(key), a: part is { } partKey ? GesOperand.Register(partKey) : default);
+
+    public GesBinaryBuilder StoreBytes(GesRegisterRef destination, string store)
+        => AddOpcode(GesBytecodeOpCode.StoreBytes, dst: GesOperand.Register(destination), x: GesOperand.Text(store));
+
+    private GesBinaryBuilder TransactionVerb(GesTransactionVerbKind kind, string store, GesOperand target)
+        => AddOpcode(GesBytecodeOpCode.TransactionVerb, x: GesOperand.Text(store), y: target, d: GesOperand.U16((ushort)kind));
+}

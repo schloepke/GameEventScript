@@ -677,12 +677,18 @@ extension GesSyntaxBinder {
     func store(_ store: GesSyntaxNode) throws -> GesExpression {
         var c = cursor(store)
         let start = try c.advance()
-        guard try c.match(.leftParen) else { return node(.store(start.text, nil), start, start) }
+        guard try c.match(.leftParen) else { return node(.store(start.text, nil, nil), start, start) }
         try c.newlines()
         let root = try expression(&c)
         try c.newlines()
+        var part: GesExpression?
+        if try c.match(.comma) {
+            try c.newlines()
+            part = try expression(&c)
+            try c.newlines()
+        }
         try c.expect(.rightParen)
-        return node(.store(start.text, root), start, c.previous)
+        return node(.store(start.text, root, part), start, c.previous)
     }
 
     func parenthesized(_ parenthesized: GesSyntaxNode) throws -> GesExpression {
@@ -775,25 +781,44 @@ extension GesSyntaxBinder {
     }
 
     func selectorAccess(_ input: GesExpression, _ selector: GesSelector, _ end: Int) -> GesExpression {
-        if case .store(let typeName, let root) = input.kind, let read = Self.storeSelector(selector) { return combined(.storeRead(typeName, root, read), input, nil, tokens[end]) }
+        if case .store(let typeName, let root, nil) = input.kind {
+            if selector.operation == "argmax" || selector.operation == "argmin" {
+                // `@X[:argmax e => …]` runs over the records and gives the handle of the winner, from the keys in the same order.
+                var arg = selector
+                arg.keys = ranged(.storeRead(typeName, root, .keys), input)
+                return combined(.selector(ranged(.storeRead(typeName, root, .values), input), arg), input, nil, tokens[end])
+            }
+            if let read = Self.storeSelector(selector) { return combined(.storeRead(typeName, root, read), input, nil, tokens[end]) }
+        }
         let access = combined(.selector(input, selector), input, nil, tokens[end])
         // The object-pattern selector has no range, which leaves the whole access without one.
         return selector.operation == "objectMatch" ? GesExpression(access.kind, GesAstOptimizer.noRange(access.location)) : access
     }
 
-    // The selectors a store reads directly: `[:count]` without a condition, `[:keys]`, `[:values]` and `[:entries]`.
+    // The selectors a store reads directly: `[:count]` without a condition, `[:keys]`, `[:values]`, `[:entries]`, `[:bytes]`
+    // and `[:entryBytes]`; the last two bind as an index by their tag, as in C#.
     static func storeSelector(_ selector: GesSelector) -> GesStoreSelector? {
         switch selector.operation {
         case "count": selector.names.isEmpty && selector.expressions.isEmpty ? .count : nil
         case "keys": .keys
         case "values": .values
         case "entries": .entries
+        case "index":
+            if case .literal(let value) = selector.expressions[0].kind, value.valueKind == .tag, let name = value.textValue {
+                name == "bytes" ? .bytes : name == "entryBytes" ? .entryBytes : nil
+            } else {
+                nil
+            }
         default: nil
         }
     }
 
     func selector(_ c: inout Cursor) throws -> GesSelector {
         if !(c.isOwnToken && c.current.kind.isSelector) { return try indexSelector(&c) }
+        if c.current.text == ":bytes" || c.current.text == ":entryBytes" {
+            let token = try c.advance()
+            return .init(operation: "index", expressions: [node(.literal(try .tag(String(token.text.dropFirst()))), token, token)])
+        }
         let start = c.currentIndex
         let op = String(try c.advance().text.dropFirst())
         try c.newlines()
@@ -816,6 +841,7 @@ extension GesSyntaxBinder {
         case "count", "sum", "average": if !ends { try bindingClause(&c, &s, word: op == "count" ? "where" : nil) }
         case "fold", "reduce": try foldClauses(&c, &s, op)
         case "foreach", "select", "min", "max", "highest", "lowest": try bindingClause(&c, &s, word: nil)
+        case "argmax", "argmin": if !ends { try bindingClause(&c, &s, word: nil) }
         case "first", "last", "single": if !ends { try bindingClause(&c, &s, word: "where") }
         case "map", "group", "order": try keyClause(&c, &s, op)
         case "distinct": if !ends { try keyClause(&c, &s, op) }

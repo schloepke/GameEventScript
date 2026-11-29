@@ -19,6 +19,7 @@ internal partial class GesVirtualMachine
     // The handles of the running message's snapshot: its `resolved` arguments and the handles that came with it, each
     // with whether it was answered missing (specs/HostRuntime.md#resolved-arguments).
     private Dictionary<GesHandle, bool>? _handleSnapshot;
+    private GesHeldSnapshot? _heldSnapshot;
     private GesHandleResolveCall? _handleResolveCall;
     private GesHandleResolveBatch? _handleResolveBatch;
     private HashSet<GesHandle>? _handleBatchSeen;
@@ -37,7 +38,32 @@ internal partial class GesVirtualMachine
         _handleListsCollected = false;
         _handleContext = null;
         _handleSnapshot = null;
+        _heldSnapshot = null;
         ClearStoreHandles();
+    }
+
+    // Empties every state cache, for a host reset that clears the stores.
+    internal void ClearHandleCaches() => ClearHandleStates();
+
+    // Drops what the running invocation and its message's snapshot hold of an entry a commit wrote, so later reads see
+    // the committed state (specs/HostRuntime.md#storage). `revision` is the entry's revision before the commit, or -1
+    // for a new entry; a structural change (an insert or a removal) also drops the cached handle lists of stores.
+    internal void ForgetHandleState(GesHandle key, long revision, bool structural)
+    {
+        if (structural) ClearStoreHandles();
+        if (_handleStates is { Count: > 0 } states) Forget(states, key, revision);
+        if (_heldSnapshot is { } held)
+        {
+            if (held.States.Count > 0) Forget(held.States, key, revision);
+            if (structural && held.Missing.Count > 0 && held.Missing.ContainsKey(key)) held.Missing.Remove(key);
+        }
+    }
+
+    private static void Forget(Dictionary<GesHandle, GesHandleState> states, GesHandle key, long revision)
+    {
+        if (!states.ContainsKey(key) && revision < 0) return;
+        states.Remove(key);
+        if (revision >= 0) states.Remove(key.WithView(GesValue.GesInteger(revision), ""));
     }
 
     // Seeds the invocation's state cache with the snapshot of the message it runs for (specs/HostRuntime.md#resolved-arguments).
@@ -45,6 +71,7 @@ internal partial class GesVirtualMachine
     {
         if (snapshot is null) return;
         _handleSnapshot = snapshot.Missing;
+        _heldSnapshot = snapshot;
         var states = _handleStates ??= new Dictionary<GesHandle, GesHandleState>(GesHandleStateComparer.Instance);
         foreach (var entry in snapshot.States) Cache(states, entry.Key, entry.Value);
     }

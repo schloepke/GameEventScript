@@ -10,7 +10,7 @@ internal static class GesProgramEnumValidation
     internal static bool IsDefined(GesBytecodeOpCode value)
         => (byte)value <= (byte)GesBytecodeOpCode.EntriesOfParts
             || (byte)value >= (byte)GesBytecodeOpCode.Or && (byte)value <= (byte)GesBytecodeOpCode.AngleBetween3D
-            || (byte)value >= (byte)GesBytecodeOpCode.TakeFirst && (byte)value <= (byte)GesBytecodeOpCode.CancelTimers;
+            || (byte)value >= (byte)GesBytecodeOpCode.TakeFirst && (byte)value <= (byte)GesBytecodeOpCode.TransactionDefaults;
 
     internal static bool IsDefined(GesBinaryBindKind value)
         => value is GesBinaryBindKind.MessageHandler
@@ -20,6 +20,7 @@ internal static class GesProgramEnumValidation
             or GesBinaryBindKind.ExtensionCall
             or GesBinaryBindKind.OutboundMessage
             or GesBinaryBindKind.HandleType
+            or GesBinaryBindKind.StoreType
             or GesBinaryBindKind.Record
             or GesBinaryBindKind.ExternalType;
 

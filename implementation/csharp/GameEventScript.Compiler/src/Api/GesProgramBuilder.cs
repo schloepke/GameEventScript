@@ -195,7 +195,8 @@ public sealed class GesProgramBuilder
             errors.Add(conflictModule, $"Name '{conflictName}' is declared as both a predicate and a function", conflictName, GlobalDefinition, ValidatePredicateFunctionConflict, conflictNode);
         }
 
-        GesAstValidator.ValidateModules(modules, callables, validationTypeDefinitions, constants, _handleTypes, _enumerableHandleTypes, errors);
+        var handleTypes = BuildHandleTypeMap(modules, typeDefinitions, errors);
+        GesAstValidator.ValidateModules(modules, callables, validationTypeDefinitions, constants, handleTypes, _enumerableHandleTypes, errors);
         _warnings = errors.Warnings.Count == 0 ? [] : [.. errors.Warnings];
 
         errors.ThrowIfAny();
@@ -206,7 +207,7 @@ public sealed class GesProgramBuilder
             var source = _sources[index];
             sourceDocuments[index] = new GesSourceDocument(checked((uint)index), string.IsNullOrEmpty(source.SourceName) ? "UnknownSource" : source.SourceName!, source.Text);
         }
-        var moduleResult = new GesSyntaxTreeModule(ResolveModuleName(modules, errors), constants, typeDefinitions, callables, handlers, _externalTypeCatalog, sourceDocuments, new Dictionary<string, GesHandleType>(_handleTypes, StringComparer.Ordinal));
+        var moduleResult = new GesSyntaxTreeModule(ResolveModuleName(modules, errors), constants, typeDefinitions, callables, handlers, _externalTypeCatalog, sourceDocuments, handleTypes);
         errors.ThrowIfAny();
         return GesAstOptimizer.Optimize(moduleResult);
     }
@@ -357,6 +358,102 @@ public sealed class GesProgramBuilder
                     return module;
                 }
             }
+        }
+
+        return null;
+    }
+
+    // The declared handle types and the internal ones the sources declare with `handle` (specs/Language.md#internal-stores).
+    // A root may be a declared type or another internal type; declarations resolve in any order.
+    private Dictionary<string, GesHandleType> BuildHandleTypeMap(IReadOnlyList<GesParsedScript> modules, Dictionary<string, GesTypeDefinitionNode> typeDefinitions, GesValidationErrors errors)
+    {
+        var result = new Dictionary<string, GesHandleType>(_handleTypes, StringComparer.Ordinal);
+        result.TryAdd(GesHandleType.TransactionTypeName, GesHandleType.Transaction);
+        List<(GesParsedScript Module, GesHandleDefinitionNode Node)>? pending = null;
+        var declared = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var module in modules)
+        {
+            foreach (var definition in module.HandleDefinitions)
+            {
+                var name = definition.Name.TrimStart('@');
+                if (result.ContainsKey(name) || !declared.Add(name))
+                {
+                    errors.Add(module, $"Handle type '@{name}' is declared more than once.", definition.Name, GesDiagnosticSymbolKind.Type, ValidateInvalidHandleDeclaration, definition);
+                    continue;
+                }
+
+                if (!typeDefinitions.TryGetValue(definition.RecordTypeName, out var record))
+                {
+                    errors.Add(module, $"'@{name}' stores ':{definition.RecordTypeName}', which is no record type of the program.", definition.RecordTypeName, GesDiagnosticSymbolKind.Type, ValidateInvalidHandleDeclaration, definition);
+                    continue;
+                }
+
+                if (UnstorableField(record, typeDefinitions) is { } field)
+                {
+                    errors.Add(module, $"'@{name}' cannot store ':{definition.RecordTypeName}': its field '{field}' has no bounded size.", field, GesDiagnosticSymbolKind.Type, ValidateInvalidHandleDeclaration, definition);
+                    continue;
+                }
+
+                if (definition.Key is { } key && (key.IsText ? key.MaximumLength is < 1 or > 65535 : key.Minimum > key.Maximum))
+                {
+                    errors.Add(module, $"The key of '@{name}' has an empty or too large range.", definition.Name, GesDiagnosticSymbolKind.Type, ValidateInvalidHandleDeclaration, definition);
+                    continue;
+                }
+
+                (pending ??= []).Add((module, definition));
+            }
+        }
+
+        while (pending is { Count: > 0 })
+        {
+            var progressed = false;
+            for (var index = pending.Count - 1; index >= 0; index--)
+            {
+                var (_, definition) = pending[index];
+                GesHandleType? root = null;
+                if (definition.RootName is { } rootName && !result.TryGetValue(rootName.TrimStart('@'), out root)) continue;
+                if (root is { Part: not null })
+                {
+                    progressed = true;
+                    var rootModule = pending[index].Module;
+                    pending.RemoveAt(index);
+                    errors.Add(rootModule, $"'@{definition.Name.TrimStart('@')}' is keyed by '{definition.RootName}', which has a part and is no root.", definition.RootName!, GesDiagnosticSymbolKind.Type, ValidateInvalidHandleDeclaration, definition);
+                    continue;
+                }
+
+                var key = definition.Key is { } k ? GesHandleType.InternalKey(k.IsText, k.Minimum, k.Maximum, k.MaximumLength) : default;
+                var name = definition.Name.TrimStart('@');
+                result[name] = GesHandleType.CreateInternal(name, definition.RecordTypeName, key, root, root is not null && definition.Key is not null);
+                pending.RemoveAt(index);
+                progressed = true;
+            }
+
+            if (progressed) continue;
+            foreach (var (module, definition) in pending)
+                errors.Add(module, $"'@{definition.Name.TrimStart('@')}' is keyed by '{definition.RootName}', which names no handle type or forms a cycle.", definition.RootName!, GesDiagnosticSymbolKind.Type, ValidateInvalidHandleDeclaration, definition);
+            break;
+        }
+
+        return result;
+    }
+
+    // The first field of a stored record without a bounded size: an unbounded List, a Map, an External value or a record
+    // containing one. Script records hold only such fields through their declared types, so the check reads those.
+    private static string? UnstorableField(GesTypeDefinitionNode record, Dictionary<string, GesTypeDefinitionNode> typeDefinitions, int depth = 0)
+    {
+        foreach (var field in record.Fields)
+        {
+            if (field.ComputedExpression is not null) continue;
+            if (field.IsTypedList)
+            {
+                if (field.ListBound <= 0) return field.Name;
+                if (typeDefinitions.TryGetValue(field.ElementTypeName!, out var element) && (depth > 8 || UnstorableField(element, typeDefinitions, depth + 1) is not null)) return field.Name;
+                continue;
+            }
+
+            var type = field.TypeName;
+            if (type is "list" or "map" or "Any" or "handler" or "message" || type.StartsWith("map(", StringComparison.Ordinal) || type.StartsWith("list(", StringComparison.Ordinal)) return field.Name;
+            if (typeDefinitions.TryGetValue(type, out var nested) && (depth > 8 || UnstorableField(nested, typeDefinitions, depth + 1) is not null)) return field.Name;
         }
 
         return null;

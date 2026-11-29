@@ -170,6 +170,36 @@ internal partial class GesVirtualMachine
                     case CheckType:
                         ExecuteCheckType(instruction.DestinationRegister, Register(instruction.XRegister), instruction.TypeKind);
                         break;
+                    case TransactionBegin:
+                        ExecuteTransactionBegin();
+                        break;
+                    case TransactionArithmetic:
+                        ExecuteTransactionArithmetic(in instruction);
+                        break;
+                    case TransactionStore:
+                        ExecuteTransactionStore(in instruction);
+                        break;
+                    case TransactionVerb:
+                        ExecuteTransactionVerb(in instruction);
+                        break;
+                    case TransactionNext:
+                        ExecuteTransactionNext(in instruction);
+                        break;
+                    case TransactionReplace:
+                        ExecuteTransactionReplace(in instruction);
+                        break;
+                    case TransactionCommit:
+                        ExecuteTransactionCommit(in instruction);
+                        break;
+                    case GesBytecodeOpCode.MakeHandle:
+                        ExecuteMakeHandle(in instruction);
+                        break;
+                    case StoreBytes:
+                        ExecuteStoreBytes(in instruction);
+                        break;
+                    case TransactionDefaults:
+                        ExecuteTransactionDefaults(in instruction);
+                        break;
                     case CountStore:
                         ExecuteCountStore(instruction.DestinationRegister, instruction.SecondaryStringIndex);
                         break;

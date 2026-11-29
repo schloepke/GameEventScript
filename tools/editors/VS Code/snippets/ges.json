@@ -37,5 +37,21 @@
       "emit after ${1:1s} ${2:Tick}(${3})$0"
     ],
     "description": "Delayed message"
+  },
+  "Internal store": {
+    "prefix": "ges-handle",
+    "body": [
+      "handle @${1:Unit} of :${2:Unit} with id :Number integer between ${3:1} and ${4:999}$0"
+    ],
+    "description": "Internal store"
+  },
+  "Transaction": {
+    "prefix": "ges-transaction",
+    "body": [
+      "transaction {",
+      "\t$0",
+      "}"
+    ],
+    "description": "Transaction"
   }
 }

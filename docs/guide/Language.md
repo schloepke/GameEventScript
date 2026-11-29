@@ -151,12 +151,40 @@ means `base + base * bonus`. The example therefore prints `Damage: 120`, while
 `base` remains `100`. Similarly, `100 - 20%` gives `80`. The Percentage type
 matters: `100 + 0.2` is ordinary addition and gives `100.2`.
 
-There is no mutable global script state. Each handler invocation has fresh local
-bindings. Keep persistent state in your application, or pass immutable data
-along in subsequent messages. Native handlers and extensions can perform the
-required game-state changes; their side effects and persistence are owned by
-your application. Script immutability does not make these calls pure, and the
-runtime cannot roll back their external effects. See
+There are no global variables. Each handler invocation has fresh local
+bindings. State that outlives a handler lives in your application, in the
+messages you send, or in an internal store that the program declares itself.
+
+> **Since: Unreleased** — internal stores and transactions
+
+`handle` declares a store whose entries the host keeps, one record per key, and
+a `transaction` block changes it all at once or not at all:
+
+```ges
+record :Unit as { hp: :Number clamped between 0 and 100 default 50 }
+handle @Unit of :Unit with id :Number integer between 1 and 999
+
+on Hit(id, damage) {
+  let result be transaction {
+    subtract damage from @Unit(id).hp
+  }
+  if result.status is #rejected { emit Failed(reason: result.reason) }
+  emit Health(hp: @Unit(id).hp)
+}
+```
+
+Inside the block, the verbs `set`, `add`, `subtract`, `scale`, `raise`, `lower`,
+`append` and `remove` stage changes, and reads still see the stores as they were
+before the block. The host checks each changed entry against its record type and
+the storage limit, then applies every change or none. A block cannot send
+messages. A missing entry reads as the record's defaults, and `@Unit[:count]`,
+`@Unit[:bytes]` and `[:argmax]` work over the whole store. See
+[internal stores](../../specs/Language.md#internal-stores) and
+[transactions](../../specs/Language.md#transactions).
+
+Native handlers and extensions can perform other game-state changes; their side
+effects and persistence are owned by your application. A transaction never
+rolls back their external effects. See
 [state ownership](../../specs/Language.md#state-ownership).
 
 ## Missing values and decisions

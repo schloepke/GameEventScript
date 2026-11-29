@@ -59,6 +59,7 @@
         "emit": .emit,
         "publish": .publish,
         "cancel": .cancel,
+        "transaction": .transaction,
         "matching": .matching,
         "without": .without,
         "let": .`let`,

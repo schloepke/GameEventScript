@@ -87,6 +87,23 @@ public enum GesDiagnosticCodes {
     /// A projected handle passes to a wider view, or `as` converts it to a schema its projection does not narrow.
     public static let validateHandleWidening = "validate.handleWidening"
 
+    /// A verb (`set`, `add`, `remove`, ...) stands outside a `transaction` block.
+    public static let validateVerbOutsideTransaction = "validate.verbOutsideTransaction"
+
+    /// A `transaction` block contains `emit`, `publish`, `cancel` or another block.
+    public static let validateForbiddenInTransaction = "validate.forbiddenInTransaction"
+
+    /// A `handle` declaration names an unknown record or root, a key out of range, a name already declared, or a record
+    /// with a field a store cannot hold.
+    public static let validateInvalidHandleDeclaration = "validate.invalidHandleDeclaration"
+
+    /// A verb writes a path that does not start at a handle of a known type, a computed field, a store this host does not
+    /// own or a read-only type, or applies to a value of the wrong kind.
+    public static let validateInvalidVerb = "validate.invalidVerb"
+
+    /// A handle of an internal type is published or sent outbound, where it would leave the host.
+    public static let validateInternalHandleOutbound = "validate.internalHandleOutbound"
+
     /// Defines the compile unsupported construct value.
     public static let compileUnsupportedConstruct = "compile.unsupportedConstruct"
 
@@ -134,6 +151,10 @@ public enum GesDiagnosticCodes {
 
     /// The handle type registered with a resolver has another schema hash than the Program's.
     public static let linkMismatchedHandleType = "link.mismatchedHandleType"
+
+    /// The Program declares an internal handle type that a loaded Program declared differently, or whose name a resolver
+    /// of the host already owns (specs/HostRuntime.md#storage).
+    public static let linkMismatchedStoreType = "link.mismatchedStoreType"
 
     /// Defines the link cyclic call graph value.
     public static let linkCyclicCallGraph = "link.cyclicCallGraph"
@@ -211,4 +232,8 @@ public enum GesDiagnosticCodes {
     /// A handle resolver answered that the asking party may not see an object; reported to the runtime observer only, the
     /// read gives `nothing` and the handler continues.
     public static let runtimeHandleNotVisible = "runtime.handleNotVisible"
+
+    /// A published or outbound scheduled message holds a handle of one of the host's internal types, which never leaves
+    /// the host; the send fails and ends the handler.
+    public static let runtimeInternalHandleOutbound = "runtime.internalHandleOutbound"
 }

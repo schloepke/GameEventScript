@@ -127,6 +127,12 @@ internal static class GesHandleStates
             throw Fault(GesDiagnosticCodes.RuntimeInvalidHandleState, $"The resolver of @{handle.TypeName} passed no valid version of its type.", symbol);
         if (answer is GesHandleResolveCall.AnswerKind.Missing or GesHandleResolveCall.AnswerKind.NotVisible)
             return new GesHandleState(default, Resolved(type, handle, passed, symbol, false), answer == GesHandleResolveCall.AnswerKind.NotVisible);
+        // The host's own stores answer Records of the Program's state type, normalized when they were committed.
+        if (type.IsInternal)
+        {
+            var revision = Resolved(type, handle, passed, symbol, true);
+            return new GesHandleState(call.Record, revision, false, default, revision);
+        }
 
         var projection = call.Projection;
         var text = answer == GesHandleResolveCall.AnswerKind.Document ? call.Text! : Print(type, projection, call.Record, symbol);
@@ -325,41 +331,48 @@ internal static class GesHandleStates
 
     // Values that hold a handle with a ref, which never enter the VM. The walk enters only containers that hold a handle;
     // beyond RecursionDepth levels it continues on an explicit stack, so no nesting escapes the check.
-    internal static bool HoldsRef(GesValue value) => value.MayHoldHandle && HoldsRef(value, 0, null);
+    internal static bool HoldsRef(GesValue value) => value.MayHoldHandle && Holds(value, null, 0, null);
+
+    // Values that hold a handle of one of the host's internal types, which never leave the host.
+    internal static bool HoldsInternal(GesValue value, GesStorage storage) => value.MayHoldHandle && Holds(value, storage, 0, null);
 
     private const int RecursionDepth = 256;
 
+    // A handle with a ref, or with `internals` a handle of an internal type.
+    private static bool Matches(GesHandle handle, GesStorage? internals)
+        => internals is null ? !handle.Ref.IsNothing : internals.IsInternal(handle.TypeName);
+
     // Checks the value and its children at once, or pushes the children onto `deep` when it is given.
-    private static bool HoldsRef(GesValue value, int depth, Stack<GesValue>? deep)
+    private static bool Holds(GesValue value, GesStorage? internals, int depth, Stack<GesValue>? deep)
     {
         switch (value.ValueKind)
         {
             case GesBytecodeTypeKind.Handle:
-                return value.Handle is { } handle && !handle.Ref.IsNothing;
+                return value.Handle is { } handle && Matches(handle, internals);
             case GesBytecodeTypeKind.List:
             {
                 var items = value.AsList();
                 for (var index = 0; index < items.Length; index++)
-                    if (ChildHoldsRef(items[index], depth, deep)) return true;
+                    if (ChildHolds(items[index], internals, depth, deep)) return true;
                 return false;
             }
             case GesBytecodeTypeKind.Message when value.ObjectValue is GameEventScriptMessage message:
             {
                 var arguments = message.Arguments;
                 for (var index = 0; index < arguments.Count; index++)
-                    if (ChildHoldsRef(arguments.ValueAt(index), depth, deep)) return true;
+                    if (ChildHolds(arguments.ValueAt(index), internals, depth, deep)) return true;
                 return false;
             }
             case GesBytecodeTypeKind.Map or GesBytecodeTypeKind.Custom when value.AsMap() is { } map:
                 for (var index = 0; index < map.Length; index++)
-                    if (map.HandleKey(index) is { Ref.IsNothing: false } || ChildHoldsRef(map.ValueAt(index), depth, deep)) return true;
+                    if ((map.HandleKey(index) is { } key && Matches(key, internals)) || ChildHolds(map.ValueAt(index), internals, depth, deep)) return true;
                 return false;
             default:
                 return false;
         }
     }
 
-    private static bool ChildHoldsRef(GesValue child, int depth, Stack<GesValue>? deep)
+    private static bool ChildHolds(GesValue child, GesStorage? internals, int depth, Stack<GesValue>? deep)
     {
         if (!child.MayHoldHandle) return false;
         if (deep is not null)
@@ -368,16 +381,25 @@ internal static class GesHandleStates
             return false;
         }
 
-        return depth + 1 < RecursionDepth ? HoldsRef(child, depth + 1, null) : DeepHoldsRef(child);
+        return depth + 1 < RecursionDepth ? Holds(child, internals, depth + 1, null) : DeepHolds(child, internals);
     }
 
-    private static bool DeepHoldsRef(GesValue value)
+    private static bool DeepHolds(GesValue value, GesStorage? internals)
     {
         var pending = new Stack<GesValue>();
         pending.Push(value);
         while (pending.TryPop(out var current))
-            if (HoldsRef(current, 0, pending)) return true;
+            if (Holds(current, internals, 0, pending)) return true;
         return false;
+    }
+
+    // The first message argument that holds a handle of an internal type, or -1.
+    internal static int InternalArgument(GameEventScriptMessage message, GesStorage storage)
+    {
+        var arguments = message.Arguments;
+        for (var index = 0; index < arguments.Count; index++)
+            if (HoldsInternal(arguments.ValueAt(index), storage)) return index;
+        return -1;
     }
 
     // The first message argument that holds a ref, or -1.

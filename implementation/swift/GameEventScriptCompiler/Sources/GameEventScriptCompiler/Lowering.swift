@@ -23,6 +23,8 @@ extension GesCompiler {
                 try statements(body, r, GesScope(scope))
                 r.location = statement.location
                 r.emit(.randomPop)
+            case .transaction(let overwrite, let body, let binding): try transactionStatement(overwrite, body, binding, statement.location, r, scope)
+            case .verb(let verb, let path, let value): try verbStatement(verb, path, value, statement.location, r, scope)
             }
         }
     }
@@ -189,7 +191,7 @@ extension GesCompiler {
         case .list, .map: try collectionLiteral(e, d, r, scope)
         case .member: try memberExpression(e, d, r, scope)
         case .storeRead: try storeReadExpression(e, d, r, scope)
-        case .store: throw compileError("compile.unsupportedConstruct", e.location, phase: .compile)
+        case .store: try storeHandleExpression(e, d, r, scope)
         case .combined: try combinedExpression(e, d, r, scope)
         case .selector: try selectorExpression(e, d, r, scope)
         case .intrinsic: try intrinsicExpression(e, d, r, scope)

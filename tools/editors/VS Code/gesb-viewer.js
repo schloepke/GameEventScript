@@ -103,7 +103,7 @@ const handlerColumns = [
 
 function bindingGroups(allBindings) {
     const bindings = withSourceLabels(allBindings);
-    const known = ['MessageHandler', 'MessageNameHandler', 'OutboundMessage', 'Function', 'Predicate', 'Record', 'ExtensionCall', 'ExternalType', 'HandleType'];
+    const known = ['MessageHandler', 'MessageNameHandler', 'OutboundMessage', 'Function', 'Predicate', 'Record', 'ExtensionCall', 'ExternalType', 'HandleType', 'StoreType'];
     const groups = [
         ['Inbound messages', ['MessageHandler', 'MessageNameHandler'], [signatureColumn, { title: 'Tags', code: true, value: row => shortened(filter(row)) }, ...handlerColumns]],
         ['Outbound messages', ['OutboundMessage'], [signatureColumn, { title: 'Id', numeric: true, value: row => row.id ?? '' }]],
@@ -115,6 +115,12 @@ function bindingGroups(allBindings) {
         ['Handle types', ['HandleType'], [
             { title: 'Name', code: true, value: row => shortened('@' + row.name) },
             { title: 'Schema hash', code: true, value: row => row.hash ?? '' },
+        ]],
+        ['Store types', ['StoreType'], [
+            { title: 'Name', code: true, value: row => shortened('@' + row.name) },
+            { title: 'Record', code: true, value: row => row.stateRecord === null ? '' : shortened(':' + row.stateRecord) },
+            { title: 'Keyed by', code: true, value: row => row.root === null ? '' : shortened('@' + row.root) },
+            { title: 'Hash', code: true, value: row => row.hash ?? '' },
         ]],
     ];
     const sections = groups.map(([title, kinds, columns]) => {

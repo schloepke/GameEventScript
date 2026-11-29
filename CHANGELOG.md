@@ -180,6 +180,30 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `IsExact` (Swift `isExact`); record fields take `:List(T)` with `max n` or `exactly n`, giving `nothing` for a List
   that is too long or an element that does not convert (specs/Schemas.md#fixed-lists,
   specs/Language.md#records-and-custom-types).
+- Internal stores: `handle @Unit of :Unit with id :Number integer between 1 and 999` (or `with id :Text max n`, or
+  `keyed by @Root [with part ...]`) in a script source declares a handle type whose entries the host keeps, one
+  bounded record per key; `@Unit(id)` and `@Part(root, part)` make their handles, a missing entry reads the record
+  defaults, and Programs of one host share a store by name. A differing redeclaration or a resolver of the same name
+  is `link.mismatchedStoreType`; an invalid declaration is `validate.invalidHandleDeclaration`
+  (specs/Language.md#internal-stores, specs/HostRuntime.md#internal-stores).
+- Transactions: `transaction { ... }` changes internal stores all or nothing with the verbs `set`, `add`, `subtract`,
+  `scale`, `raise`, `lower`, `append` and `remove`. The body reads the state before the block and cannot send, cancel
+  or nest (`validate.verbOutsideTransaction`, `validate.forbiddenInTransaction`, `validate.invalidVerb`); a commit
+  normalizes each changed entry through its record type and checks the host's logical-byte storage limit, otherwise
+  the block is rejected with a reason. `let t be transaction { ... }` binds the block's `@Transaction` entry of the
+  bounded host transaction log (`id`, `status`, `reason`, ...) (specs/Language.md#transactions,
+  specs/HostRuntime.md#transaction-log). Internal handles never leave the host: publishing one is
+  `validate.internalHandleOutbound` or `runtime.internalHandleOutbound`.
+- `[:argmax]` and `[:argmin]` give the key of the largest or smallest value of a List or store, and `@X[:bytes]` and
+  `@X[:entryBytes]` the logical size of a store and of its entries (specs/Language.md#transactions,
+  specs/HostRuntime.md#logical-bytes).
+- Host storage API: `GesHostBuilder.WithStorageLimit`, `StorageLimit`, `StorageBytes`, `StorageBytesOf`,
+  `DroppedWrites`, `LastTransactionId`, `SnapshotStores()` with `GesStoreSnapshot`, `GesTransactionReason`,
+  `GesRuntimeLimits.MaxTransactionLog`, the observer callbacks `TransactionCommitted` and `TransactionRejected`, and
+  `Reset(keepStorage)` (specs/PublicApi.md#host-storage). Bytecode adds opcodes `0xE4..0xED` and the `StoreType`
+  binding (0x23); the reserved opcode range now starts at `0xEE` (specs/Bytecode.md#transactions,
+  specs/BinaryFormat.md). The editor grammars, completions and snippets know `handle`, `transaction`, the verbs and
+  the new selectors.
 
 ### Changed
 - Message sets move into the message namespace: `messages Name as (...)` declares a set without `:`, a route names it

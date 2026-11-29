@@ -625,7 +625,8 @@ internal sealed partial class GesBinaryBuilder
 
         private static bool IsControlFlowBoundary(GesBytecodeOpCode opcode)
             => opcode is GesBytecodeOpCode.Jump or GesBytecodeOpCode.JumpIfTrue or GesBytecodeOpCode.JumpIfFalse or GesBytecodeOpCode.JumpIfNotTrue or GesBytecodeOpCode.JumpIfNothing or GesBytecodeOpCode.ReturnVoid or
-                 GesBytecodeOpCode.ReturnValue or GesBytecodeOpCode.RandomPush or GesBytecodeOpCode.RandomPushConstant or GesBytecodeOpCode.RandomPop or GesBytecodeOpCode.IteratorCreateOrJump or GesBytecodeOpCode.IteratorNext;
+                 GesBytecodeOpCode.ReturnValue or GesBytecodeOpCode.RandomPush or GesBytecodeOpCode.RandomPushConstant or GesBytecodeOpCode.RandomPop or GesBytecodeOpCode.IteratorCreateOrJump or GesBytecodeOpCode.IteratorNext or
+                 GesBytecodeOpCode.TransactionNext or GesBytecodeOpCode.TransactionDefaults;
 
         private static bool CanRetargetDestination(GesBytecodeOpCode opcode)
             => opcode switch
@@ -636,7 +637,7 @@ internal sealed partial class GesBinaryBuilder
                     GesBytecodeOpCode.StageRegister or GesBytecodeOpCode.StageNothing or GesBytecodeOpCode.StageTrue or GesBytecodeOpCode.StageFalse or GesBytecodeOpCode.StageInteger or GesBytecodeOpCode.StageFloat or
                     GesBytecodeOpCode.StageText or GesBytecodeOpCode.StageTag or GesBytecodeOpCode.StagePercentage or GesBytecodeOpCode.CreateRecord or GesBytecodeOpCode.RandomPush or GesBytecodeOpCode.RandomPushConstant or
                     GesBytecodeOpCode.RandomPop or GesBytecodeOpCode.IteratorCreateOrJump or GesBytecodeOpCode.IteratorNext or GesBytecodeOpCode.IteratorClose or GesBytecodeOpCode.ListBuilderAdd or GesBytecodeOpCode.MapBuilderAdd or
-                    GesBytecodeOpCode.DistinctBuilderAdd or GesBytecodeOpCode.GroupBuilderAdd or GesBytecodeOpCode.OrderBuilderAdd => false,
+                    GesBytecodeOpCode.DistinctBuilderAdd or GesBytecodeOpCode.GroupBuilderAdd or GesBytecodeOpCode.OrderBuilderAdd or GesBytecodeOpCode.TransactionNext => false,
                 _ => true
             };
     }
@@ -657,7 +658,7 @@ internal sealed partial class GesBinaryBuilder
             for (var index = 0; index + 1 < context.Count; index++)
             {
                 if (remove[index] || remove[index + 1] || context.GetInstruction(index) is not { Destination.Kind: GesOperandKind.Register } instruction ||
-                    instruction.OpCode is GesBytecodeOpCode.IteratorNext or GesBytecodeOpCode.IteratorCreateOrJump ||
+                    instruction.OpCode is GesBytecodeOpCode.IteratorNext or GesBytecodeOpCode.IteratorCreateOrJump or GesBytecodeOpCode.TransactionNext ||
                     context.GetInstruction(index + 1) is not { OpCode: GesBytecodeOpCode.Move, Flags: GesInstructionFlag.None, X.Kind: GesOperandKind.Register, Destination.Kind: GesOperandKind.Register } move ||
                     instruction.Destination.RegisterRef.Id != move.X.RegisterRef.Id || !context.IsTemporary(instruction.Destination.RegisterRef) || instruction.ReadsRegister(move.Destination.RegisterRef) ||
                     readCounts[instruction.Destination.RegisterRef.Id] != 1 || writeCounts[instruction.Destination.RegisterRef.Id] != 1)

@@ -1,0 +1,358 @@
+---
+formatVersion: 1
+suiteId: compile.transactions
+title: Transaction and internal store diagnostics
+kind: compileError
+level: atomic
+categories: [conformance, compiler]
+tags: [stores, transactions, validation]
+---
+
+# Transaction and internal store diagnostics
+
+> [!CAUTION]
+> **Executable Conformance Test Markdown**
+>
+> - This file controls executable conformance tests; it is not free-form documentation.
+> - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
+> - Validate every edit with a conforming parser and runner.
+
+> **Since: Unreleased**
+
+These cases verify the compile-time rules of [transactions](../../../specs/Language.md#transactions) and
+[internal stores](../../../specs/Language.md#internal-stores): `validate.verbOutsideTransaction`,
+`validate.forbiddenInTransaction`, `validate.invalidHandleDeclaration`, `validate.invalidVerb` and
+`validate.internalHandleOutbound` ([Diagnostics](../../../specs/Diagnostics.md)).
+
+---
+
+## Test: a verb outside a transaction block
+
+Store verbs are written only inside a transaction block.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: verb-outside-transaction
+sources:
+  - name: verb-outside-transaction.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :Unit as { hp: :Number default 0, name: :Text default "" }
+handle @Unit of :Unit with id :Number integer between 1 and 99
+on Go {
+  set @Unit(1).hp to 3
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error:
+  phase: validate
+  code: validate.verbOutsideTransaction
+  sourceName: verb-outside-transaction.ges
+  line: 5
+  column: 3
+  endLine: 5
+  endColumn: 23
+```
+
+---
+
+## Test: a transaction block cannot send messages
+
+Sends belong after the commit, never inside the block.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: send-in-transaction
+sources:
+  - name: send-in-transaction.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :Unit as { hp: :Number default 0, name: :Text default "" }
+handle @Unit of :Unit with id :Number integer between 1 and 99
+on Go {
+  transaction {
+    set @Unit(1).hp to 3
+    emit Done
+  }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error:
+  phase: validate
+  code: validate.forbiddenInTransaction
+  sourceName: send-in-transaction.ges
+  line: 7
+  column: 5
+  endLine: 7
+  endColumn: 14
+```
+
+---
+
+## Test: transaction blocks cannot be nested
+
+A transaction block inside another is forbidden.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: nested-transaction
+sources:
+  - name: nested-transaction.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :Unit as { hp: :Number default 0, name: :Text default "" }
+handle @Unit of :Unit with id :Number integer between 1 and 99
+on Go {
+  transaction {
+    transaction { set @Unit(1).hp to 3 }
+  }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error:
+  phase: validate
+  code: validate.forbiddenInTransaction
+  sourceName: nested-transaction.ges
+  line: 6
+  column: 5
+  endLine: 6
+  endColumn: 41
+```
+
+---
+
+## Test: a handle stores a record type of the program
+
+`handle` names a record the program declares.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handle-of-unknown-record
+sources:
+  - name: handle-of-unknown-record.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+handle @Unit of :Ghost with id :Number integer between 1 and 99
+on Go { emit Done }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error:
+  phase: validate
+  code: validate.invalidHandleDeclaration
+  symbol: "Ghost"
+  sourceName: handle-of-unknown-record.ges
+  line: 2
+  column: 1
+  endLine: 2
+  endColumn: 64
+```
+
+---
+
+## Test: an internal store needs bounded fields
+
+Every field of a stored record has a bounded size, so a List field needs a bound.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handle-unbounded-field
+sources:
+  - name: handle-unbounded-field.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :Unit as { scores: :List(:Number) default [] }
+handle @Unit of :Unit with id :Number integer between 1 and 99
+on Go { emit Done }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error:
+  phase: validate
+  code: validate.invalidHandleDeclaration
+  symbol: "scores"
+  sourceName: handle-unbounded-field.ges
+  line: 3
+  column: 1
+  endLine: 3
+  endColumn: 63
+```
+
+---
+
+## Test: arithmetic verbs change numbers
+
+`add` on a Text field is `validate.invalidVerb`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: add-to-text
+sources:
+  - name: add-to-text.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :Unit as { hp: :Number default 0, name: :Text default "" }
+handle @Unit of :Unit with id :Number integer between 1 and 99
+on Go {
+  transaction { add 1 to @Unit(1).name }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error:
+  phase: validate
+  code: validate.invalidVerb
+  symbol: "add"
+  sourceName: add-to-text.ges
+  line: 5
+  column: 17
+  endLine: 5
+  endColumn: 39
+```
+
+---
+
+## Test: set writes one entry, not a store
+
+`set` cannot target a whole store.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: set-whole-store
+sources:
+  - name: set-whole-store.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :Unit as { hp: :Number default 0, name: :Text default "" }
+handle @Unit of :Unit with id :Number integer between 1 and 99
+on Go {
+  transaction { set @Unit to 1 }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error:
+  phase: validate
+  code: validate.invalidVerb
+  symbol: "set"
+  sourceName: set-whole-store.ges
+  line: 5
+  column: 17
+  endLine: 5
+  endColumn: 31
+```
+
+---
+
+## Test: a published message cannot carry an internal handle
+
+An internal handle never leaves its host; publish its id instead.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: publish-internal-handle
+sources:
+  - name: publish-internal-handle.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :Unit as { hp: :Number default 0, name: :Text default "" }
+handle @Unit of :Unit with id :Number integer between 1 and 99
+on Go {
+  publish Seen(unit: @Unit(1))
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error:
+  phase: validate
+  code: validate.internalHandleOutbound
+  symbol: "@Unit"
+  sourceName: publish-internal-handle.ges
+  line: 5
+  column: 22
+  endLine: 5
+  endColumn: 30
+```

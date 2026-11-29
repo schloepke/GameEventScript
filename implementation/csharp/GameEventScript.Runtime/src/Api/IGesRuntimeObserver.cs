@@ -118,4 +118,24 @@ public interface IGesRuntimeObserver
     void MessageDiscarded(long id)
     {
     }
+
+    /// <summary>
+    /// Observes the commit of a transaction block of this host (specs/HostRuntime.md#transactions), after its writes are
+    /// in the stores.
+    /// </summary>
+    /// <param name="id">The host-local transaction id, which the block's <c>@Transaction</c> carries as <c>@id</c>.</param>
+    /// <param name="delta">The change of the logical bytes the host's storage uses; negative when the block freed bytes.</param>
+    void TransactionCommitted(long id, long delta)
+    {
+    }
+
+    /// <summary>
+    /// Observes the rejection of a transaction block of this host, which applied none of its writes. A rejection is not a
+    /// runtime error: the handler goes on.
+    /// </summary>
+    /// <param name="id">The host-local transaction id, which the block's <c>@Transaction</c> carries as <c>@id</c>.</param>
+    /// <param name="reason">Why the block was rejected.</param>
+    void TransactionRejected(long id, GesTransactionReason reason)
+    {
+    }
 }

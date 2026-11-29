@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using GameEventScript.Api;
 using GameEventScript.Syntax;
 
@@ -27,7 +28,7 @@ internal enum GesVerbTargetKind
     Store,
 }
 
-// A resolved verb path: the internal type, the handle or store expression, the field and its index among the record's
+// A resolved verb path: the store's type, the handle or store expression, the field and its index among the record's
 // fields in canonical (sorted) order, and the element index.
 internal sealed record GesVerbTarget(
     GesVerbTargetKind Kind,
@@ -40,15 +41,20 @@ internal sealed record GesVerbTarget(
 
 internal static class GesVerbPaths
 {
-    // Resolves a path to its target; null with an error message when the path does not name a part of an internal store.
-    // A path starts at a handle of an internal type, written `@X(key)` or a binding of that handle type, and goes through
-    // one top-level field and at most one list index.
+    // The records an external type's state schema reads as, made once per type.
+    private static readonly ConditionalWeakTable<GesHandleType, GesTypeDefinitionNode> ExternalRecords = new();
+
+    // Resolves a path to its target; null with an error message when the path does not name a part of a store this host
+    // may write. A path starts at a handle, written `@X(key)` or a binding of that handle type, and goes through one
+    // top-level field and at most one list index. An external type is writable unless `accessOf` marks it read only
+    // (specs/Language.md#ownership); the host decides the rest when the block runs.
     internal static GesVerbTarget? Resolve(
         GesExpressionNode path,
         Func<string, string?> typeOf,
         IReadOnlyDictionary<string, GesHandleType> handleTypes,
         IReadOnlyDictionary<string, GesTypeDefinitionNode> types,
-        out string? error)
+        out string? error,
+        Func<string, GesHandleAccess>? accessOf = null)
     {
         GesExpressionNode? index = null;
         string? member = null;
@@ -95,7 +101,7 @@ internal static class GesVerbPaths
                 typeName = declared.TrimStart('@').TrimEnd('~');
                 break;
             default:
-                error = "A verb path starts at a handle of an internal type, such as '@Wave(id)' or a binding of that type.";
+                error = "A verb path starts at a handle, such as '@Wave(id)' or a binding of a handle type.";
                 return null;
         }
 
@@ -105,13 +111,24 @@ internal static class GesVerbPaths
             return null;
         }
 
+        GesTypeDefinitionNode? record;
         if (!type.IsInternal)
         {
-            error = $"'@{typeName}' is not stored by this host, so a transaction cannot change it.";
-            return null;
-        }
+            if (accessOf?.Invoke(typeName) is GesHandleAccess.ReadOnly or GesHandleAccess.AcceptsChanges)
+            {
+                error = $"'@{typeName}' is read only for this host's scripts, so a transaction cannot change it.";
+                return null;
+            }
 
-        if (!types.TryGetValue(type.StateName, out var record))
+            if (ExternalRecord(type) is not { } external)
+            {
+                error = $"'@{typeName}' has no state, so a transaction cannot change it.";
+                return null;
+            }
+
+            record = external;
+        }
+        else if (!types.TryGetValue(type.StateName, out record))
         {
             error = $"'@{typeName}' stores no record of the program.";
             return null;
@@ -161,6 +178,33 @@ internal static class GesVerbPaths
         Array.Sort(names, GesText.ScalarComparer);
         return names;
     }
+
+    // The record an external type's state reads as: its fields with their schema types, without rules, defaults or
+    // constructor, which the host applies when the block commits. Null for a type without a state.
+    private static GesTypeDefinitionNode? ExternalRecord(GesHandleType type)
+    {
+        if (!type.HasState || type.Resolved.State is not { } state) return null;
+        return ExternalRecords.GetValue(type, _ =>
+        {
+            var fields = new List<GesTypeFieldDefinitionNode>(state.Fields.Length);
+            foreach (var field in state.Fields)
+            {
+                var single = field.Alternatives.Length == 1 ? field.Alternatives[0] : null;
+                if (single is { Kind: GesSchemaTypeKind.List, Element: { Length: 1 } element })
+                    fields.Add(new(field.Name, "list", null, null, null, null, null, TypeName(element[0]), single.Max ?? 0, single.Exact));
+                else fields.Add(new(field.Name, single is null ? "union" : TypeName(single), null, null, null, null));
+            }
+
+            return new GesTypeDefinitionNode(type.StateName, fields);
+        });
+    }
+
+    private static string TypeName(GesResolvedType type) => type.Kind switch
+    {
+        GesSchemaTypeKind.Number => "number",
+        GesSchemaTypeKind.Quantity => "quantity:" + type.Unit.ToSuffix(),
+        _ => type.Kind.ToString().ToLowerInvariant(),
+    };
 
     private static string KeyText(GesHandleType type)
         => type.Root is null ? "id" : type.Part is null ? "root" : "root, part";

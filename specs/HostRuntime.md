@@ -224,11 +224,12 @@ publish-sink callback of a host operation outside pumping, such as `Detach` or a
 captured context's `Emit` or `Publish`; the rejection changes nothing.
 
 `Reset(keepStorage)` (Swift `reset(keepStorage:)`) also decides the host's
-[storage](#storage) (*Since: Unreleased*). By default every internal store is
-emptied, the transaction log cleared, transaction ids start again at 1 and the VM
+[storage](#storage) (*Since: Unreleased*). By default every store the host keeps itself,
+internal or [external](#sources), is emptied, the transaction log cleared, transaction ids start again at 1 and the VM
 drops its cached handle states; with `keepStorage` the stores and the log keep their
 contents. Either way the declared store types, the storage limit and the
-dropped-write count remain.
+dropped-write count remain. Native sources and store files are never touched; the
+host only forgets the states it read of them and their pending [reports](#sources).
 
 ## Random Ownership, Boundaries, and Limits
 
@@ -398,7 +399,8 @@ specifies.
 
 A resolver declares its authority (C# `Authority`, Swift `authority`, a `GesHandleAuthority`):
 
-- **Authoritative**, the default: the resolver reads the objects themselves, such as the owner's store. Every read is
+- **Authoritative**, the default: the resolver reads the objects themselves, such as the owner's store, and makes its
+  host the [owner](Language.md#ownership) of its type, read only unless it is a writable [source](#sources). Every read is
   current, so `h.@resolved` is true; `h.@cached` and `h.@missing` tell whether the object exists.
 - **Cache**: the resolver reads a local copy of another side's objects, such as a [network cache](Network.md#stores).
   A read answers from the copy and may be stale. Only the handles of a message's snapshot, which its
@@ -476,12 +478,52 @@ resolver answers in any order, and the host checks the answer and sorts it into 
   Swift `withEnumerableHandleTypes`); a store read of another type then compiles with the warning
   `validate.handleTypeNotEnumerable`. Without it the compiler does not warn.
 
+### Sources
+
+> **Since: Unreleased**
+
+A host has at most one *source* per handle type; it decides whether the host [owns](Language.md#ownership) the type and
+whether transaction blocks commit to it. The builder registers it, and a second registration for a type that already has
+a source is an argument error; a native source for a type a loaded Program declares fails `Load` with
+`link.mismatchedStoreType` ([Internal stores](#internal-stores)).
+
+| Registration (C#; Swift in [PublicApi](PublicApi.md#handle-sources)) | Source | Blocks that write it |
+| --- | --- | --- |
+| `WithHandleStorage(type)` | the host's own storage, counted and reset like internal stores | commit |
+| `WithHandleSource(type, source)` | a writable native source, an authoritative `IGesHandleSource` | commit, then `Commit` |
+| `WithHandleResolver(type, resolver)`, authoritative | a read-only source: an engine's state, store files | rejected with `#readOnly` |
+| `WithHandleResolver(type, resolver)`, cache | none: another side owns the type | rejected with `#notOwned` |
+| nothing | none | rejected with `#notOwned` |
+
+Only external types with a state take these registrations; the host's storage keeps revisions or content hashes, not
+SHA digests.
+
+- **Commit.** After a block passed every verb, record rule and the [storage limit](#transactions), and before it takes
+  its transaction id, the host passes each writable source the changes of its type in one `Commit` call, in key order,
+  each with its kind (`Created`, `Changed`, `Removed`) and its normalized state. Reads of the committed entries show the new
+  states at once, and the host fires the block's watchers once, as for an internal store. A source never reports its
+  commits back. A throwing `Commit` rejects the block with `#sourceFailed`; the sources called before keep what they took.
+- **Reports.** A native source reports the changes it makes itself with `ReportChanges(changes)` (Swift
+  `reportChanges(_:)`), one batch per call, from the host's serial path. The next frame applies the batches in report
+  order between messages: it forgets the states the host read of their entries and fires the watchers of each batch once,
+  as one committed block does, without a transaction log entry. An empty batch fires nothing, and a change of a type
+  without a native source is an argument error. Between reports a native source reads unchanged: a source that changes
+  an entry reports it before the host's next frame, so the reads and watchers of one frame see one state. The host keeps
+  the states it read for one handler invocation and asks the source again after a report.
+- **Watches.** When a [deferred send](Language.md#deferred-sends) starts or stops watching a type with a native source,
+  the host calls the source's `WatchesChanged(host)` (Swift `watchesChanged(host:)`, default nothing), so it can report
+  only what is watched: `IsWatched(typeName)` tells whether a send watches the type, `WatchedHandles(typeName)` lists the
+  watched entries and roots in key order, or none (C# null, Swift nil) when a send watches the whole store. A throwing
+  `WatchesChanged` is reported to the observer as `runtime.handleResolveFailed`.
+- **Network.** The side of a [network](Network.md#stores) that `owns` a type registers an authoritative resolver for it;
+  a cache is an argument error.
+
 ## Storage
 
 > **Since: Unreleased**
 
 Each host owns the storage of the [internal stores](Language.md#internal-stores) its
-Programs declare, a storage limit, the transaction ids and the
+Programs declare and of the external types it [stores itself](#sources), a storage limit, the transaction ids and the
 [transaction log](#transaction-log). Scripts change it only through
 [transaction blocks](Language.md#transactions); the embedding reads it.
 

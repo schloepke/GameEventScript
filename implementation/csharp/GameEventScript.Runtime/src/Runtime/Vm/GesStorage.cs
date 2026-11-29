@@ -42,7 +42,7 @@ internal sealed class GesStorage
 
     // Whether a handle type name is one of the host's internal types, the built-in `@Transaction` included.
     internal bool IsInternal(string typeName)
-        => _stores.ContainsKey(typeName) || string.Equals(typeName, GesHandleType.TransactionTypeName, StringComparison.Ordinal);
+        => (_stores.TryGetValue(typeName, out var store) && store.Type.IsInternal) || string.Equals(typeName, GesHandleType.TransactionTypeName, StringComparison.Ordinal);
 
     // The store of a declaration; the same name with another declaration hash is a conflict and gives null.
     internal GesInternalStore? Declare(GesHandleType type, ulong hash, out bool created)
@@ -55,6 +55,28 @@ internal sealed class GesStorage
         return store;
     }
 
+    // The store of an external type the host owns (specs/HostRuntime.md#sources): its own storage without a source, or
+    // the shadow of a native source, writable or read-only.
+    internal GesInternalStore DeclareExternal(GesHandleType type, IGesHandleResolver? source, bool writable)
+    {
+        var store = new GesInternalStore(type, source, writable);
+        _stores.Add(type.Name, store);
+        return store;
+    }
+
+    // Loads the committed state of a native source's entry into its shadow before a block changes it; nothing for an
+    // entry the shadow holds or a missing one.
+    internal void Shadow(GesInternalStore store, GesHandle key, in GesValue state)
+    {
+        var slot = store.Find(key);
+        if (slot >= 0 || state.IsNothing) return;
+        slot = store.Insert(~slot, key);
+        var fields = Scratch(store.FieldCount);
+        store.ReadState(state, fields);
+        store.Write(slot, fields, 0, false);
+        fields.Clear();
+    }
+
     // Takes back a store that a failed Load created and no Program uses.
     internal void Forget(string typeName)
     {
@@ -63,7 +85,10 @@ internal sealed class GesStorage
 
     internal void Clear()
     {
-        foreach (var store in _stores.Values) store.Clear();
+        // Native sources keep their objects; only the host's own storage is cleared.
+        foreach (var store in _stores.Values)
+            if (store.Source is null)
+                store.Clear();
         Bytes = 0;
     }
 
@@ -167,11 +192,14 @@ internal sealed class GesStorage
     {
         InBlock = false;
         long delta = 0;
+        if (_reason == GesTransactionReason.None) NormalizeExternal();
         if (_reason == GesTransactionReason.None)
         {
             for (var index = 0; index < _rowCount; index++)
             {
                 var row = _rows[index];
+                // A native source's entries are its own; only the host's storage counts against the limit.
+                if (row.Store.Source is not null) continue;
                 var slot = row.Existed ? row.Store.Find(row.Key) : -1;
                 row.NewBytes = row.Exists ? GesInternalStore.EntryBytesOf(row.Key, row.Fields.AsSpan(0, row.Store.FieldCount)) : 0;
                 delta += row.NewBytes - (slot >= 0 ? row.Store.EntryBytes(slot) : 0);
@@ -180,10 +208,12 @@ internal sealed class GesStorage
             if (Limit > 0 && delta > 0 && Bytes + delta > Limit) _reason = GesTransactionReason.StorageLimit;
         }
 
+        if (_reason == GesTransactionReason.None) CommitSources();
         var id = Log.Add(_reason);
         if (_reason != GesTransactionReason.None)
         {
             ClearRows();
+            ClearShadows();
             observer?.TransactionRejected(id, _reason);
             return id;
         }
@@ -197,7 +227,7 @@ internal sealed class GesStorage
             {
                 if (slot < 0) continue;
                 if (store.Watchers > 0) Events.Add(new(store, row.Key, GesStoreEventKind.Remove));
-                vm?.ForgetHandleState(row.Key, store.Revision(slot), true);
+                vm?.ForgetHandleState(row.Key, store.Source is null ? store.Revision(slot) : -1, true);
                 store.Remove(slot);
                 continue;
             }
@@ -214,15 +244,93 @@ internal sealed class GesStorage
 
             var changed = false;
             for (var field = 0; field < fields.Length && !changed; field++) changed = !fields[field].EqualsValue(in store.Field(slot, field));
-            if (changed) vm?.ForgetHandleState(row.Key, store.Revision(slot), false);
+            if (changed) vm?.ForgetHandleState(row.Key, store.Source is null ? store.Revision(slot) : -1, false);
             store.Write(slot, fields, row.NewBytes, changed);
             if (changed && store.Watchers > 0) Events.Add(new(store, row.Key, GesStoreEventKind.Change));
         }
 
         Bytes += delta;
         ClearRows();
+        ClearShadows();
         observer?.TransactionCommitted(id, delta);
         return id;
+    }
+
+    // Checks every entry a block leaves in an external store against the state schema and takes its normalized fields;
+    // an entry that does not fit rejects the block.
+    private void NormalizeExternal()
+    {
+        for (var index = 0; index < _rowCount; index++)
+        {
+            var row = _rows[index];
+            if (!row.Exists || !row.Store.External) continue;
+            var fields = row.Fields.AsSpan(0, row.Store.FieldCount);
+            if (GesHandleStates.Normalized(row.Store.Type, row.Store.StateRecord(fields)) is not { } state)
+            {
+                _reason = GesTransactionReason.FieldRule;
+                return;
+            }
+
+            row.Store.ReadState(state, fields);
+        }
+    }
+
+    // Hands each writable native source the changes of the block, in key order; a source that throws rejects it.
+    private void CommitSources()
+    {
+        List<GesHandleChange>? changes = null;
+        foreach (var store in _stores.Values)
+        {
+            if (store.Source is not IGesHandleSource source || !store.Writable) continue;
+            changes?.Clear();
+            for (var index = 0; index < _rowCount; index++)
+            {
+                var row = _rows[index];
+                if (row.Store != store) continue;
+                var slot = store.Find(row.Key);
+                var fields = row.Fields.AsSpan(0, store.FieldCount);
+                GesHandleChange change;
+                if (!row.Exists)
+                {
+                    if (slot < 0) continue;
+                    change = new GesHandleChange(GesHandleChangeKind.Removed, row.Key);
+                }
+                else if (slot < 0) change = new GesHandleChange(GesHandleChangeKind.Created, row.Key, store.StateRecord(fields));
+                else
+                {
+                    var changed = false;
+                    for (var field = 0; field < fields.Length && !changed; field++) changed = !fields[field].EqualsValue(in store.Field(slot, field));
+                    if (!changed) continue;
+                    change = new GesHandleChange(GesHandleChangeKind.Changed, row.Key, store.StateRecord(fields));
+                }
+
+                (changes ??= []).Add(change);
+            }
+
+            if (changes is not { Count: > 0 }) continue;
+            changes.Sort(static (left, right) => left.Handle.CompareTo(right.Handle));
+            try
+            {
+                source.Commit(changes.ToArray());
+            }
+            catch (GesFatalRuntimeException)
+            {
+                throw;
+            }
+            catch (Exception)
+            {
+                _reason = GesTransactionReason.SourceFailed;
+                return;
+            }
+        }
+    }
+
+    // Empties the shadows of native sources, which hold entries only while a block runs.
+    private void ClearShadows()
+    {
+        foreach (var store in _stores.Values)
+            if (store.Source is not null && store.Count > 0)
+                store.Clear();
     }
 
     // A scratch span for the fields of one record.
@@ -231,6 +339,8 @@ internal sealed class GesStorage
         if (_scratch.Length < length) _scratch = new GesValue[Math.Max(length, _scratch.Length * 2)];
         return _scratch.AsSpan(0, length);
     }
+
+    internal bool HasRow(GesInternalStore store, GesHandle key) => FindRow(store, key) >= 0;
 
     private int FindRow(GesInternalStore store, GesHandle key)
     {
@@ -348,6 +458,8 @@ internal sealed class GesTransactionLog : IGesHandleResolver
         GesTransactionReason.IndexOutOfBounds => "indexOutOfBounds",
         GesTransactionReason.TypeMismatch => "typeMismatch",
         GesTransactionReason.FieldRule => "fieldRule",
+        GesTransactionReason.ReadOnly => "readOnly",
+        GesTransactionReason.SourceFailed => "sourceFailed",
         _ => "notOwned",
     };
 }

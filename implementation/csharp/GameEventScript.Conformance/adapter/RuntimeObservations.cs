@@ -29,7 +29,7 @@ internal sealed class RuntimeObservations(string publishSink) : IGesRuntimeObser
         var clock = new VirtualClock();
         var builder = GameEventScriptHost.CreateBuilder().WithClock(clock).WithRuntimeObserver(observer)
             .WithExternalTypeRegistry(GameEventScript.Tests.Conformance.GameEventScriptConformanceExternalTypes.Registry)
-            .WithExtensionRegistry(GesGeometryLibrary.Extensions(new RuntimeFixtures())).WithRuntimeLimits(CreateLimits(request.GetProperty("limits")));
+            .WithExtensionRegistry(GesHostLibrary.Extensions(GesGeometryLibrary.Extensions(new RuntimeFixtures()))).WithRuntimeLimits(CreateLimits(request.GetProperty("limits")));
         if (request.GetProperty("publishSink").GetString() != "absent") builder.WithPublishSink(observer);
         handles?.Register(builder);
         RuntimeRandom.Configure(builder, request.GetProperty("random"));

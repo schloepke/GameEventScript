@@ -72,9 +72,10 @@ internal static class GesAstValidator
     // result cache, because a callable's result depends only on the callee and holds for every caller.
     internal static void ValidateModules(IReadOnlyList<GesParsedScript> modules, IReadOnlyDictionary<string, GesCallableDefinition> definitions,
         IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions, IReadOnlyDictionary<string, GesExpressionNode> constants,
-        IReadOnlyDictionary<string, GesHandleType> handleTypes, HashSet<string>? enumerableHandleTypes, GesValidationErrors errors)
+        IReadOnlyDictionary<string, GesHandleType> handleTypes, HashSet<string>? enumerableHandleTypes, IReadOnlyDictionary<string, GesHandleAccess>? handleAccess,
+        bool hostLibrary, GesValidationErrors errors)
     {
-        var callables = new ValidationCallables(definitions, handleTypes, enumerableHandleTypes);
+        var callables = new ValidationCallables(definitions, handleTypes, enumerableHandleTypes, handleAccess, hostLibrary);
         for (var index = 0; index < modules.Count; index++) ValidateModule(modules[index], callables, typeDefinitions, constants, errors);
     }
 
@@ -267,7 +268,7 @@ internal static class GesAstValidator
         }
         else ValidateExpressionReferences(parsedScriptContext, path, callables, typeDefinitions, errors, scope.DeclaredTypes);
         if (verb.Value is not null) ValidateExpressionReferences(parsedScriptContext, verb.Value, callables, typeDefinitions, errors, scope.DeclaredTypes);
-        var target = GesVerbPaths.Resolve(verb.Path, name => scope.DeclaredTypes.TryGetValue(name, out var declared) ? declared : null, callables.HandleTypes, typeDefinitions, out var error);
+        var target = GesVerbPaths.Resolve(verb.Path, name => scope.DeclaredTypes.TryGetValue(name, out var declared) ? declared : null, callables.HandleTypes, typeDefinitions, out var error, callables.HandleAccess);
         error ??= target is null ? null : VerbError(verb.Verb, target);
         if (error is not null) errors.Add(parsedScriptContext, error, VerbName(verb.Verb), GesDiagnosticSymbolKind.Variable, GesDiagnosticCodes.ValidateInvalidVerb, verb);
     }
@@ -383,11 +384,19 @@ internal static class GesAstValidator
     // The callables of one compilation with the result types of those whose classification met no cycle. Such a result depends
     // only on the callee, so every later classification reuses it instead of classifying the callee again.
     private sealed class ValidationCallables(IReadOnlyDictionary<string, GesCallableDefinition> definitions, IReadOnlyDictionary<string, GesHandleType>? handleTypes = null,
-        HashSet<string>? enumerableHandleTypes = null)
+        HashSet<string>? enumerableHandleTypes = null,
+        IReadOnlyDictionary<string, GesHandleAccess>? handleAccess = null, bool hostLibrary = false)
     {
+        // Whether the compiler catalog offers the standard host library, without which `:host` has no function.
+        public bool HostLibrary { get; } = hostLibrary;
+
         // The handle types the host enumerates, or null when the compilation does not know; a store read of any other
         // declared type warns.
         public HashSet<string>? EnumerableHandleTypes { get; } = enumerableHandleTypes;
+
+        // What the host's sources may do with external stores; a type without a mark is unknown.
+        public GesHandleAccess HandleAccess(string name)
+            => handleAccess is not null && handleAccess.TryGetValue(name, out var access) ? access : GesHandleAccess.Unknown;
 
         public IReadOnlyDictionary<string, GesCallableDefinition> Definitions { get; } = definitions;
 
@@ -938,6 +947,10 @@ internal static class GesAstValidator
                     return;
 
                 case GesExtensionCallExpressionNode extensionCall:
+                    // `host` belongs to GES: only the functions of the standard host library exist in it, and only when it is offered.
+                    if (extensionCall.ExtensionName == GesHostLibrary.Namespace && !(callables.HostLibrary && GesHostLibrary.HasFunction(extensionCall.FunctionName, extensionCall.Arguments.Count)))
+                        errors.Add(parsedScriptContext, $"':host.{extensionCall.FunctionName}' is not a function of the standard host library this compilation offers",
+                            $"host.{extensionCall.FunctionName}", GesDiagnosticSymbolKind.Function, GesDiagnosticCodes.ValidateMissingCallable, extensionCall);
                     for (var argumentIndex = 0; argumentIndex < extensionCall.Arguments.Count; argumentIndex++)
                     {
                         var argument = extensionCall.Arguments[argumentIndex];
@@ -964,7 +977,12 @@ internal static class GesAstValidator
                     expression = predicateCall.Value;
                     continue;
 
-                case GesExtensionPredicateExpressionNode extensionPredicate: expression = extensionPredicate.Value; continue;
+                case GesExtensionPredicateExpressionNode extensionPredicate:
+                    if (extensionPredicate.ExtensionName == GesHostLibrary.Namespace)
+                        errors.Add(parsedScriptContext, $"':host.{extensionPredicate.FunctionName}' is not a predicate of the standard host library",
+                            $"host.{extensionPredicate.FunctionName}", GesDiagnosticSymbolKind.Predicate, GesDiagnosticCodes.ValidateMissingCallable, extensionPredicate);
+                    expression = extensionPredicate.Value;
+                    continue;
 
                 case GesSendExpressionNode send:
                     ValidateExpressionReferences(parsedScriptContext, send.Message, callables, typeDefinitions, errors, declaredTypes);

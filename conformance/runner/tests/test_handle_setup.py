@@ -26,7 +26,7 @@ class HandleSetupTests(unittest.TestCase):
 
     def test_corpus_setups_normalize_with_defaults(self):
         setup = handle_setup.prepare(self.script)
-        self.assertEqual({'schemas', 'hostSchemas', 'resolvers', 'answers', 'refAnswers', 'resolveRefs', 'stores', 'lists', 'enumerable', 'caches', 'held'}, set(setup))
+        self.assertEqual({'schemas', 'hostSchemas', 'resolvers', 'answers', 'refAnswers', 'resolveRefs', 'stores', 'lists', 'enumerable', 'caches', 'held', 'access', 'sources'}, set(setup))
         self.assertTrue(setup['answers'])
         for answer in setup['answers']:
             self.assertEqual({'handle', 'answer', 'text', 'version'}, set(answer))

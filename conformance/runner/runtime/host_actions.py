@@ -5,7 +5,7 @@ from core.corpus import InvalidDocument, closed
 from checks.compiler_checks import LINK_NULLABLE, diagnostic
 from checks.lifecycle_checks import duration
 
-OPERATIONS = {'loadProgram', 'detachProgram', 'subscribeHandler', 'unsubscribeHandler', 'advanceMicroseconds', 'resetHost', 'startHost'}
+OPERATIONS = {'loadProgram', 'detachProgram', 'subscribeHandler', 'unsubscribeHandler', 'advanceMicroseconds', 'resetHost', 'startHost', 'setStorageLimit'}
 
 
 def actions(raw, programs, deferred, handlers):
@@ -20,7 +20,8 @@ def actions(raw, programs, deferred, handlers):
         operation = next(iter(operations))
         target = action[operation]
         targets = deferred if operation == 'loadProgram' else programs if operation == 'detachProgram' else handlers
-        if operation == 'advanceMicroseconds':
+        if operation in ('advanceMicroseconds', 'setStorageLimit'):
+            # A storage limit is a nonnegative Int64 byte count like a duration; 0 means no limit.
             duration(target)
         elif operation in ('resetHost', 'startHost'):
             # The host itself is the only target; the result reports whether the host accepted the call.

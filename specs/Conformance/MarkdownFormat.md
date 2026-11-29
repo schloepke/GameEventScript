@@ -505,6 +505,12 @@ when the host rejects it (for example while it is pumping, which is always the
 case inside a native handler). Start reports whether the host is ready afterwards,
 and false when the call is rejected.
 
+> **Since: Unreleased** — storage limit action
+
+`setStorageLimit: "4096"` sets the host's [storage limit](../HostRuntime.md#storage) in logical bytes; its argument is a
+canonical nonnegative Int64 decimal string, and `"0"` removes the limit. It is allowed in `stepActions` and native-handler
+actions, accepts `expectResult` and reports true.
+
 ## Ordered steps
 
 Runtime and performance tests express chronological input in exactly one table
@@ -727,6 +733,10 @@ handles:
 | `stores` | mapping | no | [stores](../Documents.md#stores) the host reads from files and registers as their types' resolvers; only `scriptApi` cases |
 | `lists` | sequence | no | handles the scripted resolvers list for [store reads](../Language.md#stores); only `scriptApi` cases |
 | `enumerable` | sequence of distinct type names without `@` | no | the types the compiler is told enumerate; omitted means the compiler is not told and does not warn |
+| `caches` | sequence of distinct type names without `@` | no | resolvers that are [caches](../HostRuntime.md#handles), not authoritative; only `scriptApi` cases |
+| `held` | sequence of distinct handle text forms | no | handles the cache resolvers report as held; requires `caches`; only `scriptApi` cases |
+| `sources` | sequence of distinct type names without `@` | no | types whose resolver is a writable [source](../HostRuntime.md#sources) that keeps committed states; not in `caches`; only `scriptApi` cases |
+| `access` | mapping of type names without `@` to `writable`, `acceptsChanges` or `readOnly` | no | the [access marks](../Language.md#ownership) the compiler is told; unmarked types are unknown |
 
 Each answer names one object by the handle's text form and has exactly one of `document` (GES document text, read
 against the state schema), `record` (a data literal of the state record), `missing: true` (the object does not

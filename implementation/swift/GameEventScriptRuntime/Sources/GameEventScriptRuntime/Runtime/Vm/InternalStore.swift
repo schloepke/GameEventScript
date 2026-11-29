@@ -29,10 +29,39 @@ final class GesInternalStore: GesHandleResolver {
     // Whether the store knows its fields and defaults, which the first block that writes it passes once.
     private(set) var hasDefaults = false
 
+    // The native source of an external type, or nil when the host stores the entries itself.
+    let source: (any GesHandleResolver)?
+    // Whether the host's blocks may change the store: its own storage or a writable native source.
+    let writable: Bool
+
     init(type: GesHandleType, hash: UInt64) {
         self.type = type
         self.hash = hash
+        source = nil
+        writable = true
     }
+
+    // The store of an external type (specs/HostRuntime.md#sources): the host's own storage when the source is nil, else
+    // the shadow of a native source, which holds only the entries a running block touches. Its fields are the state
+    // schema's fields in canonical order, with their literal defaults.
+    init(type: GesHandleType, source: (any GesHandleResolver)?, writable: Bool) {
+        self.type = type
+        hash = 0
+        self.source = source
+        self.writable = source == nil || writable
+        let schema = type.resolved.state!
+        let names = schema.fields.map(\.name).sorted(by: GesText.scalarLess)
+        fieldNames = names
+        defaults = names.map { name in GesSchemaValues.literalDefault(schema.fields.first { $0.name == name }!) }
+        columns = [[GesValue]](repeating: [], count: names.count)
+        hasDefaults = true
+    }
+
+    // Whether the store holds an external type, whose entries the commit checks against the state schema.
+    var external: Bool { !type.isInternal }
+
+    // Whether the store is the read-only shadow of an authoritative source, which scripts read but cannot change.
+    var readOnly: Bool { !writable }
 
     var fieldCount: Int { fieldNames.count }
 
@@ -145,9 +174,30 @@ final class GesInternalStore: GesHandleResolver {
         var values: [GesValue] = []
         values.reserveCapacity(fieldNames.count)
         for field in 0..<fieldNames.count { values.append(columns[field][slot]) }
-        let record = GesValue.record(typeName: type.stateName, fields: GesValueMap(canonicalKeys: fieldNames, values: values))
+        let record = external ? stateRecord(values[...]) : GesValue.record(typeName: type.stateName, fields: GesValueMap(canonicalKeys: fieldNames, values: values))
         records[slot] = record
         return record
+    }
+
+    // The state Record of an external entry from fields in canonical order; a schema state leaves absent optional fields out.
+    func stateRecord(_ fields: ArraySlice<GesValue>) -> GesValue {
+        var keys: [String] = []
+        var values: [GesValue] = []
+        var name = 0
+        for value in fields {
+            if !value.isNothing {
+                keys.append(fieldNames[name])
+                values.append(value)
+            }
+            name += 1
+        }
+        return GesValue.record(typeName: type.stateName, fields: GesValueMap(canonicalKeys: keys, values: values))
+    }
+
+    // Reads the fields of a state Record by name into canonical order from `start`; an absent field is Nothing.
+    func readState(_ state: GesValue, into fields: inout [GesValue], _ start: Int) {
+        let map = state.asMap
+        for field in 0..<fieldNames.count { fields[start + field] = map?.get(fieldNames[field]) ?? .nothing }
     }
 
     // A Record of the state type from fields in canonical order, for the normalization of a pending entry.
@@ -157,9 +207,14 @@ final class GesInternalStore: GesHandleResolver {
 
     // The fields of a Record of the state type in canonical order, written from `start`; false when it is no such Record.
     func readRecord(_ record: GesValue, into fields: inout [GesValue], _ start: Int) -> Bool {
-        guard record.kind == .record, let name = record.customTypeName, GesText.scalarEqual(name, type.stateName), let map = record.asMap, map.length == fieldNames.count else {
-            return false
+        guard record.kind == .record, let name = record.customTypeName, GesText.scalarEqual(name, type.stateName), let map = record.asMap else { return false }
+        if external {
+            // A schema state may leave optional fields out; it names no field the schema does not declare.
+            for index in 0..<map.length where !fieldNames.contains(where: { GesText.scalarEqual($0, map.key(at: index)) }) { return false }
+            readState(record, into: &fields, start)
+            return true
         }
+        if map.length != fieldNames.count { return false }
         for field in 0..<fieldNames.count {
             if !GesText.scalarEqual(map.key(at: field), fieldNames[field]) { return false }
             fields[start + field] = map.value(at: field)
@@ -169,7 +224,13 @@ final class GesInternalStore: GesHandleResolver {
 
     func resolve(_ call: GesHandleResolveCall) throws {
         let slot = find(call.handle)
-        if slot < 0 { try call.setMissing() } else { try call.setState(record(slot), version: .integer(revisions[slot])) }
+        if slot < 0 {
+            try call.setMissing()
+        } else if type.isInternal || type.version == .revision {
+            try call.setState(record(slot), version: .integer(revisions[slot]))
+        } else {
+            try call.setState(record(slot))
+        }
     }
 
     func handles(root: GesHandle?) throws -> [GesHandle]? {

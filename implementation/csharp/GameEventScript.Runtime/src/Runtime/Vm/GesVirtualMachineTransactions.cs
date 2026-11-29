@@ -169,10 +169,16 @@ internal partial class GesVirtualMachine
                 store.SetDefaults(in Register(instruction.YRegister));
                 return;
             case GesTransactionVerbKind.RemoveStore:
+                if (!ShadowAll(storage, store, null)) return;
                 storage.RemoveAll(store, null);
                 return;
             case GesTransactionVerbKind.RemoveEntry:
-                if (EntryKey(storage, store, in Register(instruction.YRegister)) is { } key) storage.Remove(store, key);
+                if (EntryKey(storage, store, in Register(instruction.YRegister)) is { } key)
+                {
+                    LoadShadow(storage, store, key);
+                    storage.Remove(store, key);
+                }
+
                 return;
             case GesTransactionVerbKind.RemoveParts:
                 if (Register(instruction.YRegister).ObjectValue is not GesHandle root || root.HasPart || store.Type.Root is not { } rootType ||
@@ -182,6 +188,7 @@ internal partial class GesVirtualMachine
                     return;
                 }
 
+                if (!ShadowAll(storage, store, root)) return;
                 storage.RemoveAll(store, root);
                 return;
         }
@@ -345,6 +352,12 @@ internal partial class GesVirtualMachine
     {
         var store = storage.Store(typeName);
         if (store is null) storage.Reject(GesTransactionReason.NotOwned);
+        else if (store.ReadOnly)
+        {
+            storage.Reject(GesTransactionReason.ReadOnly);
+            return null;
+        }
+
         return store;
     }
 
@@ -366,7 +379,31 @@ internal partial class GesVirtualMachine
     private (GesInternalStore Store, int Row)? PendingRow(GesStorage storage, in GesBytecodeInstruction instruction)
     {
         if (StoreOf(storage, instruction.StringIndex) is not { } store || EntryKey(storage, store, in Register(instruction.YRegister)) is not { } key) return null;
+        LoadShadow(storage, store, key);
         return (store, storage.Upsert(store, key));
+    }
+
+    // Loads a writable native source's committed entry into its shadow the first time a block touches it, so the block
+    // starts from the state the source reads (specs/HostRuntime.md#sources).
+    private void LoadShadow(GesStorage storage, GesInternalStore store, GesHandle key)
+    {
+        if (store.Source is null || storage.HasRow(store, key)) return;
+        storage.Shadow(store, key, ResolveHandleState(key).State);
+    }
+
+    // Loads every entry of a writable native source, or of one root's parts, before a block removes them; a source that
+    // does not list its entries rejects the block.
+    private bool ShadowAll(GesStorage storage, GesInternalStore store, GesHandle? root)
+    {
+        if (store.Source is null) return true;
+        if (StoreBinding(store.Type.Name) is not { } binding || GesHandleStates.Handles(binding, root) is not { } handles)
+        {
+            storage.Reject(GesTransactionReason.SourceFailed);
+            return false;
+        }
+
+        for (var index = 0; index < handles.Count; index++) LoadShadow(storage, store, handles[index]);
+        return true;
     }
 
     // The index of a list element inside the list's bounds; anything else rejects the block.

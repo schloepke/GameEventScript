@@ -631,6 +631,10 @@ public enum GesTransactionReason: UInt16, Sendable, CaseIterable {
     case fieldRule = 4
     /// The host does not own a type the block writes.
     case notOwned = 5
+    /// A type the block writes is read only for this host's scripts.
+    case readOnly = 6
+    /// A writable native source refused the block's changes.
+    case sourceFailed = 7
 }
 
 /// Portable value and VM-internal storage identifiers used as bytecode operands.

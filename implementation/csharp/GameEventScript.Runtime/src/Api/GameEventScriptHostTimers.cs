@@ -85,6 +85,7 @@ public sealed partial class GameEventScriptHost
         }
 
         ClearWatchers();
+        _reports?.Clear();
         _startResult = null;
         _idleSinceMicroseconds = null;
         if (!keepStorage)

@@ -23,7 +23,7 @@ extension GesCompiler {
         r.emit(.transactionBegin, flags: overwrite ? Self.overwriteFlag : 0)
         try statements(body, r, GesScope(scope))
         r.location = location
-        for write in transactionWrites! where Self.needsNormalization(write.record) { transactionNormalization(write, r) }
+        for write in transactionWrites! where write.type.isInternal && Self.needsNormalization(write.record) { transactionNormalization(write, r) }
         transactionWrites = outer
         guard let binding else {
             r.emit(.transactionCommit)
@@ -109,8 +109,10 @@ extension GesCompiler {
             return
         }
 
+        // An external store applies its schema's defaults and rules itself when the block commits.
+        let external = !target.type.isInternal
         noteWrite(target)
-        transactionDefaults(target, r)
+        if !external { transactionDefaults(target, r) }
         let handle = try expression(target.handle!, r, scope)
         let field = target.field
         let fieldIndex = target.fieldIndex < 0 ? Self.wholeRecordField : target.fieldIndex
@@ -120,7 +122,7 @@ extension GesCompiler {
         case .set:
             let value = try expression(value!, r, scope)
             let typeName: String? = field.flatMap { field in element != nil ? field.elementType : field.isTypedList ? nil : field.type }
-            guard let typeName else {
+            guard let typeName, !external else {
                 r.emit(.transactionStore, 0, store, handle, payload: Self.operands(value, element ?? 0, fieldIndex, 0), flags: elementFlag)
                 return
             }
@@ -129,8 +131,11 @@ extension GesCompiler {
             r.emit(.transactionStore, 0, store, handle, payload: Self.operands(cast, element ?? 0, fieldIndex, value), flags: elementFlag | Self.checkedCastFlag)
         case .append:
             let value = try expression(value!, r, scope)
-            let cast = r.temporary()
-            try self.cast(cast, value, field!.elementType!, r)
+            var cast = value
+            if !external {
+                cast = r.temporary()
+                try self.cast(cast, value, field!.elementType!, r)
+            }
             let bound = field!.listBound > 0 ? Int(field!.listBound) : 0xFFFF
             r.emit(.transactionVerb, 0, store, handle, payload: Self.operands(cast, bound, fieldIndex, Int(GesTransactionVerbKind.append.rawValue)))
         case .removeFirst:

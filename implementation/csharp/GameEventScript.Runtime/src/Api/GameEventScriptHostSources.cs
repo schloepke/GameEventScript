@@ -1,0 +1,167 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+
+using System;
+using System.Collections.Generic;
+using GameEventScript.Runtime;
+using GameEventScript.Runtime.Values;
+using GameEventScript.Runtime.Vm;
+
+namespace GameEventScript.Api;
+
+public sealed partial class GameEventScriptHost
+{
+    // The batches native sources reported and the next pump applies, in report order (specs/HostRuntime.md#sources).
+    private List<GesHandleChange[]>? _reports;
+
+    private int ReportCount => _reports?.Count ?? 0;
+
+    /// <summary>
+    /// Reports one batch of changes a native source made to its objects (specs/HostRuntime.md#sources): the next
+    /// <see cref="ExecuteFrame"/>, between messages, forgets the states the host read of these entries and fires the
+    /// deferred sends that watch them, once for the whole batch, as for one committed transaction. It writes no
+    /// transaction log entry. A source reports only changes it made itself, never those it took through
+    /// <see cref="IGesHandleSource.Commit"/>; an empty batch fires nothing.
+    /// </summary>
+    /// <param name="changes">The changes; versions, refs and projections of their handles are ignored. The host copies them.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="changes"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">A change names a type the host does not read from a native source.</exception>
+    public void ReportChanges(IReadOnlyList<GesHandleChange> changes)
+    {
+        if (changes is null) throw new ArgumentNullException(nameof(changes));
+        if (changes.Count == 0) return;
+        var batch = new GesHandleChange[changes.Count];
+        for (var index = 0; index < batch.Length; index++)
+        {
+            var change = changes[index];
+            if (change.Handle is not { } handle) throw new ArgumentException("A reported change needs a handle.", nameof(changes));
+            if (Storage.Store(handle.TypeName) is not { Source: not null })
+                throw new ArgumentException($"The handle type {handle.TypeName} has no native source in this host.", nameof(changes));
+            var key = handle.HasVersion || !handle.Ref.IsNothing || handle.Projection.Length > 0 ? handle.WithView(default, "") : handle;
+            batch[index] = new GesHandleChange(change.Kind, key);
+        }
+
+        (_reports ??= []).Add(batch);
+    }
+
+    /// <summary>Returns whether a deferred send of this host watches the store of a handle type now.</summary>
+    /// <param name="typeName">The handle type name without <c>@</c>.</param>
+    /// <returns>Whether a send watches the type, one of its entries or the parts of one root.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="typeName"/> is <see langword="null"/>.</exception>
+    public bool IsWatched(string typeName)
+    {
+        if (typeName is null) throw new ArgumentNullException(nameof(typeName));
+        return Storage.Store(typeName) is { Watchers: > 0 };
+    }
+
+    /// <summary>
+    /// Returns the entries of a handle type that deferred sends of this host watch now, so a native source reports only
+    /// those (<see cref="IGesHandleResolver.WatchesChanged"/>).
+    /// </summary>
+    /// <param name="typeName">The handle type name without <c>@</c>.</param>
+    /// <returns>
+    /// The watched entries and the roots whose parts are watched, distinct and in key order; empty when nothing is
+    /// watched, and <see langword="null"/> when a send watches the whole store.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="typeName"/> is <see langword="null"/>.</exception>
+    public IReadOnlyList<GesHandle>? WatchedHandles(string typeName)
+    {
+        if (typeName is null) throw new ArgumentNullException(nameof(typeName));
+        if (Storage.Store(typeName) is not { Watchers: > 0 } store || _watchers is null) return [];
+        var handles = new List<GesHandle>();
+        foreach (var watcher in _watchers)
+        {
+            if (!watcher.Watching || watcher.Store != store) continue;
+            if (watcher.Key is not { } key) return null;
+            if (!handles.Exists(held => held.CompareTo(key) == 0)) handles.Add(key);
+        }
+
+        handles.Sort(static (left, right) => left.CompareTo(right));
+        return handles;
+    }
+
+    // Makes a registered source the type's source in a new host: the host's storage, a writable source with its shadow, an
+    // authoritative resolver with a read-only shadow that binds watchers and reports, or a cache without a store.
+    internal void AddSource(GesHandleBinding binding)
+    {
+        var type = binding.Type;
+        switch (binding.Kind)
+        {
+            case GesHandleSourceKind.Storage:
+                HandleResolvers.Add(type.Name, new GesHandleBinding(type, Storage.DeclareExternal(type, null, true), GesHandleSourceKind.Storage));
+                return;
+            case GesHandleSourceKind.Writable:
+                Storage.DeclareExternal(type, binding.Resolver, true);
+                break;
+            default:
+                if (type.HasState && binding.Resolver.Authority == GesHandleAuthority.Authoritative) Storage.DeclareExternal(type, binding.Resolver, false);
+                break;
+        }
+
+        HandleResolvers.Add(type.Name, binding);
+    }
+
+    // Applies the reported batches; each fires its watchers once.
+    private void ApplyReports()
+    {
+        var reports = _reports!;
+        for (var index = 0; index < reports.Count; index++)
+        {
+            foreach (var change in reports[index])
+            {
+                if (Storage.Store(change.Handle.TypeName) is not { } store) continue;
+                _vm?.ForgetHandleState(change.Handle, -1, change.Kind != GesHandleChangeKind.Changed);
+                if (store.Watchers == 0) continue;
+                var kind = change.Kind switch
+                {
+                    GesHandleChangeKind.Created => GesStoreEventKind.Insert,
+                    GesHandleChangeKind.Removed => GesStoreEventKind.Remove,
+                    _ => GesStoreEventKind.Change,
+                };
+                Storage.Events.Add(new(store, change.Handle, kind));
+            }
+
+            FireStoreWatchers();
+        }
+
+        reports.Clear();
+    }
+
+    // Tells a native source that its watched entries changed.
+    private void NotifyWatches(GesInternalStore store)
+    {
+        if (store.Source is not { } source) return;
+        try
+        {
+            source.WatchesChanged(this);
+        }
+        catch (GesFatalRuntimeException)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            _observer?.RuntimeError(CreateRuntimeDiagnostic(GesDiagnosticCodes.RuntimeHandleResolveFailed,
+                $"The source of @{store.Type.Name} failed when its watches changed.", GesRuntimeExceptionText.Describe(exception)));
+        }
+    }
+
+    // Whether a native source holds an entry, for a creation or removal watch that already holds.
+    private bool SourceContains(IGesHandleResolver source, GesHandle key)
+    {
+        try
+        {
+            if (source.Contains(key) is { } contains) return contains;
+            if (!HandleResolvers.TryGetValue(key.TypeName, out var binding)) return false;
+            return !GesHandleStates.Resolve(binding, new GesHandleResolveCall(), key, null, 0).State.IsNothing;
+        }
+        catch (GesFatalRuntimeException)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+}

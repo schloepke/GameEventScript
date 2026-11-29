@@ -18,8 +18,11 @@ internal sealed class AdapterHandles
 
     internal static void Validate(JsonElement store)
     {
-        Fields(store, "schemas", "hostSchemas", "resolvers", "answers", "refAnswers", "resolveRefs", "stores", "lists", "enumerable", "caches", "held");
+        Fields(store, "schemas", "hostSchemas", "resolvers", "answers", "refAnswers", "resolveRefs", "stores", "lists", "enumerable", "caches", "held", "access", "sources");
         _ = Parse(store.GetProperty("schemas"));
+        if (store.GetProperty("access").ValueKind != JsonValueKind.Object) throw new ArgumentException("Invalid access marks.");
+        foreach (var mark in store.GetProperty("access").EnumerateObject()) _ = Access(mark.Value.GetString());
+        if (store.GetProperty("sources").ValueKind != JsonValueKind.Array) throw new ArgumentException("Invalid source list.");
         _ = Parse(store.GetProperty("hostSchemas"));
         var resolvers = store.GetProperty("resolvers");
         if (resolvers.ValueKind is not (JsonValueKind.Null or JsonValueKind.Array)) throw new ArgumentException("Invalid resolver list.");
@@ -54,7 +57,11 @@ internal sealed class AdapterHandles
     // Gives the compiler the handle types the sources may name and, when the case says so, the types the host enumerates.
     internal void Configure(GesProgramBuilder builder)
     {
-        builder.WithHandleTypes(Parse(_store.GetProperty("schemas")).HandleTypes);
+        var types = Parse(_store.GetProperty("schemas")).HandleTypes;
+        var marks = _store.GetProperty("access");
+        builder.WithHandleTypes(types.Where(type => !marks.TryGetProperty(type.Name, out _)));
+        foreach (var mark in marks.EnumerateObject())
+            builder.WithHandleTypes(types.Where(type => type.Name == mark.Name), Access(mark.Value.GetString()));
         var enumerable = _store.GetProperty("enumerable");
         if (enumerable.ValueKind == JsonValueKind.Array) builder.WithEnumerableHandleTypes(enumerable.EnumerateArray().Select(name => name.GetString()!));
     }
@@ -93,9 +100,11 @@ internal sealed class AdapterHandles
         var caches = _store.GetProperty("caches").EnumerateArray().Select(name => name.GetString()!).ToHashSet(StringComparer.Ordinal);
         // Handle equality ignores the version, so a pinned handle is held only in exactly the text form's version.
         var held = _store.GetProperty("held").EnumerateArray().Select(handle => GesHandle.Parse(handle.GetString()!).ToString()).ToHashSet(StringComparer.Ordinal);
+        var sources = _store.GetProperty("sources").EnumerateArray().Select(name => name.GetString()!).ToHashSet(StringComparer.Ordinal);
         foreach (var type in set.HandleTypes)
         {
             if (stores.TryGetValue(type.Name, out var store)) builder.WithHandleResolver(type, store);
+            else if (sources.Contains(type.Name)) builder.WithHandleSource(type, new ScriptedSource(new ScriptedResolver(type.Name, answers, refAnswers, lists, calls, null, _waiters)));
             else if (selected is null || selected.Contains(type.Name)) builder.WithHandleResolver(type, new ScriptedResolver(type.Name, answers, refAnswers, lists, calls, caches.Contains(type.Name) ? held : null, _waiters));
         }
     }
@@ -127,6 +136,14 @@ internal sealed class AdapterHandles
 
         return results.ToArray();
     }
+
+    private static GesHandleAccess Access(string? mark) => mark switch
+    {
+        "writable" => GesHandleAccess.Writable,
+        "acceptsChanges" => GesHandleAccess.AcceptsChanges,
+        "readOnly" => GesHandleAccess.ReadOnly,
+        _ => throw new ArgumentException("Invalid access mark."),
+    };
 
     private static GesSchemaSet Parse(JsonElement schemas)
         => GesSchemaSet.Parse(schemas.EnumerateArray().Select((text, index) => new GesSchemaSource($"handles-{index + 1}.gess", text.GetString()!)).ToArray());
@@ -224,6 +241,31 @@ internal sealed class AdapterHandles
             if (!refAnswers.TryGetValue(handle.ToString(), out var answer) || answer.GetProperty("answer").GetString() == "fail")
                 throw new InvalidOperationException("The case's resolver fails for " + handle + ".");
             return answer.GetProperty("answer").GetString() == "missing" ? default : RuntimeValues.Decode(answer.GetProperty("version"));
+        }
+    }
+
+    // A writable source over the case's scripted answers: it keeps the states its host commits and reads them in place of
+    // the answers, a removed entry as missing.
+    private sealed class ScriptedSource(ScriptedResolver answers) : IGesHandleSource
+    {
+        private readonly Dictionary<GesHandle, GesValue> _committed = new();
+
+        public GesHandleAuthority Authority => GesHandleAuthority.Authoritative;
+
+        public IReadOnlyList<GesHandle>? Handles(GesHandle? root) => answers.Handles(root);
+
+        public GesValue ResolveRef(GesHandle handle) => answers.ResolveRef(handle);
+
+        public void Resolve(GesHandleResolveCall call)
+        {
+            if (!_committed.TryGetValue(call.Handle, out var state)) answers.Resolve(call);
+            else if (state.IsNothing) call.SetMissing();
+            else call.SetState(state);
+        }
+
+        public void Commit(IReadOnlyList<GesHandleChange> changes)
+        {
+            foreach (var change in changes) _committed[change.Handle] = change.Kind == GesHandleChangeKind.Removed ? default : change.State;
         }
     }
 }

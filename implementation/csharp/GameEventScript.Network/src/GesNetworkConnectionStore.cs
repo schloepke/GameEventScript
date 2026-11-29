@@ -52,10 +52,15 @@ public sealed partial class GesNetworkConnection
     /// <param name="resolver">The resolver; its <see cref="IGesHandleResolver.Handles"/> lists the store's objects.</param>
     /// <param name="party">The party passed to every resolve call.</param>
     /// <exception cref="ArgumentNullException"><paramref name="type"/> or <paramref name="resolver"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException">The network has no store of the type that this side owns.</exception>
+    /// <exception cref="ArgumentException">
+    /// The network has no store of the type that this side owns, or the resolver is a cache
+    /// (<see cref="GesHandleAuthority.Cache"/>), which never makes a side the owner (specs/Language.md#ownership).
+    /// </exception>
     public void Own(GesHandleType type, IGesHandleResolver resolver, int party = 0)
     {
         if (resolver is null) throw new ArgumentNullException(nameof(resolver));
+        if (resolver.Authority != GesHandleAuthority.Authoritative)
+            throw new ArgumentException("The side that owns a store reads it from an authoritative source, not a cache.", nameof(resolver));
         var link = StoreLink(type, true, out _);
         link.Binding = new GesHandleBinding(link.Type, resolver);
         link.Party = party;

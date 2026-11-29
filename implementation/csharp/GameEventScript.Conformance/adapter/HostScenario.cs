@@ -38,6 +38,7 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
                     "unsubscribeHandler" => _subscriptions.TryGetValue(target, out var subscription) && subscription.Unsubscribe(),
                     "resetHost" => Reset(),
                     "startHost" => StartHost(),
+                    "setStorageLimit" => SetStorageLimit(target),
                     _ => throw new ArgumentException("Unknown host action.")
                 };
                 results.Add(new { result = (bool?)result, errors = Array.Empty<object>() });
@@ -61,6 +62,13 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
         {
             return false;
         }
+    }
+
+    // Sets the host's storage limit in logical bytes; 0 removes it.
+    private bool SetStorageLimit(string? target)
+    {
+        host.StorageLimit = long.Parse(target!, NumberStyles.None, CultureInfo.InvariantCulture);
+        return true;
     }
 
     private bool StartHost()
@@ -130,7 +138,7 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
                 var target = action.GetProperty("target").GetString();
                 var valid = action.GetProperty("operation").GetString() switch
                 {
-                    "advanceMicroseconds" => VirtualClock.ValidDuration(target),
+                    "advanceMicroseconds" or "setStorageLimit" => VirtualClock.ValidDuration(target),
                     "loadProgram" => deferred.Contains(target, StringComparer.Ordinal),
                     "detachProgram" => target is not null && programs.Contains(target),
                     "subscribeHandler" or "unsubscribeHandler" => target is not null && handlers.Contains(target),

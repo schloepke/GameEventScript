@@ -137,6 +137,28 @@ public final class GesHandleType: @unchecked Sendable {
         declarations.values.filter { $0.narrows(state) }.compactMap(\.schema).sorted { Array($0.name.utf8).lexicographicallyPrecedes(Array($1.name.utf8)) }
     }
 
+    /// The fields of an external type's state in declaration order, as a transaction block writes them: each field's
+    /// compiler type name (`number`, `quantity:m`, `list`, `union`, ...), the element type name, bound and exactness of a
+    /// List with one element type. Nil for an internal type or a type without a state.
+    @_spi(Compiler) public var stateFieldTypes: [(name: String, type: String, element: String?, bound: Int64, exact: Bool)]? {
+        guard !isInternal, hasState, let state = resolved.state else { return nil }
+        return state.fields.map { field in
+            let single = field.alternatives.count == 1 ? field.alternatives[0] : nil
+            if let single, single.kind == .list, let element = single.element, element.count == 1 {
+                return (field.name, "list", Self.compilerTypeName(element[0]), single.max ?? 0, single.exact)
+            }
+            return (field.name, single.map(Self.compilerTypeName) ?? "union", nil, 0, false)
+        }
+    }
+
+    private static func compilerTypeName(_ type: GesResolvedType) -> String {
+        switch type.kind {
+        case .number: "number"
+        case .quantity: "quantity:" + type.unit.suffix
+        default: type.kind.rawValue.lowercased()
+        }
+    }
+
     /// The projection of this type's state with a name, or nil when none of that name narrows it.
     @_spi(Compiler) public func findProjection(_ name: String) -> GesSchema? { projections.first { $0.name == name } }
 

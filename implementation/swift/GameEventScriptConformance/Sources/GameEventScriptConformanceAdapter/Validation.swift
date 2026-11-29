@@ -230,7 +230,7 @@ enum Validation {
                 try fields(action, ["operation", "target"])
                 let target = try action.text("target")
                 switch try action.text("operation") {
-                case "advanceMicroseconds": try require(Int64(target).map { $0 >= 0 } == true)
+                case "advanceMicroseconds", "setStorageLimit": try require(Int64(target).map { $0 >= 0 } == true)
                 case "loadProgram": try require(deferred.contains(target))
                 case "detachProgram": try require(programs.contains(target))
                 case "subscribeHandler", "unsubscribeHandler": try require(handlers.contains(target))

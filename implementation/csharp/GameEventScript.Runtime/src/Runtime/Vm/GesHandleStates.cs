@@ -10,10 +10,20 @@ using GameEventScript.Syntax;
 namespace GameEventScript.Runtime.Vm;
 
 // One handle type a host registered with its resolver.
-internal sealed class GesHandleBinding(GesHandleType type, IGesHandleResolver resolver)
+internal sealed class GesHandleBinding(GesHandleType type, IGesHandleResolver resolver, GesHandleSourceKind kind = GesHandleSourceKind.Resolver)
 {
     internal GesHandleType Type { get; } = type;
     internal IGesHandleResolver Resolver { get; } = resolver;
+
+    // Which source the host registered: a resolver (read-only when authoritative), its own storage or a writable source.
+    internal GesHandleSourceKind Kind { get; } = kind;
+}
+
+internal enum GesHandleSourceKind : byte
+{
+    Resolver,
+    Storage,
+    Writable,
 }
 
 // A resolved handle state: the normalized state Record of the read view, or Nothing for a missing or not visible object,
@@ -262,6 +272,22 @@ internal static class GesHandleStates
         if (handle.HasVersion && !VersionEquals(passed, handle.Version))
             throw Fault(GesDiagnosticCodes.RuntimeHandleVersionMismatch, $"The resolver of @{handle.TypeName} delivered another version of {symbol}.", symbol);
         return passed;
+    }
+
+    // The state Record a block commits to an external type, checked and normalized as a resolver's answer is
+    // (specs/HostRuntime.md#sources); null when it does not fit the state schema.
+    internal static GesValue? Normalized(GesHandleType type, GesValue record)
+    {
+        var symbol = "@" + type.Name;
+        try
+        {
+            CheckedState(type, null, Print(type, null, record, symbol), symbol, out var state);
+            return state;
+        }
+        catch (GesVmException)
+        {
+            return null;
+        }
     }
 
     // A Record answer as document text, so it is checked exactly like a document answer.

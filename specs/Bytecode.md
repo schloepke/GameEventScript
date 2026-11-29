@@ -1851,11 +1851,13 @@ replaced by the firing entry's handle at every firing. Watching semantics are ow
 > **Since: Unreleased**
 
 Opcodes `0xE4..0xED` implement [transaction blocks](Language.md#transactions) on the
-host's [internal stores](HostRuntime.md#storage). Every instruction except
+host's [internal stores](HostRuntime.md#storage) and on the stores of external handle
+types ([ownership](Language.md#ownership)). Every instruction except
 `TransactionBegin`, `TransactionCommit` and a Reject `TransactionVerb` names its store
 in `XRegister` as a string index of the type name without `@`; that name must have a
-`StoreType` binding ([BinaryFormat](BinaryFormat.md#bindings)), otherwise the
-instruction is `InvalidOperand`. Unit bits must be zero. The accepted flags are
+`StoreType` or, for an external type, a `HandleType` binding
+([BinaryFormat](BinaryFormat.md#bindings)), otherwise the instruction is
+`InvalidOperand`. Unit bits must be zero. The accepted flags are
 `0x20` for `TransactionBegin` (Overwrite), `TransactionArithmetic` and `MakeHandle`
 (Element) and `TransactionCommit` (WithHandle), `0x20` and `0x40` for
 `TransactionStore` (Element and CheckedCast), and none for the others. A field operand

@@ -20,9 +20,9 @@ extension GesVirtualMachine {
         transactionRow = -1
     }
 
-    func executeTransactionStore(_ instruction: GesBytecodeInstruction) {
+    func executeTransactionStore(_ instruction: GesBytecodeInstruction) throws {
         let storage = self.storage
-        guard !storage.rejected, let (store, row) = pendingRow(storage, instruction) else { return }
+        guard !storage.rejected, let (store, row) = try pendingRow(storage, instruction) else { return }
         let value = self.value(Int(instruction.a))
         let field = instruction.c
         if field == Self.wholeRecord {
@@ -62,9 +62,9 @@ extension GesVirtualMachine {
         storage.setField(row, Int(field), value)
     }
 
-    func executeTransactionArithmetic(_ instruction: GesBytecodeInstruction) {
+    func executeTransactionArithmetic(_ instruction: GesBytecodeInstruction) throws {
         let storage = self.storage
-        guard !storage.rejected, let (store, row) = pendingRow(storage, instruction) else { return }
+        guard !storage.rejected, let (store, row) = try pendingRow(storage, instruction) else { return }
         let field = Int(instruction.c)
         if field >= store.fieldCount {
             storage.reject(.typeMismatch)
@@ -108,7 +108,7 @@ extension GesVirtualMachine {
         }
     }
 
-    func executeTransactionVerb(_ instruction: GesBytecodeInstruction) {
+    func executeTransactionVerb(_ instruction: GesBytecodeInstruction) throws {
         let storage = self.storage
         if storage.rejected { return }
         let kind = GesTransactionVerbKind(rawValue: instruction.d) ?? .reject
@@ -124,22 +124,27 @@ extension GesVirtualMachine {
             store.setDefaults(value(y))
             return
         case .removeStore:
+            if try !shadowAll(storage, store, nil) { return }
             storage.removeAll(store, nil)
             return
         case .removeEntry:
-            if let key = Self.entryKey(storage, store, value(y)) { storage.remove(store, key) }
+            if let key = Self.entryKey(storage, store, value(y)) {
+                try loadShadow(storage, store, key)
+                storage.remove(store, key)
+            }
             return
         case .removeParts:
             guard let root = value(y).handleValue, !root.hasPart, let rootType = store.type.root, root.typeName == rootType.name else {
                 storage.reject(.typeMismatch)
                 return
             }
+            if try !shadowAll(storage, store, root) { return }
             storage.removeAll(store, root)
             return
         default: break
         }
 
-        guard let (_, row) = pendingRow(storage, instruction) else { return }
+        guard let (_, row) = try pendingRow(storage, instruction) else { return }
         let field = Int(instruction.c)
         if field >= store.fieldCount {
             storage.reject(.typeMismatch)
@@ -217,8 +222,8 @@ extension GesVirtualMachine {
         for field in 0..<scratch.count { storage.setField(transactionRow, field, scratch[field]) }
     }
 
-    func executeTransactionCommit(_ instruction: GesBytecodeInstruction) {
-        let id = storage.commit(handleContext!.runtimeObserver, self)
+    func executeTransactionCommit(_ instruction: GesBytecodeInstruction) throws {
+        let id = try storage.commit(handleContext!.runtimeObserver, self)
         transactionCursor = 0
         transactionRow = -1
         if !storage.events.isEmpty { handleContext!.fireStoreWatchers() }
@@ -276,8 +281,14 @@ extension GesVirtualMachine {
     }
 
     private static func storeOf(_ storage: GesStorage, _ typeName: String) -> GesInternalStore? {
-        let store = storage.store(typeName)
-        if store == nil { storage.reject(.notOwned) }
+        guard let store = storage.store(typeName) else {
+            storage.reject(.notOwned)
+            return nil
+        }
+        if store.readOnly {
+            storage.reject(.readOnly)
+            return nil
+        }
         return store
     }
 
@@ -292,9 +303,29 @@ extension GesVirtualMachine {
     }
 
     // The store and pending row of the entry an instruction's object register names, inserted with defaults if missing.
-    private func pendingRow(_ storage: GesStorage, _ instruction: GesBytecodeInstruction) -> (GesInternalStore, Int)? {
+    private func pendingRow(_ storage: GesStorage, _ instruction: GesBytecodeInstruction) throws -> (GesInternalStore, Int)? {
         guard let store = Self.storeOf(storage, text(instruction.word1)), let key = Self.entryKey(storage, store, value(Int(instruction.word2))) else { return nil }
+        try loadShadow(storage, store, key)
         return (store, storage.upsert(store, key))
+    }
+
+    // Loads a writable native source's committed entry into its shadow the first time a block touches it, so the block
+    // starts from the state the source reads (specs/HostRuntime.md#sources).
+    private func loadShadow(_ storage: GesStorage, _ store: GesInternalStore, _ key: GesHandle) throws {
+        if store.source == nil || storage.hasRow(store, key) { return }
+        storage.shadow(store, key, try resolveHandleState(key).state)
+    }
+
+    // Loads every entry of a writable native source, or of one root's parts, before a block removes them; a source that
+    // does not list its entries rejects the block.
+    private func shadowAll(_ storage: GesStorage, _ store: GesInternalStore, _ root: GesHandle?) throws -> Bool {
+        if store.source == nil { return true }
+        guard let binding = linked!.handleResolvers?[store.type.name], let handles = try GesHandleStates.handles(binding, root) else {
+            storage.reject(.sourceFailed)
+            return false
+        }
+        for handle in handles { try loadShadow(storage, store, handle) }
+        return true
     }
 
     // The index of a list element inside the list's bounds; anything else rejects the block.

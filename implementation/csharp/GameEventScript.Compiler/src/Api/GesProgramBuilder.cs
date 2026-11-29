@@ -22,6 +22,7 @@ public sealed class GesProgramBuilder
     private IGesExternalTypeCatalog _externalTypeCatalog = GesEmptyExternalTypeCatalog.Instance;
     private readonly Dictionary<string, GesHandleType> _handleTypes = new(StringComparer.Ordinal);
     private HashSet<string>? _enumerableHandleTypes;
+    private readonly Dictionary<string, GesHandleAccess> _handleAccess = new(StringComparer.Ordinal);
     private IReadOnlyList<GesDiagnostic> _warnings = [];
 
     /// <summary>
@@ -79,12 +80,29 @@ public sealed class GesProgramBuilder
     /// <param name="types">The handle type declarations.</param>
     /// <returns>The current builder instance.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="types"/> or one of its elements is <see langword="null"/>.</exception>
-    public GesProgramBuilder WithHandleTypes(IEnumerable<GesHandleType> types)
+    public GesProgramBuilder WithHandleTypes(IEnumerable<GesHandleType> types) => WithHandleTypes(types, GesHandleAccess.Unknown);
+
+    /// <summary>
+    /// Declares handle types as <see cref="WithHandleTypes(IEnumerable{GesHandleType})"/> does and tells the compiler what
+    /// the sources may do with their stores (specs/Language.md#ownership): a transaction block that writes a type marked
+    /// <see cref="GesHandleAccess.ReadOnly"/> or <see cref="GesHandleAccess.AcceptsChanges"/> is a
+    /// <see cref="GesDiagnosticCodes.ValidateInvalidVerb"/> error, while a block on a writable or unknown type compiles and
+    /// the host decides when it runs. The mark applies to the given types, not to their roots; a later declaration of a
+    /// name replaces its mark.
+    /// </summary>
+    /// <param name="types">The handle type declarations.</param>
+    /// <param name="access">What the sources may do with the stores of these types.</param>
+    /// <returns>The current builder instance.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="types"/> or one of its elements is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="access"/> is no defined value.</exception>
+    public GesProgramBuilder WithHandleTypes(IEnumerable<GesHandleType> types, GesHandleAccess access)
     {
         _ = types ?? throw new ArgumentNullException(nameof(types));
+        if (access is < GesHandleAccess.Unknown or > GesHandleAccess.ReadOnly) throw new ArgumentOutOfRangeException(nameof(access));
         foreach (var type in types)
         {
             _ = type ?? throw new ArgumentNullException(nameof(types));
+            _handleAccess[type.Name] = access;
             for (var current = type; current is not null; current = current.Root)
                 if (ReferenceEquals(current, type) || !_handleTypes.ContainsKey(current.Name)) _handleTypes[current.Name] = current;
         }
@@ -196,7 +214,7 @@ public sealed class GesProgramBuilder
         }
 
         var handleTypes = BuildHandleTypeMap(modules, typeDefinitions, errors);
-        GesAstValidator.ValidateModules(modules, callables, validationTypeDefinitions, constants, handleTypes, _enumerableHandleTypes, errors);
+        GesAstValidator.ValidateModules(modules, callables, validationTypeDefinitions, constants, handleTypes, _enumerableHandleTypes, _handleAccess, GesHostLibrary.IsOffered(_externalTypeCatalog), errors);
         _warnings = errors.Warnings.Count == 0 ? [] : [.. errors.Warnings];
 
         errors.ThrowIfAny();

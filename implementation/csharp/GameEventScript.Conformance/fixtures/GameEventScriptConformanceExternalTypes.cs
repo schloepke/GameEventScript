@@ -68,9 +68,9 @@ internal static class GameEventScriptConformanceExternalTypes
         [new GesExternalTypeFieldDefinition("value", GesBytecodeTypeKind.Float), new GesExternalTypeFieldDefinition("stored", GesBytecodeTypeKind.Float)],
         [new GesExternalTypeConstructorDefinition("NumberProbe", [new GesExternalTypeParameterDefinition("value", GesBytecodeTypeKind.Float)])]);
 
-    // The fixtures follow the standard geometry library, which resolves :Box and :Poly in front of them.
-    internal static readonly IGesExternalTypeCatalog Catalog = GesGeometryLibrary.Catalog(
-        new GesDeclaredExternalTypeCatalog([AimDefinition, GameEventScriptConformanceCallbackProbe.Definition, SpatialDefinition, OptionalDefinition, DeclaredDefinition, ReadProbeDefinition, NumberDefinition]));
+    // The fixtures follow the standard host and geometry libraries, which resolve :HostStorage, :Box, :Poly and :Disc in front of them.
+    internal static readonly IGesExternalTypeCatalog Catalog = GesHostLibrary.Catalog(GesGeometryLibrary.Catalog(
+        new GesDeclaredExternalTypeCatalog([AimDefinition, GameEventScriptConformanceCallbackProbe.Definition, SpatialDefinition, OptionalDefinition, DeclaredDefinition, ReadProbeDefinition, NumberDefinition])));
 
     internal static readonly IGesExternalTypeRegistry Registry = GesGeometryLibrary.ExternalTypes(new TestRuntimeRegistry());
 

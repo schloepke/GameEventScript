@@ -55,6 +55,8 @@ public sealed partial class GameEventScriptHost
         var stores = new List<GesStoreSnapshot>();
         foreach (var store in Storage.Stores)
         {
+            // A native source's entries are its own, not the host's storage.
+            if (store.Source is not null) continue;
             var fields = new string[store.FieldCount];
             for (var field = 0; field < fields.Length; field++) fields[field] = store.FieldName(field);
             var keys = new GesHandle[store.Count];

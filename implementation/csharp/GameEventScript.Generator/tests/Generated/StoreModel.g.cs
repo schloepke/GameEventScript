@@ -905,6 +905,10 @@ namespace GameEventScript.Tests.Generator.Store.Model
         /// <param name="waiter">The waiter to notify when a pending answer has arrived.</param>
         public void ResolveCurrent(GesHandleResolveBatch batch, IGesHandleWaiter waiter) => ((IGesHandleResolver)Store).ResolveCurrent(batch, waiter);
 
+        /// <summary>Tells the untyped store that the entries a host watches changed.</summary>
+        /// <param name="host">The host whose watches changed.</param>
+        public void WatchesChanged(GameEventScriptHost host) => ((IGesHandleResolver)Store).WatchesChanged(host);
+
         private static GesHandleType __HandleType => __GesModelDocuments614175444c65c71a.Set.HandleType("Hull");
 
         private int LowerBound(string id)
@@ -1111,6 +1115,10 @@ namespace GameEventScript.Tests.Generator.Store.Model
         /// <param name="batch">The calls of one type, projection and part shape.</param>
         /// <param name="waiter">The waiter to notify when a pending answer has arrived.</param>
         public void ResolveCurrent(GesHandleResolveBatch batch, IGesHandleWaiter waiter) => ((IGesHandleResolver)Store).ResolveCurrent(batch, waiter);
+
+        /// <summary>Tells the untyped store that the entries a host watches changed.</summary>
+        /// <param name="host">The host whose watches changed.</param>
+        public void WatchesChanged(GameEventScriptHost host) => ((IGesHandleResolver)Store).WatchesChanged(host);
 
         private static GesHandleType __HandleType => __GesModelDocuments614175444c65c71a.Set.HandleType("Unit");
 

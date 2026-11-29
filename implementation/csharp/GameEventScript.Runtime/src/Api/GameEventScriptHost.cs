@@ -85,7 +85,7 @@ public sealed partial class GameEventScriptHost
     /// <summary>
     /// Gets a value indicating whether no message is active or queued.
     /// </summary>
-    public bool IsIdle => !_hasActiveMessage && PendingMessageCount == 0;
+    public bool IsIdle => !_hasActiveMessage && PendingMessageCount == 0 && ReportCount == 0;
     internal GesVirtualMachine? VirtualMachine => _vm;
 
     /// <summary>
@@ -221,7 +221,7 @@ public sealed partial class GameEventScriptHost
                     progress = true;
                     var key = layout.Parted || !layout.Rooted ? StoreKey(layout, layout.Parted) : default;
                     var type = GesHandleType.CreateInternal(name, program.StringConstants.Resolve(layout.StateName), key, root, layout.Parted);
-                    if (HandleResolvers.TryGetValue(name, out var existing) && existing.Resolver is not GesInternalStore)
+                    if (HandleResolvers.TryGetValue(name, out var existing) && existing.Resolver is not GesInternalStore { Type.IsInternal: true })
                         throw LinkError(GesDiagnosticCodes.LinkMismatchedStoreType, $"The handle type {name} has a resolver of the host and cannot be declared internal.", program);
                     var store = Storage.Declare(type, layout.Hash, out var made)
                         ?? throw LinkError(GesDiagnosticCodes.LinkMismatchedStoreType, $"A loaded Program declares the internal handle type {name} differently.", program);
@@ -429,6 +429,7 @@ public sealed partial class GameEventScriptHost
         {
             if (!_hasActiveMessage)
             {
+                if (!_starting && ReportCount > 0) ApplyReports();
                 if (!_starting && _heldArrived) ReleaseHeld();
                 if (!_starting) PromoteDelayed();
                 if (!_starting && _limits.MaxProcessedMessagesPerRun > 0 && _stepProcessedMessages >= _limits.MaxProcessedMessagesPerRun && _queue.Count > 0)

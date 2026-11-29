@@ -63,6 +63,9 @@ public final class GameEventScriptHost {
     let storage: GesStorage
     // A fault a native publish raised; the typed-throwing publish API cannot carry it, so it ends the handler afterwards.
     private var pendingFault: GesRuntimeError?
+    // The batches native sources reported and the next pump applies, in report order (specs/HostRuntime.md#sources).
+    private var reports: [[GesHandleChange]] = []
+    private var reportCount: Int { reports.count }
     // Held messages per route in arrival order; messages without a route wait on their own
     // (specs/HostRuntime.md#resolved-arguments).
     private var heldRoutes: [(route: HeldRoute, messages: [HeldMessage])] = []
@@ -114,7 +117,7 @@ public final class GameEventScriptHost {
     /// Number of queued ordinary and initialization messages, excluding an active dispatch.
     public var pendingMessageCount: Int { queue.count + startupQueue.count + delayed.count + heldCount }
     /// Whether no dispatch is active and both message queues are empty; this does not imply readiness.
-    public var isIdle: Bool { active == nil && pendingMessageCount == 0 }
+    public var isIdle: Bool { active == nil && pendingMessageCount == 0 && reportCount == 0 }
 
     /// Elapsed whole microseconds in the current ready, work-free phase, or nil before readiness or while work
     /// is active, queued or delayed. Uses the host's monotonic clock; reading never pumps or schedules work.
@@ -293,7 +296,7 @@ public final class GameEventScriptHost {
                     progress = true
                     let key = layout.parted || !layout.rooted ? Self.storeKey(layout, layout.parted) : GesHandleType.internalKey(false, 0, 0, 0)
                     let type = GesHandleType.createInternal(name, program.stringConstants[Int(layout.stateName)], key, root, layout.parted)
-                    if let existing = handleResolvers[name], !(existing.resolver is GesInternalStore) {
+                    if let existing = handleResolvers[name], (existing.resolver as? GesInternalStore)?.type.isInternal != true {
                         throw Self.linkError(GesDiagnosticCodes.linkMismatchedStoreType, "The handle type \(name) has a resolver of the host and cannot be declared internal.", program)
                     }
                     guard let (store, made) = storage.declare(type, layout.hash) else {
@@ -388,6 +391,7 @@ public final class GameEventScriptHost {
         var limitReached = false
         while remaining > 0 {
             if active == nil {
+                if !starting && reportCount > 0 { applyReports() }
                 if !starting && heldArrived { releaseHeld() }
                 if !starting { promoteDelayed() }
                 if !starting && limits.maxProcessedMessagesPerRun > 0 && processed >= limits.maxProcessedMessagesPerRun && queue.count > 0 {
@@ -973,6 +977,7 @@ extension GameEventScriptHost {
         for timer in timers.values { timer.registered = false }
         timers.removeAll()
         clearWatchers()
+        reports.removeAll()
         startupResult = nil
         isReady = false
         idleSinceMicroseconds = nil
@@ -1508,7 +1513,7 @@ extension GameEventScriptHost {
             }
             if !holds { return false }
         } else if mode == .entry, let store {
-            let present = store.find(key!) >= 0
+            let present = store.source.map { sourceContains($0, key!) } ?? (store.find(key!) >= 0)
             holds = condition == .removal ? !present : condition == .creation && present
         }
 
@@ -1553,7 +1558,10 @@ extension GameEventScriptHost {
             namedWatchers[.init(instance: sender.registrationID, name: name)] = added
         }
         watchers.append(added)
-        if let store { store.watchers += 1 }
+        if let store {
+            store.watchers += 1
+            notifyWatches(store)
+        }
         if publish {
             published += 1
             if initializationInstance != nil { initializationPublishes += 1 }
@@ -1690,7 +1698,10 @@ extension GameEventScriptHost {
         guard watcher.watching else { return }
         watcher.watching = false
         if let index = watchers.firstIndex(where: { $0 === watcher }) { watchers.remove(at: index) }
-        if let store = watcher.store { store.watchers -= 1 }
+        if let store = watcher.store {
+            store.watchers -= 1
+            notifyWatches(store)
+        }
         if watcher.pending.isEmpty { unregisterWatcher(watcher) }
     }
 
@@ -1734,11 +1745,130 @@ extension GameEventScriptHost {
     private func clearWatchers() {
         for watcher in watchers {
             watcher.watching = false
-            if let store = watcher.store { store.watchers = 0 }
+            guard let store = watcher.store, store.watchers > 0 else { continue }
+            store.watchers = 0
+            notifyWatches(store)
         }
         watchers.removeAll()
         for watcher in namedWatchers.values { watcher.registered = false }
         namedWatchers.removeAll()
         storage.events.removeAll()
+    }
+}
+
+extension GameEventScriptHost {
+    /// Reports one batch of changes a native source made to its objects (specs/HostRuntime.md#sources): the next
+    /// `executeFrame`, between messages, forgets the states the host read of these entries and fires the deferred sends
+    /// that watch them, once for the whole batch, as for one committed transaction. It writes no transaction log entry.
+    /// A source reports only changes it made itself, never those it took through `GesHandleSource.commit(_:)`; an empty
+    /// batch fires nothing.
+    ///
+    /// - Parameter changes: The changes; versions, refs and projections of their handles are ignored. The host copies them.
+    /// - Throws: ``GesApiError/invalidArgument(_:)`` when a change names a type the host does not read from a native source.
+    public func reportChanges(_ changes: [GesHandleChange]) throws(GesApiError) {
+        if changes.isEmpty { return }
+        var batch: [GesHandleChange] = []
+        batch.reserveCapacity(changes.count)
+        for change in changes {
+            let handle = change.handle
+            guard storage.store(handle.typeName)?.source != nil else {
+                throw GesApiError.invalidArgument("The handle type \(handle.typeName) has no native source in this host.")
+            }
+            let key = handle.hasVersion || !handle.ref.isNothing || !handle.projection.isEmpty ? handle.withView(.nothing, "") : handle
+            batch.append(GesHandleChange(kind: change.kind, handle: key))
+        }
+        reports.append(batch)
+    }
+
+    /// Returns whether a deferred send of this host watches the store of a handle type now.
+    ///
+    /// - Parameter typeName: The handle type name without `@`.
+    /// - Returns: Whether a send watches the type, one of its entries or the parts of one root.
+    public func isWatched(_ typeName: String) -> Bool { (storage.store(typeName)?.watchers ?? 0) > 0 }
+
+    /// Returns the entries of a handle type that deferred sends of this host watch now, so a native source reports only
+    /// those (`GesHandleResolver.watchesChanged(_:)`).
+    ///
+    /// - Parameter typeName: The handle type name without `@`.
+    /// - Returns: The watched entries and the roots whose parts are watched, distinct and in key order; empty when nothing
+    ///   is watched, and nil when a send watches the whole store.
+    public func watchedHandles(_ typeName: String) -> [GesHandle]? {
+        guard let store = storage.store(typeName), store.watchers > 0 else { return [] }
+        var handles: [GesHandle] = []
+        for watcher in watchers where watcher.watching && watcher.store === store {
+            guard let key = watcher.key else { return nil }
+            if !handles.contains(where: { GesHandle.compare($0, key) == 0 }) { handles.append(key) }
+        }
+        handles.sort { GesHandle.compare($0, $1) < 0 }
+        return handles
+    }
+
+    // Makes a registered source the type's source in a new host: the host's storage, a writable source with its shadow, an
+    // authoritative resolver with a read-only shadow that binds watchers and reports, or a cache without a store.
+    func addSource(_ binding: GesHandleBinding) {
+        let type = binding.type
+        switch binding.kind {
+        case .storage:
+            handleResolvers[type.name] = GesHandleBinding(type: type, resolver: storage.declareExternal(type, nil, true), kind: .storage)
+            return
+        case .writable:
+            _ = storage.declareExternal(type, binding.resolver, true)
+        case .resolver:
+            if type.hasState && binding.resolver.authority == .authoritative { _ = storage.declareExternal(type, binding.resolver, false) }
+        }
+        handleResolvers[type.name] = binding
+    }
+
+    // Applies the reported batches; each fires its watchers once.
+    fileprivate func applyReports() {
+        let batches = reports
+        reports.removeAll()
+        for batch in batches {
+            for change in batch {
+                guard let store = storage.store(change.handle.typeName) else { continue }
+                vm?.forgetHandleState(change.handle, -1, change.kind != .changed)
+                if store.watchers == 0 { continue }
+                let kind: GesStoreEventKind =
+                    switch change.kind {
+                    case .created: .insert
+                    case .removed: .remove
+                    case .changed: .change
+                    }
+                storage.events.append(.init(store: store, key: change.handle, kind: kind))
+            }
+            fireStoreWatchers()
+        }
+    }
+
+    // Tells a native source that its watched entries changed. A fatal error ends the running handler, as a native
+    // publish's fault does; any other error is reported to the observer.
+    fileprivate func notifyWatches(_ store: GesInternalStore) {
+        guard let source = store.source else { return }
+        do {
+            try source.watchesChanged(self)
+        } catch let fault as any GesFatalRuntimeError {
+            if activeHandler != nil {
+                if pendingFault == nil { pendingFault = GesRuntimeError(diagnostic: fault.diagnostic) }
+            } else {
+                observer?.runtimeError(fault.diagnostic)
+            }
+        } catch {
+            let symbol = "@" + store.type.name
+            observer?.runtimeError(GesHandleStates.fault(GesDiagnosticCodes.runtimeHandleResolveFailed, "The source of \(symbol) failed when its watches changed.", symbol, error).diagnostic)
+        }
+    }
+
+    // Whether a native source holds an entry, for a creation or removal watch that already holds.
+    fileprivate func sourceContains(_ source: any GesHandleResolver, _ key: GesHandle) -> Bool {
+        do {
+            if let contains = try source.contains(key) { return contains }
+            guard let binding = handleResolvers[key.typeName] else { return false }
+            return !(try GesHandleStates.resolve(binding, GesHandleResolveCall(), key, nil, 0)).state.isNothing
+        } catch let fault as any GesFatalRuntimeError {
+            if pendingFault == nil { pendingFault = GesRuntimeError(diagnostic: fault.diagnostic) }
+            return false
+        } catch {
+            return false
+        }
     }
 }

@@ -115,7 +115,7 @@ enum ToolFiles {
                     )
                 )
             }
-            builder = (builder ?? GameEventScriptHost.makeBuilder()).withHandleResolver(UnusedResolver(), for: type)
+            builder = try (builder ?? GameEventScriptHost.makeBuilder()).withHandleResolver(UnusedResolver(), for: type)
         }
         if let builder { _ = try builder.build().load(program) }
     }

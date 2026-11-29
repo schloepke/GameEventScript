@@ -1,7 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-import GameEventScriptRuntime
+@_spi(Compiler) import GameEventScriptRuntime
 @_spi(Syntax) import GameEventScriptSyntax
 
 /// Compiler output configuration; no host state or file-system paths are required.
@@ -36,6 +36,8 @@ public final class GesProgramBuilder {
     // The handle type names in first declaration order, as C#'s Dictionary enumerates them; a replacement keeps its place.
     var handleTypeOrder: [String] = []
     var enumerableHandleTypes: Set<String>?
+    // What the sources may do with the stores of external types, by name; a type without a mark is unknown.
+    var handleAccess: [String: GesHandleAccess] = [:]
 
     /// The warnings of the last `compile(options:)` call, in report order; empty before the first call. Warnings do not
     /// fail a compilation, and a failed compilation reports them as of its validation.
@@ -75,8 +77,16 @@ public final class GesProgramBuilder {
     /// Declares the handle types the sources may name as `@Name`, usually from `GesSchemaSet.handleTypes`. A later
     /// declaration of the same name replaces an earlier one; the roots of attached and keyed types are known through
     /// `GesHandleType.root` and need not be declared separately. Returns this builder.
-    @discardableResult public func withHandleTypes(_ types: some Sequence<GesHandleType>) -> Self {
+    @discardableResult public func withHandleTypes(_ types: some Sequence<GesHandleType>) -> Self { withHandleTypes(types, access: .unknown) }
+
+    /// Declares handle types as `withHandleTypes(_:)` does and tells the compiler what the sources may do with their
+    /// stores (specs/Language.md#ownership): a transaction block that writes a type marked `.readOnly` or
+    /// `.acceptsChanges` is a `validate.invalidVerb` error, while a block on a writable or unknown type compiles and the
+    /// host decides when it runs. The mark applies to the given types, not to their roots; a later declaration of a name
+    /// replaces its mark. Returns this builder.
+    @discardableResult public func withHandleTypes(_ types: some Sequence<GesHandleType>, access: GesHandleAccess) -> Self {
         for type in types {
+            handleAccess[type.name] = access
             var current: GesHandleType? = type
             while let handle = current {
                 if handleTypes[handle.name] == nil { handleTypeOrder.append(handle.name) }
@@ -108,7 +118,16 @@ public final class GesProgramBuilder {
         // Each source's own rules report first, in source order; the program-wide rules follow.
         var sourceDiagnostics: [GesDiagnostic] = []
         let modules = try sources.map { try GesSyntaxBinder.parse($0, validation: &sourceDiagnostics) }
-        let validator = GesAstValidator(modules: modules, catalog: catalog, handleTypes: handleTypes, handleTypeOrder: handleTypeOrder, enumerableHandleTypes: enumerableHandleTypes, diagnostics: sourceDiagnostics)
+        let validator = GesAstValidator(
+            modules: modules,
+            catalog: catalog,
+            handleTypes: handleTypes,
+            handleTypeOrder: handleTypeOrder,
+            enumerableHandleTypes: enumerableHandleTypes,
+            handleAccess: handleAccess,
+            hostLibrary: catalog.map(GesHostLibrary.isOffered) ?? false,
+            diagnostics: sourceDiagnostics
+        )
         defer { warnings = validator.warnings }
         try validator.validate()
         return try GesCompiler(validator, sources: sources, options: configuration).compile()

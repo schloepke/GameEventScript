@@ -25,14 +25,29 @@ final class GesAstValidator {
     // The handle types the host enumerates, or nil when the compilation does not know; a store read of any other
     // declared type warns.
     let enumerableHandleTypes: Set<String>?
+    // What the host's sources may do with external stores; a type without a mark is unknown.
+    let handleAccess: [String: GesHandleAccess]
+    // Whether the compiler catalog offers the standard host library, without which `:host` has no function.
+    let hostLibrary: Bool
     // Diagnostics that do not fail the compilation, in report order.
     private(set) var warnings: [GesDiagnostic] = []
     // The result types of callables whose inference met no cycle. Such a result depends only on the callee, so every
     // later inference reuses it instead of inferring the callee again; see CallableResults.
     var callResults: [String: String] = [:]
 
-    init(modules: [GesModule], catalog: (any GesExternalTypeCatalog)?, handleTypes: [String: GesHandleType] = [:], handleTypeOrder: [String]? = nil, enumerableHandleTypes: Set<String>? = nil, diagnostics: [GesDiagnostic] = []) {
+    init(
+        modules: [GesModule],
+        catalog: (any GesExternalTypeCatalog)?,
+        handleTypes: [String: GesHandleType] = [:],
+        handleTypeOrder: [String]? = nil,
+        enumerableHandleTypes: Set<String>? = nil,
+        handleAccess: [String: GesHandleAccess] = [:],
+        hostLibrary: Bool = false,
+        diagnostics: [GesDiagnostic] = []
+    ) {
         self.modules = modules
+        self.handleAccess = handleAccess
+        self.hostLibrary = hostLibrary
         self.enumerableHandleTypes = enumerableHandleTypes
         self.catalog = catalog
         self.handleTypes = handleTypes
@@ -380,7 +395,7 @@ final class GesAstValidator {
         }
         if let value { expression(value, types) }
         let error: String?
-        switch GesVerbPaths.resolve(path, { types[$0] }, handleTypes, records) {
+        switch GesVerbPaths.resolve(path, { types[$0] }, handleTypes, records, { [handleAccess] in handleAccess[$0] ?? .unknown }) {
         case .success(let target): error = Self.verbError(verb, target)
         case .failure(let failure): error = failure.message
         }
@@ -500,7 +515,15 @@ final class GesAstValidator {
     // Forms whose operands are visited without further checks.
     private func operands(_ e: GesExpression, _ types: [String: String]) {
         switch e.kind {
-        case .unary(_, let a): expression(a, types)
+        case .unary(let op, let a):
+            // `host` belongs to GES and has no predicate.
+            if op == .predicate, case .extensionCall(let ns, let function, let args) = a.kind, ns == GesHostLibrary.namespace {
+                let message = "':host.\(function)' is not a predicate of the standard host library"
+                report("validate.missingCallable", e.location, symbol: "host.\(function)", kind: .predicate, message: message)
+                arguments(args, types)
+            } else {
+                expression(a, types)
+            }
         case .binary(_, let a, let b):
             expression(a, types)
             expression(b, types)
@@ -516,7 +539,13 @@ final class GesAstValidator {
             expression(from, types)
             expression(to, types)
         case .combined(_, let items), .list(let items): for item in items { expression(item, types) }
-        case .extensionCall(_, _, let args): for argument in args { expression(argument.value, types) }
+        case .extensionCall(let ns, let function, let args):
+            // `host` belongs to GES: only the functions of the standard host library exist in it, and only when it is offered.
+            if ns == GesHostLibrary.namespace && !(hostLibrary && GesHostLibrary.hasFunction(function, args.count)) {
+                let message = "':host.\(function)' is not a function of the standard host library this compilation offers"
+                report("validate.missingCallable", e.location, symbol: "host.\(function)", kind: .function, message: message)
+            }
+            for argument in args { expression(argument.value, types) }
         case .assembly(let block): for line in block.lines { for operand in line.operands { expression(operand, types) } }
         default: preconditionFailure()
         }

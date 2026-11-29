@@ -177,6 +177,10 @@ public enum GesTransactionReason : ushort
     FieldRule = 4,
     /// <summary>The host does not own a type the block writes.</summary>
     NotOwned = 5,
+    /// <summary>A type the block writes is read only for this host's scripts.</summary>
+    ReadOnly = 6,
+    /// <summary>A writable native source refused the block's changes.</summary>
+    SourceFailed = 7,
 }
 
 /// <summary>

@@ -140,22 +140,70 @@ public sealed class GesHostBuilder
     private Dictionary<string, GesHandleBinding>? _handleResolvers;
 
     /// <summary>
-    /// Registers the resolver that reads the state of one handle type's objects, replacing an earlier one for the same
-    /// type name. Loading compares the type's hash with each Program that names it.
+    /// Registers the resolver that reads the state of one handle type's objects (specs/HostRuntime.md#sources). An
+    /// authoritative resolver, such as store files read through <see cref="GesStore"/> or an engine's state, is a
+    /// read-only source: the host owns the type, and scripts read it but cannot change it. A cache resolver reads another
+    /// side's objects (<see cref="IGesHandleResolver.Authority"/>). Loading compares the type's hash with each Program
+    /// that names it.
     /// </summary>
     /// <param name="type">The handle type, from a schema set.</param>
     /// <param name="resolver">The resolver. It is shared by every host this builder builds afterwards.</param>
     /// <returns>This builder.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="type"/> or <paramref name="resolver"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException">The type is named <c>Transaction</c>, which the host's transaction log owns.</exception>
+    /// <exception cref="ArgumentException">The type is named <c>Transaction</c>, which the host's transaction log owns, or
+    /// already has a source: a resolver, the host's storage or a native source.</exception>
     public GesHostBuilder WithHandleResolver(GesHandleType type, IGesHandleResolver resolver)
     {
-        if (type is null) throw new ArgumentNullException(nameof(type));
         if (resolver is null) throw new ArgumentNullException(nameof(resolver));
+        return AddSource(type, new GesHandleBinding(type ?? throw new ArgumentNullException(nameof(type)), resolver));
+    }
+
+    /// <summary>
+    /// Makes the host's own storage the source of an external handle type (specs/HostRuntime.md#sources): the host owns
+    /// the type, its transaction blocks change it as they change internal stores, its entries count against the storage
+    /// limit and <see cref="GameEventScriptHost.Reset"/> clears them.
+    /// </summary>
+    /// <param name="type">The external handle type, from a schema set.</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="type"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The type is internal, named <c>Transaction</c> or already has a source.</exception>
+    public GesHostBuilder WithHandleStorage(GesHandleType type)
+    {
+        if (type is null) throw new ArgumentNullException(nameof(type));
+        if (type.IsInternal) throw new ArgumentException("An internal handle type is stored by the Programs that declare it.", nameof(type));
+        if (!type.HasState) throw new ArgumentException("The host stores only handle types with a state.", nameof(type));
+        if (type.Version is GesHandleVersionKind.Sha1 or GesHandleVersionKind.Sha256)
+            throw new ArgumentException("The host's storage keeps revisions or content hashes, not external digests.", nameof(type));
+        return AddSource(type, new GesHandleBinding(type, null!, GesHandleSourceKind.Storage));
+    }
+
+    /// <summary>
+    /// Registers a writable native source of an external handle type (specs/HostRuntime.md#sources): the host owns the
+    /// type, reads it through the source and passes it what its transaction blocks commit.
+    /// </summary>
+    /// <param name="type">The external handle type, from a schema set.</param>
+    /// <param name="source">The source. It is shared by every host this builder builds afterwards.</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="type"/> or <paramref name="source"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The type is internal, named <c>Transaction</c> or already has a source, or the
+    /// source is not authoritative.</exception>
+    public GesHostBuilder WithHandleSource(GesHandleType type, IGesHandleSource source)
+    {
+        if (type is null) throw new ArgumentNullException(nameof(type));
+        if (source is null) throw new ArgumentNullException(nameof(source));
+        if (type.IsInternal) throw new ArgumentException("An internal handle type is stored by the Programs that declare it.", nameof(type));
+        if (!type.HasState) throw new ArgumentException("A writable source needs a handle type with a state.", nameof(type));
+        if (source.Authority != GesHandleAuthority.Authoritative) throw new ArgumentException("A writable source reads the objects themselves.", nameof(source));
+        return AddSource(type, new GesHandleBinding(type, source, GesHandleSourceKind.Writable));
+    }
+
+    private GesHostBuilder AddSource(GesHandleType type, GesHandleBinding binding)
+    {
         if (string.Equals(type.Name, GesHandleType.TransactionTypeName, StringComparison.Ordinal))
             throw new ArgumentException("The handle type Transaction belongs to the host's transaction log.", nameof(type));
         _handleResolvers ??= new Dictionary<string, GesHandleBinding>(StringComparer.Ordinal);
-        _handleResolvers[type.Name] = new GesHandleBinding(type, resolver);
+        if (_handleResolvers.ContainsKey(type.Name)) throw new ArgumentException($"The handle type {type.Name} already has a source.", nameof(type));
+        _handleResolvers.Add(type.Name, binding);
         return this;
     }
 
@@ -202,7 +250,7 @@ public sealed class GesHostBuilder
         var host = new GameEventScriptHost(random, _observer, _extensionRegistry, _externalTypeRegistry, _limits, _publishSink, _clock, _profiler);
         if (_handleResolvers is { } resolvers)
             foreach (var binding in resolvers)
-                host.HandleResolvers.Add(binding.Key, binding.Value);
+                host.AddSource(binding.Value);
         host.Storage.Limit = _storageLimit;
         return host;
     }

@@ -11,14 +11,26 @@ public final class GesHandleBinding {
     /// The resolver that answers the type's reads.
     public let resolver: any GesHandleResolver
 
+    // Which source the host registered: a resolver (read-only when authoritative), its own storage or a writable source.
+    let kind: GesHandleSourceKind
+
     /// Creates a binding.
     /// - Parameters:
     ///   - type: The handle type.
     ///   - resolver: The resolver of the type.
-    public init(type: GesHandleType, resolver: any GesHandleResolver) {
+    public convenience init(type: GesHandleType, resolver: any GesHandleResolver) { self.init(type: type, resolver: resolver, kind: .resolver) }
+
+    init(type: GesHandleType, resolver: any GesHandleResolver, kind: GesHandleSourceKind) {
         self.type = type
         self.resolver = resolver
+        self.kind = kind
     }
+}
+
+enum GesHandleSourceKind {
+    case resolver
+    case storage
+    case writable
 }
 
 // A resolved handle state: the normalized state Record of the read view, or Nothing for a missing or not visible object,
@@ -221,6 +233,17 @@ public enum GesHandleStates {
             throw fault(GesDiagnosticCodes.runtimeHandleVersionMismatch, "The resolver of @\(handle.typeName) delivered another version of \(symbol).", symbol)
         }
         return passed
+    }
+
+    // The state Record a block commits to an external type, checked and normalized as a resolver's answer is
+    // (specs/HostRuntime.md#sources); nil when it does not fit the state schema.
+    static func normalized(_ type: GesHandleType, _ record: GesValue) -> GesValue? {
+        let symbol = "@" + type.name
+        do {
+            return try checkedState(type, nil, print(type, nil, record, symbol), symbol).1
+        } catch {
+            return nil
+        }
     }
 
     // A Record answer as document text, so it is checked exactly like a document answer.

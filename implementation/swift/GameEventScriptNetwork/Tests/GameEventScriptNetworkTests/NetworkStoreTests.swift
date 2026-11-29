@@ -500,6 +500,22 @@ final class NetworkStoreTests: XCTestCase {
         XCTAssertTrue(drain(loop.server).contains("closed network.storeFailed"))
     }
 
+    func testTheOwningSideNeedsAnAuthoritativeSource() throws {
+        let set = try set()
+        let loop = try connected(try set.network("Game").bind())
+        let drone = type(set, "Drone")
+        XCTAssertThrowsError(try loop.server.own(drone, resolver: Cached())) { error in
+            guard case .invalidArgument = error as? GesApiError else { return XCTFail("Expected invalidArgument, got \(error)") }
+        }
+        try loop.server.own(drone, resolver: Failing())
+    }
+
+    private final class Cached: GesHandleResolver {
+        var authority: GesHandleAuthority { .cache }
+
+        func resolve(_ call: GesHandleResolveCall) throws { try call.setMissing() }
+    }
+
     private struct Broken: Error {}
 
     private final class Failing: GesHandleResolver {

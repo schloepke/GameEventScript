@@ -212,6 +212,19 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   (specs/Language.md#deferred-sends, specs/HostRuntime.md#deferred-sends). Bytecode adds `EmitOn` (0xEE) and
   `PublishOn` (0xEF); the reserved opcode range now starts at `0xF0` (specs/Bytecode.md#deferred-send-instructions). The editor
   grammars highlight the new form.
+- Ownership: each handle type has one source, which is the host's own storage (`GesHostBuilder.WithHandleStorage`),
+  a writable native source (`WithHandleSource` with `IGesHandleSource.Commit`) or a read-only resolver
+  (`WithHandleResolver`); registering a second source for a type is an argument error. `WithHandleTypes` takes an access
+  mark (`GesHandleAccess`), so writing a read-only type is a compile error. A transaction rejects writes to a
+  read-only source with `#readOnly` and a throwing `Commit` with `#sourceFailed` (specs/Language.md#ownership,
+  specs/HostRuntime.md#sources, specs/PublicApi.md#handle-sources).
+- Native sources report changes in batches with `ReportChanges` (`GesHandleChange`, `GesHandleChangeKind`); each
+  watcher fires at most once per batch. `IsWatched`, `WatchedHandles` and `IGesHandleResolver.WatchesChanged` tell a
+  source which entries scripts watch.
+- The standard host library `GesHostLibrary` offers `:host.storage()` with `:HostStorage(free:, bytes:, limit:)`; the
+  `host` namespace is a compile error without it (specs/Language.md#standard-host-library).
+- Network: the owning side of a store needs an authoritative resolver; a cache is an argument error
+  (specs/Network.md#stores).
 
 ### Changed
 - Message sets move into the message namespace: `messages Name as (...)` declares a set without `:`, a route names it

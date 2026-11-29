@@ -27,7 +27,6 @@ public final class GesHostBuilder {
     private var extensions: (any GesExtensionRegistry)?
     private var externalTypes: (any GesExternalTypeRegistry)?
     private var sink: (any GesPublishSink)?
-    private var handleResolvers: [String: GesHandleBinding]?
 
     /// Creates a builder with default limits and no native registries, observer or publish sink.
     public init() {}
@@ -85,16 +84,62 @@ public final class GesHostBuilder {
         return self
     }
 
-    /// Registers the resolver that reads the state of one handle type's objects, replacing an earlier one for the same
-    /// type name. Loading compares the type's hash with each Program that names it. Returns this builder. A type named
-    /// `Transaction` belongs to the host's transaction log; `build()` then throws an invalid-argument API error.
+    /// Registers the resolver that reads the state of one handle type's objects (specs/HostRuntime.md#sources). An
+    /// authoritative resolver, such as store files read through `GesStore` or an engine's state, is a read-only source:
+    /// the host owns the type, and scripts read it but cannot change it. A cache resolver reads another side's objects
+    /// (`GesHandleResolver.authority`). Loading compares the type's hash with each Program that names it. Returns this
+    /// builder.
     ///
     /// - Parameters:
     ///   - resolver: The resolver. It is shared by every host this builder builds afterwards.
     ///   - type: The handle type, from a schema set.
-    @discardableResult public func withHandleResolver(_ resolver: any GesHandleResolver, for type: GesHandleType) -> Self {
-        if handleResolvers == nil { handleResolvers = [:] }
-        handleResolvers![type.name] = GesHandleBinding(type: type, resolver: resolver)
+    /// - Throws: An invalid-argument API error when the type is named `Transaction`, which the host's transaction log
+    ///   owns, or already has a source: a resolver, the host's storage or a native source.
+    @discardableResult public func withHandleResolver(_ resolver: any GesHandleResolver, for type: GesHandleType) throws -> Self {
+        try addSource(GesHandleBinding(type: type, resolver: resolver, kind: .resolver))
+    }
+
+    /// Makes the host's own storage the source of an external handle type (specs/HostRuntime.md#sources): the host owns
+    /// the type, its transaction blocks change it as they change internal stores, its entries count against the storage
+    /// limit and `GameEventScriptHost.reset(keepStorage:)` clears them unless it keeps storage. Returns this builder.
+    ///
+    /// - Parameter type: The external handle type, from a schema set.
+    /// - Throws: An invalid-argument API error when the type is internal, has no state, uses an external digest as its
+    ///   version, is named `Transaction` or already has a source.
+    @discardableResult public func withHandleStorage(_ type: GesHandleType) throws -> Self {
+        if type.isInternal { throw GesApiError.invalidArgument("An internal handle type is stored by the Programs that declare it.") }
+        if !type.hasState { throw GesApiError.invalidArgument("The host stores only handle types with a state.") }
+        if type.version == .sha1 || type.version == .sha256 {
+            throw GesApiError.invalidArgument("The host's storage keeps revisions or content hashes, not external digests.")
+        }
+        return try addSource(GesHandleBinding(type: type, resolver: GesHandleStoragePlaceholder(), kind: .storage))
+    }
+
+    /// Registers a writable native source of an external handle type (specs/HostRuntime.md#sources): the host owns the
+    /// type, reads it through the source and passes it what its transaction blocks commit. Returns this builder.
+    ///
+    /// - Parameters:
+    ///   - source: The source. It is shared by every host this builder builds afterwards.
+    ///   - type: The external handle type, from a schema set.
+    /// - Throws: An invalid-argument API error when the type is internal, has no state, is named `Transaction` or already
+    ///   has a source, or when the source is not authoritative.
+    @discardableResult public func withHandleSource(_ source: any GesHandleSource, for type: GesHandleType) throws -> Self {
+        if type.isInternal { throw GesApiError.invalidArgument("An internal handle type is stored by the Programs that declare it.") }
+        if !type.hasState { throw GesApiError.invalidArgument("A writable source needs a handle type with a state.") }
+        if source.authority != .authoritative { throw GesApiError.invalidArgument("A writable source reads the objects themselves.") }
+        return try addSource(GesHandleBinding(type: type, resolver: source, kind: .writable))
+    }
+
+    // The registered sources in registration order, so every host declares their stores in the same order.
+    private var handleSources: [GesHandleBinding] = []
+
+    private func addSource(_ binding: GesHandleBinding) throws -> Self {
+        let name = binding.type.name
+        if name == GesHandleType.transactionTypeName {
+            throw GesApiError.invalidArgument("The handle type Transaction belongs to the host's transaction log.")
+        }
+        if handleSources.contains(where: { $0.type.name == name }) { throw GesApiError.invalidArgument("The handle type \(name) already has a source.") }
+        handleSources.append(binding)
         return self
     }
 
@@ -110,14 +155,16 @@ public final class GesHostBuilder {
     /// Creates an independent loading host without executing initialization. Load all initial Programs, then call
     /// `start()`.
     ///
-    /// - Throws: An API error for invalid host configuration, such as a resolver for a handle type named `Transaction`.
+    /// - Throws: An API error for invalid host configuration.
     public func build() throws -> GameEventScriptHost {
-        if handleResolvers?[GesHandleType.transactionTypeName] != nil {
-            throw GesApiError.invalidArgument("The handle type Transaction belongs to the host's transaction log.")
-        }
         let host = try GameEventScriptHost(seed: seed, sequence: sequence, limits: limits, observer: observer, extensions: extensions, externalTypes: externalTypes, publishSink: sink, clock: clock, profiler: profiler)
-        for (name, binding) in handleResolvers ?? [:] { host.handleResolvers[name] = binding }
+        for binding in handleSources { host.addSource(binding) }
         host.storage.limit = storageLimit
         return host
     }
+}
+
+// Stands for the host's storage in a builder; each built host binds the type to its own store instead.
+private struct GesHandleStoragePlaceholder: GesHandleResolver {
+    func resolve(_ call: GesHandleResolveCall) throws {}
 }

@@ -159,6 +159,10 @@ internal static partial class GesCSharpModelEmitter
         code.Line("/// <param name=\"waiter\">The waiter to notify when a pending answer has arrived.</param>");
         code.Line("public void ResolveCurrent(GesHandleResolveBatch batch, IGesHandleWaiter waiter) => ((IGesHandleResolver)Store).ResolveCurrent(batch, waiter);");
         code.Blank();
+        code.Line("/// <summary>Tells the untyped store that the entries a host watches changed.</summary>");
+        code.Line("/// <param name=\"host\">The host whose watches changed.</param>");
+        code.Line("public void WatchesChanged(GameEventScriptHost host) => ((IGesHandleResolver)Store).WatchesChanged(host);");
+        code.Blank();
         code.Line($"private static GesHandleType __HandleType => {set}.HandleType({GesSchemaPlanner.Literal(handle.Name, false)});");
         if (dependencies.Count > 0)
         {

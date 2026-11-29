@@ -58,7 +58,7 @@ final class HostScenario {
         let builder = GameEventScriptHost.makeBuilder()
             .withRandomSequence(sequence, fallbackSeed: seed ?? 0)
             .withRuntimeLimits(limits)
-            .withExtensionRegistry(GesGeometryLibrary.extensions(next: RuntimeFixtures()))
+            .withExtensionRegistry(GesHostLibrary.extensions(next: GesGeometryLibrary.extensions(next: RuntimeFixtures())))
         if let observer { builder.withRuntimeObserver(observer) }
         switch test["externalTypeRegistry"]?.stringValue {
         case "absent": break
@@ -155,6 +155,7 @@ final class HostScenario {
                 case "unsubscribeHandler": result = subscriptions[target]?.unsubscribe() ?? false
                 case "resetHost": result = resetHost()
                 case "startHost": result = startHost()
+                case "setStorageLimit": result = setStorageLimit(target)
                 default: throw ConformanceExecutionError.invalidInput("Unknown action")
                 }
                 results.append(["result": result, "errors": [Any]()])
@@ -178,6 +179,12 @@ final class HostScenario {
             ]
         }
         return result
+    }
+
+    // Sets the host's storage limit in logical bytes; 0 removes it.
+    func setStorageLimit(_ target: String) -> Bool {
+        host.storageLimit = Int64(target)!
+        return true
     }
 
     // A rejected reset or start (while the host pumps, or a start on a ready host) reports false.

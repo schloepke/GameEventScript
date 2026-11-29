@@ -1032,6 +1032,13 @@ public enum GesSchemaValues {
         return nil
     }
 
+    /// The literal default of a state field as an external store fills it in (specs/HostRuntime.md#sources); Nothing for
+    /// a field without one or with the default of a sibling field, which the commit's schema check completes.
+    static func literalDefault(_ field: GesResolvedField) -> GesValue {
+        guard let fallback = field.defaultValue, fallback.kind != .field else { return .nothing }
+        return literal(field, fallback)
+    }
+
     /// A fixed List with a literal default fills a shorter List of a field at its end (specs/Schemas.md#fixed-lists).
     private static func fillState(_ field: GesResolvedField, _ value: GesValue) -> GesValue {
         guard field.alternatives.count == 1, field.alternatives[0].exact, let fallback = field.defaultValue, fallback.kind != .field else { return value }

@@ -505,6 +505,23 @@ public sealed class GesNetworkStoreTests
         CollectionAssert.Contains(Drain(loop.Server), "closed network.storeFailed");
     }
 
+    [TestMethod]
+    public void TheOwningSideNeedsAnAuthoritativeSource()
+    {
+        var set = Set;
+        var loop = Connected(set.Network("Game").Bind());
+        var drone = Type(set, "Drone");
+        Assert.ThrowsExactly<ArgumentException>(() => loop.Server.Own(drone, new Cached()));
+        loop.Server.Own(drone, new Failing());
+    }
+
+    private sealed class Cached : IGesHandleResolver
+    {
+        public GesHandleAuthority Authority => GesHandleAuthority.Cache;
+
+        public void Resolve(GesHandleResolveCall call) => call.SetMissing();
+    }
+
     private sealed class Failing : IGesHandleResolver
     {
         public void Resolve(GesHandleResolveCall call) => throw new InvalidOperationException("broken");

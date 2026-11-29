@@ -1,0 +1,102 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+
+using System;
+using System.Collections.Generic;
+using GameEventScript.Runtime.Values;
+
+namespace GameEventScript.Api;
+
+/// <summary>
+/// What scripts of a host may do with the store of an external handle type (specs/Language.md#ownership), as the
+/// compiler is told with <c>GesProgramBuilder.WithHandleTypes</c>.
+/// </summary>
+public enum GesHandleAccess
+{
+    /// <summary>Not known at compile time: a block that writes the type compiles, and the host decides when it runs.</summary>
+    Unknown,
+
+    /// <summary>The host owns the type through a writable source, so its blocks commit changes to it.</summary>
+    Writable,
+
+    /// <summary>
+    /// The type is read only for scripts, which may later propose changes to its owner (step 5); a block that writes it
+    /// is a compile error.
+    /// </summary>
+    AcceptsChanges,
+
+    /// <summary>The type is read only for scripts, its owner included; a block that writes it is a compile error.</summary>
+    ReadOnly,
+}
+
+/// <summary>How a <see cref="GesHandleChange"/> changed an entry.</summary>
+public enum GesHandleChangeKind
+{
+    /// <summary>The entry was created.</summary>
+    Created,
+
+    /// <summary>The fields of an existing entry changed.</summary>
+    Changed,
+
+    /// <summary>The entry was removed.</summary>
+    Removed,
+}
+
+/// <summary>
+/// One changed entry of a native source: reported by the embedding (<see cref="GameEventScriptHost.ReportChanges"/>) or
+/// committed by the host through a writable source (<see cref="IGesHandleSource.Commit"/>).
+/// </summary>
+public readonly struct GesHandleChange
+{
+    /// <summary>Creates a change without a state, as a report gives it.</summary>
+    /// <param name="kind">How the entry changed.</param>
+    /// <param name="handle">The entry's handle, without version, ref or projection.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="handle"/> is <see langword="null"/>.</exception>
+    public GesHandleChange(GesHandleChangeKind kind, GesHandle handle)
+        : this(kind, handle, default)
+    {
+    }
+
+    /// <summary>Creates a change with the entry's new state.</summary>
+    /// <param name="kind">How the entry changed.</param>
+    /// <param name="handle">The entry's handle, without version, ref or projection.</param>
+    /// <param name="state">The new state Record; Nothing for a removal.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="handle"/> is <see langword="null"/>.</exception>
+    public GesHandleChange(GesHandleChangeKind kind, GesHandle handle, GesValue state)
+    {
+        Kind = kind;
+        Handle = handle ?? throw new ArgumentNullException(nameof(handle));
+        State = state;
+    }
+
+    /// <summary>Gets how the entry changed.</summary>
+    public GesHandleChangeKind Kind { get; }
+
+    /// <summary>Gets the entry's handle.</summary>
+    public GesHandle Handle { get; }
+
+    /// <summary>
+    /// Gets the entry's new state Record, normalized to the state schema, in a commit; Nothing for a removal and in a
+    /// report, whose states the host reads from the source.
+    /// </summary>
+    public GesValue State { get; }
+}
+
+/// <summary>
+/// A native source a host owns a handle type through (specs/HostRuntime.md#sources): it reads the objects as an
+/// authoritative <see cref="IGesHandleResolver"/> and takes the changes the host's transaction blocks commit.
+/// Register it with <see cref="GesHostBuilder.WithHandleSource"/>; a read-only native source is a plain authoritative
+/// resolver registered with <see cref="GesHostBuilder.WithHandleResolver"/>.
+/// </summary>
+public interface IGesHandleSource : IGesHandleResolver
+{
+    /// <summary>
+    /// Takes the changes one committed transaction block made to this source's type, in key order, each with its new
+    /// state. The host calls it on its serial path after the block passed every rule and the storage limit, and before
+    /// it logs the transaction. Afterwards the source reads the changes; it reports none of them again. Throwing rejects
+    /// the block with <c>#sourceFailed</c>; a block that writes several sources may then have changed the sources
+    /// called before.
+    /// </summary>
+    /// <param name="changes">The changes; valid only during this invocation.</param>
+    void Commit(IReadOnlyList<GesHandleChange> changes);
+}

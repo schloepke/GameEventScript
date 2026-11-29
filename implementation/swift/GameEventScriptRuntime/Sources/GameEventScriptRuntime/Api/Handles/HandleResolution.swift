@@ -72,6 +72,16 @@ public protocol GesHandleResolver {
     /// - Throws: Any error, which ends the message's held state with `runtime.handleResolveFailed`; a
     ///   `GesFatalRuntimeError` keeps its own diagnostic.
     func resolveCurrent(_ batch: GesHandleResolveBatch, waiter: any GesHandleWaiter) throws
+
+    /// Tells a native source of a host (specs/HostRuntime.md#sources) that the entries its scripts watch changed: a
+    /// deferred send began or stopped watching the type. The source may ask `GameEventScriptHost.isWatched(_:)` and
+    /// `GameEventScriptHost.watchedHandles(_:)` which entries to report through `GameEventScriptHost.reportChanges(_:)`.
+    /// The host calls it on its serial path; the default implementation does nothing.
+    ///
+    /// - Parameter host: The host whose watches changed.
+    /// - Throws: Any error, which the host reports to its observer as `runtime.handleResolveFailed`; a
+    ///   `GesFatalRuntimeError` ends the current handler with its own diagnostic.
+    func watchesChanged(_ host: GameEventScriptHost) throws
 }
 
 extension GesHandleResolver {
@@ -114,6 +124,11 @@ extension GesHandleResolver {
     ///   - waiter: Ignored, since no answer is pending.
     /// - Throws: The error of `resolveMany(_:)`.
     public func resolveCurrent(_ batch: GesHandleResolveBatch, waiter: any GesHandleWaiter) throws { try resolveMany(batch) }
+
+    /// The default: does nothing.
+    ///
+    /// - Parameter host: Ignored.
+    public func watchesChanged(_ host: GameEventScriptHost) throws {}
 }
 
 /// Whether a `GesHandleResolver` reads the objects themselves or a copy of them

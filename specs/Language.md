@@ -61,14 +61,16 @@ contract itself. Previously invalid source has no acceptance guarantee.
 ## State ownership
 
 Script bindings and data values are immutable. A script changes state in exactly
-one way: a [transaction](#transactions) writes the entries of the
+one way: a [transaction](#transactions) writes the entries of a store its host
+[owns](#ownership) through a writable source, such as the
 [internal stores](#internal-stores) its Program declares with `handle`. The host
-owns those stores, keeps them across handlers and detaches, applies each block
-atomically and counts their bytes ([Host runtime](HostRuntime.md#storage)). There
-is no assignment, no mutable collection and no other script-owned storage.
+keeps its own stores across handlers and detaches, applies each block atomically
+and counts their bytes ([Host runtime](HostRuntime.md#storage)); a writable native
+source takes what a block commits. There is no assignment, no mutable collection
+and no other script-owned storage.
 
 The embedding application owns every other mutable game state and all
-persistence, the internal stores included: it reads them through the host and
+persistence, the host's stores included: it reads them through the host and
 decides whether and how to save them. Native message handlers and extensions may
 change application state under the embedding's own contract. Script immutability
 does not imply that native calls are pure. External field access still obeys the
@@ -76,7 +78,8 @@ per-handler logical-value stability required by the
 [External-type API](PublicApi.md#external-type-api); mutating application state
 does not relax that requirement.
 
-A transaction is atomic only for the internal stores. The runtime provides no
+A transaction is atomic only for the host's own stores; a block that writes several
+native sources may leave the sources called before a failing one changed. The runtime provides no
 transaction or rollback guarantee for application state changed by native
 callbacks. The embedding defines synchronization, failure recovery and
 persistence for that state while respecting the host's serial execution
@@ -917,8 +920,9 @@ vectors are specified in
 
 > **Since: Unreleased**
 
-A `transaction` block changes the Program's [internal stores](#internal-stores) atomically: its verbs stage changes,
-and the host applies all of them at the end of the block or none.
+A `transaction` block changes the stores its host [owns](#ownership) through a writable source, the Program's
+[internal stores](#internal-stores) among them, atomically: its verbs stage changes, and the host applies all of them at
+the end of the block or none.
 
 ```ges
 on Hit(unit as @Unit, damage) {
@@ -942,7 +946,7 @@ A verb outside a block is `validate.verbOutsideTransaction`.
 
 **Verbs.** A verb starts a statement only when an operand follows on the same line, so the verb words remain ordinary
 names elsewhere. A *path* starts at one entry, `@Name(key)`, `@Name(root, part)` or a binding of an internal handle
-type, followed by at most one top-level field and at most one List index:
+type, or a binding of an external handle type, followed by at most one top-level field and at most one List index:
 
 | Verb | Path | Effect |
 | --- | --- | --- |
@@ -955,7 +959,8 @@ type, followed by at most one top-level field and at most one List index:
 | `remove P` | entry, `@Name(root)` of a type with a part, or `@Name` | removes the entry, every part of the root, or every entry |
 
 An arithmetic verb on a whole number List applies to each element. A List index in a path counts from 1, as in a
-read. A path that names no internal entry, a field the record lacks, a computed field, a verb its
+read. A path that names no entry of a store with a state, an external type marked read only or accepts changes
+([Ownership](#ownership)), a field the record lacks, a computed field, a verb its
 target does not admit (such as `append` to a List with an exact length, or `add` to a Text field), and a `.@member`
 are `validate.invalidVerb`.
 
@@ -972,7 +977,9 @@ None of these is a script fault:
 | `#typeMismatch` | a value the field cannot hold, a handle of another type, arithmetic across units or on a non-number |
 | `#fieldRule` | normalization turned a field with a value into `nothing` |
 | `#storageLimit` | the commit would exceed the host's [storage limit](HostRuntime.md#storage) |
-| `#notOwned` | the store is not kept by this host |
+| `#notOwned` | this host does not own the store: a cache or no source |
+| `#readOnly` | this host owns the store through a read-only source |
+| `#sourceFailed` | a writable native source refused the changes |
 
 An arithmetic result that is not a number keeps the old value without rejecting. The `@Transaction` entry reads
 `status` (`#applied` or `#rejected`), `reason` (`nothing` when applied) and `conflicts` (0 on one host), and its
@@ -2405,6 +2412,38 @@ that names no handle type or closes a cycle. A Program that declares an internal
 loaded Program shares its store when both declarations are equal; how the host keeps stores is owned by
 [Host runtime](HostRuntime.md#storage).
 
+#### Ownership
+
+> **Since: Unreleased**
+
+Every handle type has one *store*, the objects of the type, and in a host at most one *source* of it: the host's own
+storage, a native source, store files or a resolver of another side's objects. A host *owns* a type exactly when it holds
+its *authoritative* source, the truth for it ([Host runtime](HostRuntime.md#sources)). Owning decides whose reads are
+current; whether a block commits depends also on whether that source takes writes.
+
+| Store | Source | Owner | Reads on this host | Transaction blocks on this host |
+| --- | --- | --- | --- | --- |
+| internal | the Program's `handle` declaration | this host | current | commit |
+| external, writable here | the host's storage or a writable native source | this host | current | commit |
+| external, read only here | an authoritative resolver: an engine's state, store files | this host | as the source last reported | `validate.invalidVerb` where the type is marked read only, otherwise rejected with `#readOnly` |
+| external, owned elsewhere | a cache resolver, or none | another side | the cache, perhaps stale | rejected with `#notOwned` |
+
+- **Internal or external** follows the place of declaration: a `handle` in a source is internal, a handle type from a
+  [schema](Schemas.md) is external. A script names the external types the compiler is given; it has no handle literal
+  for them and reaches their entries through handles it receives, such as `on Seen(target as @Target)`.
+- **Access marks.** The compiler may be told what the sources of external types allow: *writable*, *accepts changes*
+  (read only for scripts, which may later propose changes to the owner) or *read only*. A block that writes a type
+  marked accepts changes or read only is `validate.invalidVerb`; a writable or unmarked type compiles, and the host
+  decides at the commit.
+- **Reads.** An external entry reads like any handle. On a writable source a committed block is visible at once; a
+  native source reads as it last [reported](HostRuntime.md#sources) its changes, unchanged between reports within and
+  across handlers.
+- **Watchers.** A [deferred send](#deferred-sends) may watch an external entry or store as it watches an internal one;
+  it fires on the host's own commits and on the changes a native source reports.
+- **One source.** A type has exactly one source in a host; registering a second one is an embedding fault.
+- **Network.** A network's `owns` side must hold an authoritative source of the type, never a cache
+  ([Network](Network.md#stores)).
+
 #### Handle text form
 
 A handle's text is `@Type:id`, followed by `~version` when it carries one. A type with a root writes its root's id in
@@ -2971,6 +3010,21 @@ Built-in math intrinsics are opcodes rather than standard extensions:
 Unknown extension signatures are static errors. A known compile-time signature
 that cannot be linked by a particular Host is a link error, not a language
 evaluation result.
+
+### Standard host library
+
+> **Since: Unreleased**
+
+The extension namespace `host` belongs to GES. A host that offers the *standard host library* gives the compiler its
+catalog and the host its function; without it, and for every name the library does not have, a `:host` call is
+`validate.missingCallable`.
+
+| Call | Result |
+| --- | --- |
+| `:host.storage()` | `:HostStorage(free:, bytes:, limit:)`, Integer [logical bytes](HostRuntime.md#logical-bytes) of the host's own storage, read once per call |
+
+`bytes` is what the host's own stores hold, `limit` its [storage limit](HostRuntime.md#storage) and `free` is
+`limit - bytes`, never below 0. Without a limit, `limit` and `free` are `nothing`. Entries of native sources do not count.
 
 ## Records and Custom Types
 

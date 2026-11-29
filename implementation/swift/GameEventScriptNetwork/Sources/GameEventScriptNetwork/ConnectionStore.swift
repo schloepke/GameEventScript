@@ -16,8 +16,12 @@ extension GesNetworkConnection {
     ///   - type: The handle type of a store this side owns.
     ///   - resolver: The resolver; its `GesHandleResolver.handles(root:)` lists the store's objects.
     ///   - party: The party passed to every resolve call.
-    /// - Throws: `GesApiError.invalidArgument` when the network has no store of the type that this side owns.
+    /// - Throws: `GesApiError.invalidArgument` when the network has no store of the type that this side owns, or when the
+    ///   resolver is a cache (`GesHandleAuthority.cache`), which never makes a side the owner (specs/Language.md#ownership).
     public func own(_ type: GesHandleType, resolver: any GesHandleResolver, party: Int = 0) throws {
+        if resolver.authority != .authoritative {
+            throw GesApiError.invalidArgument("The side that owns a store reads it from an authoritative source, not a cache.")
+        }
         let link = try storeLink(type, true).link
         link.binding = GesHandleBinding(type: link.type, resolver: resolver)
         link.party = party

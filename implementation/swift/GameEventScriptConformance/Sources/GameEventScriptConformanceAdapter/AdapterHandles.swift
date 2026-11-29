@@ -15,8 +15,11 @@ struct AdapterHandles {
     static func from(_ test: Input) -> AdapterHandles? { test["handles"].map(AdapterHandles.init) }
 
     static func validate(_ store: Input) throws {
-        try Validation.fields(store, ["schemas", "hostSchemas", "resolvers", "answers", "refAnswers", "resolveRefs", "stores", "lists", "enumerable", "caches", "held"])
+        try Validation.fields(store, ["schemas", "hostSchemas", "resolvers", "answers", "refAnswers", "resolveRefs", "stores", "lists", "enumerable", "caches", "held", "access", "sources"])
         _ = try parse(store.required("schemas"))
+        guard let marks = try store.required("access").objectValue else { throw ConformanceExecutionError.invalidInput("Invalid access marks.") }
+        for mark in marks { _ = try Self.access(mark.value.stringValue) }
+        _ = try Validation.strings(store.required("sources"))
         _ = try parse(store.required("hostSchemas"))
         let resolvers = try store.required("resolvers")
         if resolvers != .null { _ = try Validation.strings(resolvers) }
@@ -46,7 +49,12 @@ struct AdapterHandles {
 
     // Gives the compiler the handle types the sources may name and, when the case says so, the types the host enumerates.
     func configure(_ builder: GesProgramBuilder) throws {
-        builder.withHandleTypes(try Self.parse(store.required("schemas")).handleTypes)
+        let types = try Self.parse(store.required("schemas")).handleTypes
+        let marks = try store.required("access").objectValue ?? []
+        builder.withHandleTypes(types.filter { type in !marks.contains { $0.key == type.name } })
+        for mark in marks {
+            builder.withHandleTypes(types.filter { $0.name == mark.key }, access: try Self.access(mark.value.stringValue))
+        }
         let enumerable = try store.required("enumerable")
         if enumerable != .null { builder.withEnumerableHandleTypes(try Validation.strings(enumerable)) }
     }
@@ -74,11 +82,14 @@ struct AdapterHandles {
         let caches = Set(try Validation.strings(store.required("caches")))
         // Handle equality ignores the version, so a pinned handle is held only in exactly the text form's version.
         let held = Set(try Validation.strings(store.required("held")).map { String(describing: try GesHandle(parsing: $0)) })
+        let sources = Set(try Validation.strings(store.required("sources")))
         for type in set.handleTypes {
             if let read = stores[type.name] {
-                builder.withHandleResolver(read, for: type)
+                try builder.withHandleResolver(read, for: type)
+            } else if sources.contains(type.name) {
+                try builder.withHandleSource(ScriptedSource(ScriptedResolver(type.name, shared, nil, waiters)), for: type)
             } else if selected?.contains(type.name) ?? true {
-                builder.withHandleResolver(ScriptedResolver(type.name, shared, caches.contains(type.name) ? held : nil, waiters), for: type)
+                try builder.withHandleResolver(ScriptedResolver(type.name, shared, caches.contains(type.name) ? held : nil, waiters), for: type)
             }
         }
     }
@@ -98,6 +109,15 @@ struct AdapterHandles {
             } catch let error as GesHandleError {
                 return ["ref": text, "error": ["phase": "runtime", "code": error.code, "symbol": error.symbol]]
             }
+        }
+    }
+
+    private static func access(_ mark: String?) throws -> GesHandleAccess {
+        switch mark {
+        case "writable": .writable
+        case "acceptsChanges": .acceptsChanges
+        case "readOnly": .readOnly
+        default: throw ConformanceExecutionError.invalidInput("Invalid access mark.")
         }
     }
 
@@ -210,5 +230,29 @@ private final class ScriptedResolver: GesHandleResolver {
     func resolveRef(_ handle: GesHandle) throws -> GesValue {
         guard let answer = shared.refAnswers[String(describing: handle)], try answer.text("answer") != "fail" else { throw ScriptedResolverError(description: "The case's resolver fails for \(handle).") }
         return try answer.text("answer") == "missing" ? .nothing : RuntimeValues.decode(answer.required("version"))
+    }
+}
+
+// A writable source over the case's scripted answers: it keeps the states its host commits and reads them in place of
+// the answers, a removed entry as missing.
+private final class ScriptedSource: GesHandleSource {
+    private let answers: ScriptedResolver
+    private var committed: [GesHandle: GesValue] = [:]
+
+    init(_ answers: ScriptedResolver) { self.answers = answers }
+
+    var authority: GesHandleAuthority { .authoritative }
+
+    func handles(root: GesHandle?) throws -> [GesHandle]? { try answers.handles(root: root) }
+
+    func resolveRef(_ handle: GesHandle) throws -> GesValue { try answers.resolveRef(handle) }
+
+    func resolve(_ call: GesHandleResolveCall) throws {
+        guard let state = committed[call.handle] else { return try answers.resolve(call) }
+        if state.isNothing { try call.setMissing() } else { try call.setState(state) }
+    }
+
+    func commit(_ changes: [GesHandleChange]) throws {
+        for change in changes { committed[change.handle] = change.kind == .removed ? .nothing : change.state }
     }
 }

@@ -37,6 +37,8 @@ extension GameEventScriptHost {
         guard callbackDepth == 0, !pumping else { throw GesApiError.invalidOperation("A host cannot be inspected from its own callback.") }
         var stores: [GesStoreSnapshot] = []
         for store in storage.allStores {
+            // A native source's entries are its own, not the host's storage.
+            if store.source != nil { continue }
             let fields = (0..<store.fieldCount).map { store.fieldName($0) }
             let handles = (0..<store.count).map { store.key($0) }
             let records = (0..<store.count).map { store.record($0) }

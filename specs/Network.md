@@ -460,7 +460,9 @@ its `owns` route, or else the type's state schema; it is bound with the network'
 travels in its encoding as an [entry](Schemas.md#entry-deltas).
 
 The owner registers a [resolver](HostRuntime.md#handles) per store it owns, and the host passes the party every call
-of that store reads. The receiver keeps a *cache*: a store of the same type and view behind the same read API, which
+of that store reads. The resolver is authoritative: a writable or read-only native [source](HostRuntime.md#sources), a
+store read from files or any other authoritative resolver; registering a cache (authority `cache`) is an argument
+error, since a cache never makes a side the owner ([ownership](Language.md#ownership)). The receiver keeps a *cache*: a store of the same type and view behind the same read API, which
 the receiver reads but does not own. Each change replaces the cache by a new store, and the connection reports
 `storeUpdated` with the store index. The cache is the receiver's only copy; a host registers the connection's
 resolver of the store to let scripts read it. That resolver answers from the cache; a handle the cache lacks answers

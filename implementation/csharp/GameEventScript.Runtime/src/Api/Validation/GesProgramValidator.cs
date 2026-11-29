@@ -362,8 +362,10 @@ internal static class GesProgramValidator
             if (operand == GesOpcodePrinter.OperandPart.StoreName)
             {
                 if (instruction.StringIndex >= program.StringConstants.Slices.Count) Throw(GesProgramFormatErrorCode.InvalidStringIndex, "Instruction references a missing string.", (ushort)GesSectionType.Code, instructionIndex);
-                if (storeTypeNames?.Contains(program.StringConstants.Resolve(instruction.StringIndex)) != true)
-                    InvalidOperand("A transaction instruction names a store type binding.", instructionIndex);
+                // An internal store has a StoreType binding, an external handle type its HandleType binding.
+                var storeName = program.StringConstants.Resolve(instruction.StringIndex);
+                if (storeTypeNames?.Contains(storeName) != true && handleTypeNames?.Contains(storeName) != true)
+                    InvalidOperand("A transaction instruction names a store or handle type binding.", instructionIndex);
                 continue;
             }
 

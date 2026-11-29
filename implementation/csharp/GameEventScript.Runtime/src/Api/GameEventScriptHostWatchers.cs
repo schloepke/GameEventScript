@@ -52,7 +52,7 @@ public sealed partial class GameEventScriptHost
         }
         else if (mode == GesWatchMode.Entry && store is not null)
         {
-            var present = store.Find(key!) >= 0;
+            var present = store.Source is { } source ? SourceContains(source, key!) : store.Find(key!) >= 0;
             holds = condition == GesWatchCondition.Removal ? !present : condition == GesWatchCondition.Creation && present;
         }
 
@@ -91,7 +91,12 @@ public sealed partial class GameEventScriptHost
         }
 
         (_watchers ??= new()).Add(added);
-        if (store is not null) store.Watchers++;
+        if (store is not null)
+        {
+            store.Watchers++;
+            NotifyWatches(store);
+        }
+
         if (publish)
         {
             _stepPublishedMessages++;
@@ -238,7 +243,12 @@ public sealed partial class GameEventScriptHost
         if (!watcher.Watching) return;
         watcher.Watching = false;
         _watchers!.Remove(watcher);
-        if (watcher.Store is { } store) store.Watchers--;
+        if (watcher.Store is { } store)
+        {
+            store.Watchers--;
+            NotifyWatches(store);
+        }
+
         if (watcher.Pending.Count == 0) UnregisterWatcher(watcher);
     }
 
@@ -310,7 +320,9 @@ public sealed partial class GameEventScriptHost
             foreach (var watcher in _watchers)
             {
                 watcher.Watching = false;
-                if (watcher.Store is { } store) store.Watchers = 0;
+                if (watcher.Store is not { Watchers: > 0 } store) continue;
+                store.Watchers = 0;
+                NotifyWatches(store);
             }
 
             _watchers.Clear();

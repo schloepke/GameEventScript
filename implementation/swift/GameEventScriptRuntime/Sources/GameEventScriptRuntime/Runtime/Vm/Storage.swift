@@ -16,6 +16,8 @@ final class GesStorage {
     }
 
     private var stores: [String: GesInternalStore] = [:]
+    // The stores of native sources in declaration order, so commits call the sources in a stable order.
+    private var sourceStores: [GesInternalStore] = []
     private var rows: [Row] = []
     private var rowCount = 0
     private var reason = GesTransactionReason.none
@@ -37,7 +39,7 @@ final class GesStorage {
     func store(_ typeName: String) -> GesInternalStore? { stores[typeName] }
 
     // Whether a handle type name is one of the host's internal types, the built-in `@Transaction` included.
-    func isInternal(_ typeName: String) -> Bool { stores[typeName] != nil || typeName == GesHandleType.transactionTypeName }
+    func isInternal(_ typeName: String) -> Bool { stores[typeName]?.type.isInternal == true || typeName == GesHandleType.transactionTypeName }
 
     // The store of a declaration and whether it was created; the same name with another declaration hash is a conflict
     // and gives nil.
@@ -48,13 +50,34 @@ final class GesStorage {
         return (store, true)
     }
 
+    // The store of an external type the host owns (specs/HostRuntime.md#sources): its own storage without a source, or
+    // the shadow of a native source, writable or read-only.
+    func declareExternal(_ type: GesHandleType, _ source: (any GesHandleResolver)?, _ writable: Bool) -> GesInternalStore {
+        let store = GesInternalStore(type: type, source: source, writable: writable)
+        stores[type.name] = store
+        if source != nil { sourceStores.append(store) }
+        return store
+    }
+
+    // Loads the committed state of a native source's entry into its shadow before a block changes it; nothing for an
+    // entry the shadow holds or a missing one.
+    func shadow(_ store: GesInternalStore, _ key: GesHandle, _ state: GesValue) {
+        var slot = store.find(key)
+        if slot >= 0 || state.isNothing { return }
+        slot = store.insert(~slot, key)
+        var fields = [GesValue](repeating: .nothing, count: store.fieldCount)
+        store.readState(state, into: &fields, 0)
+        store.write(slot, fields[...], 0, false)
+    }
+
     // Takes back a store that a failed Load created and no Program uses.
     func forget(_ typeName: String) {
         if let store = stores[typeName], store.count == 0 { stores[typeName] = nil }
     }
 
     func clear() {
-        for store in stores.values { store.clear() }
+        // Native sources keep their objects; only the host's own storage is cleared.
+        for store in stores.values where store.source == nil { store.clear() }
         bytes = 0
     }
 
@@ -148,13 +171,16 @@ final class GesStorage {
     }
 
     // Commits or rejects the running block and returns its transaction id.
-    func commit(_ observer: (any GesRuntimeObserver)?, _ vm: GesVirtualMachine?) -> Int64 {
+    func commit(_ observer: (any GesRuntimeObserver)?, _ vm: GesVirtualMachine?) throws -> Int64 {
         inBlock = false
         var delta: Int64 = 0
+        if reason == .none { normalizeExternal() }
         if reason == .none {
             for index in 0..<rowCount {
                 let row = rows[index]
                 let store = row.store!
+                // A native source's entries are its own; only the host's storage counts against the limit.
+                if store.source != nil { continue }
                 let slot = row.existed ? store.find(row.key!) : -1
                 row.newBytes = row.exists ? GesInternalStore.entryBytesOf(row.key!, row.fields[0..<store.fieldCount]) : 0
                 delta += row.newBytes - (slot >= 0 ? store.entryBytes(slot) : 0)
@@ -162,9 +188,11 @@ final class GesStorage {
             if limit > 0 && delta > 0 && bytes + delta > limit { reason = .storageLimit }
         }
 
+        if reason == .none { try commitSources() }
         let id = log.add(reason)
         if reason != .none {
             clearRows()
+            clearShadows()
             observer?.transactionRejected(id: id, reason: reason)
             return id
         }
@@ -177,7 +205,7 @@ final class GesStorage {
             if !row.exists {
                 if slot < 0 { continue }
                 if store.watchers > 0 { events.append(.init(store: store, key: key, kind: .remove)) }
-                vm?.forgetHandleState(key, store.revision(slot), true)
+                vm?.forgetHandleState(key, store.source == nil ? store.revision(slot) : -1, true)
                 store.remove(slot)
                 continue
             }
@@ -195,16 +223,80 @@ final class GesStorage {
                 changed = fields[field] != store.field(slot, field)
                 field += 1
             }
-            if changed { vm?.forgetHandleState(key, store.revision(slot), false) }
+            if changed { vm?.forgetHandleState(key, store.source == nil ? store.revision(slot) : -1, false) }
             store.write(slot, fields, row.newBytes, changed)
             if changed && store.watchers > 0 { events.append(.init(store: store, key: key, kind: .change)) }
         }
 
         bytes += delta
         clearRows()
+        clearShadows()
         observer?.transactionCommitted(id: id, delta: delta)
         return id
     }
+
+    // Checks every entry a block leaves in an external store against the state schema and takes its normalized fields;
+    // an entry that does not fit rejects the block.
+    private func normalizeExternal() {
+        for index in 0..<rowCount {
+            let row = rows[index]
+            let store = row.store!
+            if !row.exists || !store.external { continue }
+            guard let state = GesHandleStates.normalized(store.type, store.stateRecord(row.fields[0..<store.fieldCount])) else {
+                reason = .fieldRule
+                return
+            }
+            store.readState(state, into: &row.fields, 0)
+        }
+    }
+
+    // Hands each writable native source the changes of the block, in key order; a source that throws rejects it.
+    private func commitSources() throws {
+        var changes: [GesHandleChange] = []
+        for store in sourceStores {
+            guard let source = store.source as? any GesHandleSource, store.writable else { continue }
+            changes.removeAll(keepingCapacity: true)
+            for index in 0..<rowCount {
+                let row = rows[index]
+                if row.store !== store { continue }
+                let key = row.key!
+                let slot = store.find(key)
+                let fields = row.fields[0..<store.fieldCount]
+                if !row.exists {
+                    if slot < 0 { continue }
+                    changes.append(GesHandleChange(kind: .removed, handle: key))
+                } else if slot < 0 {
+                    changes.append(GesHandleChange(kind: .created, handle: key, state: store.stateRecord(fields)))
+                } else {
+                    var changed = false
+                    var field = 0
+                    while field < fields.count && !changed {
+                        changed = fields[fields.startIndex + field] != store.field(slot, field)
+                        field += 1
+                    }
+                    if !changed { continue }
+                    changes.append(GesHandleChange(kind: .changed, handle: key, state: store.stateRecord(fields)))
+                }
+            }
+            if changes.isEmpty { continue }
+            changes.sort { GesHandle.compare($0.handle, $1.handle) < 0 }
+            do {
+                try source.commit(changes)
+            } catch let fault as any GesFatalRuntimeError {
+                throw fault
+            } catch {
+                reason = .sourceFailed
+                return
+            }
+        }
+    }
+
+    // Empties the shadows of native sources, which hold entries only while a block runs.
+    private func clearShadows() {
+        for store in sourceStores where store.count > 0 { store.clear() }
+    }
+
+    func hasRow(_ store: GesInternalStore, _ key: GesHandle) -> Bool { findRow(store, key) >= 0 }
 
     private func findRow(_ store: GesInternalStore, _ key: GesHandle) -> Int {
         for index in 0..<rowCount {
@@ -299,6 +391,8 @@ final class GesTransactionLog: GesHandleResolver {
         case .indexOutOfBounds: "indexOutOfBounds"
         case .typeMismatch: "typeMismatch"
         case .fieldRule: "fieldRule"
+        case .readOnly: "readOnly"
+        case .sourceFailed: "sourceFailed"
         default: "notOwned"
         }
     }

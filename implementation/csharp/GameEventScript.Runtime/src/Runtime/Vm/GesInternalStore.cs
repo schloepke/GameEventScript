@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Text;
 using GameEventScript.Api;
 using GameEventScript.Runtime.Values;
+using GameEventScript.Syntax;
 
 namespace GameEventScript.Runtime.Vm;
 
@@ -31,7 +32,41 @@ internal sealed class GesInternalStore : IGesHandleResolver
         Hash = hash;
     }
 
+    // The store of an external type (specs/HostRuntime.md#sources): the host's own storage when the source is null, else
+    // the shadow of a native source, which holds only the entries a running block touches. Its fields are the state
+    // schema's fields in canonical order, with their literal defaults.
+    internal GesInternalStore(GesHandleType type, IGesHandleResolver? source, bool writable)
+    {
+        Type = type;
+        Source = source;
+        Writable = source is null || writable;
+        var schema = type.Resolved.State!;
+        var names = new string[schema.Fields.Length];
+        for (var index = 0; index < names.Length; index++) names[index] = schema.Fields[index].Name;
+        Array.Sort(names, GesText.ScalarComparer);
+        var defaults = new GesValue[names.Length];
+        for (var index = 0; index < names.Length; index++)
+            defaults[index] = GesSchemaValues.LiteralDefault(Array.Find(schema.Fields, field => field.Name == names[index])!);
+        _fieldNames = names;
+        _defaults = defaults;
+        _columns = new GesValue[names.Length][];
+        for (var field = 0; field < _columns.Length; field++) _columns[field] = [];
+        HasDefaults = true;
+    }
+
     internal GesHandleType Type { get; }
+
+    // Whether the store holds an external type, whose entries the commit checks against the state schema.
+    internal bool External => !Type.IsInternal;
+
+    // The native source of an external type, or null when the host stores the entries itself.
+    internal IGesHandleResolver? Source { get; }
+
+    // Whether the host's blocks may change the store: its own storage or a writable native source.
+    internal bool Writable { get; } = true;
+
+    // Whether the store is the read-only shadow of an authoritative source, which scripts read but cannot change.
+    internal bool ReadOnly => !Writable;
 
     // The canonical hash of the declaration the store was created for; a Program that declares the type again must match it.
     internal ulong Hash { get; }
@@ -165,10 +200,44 @@ internal sealed class GesInternalStore : IGesHandleResolver
     {
         ref var record = ref _records[slot];
         if (record.ObjectValue is GesCustomObject) return record;
+        if (External)
+        {
+            Span<GesValue> fields = new GesValue[_fieldNames.Length];
+            for (var field = 0; field < fields.Length; field++) fields[field] = _columns[field][slot];
+            record = StateRecord(fields);
+            return record;
+        }
+
         var values = new GesValue[_fieldNames.Length];
         for (var field = 0; field < values.Length; field++) values[field] = _columns[field][slot];
         record.SetRecord(Type.StateName, new GesValueMap(_fieldNames, values));
         return record;
+    }
+
+    // The state Record of an external entry from fields in canonical order; a schema state leaves absent optional fields out.
+    internal GesValue StateRecord(ReadOnlySpan<GesValue> fields)
+    {
+        var count = 0;
+        for (var field = 0; field < fields.Length; field++)
+            if (!fields[field].IsNothing) count++;
+        var keys = new string[count];
+        var values = new GesValue[count];
+        count = 0;
+        for (var field = 0; field < fields.Length; field++)
+        {
+            if (fields[field].IsNothing) continue;
+            keys[count] = _fieldNames[field];
+            values[count++] = fields[field];
+        }
+
+        return GesValue.GesRecord(Type.StateName, keys, values);
+    }
+
+    // Reads the fields of a state Record by name into canonical order; an absent field is nothing.
+    internal void ReadState(in GesValue state, Span<GesValue> fields)
+    {
+        var map = state.AsMap();
+        for (var field = 0; field < fields.Length; field++) fields[field] = map?.Get(_fieldNames[field]) ?? default;
     }
 
     // A Record of the state type from fields in canonical order, for the normalization of a pending entry.
@@ -182,9 +251,17 @@ internal sealed class GesInternalStore : IGesHandleResolver
     // The fields of a Record of the state type in canonical order; false when it is no such Record.
     internal bool ReadRecord(in GesValue record, Span<GesValue> fields)
     {
-        if (record.ObjectValue is not GesCustomObject custom || !string.Equals(custom.TypeName, Type.StateName, StringComparison.Ordinal) ||
-            custom.Map.Length != _fieldNames.Length)
-            return false;
+        if (record.ObjectValue is not GesCustomObject custom || !string.Equals(custom.TypeName, Type.StateName, StringComparison.Ordinal)) return false;
+        if (External)
+        {
+            // A schema state may leave optional fields out; it names no field the schema does not declare.
+            for (var index = 0; index < custom.Map.Length; index++)
+                if (Array.IndexOf(_fieldNames, custom.Map.KeyAt(index)) < 0) return false;
+            ReadState(record, fields);
+            return true;
+        }
+
+        if (custom.Map.Length != _fieldNames.Length) return false;
         for (var field = 0; field < fields.Length; field++)
         {
             if (!string.Equals(custom.Map.KeyAt(field), _fieldNames[field], StringComparison.Ordinal)) return false;
@@ -198,7 +275,8 @@ internal sealed class GesInternalStore : IGesHandleResolver
     {
         var slot = Find(call.Handle);
         if (slot < 0) call.SetMissing();
-        else call.SetState(Record(slot), GesValue.GesInteger(_revisions[slot]));
+        else if (Type.IsInternal || Type.Version == GesHandleVersionKind.Revision) call.SetState(Record(slot), GesValue.GesInteger(_revisions[slot]));
+        else call.SetState(Record(slot));
     }
 
     public IReadOnlyList<GesHandle> Handles(GesHandle? root)

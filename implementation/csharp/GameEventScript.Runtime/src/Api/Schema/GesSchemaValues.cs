@@ -1237,6 +1237,11 @@ public static class GesSchemaValues
 
     private static GesValue StateLiteral(GesResolvedField field, GesResolvedDefault fallback) => Literal(field, fallback);
 
+    // The literal default of a state field as an external store fills it in (specs/HostRuntime.md#sources); nothing for a
+    // field without one or with the default of a sibling field, which the commit's schema check completes.
+    internal static GesValue LiteralDefault(GesResolvedField field) =>
+        field.Default is { Kind: not GesSchemaDefaultKind.Field } fallback ? Literal(field, fallback) : default;
+
     // A fixed List with a literal default fills a shorter List of a field at its end (specs/Schemas.md#fixed-lists).
     private static GesValue FillState(GesResolvedField field, GesValue value)
     {

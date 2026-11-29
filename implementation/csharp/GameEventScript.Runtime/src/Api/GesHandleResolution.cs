@@ -88,6 +88,18 @@ public interface IGesHandleResolver
     /// <param name="batch">The reusable batch of calls; valid only during this invocation.</param>
     /// <param name="waiter">The waiter to notify when a pending answer has arrived; it may be retained until then.</param>
     void ResolveCurrent(GesHandleResolveBatch batch, IGesHandleWaiter waiter) => ResolveMany(batch);
+
+    /// <summary>
+    /// Tells a native source of a host (specs/HostRuntime.md#sources) that the entries its scripts watch changed: a
+    /// deferred send began or stopped watching the type. The source may ask <see cref="GameEventScriptHost.IsWatched"/>
+    /// and <see cref="GameEventScriptHost.WatchedHandles"/> which entries to report through
+    /// <see cref="GameEventScriptHost.ReportChanges"/>. The host calls it on its serial path; the default implementation
+    /// does nothing. Throwing is reported to the observer as <c>runtime.handleResolveFailed</c>.
+    /// </summary>
+    /// <param name="host">The host whose watches changed.</param>
+    void WatchesChanged(GameEventScriptHost host)
+    {
+    }
 }
 
 /// <summary>

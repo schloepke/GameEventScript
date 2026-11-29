@@ -12,7 +12,7 @@ internal static partial class GesCompiler
 {
     private sealed partial class BinaryCompiler
     {
-        // The internal stores the running block writes, in first-write order, for its normalization loops.
+        // The stores the running block writes, in first-write order, for its normalization loops.
         private List<GesVerbTarget>? _transactionWrites;
 
         private void EmitTransaction(GesTransactionStatementNode transaction, LoweringContext context)
@@ -22,7 +22,7 @@ internal static partial class GesCompiler
             _builder.TransactionBegin(transaction.Overwrite);
             EmitStatements(transaction.Statements, context.CreateChild());
             foreach (var write in writes)
-                if (NeedsNormalization(write.Record)) EmitNormalization(write, context);
+                if (write.Type.IsInternal && NeedsNormalization(write.Record)) EmitNormalization(write, context);
             _transactionWrites = outer;
             GesRegisterRef? handle = null;
             if (transaction.Binding is { } binding)
@@ -105,8 +105,10 @@ internal static partial class GesCompiler
                 }
             }
 
+            // An external store applies its schema's defaults and rules itself when the block commits.
+            var external = !target.Type.IsInternal;
             NoteWrite(target);
-            EmitDefaults(target, context);
+            if (!external) EmitDefaults(target, context);
             var handle = EmitExpressionForRead(target.Handle!, context, state);
             var field = target.Field;
             var fieldIndex = target.FieldIndex < 0 ? GesBinaryBuilder.WholeRecordField : checked((ushort)target.FieldIndex);
@@ -117,7 +119,7 @@ internal static partial class GesCompiler
                 {
                     var value = EmitExpressionForRead(verb.Value!, context, state);
                     var typeName = field is null ? null : element.HasValue ? field.ElementTypeName : field.IsTypedList ? null : field.TypeName;
-                    if (typeName is null)
+                    if (typeName is null || external)
                     {
                         _builder.TransactionStore(store, handle, value, fieldIndex, element, null);
                         return;
@@ -131,9 +133,14 @@ internal static partial class GesCompiler
                 case GesVerbKind.Append:
                 {
                     var value = EmitExpressionForRead(verb.Value!, context, state);
-                    var cast = context.AddTemporary();
-                    EmitCastInto(cast, value, field!.ElementTypeName, context);
-                    var bound = field.ListBound > 0 ? checked((ushort)field.ListBound) : ushort.MaxValue;
+                    var cast = value;
+                    if (!external)
+                    {
+                        cast = context.AddTemporary();
+                        EmitCastInto(cast, value, field!.ElementTypeName, context);
+                    }
+
+                    var bound = field!.ListBound > 0 ? checked((ushort)field.ListBound) : ushort.MaxValue;
                     _builder.TransactionAppend(store, handle, cast, fieldIndex, bound);
                     return;
                 }

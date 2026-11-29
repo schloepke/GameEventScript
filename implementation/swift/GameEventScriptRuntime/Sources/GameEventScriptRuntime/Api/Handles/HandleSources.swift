@@ -1,0 +1,70 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+
+/// What scripts of a host may do with the store of an external handle type (specs/Language.md#ownership), as the
+/// compiler is told with `GesProgramBuilder.withHandleTypes(_:access:)`.
+public enum GesHandleAccess: Int, Sendable {
+    /// Not known at compile time: a block that writes the type compiles, and the host decides when it runs.
+    case unknown
+
+    /// The host owns the type through a writable source, so its blocks commit changes to it.
+    case writable
+
+    /// The type is read only for scripts, which may later propose changes to its owner; a block that writes it is a
+    /// compile error.
+    case acceptsChanges
+
+    /// The type is read only for scripts, its owner included; a block that writes it is a compile error.
+    case readOnly
+}
+
+/// How a `GesHandleChange` changed an entry.
+public enum GesHandleChangeKind: Sendable {
+    /// The entry was created.
+    case created
+
+    /// The fields of an existing entry changed.
+    case changed
+
+    /// The entry was removed.
+    case removed
+}
+
+/// One changed entry of a native source: reported by the embedding (`GameEventScriptHost.reportChanges(_:)`) or committed
+/// by the host through a writable source (`GesHandleSource.commit(_:)`).
+public struct GesHandleChange {
+    /// How the entry changed.
+    public let kind: GesHandleChangeKind
+    /// The entry's handle.
+    public let handle: GesHandle
+    /// The entry's new state Record, normalized to the state schema, in a commit; Nothing for a removal and in a report,
+    /// whose states the host reads from the source.
+    public let state: GesValue
+
+    /// Creates a change, without a state as a report gives it or with the entry's new state.
+    ///
+    /// - Parameters:
+    ///   - kind: How the entry changed.
+    ///   - handle: The entry's handle, without version, ref or projection.
+    ///   - state: The new state Record; Nothing for a removal and in a report.
+    public init(kind: GesHandleChangeKind, handle: GesHandle, state: GesValue = .nothing) {
+        self.kind = kind
+        self.handle = handle
+        self.state = state
+    }
+}
+
+/// A native source a host owns a handle type through (specs/HostRuntime.md#sources): it reads the objects as an
+/// authoritative `GesHandleResolver` and takes the changes the host's transaction blocks commit. Register it with
+/// `GesHostBuilder.withHandleSource(_:for:)`; a read-only native source is a plain authoritative resolver registered
+/// with `GesHostBuilder.withHandleResolver(_:for:)`.
+public protocol GesHandleSource: GesHandleResolver {
+    /// Takes the changes one committed transaction block made to this source's type, in key order, each with its new
+    /// state. The host calls it on its serial path after the block passed every rule and the storage limit, and before it
+    /// logs the transaction. Afterwards the source reads the changes; it reports none of them again.
+    ///
+    /// - Parameter changes: The changes; valid only during this invocation.
+    /// - Throws: Any error, which rejects the block with `#sourceFailed`; a block that writes several sources may then
+    ///   have changed the sources called before. A `GesFatalRuntimeError` ends the handler with its own diagnostic.
+    func commit(_ changes: [GesHandleChange]) throws
+}

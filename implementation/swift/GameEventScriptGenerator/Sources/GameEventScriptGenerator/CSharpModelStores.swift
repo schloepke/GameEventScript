@@ -149,6 +149,10 @@ extension GesCSharpModelEmitter {
         code.line("/// <param name=\"waiter\">The waiter to notify when a pending answer has arrived.</param>")
         code.line("public void ResolveCurrent(GesHandleResolveBatch batch, IGesHandleWaiter waiter) => ((IGesHandleResolver)Store).ResolveCurrent(batch, waiter);")
         code.blank()
+        code.line("/// <summary>Tells the untyped store that the entries a host watches changed.</summary>")
+        code.line("/// <param name=\"host\">The host whose watches changed.</param>")
+        code.line("public void WatchesChanged(GameEventScriptHost host) => ((IGesHandleResolver)Store).WatchesChanged(host);")
+        code.blank()
         code.line("private static GesHandleType __HandleType => \(set).HandleType(\(GesSchemaPlanner.literal(handle.name, swift: false)));")
         if !dependencies.isEmpty {
             code.blank()

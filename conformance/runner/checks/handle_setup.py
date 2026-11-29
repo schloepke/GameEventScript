@@ -84,6 +84,9 @@ def listing(raw):
     return {'type': raw['type'], 'root': root, 'handles': list(handles)}
 
 
+ACCESS = {'writable', 'acceptsChanges', 'readOnly'}
+
+
 def names(raw, label):
     if not isinstance(raw, list) or any(not isinstance(name, str) or not TYPE_NAME.fullmatch(name) for name in raw) or len(set(raw)) != len(raw):
         raise InvalidDocument(label + ' name distinct handle types without @')
@@ -97,7 +100,7 @@ def prepare(case):
         return None
     if case.kind not in KINDS:
         raise InvalidDocument('A handle setup belongs to compiler, loading and script cases')
-    closed(raw, {'schemas', 'hostSchemas', 'resolvers', 'answers', 'resolveRefs', 'stores', 'lists', 'enumerable', 'caches', 'held'}, 'handle setup')
+    closed(raw, {'schemas', 'hostSchemas', 'resolvers', 'answers', 'resolveRefs', 'stores', 'lists', 'enumerable', 'caches', 'held', 'access', 'sources'}, 'handle setup')
     schemas = texts(raw.get('schemas'), 'schemas')
     host = texts(raw['hostSchemas'], 'hostSchemas') if 'hostSchemas' in raw else schemas
     resolvers = raw.get('resolvers')
@@ -105,6 +108,12 @@ def prepare(case):
         names(resolvers, 'Resolvers')
     enumerable = names(raw['enumerable'], 'Enumerable types') if 'enumerable' in raw else None
     caches = names(raw['caches'], 'Cache types') if 'caches' in raw else []
+    access = raw.get('access', {})
+    if not isinstance(access, dict) or any(not isinstance(name, str) or not TYPE_NAME.fullmatch(name) or mark not in ACCESS for name, mark in access.items()):
+        raise InvalidDocument('access maps handle types without @ to writable, acceptsChanges or readOnly')
+    sources = names(raw['sources'], 'Source types') if 'sources' in raw else []
+    if set(sources) & set(caches):
+        raise InvalidDocument('A writable source is authoritative, not a cache')
     held = raw.get('held', [])
     if not isinstance(held, list) or any(not isinstance(text, str) or not HANDLE.fullmatch(text) for text in held) or len(set(held)) != len(held):
         raise InvalidDocument('held lists distinct handles in their text form')
@@ -117,6 +126,8 @@ def prepare(case):
     lists = [listing(item) for item in lists]
     if len({(item['type'], item['root']) for item in lists}) != len(lists):
         raise InvalidDocument('One listing per type and root')
+    if stores is not None and set(sources) & {store['type'] for store in stores['stores']}:
+        raise InvalidDocument('A store read from files is no writable source')
     if stores is not None and any(item['type'] in {store['type'] for store in stores['stores']} for item in lists):
         raise InvalidDocument('A store lists its own handles')
     answers = raw.get('answers', [])
@@ -125,8 +136,8 @@ def prepare(case):
     refs = raw.get('resolveRefs', [])
     if not isinstance(refs, list) or any(not isinstance(text, str) or not HANDLE.fullmatch(text) for text in refs):
         raise InvalidDocument('resolveRefs lists handles in their text form')
-    if (case.kind != 'scriptApi') and (answers or refs or lists or stores is not None or caches or held):
-        raise InvalidDocument('Only script cases answer state reads, list handles, read stores, resolve refs and declare caches')
+    if (case.kind != 'scriptApi') and (answers or refs or lists or stores is not None or caches or held or sources):
+        raise InvalidDocument('Only script cases answer state reads, list handles, read stores, resolve refs and declare caches or sources')
     expected = (case.expected or {}).get('resolvedRefs')
     if refs:
         resolved_refs(expected, refs)
@@ -135,7 +146,8 @@ def prepare(case):
     return {'schemas': schemas, 'hostSchemas': host, 'resolvers': resolvers,
             'answers': [answer(item) for item in answers if 'ref' not in item],
             'refAnswers': [ref_answer(item) for item in answers if 'ref' in item], 'resolveRefs': list(refs),
-            'stores': stores, 'lists': lists, 'enumerable': enumerable, 'caches': caches, 'held': list(held)}
+            'stores': stores, 'lists': lists, 'enumerable': enumerable, 'caches': caches, 'held': list(held),
+            'access': dict(access), 'sources': sources}
 
 
 def outcome(raw, refs, index, expectation):

@@ -1084,7 +1084,7 @@ pumps.
 | Member | Contract |
 | --- | --- |
 | `StorageLimit` | Gets or sets the storage limit in logical bytes; 0 or less means no limit. Lowering it keeps the stored entries. |
-| `StorageBytes` | The logical bytes all internal stores hold now. |
+| `StorageBytes` | The logical bytes the host's own storage holds now: all internal stores and the external types it stores with `WithHandleStorage`. |
 | `StorageBytesOf(typeName)` | The logical bytes of one store, named without `@`; 0 when no loaded Program declares the type. A null name is an invalid argument. |
 | `DroppedWrites` | The number of writes a transaction dropped, keeping the field's previous value. |
 | `LastTransactionId` | The id of the latest transaction, 0 before the first one. |
@@ -1096,14 +1096,15 @@ pumps.
 Later transactions do not change it.
 
 `GesTransactionReason` names why a block was rejected: `None` (0), `StorageLimit` (1),
-`IndexOutOfBounds` (2), `TypeMismatch` (3), `FieldRule` (4) and `NotOwned` (5); scripts
+`IndexOutOfBounds` (2), `TypeMismatch` (3), `FieldRule` (4), `NotOwned` (5), `ReadOnly` (6) and
+`SourceFailed` (7); scripts
 read the same reasons as camel-case tags ([Language](Language.md#transactions)).
 
 Swift spells these `storageLimit`, `storageBytes`, `storageBytes(of:)`, `droppedWrites`,
 `lastTransactionId` and `snapshotStores()`, which throws `GesApiError.invalidOperation`;
 the snapshot's members are `typeName`, `bytes`, `fieldNames`, `count`, `handle(at:)` and
 `record(at:)`, and the reasons are the cases `none`, `storageLimit`, `indexOutOfBounds`,
-`typeMismatch`, `fieldRule` and `notOwned` of `GesTransactionReason`.
+`typeMismatch`, `fieldRule`, `notOwned`, `readOnly` and `sourceFailed` of `GesTransactionReason`.
 
 
 ## Context, messaging, and execution results
@@ -1423,6 +1424,7 @@ receives the declarations, the host one resolver per type that reads state. Cont
 | version kinds | `enum GesHandleVersionKind { None, Revision, Sha1, Sha256, GesHash }` | `enum GesHandleVersionKind` with the same cases |
 | from schemas | `GesSchemaSet.HandleTypes`, `HandleType(name)` | `GesSchemaSet.handleTypes`, `handleType(_:)` |
 | compiler | `GesProgramBuilder.WithHandleTypes(types)` | `withHandleTypes(_:)` |
+| access marks | `GesProgramBuilder.WithHandleTypes(types, access)` with `enum GesHandleAccess { Unknown, Writable, AcceptsChanges, ReadOnly }` *Since: Unreleased.* | `withHandleTypes(_:access:)`, `enum GesHandleAccess` with `unknown`, `writable`, `acceptsChanges`, `readOnly` |
 | enumerable types | `GesProgramBuilder.WithEnumerableHandleTypes(names)`, `Warnings` (`IReadOnlyList<GesDiagnostic>`) *Since: Unreleased.* | `withEnumerableHandleTypes(_:)`, `warnings` |
 | resolver | `interface IGesHandleResolver` with `Resolve(GesHandleResolveCall call)` and `ResolveRef(GesHandle handle)` returning a version `GesValue`, `ResolveMany(GesHandleResolveBatch batch)`, `Handles(GesHandle? root)` returning `IReadOnlyList<GesHandle>?`, `Authority` returning `GesHandleAuthority`, `Contains(GesHandle handle)` returning `bool?` and `ResolveCurrent(GesHandleResolveBatch batch, IGesHandleWaiter waiter)`, all but the first two with a default implementation | `protocol GesHandleResolver` with `resolve(_:) throws`, `resolveRef(_:) throws -> GesValue`, `resolveMany(_:) throws`, `handles(root:) throws -> [GesHandle]?`, `authority`, `contains(_:) throws -> Bool?` and `resolveCurrent(_:waiter:) throws`, all but the first two with a default implementation in a protocol extension |
 | authority | `enum GesHandleAuthority` with `Authoritative` and `Cache` | `enum GesHandleAuthority` with `authoritative` and `cache` |
@@ -1450,7 +1452,8 @@ receives the declarations, the host one resolver per type that reads state. Cont
   A [stateless](Schemas.md#handles) type has `HasState` false, an empty `StateName` and its `Hash` as `LinkHash`.
   `WithHandleTypes` makes their names and state schemas known to the compiler; a name the compilation uses that none
   declares is `validate.unknownHandleType`. The Program keeps only the name and link hash.
-- `WithHandleResolver` registers one resolver per type and replaces an earlier one for the same name. Load links
+- `WithHandleResolver` registers one resolver per type; a type that already has a source is an invalid argument
+  ([handle sources](#handle-sources)). Load links
   against these registrations as [Host runtime](HostRuntime.md#handles) describes. A resolver call is synchronous, and
   neither the call nor its arguments may be retained. `SetState` takes a Record of the state schema, `SetDocument`
   `.gesd` text; the version is an integer Number or Bytes. Not calling any of the three, calling two of them, or
@@ -1485,6 +1488,38 @@ receives the declarations, the host one resolver per type that reads state. Cont
 - `Receive` and a native handler's `Emit` and `Publish` throw `GesWireException` (Swift: the methods are
   `throws(GesWireError)`) with `wire.unresolvedRef` and the path `Message.label` (the index for an unlabeled argument)
   for a message whose argument holds a handle with a ref, as [Host runtime](HostRuntime.md#handles) requires.
+
+### Handle sources
+
+> **Since: Unreleased**
+
+[Sources](HostRuntime.md#sources) decide which external handle types a host [owns](Language.md#ownership).
+
+| Concept | C# | Swift |
+| --- | --- | --- |
+| host's own storage | `GesHostBuilder.WithHandleStorage(type)` | `withHandleStorage(_:) throws` |
+| writable source | `GesHostBuilder.WithHandleSource(type, source)` with `interface IGesHandleSource : IGesHandleResolver` and `Commit(IReadOnlyList<GesHandleChange> changes)` | `withHandleSource(_:for:) throws` with `protocol GesHandleSource: GesHandleResolver` and `commit(_:) throws` |
+| change | `readonly struct GesHandleChange` with `Kind`, `Handle`, `State` and the constructors `(kind, handle)` and `(kind, handle, state)`; `enum GesHandleChangeKind { Created, Changed, Removed }` | `struct GesHandleChange` with `kind`, `handle`, `state`, `init(kind:handle:state:)`; `enum GesHandleChangeKind` with `created`, `changed`, `removed` |
+| reports | `GameEventScriptHost.ReportChanges(changes)` | `reportChanges(_:) throws` |
+| watches | `IGesHandleResolver.WatchesChanged(host)` (default nothing), `GameEventScriptHost.IsWatched(typeName)`, `WatchedHandles(typeName)` returning `IReadOnlyList<GesHandle>?` | `watchesChanged(_:) throws` (default nothing), `isWatched(_:)`, `watchedHandles(_:)` returning `[GesHandle]?` |
+| host library | `static class GesHostLibrary` with `Namespace`, `Types`, `Catalog(next)`, `Extensions(next)` | `enum GesHostLibrary` with `namespace`, `types`, `catalog(next:)`, `extensions(next:)` |
+
+- A type takes one registration: `WithHandleResolver`, `WithHandleStorage` and `WithHandleSource` throw
+  `ArgumentException` (Swift `GesApiError.invalidArgument`) for a type that already has one, an internal type, the
+  type `Transaction`, and, for the latter two, a stateless type. `WithHandleStorage` also refuses SHA versions,
+  `WithHandleSource` a source whose `Authority` is not `Authoritative`.
+- `Commit` receives the changes of one committed block for the source's type in key order, valid only during the call,
+  each with its normalized state (Nothing for `Removed`). Throwing rejects the block with `#sourceFailed`.
+- `ReportChanges` copies one batch and ignores versions, refs and projections of its handles; an empty batch does
+  nothing. A change of a type without a native source (the host's own storage included) and a change without a handle
+  are invalid arguments. A report state is always Nothing: the host reads the new states from the source.
+- `WatchedHandles` lists the watched entries and roots distinct and in key order, empty when nothing is watched and
+  null (Swift nil) when a send watches the whole store. A throwing `WatchesChanged` is reported to the observer.
+- `GesHostLibrary` offers `:host.storage()` ([Language](Language.md#standard-host-library)): the host passes
+  `Catalog` to the compiler and `Extensions` to the host, each in front of its own catalog or registry. Without the
+  catalog a `host` call is `validate.missingCallable`.
+- `GesHandleAccess` marks what the compiler assumes of the given types: `ReadOnly` and `AcceptsChanges` make a block
+  that writes one `validate.invalidVerb`; `Writable` and `Unknown` compile it, and the host decides at commit.
 
 ## Diagnostics and failure transport
 

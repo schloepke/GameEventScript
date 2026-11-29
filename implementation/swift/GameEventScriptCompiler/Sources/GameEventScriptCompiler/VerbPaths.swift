@@ -18,7 +18,7 @@ enum GesVerbTargetKind {
     case store
 }
 
-// A resolved verb path: the internal type, the handle or store expression, the field and its index among the record's
+// A resolved verb path: the store's type, the handle or store expression, the field and its index among the record's
 // fields in canonical (sorted) order, and the element index.
 struct GesVerbTarget {
     let kind: GesVerbTargetKind
@@ -31,14 +31,16 @@ struct GesVerbTarget {
 }
 
 enum GesVerbPaths {
-    // Resolves a path to its target, or an error message when the path does not name a part of an internal store. A path
-    // starts at a handle of an internal type, written `@X(key)` or a binding of that handle type, and goes through one
-    // top-level field and at most one list index.
+    // Resolves a path to its target, or an error message when the path does not name a part of a store this host may
+    // write. A path starts at a handle, written `@X(key)` or a binding of that handle type, and goes through one top-level
+    // field and at most one list index. An external type is writable unless `accessOf` marks it read only
+    // (specs/Language.md#ownership); the host decides the rest when the block runs.
     static func resolve(
         _ path: GesExpression,
         _ typeOf: (String) -> String?,
         _ handleTypes: [String: GesHandleType],
-        _ types: [String: GesRecord]
+        _ types: [String: GesRecord],
+        _ accessOf: ((String) -> GesHandleAccess)? = nil
     ) -> Result<GesVerbTarget, GesVerbPathError> {
         var index: GesExpression?
         var member: String?
@@ -56,7 +58,7 @@ enum GesVerbPaths {
 
         let typeName: String
         var kind: GesVerbTargetKind = member == nil ? .entry : index == nil ? .field : .element
-        let failure = GesVerbPathError("A verb path starts at a handle of an internal type, such as '@Wave(id)' or a binding of that type.")
+        let failure = GesVerbPathError("A verb path starts at a handle, such as '@Wave(id)' or a binding of a handle type.")
         var handle: GesExpression? = current
         switch current.kind {
         case .store(let storeName, let root, let part):
@@ -78,8 +80,18 @@ enum GesVerbPaths {
         }
 
         guard let type = handleTypes[typeName] else { return .failure(.init("Handle type '@\(typeName)' is not declared.")) }
-        if !type.isInternal { return .failure(.init("'@\(typeName)' is not stored by this host, so a transaction cannot change it.")) }
-        guard let record = types[type.stateName] else { return .failure(.init("'@\(typeName)' stores no record of the program.")) }
+        let record: GesRecord
+        if !type.isInternal {
+            if let access = accessOf?(typeName), access == .readOnly || access == .acceptsChanges {
+                return .failure(.init("'@\(typeName)' is read only for this host's scripts, so a transaction cannot change it."))
+            }
+            guard let external = externalRecord(type, path.location) else { return .failure(.init("'@\(typeName)' has no state, so a transaction cannot change it.")) }
+            record = external
+        } else if let declared = types[type.stateName] {
+            record = declared
+        } else {
+            return .failure(.init("'@\(typeName)' stores no record of the program."))
+        }
         guard let member else { return .success(GesVerbTarget(kind: kind, type: type, record: record, handle: handle, field: nil, fieldIndex: -1, index: nil)) }
 
         guard let field = record.fields.last(where: { $0.name == member }) else { return .failure(.init("':\(record.name)' has no field '\(member)'.")) }
@@ -90,6 +102,31 @@ enum GesVerbPaths {
 
     // The position of a field among all fields of the record in canonical key order, which is the order of a Record value.
     static func canonicalFieldIndex(_ record: GesRecord, _ field: String) -> Int { record.fields.count { GesText.scalarLess($0.name, field) } }
+
+    // The record an external type's state reads as: its fields with their schema types, without rules, defaults or
+    // constructor, which the host applies when the block commits. Nil for a type without a state.
+    private static func externalRecord(_ type: GesHandleType, _ location: GesSourceLocation) -> GesRecord? {
+        guard let fields = type.stateFieldTypes else { return nil }
+        return GesRecord(
+            name: type.stateName,
+            fields: fields.map {
+                GesField(
+                    name: $0.name,
+                    type: $0.type,
+                    label: nil,
+                    minimum: nil,
+                    maximum: nil,
+                    computed: nil,
+                    fallback: nil,
+                    elementType: $0.element,
+                    listBound: $0.bound,
+                    listExact: $0.exact,
+                    location: location
+                )
+            },
+            location: location
+        )
+    }
 
     private static func keyText(_ type: GesHandleType) -> String { type.root == nil ? "id" : type.part == nil ? "root" : "root, part" }
 }

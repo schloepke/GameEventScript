@@ -292,6 +292,15 @@ extension GesVirtualMachine {
     // the snapshot does not hold it.
     private func snapshotMissing(_ handle: GesHandle) -> Bool? { handleSnapshot?[handle] }
 
+    // Whether a native source holds an entry, for a creation or removal watch that already holds: a read with the
+    // invocation's party and states; nil when the entry is not visible. A failing source fails the handler.
+    func sourceHolds(_ key: GesHandle) throws -> Bool? {
+        guard let binding = handleBinding(key) else { return false }
+        if let contained = try resolverContains(binding, key) { return contained }
+        let state = try resolveHandleState(key)
+        return state.notVisible ? nil : !state.state.isNothing
+    }
+
     private func resolverContains(_ binding: GesHandleBinding, _ handle: GesHandle) throws -> Bool? {
         do {
             return try binding.resolver.contains(handle)

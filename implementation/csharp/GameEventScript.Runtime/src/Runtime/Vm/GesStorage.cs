@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using GameEventScript.Api;
 using GameEventScript.Runtime.Values;
 
@@ -16,11 +17,23 @@ internal sealed class GesStorage
 {
     private readonly Dictionary<string, GesInternalStore> _stores = new(StringComparer.Ordinal);
     private readonly List<Row> _rows = [];
+    // The writable native sources in registration order and the shadows that hold entries, so a commit asks only them.
+    private readonly List<GesInternalStore> _writable = [];
+    private readonly List<GesInternalStore> _shadowed = [];
+    // The changes one source takes, reused, and the read-only view the source gets.
+    private readonly List<GesHandleChange> _changes = [];
+    private readonly ReadOnlyCollection<GesHandleChange> _changesView;
+    // How many writable sources, in registration order, took the changes of the running commit.
+    private int _took;
     private int _rowCount;
     private GesTransactionReason _reason;
     private GesValue[] _scratch = new GesValue[8];
 
-    internal GesStorage(int logCapacity) => Log = new GesTransactionLog(logCapacity);
+    internal GesStorage(int logCapacity)
+    {
+        Log = new GesTransactionLog(logCapacity);
+        _changesView = _changes.AsReadOnly();
+    }
 
     internal GesTransactionLog Log { get; }
 
@@ -61,6 +74,7 @@ internal sealed class GesStorage
     {
         var store = new GesInternalStore(type, source, writable);
         _stores.Add(type.Name, store);
+        if (source is IGesHandleSource && writable) _writable.Add(store);
         return store;
     }
 
@@ -70,6 +84,7 @@ internal sealed class GesStorage
     {
         var slot = store.Find(key);
         if (slot >= 0 || state.IsNothing) return;
+        if (store.Count == 0) _shadowed.Add(store);
         slot = store.Insert(~slot, key);
         var fields = Scratch(store.FieldCount);
         store.ReadState(state, fields);
@@ -89,6 +104,9 @@ internal sealed class GesStorage
         foreach (var store in _stores.Values)
             if (store.Source is null)
                 store.Clear();
+        ClearRows();
+        ClearShadows();
+        InBlock = false;
         Bytes = 0;
     }
 
@@ -96,8 +114,10 @@ internal sealed class GesStorage
 
     internal void Begin()
     {
+        // A block that ended without its commit, through a fault, a limit or a reset, leaves nothing behind.
+        if (_rowCount > 0) ClearRows();
+        if (_shadowed.Count > 0) ClearShadows();
         InBlock = true;
-        _rowCount = 0;
         _reason = GesTransactionReason.None;
     }
 
@@ -199,7 +219,12 @@ internal sealed class GesStorage
             {
                 var row = _rows[index];
                 // A native source's entries are its own; only the host's storage counts against the limit.
-                if (row.Store.Source is not null) continue;
+                if (row.Store.Source is not null)
+                {
+                    row.NewBytes = 0;
+                    continue;
+                }
+
                 var slot = row.Existed ? row.Store.Find(row.Key) : -1;
                 row.NewBytes = row.Exists ? GesInternalStore.EntryBytesOf(row.Key, row.Fields.AsSpan(0, row.Store.FieldCount)) : 0;
                 delta += row.NewBytes - (slot >= 0 ? row.Store.EntryBytes(slot) : 0);
@@ -208,52 +233,69 @@ internal sealed class GesStorage
             if (Limit > 0 && delta > 0 && Bytes + delta > Limit) _reason = GesTransactionReason.StorageLimit;
         }
 
-        if (_reason == GesTransactionReason.None) CommitSources();
+        _took = 0;
+        if (_reason == GesTransactionReason.None && _writable.Count > 0) CommitSources();
         var id = Log.Add(_reason);
         if (_reason != GesTransactionReason.None)
         {
+            // Sources that took their changes before a later one failed keep them: their entries read and fire as committed.
+            for (var index = 0; index < _rowCount && _took > 0; index++)
+                if (Took(_rows[index].Store))
+                    Apply(_rows[index], vm);
+            _took = 0;
             ClearRows();
             ClearShadows();
             observer?.TransactionRejected(id, _reason);
             return id;
         }
 
-        for (var index = 0; index < _rowCount; index++)
-        {
-            var row = _rows[index];
-            var store = row.Store;
-            var slot = store.Find(row.Key);
-            if (!row.Exists)
-            {
-                if (slot < 0) continue;
-                if (store.Watchers > 0) Events.Add(new(store, row.Key, GesStoreEventKind.Remove));
-                vm?.ForgetHandleState(row.Key, store.Source is null ? store.Revision(slot) : -1, true);
-                store.Remove(slot);
-                continue;
-            }
-
-            var fields = row.Fields.AsSpan(0, store.FieldCount);
-            if (slot < 0)
-            {
-                slot = store.Insert(~slot, row.Key);
-                vm?.ForgetHandleState(row.Key, -1, true);
-                store.Write(slot, fields, row.NewBytes, true);
-                if (store.Watchers > 0) Events.Add(new(store, row.Key, GesStoreEventKind.Insert));
-                continue;
-            }
-
-            var changed = false;
-            for (var field = 0; field < fields.Length && !changed; field++) changed = !fields[field].EqualsValue(in store.Field(slot, field));
-            if (changed) vm?.ForgetHandleState(row.Key, store.Source is null ? store.Revision(slot) : -1, false);
-            store.Write(slot, fields, row.NewBytes, changed);
-            if (changed && store.Watchers > 0) Events.Add(new(store, row.Key, GesStoreEventKind.Change));
-        }
-
+        for (var index = 0; index < _rowCount; index++) Apply(_rows[index], vm);
         Bytes += delta;
         ClearRows();
         ClearShadows();
         observer?.TransactionCommitted(id, delta);
         return id;
+    }
+
+    // Whether a writable source took the changes of the running commit.
+    private bool Took(GesInternalStore store)
+    {
+        for (var index = 0; index < _took; index++)
+            if (_writable[index] == store)
+                return true;
+        return false;
+    }
+
+    // Writes one committed row into its store, forgets the states read of its entry and records the store event.
+    private void Apply(Row row, GesVirtualMachine? vm)
+    {
+        var store = row.Store;
+        var slot = store.Find(row.Key);
+        if (!row.Exists)
+        {
+            if (slot < 0) return;
+            if (store.Watchers > 0) Events.Add(new(store, row.Key, GesStoreEventKind.Remove));
+            vm?.ForgetHandleState(row.Key, store.Source is null ? store.Revision(slot) : -1, true);
+            store.Remove(slot);
+            return;
+        }
+
+        var fields = row.Fields.AsSpan(0, store.FieldCount);
+        if (slot < 0)
+        {
+            if (store.Source is not null && store.Count == 0) _shadowed.Add(store);
+            slot = store.Insert(~slot, row.Key);
+            vm?.ForgetHandleState(row.Key, -1, true);
+            store.Write(slot, fields, row.NewBytes, true);
+            if (store.Watchers > 0) Events.Add(new(store, row.Key, GesStoreEventKind.Insert));
+            return;
+        }
+
+        var changed = false;
+        for (var field = 0; field < fields.Length && !changed; field++) changed = !fields[field].EqualsValue(in store.Field(slot, field));
+        if (changed) vm?.ForgetHandleState(row.Key, store.Source is null ? store.Revision(slot) : -1, false);
+        store.Write(slot, fields, row.NewBytes, changed);
+        if (changed && store.Watchers > 0) Events.Add(new(store, row.Key, GesStoreEventKind.Change));
     }
 
     // Checks every entry a block leaves in an external store against the state schema and takes its normalized fields;
@@ -278,11 +320,11 @@ internal sealed class GesStorage
     // Hands each writable native source the changes of the block, in key order; a source that throws rejects it.
     private void CommitSources()
     {
-        List<GesHandleChange>? changes = null;
-        foreach (var store in _stores.Values)
+        var changes = _changes;
+        foreach (var store in _writable)
         {
-            if (store.Source is not IGesHandleSource source || !store.Writable) continue;
-            changes?.Clear();
+            var source = (IGesHandleSource)store.Source!;
+            changes.Clear();
             for (var index = 0; index < _rowCount; index++)
             {
                 var row = _rows[index];
@@ -304,33 +346,43 @@ internal sealed class GesStorage
                     change = new GesHandleChange(GesHandleChangeKind.Changed, row.Key, store.StateRecord(fields));
                 }
 
-                (changes ??= []).Add(change);
+                changes.Add(change);
             }
 
-            if (changes is not { Count: > 0 }) continue;
+            if (changes.Count == 0)
+            {
+                _took++;
+                continue;
+            }
+
             changes.Sort(static (left, right) => left.Handle.CompareTo(right.Handle));
             try
             {
-                source.Commit(changes.ToArray());
+                source.Commit(_changesView);
             }
             catch (GesFatalRuntimeException)
             {
+                changes.Clear();
                 throw;
             }
             catch (Exception)
             {
+                changes.Clear();
                 _reason = GesTransactionReason.SourceFailed;
                 return;
             }
+
+            // The view is valid only during the call; the reused list keeps no changes after it.
+            changes.Clear();
+            _took++;
         }
     }
 
     // Empties the shadows of native sources, which hold entries only while a block runs.
     private void ClearShadows()
     {
-        foreach (var store in _stores.Values)
-            if (store.Source is not null && store.Count > 0)
-                store.Clear();
+        foreach (var store in _shadowed) store.Clear();
+        _shadowed.Clear();
     }
 
     // A scratch span for the fields of one record.

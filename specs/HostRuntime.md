@@ -502,7 +502,9 @@ SHA digests.
   its transaction id, the host passes each writable source the changes of its type in one `Commit` call, in key order,
   each with its kind (`Created`, `Changed`, `Removed`) and its normalized state. Reads of the committed entries show the new
   states at once, and the host fires the block's watchers once, as for an internal store. A source never reports its
-  commits back. A throwing `Commit` rejects the block with `#sourceFailed`; the sources called before keep what they took.
+  commits back. A throwing `Commit` rejects the block with `#sourceFailed`; the sources called before keep what they took,
+  and their entries read and fire their watchers as committed. A block that writes an entry its source answers *not
+  visible* for is rejected with `#sourceFailed` before any `Commit`.
 - **Reports.** A native source reports the changes it makes itself with `ReportChanges(changes)` (Swift
   `reportChanges(_:)`), one batch per call, from the host's serial path. The next frame applies the batches in report
   order between messages: it forgets the states the host read of their entries and fires the watchers of each batch once,
@@ -514,7 +516,10 @@ SHA digests.
   the host calls the source's `WatchesChanged(host)` (Swift `watchesChanged(host:)`, default nothing), so it can report
   only what is watched: `IsWatched(typeName)` tells whether a send watches the type, `WatchedHandles(typeName)` lists the
   watched entries and roots in key order, or none (C# null, Swift nil) when a send watches the whole store. A throwing
-  `WatchesChanged` is reported to the observer as `runtime.handleResolveFailed`.
+  `WatchesChanged` is reported to the observer as `runtime.handleResolveFailed`. Whether `on creation of` or `on removal
+  of` holds already as the send runs is a read of the entry, with the handler's party and the invocation's states: an entry
+  answered *not visible* holds neither, so only a later change fires; a throwing source fails the handler with
+  `runtime.handleResolveFailed`. `WatchedHandles` lists each entry once, without version, ref or projection.
 - **Network.** The side of a [network](Network.md#stores) that `owns` a type registers an authoritative resolver for it;
   a cache is an argument error.
 

@@ -1513,8 +1513,19 @@ extension GameEventScriptHost {
             }
             if !holds { return false }
         } else if mode == .entry, let store {
-            let present = store.source.map { sourceContains($0, key!) } ?? (store.find(key!) >= 0)
-            holds = condition == .removal ? !present : condition == .creation && present
+            let present: Bool?
+            if store.source == nil {
+                present = store.find(key!) >= 0
+            } else {
+                do {
+                    present = try vm?.sourceHolds(key!)
+                } catch let fault as any GesFatalRuntimeError {
+                    throw GesRuntimeError(diagnostic: fault.diagnostic)
+                } catch {
+                    throw GesHandleStates.fault(GesDiagnosticCodes.runtimeHandleResolveFailed, "The source of @\(key!.typeName) failed.", key!.description, error)
+                }
+            }
+            if let present { holds = condition == .removal ? !present : condition == .creation && present }
         }
 
         var oldTimer: GesNamedTimer?
@@ -1797,9 +1808,16 @@ extension GameEventScriptHost {
         var handles: [GesHandle] = []
         for watcher in watchers where watcher.watching && watcher.store === store {
             guard let key = watcher.key else { return nil }
-            if !handles.contains(where: { GesHandle.compare($0, key) == 0 }) { handles.append(key) }
+            handles.append(key.hasVersion || !key.ref.isNothing || !key.projection.isEmpty ? key.withView(.nothing, "") : key)
         }
         handles.sort { GesHandle.compare($0, $1) < 0 }
+        // Sorted, equal keys are neighbours.
+        var kept = 0
+        for index in handles.indices where kept == 0 || GesHandle.compare(handles[kept - 1], handles[index]) != 0 {
+            handles[kept] = handles[index]
+            kept += 1
+        }
+        handles.removeLast(handles.count - kept)
         return handles
     }
 
@@ -1855,20 +1873,6 @@ extension GameEventScriptHost {
         } catch {
             let symbol = "@" + store.type.name
             observer?.runtimeError(GesHandleStates.fault(GesDiagnosticCodes.runtimeHandleResolveFailed, "The source of \(symbol) failed when its watches changed.", symbol, error).diagnostic)
-        }
-    }
-
-    // Whether a native source holds an entry, for a creation or removal watch that already holds.
-    fileprivate func sourceContains(_ source: any GesHandleResolver, _ key: GesHandle) -> Bool {
-        do {
-            if let contains = try source.contains(key) { return contains }
-            guard let binding = handleResolvers[key.typeName] else { return false }
-            return !(try GesHandleStates.resolve(binding, GesHandleResolveCall(), key, nil, 0)).state.isNothing
-        } catch let fault as any GesFatalRuntimeError {
-            if pendingFault == nil { pendingFault = GesRuntimeError(diagnostic: fault.diagnostic) }
-            return false
-        } catch {
-            return false
         }
     }
 }

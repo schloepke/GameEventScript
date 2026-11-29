@@ -16,8 +16,14 @@ final class GesStorage {
     }
 
     private var stores: [String: GesInternalStore] = [:]
-    // The stores of native sources in declaration order, so commits call the sources in a stable order.
-    private var sourceStores: [GesInternalStore] = []
+    // The stores of writable native sources in declaration order, so commits call the sources in a stable order.
+    private var writable: [GesInternalStore] = []
+    // The shadows of native sources that hold entries, emptied when the block ends.
+    private var shadowed: [GesInternalStore] = []
+    // The reused change list of one source's commit.
+    private var changes: [GesHandleChange] = []
+    // How many writable sources took the changes of the running commit.
+    private var took = 0
     private var rows: [Row] = []
     private var rowCount = 0
     private var reason = GesTransactionReason.none
@@ -55,7 +61,7 @@ final class GesStorage {
     func declareExternal(_ type: GesHandleType, _ source: (any GesHandleResolver)?, _ writable: Bool) -> GesInternalStore {
         let store = GesInternalStore(type: type, source: source, writable: writable)
         stores[type.name] = store
-        if source != nil { sourceStores.append(store) }
+        if source is any GesHandleSource && writable { self.writable.append(store) }
         return store
     }
 
@@ -64,6 +70,7 @@ final class GesStorage {
     func shadow(_ store: GesInternalStore, _ key: GesHandle, _ state: GesValue) {
         var slot = store.find(key)
         if slot >= 0 || state.isNothing { return }
+        if store.count == 0 { shadowed.append(store) }
         slot = store.insert(~slot, key)
         var fields = [GesValue](repeating: .nothing, count: store.fieldCount)
         store.readState(state, into: &fields, 0)
@@ -78,14 +85,19 @@ final class GesStorage {
     func clear() {
         // Native sources keep their objects; only the host's own storage is cleared.
         for store in stores.values where store.source == nil { store.clear() }
+        clearRows()
+        clearShadows()
+        inBlock = false
         bytes = 0
     }
 
     func countDroppedWrite() { droppedWrites += 1 }
 
     func begin() {
+        // A block that ended without a commit, for example in a fault, leaves neither rows nor shadows behind.
+        if rowCount > 0 { clearRows() }
+        if !shadowed.isEmpty { clearShadows() }
         inBlock = true
-        rowCount = 0
         reason = .none
     }
 
@@ -180,7 +192,10 @@ final class GesStorage {
                 let row = rows[index]
                 let store = row.store!
                 // A native source's entries are its own; only the host's storage counts against the limit.
-                if store.source != nil { continue }
+                if store.source != nil {
+                    row.newBytes = 0
+                    continue
+                }
                 let slot = row.existed ? store.find(row.key!) : -1
                 row.newBytes = row.exists ? GesInternalStore.entryBytesOf(row.key!, row.fields[0..<store.fieldCount]) : 0
                 delta += row.newBytes - (slot >= 0 ? store.entryBytes(slot) : 0)
@@ -188,51 +203,67 @@ final class GesStorage {
             if limit > 0 && delta > 0 && bytes + delta > limit { reason = .storageLimit }
         }
 
-        if reason == .none { try commitSources() }
+        took = 0
+        if reason == .none && !writable.isEmpty { try commitSources() }
         let id = log.add(reason)
         if reason != .none {
+            // Sources that took their changes before a later one failed keep them: their entries read and fire as committed.
+            var index = 0
+            while index < rowCount && took > 0 {
+                if tookChanges(rows[index].store!) { apply(rows[index], vm) }
+                index += 1
+            }
+            took = 0
             clearRows()
             clearShadows()
             observer?.transactionRejected(id: id, reason: reason)
             return id
         }
 
-        for index in 0..<rowCount {
-            let row = rows[index]
-            let store = row.store!
-            let key = row.key!
-            var slot = store.find(key)
-            if !row.exists {
-                if slot < 0 { continue }
-                if store.watchers > 0 { events.append(.init(store: store, key: key, kind: .remove)) }
-                vm?.forgetHandleState(key, store.source == nil ? store.revision(slot) : -1, true)
-                store.remove(slot)
-                continue
-            }
-            let fields = row.fields[0..<store.fieldCount]
-            if slot < 0 {
-                slot = store.insert(~slot, key)
-                vm?.forgetHandleState(key, -1, true)
-                store.write(slot, fields, row.newBytes, true)
-                if store.watchers > 0 { events.append(.init(store: store, key: key, kind: .insert)) }
-                continue
-            }
-            var changed = false
-            var field = 0
-            while field < fields.count && !changed {
-                changed = fields[field] != store.field(slot, field)
-                field += 1
-            }
-            if changed { vm?.forgetHandleState(key, store.source == nil ? store.revision(slot) : -1, false) }
-            store.write(slot, fields, row.newBytes, changed)
-            if changed && store.watchers > 0 { events.append(.init(store: store, key: key, kind: .change)) }
-        }
-
+        for index in 0..<rowCount { apply(rows[index], vm) }
         bytes += delta
         clearRows()
         clearShadows()
         observer?.transactionCommitted(id: id, delta: delta)
         return id
+    }
+
+    // Whether a writable source took the changes of the running commit.
+    private func tookChanges(_ store: GesInternalStore) -> Bool {
+        for index in 0..<took where writable[index] === store { return true }
+        return false
+    }
+
+    // Writes one committed row into its store, forgets the states read of its entry and records the store event.
+    private func apply(_ row: Row, _ vm: GesVirtualMachine?) {
+        let store = row.store!
+        let key = row.key!
+        var slot = store.find(key)
+        if !row.exists {
+            if slot < 0 { return }
+            if store.watchers > 0 { events.append(.init(store: store, key: key, kind: .remove)) }
+            vm?.forgetHandleState(key, store.source == nil ? store.revision(slot) : -1, true)
+            store.remove(slot)
+            return
+        }
+        let fields = row.fields[0..<store.fieldCount]
+        if slot < 0 {
+            if store.source != nil && store.count == 0 { shadowed.append(store) }
+            slot = store.insert(~slot, key)
+            vm?.forgetHandleState(key, -1, true)
+            store.write(slot, fields, row.newBytes, true)
+            if store.watchers > 0 { events.append(.init(store: store, key: key, kind: .insert)) }
+            return
+        }
+        var changed = false
+        var field = 0
+        while field < fields.count && !changed {
+            changed = fields[field] != store.field(slot, field)
+            field += 1
+        }
+        if changed { vm?.forgetHandleState(key, store.source == nil ? store.revision(slot) : -1, false) }
+        store.write(slot, fields, row.newBytes, changed)
+        if changed && store.watchers > 0 { events.append(.init(store: store, key: key, kind: .change)) }
     }
 
     // Checks every entry a block leaves in an external store against the state schema and takes its normalized fields;
@@ -252,9 +283,8 @@ final class GesStorage {
 
     // Hands each writable native source the changes of the block, in key order; a source that throws rejects it.
     private func commitSources() throws {
-        var changes: [GesHandleChange] = []
-        for store in sourceStores {
-            guard let source = store.source as? any GesHandleSource, store.writable else { continue }
+        for store in writable {
+            let source = store.source as! any GesHandleSource
             changes.removeAll(keepingCapacity: true)
             for index in 0..<rowCount {
                 let row = rows[index]
@@ -278,22 +308,31 @@ final class GesStorage {
                     changes.append(GesHandleChange(kind: .changed, handle: key, state: store.stateRecord(fields)))
                 }
             }
-            if changes.isEmpty { continue }
+            if changes.isEmpty {
+                took += 1
+                continue
+            }
             changes.sort { GesHandle.compare($0.handle, $1.handle) < 0 }
             do {
                 try source.commit(changes)
             } catch let fault as any GesFatalRuntimeError {
+                changes.removeAll(keepingCapacity: true)
                 throw fault
             } catch {
+                changes.removeAll(keepingCapacity: true)
                 reason = .sourceFailed
                 return
             }
+            // The changes are valid only during the call; the reused list keeps none after it.
+            changes.removeAll(keepingCapacity: true)
+            took += 1
         }
     }
 
     // Empties the shadows of native sources, which hold entries only while a block runs.
     private func clearShadows() {
-        for store in sourceStores where store.count > 0 { store.clear() }
+        for store in shadowed { store.clear() }
+        shadowed.removeAll(keepingCapacity: true)
     }
 
     func hasRow(_ store: GesInternalStore, _ key: GesHandle) -> Bool { findRow(store, key) >= 0 }

@@ -177,22 +177,49 @@ extension GesCompiler {
             if !type.isInternal || type === GesHandleType.transaction { continue }
             let root = type.root
             if let root, !root.isInternal { namedHandleTypes.insert(root.name) }
-            let id = root == nil ? type.id : nil
-            let part = type.part
+            let id = StoreKeyBounds(root == nil ? type.id : nil)
+            let part = StoreKeyBounds(type.part)
+            let hash: UInt64 = storeTypeHash(type)
             builder.storeTypes[type.name] = .init(
-                hash: storeTypeHash(type),
+                hash: hash,
                 stateName: type.stateName,
                 rootName: root?.name,
-                hasPart: part != nil,
-                idText: id?.isText ?? false,
-                idMinimum: id.map { $0.isText ? 0 : $0.minimum } ?? 0,
-                idMaximum: id.map { $0.isText ? 0 : $0.maximum } ?? 0,
-                idMaxLength: id.map { $0.isText ? UInt32($0.maxLength) : 0 } ?? 0,
-                partText: part?.isText ?? false,
-                partMinimum: part.map { $0.isText ? 0 : $0.minimum } ?? 0,
-                partMaximum: part.map { $0.isText ? 0 : $0.maximum } ?? 0,
-                partMaxLength: part.map { $0.isText ? UInt32($0.maxLength) : 0 } ?? 0
+                hasPart: part.present,
+                idText: id.text,
+                idMinimum: id.minimum,
+                idMaximum: id.maximum,
+                idMaxLength: id.maxLength,
+                partText: part.text,
+                partMinimum: part.minimum,
+                partMaximum: part.maximum,
+                partMaxLength: part.maxLength
             )
+        }
+    }
+
+    // The bounds of an id or part as a StoreType binding writes them; zero for a missing key and the unused side of a
+    // Text or Number key. Plain typed values keep the binding's initializer cheap to type-check on every toolchain.
+    private struct StoreKeyBounds {
+        let present: Bool
+        let text: Bool
+        let minimum: Int64
+        let maximum: Int64
+        let maxLength: UInt32
+
+        init(_ key: GesHandleKey?) {
+            guard let key else {
+                present = false
+                text = false
+                minimum = 0
+                maximum = 0
+                maxLength = 0
+                return
+            }
+            present = true
+            text = key.isText
+            minimum = key.isText ? 0 : key.minimum
+            maximum = key.isText ? 0 : key.maximum
+            maxLength = key.isText ? UInt32(key.maxLength) : 0
         }
     }
 
@@ -225,7 +252,8 @@ extension GesCompiler {
 
     static func keyBytes(_ type: GesHandleType) -> Int64 {
         let key = type.root == nil ? type.id : type.part
-        let bytes: Int64 = key.map { $0.isText ? 2 + $0.maxLength : 8 } ?? 0
+        var bytes: Int64 = 0
+        if let key { bytes = key.isText ? key.maxLength + 2 : 8 }
         guard let root = type.root else { return bytes }
         return keyBytes(root) + bytes
     }

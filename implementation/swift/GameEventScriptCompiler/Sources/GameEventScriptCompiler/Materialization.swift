@@ -64,7 +64,8 @@ extension GesBinaryBuilder {
             if plan.idText { flags |= GesStoreTypeLayout.idText }
             if plan.partText { flags |= GesStoreTypeLayout.partText }
             let stateName = UInt16(truncatingIfNeeded: text(plan.stateName))
-            let rootName = plan.rootName.map { UInt16(truncatingIfNeeded: text($0)) } ?? GesStoreTypeLayout.noRoot
+            var rootName: UInt16 = GesStoreTypeLayout.noRoot
+            if let root = plan.rootName { rootName = UInt16(truncatingIfNeeded: text(root)) }
             let words = GesStoreTypeLayout(
                 hash: plan.hash,
                 stateName: stateName,

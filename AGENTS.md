@@ -602,8 +602,11 @@ new native SwiftPM entry points. `python3 scripts/test-swift-incremental.py`
 verifies source discovery and unchanged-build object reuse through the build script.
 Run `./scripts/test-swift.sh` and `python3 scripts/verify-swift-api.py`.
 `./scripts/test-swift-linux.sh` runs the Swift port on Linux without .NET (package tests, the supported corpus,
-CLI process checks); Swift CI runs it in the digest-pinned `swift:6.4.0-jammy` release image and builds Runtime,
-Compiler, Generator, Network and Network Sockets with the declared minimum Swift 6.1. Docker reproduces both locally.
+CLI process checks); Swift CI runs it in the digest-pinned `swift:6.4.0-jammy` release image.
+`./scripts/build-swift-linux.sh` builds every library package and a disposable consumer of the root package with
+the running toolchain; Swift CI runs it with the declared minimum Swift 6.1 and with `swift:6.2`, whose type checker
+rejects long expressions earlier (split such expressions into typed locals). Docker reproduces each locally, e.g.
+`docker run --rm -v "$PWD":/ges -w /ges swift:6.2 ./scripts/build-swift-linux.sh`.
 The API snapshot gate invokes the official symbol-graph extractor directly with
 explicit options; Swift Build’s intermediate graphs are not snapshot inputs.
 DocC consumes only explicit `dump-symbol-graph` exports, including extension blocks.

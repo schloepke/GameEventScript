@@ -313,7 +313,13 @@ extension GesVirtualMachine {
     // starts from the state the source reads (specs/HostRuntime.md#sources).
     private func loadShadow(_ storage: GesStorage, _ store: GesInternalStore, _ key: GesHandle) throws {
         if store.source == nil || storage.hasRow(store, key) { return }
-        storage.shadow(store, key, try resolveHandleState(key).state)
+        let state = try resolveHandleState(key)
+        // An entry the party may not see cannot be changed through it.
+        if state.notVisible {
+            storage.reject(.sourceFailed)
+            return
+        }
+        storage.shadow(store, key, state.state)
     }
 
     // Loads every entry of a writable native source, or of one root's parts, before a block removes them; a source that

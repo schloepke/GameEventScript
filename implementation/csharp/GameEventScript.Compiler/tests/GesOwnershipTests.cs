@@ -15,9 +15,14 @@ public sealed class GesOwnershipTests
     private const string Schemas = """
         schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }
         handle @Target of :Contact with id :Number integer between 0 and 65535
+        handle @Drone of :Contact with id :Number integer between 0 and 65535
         """;
 
-    private static GesHandleType TargetType => GesSchemaSet.Parse([new GesSchemaSource("targets.gess", Schemas)]).HandleTypes[0];
+    private static GesHandleType TargetType => HandleTypes[0];
+
+    private static GesHandleType DroneType => HandleTypes[1];
+
+    private static IReadOnlyList<GesHandleType> HandleTypes => GesSchemaSet.Parse([new GesSchemaSource("targets.gess", Schemas)]).HandleTypes;
 
     [TestMethod]
     public void AReportedBatchFiresEachWatcherOnceAndAnEmptyBatchNothing()
@@ -132,6 +137,120 @@ public sealed class GesOwnershipTests
     }
 
     [TestMethod]
+    public void ABlockThatFaultsLeavesNoShadowForTheNextBlock()
+    {
+        var source = new Objects();
+        source.States[Target(3)] = Contact("Alpha", 42);
+        source.States[Target(4)] = Contact("Beta", 1);
+        source.FailResolve.Add(Target(4));
+        var (host, _) = Start("""
+            on Both(target as @Target, other as @Target) { transaction { set target.strength to 1; set other.strength to 2 } }
+            on Add(target as @Target) { transaction { add 1 to target.strength } }
+            """, builder => builder.WithHandleSource(TargetType, source), GesHandleAccess.Writable);
+        Assert.IsTrue(host.Receive(GameEventScriptMessage.Create("Both",
+            [new("target", GesValue.GesHandle(Target(3))), new("other", GesValue.GesHandle(Target(4)))])));
+        host.RunToCompletion();
+        Assert.IsEmpty(source.Commits);
+
+        // The source changes the entry itself; the next block starts from that state, not from the faulted block's shadow.
+        source.States[Target(3)] = Contact("Alpha", 50);
+        host.ReportChanges([new(GesHandleChangeKind.Changed, Target(3))]);
+        Send(host, "Add", 3);
+        Assert.HasCount(1, source.Commits);
+        Assert.AreEqual(51L, source.Commits[0].State["strength"].AsInteger());
+        Assert.AreEqual("Alpha", source.Commits[0].State["label"].AsText());
+    }
+
+    [TestMethod]
+    public void ASourceThatTookItsChangesBeforeALaterOneFailedReadsAndFiresAsCommitted()
+    {
+        var targets = new Objects();
+        targets.States[Target(3)] = Contact("Alpha", 42);
+        var drones = new Objects { FailCommits = true };
+        drones.States[Drone(3)] = Contact("Drone", 5);
+        var (host, seen) = Start("""
+            on Write(target as @Target, drone as @Drone) {
+              emit on change of target Changed()
+              let result be transaction { set target.strength to 7; set drone.strength to 8 }
+              emit Out(value: result.reason as :Text, after: target.strength as :Text)
+            }
+            """, builder => builder.WithHandleSource(TargetType, targets).WithHandleSource(DroneType, drones), GesHandleAccess.Writable);
+        Assert.IsTrue(host.Receive(GameEventScriptMessage.Create("Write",
+            [new("target", GesValue.GesHandle(Target(3))), new("drone", GesValue.GesHandle(Drone(3)))])));
+        Pump(host);
+        Assert.HasCount(1, targets.Commits);
+        Assert.AreEqual("Changed,#sourceFailed7", string.Join(",", seen));
+    }
+
+    [TestMethod]
+    public void AFailingSourceDoesNotFireARemovalWatchAtOnce()
+    {
+        var source = new Objects { FailContains = true };
+        source.States[Target(3)] = Contact("Alpha", 42);
+        var observer = new Errors();
+        var (host, seen) = Start("on Watch(target as @Target) { emit on removal of target Removed() }",
+            builder => builder.WithHandleResolver(TargetType, source).WithRuntimeObserver(observer));
+        Assert.IsTrue(host.Receive(GameEventScriptMessage.Create("Watch", [new("target", GesValue.GesHandle(Target(3)))])));
+        host.RunToCompletion();
+        Assert.IsEmpty(seen);
+        Assert.IsFalse(host.IsWatched("Target"));
+        CollectionAssert.Contains(observer.Codes, GesDiagnosticCodes.RuntimeHandleResolveFailed);
+    }
+
+    [TestMethod]
+    public void AHiddenEntryHoldsNeitherCreationNorRemovalAtOnce()
+    {
+        var source = new Objects();
+        source.States[Target(3)] = Contact("Alpha", 42);
+        source.Hidden.Add(Target(3));
+        var (host, seen) = Start("""
+            on Watch(target as @Target) {
+              emit on removal of target Removed()
+              emit on creation of target Created()
+            }
+            """, builder => builder.WithHandleResolver(TargetType, source));
+        Send(host, "Watch", 3);
+        Assert.IsEmpty(seen);
+        Assert.IsTrue(host.IsWatched("Target"));
+    }
+
+    [TestMethod]
+    public void ABlockThatWritesAHiddenEntryIsRejected()
+    {
+        var source = new Objects();
+        source.States[Target(3)] = Contact("Alpha", 42);
+        source.Hidden.Add(Target(3));
+        var (host, seen) = Start("""
+            on Write(target as @Target) {
+              let result be transaction { set target.strength to 7 }
+              emit Out(value: result.reason as :Text)
+            }
+            """, builder => builder.WithHandleSource(TargetType, source), GesHandleAccess.Writable);
+        Send(host, "Write", 3);
+        Assert.IsEmpty(source.Commits);
+        CollectionAssert.AreEqual(new[] { "#sourceFailed" }, seen);
+    }
+
+    [TestMethod]
+    public void WatchedHandlesAreKeysWithoutAVersion()
+    {
+        var source = new Objects();
+        source.States[Target(3)] = Contact("Alpha", 42);
+        var (host, _) = Start("""
+            on Watch(target as @Target, other as @Target) {
+              emit on change of target Changed()
+              emit on change of other Changed()
+            }
+            """, builder => builder.WithHandleResolver(TargetType, source));
+        Assert.IsTrue(host.Receive(GameEventScriptMessage.Create("Watch",
+            [new("target", GesValue.GesHandle(Target(3).WithVersion(GesValue.GesInteger(5)))), new("other", GesValue.GesHandle(Target(3)))])));
+        Pump(host);
+        var watched = host.WatchedHandles("Target")!;
+        Assert.HasCount(1, watched);
+        Assert.IsFalse(watched[0].HasVersion);
+    }
+
+    [TestMethod]
     public void ReportsAndSecondSourcesAreFaults()
     {
         var source = new Objects();
@@ -144,6 +263,10 @@ public sealed class GesOwnershipTests
         var host = GameEventScriptHost.CreateBuilder().WithHandleStorage(type).Build();
         Assert.ThrowsExactly<ArgumentException>(() => host.ReportChanges([new(GesHandleChangeKind.Changed, Target(1))]));
         Assert.ThrowsExactly<ArgumentException>(() => host.ReportChanges([new(GesHandleChangeKind.Changed, GesHandle.Create("Drone", GesValue.GesInteger(1)))]));
+
+        // An undefined change kind is a fault, not a change.
+        var sourced = GameEventScriptHost.CreateBuilder().WithHandleResolver(type, source).Build();
+        Assert.ThrowsExactly<ArgumentException>(() => sourced.ReportChanges([new((GesHandleChangeKind)7, Target(1))]));
     }
 
     [TestMethod]
@@ -160,7 +283,7 @@ public sealed class GesOwnershipTests
         GameEventScriptProgram program;
         try
         {
-            program = new GesProgramBuilder().WithHandleTypes([TargetType], access).AddScript(script).Compile();
+            program = new GesProgramBuilder().WithHandleTypes(HandleTypes, access).AddScript(script).Compile();
         }
         catch (GesCompileException exception)
         {
@@ -188,6 +311,8 @@ public sealed class GesOwnershipTests
 
     private static GesHandle Target(long id) => GesHandle.Create("Target", GesValue.GesInteger(id));
 
+    private static GesHandle Drone(long id) => GesHandle.Create("Drone", GesValue.GesInteger(id));
+
     private static GesValue Contact(string label, long strength)
         => GesValue.GesRecord("Contact", ("label", GesValue.GesText(label)), ("strength", GesValue.GesInteger(strength)));
 
@@ -201,13 +326,23 @@ public sealed class GesOwnershipTests
 
         public bool FailCommits { get; init; }
 
+        public bool FailContains { get; init; }
+
+        public HashSet<GesHandle> FailResolve { get; } = [];
+
+        public HashSet<GesHandle> Hidden { get; } = [];
+
         public bool Cached { get; init; }
 
         public GesHandleAuthority Authority => Cached ? GesHandleAuthority.Cache : GesHandleAuthority.Authoritative;
 
+        public bool? Contains(GesHandle handle) => FailContains ? throw new InvalidOperationException("The source is offline.") : null;
+
         public void Resolve(GesHandleResolveCall call)
         {
-            if (States.TryGetValue(call.Handle, out var state)) call.SetState(state);
+            if (FailResolve.Contains(call.Handle)) throw new InvalidOperationException("The source is offline.");
+            if (Hidden.Contains(call.Handle)) call.SetNotVisible();
+            else if (States.TryGetValue(call.Handle, out var state)) call.SetState(state);
             else call.SetMissing();
         }
 
@@ -225,6 +360,13 @@ public sealed class GesOwnershipTests
                 else States[change.Handle] = change.State;
             }
         }
+    }
+
+    private sealed class Errors : IGesRuntimeObserver
+    {
+        public List<string> Codes { get; } = [];
+
+        public void RuntimeError(GesDiagnostic diagnostic) => Codes.Add(diagnostic.Code);
     }
 
     private sealed class SeenHandler(List<string> seen) : IGesNativeMessageHandler

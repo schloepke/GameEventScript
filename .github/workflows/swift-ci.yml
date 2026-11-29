@@ -34,22 +34,27 @@ jobs:
         run: python3 scripts/ci-swift-scope.py
 
   # The packages declare swift-tools-version 6.0, so the libraries consumers build must compile with it.
+  # The declared minimum toolchain and swift:6.2, whose type checker gives up earlier on long expressions, build every
+  # library package and a consumer of the root distribution.
   linux-minimum:
     needs: changes
     if: needs.changes.outputs.swift == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    container: swift:6.1@sha256:42b58c8cff07f45e6f083ade65743b5b147d0c01d4370d602fcf3c7b37dc1cac
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - swift:6.1@sha256:42b58c8cff07f45e6f083ade65743b5b147d0c01d4370d602fcf3c7b37dc1cac
+          - swift:6.2@sha256:3459518b2e723a7c363d0f8cfa44fc796c77ecd8c18e92fd10e6f92dd78c0b12
+    container: ${{ matrix.image }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Verify the standalone Syntax module on Linux
         run: swift test --package-path implementation/swift/GameEventScriptSyntax --scratch-path artifacts/swift/syntax --disable-build-manifest-caching --configuration release
-      - name: Build the libraries with the minimum toolchain
-        run: |
-          for package in GameEventScriptRuntime GameEventScriptCompiler GameEventScriptGenerator GameEventScriptNetwork GameEventScriptNetworkSockets; do
-            swift build --package-path "implementation/swift/$package" --scratch-path "artifacts/swift/minimum/$package" --disable-build-manifest-caching
-          done
+      - name: Build the libraries and a consumer package
+        run: ./scripts/build-swift-linux.sh
 
   # The static Linux CLI is built with this toolchain and image, so the corpus and the CLI checks run on it too.
   linux:

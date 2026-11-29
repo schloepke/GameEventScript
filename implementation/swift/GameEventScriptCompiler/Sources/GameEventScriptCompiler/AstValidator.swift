@@ -164,7 +164,12 @@ final class GesAstValidator {
                     report("validate.invalidHandleDeclaration", definition.location, symbol: definition.root!, kind: .type, message: "'@\(name)' is keyed by '\(definition.root!)', which has a part and is no root.")
                     continue
                 }
-                let key = definition.key.map { GesHandleType.internalKey($0.isText, $0.minimum, $0.maximum, $0.maximumLength) } ?? GesHandleType.internalKey(false, 0, 0, 0)
+                let key: GesHandleKey
+                if let declared = definition.key {
+                    key = GesHandleType.internalKey(declared.isText, declared.minimum, declared.maximum, declared.maximumLength)
+                } else {
+                    key = GesHandleType.internalKey(false, 0, 0, 0)
+                }
                 handleTypes[name] = GesHandleType.createInternal(name, definition.record, key, root, root != nil && definition.key != nil)
             }
             if progressed { continue }

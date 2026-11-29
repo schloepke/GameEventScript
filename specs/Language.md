@@ -3021,7 +3021,7 @@ catalog and the host its function; without it, and for every name the library do
 
 | Call | Result |
 | --- | --- |
-| `:host.storage()` | `:HostStorage(free:, bytes:, limit:)`, Integer [logical bytes](HostRuntime.md#logical-bytes) of the host's own storage, read once per call |
+| `:host.storage()` | `:HostStorage(free:, bytes:, limit:)`, Number fields with exact integer [logical bytes](HostRuntime.md#logical-bytes) of the host's own storage, read once per call |
 
 `bytes` is what the host's own stores hold, `limit` its [storage limit](HostRuntime.md#storage) and `free` is
 `limit - bytes`, never below 0. Without a limit, `limit` and `free` are `nothing`. Entries of native sources do not count.

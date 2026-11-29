@@ -258,6 +258,17 @@ internal partial class GesVirtualMachine
         SetValue(destinationRegister, in root);
     }
 
+    // Whether a native source holds an entry, for a creation or removal watch that may already hold
+    // (specs/HostRuntime.md#sources): asked like a read of this invocation, with its party and states; null when the
+    // source does not let the party see the entry. A failing source fails the handler as a failing read does.
+    internal bool? SourceHolds(GesHandle key)
+    {
+        if (HandleBinding(key) is not { } binding) return false;
+        if (ResolverContains(binding, key) is { } contained) return contained;
+        var state = ResolveHandleState(key);
+        return state.NotVisible ? null : !state.State.IsNothing;
+    }
+
     // `h.@cached`: on an authoritative resolver whether the object exists, on a cache whether it holds the object, a
     // state of this message's snapshot included (specs/HostRuntime.md#resolver-authority).
     private bool HandleCached(GesHandle handle)

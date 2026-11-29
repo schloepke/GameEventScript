@@ -384,11 +384,19 @@ internal partial class GesVirtualMachine
     }
 
     // Loads a writable native source's committed entry into its shadow the first time a block touches it, so the block
-    // starts from the state the source reads (specs/HostRuntime.md#sources).
+    // starts from the state the source reads (specs/HostRuntime.md#sources). An entry the source does not let this
+    // host's party see rejects the block, which must not create it again over the hidden state.
     private void LoadShadow(GesStorage storage, GesInternalStore store, GesHandle key)
     {
         if (store.Source is null || storage.HasRow(store, key)) return;
-        storage.Shadow(store, key, ResolveHandleState(key).State);
+        var state = ResolveHandleState(key);
+        if (state.NotVisible)
+        {
+            storage.Reject(GesTransactionReason.SourceFailed);
+            return;
+        }
+
+        storage.Shadow(store, key, state.State);
     }
 
     // Loads every entry of a writable native source, or of one root's parts, before a block removes them; a source that

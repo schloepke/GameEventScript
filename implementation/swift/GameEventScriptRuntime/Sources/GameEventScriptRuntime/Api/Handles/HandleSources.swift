@@ -65,6 +65,6 @@ public protocol GesHandleSource: GesHandleResolver {
     ///
     /// - Parameter changes: The changes; valid only during this invocation.
     /// - Throws: Any error, which rejects the block with `#sourceFailed`; a block that writes several sources may then
-    ///   have changed the sources called before. A `GesFatalRuntimeError` ends the handler with its own diagnostic.
+    ///   have changed the sources called before, whose entries the host then reads and announces to watchers as committed. A `GesFatalRuntimeError` ends the handler with its own diagnostic.
     func commit(_ changes: [GesHandleChange]) throws
 }

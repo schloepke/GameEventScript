@@ -12,9 +12,14 @@ final class OwnershipTests: XCTestCase {
     private static let schemas = """
         schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }
         handle @Target of :Contact with id :Number integer between 0 and 65535
+        handle @Drone of :Contact with id :Number integer between 0 and 65535
         """
 
-    private static func targetType() throws -> GesHandleType { try GesSchemaSet(sources: [GesSchemaSource(name: "targets.gess", text: schemas)]).handleTypes[0] }
+    private static func handleTypes() throws -> [GesHandleType] { try GesSchemaSet(sources: [GesSchemaSource(name: "targets.gess", text: schemas)]).handleTypes }
+
+    private static func targetType() throws -> GesHandleType { try handleTypes()[0] }
+
+    private static func droneType() throws -> GesHandleType { try handleTypes()[1] }
 
     func testAReportedBatchFiresEachWatcherOnceAndAnEmptyBatchNothing() throws {
         let source = Objects()
@@ -136,6 +141,120 @@ final class OwnershipTests: XCTestCase {
         XCTAssertEqual(seen.seen, ["#sourceFailed42"])
     }
 
+    func testABlockThatFaultsLeavesNoShadowForTheNextBlock() throws {
+        let source = Objects()
+        source.states[try target(3)] = contact("Alpha", 42)
+        source.states[try target(4)] = contact("Beta", 1)
+        source.failResolve.insert(try target(4))
+        let (host, _) = try start(
+            """
+            on Both(target as @Target, other as @Target) { transaction { set target.strength to 1; set other.strength to 2 } }
+            on Add(target as @Target) { transaction { add 1 to target.strength } }
+            """,
+            access: .writable
+        ) { try $0.withHandleSource(source, for: Self.targetType()) }
+        XCTAssertTrue(try host.receive(.init(name: "Both", arguments: [.init(name: "target", value: .handle(target(3))), .init(name: "other", value: .handle(target(4)))])))
+        _ = try host.runToCompletion()
+        XCTAssertEqual(source.commits.count, 0)
+
+        // The source changes the entry itself; the next block starts from that state, not from the faulted block's shadow.
+        source.states[try target(3)] = contact("Alpha", 50)
+        try host.reportChanges([.init(kind: .changed, handle: target(3))])
+        try send(host, "Add", 3)
+        XCTAssertEqual(source.commits.count, 1)
+        XCTAssertEqual(source.commits.first?.state.asMap?.get("strength"), .integer(51))
+        XCTAssertEqual(source.commits.first?.state.asMap?.get("label"), .text("Alpha"))
+    }
+
+    func testASourceThatTookItsChangesBeforeALaterOneFailedReadsAndFiresAsCommitted() throws {
+        let targets = Objects()
+        targets.states[try target(3)] = contact("Alpha", 42)
+        let drones = Objects(failCommits: true)
+        drones.states[try drone(3)] = contact("Drone", 5)
+        let (host, seen) = try start(
+            """
+            on Write(target as @Target, drone as @Drone) {
+              emit on change of target Changed()
+              let result be transaction { set target.strength to 7; set drone.strength to 8 }
+              emit Out(value: result.reason as :Text, after: target.strength as :Text)
+            }
+            """,
+            access: .writable
+        ) { try $0.withHandleSource(targets, for: Self.targetType()).withHandleSource(drones, for: Self.droneType()) }
+        XCTAssertTrue(try host.receive(.init(name: "Write", arguments: [.init(name: "target", value: .handle(target(3))), .init(name: "drone", value: .handle(drone(3)))])))
+        try pump(host)
+        XCTAssertEqual(targets.commits.count, 1)
+        XCTAssertEqual(seen.seen, ["Changed", "#sourceFailed7"])
+    }
+
+    func testAFailingSourceDoesNotFireARemovalWatchAtOnce() throws {
+        let source = Objects(failContains: true)
+        source.states[try target(3)] = contact("Alpha", 42)
+        let observer = Errors()
+        let (host, seen) = try start("on Watch(target as @Target) { emit on removal of target Removed() }") {
+            try $0.withHandleResolver(source, for: Self.targetType()).withRuntimeObserver(observer)
+        }
+        XCTAssertTrue(try host.receive(.init(name: "Watch", arguments: [.init(name: "target", value: .handle(target(3)))])))
+        _ = try host.runToCompletion()
+        XCTAssertEqual(seen.seen, [])
+        XCTAssertFalse(host.isWatched("Target"))
+        XCTAssertTrue(observer.codes.contains(GesDiagnosticCodes.runtimeHandleResolveFailed))
+    }
+
+    func testAHiddenEntryHoldsNeitherCreationNorRemovalAtOnce() throws {
+        let source = Objects()
+        source.states[try target(3)] = contact("Alpha", 42)
+        source.hidden.insert(try target(3))
+        let (host, seen) = try start(
+            """
+            on Watch(target as @Target) {
+              emit on removal of target Removed()
+              emit on creation of target Created()
+            }
+            """
+        ) { try $0.withHandleResolver(source, for: Self.targetType()) }
+        try send(host, "Watch", 3)
+        XCTAssertEqual(seen.seen, [])
+        XCTAssertTrue(host.isWatched("Target"))
+    }
+
+    func testABlockThatWritesAHiddenEntryIsRejected() throws {
+        let source = Objects()
+        source.states[try target(3)] = contact("Alpha", 42)
+        source.hidden.insert(try target(3))
+        let (host, seen) = try start(
+            """
+            on Write(target as @Target) {
+              let result be transaction { set target.strength to 7 }
+              emit Out(value: result.reason as :Text)
+            }
+            """,
+            access: .writable
+        ) { try $0.withHandleSource(source, for: Self.targetType()) }
+        try send(host, "Write", 3)
+        XCTAssertEqual(source.commits.count, 0)
+        XCTAssertEqual(seen.seen, ["#sourceFailed"])
+    }
+
+    func testWatchedHandlesAreKeysWithoutAVersion() throws {
+        let source = Objects()
+        source.states[try target(3)] = contact("Alpha", 42)
+        let (host, _) = try start(
+            """
+            on Watch(target as @Target, other as @Target) {
+              emit on change of target Changed()
+              emit on change of other Changed()
+            }
+            """
+        ) { try $0.withHandleResolver(source, for: Self.targetType()) }
+        let versioned = try target(3).withVersion(.integer(5))
+        XCTAssertTrue(try host.receive(.init(name: "Watch", arguments: [.init(name: "target", value: .handle(versioned)), .init(name: "other", value: .handle(target(3)))])))
+        try pump(host)
+        let watched = try XCTUnwrap(host.watchedHandles("Target"))
+        XCTAssertEqual(watched.count, 1)
+        XCTAssertFalse(watched[0].hasVersion)
+    }
+
     func testResetClearsTheOwnStorageButNotANativeSource() throws {
         let script = """
             on Write(target as @Target) {
@@ -193,7 +312,7 @@ final class OwnershipTests: XCTestCase {
     private func start(_ script: String, access: GesHandleAccess = .unknown, _ configure: (GesHostBuilder) throws -> GesHostBuilder) throws -> (GameEventScriptHost, SeenHandler) {
         let program: GameEventScriptProgram
         do {
-            program = try GesProgramBuilder().withHandleTypes([Self.targetType()], access: access).addScript(script).compile()
+            program = try GesProgramBuilder().withHandleTypes(Self.handleTypes(), access: access).addScript(script).compile()
         } catch let error as GesCompileError {
             XCTFail(error.diagnostics.map { "\($0.code) \($0.message)" }.joined(separator: "; "))
             throw error
@@ -217,6 +336,8 @@ final class OwnershipTests: XCTestCase {
 
     private func target(_ id: Int64) throws -> GesHandle { try GesHandle(typeName: "Target", id: .integer(id)) }
 
+    private func drone(_ id: Int64) throws -> GesHandle { try GesHandle(typeName: "Drone", id: .integer(id)) }
+
     private func contact(_ label: String, _ strength: Int64) -> GesValue {
         .record(typeName: "Contact", [(key: "label", value: .text(label)), (key: "strength", value: .integer(strength))])
     }
@@ -226,11 +347,15 @@ final class OwnershipTests: XCTestCase {
         var commits: [GesHandleChange] = []
         var watchCalls = 0
         var resolveCalls = 0
+        var failResolve: Set<GesHandle> = []
+        var hidden: Set<GesHandle> = []
         let failCommits: Bool
+        let failContains: Bool
         let cached: Bool
 
-        init(failCommits: Bool = false, cached: Bool = false) {
+        init(failCommits: Bool = false, failContains: Bool = false, cached: Bool = false) {
             self.failCommits = failCommits
+            self.failContains = failContains
             self.cached = cached
         }
 
@@ -238,10 +363,22 @@ final class OwnershipTests: XCTestCase {
 
         func resolve(_ call: GesHandleResolveCall) throws {
             resolveCalls += 1
-            if let state = states[call.handle] { try call.setState(state) } else { try call.setMissing() }
+            if failResolve.contains(call.handle) { throw OfflineError() }
+            if hidden.contains(call.handle) {
+                try call.setNotVisible()
+            } else if let state = states[call.handle] {
+                try call.setState(state)
+            } else {
+                try call.setMissing()
+            }
         }
 
         func handles(root: GesHandle?) throws -> [GesHandle]? { states.keys.sorted() }
+
+        func contains(_ handle: GesHandle) throws -> Bool? {
+            if failContains { throw OfflineError() }
+            return nil
+        }
 
         func watchesChanged(_ host: GameEventScriptHost) throws { watchCalls += 1 }
 
@@ -255,6 +392,12 @@ final class OwnershipTests: XCTestCase {
     }
 
     private struct OfflineError: Error {}
+
+    private final class Errors: GesRuntimeObserver {
+        var codes: [String] = []
+
+        func runtimeError(_ diagnostic: GesDiagnostic) { codes.append(diagnostic.code) }
+    }
 
     private final class SeenHandler: GesNativeMessageHandler {
         var seen: [String] = []

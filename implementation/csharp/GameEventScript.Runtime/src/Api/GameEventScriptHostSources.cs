@@ -25,7 +25,9 @@ public sealed partial class GameEventScriptHost
     /// </summary>
     /// <param name="changes">The changes; versions, refs and projections of their handles are ignored. The host copies them.</param>
     /// <exception cref="ArgumentNullException"><paramref name="changes"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException">A change names a type the host does not read from a native source.</exception>
+    /// <exception cref="ArgumentException">
+    /// A change has no handle or an undefined kind, or names a type the host does not read from a native source.
+    /// </exception>
     public void ReportChanges(IReadOnlyList<GesHandleChange> changes)
     {
         if (changes is null) throw new ArgumentNullException(nameof(changes));
@@ -35,6 +37,8 @@ public sealed partial class GameEventScriptHost
         {
             var change = changes[index];
             if (change.Handle is not { } handle) throw new ArgumentException("A reported change needs a handle.", nameof(changes));
+            if (change.Kind is not (GesHandleChangeKind.Created or GesHandleChangeKind.Changed or GesHandleChangeKind.Removed))
+                throw new ArgumentException($"The change kind {change.Kind} is not defined.", nameof(changes));
             if (Storage.Store(handle.TypeName) is not { Source: not null })
                 throw new ArgumentException($"The handle type {handle.TypeName} has no native source in this host.", nameof(changes));
             var key = handle.HasVersion || !handle.Ref.IsNothing || handle.Projection.Length > 0 ? handle.WithView(default, "") : handle;
@@ -73,10 +77,15 @@ public sealed partial class GameEventScriptHost
         {
             if (!watcher.Watching || watcher.Store != store) continue;
             if (watcher.Key is not { } key) return null;
-            if (!handles.Exists(held => held.CompareTo(key) == 0)) handles.Add(key);
+            handles.Add(key.HasVersion || !key.Ref.IsNothing || key.Projection.Length > 0 ? key.WithView(default, "") : key);
         }
 
         handles.Sort(static (left, right) => left.CompareTo(right));
+        var distinct = 0;
+        for (var index = 0; index < handles.Count; index++)
+            if (distinct == 0 || handles[distinct - 1].CompareTo(handles[index]) != 0)
+                handles[distinct++] = handles[index];
+        handles.RemoveRange(distinct, handles.Count - distinct);
         return handles;
     }
 
@@ -143,25 +152,6 @@ public sealed partial class GameEventScriptHost
         {
             _observer?.RuntimeError(CreateRuntimeDiagnostic(GesDiagnosticCodes.RuntimeHandleResolveFailed,
                 $"The source of @{store.Type.Name} failed when its watches changed.", GesRuntimeExceptionText.Describe(exception)));
-        }
-    }
-
-    // Whether a native source holds an entry, for a creation or removal watch that already holds.
-    private bool SourceContains(IGesHandleResolver source, GesHandle key)
-    {
-        try
-        {
-            if (source.Contains(key) is { } contains) return contains;
-            if (!HandleResolvers.TryGetValue(key.TypeName, out var binding)) return false;
-            return !GesHandleStates.Resolve(binding, new GesHandleResolveCall(), key, null, 0).State.IsNothing;
-        }
-        catch (GesFatalRuntimeException)
-        {
-            throw;
-        }
-        catch (Exception)
-        {
-            return false;
         }
     }
 }

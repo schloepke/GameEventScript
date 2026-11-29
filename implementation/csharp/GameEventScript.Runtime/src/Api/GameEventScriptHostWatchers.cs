@@ -52,8 +52,9 @@ public sealed partial class GameEventScriptHost
         }
         else if (mode == GesWatchMode.Entry && store is not null)
         {
-            var present = store.Source is { } source ? SourceContains(source, key!) : store.Find(key!) >= 0;
-            holds = condition == GesWatchCondition.Removal ? !present : condition == GesWatchCondition.Creation && present;
+            // A native source is asked like a read of the handler; an entry it hides holds neither condition yet.
+            bool? present = store.Source is null ? store.Find(key!) >= 0 : _vm?.SourceHolds(key!);
+            holds = present is { } known && (condition == GesWatchCondition.Removal ? !known : condition == GesWatchCondition.Creation && known);
         }
 
         var nameKey = name is null ? default : (sender.RegistrationId, name);

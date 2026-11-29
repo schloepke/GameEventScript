@@ -82,8 +82,56 @@ internal partial class GesVirtualMachine
         catch (ArgumentException) { return false; }
     }
 
-    private static bool Deliver(GameEventScriptMessage message, bool publish, GesContext context, long? delay, object? name, bool repeat)
-        => name is not null ? context.SendNamed(message, publish, delay ?? 0, name, repeat)
+    // The deferred send that the message being built sets up, or null for an ordinary send (specs/HostRuntime.md#deferred-sends).
+    private GesWatchRequest? _watch;
+    private GesWatchRequest? _watchRequest;
+
+    private sealed class GesWatchRequest
+    {
+        internal GesWatchCondition Condition;
+        internal bool Every;
+        internal object? Name;
+        internal GesHandle? Key;
+        internal string TypeName = "";
+        internal int BoundIndex;
+    }
+
+    private bool ExecuteEmitOn(GesBytecodeInstruction instruction, GesContext context) => SetUpWatch(instruction, context);
+
+    private bool ExecutePublishOn(GesBytecodeInstruction instruction, GesContext context) => SetUpWatch(instruction, context);
+
+    // `emit|publish on [every] CONDITION of X [as name] [named key] Message(...)`: true when the send watches or is queued.
+    private bool SetUpWatch(GesBytecodeInstruction instruction, GesContext context)
+    {
+        var word = instruction.DU;
+        var request = _watchRequest ??= new();
+        request.Condition = (GesWatchCondition)(word & GesWatchWord.ConditionMask);
+        request.Every = (instruction.InstructionFlags & GesInstructionFlag.Repeat) != 0;
+        request.BoundIndex = (word >> GesWatchWord.BoundShift) - 1;
+        request.Name = null;
+        if ((word & GesWatchWord.Named) != 0 && !TryReadTimerName(instruction.CU, out request.Name!)) return false;
+        ref readonly var watched = ref Register(instruction.BU);
+        if ((word & GesWatchWord.Store) != 0)
+        {
+            if (watched.Kind is not Text) return false;
+            request.Key = null;
+            request.TypeName = watched.TextValue;
+        }
+        else
+        {
+            if (watched.Kind is not Handle || watched.ObjectValue is not GesHandle handle) return false;
+            request.Key = handle;
+            request.TypeName = handle.TypeName;
+        }
+
+        _watch = request;
+        try { return SendResolved(instruction, instruction.OpCode == GesBytecodeOpCode.PublishOn, context, null, null, false); }
+        finally { _watch = null; }
+    }
+
+    private bool Deliver(GameEventScriptMessage message, bool publish, GesContext context, long? delay, object? name, bool repeat)
+        => _watch is { } watch ? watch.BoundIndex < message.Arguments.Count && context.Watch(message, publish, watch.Condition, watch.Every, watch.Name, watch.Key, watch.TypeName, watch.BoundIndex)
+            : name is not null ? context.SendNamed(message, publish, delay ?? 0, name, repeat)
             : delay is { } microseconds ? context.Send(message, publish, microseconds)
             : publish ? context.PublishUnchecked(message).AnyAccepted : context.EmitUnchecked(message);
 

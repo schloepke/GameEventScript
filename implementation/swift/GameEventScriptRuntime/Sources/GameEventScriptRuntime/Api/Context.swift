@@ -20,6 +20,13 @@ public final class GesContext {
 
     func cancelTimers(mode: Int, name: GesValue?) -> Bool { host?.cancelTimers(mode: mode, name: name) ?? false }
 
+    // A deferred send that waits for a condition on a handle (specs/HostRuntime.md#deferred-sends).
+    func watch(_ message: GameEventScriptMessage, publish: Bool, condition: GesWatchCondition, every: Bool, name: GesValue?, key: GesHandle?, typeName: String, boundIndex: Int) throws(GesRuntimeError) -> Bool {
+        try host?.watch(message, publish: publish, condition: condition, every: every, name: name, key: key, typeName: typeName, boundIndex: boundIndex) ?? false
+    }
+
+    func fireStoreWatchers() { host?.fireStoreWatchers() }
+
     let observer: (any GesRuntimeObserver)?
 
     // The host's internal stores and transactions; only an executing handler asks, while its host exists.

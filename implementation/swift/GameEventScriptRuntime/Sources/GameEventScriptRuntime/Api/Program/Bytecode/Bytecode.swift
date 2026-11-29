@@ -545,6 +545,43 @@ public enum GesBytecodeOpCode: UInt8, Sendable, CaseIterable {
     /// Jumps when the running block already holds the default record of the internal store named by its StringIndex;
     /// otherwise falls through to the instructions that build it and record it with the SetDefaults verb.
     case transactionDefaults = 0xED
+    /// Emits once or every time a condition on a watched entry, a root's parts, a store or a transaction holds, optionally
+    /// under a sender-scoped name, and stores whether the host set it up or queued it in the destination register.
+    case emitOn = 0xEE
+    /// Publishes once or every time a condition on a watched entry, a root's parts, a store or a transaction holds,
+    /// optionally under a sender-scoped name, and stores whether the host set it up or queued it in the destination
+    /// register.
+    case publishOn = 0xEF
+}
+
+/// The condition of an `emitOn` or `publishOn` instruction, in bits 0 to 3 of its DU word.
+@_spi(Compiler) public enum GesWatchCondition: UInt16 {
+    /// A commit inserts or modifies what is watched.
+    case change = 0
+    /// A commit inserts what is watched.
+    case creation = 1
+    /// A commit removes what is watched.
+    case removal = 2
+    /// The watched transaction applied.
+    case success = 3
+    /// The watched transaction was rejected.
+    case failure = 4
+    /// The watched transaction was parked as a conflict.
+    case conflict = 5
+    /// The watched transaction has an outcome.
+    case result = 6
+}
+
+/// The bits of the DU word of an `emitOn` or `publishOn` instruction.
+@_spi(Compiler) public enum GesWatchWord {
+    /// The mask of the condition.
+    public static let conditionMask: UInt16 = 0x000F
+    /// The CU register holds the name.
+    public static let named: UInt16 = 0x0010
+    /// The BU register holds the type name of a whole watched store.
+    public static let store: UInt16 = 0x0020
+    /// The shift of the bound argument position plus one.
+    public static let boundShift: UInt16 = 8
 }
 
 /// The verb of a `transactionVerb` instruction, stored in its DU word.

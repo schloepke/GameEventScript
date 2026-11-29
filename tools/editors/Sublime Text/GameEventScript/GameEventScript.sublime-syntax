@@ -113,6 +113,14 @@
       "match": "\\b(?:parse|random|clamp|min|max|zip|default)\\b"
       "scope": "keyword.operator.wordlike.gameeventscript"
     -
+      "match": "\\b(emit|publish)\\s+(on)\\s+(?:(every)\\s+)?(change|creation|removal|success|failure|result)\\s+(of)\\b"
+      "captures":
+        1: "keyword.control.emit.gameeventscript"
+        2: "keyword.control.emit.gameeventscript"
+        3: "keyword.control.emit.gameeventscript"
+        4: "keyword.control.emit.gameeventscript"
+        5: "keyword.control.emit.gameeventscript"
+    -
       "match": "\\b(emit|publish)\\s+(every)\\b"
       "captures":
         1: "keyword.control.emit.gameeventscript"

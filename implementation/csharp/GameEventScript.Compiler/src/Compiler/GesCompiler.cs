@@ -404,6 +404,12 @@ internal static partial class GesCompiler
 
         private void EmitSend(GesRegisterRef destination, GesSendExpressionNode send, LoweringContext context, ExpressionState state)
         {
+            if (send.Watch is not null)
+            {
+                EmitWatch(destination, send, context, state);
+                return;
+            }
+
             var delay = send.Delay is null ? (GesRegisterRef?)null : EmitExpressionForRead(send.Delay, context, state);
             var name = send.Name is null ? (GesRegisterRef?)null : EmitExpressionForRead(send.Name, context, state);
             var tags = EmitExpressionRegisters(send.Tags, context, state);
@@ -430,6 +436,44 @@ internal static partial class GesCompiler
             _builder.AddOpcode(opcode, flags: flags, dst: GesOperand.Register(destination), x: messageOperand, y: arguments,
                 a: tags.Length > 0 ? GesOperand.RegisterList(tags) : default, b: delay is { } time ? GesOperand.Register(time) : default,
                 c: name is { } key ? GesOperand.Register(key) : default);
+        }
+
+        // A deferred send: the watched handle (or a whole store's type name) in BU, the condition word in DU.
+        private void EmitWatch(GesRegisterRef destination, GesSendExpressionNode send, LoweringContext context, ExpressionState state)
+        {
+            var word = (ushort)send.Watch!.Value;
+            GesRegisterRef watched;
+            if (send.Watched is GesStoreExpressionNode { Root: null } store)
+            {
+                watched = state.AllocateTemporary(_builder, context);
+                _builder.LoadText(watched, store.TypeName.Substring(1));
+                word |= GesWatchWord.Store;
+            }
+            else watched = EmitExpressionForRead(send.Watched!, context, state);
+
+            var name = send.Name is null ? (GesRegisterRef?)null : EmitExpressionForRead(send.Name, context, state);
+            if (name is not null) word |= GesWatchWord.Named;
+            if (send.BoundIndex >= 0) word |= (ushort)((send.BoundIndex + 1) << GesWatchWord.BoundShift);
+            var tags = EmitExpressionRegisters(send.Tags, context, state);
+            GesOperand messageOperand;
+            GesOperand arguments = default;
+            var flags = tags.Length > 0 ? GesInstructionFlag.WithTags : GesInstructionFlag.None;
+            if (send.Message is GesMessageLiteralExpressionNode message)
+            {
+                var registers = EmitArgumentExpressionRegisters(message.Arguments, context, state);
+                messageOperand = GesOperand.Bind(ResolveOutboundMessage(message.Message, ReadArgumentNames(message.Arguments)));
+                arguments = GesOperand.RegisterList(registers);
+            }
+            else
+            {
+                messageOperand = GesOperand.Register(EmitExpressionForRead(send.Message, context, state));
+                flags |= GesInstructionFlag.Indirect;
+            }
+
+            if (send.Repeat) flags |= GesInstructionFlag.Repeat;
+            _builder.AddOpcode(send.Kind == GesPublishStatementKind.Publish ? GesBytecodeOpCode.PublishOn : GesBytecodeOpCode.EmitOn, flags: flags, dst: GesOperand.Register(destination),
+                x: messageOperand, y: arguments, a: tags.Length > 0 ? GesOperand.RegisterList(tags) : default, b: GesOperand.Register(watched),
+                c: name is { } key ? GesOperand.Register(key) : default, d: GesOperand.U16(word));
         }
 
         private void EmitCancel(GesRegisterRef destination, GesCancelExpressionNode cancel, LoweringContext context, ExpressionState state)

@@ -31,6 +31,9 @@ final class GesStorage {
 
     var allStores: Dictionary<String, GesInternalStore>.Values { stores.values }
 
+    // The entries the latest commit inserted, changed or removed in stores with watchers; the host takes them after the commit.
+    var events: [GesStoreEvent] = []
+
     func store(_ typeName: String) -> GesInternalStore? { stores[typeName] }
 
     // Whether a handle type name is one of the host's internal types, the built-in `@Transaction` included.
@@ -173,6 +176,7 @@ final class GesStorage {
             var slot = store.find(key)
             if !row.exists {
                 if slot < 0 { continue }
+                if store.watchers > 0 { events.append(.init(store: store, key: key, kind: .remove)) }
                 vm?.forgetHandleState(key, store.revision(slot), true)
                 store.remove(slot)
                 continue
@@ -182,6 +186,7 @@ final class GesStorage {
                 slot = store.insert(~slot, key)
                 vm?.forgetHandleState(key, -1, true)
                 store.write(slot, fields, row.newBytes, true)
+                if store.watchers > 0 { events.append(.init(store: store, key: key, kind: .insert)) }
                 continue
             }
             var changed = false
@@ -192,6 +197,7 @@ final class GesStorage {
             }
             if changed { vm?.forgetHandleState(key, store.revision(slot), false) }
             store.write(slot, fields, row.newBytes, changed)
+            if changed && store.watchers > 0 { events.append(.init(store: store, key: key, kind: .change)) }
         }
 
         bytes += delta
@@ -255,6 +261,9 @@ final class GesTransactionLog: GesHandleResolver {
     }
 
     func clear() { lastId = 0 }
+
+    // The outcome of a transaction the log still holds, or nil.
+    func outcome(_ id: Int64) -> GesTransactionReason? { holds(id) ? reasons[Int(id % Int64(reasons.count))] : nil }
 
     private func holds(_ id: Int64) -> Bool { id >= 1 && id <= lastId && lastId - id < Int64(reasons.count) }
 

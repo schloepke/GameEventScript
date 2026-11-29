@@ -667,6 +667,61 @@ as `cancel (named)`. Replacement, firing, re-arming, limits and
 lifecycle effects are defined in
 [Host runtime](HostRuntime.md#named-timers).
 
+#### Deferred Sends
+
+> **Since: Unreleased**
+
+A deferred send waits for an event on a [handle](#handles) instead of a time:
+
+```ges
+emit on change of drone Redraw(drone: drone)
+emit on every change of @Stats(t) named t Review(target: t)
+emit on every creation of @Wave as wave named 'waves' Track(wave: wave)
+emit on removal of @Enemy(t) Forget(target: t)
+let x be transaction { subtract 1 from @Ammo(unit).count }
+emit on success of x Done()
+emit on failure of x Report(shot: x)
+```
+
+The form is `emit|publish on [every] condition of operand [as name] [named key] Message(...) with tags`. The
+conditions are `change`, `creation` and `removal`, which watch an [internal store](#internal-stores), and `success`,
+`failure`, `conflict` and `result`, which watch an `@Transaction`. The operand uses unary precedence like the message
+operand. For `change`, `creation` and `removal` it is an entry handle (`drone`, `@Enemy(t)`), the partless handle of a
+root of a type with a part (`@Stats(t)`, all parts of that root) or a store expression without root (`@Wave`, the whole
+store).
+
+- A **change** is a committed insert or a committed modification that changes at least one field of what is watched;
+  a removal is not a change. A **creation** is a committed insert only. A **removal** is a committed removal.
+- **success** holds when the transaction was applied, **failure** when it was rejected, **result** at its first outcome,
+  whichever it is. A local transaction's outcome is known when its block ends, so these conditions hold at once.
+  **conflict** is reserved for outcomes of transactions on other hosts; locally it never holds and the send yields false.
+- **Once or every.** Without `every` the send fires at the first event and is done. `every` repeats it after each event
+  until it is cancelled and requires `named`, otherwise the send is `parse.syntax`; only `change`, `creation` and
+  `removal` repeat. Watching a single entry, `every change` ends with the entry's removal and `every removal` ends after
+  it fired. A once `change` watcher survives a removal and fires at a later insert.
+- **Captured at once.** The operand, the key, the tags and the message arguments are evaluated when the send runs, in
+  that order, as for [named timers](#named-timers-and-heartbeats). The receiving handler reads the current state
+  through the handle.
+- **`as name`** binds the entry that fired. The name must be used exactly once, as the whole value of one direct argument
+  of the message literal, for example `Track(wave: wave)`; anything else is `validate.boundEntryArgument`. That argument
+  carries the fired entry's handle; every other argument is captured at once.
+- **Always after the handler.** A firing is delivered after the handler that caused it, never inside it. When the
+  condition holds already as the send runs, the firing is queued at once: the outcome of a known local transaction,
+  `on removal of` an absent entry and `on creation of` a present one. So a later handler can still watch the outcome
+  of a transaction it received.
+- **Names** share the namespace and the `cancel` forms of named timers: a named deferred send replaces a pending
+  timer or deferred send of the same name, and `cancel` takes either back.
+
+The send yields true if the host set it up or queued its firing, otherwise false without effect. A watched operand
+that is nothing or of the wrong kind at run time (a Text, a non-transaction handle for an outcome, an `@Transaction`
+for `change`), an outcome condition that does not hold, `conflict`, and an `@Transaction` that has left the
+[transaction log](HostRuntime.md#transaction-log) all yield false. Where the compiler knows the operand's type and it
+is wrong (an outcome of a non-`@Transaction`, `change`, `creation` or `removal` of a non-handle, of `@Transaction`, or of
+a store that is not declared internal), the send is `validate.invalidWatch`; after `let y be x` the type is not known
+and the check happens at run time. There are no value conditions: a script that waits for `hp < 10` watches the entry
+and tests the value in its handler. Firing, coalescing, ordering, limits and lifecycle are defined in
+[Host runtime](HostRuntime.md#deferred-sends).
+
 ### `let`
 
 `let` creates an immutable local binding:

@@ -155,6 +155,8 @@ internal enum GesSyntaxRole : byte
     WeightBinding,
     FoldAccumulator,
     GeneratedBinding,
+    // The entry a deferred send binds with `as`, which only its message's arguments see.
+    WatchBinding,
     AssemblyDeclaration,
     Parameter,
     UnlabeledParameter,

@@ -38,6 +38,9 @@ internal sealed class GesInternalStore : IGesHandleResolver
 
     internal int Count { get; private set; }
 
+    // The deferred sends that watch the store; a commit records its events only while there is one.
+    internal int Watchers { get; set; }
+
     // The logical bytes of all entries.
     internal long Bytes { get; private set; }
 

@@ -128,6 +128,8 @@ extension GesSyntaxParser {
         case "LoadMessage", "EmitInstant", "PublishInstant": return index == 1
         case "EmitAfter", "PublishAfter": return index == 2
         case "EmitNamed", "PublishNamed", "EmitNamedEvery", "PublishNamedEvery": return index == 3
+        case "EmitOn", "PublishOn": return index == 3
+        case "EmitOnNamed", "PublishOnNamed", "EmitOnEvery", "PublishOnEvery": return index == 4
         case "EmitMessage", "EmitMessageWithTags", "PublishMessage", "PublishMessageWithTags": return index == 0
         default: return false
         }
@@ -547,7 +549,28 @@ extension GesSyntaxParser {
         startNode(at: checkpoint, .sendExpression)
         newlines()
         let repeats = current.isIdentifier("every")
-        if matchWord("after") || matchWord("every") {
+        if match(.on) {
+            // `on [every] CONDITION of OPERAND [as name] [named key]`: only change, creation and removal repeat.
+            newlines()
+            let every = matchWord("every")
+            if every { newlines() }
+            if !(matchWord("change") || matchWord("creation") || matchWord("removal")
+                || !every && (matchWord("success") || matchWord("failure") || matchWord("conflict") || matchWord("result")))
+            {
+                throw failure("Expected a watched condition but found \(current.text)")
+            }
+            newlines()
+            try expect(.of)
+            newlines()
+            _ = try expression(15)
+            if match(.as) {
+                newlines()
+                try expect(.identifier)
+                role(.watchBinding)
+            }
+            if every { try expectWord("named") }
+            if every || matchWord("named") { _ = try expression(15) }
+        } else if matchWord("after") || matchWord("every") {
             _ = try expression()
             // A repeating send needs a name: only a name can cancel it.
             if repeats { try expectWord("named") }

@@ -795,7 +795,7 @@ internal sealed partial class GesSyntaxParser
     {
         var startToken = PreviousIndex;
         SkipNewLines();
-        if (IsWord("after") || IsWord("every"))
+        if (IsWord("after") || IsWord("every") || Is(On))
         {
             ParseSendExpression(startToken, _tree.Mark());
             return;
@@ -811,7 +811,30 @@ internal sealed partial class GesSyntaxParser
         SkipNewLines();
         var delay = 0;
         var repeat = IsWord("every");
-        if (MatchWord("after") || MatchWord("every"))
+        if (Match(On))
+        {
+            // `on [every] CONDITION of OPERAND [as name] [named key]`: only change, creation and removal repeat.
+            SkipNewLines();
+            repeat = MatchWord("every");
+            if (repeat) SkipNewLines();
+            if (!(MatchWord("change") || MatchWord("creation") || MatchWord("removal")
+                || !repeat && (MatchWord("success") || MatchWord("failure") || MatchWord("conflict") || MatchWord("result"))))
+                throw new ParseException($"Expected a watched condition but found {Current.Text}", Current);
+            SkipNewLines();
+            Expect(Of);
+            SkipNewLines();
+            delay = ParseUnaryExpression().Depth;
+            if (Match(As))
+            {
+                SkipNewLines();
+                Expect(Identifier);
+                Role(GesSyntaxRole.WatchBinding);
+            }
+
+            if (repeat) ExpectWord("named");
+            if (repeat || MatchWord("named")) delay = Deepest(delay, ParseUnaryExpression().Depth);
+        }
+        else if (MatchWord("after") || MatchWord("every"))
         {
             delay = ParseExpression().Depth;
             // A repeating send needs a name: only a name can cancel it.

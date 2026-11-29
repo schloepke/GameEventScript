@@ -52,6 +52,7 @@ enum GesOperand: Int, Sendable {
     case unit
     case fieldImmediate
     case verbKind
+    case watchCondition
     case arithmeticOperator
     case jumpTarget
     case entryTarget
@@ -91,9 +92,11 @@ extension GesBytecodeOpCode {
     var isStoreRead: Bool { rawValue >= Self.countStore.rawValue && rawValue <= Self.entriesOfParts.rawValue }
     /// Whether the opcode is one of the transaction opcodes `transactionBegin` through `transactionDefaults`.
     var isTransaction: Bool { rawValue >= Self.transactionBegin.rawValue && rawValue <= Self.transactionDefaults.rawValue }
-    var isResultSend: Bool { rawValue >= 0xDA && rawValue <= 0xDD || isNamedSend }
+    var isResultSend: Bool { rawValue >= 0xDA && rawValue <= 0xDD || isNamedSend || isWatchSend }
 
     var isNamedSend: Bool { self == .emitNamed || self == .publishNamed }
+
+    var isWatchSend: Bool { self == .emitOn || self == .publishOn }
 
     private static let transactionOperands: [[GesOperand]] = [
         [.arithmeticOperator, .storeName, .objectRegister, .valueRegister, .fieldImmediate],
@@ -107,7 +110,7 @@ extension GesBytecodeOpCode {
     var operands: [GesOperand] {
         switch self {
         case .hasPattern, .takePattern: [.targetRegister, .iteratorRegister, .patternKind]
-        case .emitInstant, .emitAfter, .publishInstant, .publishAfter, .emitNamed, .publishNamed: [.targetRegister]
+        case .emitInstant, .emitAfter, .publishInstant, .publishAfter, .emitNamed, .publishNamed, .emitOn, .publishOn: [.targetRegister]
         case .`nop`: []
         case .`registerLocals`: [.localRegisterDelta]
         case .`jump`: [.jumpTarget]

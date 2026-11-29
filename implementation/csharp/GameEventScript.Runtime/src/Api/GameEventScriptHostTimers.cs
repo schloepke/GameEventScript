@@ -84,6 +84,7 @@ public sealed partial class GameEventScriptHost
             _timers.Clear();
         }
 
+        ClearWatchers();
         _startResult = null;
         _idleSinceMicroseconds = null;
         if (!keepStorage)
@@ -117,14 +118,16 @@ public sealed partial class GameEventScriptHost
         _timers ??= new();
         var key = (sender.RegistrationId, name);
         var old = _timers.TryGetValue(key, out var existing) ? existing : null;
-        if (old is null && _limits.MaxNamedTimers > 0 && _timers.Count >= _limits.MaxNamedTimers)
+        // A name names either a timer or a deferred send; the new timer replaces a deferred send of the same name.
+        var oldWatcher = _namedWatchers?.TryGetValue(key, out var watcher) == true ? watcher : null;
+        if (old is null && oldWatcher is null && _limits.MaxNamedTimers > 0 && NamedCount >= _limits.MaxNamedTimers)
         {
             _context.RuntimeBudget.Exhaust(nameof(GesRuntimeLimits.MaxNamedTimers), "Named timer limit reached.", _limits.MaxNamedTimers);
             return false;
         }
 
         // A replaced firing that still waits gives its queue slot to the new one.
-        if (old is not { State: GesNamedTimerState.Delayed or GesNamedTimerState.Runnable } && IsMessageQueueFull)
+        if (old is not { State: GesNamedTimerState.Delayed or GesNamedTimerState.Runnable } && oldWatcher is not { Watching: true } && IsMessageQueueFull)
         {
             _context.RuntimeBudget.Exhaust(nameof(GesRuntimeLimits.MaxQueuedMessages), "Delayed message queue limit reached.", _limits.MaxQueuedMessages);
             return false;
@@ -147,6 +150,7 @@ public sealed partial class GameEventScriptHost
         }
 
         if (old is not null) RemoveTimer(old, report: true);
+        if (oldWatcher is not null) RemoveWatcher(oldWatcher, report: true);
         // Like an unnamed delayed emit, a one-shot emit without recipients is never queued; the name stays free.
         if (!repeat && !local && !publish)
         {
@@ -204,7 +208,9 @@ public sealed partial class GameEventScriptHost
                 if (entry.Timer is null && ReferenceEquals(entry.Sender, sender)) unnamed.Add(entry);
         }
 
-        if (timers.Count == 0 && unnamed.Count == 0) return false;
+        var watchers = new List<GesWatcher>();
+        CollectWatchers(mode, name, sender, watchers);
+        if (timers.Count == 0 && unnamed.Count == 0 && watchers.Count == 0) return false;
         // Discards are reported before anything changes: waiting runnable firings in send order, then delayed entries in
         // deadline order. A firing whose handlers already run only loses its name.
         if (_observer is { } observer)
@@ -217,6 +223,10 @@ public sealed partial class GameEventScriptHost
                 else if (timer.State == GesNamedTimerState.Delayed) delayed.Add((timer.Deadline, timer.Id));
             }
 
+            foreach (var watcher in watchers)
+                foreach (var pending in watcher.Pending)
+                    runnable.Add(pending.Id);
+
             foreach (var entry in unnamed) delayed.Add((entry.Deadline, entry.Id));
             runnable.Sort();
             delayed.Sort();
@@ -225,6 +235,7 @@ public sealed partial class GameEventScriptHost
         }
 
         foreach (var timer in timers) RemoveTimer(timer, report: false);
+        foreach (var watcher in watchers) RemoveWatcher(watcher, report: false);
         foreach (var entry in unnamed) _delayed!.Remove(entry.Id);
         return true;
     }

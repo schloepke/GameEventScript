@@ -82,6 +82,8 @@ internal sealed partial class GesSyntaxParser
             "LoadMessage" or "EmitInstant" or "PublishInstant" => index == 1,
             "EmitAfter" or "PublishAfter" => index == 2,
             "EmitNamed" or "PublishNamed" or "EmitNamedEvery" or "PublishNamedEvery" => index == 3,
+            "EmitOn" or "PublishOn" => index == 3,
+            "EmitOnNamed" or "PublishOnNamed" or "EmitOnEvery" or "PublishOnEvery" => index == 4,
             "EmitMessage" or "EmitMessageWithTags" or "PublishMessage" or "PublishMessageWithTags" => index == 0,
             _ => false
         };

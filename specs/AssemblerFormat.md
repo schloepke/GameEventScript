@@ -278,6 +278,15 @@ Result-bearing sends print their nonzero flags in the order `Repeat`, `WithTags`
 `CancelTimers` prints its destination, the key register in mode 0, and the mode
 as an integer immediate (`#0` key, `#1` named, `#2` all).
 
+### Deferred-send instructions
+
+> **Since: Unreleased** — deferred sends
+
+`EmitOn` and `PublishOn` print like `EmitNamed`, with the watched register in place of the duration, the name register
+only when the watch word is Named, and the watch word last: its condition name (`Change`, `Creation`, `Removal`,
+`Success`, `Failure`, `Conflict`, `Result`), then `+Store`, `+Named` and `+Bound` with the bound argument index, for
+example `EmitOn r2(w2), Outbound_Changed, Args_5, r6, r7, Change+Named+Bound0 flags=Repeat`.
+
 ### Transaction instructions
 
 > **Since: Unreleased** — transactions

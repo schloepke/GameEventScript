@@ -176,7 +176,9 @@ internal enum GesPublishStatementKind
     Publish
 }
 
-internal sealed record GesSendExpressionNode(GesPublishStatementKind Kind, GesExpressionNode Message, IReadOnlyList<GesExpressionNode> Tags, GesExpressionNode? Delay, GesExpressionNode? Name = null, bool Repeat = false) : GesExpressionNode;
+// A deferred send has a Watch condition on Watched; BoundIndex is the message argument the watched entry fills in, or -1.
+internal sealed record GesSendExpressionNode(GesPublishStatementKind Kind, GesExpressionNode Message, IReadOnlyList<GesExpressionNode> Tags, GesExpressionNode? Delay, GesExpressionNode? Name = null, bool Repeat = false,
+    GesWatchCondition? Watch = null, GesExpressionNode? Watched = null, int BoundIndex = -1) : GesExpressionNode;
 // Mode 0 cancels the timer named by Name, 1 every named timer and 2 every delayed send of the sending instance.
 internal sealed record GesCancelExpressionNode(int Mode, GesExpressionNode? Name) : GesExpressionNode;
 internal sealed record GesPublishStatementNode(GesPublishStatementKind Kind, GesExpressionNode MessageExpression, IReadOnlyList<GesExpressionNode> TagExpressions) : GesStatementNode;

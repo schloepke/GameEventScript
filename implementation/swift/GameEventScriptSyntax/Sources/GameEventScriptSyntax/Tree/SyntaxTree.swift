@@ -35,6 +35,8 @@
     case foldAccumulator
     /// The element of a generated collection.
     case generatedBinding
+    /// The entry a deferred send binds with `as`, which only its message's arguments see.
+    case watchBinding
     /// A register an assembly block declares.
     case assemblyDeclaration
     /// A parameter whose name is also its label.

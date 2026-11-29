@@ -163,7 +163,7 @@ struct GesAstOptimizer {
         case .binary, .random, .seeded: return optimizedPair(kind)
         case .call, .extensionCall, .constructor, .message: return optimizedArguments(kind)
         case .between, .list, .combined, .intrinsic, .map: return optimizedItems(kind)
-        case .send, .cancel, .range, .choice, .generated: return optimizedClauses(kind)
+        case .send, .watch, .cancel, .range, .choice, .generated: return optimizedClauses(kind)
         case .selector: return optimizedSelector(kind)
         }
     }
@@ -225,6 +225,17 @@ struct GesAstOptimizer {
             let optimizedName = name.flatMap(changed)
             guard value != nil || optimizedTags != nil || optimizedDelay != nil || optimizedName != nil else { return nil }
             return .send(publish, value ?? message, optimizedTags ?? tags, optimizedDelay ?? delay, optimizedName ?? name, repeats)
+        case .watch(var watch):
+            let value = changed(watch.message)
+            let optimizedTags = changedList(watch.tags)
+            let optimizedName = watch.name.flatMap(changed)
+            let optimizedWatched = changed(watch.watched)
+            guard value != nil || optimizedTags != nil || optimizedName != nil || optimizedWatched != nil else { return nil }
+            watch.message = value ?? watch.message
+            watch.tags = optimizedTags ?? watch.tags
+            watch.name = optimizedName ?? watch.name
+            watch.watched = optimizedWatched ?? watch.watched
+            return .watch(watch)
         case .cancel(let mode, let name): return name.flatMap(changed).map { .cancel(mode, $0) }
         case .range(let from, let to, let step):
             let a = changed(from)

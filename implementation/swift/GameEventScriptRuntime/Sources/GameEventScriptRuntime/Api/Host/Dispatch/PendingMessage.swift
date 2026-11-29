@@ -10,6 +10,8 @@ struct GesPendingMessage {
     var initializationOutputID: Int64 = 0
     /// The named timer whose firing this message is, or nil.
     var timer: GesNamedTimer? = nil
+    /// The deferred send whose firing this message is, or nil (specs/HostRuntime.md#deferred-sends).
+    var watcher: GesWatcher? = nil
     var exactIndex = 0, nameIndex = 0
     /// The answers for the message's `resolved` arguments that released it, or nil (specs/HostRuntime.md#resolved-arguments).
     var snapshot: GesHeldSnapshot? = nil

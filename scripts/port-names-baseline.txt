@@ -240,6 +240,7 @@ only	swift	Compiler	GesSelector
 only	swift	Compiler	GesSource
 only	swift	Compiler	GesStatement
 only	swift	Compiler	GesVerbPathError
+only	swift	Compiler	GesWatch
 only	swift	Runtime	GesBinaryCursor
 only	swift	Runtime	GesCallbacks
 only	swift	Runtime	GesCasts

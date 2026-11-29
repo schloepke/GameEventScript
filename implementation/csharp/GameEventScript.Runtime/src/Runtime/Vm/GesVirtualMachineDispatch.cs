@@ -96,6 +96,12 @@ internal partial class GesVirtualMachine
                     case PublishNamed:
                         SetBoolean(instruction.DestinationRegister, SendNamed(instruction, context));
                         break;
+                    case EmitOn:
+                        SetBoolean(instruction.DestinationRegister, ExecuteEmitOn(instruction, context));
+                        break;
+                    case PublishOn:
+                        SetBoolean(instruction.DestinationRegister, ExecutePublishOn(instruction, context));
+                        break;
                     case CancelTimers:
                         SetBoolean(instruction.DestinationRegister, ExecuteCancelTimers(instruction, context));
                         break;

@@ -695,6 +695,7 @@ public sealed partial class GameEventScriptHost
         _initializationDiagnostic = null;
         _hasActiveMessage = true;
         if (_activeMessage.Timer is { } timer) StartTimerDispatch(timer);
+        else if (_activeMessage.Watcher is { } watcher) StartWatchDispatch(watcher, _activeMessage.Id);
         return true;
     }
 
@@ -753,7 +754,7 @@ public sealed partial class GameEventScriptHost
         return id;
     }
 
-    private bool IsMessageQueueFull => _limits.MaxQueuedMessages > 0 && PendingMessageCount >= _limits.MaxQueuedMessages;
+    private bool IsMessageQueueFull => _limits.MaxQueuedMessages > 0 && PendingMessageCount + WatchingCount >= _limits.MaxQueuedMessages;
 
     private bool EnqueuePlan(GesPendingMessage message, bool initializationOutput)
     {
@@ -813,7 +814,11 @@ public sealed partial class GameEventScriptHost
         current.NextRegistration = null;
         RemoveInstanceRegistrations(current);
         _callbackDepth++;
-        try { DetachTimers(current); }
+        try
+        {
+            DetachTimers(current);
+            DetachWatchers(current);
+        }
         finally { _callbackDepth--; }
         return true;
     }

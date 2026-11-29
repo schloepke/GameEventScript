@@ -703,6 +703,7 @@ extension GesSyntaxBinder {
     // The part of a send after its emit or publish keyword; a delayed send statement owns that keyword.
     func sendBody(_ c: inout Cursor, publish: Bool, start: GesToken) throws -> GesExpression {
         try c.newlines()
+        if try c.match(.on) { return try watchBody(&c, publish: publish, start: start) }
         var delay: GesExpression?
         var name: GesExpression?
         let after = try c.matchWord("after")
@@ -719,6 +720,54 @@ extension GesSyntaxBinder {
             repeat { tags.append(try expression(&t)) } while try t.match(.comma)
         }
         return node(.send(publish, message, tags, delay, name, repeats), start, c.previous)
+    }
+
+    // `on [every] CONDITION of OPERAND [as name] [named key] Message(...)` after the send keyword.
+    func watchBody(_ c: inout Cursor, publish: Bool, start: GesToken) throws -> GesExpression {
+        try c.newlines()
+        let every = try c.matchWord("every")
+        try c.newlines()
+        let condition: GesWatchCondition =
+            switch try c.advance().text {
+            case "change": .change
+            case "creation": .creation
+            case "removal": .removal
+            case "success": .success
+            case "failure": .failure
+            case "conflict": .conflict
+            default: .result
+            }
+        try c.newlines()
+        try c.expect(.of)
+        try c.newlines()
+        let watched = try expression(&c)
+        var bound: String?
+        if try c.match(.as) {
+            try c.newlines()
+            bound = try c.expect(.identifier).text
+        }
+        var name: GesExpression?
+        if try c.matchWord("named") { name = try expression(&c) }
+        var message = try expression(&c)
+        var tags: [GesExpression] = []
+        if c.isNode(.tagClause) {
+            var t = cursor(try c.takeNode())
+            try t.expect(.with)
+            repeat { tags.append(try expression(&t)) } while try t.match(.comma)
+        }
+        var boundIndex = -1
+        // The syntax validator placed the bound name as the whole value of one argument; the host fills that one in.
+        if let bound, case .message(let messageName, var arguments) = message.kind {
+            for (index, argument) in arguments.enumerated() {
+                guard case .name(let identifier) = argument.value.kind, identifier == bound else { continue }
+                arguments[index] = GesArgument(label: argument.label, value: GesExpression(.literal(.nothing), argument.value.location), location: argument.location)
+                boundIndex = index
+                break
+            }
+            message = GesExpression(.message(messageName, arguments), message.location)
+        }
+        let watch = GesWatch(publish: publish, condition: condition, every: every, watched: watched, name: name, message: message, tags: tags, boundIndex: boundIndex)
+        return node(.watch(watch), start, c.previous)
     }
 
     func cancel(_ cancel: GesSyntaxNode) throws -> GesExpression {

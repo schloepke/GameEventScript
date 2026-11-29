@@ -466,6 +466,7 @@ internal static class GesProgramDumper
                 ? ((GesTransactionReason)instruction.CU).ToString()
                 : Immediate(instruction.CU),
             VerbKind => ((GesTransactionVerbKind)instruction.DU).ToString(),
+            WatchCondition => FormatWatchCondition(instruction.DU),
             ArithmeticOperator => ((GesTransactionOperator)instruction.DU).ToString(),
 
             JumpTarget => context.CodeLabel(instruction.TargetAddress),
@@ -929,6 +930,17 @@ internal static class GesProgramDumper
 
     private static string FormatTextReference(DisassemblyContext context, ushort index)
         => context.TextLabel(index);
+
+    // The condition of a watching send, with `+Store` for a whole store, `+Named` for a named watcher and `+BoundN` for the
+    // argument the firing entry fills.
+    private static string FormatWatchCondition(ushort word)
+    {
+        var text = ((GesWatchCondition)(word & GesWatchWord.ConditionMask)).ToString();
+        if ((word & GesWatchWord.Store) != 0) text += "+Store";
+        if ((word & GesWatchWord.Named) != 0) text += "+Named";
+        if (word >> GesWatchWord.BoundShift is var bound and > 0) text += "+Bound" + (bound - 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return text;
+    }
 
     private static string FormatUnit(byte unitAndFlags)
     {

@@ -19,9 +19,38 @@ extension GesCompiler {
         return nil
     }
 
+    // `EmitOn result, #condition, watched, Message(...)`, `EmitOnNamed` and `EmitOnEvery` with a name before the message.
+    func assemblyWatch(_ line: GesAssemblyLine) -> (publish: Bool, named: Bool, every: Bool, tags: Bool)? {
+        let name = line.name
+        guard ["EmitOn", "PublishOn", "EmitOnNamed", "PublishOnNamed", "EmitOnEvery", "PublishOnEvery"].contains(name) else { return nil }
+        let named = !name.hasSuffix("On")
+        return (name.hasPrefix("Publish"), named, name.hasSuffix("Every"), line.operands.count == (named ? 6 : 5))
+    }
+
+    func assemblyWatchCondition(_ operand: GesExpression, _ line: GesAssemblyLine) throws -> GesWatchCondition {
+        guard case .literal(let value) = operand.kind, value.valueKind == .tag, let tag = value.textValue else {
+            throw assemblyFailure(line.location, "A watched condition is a tag such as #change.")
+        }
+        switch tag {
+        case "change": return .change
+        case "creation": return .creation
+        case "removal": return .removal
+        case "success": return .success
+        case "failure": return .failure
+        case "conflict": return .conflict
+        case "result": return .result
+        default: throw assemblyFailure(line.location, "Unknown watched condition.", tag)
+        }
+    }
+
     func assemblySignature(_ line: GesAssemblyLine) throws -> String {
         if let signature = try assemblyIteratorSignature(line) { return signature }
         if line.name == "emit" || line.name == "publish" { return String(repeating: "e", count: line.operands.count) }
+        if let watch = assemblyWatch(line) {
+            let expected = 4 + (watch.named ? 1 : 0) + (watch.tags ? 1 : 0)
+            if line.operands.count != expected { throw assemblyFailure(line.location, "Incorrect symbolic send operands.", line.name) }
+            return "w" + String(repeating: "e", count: expected - 1)
+        }
         if let send = assemblySend(line) {
             let count = (send.result ? 2 : 1) + (send.delayed ? 1 : 0) + (send.named ? 1 : 0) + (send.tags ? 1 : 0)
             if count != line.operands.count { throw assemblyFailure(line.location, "Incorrect send operand count.", line.name) }
@@ -86,6 +115,21 @@ extension GesCompiler {
     }
 
     func assemblySymbolic(_ line: GesAssemblyLine, _ regs: [Int], _ r: GesRoutine, _ scope: GesScope) throws -> Bool {
+        if let send = assemblyWatch(line) {
+            let condition = try assemblyWatchCondition(line.operands[1], line)
+            if send.every && condition.rawValue >= GesWatchCondition.success.rawValue { throw assemblyFailure(line.location, "Only change, creation and removal repeat.", line.name) }
+            let watched = line.operands[2]
+            let key = send.named ? line.operands[3] : nil
+            let message = line.operands[send.named ? 4 : 3]
+            var tags: [GesExpression] = []
+            if send.tags {
+                guard case .list(let items) = line.operands[line.operands.count - 1].kind else { throw assemblyFailure(line.location, "Send tags require a literal list of registers or tags.") }
+                tags = items
+            }
+            let watch = GesWatch(publish: send.publish, condition: condition, every: send.every, watched: watched, name: key, message: message, tags: tags, boundIndex: -1)
+            _ = try expression(.init(.watch(watch), line.location), r, scope, destination: regs[0])
+            return true
+        }
         if let send = assemblySend(line) {
             var offset = send.result ? 1 : 0
             let delay = send.delayed ? line.operands[offset] : nil

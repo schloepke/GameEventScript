@@ -221,6 +221,7 @@ extension GesVirtualMachine {
         let id = storage.commit(handleContext!.runtimeObserver, self)
         transactionCursor = 0
         transactionRow = -1
+        if !storage.events.isEmpty { handleContext!.fireStoreWatchers() }
         if instruction.unitAndFlags & Self.withHandleFlag == 0 { return }
         let handle = GesHandle.fromWire(typeName: GesHandleType.transactionTypeName, id: .integer(id), version: .nothing, part: .nothing, isKeyed: false)
         setValue(Int(instruction.word0), .handle(handle))

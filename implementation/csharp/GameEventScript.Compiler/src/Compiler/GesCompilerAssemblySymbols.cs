@@ -14,6 +14,12 @@ internal static partial class GesCompiler
         private string? AssemblySymbolicSignature(GesAssemblyLine line)
         {
             if (line.Name is "emit" or "publish") return new string('e', line.Operands.Count);
+            if (AssemblyWatch(line) is { } watchSend)
+            {
+                var expected = 4 + (watchSend.Named ? 1 : 0) + (watchSend.Tags ? 1 : 0);
+                if (line.Operands.Count != expected) throw AssemblyFailure("Incorrect symbolic send operands.", line.Name);
+                return "w" + new string('e', expected - 1);
+            }
             if (AssemblySend(line) is { } send)
             {
                 var expected = (send.Result ? 2 : 1) + (send.Delayed ? 1 : 0) + (send.Named ? 1 : 0) + (send.Tags ? 1 : 0);
@@ -47,6 +53,28 @@ internal static partial class GesCompiler
         private static bool IsAssemblyDataConstructor(GesTypeConstructorExpressionNode constructor)
             => constructor.TypeName is "record" or "series" || constructor.TypeName is "number" or "range" or "message" or "nothing" or "percentage" or "boolean" or "text" or "tag" or "list" or "map" or "dice" or "bytes" or "handler"
                 && (constructor.Arguments.Count != 1 || constructor.Arguments[0].Label is not null);
+
+        // `EmitOn result, #condition, watched, Message(...)`, `EmitOnNamed` and `EmitOnEvery` with a name before the message.
+        private static (bool Publish, bool Named, bool Every, bool Tags)? AssemblyWatch(GesAssemblyLine line)
+        {
+            var name = line.Name;
+            if (name is not ("EmitOn" or "PublishOn" or "EmitOnNamed" or "PublishOnNamed" or "EmitOnEvery" or "PublishOnEvery")) return null;
+            var named = !name.EndsWith("On", StringComparison.Ordinal);
+            return (name.StartsWith("Publish", StringComparison.Ordinal), named, name.EndsWith("Every", StringComparison.Ordinal), line.Operands.Count == (named ? 6 : 5));
+        }
+
+        private GesWatchCondition AssemblyWatchCondition(GesExpressionNode operand)
+            => operand is GesTagLiteralExpressionNode tag ? tag.Name switch
+            {
+                "change" => GesWatchCondition.Change,
+                "creation" => GesWatchCondition.Creation,
+                "removal" => GesWatchCondition.Removal,
+                "success" => GesWatchCondition.Success,
+                "failure" => GesWatchCondition.Failure,
+                "conflict" => GesWatchCondition.Conflict,
+                "result" => GesWatchCondition.Result,
+                _ => throw AssemblyFailure("Unknown watched condition.", tag.Name),
+            } : throw AssemblyFailure("A watched condition is a tag such as #change.");
 
         private static (bool Publish, bool Result, bool Delayed, bool Tags, bool Named)? AssemblySend(GesAssemblyLine line)
         {
@@ -92,6 +120,20 @@ internal static partial class GesCompiler
 
         private void EmitAssemblySymbolic(GesAssemblyLine line, GesRegisterRef[] registers, LoweringContext context)
         {
+            if (AssemblyWatch(line) is { } watchSend)
+            {
+                var watch = AssemblyWatchCondition(line.Operands[1]);
+                if (watchSend.Every && watch >= GesWatchCondition.Success) throw AssemblyFailure("Only change, creation and removal repeat.", line.Name);
+                var watched = line.Operands[2];
+                var key = watchSend.Named ? line.Operands[3] : null;
+                var message = line.Operands[watchSend.Named ? 4 : 3];
+                IReadOnlyList<GesExpressionNode> watchTags = [];
+                if (watchSend.Tags) watchTags = line.Operands[^1] is GesListLiteralExpressionNode list ? list.Items : throw AssemblyFailure("Send tags require a literal list of registers or tags.");
+                var kind = watchSend.Publish ? GesPublishStatementKind.Publish : GesPublishStatementKind.Emit;
+                EmitSend(registers[0], new GesSendExpressionNode(kind, message, watchTags, null, key, watchSend.Every, watch, watched), context, new ExpressionState(context.RegisterCount));
+                return;
+            }
+
             if (AssemblySend(line) is { } send)
             {
                 var offset = send.Result ? 1 : 0;

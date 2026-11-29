@@ -19,6 +19,7 @@
     static let invalidTagFilter = "validate.invalidTagFilter"
     static let verbOutsideTransaction = "validate.verbOutsideTransaction"
     static let forbiddenInTransaction = "validate.forbiddenInTransaction"
+    static let boundEntryArgument = "validate.boundEntryArgument"
 
     /// The validation diagnostics of a source without syntax errors, in source order.
     @_spi(Syntax) public static func validate(_ tree: GesSyntaxTree) -> [GesSyntaxDiagnostic] { Walker(tree).run() }
@@ -521,6 +522,7 @@
                 }
             case .collectionFactoryExpression: generated(node, scope, validate: validate, shadow: shadow)
             case .seededRandomExpression: seededRandom(node, scope, validate: validate, shadow: shadow)
+            case .sendExpression where ownToken(node, .watchBinding) >= 0: watchSend(node, ownToken(node, .watchBinding), scope, validate: validate, shadow: shadow)
             default: elements(node, scope, validate: validate, shadow: shadow)
             }
         }
@@ -634,6 +636,50 @@
                     seeded = true
                 }
             }
+        }
+
+        // A deferred send with `as name`: the name binds the watched entry for the message's arguments only and must be
+        // used exactly once, as the complete value of one argument of the message literal.
+        func watchSend(_ node: GesSyntaxNode, _ binding: Int, _ scope: Scope, validate: Bool, shadow: Bool) {
+            let name = text(binding)
+            let anchor = (binding, binding)
+            if validate { identifierCase(name, "Watch binding '\(name)' must use identifier casing (start lowercase)", name, .variable, anchor) }
+            let bound = shadow ? binderScope(scope, name, anchor) : scope
+            var message: GesSyntaxNode?
+            elements(node) { element, token in
+                if let element {
+                    let after = element.firstToken > binding
+                    if after && element.kind != .tagClause { message = element }
+                    if element.kind == .tagClause {
+                        self.elements(element, after ? bound : scope, validate: validate, shadow: shadow)
+                    } else if self.isExpression(element) {
+                        self.expression(element, after ? bound : scope, validate: validate, shadow: shadow)
+                    }
+                } else if validate {
+                    self.token(token, shadow ? token > binding ? bound : scope : nil)
+                }
+            }
+            guard validate else { return }
+            // The message is the last expression after the binding; a name key before it is the other one.
+            var uses = 0
+            var placed = 0
+            for token in (binding + 1)..<node.endToken where roles[token] == .variable && text(token) == name {
+                uses += 1
+                if let message, message.kind == .messageExpression, isWholeArgument(message, token) { placed += 1 }
+            }
+            if uses != 1 || placed != 1 {
+                report(boundEntryArgument, "Watch binding '\(name)' must be used exactly once, as the whole value of one message argument", name, .variable, anchor)
+            }
+        }
+
+        // Whether the token alone is the value of a direct argument of the message literal.
+        func isWholeArgument(_ message: GesSyntaxNode, _ token: Int) -> Bool {
+            for argument in message.children where argument.kind == .argument && token >= argument.firstToken && token < argument.endToken {
+                if !argument.children.isEmpty { return false }
+                for other in argument.firstToken..<argument.endToken where other != token && roles[other] == .variable { return false }
+                return argument.endToken - 1 == token
+            }
+            return false
         }
 
         func collectionAccess(_ node: GesSyntaxNode, _ scope: Scope, validate: Bool, shadow: Bool) {

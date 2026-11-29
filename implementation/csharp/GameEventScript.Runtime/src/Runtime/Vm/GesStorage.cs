@@ -35,6 +35,9 @@ internal sealed class GesStorage
 
     internal IReadOnlyCollection<GesInternalStore> Stores => _stores.Values;
 
+    // The entries the latest commit inserted, changed or removed in stores with watchers; the host takes them after the commit.
+    internal List<GesStoreEvent> Events { get; } = [];
+
     internal GesInternalStore? Store(string typeName) => _stores.TryGetValue(typeName, out var store) ? store : null;
 
     // Whether a handle type name is one of the host's internal types, the built-in `@Transaction` included.
@@ -193,6 +196,7 @@ internal sealed class GesStorage
             if (!row.Exists)
             {
                 if (slot < 0) continue;
+                if (store.Watchers > 0) Events.Add(new(store, row.Key, GesStoreEventKind.Remove));
                 vm?.ForgetHandleState(row.Key, store.Revision(slot), true);
                 store.Remove(slot);
                 continue;
@@ -204,6 +208,7 @@ internal sealed class GesStorage
                 slot = store.Insert(~slot, row.Key);
                 vm?.ForgetHandleState(row.Key, -1, true);
                 store.Write(slot, fields, row.NewBytes, true);
+                if (store.Watchers > 0) Events.Add(new(store, row.Key, GesStoreEventKind.Insert));
                 continue;
             }
 
@@ -211,6 +216,7 @@ internal sealed class GesStorage
             for (var field = 0; field < fields.Length && !changed; field++) changed = !fields[field].EqualsValue(in store.Field(slot, field));
             if (changed) vm?.ForgetHandleState(row.Key, store.Revision(slot), false);
             store.Write(slot, fields, row.NewBytes, changed);
+            if (changed && store.Watchers > 0) Events.Add(new(store, row.Key, GesStoreEventKind.Change));
         }
 
         Bytes += delta;
@@ -301,6 +307,9 @@ internal sealed class GesTransactionLog : IGesHandleResolver
     }
 
     internal void Clear() => LastId = 0;
+
+    // The outcome of a transaction the log still holds, or null.
+    internal GesTransactionReason? Outcome(long id) => Holds(id) ? _reasons[(int)(id % _reasons.Length)] : null;
 
     private bool Holds(long id) => id >= 1 && id <= LastId && LastId - id < _reasons.Length;
 

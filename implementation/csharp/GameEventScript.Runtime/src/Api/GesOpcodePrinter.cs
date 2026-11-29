@@ -10,10 +10,14 @@ namespace GameEventScript.Api;
 internal static class GesOpcodePrinter
 {
     internal static bool IsResultSend(GesBytecodeOpCode opcode)
-        => opcode is >= GesBytecodeOpCode.EmitInstant and <= GesBytecodeOpCode.PublishAfter or GesBytecodeOpCode.EmitNamed or GesBytecodeOpCode.PublishNamed;
+        => opcode is >= GesBytecodeOpCode.EmitInstant and <= GesBytecodeOpCode.PublishAfter or GesBytecodeOpCode.EmitNamed or GesBytecodeOpCode.PublishNamed
+            or GesBytecodeOpCode.EmitOn or GesBytecodeOpCode.PublishOn;
 
     internal static bool IsNamedSend(GesBytecodeOpCode opcode)
         => opcode is GesBytecodeOpCode.EmitNamed or GesBytecodeOpCode.PublishNamed;
+
+    internal static bool IsWatchSend(GesBytecodeOpCode opcode)
+        => opcode is GesBytecodeOpCode.EmitOn or GesBytecodeOpCode.PublishOn;
 
     internal enum OperandPart
     {
@@ -69,6 +73,7 @@ internal static class GesOpcodePrinter
         Unit,
         FieldImmediate,
         VerbKind,
+        WatchCondition,
         ArithmeticOperator,
 
         JumpTarget,
@@ -111,6 +116,21 @@ internal static class GesOpcodePrinter
         var indirect = (instruction.InstructionFlags & GesInstructionFlag.Indirect) != 0;
         var tags = (instruction.InstructionFlags & GesInstructionFlag.WithTags) != 0;
         var after = instruction.OpCode is GesBytecodeOpCode.EmitAfter or GesBytecodeOpCode.PublishAfter;
+        if (IsWatchSend(instruction.OpCode))
+        {
+            var named = (instruction.DU & GesWatchWord.Named) != 0;
+            return (indirect, tags, named) switch
+            {
+                (false, false, false) => [TargetRegister, OutboundMessage, ArgumentRegisterList, AuxBRegister, WatchCondition],
+                (false, false, true) => [TargetRegister, OutboundMessage, ArgumentRegisterList, AuxBRegister, AuxCRegister, WatchCondition],
+                (false, true, false) => [TargetRegister, OutboundMessage, ArgumentRegisterList, TagRegisterList, AuxBRegister, WatchCondition],
+                (false, true, true) => [TargetRegister, OutboundMessage, ArgumentRegisterList, TagRegisterList, AuxBRegister, AuxCRegister, WatchCondition],
+                (true, false, false) => [TargetRegister, MessageRegister, AuxBRegister, WatchCondition],
+                (true, false, true) => [TargetRegister, MessageRegister, AuxBRegister, AuxCRegister, WatchCondition],
+                (true, true, false) => [TargetRegister, MessageRegister, TagRegisterList, AuxBRegister, WatchCondition],
+                (true, true, true) => [TargetRegister, MessageRegister, TagRegisterList, AuxBRegister, AuxCRegister, WatchCondition],
+            };
+        }
         if (IsNamedSend(instruction.OpCode))
         {
             return (indirect, tags) switch
@@ -152,7 +172,7 @@ internal static class GesOpcodePrinter
             GesBytecodeOpCode.ReturnValue => [ReturnRegister],
 
             GesBytecodeOpCode.EmitInstant or GesBytecodeOpCode.EmitAfter or GesBytecodeOpCode.PublishInstant or GesBytecodeOpCode.PublishAfter
-                or GesBytecodeOpCode.EmitNamed or GesBytecodeOpCode.PublishNamed => SendOperands(instruction),
+                or GesBytecodeOpCode.EmitNamed or GesBytecodeOpCode.PublishNamed or GesBytecodeOpCode.EmitOn or GesBytecodeOpCode.PublishOn => SendOperands(instruction),
             GesBytecodeOpCode.CancelTimers => instruction.AU == 0 ? [TargetRegister, SourceRegister, CountImmediate] : [TargetRegister, CountImmediate],
             GesBytecodeOpCode.TransactionBegin => [],
             GesBytecodeOpCode.TransactionArithmetic => (instruction.InstructionFlags & GesInstructionFlag.Element) != 0

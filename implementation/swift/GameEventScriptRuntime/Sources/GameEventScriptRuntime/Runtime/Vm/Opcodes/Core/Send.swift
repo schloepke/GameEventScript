@@ -28,6 +28,65 @@ extension GesVirtualMachine {
         setBoolean(Int(i.word0), try sendResolved(i, publish: i.opcode == .publishNamed, c, delay: micros, name: name, repeats: repeats))
     }
 
+    // `emit|publish on [every] CONDITION of X [as name] [named key] Message(...)`: true when the send watches or is queued
+    // (specs/HostRuntime.md#deferred-sends).
+    func executeEmitOn(_ i: GesBytecodeInstruction, _ c: GesContext) throws {
+        try setUpWatch(i, c)
+    }
+
+    func executePublishOn(_ i: GesBytecodeInstruction, _ c: GesContext) throws {
+        try setUpWatch(i, c)
+    }
+
+    private func setUpWatch(_ i: GesBytecodeInstruction, _ c: GesContext) throws {
+        let word = i.d
+        var name: GesValue?
+        if word & GesWatchWord.named != 0 {
+            name = readTimerName(i.c)
+            if name == nil {
+                setBoolean(Int(i.word0), false)
+                return
+            }
+        }
+        let watched = frameStart + Int(i.b)
+        let key: GesHandle?
+        let typeName: String
+        if word & GesWatchWord.store != 0 {
+            guard registers[watched].kind == .text else {
+                setBoolean(Int(i.word0), false)
+                return
+            }
+            key = nil
+            typeName = registers[watched].textValue!
+        } else {
+            guard let handle = registers[watched].handleValue else {
+                setBoolean(Int(i.word0), false)
+                return
+            }
+            key = handle
+            typeName = handle.typeName
+        }
+        let request = WatchRequest(
+            condition: GesWatchCondition(rawValue: word & GesWatchWord.conditionMask)!,
+            every: i.unitAndFlags & 0x20 != 0,
+            name: name,
+            key: key,
+            typeName: typeName,
+            boundIndex: Int(word >> GesWatchWord.boundShift) - 1
+        )
+        setBoolean(Int(i.word0), try sendResolved(i, publish: i.opcode == .publishOn, c, delay: nil, name: nil, repeats: false, watch: request))
+    }
+
+    // The deferred send that the message being built sets up.
+    struct WatchRequest {
+        let condition: GesWatchCondition
+        let every: Bool
+        let name: GesValue?
+        let key: GesHandle?
+        let typeName: String
+        let boundIndex: Int
+    }
+
     func executeCancelTimers(_ i: GesBytecodeInstruction, _ c: GesContext) {
         var name: GesValue?
         if i.a == 0 {
@@ -65,13 +124,17 @@ extension GesVirtualMachine {
         return Int64(rounded)
     }
 
-    private func sendResolved(_ i: GesBytecodeInstruction, publish: Bool, _ c: GesContext, delay: Int64?, name: GesValue?, repeats: Bool) throws -> Bool {
+    private func sendResolved(_ i: GesBytecodeInstruction, publish: Bool, _ c: GesContext, delay: Int64?, name: GesValue?, repeats: Bool, watch: WatchRequest? = nil) throws -> Bool {
         let message: GameEventScriptMessage?
         if i.unitAndFlags & 0x80 != 0 { message = value(Int(i.word1)).messageValue } else { message = linked!.outbound[i.word1]?.makeMessage(values(i.word2)) }
         guard var message else { return false }
         if i.unitAndFlags & 0x40 != 0 {
             guard let taggedMessage = try? Self.tagged(message, values(i.a)) else { return false }
             message = taggedMessage
+        }
+        if let watch {
+            guard watch.boundIndex < message.arguments.count else { return false }
+            return try c.watch(message, publish: publish, condition: watch.condition, every: watch.every, name: watch.name, key: watch.key, typeName: watch.typeName, boundIndex: watch.boundIndex)
         }
         if let name { return try c.sendNamed(message, publish: publish, microseconds: delay ?? 0, name: name, repeats: repeats) }
         return try c.send(message, publish: publish, microseconds: delay ?? 0)

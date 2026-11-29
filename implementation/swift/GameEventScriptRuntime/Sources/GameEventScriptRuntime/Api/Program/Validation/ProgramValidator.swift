@@ -194,6 +194,20 @@ enum GesProgramValidator {
         return handleTypeNames.contains(String(name))
     }
 
+    // The DU word of a watching send (specs/Bytecode.md#deferred-sends): the CU register only when named, reserved bits zero.
+    private static func validWatchOperands(_ p: GameEventScriptProgram, _ i: GesBytecodeInstruction) -> Bool {
+        let word = i.d
+        let condition = word & GesWatchWord.conditionMask
+        let named = word & GesWatchWord.named != 0
+        let entryEvent = condition <= GesWatchCondition.removal.rawValue
+        let bound = Int(word >> GesWatchWord.boundShift)
+        if condition > GesWatchCondition.result.rawValue || word & 0x00c0 != 0 || !named && i.c != 0 { return false }
+        if i.unitAndFlags & 0x20 != 0 && (!entryEvent || !named) { return false }
+        if word & GesWatchWord.store != 0 && !entryEvent { return false }
+        if bound == 0 { return true }
+        return entryEvent && i.unitAndFlags & 0x80 == 0 && Int(i.word2) < p.uint16IndexLists.count && bound <= p.uint16IndexLists[Int(i.word2)].count
+    }
+
     static func failure(_ code: GesProgramFormatErrorCode, _ section: UInt16? = nil, _ entry: Int? = nil) -> GesProgramFormatError { .init(code, sectionType: section, entryIndex: entry) }
 
     static func validateInstruction(
@@ -207,8 +221,9 @@ enum GesProgramValidator {
         _ validatedNames: inout Set<Int>
     ) throws {
         if i.opcode.isResultSend {
-            if i.unitAndFlags & (i.opcode.isNamedSend ? 0x1f : 0x3f) != 0 || !i.opcode.isNamedSend && i.c != 0 || i.d != 0 || i.unitAndFlags & 0x40 == 0 && i.a != 0 || i.unitAndFlags & 0x80 != 0 && i.word2 != 0
-                || (i.opcode == .emitInstant || i.opcode == .publishInstant) && i.b != 0
+            let watch = i.opcode.isWatchSend
+            if i.unitAndFlags & (i.opcode.isNamedSend || watch ? 0x1f : 0x3f) != 0 || !i.opcode.isNamedSend && !watch && i.c != 0 || !watch && i.d != 0 || i.unitAndFlags & 0x40 == 0 && i.a != 0
+                || i.unitAndFlags & 0x80 != 0 && i.word2 != 0 || (i.opcode == .emitInstant || i.opcode == .publishInstant) && i.b != 0 || watch && !validWatchOperands(p, i)
             {
                 throw failure(.invalidOperand, 16, index)
             }
@@ -395,6 +410,11 @@ extension GesBytecodeInstruction {
             if unitAndFlags & 0x40 != 0 { result.append(.tagRegisterList) }
             if opcode == .emitAfter || opcode == .publishAfter { result.append(.auxBRegister) }
             if opcode.isNamedSend { result += [.auxBRegister, .auxCRegister] }
+            if opcode.isWatchSend {
+                result.append(.auxBRegister)
+                if d & GesWatchWord.named != 0 { result.append(.auxCRegister) }
+                result.append(.watchCondition)
+            }
             return result
         }
         if opcode == .cancelTimers && a == 0 { return [.targetRegister, .sourceRegister, .countImmediate] }

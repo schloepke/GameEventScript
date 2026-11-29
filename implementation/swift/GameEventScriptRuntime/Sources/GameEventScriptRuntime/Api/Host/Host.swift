@@ -49,6 +49,12 @@ public final class GameEventScriptHost {
     // (specs/HostRuntime.md#named-timers). A one-shot timer leaves the registry when its firing starts dispatch; a
     // repeating one stays until it is cancelled, replaced or its sender is detached.
     private var timers: [GesNamedTimer.Key: GesNamedTimer] = [:]
+    // The deferred sends that still watch, in setup order (specs/HostRuntime.md#deferred-sends).
+    private var watchers: [GesWatcher] = []
+    // Named deferred sends, keyed like named timers; a name names either a timer or a deferred send.
+    private var namedWatchers: [GesNamedTimer.Key: GesWatcher] = [:]
+    // The watchers one commit fires, reused so that a commit allocates no copy of the watcher list.
+    private var firingWatchers: [GesWatcher] = []
     // The resolvers by handle type name: those the builder registered, the transaction log and the internal store of each
     // `handle` a loaded Program declares (specs/HostRuntime.md#storage). Each linked Program copies it at link time, after
     // its own stores are declared.
@@ -391,7 +397,7 @@ public final class GameEventScriptHost {
                 }
                 active = starting ? startupQueue.dequeue() : queue.dequeue()
                 if active == nil { break }
-                if let timer = active!.timer { startTimerDispatch(timer) }
+                if let timer = active!.timer { startTimerDispatch(timer) } else if let watcher = active!.watcher { startWatchDispatch(watcher, active!.id) }
                 initializationInstance = active?.initialization
                 initializationOpcodes = 0
                 initializationEmits = 0
@@ -685,7 +691,7 @@ public final class GameEventScriptHost {
         if let handler { observer?.dispatchCompleted(active!.message, id: active!.id, signatureID: handler.dispatchSignature) }
     }
 
-    private var queueFull: Bool { limits.maxQueuedMessages > 0 && pendingMessageCount >= limits.maxQueuedMessages }
+    private var queueFull: Bool { limits.maxQueuedMessages > 0 && pendingMessageCount + watchers.count >= limits.maxQueuedMessages }
 
     // Enqueues under a fresh send ID, or under the ID a publish reserved. Returns that ID, or 0 when nothing was enqueued.
     private func enqueue(_ message: GameEventScriptMessage, initializationOutput: Bool = false, reservedID: Int64 = 0) -> Int64 {
@@ -757,6 +763,7 @@ public final class GameEventScriptHost {
         callbackDepth += 1
         defer { callbackDepth -= 1 }
         detachTimers(instance)
+        detachWatchers(instance)
         return true
     }
 
@@ -965,6 +972,7 @@ extension GameEventScriptHost {
         clearHeld()
         for timer in timers.values { timer.registered = false }
         timers.removeAll()
+        clearWatchers()
         startupResult = nil
         isReady = false
         idleSinceMicroseconds = nil
@@ -1001,12 +1009,14 @@ extension GameEventScriptHost {
         guard now >= 0 && microseconds <= Int64.max - now else { return false }
         let key = GesNamedTimer.Key(instance: sender.registrationID, name: name)
         let old = timers[key]
-        if old == nil && limits.maxNamedTimers > 0 && timers.count >= limits.maxNamedTimers {
+        // A name names either a timer or a deferred send; the new timer replaces a deferred send of the same name.
+        let oldWatcher = namedWatchers[key]
+        if old == nil && oldWatcher == nil && limits.maxNamedTimers > 0 && namedCount >= limits.maxNamedTimers {
             context.budget.exhaust("MaxNamedTimers", limits.maxNamedTimers)
             return false
         }
         // A replaced firing that still waits gives its queue slot to the new one.
-        if !(old?.state == .delayed || old?.state == .runnable) && queueFull {
+        if !(old?.state == .delayed || old?.state == .runnable) && oldWatcher?.watching != true && queueFull {
             context.budget.exhaust("MaxQueuedMessages", limits.maxQueuedMessages)
             return false
         }
@@ -1024,6 +1034,7 @@ extension GameEventScriptHost {
             }
         }
         if let old { removeTimer(old, report: true) }
+        if let oldWatcher { removeWatcher(oldWatcher, report: true) }
         // Like an unnamed delayed emit, a one-shot emit without recipients is never queued; the name stays free.
         if !repeats && !local && !publish {
             _ = emit(message)
@@ -1064,7 +1075,8 @@ extension GameEventScriptHost {
             }
         }
         let unnamed = mode == 2 && !delayed.isEmpty ? delayed.inOrder.filter { $0.timer == nil && $0.sender === sender } : []
-        if selected.isEmpty && unnamed.isEmpty { return false }
+        let watching = collectWatchers(mode: mode, name: name, sender: sender)
+        if selected.isEmpty && unnamed.isEmpty && watching.isEmpty { return false }
         // Discards are reported before anything changes: waiting runnable firings in send order, then delayed entries in
         // deadline order. A firing whose handlers already run only loses its name.
         if let observer {
@@ -1073,6 +1085,7 @@ extension GameEventScriptHost {
             for timer in selected {
                 if timer.state == .runnable { runnable.append(timer.id) } else if timer.state == .delayed { waiting.append((timer.deadline, timer.id)) }
             }
+            for watcher in watching { for pending in watcher.pending { runnable.append(pending.id) } }
             for entry in unnamed { waiting.append((entry.deadline, entry.id)) }
             runnable.sort()
             waiting.sort { $0.deadline != $1.deadline ? $0.deadline < $1.deadline : $0.id < $1.id }
@@ -1080,6 +1093,7 @@ extension GameEventScriptHost {
             for entry in waiting { observer.messageDiscarded(id: entry.id) }
         }
         for timer in selected { removeTimer(timer, report: false) }
+        for watcher in watching { removeWatcher(watcher, report: false) }
         for entry in unnamed { delayed.remove(id: entry.id) }
         return true
     }
@@ -1459,5 +1473,272 @@ extension GameEventScriptHost {
         }
         skippedDispatchCount += 1
         observer?.dispatchSkipped(active!.message, id: active!.id, signatureID: handler.dispatchSignature, argument: argument)
+    }
+}
+
+// Deferred sends: `emit|publish on [every] CONDITION of X` (specs/HostRuntime.md#deferred-sends).
+extension GameEventScriptHost {
+    private var namedCount: Int { timers.count + namedWatchers.count }
+
+    func watch(_ message: GameEventScriptMessage, publish: Bool, condition: GesWatchCondition, every: Bool, name: GesValue?, key: GesHandle?, typeName: String, boundIndex: Int) throws(GesRuntimeError) -> Bool {
+        if publish { try rejectInternal(message) }
+        guard !random.hasActiveScopeFault, let sender = activeHandler?.instance else { return false }
+        let outcome = condition.rawValue >= GesWatchCondition.success.rawValue
+        let transaction = typeName == GesHandleType.transactionTypeName
+        if outcome != transaction || transaction && key == nil || every && (outcome || name == nil) { return false }
+        let store = transaction ? nil : storage.store(typeName)
+        let mode: GesWatchMode =
+            transaction
+            ? .transaction
+            : key == nil
+                ? .store
+                : store?.type.part != nil && !key!.hasPart
+                    ? .parts
+                    : .entry
+
+        // What already holds: a transaction's outcome, an absent entry's removal, a present entry's creation.
+        var holds = false
+        if transaction {
+            guard key!.id.kind == .integer, let reason = storage.log.outcome(key!.id.asInteger) else { return false }
+            switch condition {
+            case .success: holds = reason == .none
+            case .failure: holds = reason != .none
+            case .result: holds = true
+            default: holds = false
+            }
+            if !holds { return false }
+        } else if mode == .entry, let store {
+            let present = store.find(key!) >= 0
+            holds = condition == .removal ? !present : condition == .creation && present
+        }
+
+        var oldTimer: GesNamedTimer?
+        var oldWatcher: GesWatcher?
+        if let name {
+            let nameKey = GesNamedTimer.Key(instance: sender.registrationID, name: name)
+            oldTimer = timers[nameKey]
+            oldWatcher = namedWatchers[nameKey]
+            if oldTimer == nil && oldWatcher == nil && limits.maxNamedTimers > 0 && namedCount >= limits.maxNamedTimers {
+                context.budget.exhaust("MaxNamedTimers", limits.maxNamedTimers)
+                return false
+            }
+        }
+
+        // A replaced send that still waits gives its slot to the new one.
+        let freesSlot = oldTimer?.state == .delayed || oldTimer?.state == .runnable || oldWatcher?.watching == true
+        if !freesSlot && queueFull {
+            context.budget.exhaust("MaxQueuedMessages", limits.maxQueuedMessages)
+            return false
+        }
+
+        if let oldTimer { removeTimer(oldTimer, report: true) }
+        if let oldWatcher { removeWatcher(oldWatcher, report: true) }
+        let added = GesWatcher(
+            instance: sender,
+            name: name,
+            publish: publish,
+            message: message,
+            owner: initializationInstance,
+            condition: condition,
+            every: every,
+            mode: mode,
+            typeName: typeName,
+            key: key,
+            boundIndex: boundIndex,
+            store: store
+        )
+        added.watching = true
+        if let name {
+            added.registered = true
+            namedWatchers[.init(instance: sender.registrationID, name: name)] = added
+        }
+        watchers.append(added)
+        if let store { store.watchers += 1 }
+        if publish {
+            published += 1
+            if initializationInstance != nil { initializationPublishes += 1 }
+        } else {
+            emitted += 1
+            if initializationInstance != nil { initializationEmits += 1 }
+        }
+
+        if holds { fire(added, key!, removal: condition == .removal) }
+        return true
+    }
+
+    // Fires the deferred sends that watch the entries the latest commit changed: sends in setup order, entries in key order.
+    func fireStoreWatchers() {
+        if watchers.isEmpty {
+            storage.events.removeAll(keepingCapacity: true)
+            return
+        }
+        if storage.events.count > 1 { storage.events.sort { GesHandle.compare($0.key, $1.key) < 0 } }
+        firingWatchers.removeAll(keepingCapacity: true)
+        firingWatchers.append(contentsOf: watchers)
+        for position in firingWatchers.indices {
+            let watcher = firingWatchers[position]
+            guard let store = watcher.store else { continue }
+            var index = 0
+            while index < storage.events.count && watcher.watching {
+                let change = storage.events[index]
+                index += 1
+                if change.store !== store || !Self.matches(watcher, change.key) { continue }
+                let removal = change.kind == .remove
+                let fires: Bool =
+                    switch watcher.condition {
+                    case .change: !removal
+                    case .creation: change.kind == .insert
+                    default: removal
+                    }
+                // Watching one entry, `every change` ends with the entry; `every removal` fires once more and ends.
+                if fires {
+                    fire(watcher, change.key, removal: removal)
+                } else if removal && watcher.every && watcher.mode == .entry && watcher.condition == .change {
+                    endWatching(watcher)
+                }
+            }
+        }
+        firingWatchers.removeAll(keepingCapacity: true)
+        storage.events.removeAll(keepingCapacity: true)
+    }
+
+    private static func matches(_ watcher: GesWatcher, _ key: GesHandle) -> Bool {
+        switch watcher.mode {
+        case .store: true
+        case .parts: key.hasPart && GesHandle.keyEquals(key.id, watcher.key!.id)
+        default: GesHandle.compare(key, watcher.key!) == 0
+        }
+    }
+
+    // Queues one firing for the entry that met the condition, unless one for that entry still waits.
+    private func fire(_ watcher: GesWatcher, _ key: GesHandle, removal: Bool) {
+        if watcher.pending.contains(where: { GesHandle.compare($0.key, key) == 0 }) {
+            endAfterFiring(watcher, removal: removal)
+            return
+        }
+
+        var message = watcher.message
+        if watcher.boundIndex >= 0 {
+            var values = message.arguments.values
+            values[watcher.boundIndex] = .handle(key)
+            message = GameEventScriptMessage(
+                normalizedName: message.name,
+                arguments: GesMessageArguments(normalizedNames: message.arguments.signatureLabels, values: values),
+                signatureId: message.signatureId,
+                normalizedTags: message.tags
+            )
+            if watcher.publish && storage.isInternal(key.typeName) {
+                // A publication would carry an internal handle out of the host: the firing is dropped and reported.
+                record(
+                    GesDiagnostic(
+                        phase: .runtime,
+                        code: GesDiagnosticCodes.runtimeInternalHandleOutbound,
+                        message: message.name + " holds a handle of an internal type, which never leaves the host.",
+                        programName: activeHandler?.instance?.program.moduleName,
+                        handlerName: activeHandler?.dispatchSignature,
+                        technicalDetails: message.name
+                    )
+                )
+                endAfterFiring(watcher, removal: removal)
+                return
+            }
+        }
+
+        // The firing takes the slot the watching send held; a send that goes on watching needs one more.
+        if watcher.every && !(removal && watcher.mode == .entry) && limits.maxQueuedMessages > 0 && pendingMessageCount + watchers.count >= limits.maxQueuedMessages {
+            endWatching(watcher)
+            observer?.runtimeLimitReached("MaxQueuedMessages", detail: "Message queue limit reached. Dropped '" + message.name + "'.", limit: limits.maxQueuedMessages)
+            return
+        }
+
+        var exact = self.exact[message.signatureId] ?? []
+        var names = byName[message.name] ?? []
+        if !hasMatch(message, exact, names) && message.name != "undeliverable" {
+            exact = self.exact["undeliverable(message)"] ?? []
+            names = byName["undeliverable"] ?? []
+        }
+
+        lastSendID += 1
+        let id = lastSendID
+        var firing = GesPendingMessage(message: message, exact: exact, names: names, id: id, initializationOutputID: watcher.owner?.registrationID ?? 0)
+        firing.watcher = watcher
+        let localAccepted = firing.hasRecipients
+        endAfterFiring(watcher, removal: removal)
+        if localAccepted {
+            queue.enqueue(firing)
+            watcher.pending.append((key, id))
+            idleSinceMicroseconds = nil
+            if !watcher.publish { observer?.messageEmitted(message, id: id, accepted: false) }
+        } else if !watcher.watching {
+            unregisterWatcher(watcher)
+        }
+
+        guard watcher.publish else { return }
+        let attempted = sink != nil
+        var accepted = false
+        if attempted { do { accepted = try sink!.publish(message) } catch { observer?.runtimeError(runtimeDiagnostic("runtime.publishSinkFailure", error: error)) } }
+        observer?.messagePublished(message, id: id, result: .init(localAccepted: localAccepted, outboundAttempted: attempted, outboundAccepted: accepted))
+    }
+
+    // A send without `every` is done once it fired; one watching an entry also ends with the entry's removal.
+    private func endAfterFiring(_ watcher: GesWatcher, removal: Bool) {
+        if !watcher.every || removal && watcher.mode == .entry { endWatching(watcher) }
+    }
+
+    // Stops watching; the name stays registered while a firing waits, so that `cancel` can still take it back.
+    private func endWatching(_ watcher: GesWatcher) {
+        guard watcher.watching else { return }
+        watcher.watching = false
+        if let index = watchers.firstIndex(where: { $0 === watcher }) { watchers.remove(at: index) }
+        if let store = watcher.store { store.watchers -= 1 }
+        if watcher.pending.isEmpty { unregisterWatcher(watcher) }
+    }
+
+    // Ends a send and removes its waiting firings.
+    private func removeWatcher(_ watcher: GesWatcher, report: Bool) {
+        endWatching(watcher)
+        unregisterWatcher(watcher)
+        for pending in watcher.pending where queue.remove(id: pending.id) && report { observer?.messageDiscarded(id: pending.id) }
+        watcher.pending.removeAll()
+    }
+
+    private func unregisterWatcher(_ watcher: GesWatcher) {
+        guard watcher.registered else { return }
+        watcher.registered = false
+        namedWatchers[.init(instance: watcher.instance.registrationID, name: watcher.name!)] = nil
+    }
+
+    // A firing leaves the waiting list when its dispatch starts; the last one of a send that no longer watches frees the name.
+    private func startWatchDispatch(_ watcher: GesWatcher, _ id: Int64) {
+        if let index = watcher.pending.firstIndex(where: { $0.id == id }) { watcher.pending.remove(at: index) }
+        if !watcher.watching && watcher.pending.isEmpty { unregisterWatcher(watcher) }
+    }
+
+    // The deferred sends a cancel takes: one name, every named send, or with mode 2 also the unnamed ones of the instance.
+    private func collectWatchers(mode: Int, name: GesValue?, sender: GesProgramInstance) -> [GesWatcher] {
+        if mode == 0 {
+            if let name, let watcher = namedWatchers[.init(instance: sender.registrationID, name: name)] { return [watcher] }
+            return []
+        }
+        var result = namedWatchers.values.filter { $0.instance === sender }
+        if mode == 2 { result += watchers.filter { $0.name == nil && $0.instance === sender } }
+        return result
+    }
+
+    // A detached instance's sends stop watching and lose their names; firings already queued keep their delivery.
+    private func detachWatchers(_ instance: GesProgramInstance) {
+        for watcher in watchers where watcher.instance === instance { endWatching(watcher) }
+        for watcher in namedWatchers.values where watcher.instance === instance { unregisterWatcher(watcher) }
+    }
+
+    private func clearWatchers() {
+        for watcher in watchers {
+            watcher.watching = false
+            if let store = watcher.store { store.watchers = 0 }
+        }
+        watchers.removeAll()
+        for watcher in namedWatchers.values { watcher.registered = false }
+        namedWatchers.removeAll()
+        storage.events.removeAll()
     }
 }

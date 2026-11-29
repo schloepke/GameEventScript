@@ -70,6 +70,12 @@ Validation uses the following semantic codes:
   not declare or a read-only type, or that applies to a value of the wrong kind) and
   `validate.internalHandleOutbound` (a handle of an internal type in a `publish` or an outbound
   send); **Since: Unreleased** — transactions.
+- `validate.invalidWatch` (a [deferred send](Language.md#deferred-sends) whose watched operand
+  has a known type of the wrong kind: an outcome condition on a value that is not an
+  `@Transaction`, or `change`, `creation` or `removal` on a value that is not a handle or a
+  store) and `validate.boundEntryArgument` (the `as` name of a deferred send not used exactly
+  once, as the whole value of one argument of the message literal); **Since: Unreleased** —
+  deferred sends.
 
 A successful compilation may carry warnings, which never fail it: the compiler reports them
 in validation order through `GesProgramBuilder.Warnings` (Swift `warnings`) with the shape of an

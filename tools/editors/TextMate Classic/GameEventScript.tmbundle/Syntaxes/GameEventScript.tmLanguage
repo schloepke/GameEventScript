@@ -213,6 +213,40 @@
 				</dict>
 				<dict>
 					<key>comment</key>
+					<string>A deferred send: on, every, the condition word and of are keywords only right after emit or publish.</string>
+					<key>match</key>
+					<string>\b(emit|publish)\s+(on)\s+(?:(every)\s+)?(change|creation|removal|success|failure|result)\s+(of)\b</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.control.emit.gameeventscript</string>
+						</dict>
+						<key>2</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.control.emit.gameeventscript</string>
+						</dict>
+						<key>3</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.control.emit.gameeventscript</string>
+						</dict>
+						<key>4</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.control.emit.gameeventscript</string>
+						</dict>
+						<key>5</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.control.emit.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>comment</key>
 					<string>every and named are contextual words: keywords only in a send or cancel position; cancel is reserved.</string>
 					<key>match</key>
 					<string>\b(emit|publish)\s+(every)\b</string>

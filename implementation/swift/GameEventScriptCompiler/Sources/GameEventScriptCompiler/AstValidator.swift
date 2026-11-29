@@ -440,7 +440,7 @@ final class GesAstValidator {
         case .name, .handler, .member, .map, .generated: namedReferences(e, types)
         case .store, .storeRead: storeReferences(e, types)
         case .call, .message, .constructor: argumentReferences(e, types)
-        case .predicate, .send, .cancel, .intrinsic, .seeded, .check, .cast: checkedOperands(e, types)
+        case .predicate, .send, .watch, .cancel, .intrinsic, .seeded, .check, .cast: checkedOperands(e, types)
         case .choice: choiceReferences(e, types)
         case .selector: selectorReferences(e, types)
         }
@@ -592,6 +592,15 @@ final class GesAstValidator {
                 tagLiteral(tag)
                 expression(tag, types)
             }
+        case .watch(let watch):
+            expression(watch.message, types)
+            if watch.publish { internalHandlesStayLocal(watch.message, types) }
+            if let name = watch.name { timerName(name, types) }
+            watched(watch.condition, watch.watched, types)
+            for tag in watch.tags {
+                tagLiteral(tag)
+                expression(tag, types)
+            }
         case .cancel(_, let name): if let name { timerName(name, types) }
         // Geometric intrinsics are not visited, as in C#; clamp, min and max visit their operands.
         case .intrinsic(let name, let args): if Self.visitedIntrinsics.contains(name) { for arg in args { expression(arg, types) } }
@@ -649,6 +658,42 @@ final class GesAstValidator {
         let time = type.hasPrefix("quantity:") && GesCompilerSupport.quantityUnit(String(type.dropFirst(9))) == .second
         if !time && !["unknown", "other", "nothing"].contains(type) {
             report("validate.invalidTypeConstructor", delay.location, symbol: "Quantity(s)", kind: .type, message: "Send delay requires a time quantity, for example 0.2s.")
+        }
+    }
+
+    // The watched operand of a deferred send (specs/Language.md#deferred-sends): a store expression of a declared store
+    // keeps its forms (`@X`, `@X(root)` for its parts, `@X(key)`); any other operand is checked only where its type is known.
+    private func watched(_ condition: GesWatchCondition, _ watched: GesExpression, _ types: [String: String]) {
+        let outcome = condition.rawValue >= GesWatchCondition.success.rawValue
+        if case .store(let typeName, let root, let part) = watched.kind {
+            if !outcome, let type = handleTypes[String(typeName.dropFirst())], type.isInternal, root == nil ? part == nil : part == nil || type.part != nil {
+                if let root { expression(root, types) }
+                if let part { expression(part, types) }
+                return
+            }
+            let message = outcome ? "'on \(Self.watchWord(condition)) of' watches an @Transaction, not '\(typeName)'." : "'\(typeName)' is not a store this Program declares."
+            report("validate.invalidWatch", watched.location, symbol: typeName, kind: .type, message: message)
+            return
+        }
+        expression(watched, types)
+        let type = infer(watched, types)
+        if type == "unknown" || type == "nothing" { return }
+        let transaction = type == "@" + GesHandleType.transactionTypeName
+        let handle = type.utf8.count > 1 && type.utf8.first == UInt8(ascii: "@")
+        if outcome ? transaction : handle && !transaction { return }
+        let message = outcome ? "'on \(Self.watchWord(condition)) of' watches an @Transaction." : "'on \(Self.watchWord(condition)) of' watches a handle or a store."
+        report("validate.invalidWatch", watched.location, symbol: type == "other" ? "Other" : type, kind: .type, message: message)
+    }
+
+    private static func watchWord(_ condition: GesWatchCondition) -> String {
+        switch condition {
+        case .change: "change"
+        case .creation: "creation"
+        case .removal: "removal"
+        case .success: "success"
+        case .failure: "failure"
+        case .conflict: "conflict"
+        case .result: "result"
         }
     }
 

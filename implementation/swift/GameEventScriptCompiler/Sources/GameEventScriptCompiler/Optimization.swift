@@ -124,8 +124,8 @@ extension GesBinaryBuilder {
             let opcode = instruction.opcode
             if let slots = fixed[Int(opcode.rawValue)] { return slots }
             // The remaining shapes also depend on the flags (iterator, send and transaction modes), on payload word a (split and
-            // pattern modes) or on payload word d (transaction verbs).
-            let key = Int(opcode.rawValue) << 32 | Int(instruction.unitAndFlags) << 16 | Int(opcode == .transactionVerb ? instruction.d : instruction.a)
+            // pattern modes) or on payload word d (transaction verbs and the Named bit of watch sends).
+            let key = Int(opcode.rawValue) << 32 | Int(instruction.unitAndFlags) << 16 | Int(opcode == .transactionVerb || opcode == .emitOn || opcode == .publishOn ? instruction.d : instruction.a)
             if let slots = cache[key] { return slots }
             let slots = OperandSlots(instruction)
             cache[key] = slots
@@ -148,7 +148,7 @@ extension GesBinaryBuilder {
 
         private static func hasVariableShape(_ opcode: GesBytecodeOpCode) -> Bool {
             switch opcode {
-            case .iteratorCreate, .iteratorCreateOrJump, .iteratorNext, .splitText, .hasPattern, .takePattern, .emitInstant, .emitAfter, .publishInstant, .publishAfter, .emitNamed, .publishNamed, .cancelTimers,
+            case .iteratorCreate, .iteratorCreateOrJump, .iteratorNext, .splitText, .hasPattern, .takePattern, .emitInstant, .emitAfter, .publishInstant, .publishAfter, .emitNamed, .publishNamed, .emitOn, .publishOn, .cancelTimers,
                 .transactionArithmetic, .transactionStore, .transactionVerb, .transactionCommit, .makeHandle:
                 true
             default: false

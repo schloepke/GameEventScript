@@ -1074,6 +1074,50 @@ Reading it never pumps. Every arming of a timer reports `MessageScheduled` with
 its name and period: the first by its send and each re-arming of a repeating timer.
 Unnamed delayed sends report no name and period 0.
 
+## Deferred sends
+
+> **Since: Unreleased**
+
+A deferred send (`emit|publish on … of`, [Language](Language.md#deferred-sends)) registers a watcher under the sending
+Program instance. Only script handlers set one up; a send without an active instance or during an active random-scope
+fault yields false and changes nothing, as a named send does. A watcher watches one entry, the parts of one root, a
+whole store or one transaction. A store the host does not keep internally never fires its watchers; the host sees no
+commits there.
+
+**Firing.** A [commit](#transactions) records which entries it inserted, modified with a changed field, and removed.
+When the commit is complete, the host fires the watchers it concerns: watchers in setup order, and for each watcher the
+recorded entries in [handle order](#handles). A firing is an ordinary logical message with its own send ID, enqueued
+behind the messages already queued; its recipients, including the `undeliverable` fallback, are captured when it is
+enqueued. An emit firing reports `MessageEmitted` then; a publish firing reaches the publish sink then and reports
+`MessagePublished`. A firing without a local recipient is not queued, still releases a publish to the sink and leaves
+an `every` watcher watching. A condition that holds already when the send runs fires at once, before the send yields.
+A publish firing whose bound entry is a handle of an internal type is dropped and reported as
+`runtime.internalHandleOutbound`.
+
+**Coalescing.** Per watcher, at most one firing per entry waits: an event for an entry whose firing has not yet started
+dispatch queues nothing more. An `every` watcher of a store or of a root's parts sends one firing per distinct entry.
+
+**Ending.** A watcher without `every` ends at its firing. An `every` watcher ends when it is cancelled or replaced,
+when its instance detaches, at a reset, and watching a single entry also with that entry's removal: `every removal`
+after that firing, `every change` without one. A named watcher stays registered under its name while a firing waits,
+so `cancel` can still remove that firing; the name is released when its last firing starts dispatch.
+
+**Names and cancel.** Named watchers and [named timers](#named-timers) share one namespace per instance. A named
+deferred send replaces a registered timer or watcher of the same name, discarding its waiting firings with
+`MessageDiscarded`. `cancel key`, `cancel named` and `cancel all` select watchers as they select timers; `cancel all`
+also selects the instance's unnamed watchers. A selected watcher stops watching and its waiting firings are removed and
+reported.
+
+**Limits.** Every watching send and every waiting firing counts towards `MaxQueuedMessages`; a firing takes the slot
+of the send it ends, and a replacement reuses the slot of the send it removes. A send that would exceed the limit stops
+its handler with that limit before it is observed. An `every` firing that finds the limit reached ends its watcher and
+reports the limit to the observer, like a re-arming timer. `MaxNamedTimers` counts named watchers and timers together.
+
+**Lifecycle.** Detaching an instance ends its watchers and releases their names; firings already queued keep their
+captured delivery. Deferred sends of an initialization are staged as its outputs; a failed initialization abandons
+their firings. A [reset](#host-reset) clears all watchers without individual reports, whether or not it keeps the
+storage. A commit on a store without watchers asks one counter and records nothing.
+
 ## Idle duration observation
 
 > **Since: 0.3.0**

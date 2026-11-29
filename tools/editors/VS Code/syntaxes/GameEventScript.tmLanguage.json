@@ -133,6 +133,27 @@
           "name": "keyword.operator.wordlike.gameeventscript"
         },
         {
+          "comment": "A deferred send: on, every, the condition word and of are keywords only right after emit or publish.",
+          "match": "\\b(emit|publish)\\s+(on)\\s+(?:(every)\\s+)?(change|creation|removal|success|failure|result)\\s+(of)\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.control.emit.gameeventscript"
+            },
+            "2": {
+              "name": "keyword.control.emit.gameeventscript"
+            },
+            "3": {
+              "name": "keyword.control.emit.gameeventscript"
+            },
+            "4": {
+              "name": "keyword.control.emit.gameeventscript"
+            },
+            "5": {
+              "name": "keyword.control.emit.gameeventscript"
+            }
+          }
+        },
+        {
           "comment": "every and named are contextual words: keywords only in a send or cancel position; cancel is reserved.",
           "match": "\\b(emit|publish)\\s+(every)\\b",
           "captures": {

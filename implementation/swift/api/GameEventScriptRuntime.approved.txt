@@ -535,6 +535,7 @@ symbol {"access":"public","declaration":"case emitMessageValue","kind":"swift.en
 symbol {"access":"public","declaration":"case emitMessageValueWithTags","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.emitMessageValueWithTags"}
 symbol {"access":"public","declaration":"case emitMessageWithTags","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.emitMessageWithTags"}
 symbol {"access":"public","declaration":"case emitNamed","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.emitNamed"}
+symbol {"access":"public","declaration":"case emitOn","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.emitOn"}
 symbol {"access":"public","declaration":"case empty","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesSchemaDefaultKind.empty"}
 symbol {"access":"public","declaration":"case emptyMessageName","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesMessageError.emptyMessageName"}
 symbol {"access":"public","declaration":"case endsWith","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.endsWith"}
@@ -710,6 +711,7 @@ symbol {"access":"public","declaration":"case publishMessageValue","kind":"swift
 symbol {"access":"public","declaration":"case publishMessageValueWithTags","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.publishMessageValueWithTags"}
 symbol {"access":"public","declaration":"case publishMessageWithTags","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.publishMessageWithTags"}
 symbol {"access":"public","declaration":"case publishNamed","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.publishNamed"}
+symbol {"access":"public","declaration":"case publishOn","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.publishOn"}
 symbol {"access":"public","declaration":"case publishes","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesNetworkVerb.publishes"}
 symbol {"access":"public","declaration":"case randomPop","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.randomPop"}
 symbol {"access":"public","declaration":"case randomPush","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.randomPush"}
@@ -1763,6 +1765,7 @@ symbol {"access":"public","declaration":"static let unknownReference: String","k
 symbol {"access":"public","declaration":"static let unknownTag: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesWireError.unknownTag"}
 symbol {"access":"public","declaration":"static let unlabeledParameterName: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesMessageSignature.unlabeledParameterName"}
 symbol {"access":"public","declaration":"static let unresolvedRef: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesWireError.unresolvedRef"}
+symbol {"access":"public","declaration":"static let validateBoundEntryArgument: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesDiagnosticCodes.validateBoundEntryArgument"}
 symbol {"access":"public","declaration":"static let validateDuplicateConstant: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesDiagnosticCodes.validateDuplicateConstant"}
 symbol {"access":"public","declaration":"static let validateDuplicateDefinitionParameter: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesDiagnosticCodes.validateDuplicateDefinitionParameter"}
 symbol {"access":"public","declaration":"static let validateDuplicateFunction: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesDiagnosticCodes.validateDuplicateFunction"}
@@ -1784,6 +1787,7 @@ symbol {"access":"public","declaration":"static let validateInvalidTag: String",
 symbol {"access":"public","declaration":"static let validateInvalidTagFilter: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesDiagnosticCodes.validateInvalidTagFilter"}
 symbol {"access":"public","declaration":"static let validateInvalidTypeConstructor: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesDiagnosticCodes.validateInvalidTypeConstructor"}
 symbol {"access":"public","declaration":"static let validateInvalidVerb: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesDiagnosticCodes.validateInvalidVerb"}
+symbol {"access":"public","declaration":"static let validateInvalidWatch: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesDiagnosticCodes.validateInvalidWatch"}
 symbol {"access":"public","declaration":"static let validateMissingCallable: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesDiagnosticCodes.validateMissingCallable"}
 symbol {"access":"public","declaration":"static let validatePredicateFunctionConflict: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesDiagnosticCodes.validatePredicateFunctionConflict"}
 symbol {"access":"public","declaration":"static let validateShadowedVariable: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesDiagnosticCodes.validateShadowedVariable"}

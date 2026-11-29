@@ -232,9 +232,21 @@ private final class GesProgramDump {
             if i.opcode == .transactionVerb && i.d == GesTransactionVerbKind.reject.rawValue { return GesTransactionReason(rawValue: i.c).map(enumName) ?? String(i.c) }
             return "#" + String(i.c)
         case .verbKind: return GesTransactionVerbKind(rawValue: i.d).map(enumName) ?? String(i.d)
+        case .watchCondition: return watchCondition(i.d)
         case .arithmeticOperator: return GesTransactionOperator(rawValue: i.d).map(enumName) ?? String(i.d)
         default: return ""
         }
+    }
+
+    // The condition of a watching send, with `+Store` for a whole store, `+Named` for a named watcher and `+BoundN` for the
+    // argument the firing entry fills.
+    private func watchCondition(_ word: UInt16) -> String {
+        var text = GesWatchCondition(rawValue: word & GesWatchWord.conditionMask).map(enumName) ?? String(word & GesWatchWord.conditionMask)
+        if word & GesWatchWord.store != 0 { text += "+Store" }
+        if word & GesWatchWord.named != 0 { text += "+Named" }
+        let bound = Int(word >> GesWatchWord.boundShift)
+        if bound > 0 { text += "+Bound" + String(bound - 1) }
+        return text
     }
 
     // An internal store type: its hash, state record, root and the forms of its id and part.

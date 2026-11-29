@@ -227,7 +227,7 @@ bits 7     Indirect (result-bearing sends only)
 ```
 
 Flag meanings are opcode-specific. Result-bearing sends reject bit 5, except that the named sends `EmitNamed` and
-`PublishNamed` use it as Repeat (0x20). Bit 6 is defined only for result-bearing sends,
+`PublishNamed` and the deferred sends `EmitOn` and `PublishOn` use it as Repeat (0x20). Bit 6 is defined only for result-bearing sends,
 Move, the arithmetic opcodes that the opcode table marks Numeric (0x40) and ParseLiteral (Strict, 0x40); bit 7 only for
 result-bearing sends; other instructions except iterator creation reject both. Iterator creation
 uses bits 5..7 as the mode field defined below; IteratorNext uses bit 5 for
@@ -434,7 +434,7 @@ groups are:
 0xA0 Group 3: collection slicing, text/collection operators, map projections
 0xB0 Group 3 membership, collection algebra, map projections, element terminals
 0xC0 Group 3 iterators, aggregations, weighted terminals, collect terminals
-0xD0 Group 3 generated collection/order/group/distinct builders, pattern operators, literal parsing, result-bearing sends, Cartesian, named timers, transactions, reserved tail 0xEE..0xFF
+0xD0 Group 3 generated collection/order/group/distinct builders, pattern operators, literal parsing, result-bearing sends, Cartesian, named timers, transactions, deferred sends, reserved tail 0xF0..0xFF
 ```
 
 The exhaustive [canonical opcode field map](#canonical-opcode-field-map) in this document lists every defined opcode as its own row, and every group ends with one `reserved` row for its unused tail range.
@@ -443,7 +443,7 @@ The exhaustive [canonical opcode field map](#canonical-opcode-field-map) in this
 
 `0xF8..0xFF` (eight values) is reserved exclusively for local experimental
 opcodes, within the reserved tail of Group 3. It must not be allocated to
-permanent standard opcodes. `0xEE..0xF7` remains available for future standard
+permanent standard opcodes. `0xF0..0xF7` remains available for future standard
 allocations.
 
 This reservation defines no executable instructions or operand layouts.
@@ -1757,7 +1757,9 @@ remain protection limits, not additional optimizer-observable effects.
 | 0xEB | `MakeHandle` | Element | result register | store type name | id or root register | `AU`=part register with Element | Makes the handle of an internal store's entry; a key out of range gives `nothing`. |
 | 0xEC | `StoreBytes` | zero | result register | store type name | zero | zero | Reads the logical bytes an internal store uses. |
 | 0xED | `TransactionDefaults` | zero | zero | store type name | skip target | zero | Jumps when the running block already holds the store's default record. |
-| 0xEE..0xFF | reserved | - | - | - | - | - | Reserved tail of Group 3: 0xEE..0xF7 for future standard opcodes; 0xF8..0xFF exclusively for local experiments. |
+| 0xEE | `EmitOn` | Repeat / WithTags / Indirect | Boolean result | binding ID or Message register | argument-register list, or zero if indirect | `AU`=tags if flagged, `BU`=watched register, `CU`=name register if named, `DU`=watch word | Sets up a deferred emit; see deferred-send instructions below. |
+| 0xEF | `PublishOn` | Repeat / WithTags / Indirect | Boolean result | binding ID or Message register | argument-register list, or zero if indirect | `AU`=tags if flagged, `BU`=watched register, `CU`=name register if named, `DU`=watch word | Sets up a deferred publish; see deferred-send instructions below. |
+| 0xF0..0xFF | reserved | - | - | - | - | - | Reserved tail of Group 3: 0xF0..0xF7 for future standard opcodes; 0xF8..0xFF exclusively for local experiments. |
 
 ## Side-Table Summary
 
@@ -1819,6 +1821,30 @@ cancels its unnamed delayed sends. Modes 1 and 2 require a zero `XRegister`;
 `AU` above 2, unit/flag bits and nonzero `YRegister`, `BU`, `CU` or `DU` are
 invalid. A mode 0 key that is neither Text, Tag nor handle yields `false`. Timer
 semantics are owned by [HostRuntime](HostRuntime.md#named-timers).
+
+### Deferred-send instructions
+
+> **Since: Unreleased**
+
+`EmitOn` (0xEE) and `PublishOn` (0xEF) are result-bearing sends with the message, argument and tag operands of
+`EmitNamed`/`PublishNamed`. `BU` is the watched register and `DU` the watch word:
+
+| Bits | Meaning |
+| --- | --- |
+| 0..3 | condition: 0 Change, 1 Creation, 2 Removal, 3 Success, 4 Failure, 5 Conflict, 6 Result (`GesWatchCondition`) |
+| 4 | Named (0x10): `CU` is the name register; without it `CU` must be zero |
+| 5 | Store (0x20): `BU` holds the Text name of a whole store, without `@` |
+| 6..7 | zero |
+| 8..15 | bound argument: zero for none, else the index of the message argument plus one |
+
+Conditions above 6 are invalid. Repeat requires Named and a condition up to Removal; Store requires such a condition. A
+bound argument requires such a condition, a message literal (no Indirect) and an index inside its argument list. Unit
+bits must be zero. The VM reads the watched register, then the name register; a name that is neither Text, Tag nor
+handle, or a watched value that does not fit the condition, yields `false` without effect. Without Store the watched
+value is a handle: an `@Transaction` for conditions from Success, an entry or a partless root handle otherwise. The
+argument register at the bound index is evaluated like the others (the compiler fills it with `nothing`) and is
+replaced by the firing entry's handle at every firing. Watching semantics are owned by
+[HostRuntime](HostRuntime.md#deferred-sends).
 
 ### Transactions
 

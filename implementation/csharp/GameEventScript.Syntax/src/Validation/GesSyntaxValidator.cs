@@ -27,6 +27,7 @@ internal static class GesSyntaxValidator
     internal const string InvalidTagFilter = "validate.invalidTagFilter";
     internal const string VerbOutsideTransaction = "validate.verbOutsideTransaction";
     internal const string ForbiddenInTransaction = "validate.forbiddenInTransaction";
+    internal const string BoundEntryArgument = "validate.boundEntryArgument";
 
     // The tree must come from a source without syntax errors.
     internal static IReadOnlyList<GesSyntaxDiagnostic> Validate(GesSyntaxTree tree) => new Walker(tree).Run();
@@ -661,10 +662,69 @@ internal static class GesSyntaxValidator
                     }
 
                     return;
+                case NodeKind.SendExpression when OwnToken(node, GesSyntaxRole.WatchBinding) is >= 0 and var binding:
+                    WatchSend(node, binding, scope, validate, shadow);
+                    return;
                 default:
                     Elements(node, scope, validate, shadow);
                     return;
             }
+        }
+
+        // A deferred send with `as name`: the name binds the watched entry for the message's arguments only and must be
+        // used exactly once, as the complete value of one argument of the message literal.
+        private void WatchSend(GesSyntaxNode node, int binding, Scope scope, bool validate, bool shadow)
+        {
+            var name = Text(binding);
+            var anchor = (binding, binding);
+            if (validate && !GesText.IsIdentifier(name)) Report(InvalidIdentifierCase, $"Watch binding '{name}' must use identifier casing (start lowercase)", name, GesSyntaxSymbolKind.Variable, anchor);
+            var bound = shadow ? BinderScope(scope, name, anchor) : scope;
+            GesSyntaxNode? message = null;
+            var child = 0;
+            for (var token = node.FirstToken; token < node.EndToken; token++)
+            {
+                if (child < node.Children.Count && node.Children[child].FirstToken == token)
+                {
+                    var element = node.Children[child++];
+                    token = element.EndToken - 1;
+                    var after = element.FirstToken > binding;
+                    if (after && element.Kind != NodeKind.TagClause) message = element;
+                    if (element.Kind == NodeKind.TagClause) Elements(element, after ? bound : scope, validate, shadow);
+                    else if (IsExpression(element)) Expression(element, after ? bound : scope, validate, shadow);
+                    continue;
+                }
+
+                if (validate) Token(token, shadow ? token > binding ? bound : scope : null);
+            }
+
+            if (!validate) return;
+            // The message is the last expression after the binding; a name key before it is the other one.
+            var uses = 0;
+            var placed = 0;
+            for (var token = binding + 1; token < node.EndToken; token++)
+            {
+                if (_roles[token] != GesSyntaxRole.Variable || Text(token) != name) continue;
+                uses++;
+                if (message is { Kind: NodeKind.MessageExpression } && IsWholeArgument(message, token)) placed++;
+            }
+
+            if (uses != 1 || placed != 1)
+                Report(BoundEntryArgument, $"Watch binding '{name}' must be used exactly once, as the whole value of one message argument", name, GesSyntaxSymbolKind.Variable, anchor);
+        }
+
+        // Whether the token alone is the value of a direct argument of the message literal.
+        private bool IsWholeArgument(GesSyntaxNode message, int token)
+        {
+            foreach (var argument in message.Children)
+            {
+                if (argument.Kind != NodeKind.Argument || token < argument.FirstToken || token >= argument.EndToken) continue;
+                if (argument.Children.Count != 0) return false;
+                for (var other = argument.FirstToken; other < argument.EndToken; other++)
+                    if (other != token && _roles[other] == GesSyntaxRole.Variable) return false;
+                return argument.EndToken - 1 == token;
+            }
+
+            return false;
         }
 
         // Call and message arguments: repeated labels, label spellings and the argument values.

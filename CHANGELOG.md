@@ -201,9 +201,17 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `DroppedWrites`, `LastTransactionId`, `SnapshotStores()` with `GesStoreSnapshot`, `GesTransactionReason`,
   `GesRuntimeLimits.MaxTransactionLog`, the observer callbacks `TransactionCommitted` and `TransactionRejected`, and
   `Reset(keepStorage)` (specs/PublicApi.md#host-storage). Bytecode adds opcodes `0xE4..0xED` and the `StoreType`
-  binding (0x23); the reserved opcode range now starts at `0xEE` (specs/Bytecode.md#transactions,
-  specs/BinaryFormat.md). The editor grammars, completions and snippets know `handle`, `transaction`, the verbs and
-  the new selectors.
+  binding (0x23) (specs/Bytecode.md#transactions, specs/BinaryFormat.md). The editor grammars, completions and
+  snippets know `handle`, `transaction`, the verbs and the new selectors.
+- Deferred sends: `emit on change of @Unit(id) Changed(...)` (and `publish on`, with `creation`, `removal`,
+  `success`, `failure` or `result` of a handle, store or transaction) sends the message once the event occurs;
+  `every` with `named 'key'` repeats it until `cancel 'key'`, and `as name` binds the affected entry for the message
+  arguments. The send yields a Boolean; a firing is queued at the commit and delivered after the current handler.
+  Watchers count toward `MaxQueuedMessages`, end with their instance's detach and clear with `Reset`. Invalid targets
+  are `validate.invalidWatch`, a misused binding is `validate.boundEntryArgument`
+  (specs/Language.md#deferred-sends, specs/HostRuntime.md#deferred-sends). Bytecode adds `EmitOn` (0xEE) and
+  `PublishOn` (0xEF); the reserved opcode range now starts at `0xF0` (specs/Bytecode.md#deferred-send-instructions). The editor
+  grammars highlight the new form.
 
 ### Changed
 - Message sets move into the message namespace: `messages Name as (...)` declares a set without `:`, a route names it

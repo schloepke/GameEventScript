@@ -17,9 +17,10 @@ internal struct GesPendingMessage
     private int _exactIndex;
     private int _nameIndex;
 
-    internal GesPendingMessage(GameEventScriptMessage message, GesSubscriptionEntry[] exact, GesSubscriptionEntry[] names, long id, GesProgramInstance? initialization = null, GesProgramInstance? initializationOutput = null, GesNamedTimer? timer = null)
+    internal GesPendingMessage(GameEventScriptMessage message, GesSubscriptionEntry[] exact, GesSubscriptionEntry[] names, long id, GesProgramInstance? initialization = null, GesProgramInstance? initializationOutput = null, GesNamedTimer? timer = null, GesWatcher? watcher = null)
     {
         Timer = timer;
+        Watcher = watcher;
         Message = message;
         Id = id;
         Initialization = initialization;
@@ -36,6 +37,8 @@ internal struct GesPendingMessage
     internal GesProgramInstance? Initialization { get; }
     /// <summary>Gets the named timer whose firing this message is, or null.</summary>
     internal GesNamedTimer? Timer { get; }
+    /// <summary>Gets the deferred send whose firing this message is, or null (specs/HostRuntime.md#deferred-sends).</summary>
+    internal GesWatcher? Watcher { get; }
     private GesProgramInstance? InitializationOutput { get; }
     /// <summary>Gets the answers for the message's <c>resolved</c> arguments that released it, or null (specs/HostRuntime.md#resolved-arguments).</summary>
     internal GesHeldSnapshot? Snapshot { get; set; }

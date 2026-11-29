@@ -977,6 +977,7 @@ internal static class GesAstValidator
                             errors.Add(parsedScriptContext, "Send delay requires a time quantity", "Quantity(s)", GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidTypeConstructor, send.Delay);
                     }
                     if (send.Name is not null) ValidateTimerName(parsedScriptContext, send.Name, callables, typeDefinitions, errors, declaredTypes);
+                    if (send is { Watch: { } watch, Watched: { } watched }) ValidateWatched(parsedScriptContext, watch, watched, callables, typeDefinitions, errors, declaredTypes);
                     foreach (var tag in send.Tags)
                     {
                         ValidateTagLiteral(parsedScriptContext, tag, errors, declaredTypes);
@@ -1607,6 +1608,48 @@ internal static class GesAstValidator
             if (string.Equals(field.Name, name, StringComparison.Ordinal)) return true;
         return false;
     }
+
+    // The watched operand of a deferred send (specs/Language.md#deferred-sends): a store expression of a declared store
+    // keeps its forms (`@X`, `@X(root)` for its parts, `@X(key)`); any other operand is checked only where its type is known.
+    private static void ValidateWatched(GesParsedScript parsedScriptContext, GesWatchCondition watch, GesExpressionNode watched, ValidationCallables callables,
+        IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions, GesValidationErrors errors, IReadOnlyDictionary<string, string>? declaredTypes)
+    {
+        var outcome = watch >= GesWatchCondition.Success;
+        if (watched is GesStoreExpressionNode store)
+        {
+            if (!outcome && callables.HandleTypes.TryGetValue(store.TypeName.Substring(1), out var type) && type.IsInternal &&
+                (store.Root is null ? store.Part is null : store.Part is null || type.Part is not null))
+            {
+                if (store.Root is not null) ValidateExpressionReferences(parsedScriptContext, store.Root, callables, typeDefinitions, errors, declaredTypes);
+                if (store.Part is not null) ValidateExpressionReferences(parsedScriptContext, store.Part, callables, typeDefinitions, errors, declaredTypes);
+                return;
+            }
+
+            errors.Add(parsedScriptContext, outcome ? $"'on {WatchWord(watch)} of' watches an @Transaction, not '{store.TypeName}'." : $"'{store.TypeName}' is not a store this Program declares.",
+                store.TypeName, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidWatch, store);
+            return;
+        }
+
+        ValidateExpressionReferences(parsedScriptContext, watched, callables, typeDefinitions, errors, declaredTypes);
+        var info = ClassifyExpression(watched, callables, typeDefinitions, declaredTypes ?? new Dictionary<string, string>(StringComparer.Ordinal), new CallableResults());
+        if (info.Kind is StaticExpressionKind.Unknown or StaticExpressionKind.Nothing) return;
+        var transaction = info.TypeName == "@" + GesHandleType.TransactionTypeName;
+        var handle = info.TypeName is { Length: > 1 } name && name[0] == '@';
+        if (outcome ? transaction : handle && !transaction) return;
+        errors.Add(parsedScriptContext, outcome ? $"'on {WatchWord(watch)} of' watches an @Transaction." : $"'on {WatchWord(watch)} of' watches a handle or a store.",
+            info.TypeName ?? info.Kind.ToString(), GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidWatch, watched);
+    }
+
+    private static string WatchWord(GesWatchCondition watch) => watch switch
+    {
+        GesWatchCondition.Change => "change",
+        GesWatchCondition.Creation => "creation",
+        GesWatchCondition.Removal => "removal",
+        GesWatchCondition.Success => "success",
+        GesWatchCondition.Failure => "failure",
+        GesWatchCondition.Conflict => "conflict",
+        _ => "result",
+    };
 
     private static bool IsHandleMetaMember(string member) => member.Length > 1 && member[0] == '@';
 

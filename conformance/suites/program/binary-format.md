@@ -1988,26 +1988,26 @@ binary:
 
 ---
 
-## Test: invalid-reserved-opcode-ee
+## Test: invalid-reserved-opcode-f0
 
-This case checks the ParseLiteral binary contract. Replace byte(s) at ParseLiteral instruction 1, operand offset 0, with ee.
+This case checks the ParseLiteral binary contract. Replace byte(s) at ParseLiteral instruction 1, operand offset 0, with f0.
 
 ### Case description
 
 ```yaml
 gesBlock: case
-id: invalid-reserved-opcode-ee
+id: invalid-reserved-opcode-f0
 compile:
   debugInfo: []
 binaryFixture:
-  id: gesb-v1-invalid-reserved-opcode-ee
-  resourceId: gesb-v1.invalid-reserved-opcode-ee
-  relativePath: GesbV1/invalid-reserved-opcode-ee.gesb
-  sha256: 527A2F8E3A00E56E819F833E1D42AB317DC89DF238A70297237CCE7C1A205647
+  id: gesb-v1-invalid-reserved-opcode-f0
+  resourceId: gesb-v1.invalid-reserved-opcode-f0
+  relativePath: GesbV1/invalid-reserved-opcode-f0.gesb
+  sha256: F8E1F08F8705DD9DAB2C5486F196899C3879F8CA2E00764FE7B252C34713A6A5
   compilerId: steph.ges.compiler.csharp
   compilerVersion: 0.1.0
   programVersion: 0
-  derivation: "Replace byte(s) at ParseLiteral instruction 1, operand offset 0, with ee."
+  derivation: "Replace byte(s) at ParseLiteral instruction 1, operand offset 0, with f0."
 ```
 
 ### Source code under test

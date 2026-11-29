@@ -990,14 +990,60 @@ internal sealed partial class GesSyntaxBinder
         GesExpressionNode? delay = null;
         GesExpressionNode? name = null;
         var repeat = false;
-        if (c.MatchWord("after") || (repeat = c.MatchWord("every")))
+        GesWatchCondition? watch = null;
+        GesExpressionNode? watched = null;
+        string? bound = null;
+        if (c.Match(On))
+        {
+            c.SkipNewLines();
+            repeat = c.MatchWord("every");
+            c.SkipNewLines();
+            watch = c.Advance().Text switch
+            {
+                "change" => GesWatchCondition.Change,
+                "creation" => GesWatchCondition.Creation,
+                "removal" => GesWatchCondition.Removal,
+                "success" => GesWatchCondition.Success,
+                "failure" => GesWatchCondition.Failure,
+                "conflict" => GesWatchCondition.Conflict,
+                _ => GesWatchCondition.Result,
+            };
+            c.SkipNewLines();
+            c.Expect(Of);
+            c.SkipNewLines();
+            watched = Operand(ref c);
+            if (c.Match(As))
+            {
+                c.SkipNewLines();
+                bound = c.Expect(Identifier).Text;
+            }
+
+            if (c.MatchWord("named")) name = Operand(ref c);
+        }
+        else if (c.MatchWord("after") || (repeat = c.MatchWord("every")))
         {
             delay = Expression(ref c);
             if (c.MatchWord("named")) name = Operand(ref c);
         }
         var message = Operand(ref c);
         var tags = OptionalTags(ref c);
-        return Set(new GesSendExpressionNode(kind, message, tags, delay, name, repeat), start, c.Previous);
+        var boundIndex = -1;
+        // The syntax validator placed the bound name as the whole value of one argument; the host fills that one in.
+        if (bound is not null && message is GesMessageLiteralExpressionNode literal)
+        {
+            var arguments = new List<GesArgumentNode>(literal.Arguments);
+            for (var index = 0; index < arguments.Count; index++)
+            {
+                if (arguments[index].Expression is not GesIdentifierExpressionNode identifier || identifier.Name != bound) continue;
+                arguments[index] = arguments[index] with { Expression = new GesNothingLiteralExpressionNode { SourceRange = identifier.SourceRange } };
+                boundIndex = index;
+                break;
+            }
+
+            message = literal with { ArgumentList = new GesArgumentListNode(arguments) { SourceRange = literal.ArgumentList.SourceRange } };
+        }
+
+        return Set(new GesSendExpressionNode(kind, message, tags, delay, name, repeat, watch, watched, boundIndex), start, c.Previous);
     }
 
     private GesExpressionNode BindCancel(GesSyntaxNode node)

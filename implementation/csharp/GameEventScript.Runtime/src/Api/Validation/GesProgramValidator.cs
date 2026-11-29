@@ -290,6 +290,7 @@ internal static class GesProgramValidator
         var encodedFlags = instruction.UnitAndFlags & 0xE0;
         var resultSend = GesOpcodePrinter.IsResultSend(instruction.OpCode);
         var namedSend = GesOpcodePrinter.IsNamedSend(instruction.OpCode);
+        var watchSend = GesOpcodePrinter.IsWatchSend(instruction.OpCode);
         var iteratorCreate = instruction.OpCode is GesBytecodeOpCode.IteratorCreate or GesBytecodeOpCode.IteratorCreateOrJump;
         var iteratorNext = instruction.OpCode == GesBytecodeOpCode.IteratorNext;
         var numericArithmetic = instruction.OpCode is GesBytecodeOpCode.Move
@@ -309,14 +310,14 @@ internal static class GesProgramValidator
         if (numericArithmetic && (encodedUnit != 0 || (instruction.OpCode == GesBytecodeOpCode.Clamp ? (instruction.Payload & ~0xFFFFUL) != 0 : instruction.Payload != 0)))
             InvalidOperand("Arithmetic instruction contains reserved unit or payload bits.", instructionIndex);
         var transaction = instruction.OpCode is >= GesBytecodeOpCode.TransactionBegin and <= GesBytecodeOpCode.TransactionDefaults;
-        var allowedFlags = numericArithmetic || instruction.OpCode == GesBytecodeOpCode.ParseLiteral ? 0x40 : iteratorCreate ? 0xE0 : namedSend ? 0xE0 : resultSend ? 0xC0
+        var allowedFlags = numericArithmetic || instruction.OpCode == GesBytecodeOpCode.ParseLiteral ? 0x40 : iteratorCreate ? 0xE0 : namedSend || watchSend ? 0xE0 : resultSend ? 0xC0
             : transaction ? TransactionFlags(instruction.OpCode) : (byte)GesInstructionFlag.NormalizeResultAsPredicate;
         if (transaction && (encodedUnit != 0 || !ValidTransactionOperands(instruction)))
             InvalidOperand("Transaction instruction contains an invalid kind, field or nonzero reserved operands.", instructionIndex);
         if ((iteratorCreate || iteratorNext) && (encodedUnit != 0 || instruction.Payload != 0 ||
             iteratorCreate && (encodedFlags == 0xE0 || instruction.OpCode == GesBytecodeOpCode.IteratorCreate && instruction.YRegister != 0)))
             InvalidOperand("Iterator instruction contains an invalid mode or reserved operands.", instructionIndex);
-        if (resultSend && (encodedUnit != 0 || !namedSend && instruction.CU != 0 || instruction.DU != 0 ||
+        if (resultSend && (encodedUnit != 0 || !namedSend && !watchSend && instruction.CU != 0 || !watchSend && instruction.DU != 0 ||
             (encodedFlags & 0x40) == 0 && instruction.AU != 0 ||
             (encodedFlags & 0x80) != 0 && instruction.YRegister != 0 ||
             instruction.OpCode is GesBytecodeOpCode.EmitInstant or GesBytecodeOpCode.PublishInstant && instruction.BU != 0))
@@ -331,6 +332,8 @@ internal static class GesProgramValidator
             InvalidOperand("Data instruction contains nonzero reserved operands.", instructionIndex);
         if (instruction.OpCode is GesBytecodeOpCode.CreateVector or GesBytecodeOpCode.CreatePoint && instruction.ImmediateX is < 0 or > 3)
             InvalidOperand("Spatial creation needs the positional form 0, a first component 1 or 2, or the labeled x form 3.", instructionIndex);
+        if (watchSend && !ValidWatchOperands(program, instruction, encodedFlags))
+            InvalidOperand("A watching send needs a known condition, Repeat and the store mode only for change, creation and removal, Repeat only when named, and a bound argument only within a bound message's arguments.", instructionIndex);
         if (instruction.OpCode == GesBytecodeOpCode.CancelTimers && (instruction.UnitAndFlags != 0 || instruction.YRegister != 0 || instruction.BU != 0
                 || instruction.CU != 0 || instruction.DU != 0 || instruction.AU > 2 || instruction.AU != 0 && instruction.XRegister != 0))
             InvalidOperand("CancelTimers needs mode 0 with a key register, or mode 1 or 2 without one, and zero reserved operands.", instructionIndex);
@@ -433,6 +436,22 @@ internal static class GesProgramValidator
             if (type is "vector" or "point" || !GameEventScript.Runtime.GesDataConstruction.IsType(type) || GameEventScript.Runtime.GesDataConstruction.Positions(type, labels) is null || names.Length != program.UInt16IndexLists.Resolve(instruction.ListIndex).Length)
                 InvalidOperand("Invalid data constructor type or argument shape.", instructionIndex);
         }
+    }
+
+    // The DU word of a watching send (specs/Bytecode.md#deferred-sends): the CU register only when named, reserved bits zero.
+    private static bool ValidWatchOperands(GameEventScriptProgram program, GesBytecodeInstruction instruction, int encodedFlags)
+    {
+        var word = instruction.DU;
+        var condition = word & GesWatchWord.ConditionMask;
+        var named = (word & GesWatchWord.Named) != 0;
+        var entryEvent = condition <= (int)GesWatchCondition.Removal;
+        var bound = word >> GesWatchWord.BoundShift;
+        if (condition > (int)GesWatchCondition.Result || (word & 0x00C0) != 0 || !named && instruction.CU != 0) return false;
+        if ((encodedFlags & (int)GesInstructionFlag.Repeat) != 0 && (!entryEvent || !named)) return false;
+        if ((word & GesWatchWord.Store) != 0 && !entryEvent) return false;
+        if (bound == 0) return true;
+        return entryEvent && (encodedFlags & (int)GesInstructionFlag.Indirect) == 0
+            && instruction.ListIndex < program.UInt16IndexLists.Slices.Count && bound <= program.UInt16IndexLists.Resolve(instruction.ListIndex).Length;
     }
 
     // The flags each transaction opcode accepts.

@@ -22,6 +22,8 @@ final class GesInternalStore: GesHandleResolver {
     // The canonical hash of the declaration the store was created for; a Program that declares the type again must match it.
     let hash: UInt64
     private(set) var count = 0
+    // The deferred sends that watch the store; a commit records its events only while there is one.
+    var watchers = 0
     // The logical bytes of all entries.
     private(set) var bytes: Int64 = 0
     // Whether the store knows its fields and defaults, which the first block that writes it passes once.

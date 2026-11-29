@@ -821,7 +821,7 @@
         if matchWord("asm") {
             try assemblyBlock()
         } else if currentKind == .emit || currentKind == .publish {
-            if peek().isIdentifier("after") || peek().isIdentifier("every") {
+            if peek().isIdentifier("after") || peek().isIdentifier("every") || peek().kind == .on {
                 advance()
                 // As in C#, the send node starts at `after`, after any line break.
                 newlines()

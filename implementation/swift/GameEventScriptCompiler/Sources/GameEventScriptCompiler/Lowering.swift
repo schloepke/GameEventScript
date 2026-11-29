@@ -185,6 +185,7 @@ extension GesCompiler {
         case .predicate: try predicateExpression(e, d, r, scope)
         case .extensionCall: try extensionCallExpression(e, d, r, scope)
         case .send: try sendExpression(e, d, r, scope)
+        case .watch: try watchExpression(e, d, r, scope)
         case .cancel: try cancelExpression(e, d, r, scope)
         case .message: try messageExpression(e, d, r, scope)
         case .constructor: try constructorExpression(e, d, r, scope)
@@ -393,6 +394,38 @@ extension GesCompiler {
         if repeats { flags |= 0x20 }
         let payload = UInt64(tags.isEmpty ? 0 : builder.list(tagRegisters)) | UInt64(time ?? 0) << 16 | UInt64(key ?? 0) << 32
         r.emit(op, d, x, y, payload: payload, flags: flags)
+    }
+
+    // A deferred send: the watched handle (or a whole store's type name) in b, the condition word in d.
+    func watchExpression(_ e: GesExpression, _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {
+        guard case .watch(let watch) = e.kind else { preconditionFailure() }
+        var word = UInt16(watch.condition.rawValue)
+        let watched: Int
+        if case .store(let typeName, nil, _) = watch.watched.kind {
+            watched = r.temporary()
+            r.emit(.loadText, watched, builder.text(String(typeName.dropFirst())))
+            word |= GesWatchWord.store
+        } else {
+            watched = try expression(watch.watched, r, scope)
+        }
+        let key = try watch.name.map { try expression($0, r, scope) }
+        if key != nil { word |= GesWatchWord.named }
+        if watch.boundIndex >= 0 { word |= UInt16(watch.boundIndex + 1) << GesWatchWord.boundShift }
+        let tagRegisters = try watch.tags.map { try expression($0, r, scope) }
+        var flags: UInt8 = watch.tags.isEmpty ? 0 : 0x40
+        let x: Int
+        var y = 0
+        if case .message(let name, let arguments) = watch.message.kind {
+            let values = try arguments.map { try expression($0.value, r, scope) }
+            x = builder.importBinding(.outboundMessage, name, arguments.map(\.label))
+            y = builder.list(values)
+        } else {
+            flags |= 0x80
+            x = try expression(watch.message, r, scope)
+        }
+        if watch.every { flags |= 0x20 }
+        let payload = UInt64(watch.tags.isEmpty ? 0 : builder.list(tagRegisters)) | UInt64(watched) << 16 | UInt64(key ?? 0) << 32 | UInt64(word) << 48
+        r.emit(watch.publish ? .publishOn : .emitOn, d, x, y, payload: payload, flags: flags)
     }
 
     func cancelExpression(_ e: GesExpression, _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {

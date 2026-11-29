@@ -97,7 +97,8 @@ verb still starts an expression statement.
 
 The parser records a role for each token whose meaning depends on its
 position: bindings by their binding construct (let, condition, loop, selector,
-weight, fold accumulator, generated collection), parameters and fields with or
+weight, fold accumulator, generated collection, deferred-send entry `as`
+(**Since: Unreleased**)), parameters and fields with or
 without label, called and declared callables, predicate tests, argument
 labels, members, map keys, message names, inline-assembly declarations,
 opcodes and labels, and identifiers that the grammar reads as contextual
@@ -124,6 +125,8 @@ bindings, the forms of the system endpoints, removed type names,
 shadowing, variable references without a visible binding, and the placement of
 verbs and transaction blocks (`validate.verbOutsideTransaction` for a verb outside a
 block, `validate.forbiddenInTransaction` for a send, `cancel` or nested block inside one;
+**Since: Unreleased**), and the use of a deferred send's `as` binding, which must be
+the whole value of exactly one direct message argument (`validate.boundEntryArgument`;
 **Since: Unreleased**). It runs only on a
 tree without syntax errors. The Compiler keeps
 the rules that need other sources, the external catalog or the host, and

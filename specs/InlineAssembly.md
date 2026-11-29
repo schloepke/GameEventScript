@@ -425,8 +425,10 @@ initialization, context, effect and resource checks.
 | `EmitNamed` | Symbolic expansion |
 | `PublishNamed` | Symbolic expansion |
 | `CancelTimers` | Direct; typed operands |
+| `EmitOn` | Symbolic expansion |
+| `PublishOn` | Symbolic expansion |
 
-Inventory: 210 defined opcodes; reserved numeric values are forbidden.
+Inventory: 212 defined opcodes; reserved numeric values are forbidden.
 The [experimental range 0xF8..0xFF](Bytecode.md#experimental-opcode-reservation)
 requires an explicit experimental implementation; standard ASM cannot emit it.
 
@@ -460,10 +462,19 @@ Instruction names are case-sensitive. Immediate integers are range-checked.
 | `EmitAfter result, 1s, Example(value: input), [#tag]` | Result-bearing delayed send, with optional tag list |
 | `EmitNamed result, 1s, 'beat', Example(value: input), [#tag]` | Named one-shot send, with optional tag list |
 | `EmitNamedEvery result, 1s, 'beat', Example(value: input)` | Repeating named send (`EmitNamed` with Repeat) |
+| `EmitOn result, #change, watched, Example(value: input), [#tag]` | Deferred send on `#change`, `#creation`, `#removal`, `#success`, `#failure`, `#conflict` or `#result` of a handle register |
+| `EmitOnNamed result, #removal, watched, 'key', Example(value: input)` | Named deferred send |
+| `EmitOnEvery result, #change, watched, 'key', Example(value: input)` | Repeating named deferred send (`EmitOn` with Repeat) |
 | `CancelTimers result, key` | Cancel the executing instance's timer named by a Text or Tag register |
 | `CancelTimers result, #named` | Cancel all named timers; `#all` also cancels unnamed delayed sends |
 
 > **Since: Unreleased** — `EmitNamed`, `EmitNamedEvery` and `CancelTimers`
+
+> **Since: Unreleased** — `EmitOn`, `EmitOnNamed` and `EmitOnEvery`
+
+The deferred-send forms watch a register: they cannot watch a whole store or bind the firing entry (`as`); use
+ordinary GES for those. An unknown condition tag, or `EmitOnEvery` with an outcome condition, is
+`compile.invalidAssembly`.
 
 Each `Emit…` form also has a corresponding `Publish…` form. An unknown
 `CancelTimers` mode tag is `compile.invalidAssembly`. Expression blocks

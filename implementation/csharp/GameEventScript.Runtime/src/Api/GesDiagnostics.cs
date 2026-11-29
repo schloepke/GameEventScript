@@ -103,6 +103,10 @@ public static class GesDiagnosticCodes
     public const string ValidateVerbOutsideTransaction = "validate.verbOutsideTransaction";
     /// <summary>A <c>transaction</c> block contains <c>emit</c>, <c>publish</c>, <c>cancel</c> or another block.</summary>
     public const string ValidateForbiddenInTransaction = "validate.forbiddenInTransaction";
+    /// <summary>The <c>as</c> name of a deferred send is not used exactly once, as the whole value of one message argument.</summary>
+    public const string ValidateBoundEntryArgument = "validate.boundEntryArgument";
+    /// <summary>A deferred send watches an operand whose known type does not fit its condition.</summary>
+    public const string ValidateInvalidWatch = "validate.invalidWatch";
     /// <summary>
     /// A <c>handle</c> declaration names an unknown record or root, a key out of range, a name already declared, or a record
     /// with a field a store cannot hold.

@@ -1,7 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-import GameEventScriptRuntime
+@_spi(Compiler) import GameEventScriptRuntime
 @_spi(Syntax) import GameEventScriptSyntax
 
 struct GesSource {
@@ -165,6 +165,8 @@ final class GesExpression {
         case constructor(String, [GesArgument])
         // Publish flag, message, tags, delay, timer name and whether the timer repeats.
         case send(Bool, GesExpression, [GesExpression], GesExpression?, GesExpression?, Bool)
+        // A deferred send `emit|publish on [every] CONDITION of X ...`, boxed like the assembly payload.
+        indirect case watch(GesWatch)
         // Timer cancellation: mode 0 cancels the named key, 1 all named timers, 2 all timers.
         case cancel(Int, GesExpression?)
         case message(String, [GesArgument])
@@ -201,6 +203,19 @@ final class GesExpression {
         self.kind = kind
         self.location = location
     }
+}
+
+// A deferred send (specs/Language.md#deferred-sends): `watched` is the operand after `of`, `boundIndex` the message
+// argument the watched entry fills in, or -1.
+struct GesWatch {
+    var publish: Bool
+    var condition: GesWatchCondition
+    var every: Bool
+    var watched: GesExpression
+    var name: GesExpression?
+    var message: GesExpression
+    var tags: [GesExpression]
+    var boundIndex: Int
 }
 
 enum GesStoreSelector {

@@ -93,6 +93,12 @@ public enum GesDiagnosticCodes {
     /// A `transaction` block contains `emit`, `publish`, `cancel` or another block.
     public static let validateForbiddenInTransaction = "validate.forbiddenInTransaction"
 
+    /// The `as` name of a deferred send is not used exactly once, as the whole value of one message argument.
+    public static let validateBoundEntryArgument = "validate.boundEntryArgument"
+
+    /// A deferred send watches an operand whose known type does not fit its condition.
+    public static let validateInvalidWatch = "validate.invalidWatch"
+
     /// A `handle` declaration names an unknown record or root, a key out of range, a name already declared, or a record
     /// with a field a store cannot hold.
     public static let validateInvalidHandleDeclaration = "validate.invalidHandleDeclaration"

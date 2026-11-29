@@ -101,6 +101,36 @@ public sealed class GesTransactionTests
         Assert.AreEqual(small, large, "Additional transactions on existing entries must not allocate additional heap storage.");
     }
 
+    [TestMethod]
+    [TestCategory("Performance")]
+    [TestCategory("Allocation")]
+    public void AWatcherOnAnotherEntryAddsNoPerTransactionAllocation()
+    {
+        // A watcher on @Wave(3) must not make commits of other entries allocate: the commit only looks up watchers.
+        var host = Start($$"""
+            {{Declarations}}
+            on Watch() {
+              emit on every change of @Wave(3) named 'w' Seen(reason: "changed")
+            }
+            on Go(key) {
+              let first be @Wave(1)
+              for step in (from 1 to key) as :Range {
+                transaction { add 1 to first.speed }
+              }
+            }
+            """, builder => builder.WithRuntimeLimits(new GesRuntimeLimits { MaxExecutionSteps = 0, MaxLoopIterations = 0 }));
+        if (!host.Receive(GameEventScriptMessage.Create("Watch", [])) || host.RunToCompletion().State != GesExecutionState.Completed)
+            throw new InvalidOperationException("The watcher setup did not complete.");
+        var iterations = 16;
+        void Run() => Send(host, iterations);
+        for (var index = 0; index < 10; index++) Run();
+        var small = AllocationMeasurement.MeasureBytes(Run);
+        iterations = 1024;
+        for (var index = 0; index < 10; index++) Run();
+        var large = AllocationMeasurement.MeasureBytes(Run);
+        Assert.AreEqual(small, large, "Commits of an unwatched entry must not allocate additional heap storage while another entry is watched.");
+    }
+
     private static GameEventScriptHost Start(string source, Func<GesHostBuilder, GesHostBuilder>? configure = null)
     {
         var program = new GesProgramBuilder().AddScript(source).Compile();

@@ -61,6 +61,12 @@ public sealed class GesContext
 
     internal bool CancelTimers(int mode, object? name) => _host.CancelFromContext(mode, name);
 
+    // A deferred send that waits for a condition on a handle (specs/HostRuntime.md#deferred-sends).
+    internal bool Watch(GameEventScriptMessage message, bool publish, GesWatchCondition condition, bool every, object? name, GesHandle? key, string typeName, int boundIndex)
+        => _host.WatchFromContext(message, publish, condition, every, name, key, typeName, boundIndex);
+
+    internal void FireStoreWatchers() => _host.FireStoreWatchers();
+
     // Script sends hold no refs, so they skip the check of the public entry points.
     internal bool EmitUnchecked(GameEventScriptMessage message) => !string.IsNullOrWhiteSpace(message.Name) && _host.EmitFromContext(message);
 

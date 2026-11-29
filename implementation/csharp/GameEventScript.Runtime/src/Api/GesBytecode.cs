@@ -73,7 +73,7 @@ internal enum GesInstructionFlag : byte
     /// Normalizes the result of a call to a Boolean or <c>nothing</c>, as a predicate result.
     /// </summary>
     NormalizeResultAsPredicate = 0x20,
-    /// <summary>Makes a named send repeat every duration instead of firing once.</summary>
+    /// <summary>Makes a named send repeat every duration, or a watching send fire on every event, instead of once.</summary>
     Repeat = 0x20,
     /// <summary>Selects the strict numeric view for Move and scalar arithmetic for binary arithmetic, Min, Max, Negate, Abs and Clamp.</summary>
     Numeric = 0x40,
@@ -91,6 +91,38 @@ internal enum GesInstructionFlag : byte
     CheckedCast = 0x40,
     /// <summary>Makes a transaction commit write its <c>@Transaction</c> handle to the destination register.</summary>
     WithHandle = 0x20,
+}
+
+/// <summary>The condition of a <see cref="GesBytecodeOpCode.EmitOn"/> or <see cref="GesBytecodeOpCode.PublishOn"/> instruction, in bits 0 to 3 of its DU word.</summary>
+internal enum GesWatchCondition : byte
+{
+    /// <summary>A commit inserts or modifies what is watched.</summary>
+    Change = 0,
+    /// <summary>A commit inserts what is watched.</summary>
+    Creation = 1,
+    /// <summary>A commit removes what is watched.</summary>
+    Removal = 2,
+    /// <summary>The watched transaction applied.</summary>
+    Success = 3,
+    /// <summary>The watched transaction was rejected.</summary>
+    Failure = 4,
+    /// <summary>The watched transaction was parked as a conflict.</summary>
+    Conflict = 5,
+    /// <summary>The watched transaction has an outcome.</summary>
+    Result = 6,
+}
+
+/// <summary>The bits of the DU word of a <see cref="GesBytecodeOpCode.EmitOn"/> or <see cref="GesBytecodeOpCode.PublishOn"/> instruction.</summary>
+internal static class GesWatchWord
+{
+    /// <summary>The mask of the condition.</summary>
+    internal const ushort ConditionMask = 0x000F;
+    /// <summary>The CU register holds the name.</summary>
+    internal const ushort Named = 0x0010;
+    /// <summary>The BU register holds the type name of a whole watched store.</summary>
+    internal const ushort Store = 0x0020;
+    /// <summary>The shift of the bound argument position plus one.</summary>
+    internal const int BoundShift = 8;
 }
 
 /// <summary>The verb of a <see cref="GesBytecodeOpCode.TransactionVerb"/> instruction, stored in its DU word.</summary>
@@ -1426,6 +1458,16 @@ public enum GesBytecodeOpCode : byte
     /// falls through to the instructions that build it and record it with <see cref="GesTransactionVerbKind.SetDefaults"/>.
     /// </summary>
     TransactionDefaults = 0xED,
+    /// <summary>
+    /// Emits once or every time a condition on a watched entry, a root's parts, a store or a transaction holds, optionally
+    /// under a sender-scoped name, and writes whether the host set it up or queued it to the destination register.
+    /// </summary>
+    EmitOn = 0xEE,
+    /// <summary>
+    /// Publishes once or every time a condition on a watched entry, a root's parts, a store or a transaction holds, optionally
+    /// under a sender-scoped name, and writes whether the host set it up or queued it to the destination register.
+    /// </summary>
+    PublishOn = 0xEF,
 
     #endregion
 }

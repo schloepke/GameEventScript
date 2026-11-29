@@ -399,22 +399,10 @@ public sealed partial class GameEventScriptHost
 
             if (next.ResolvedArguments is not null)
             {
-                bool missing;
-                try { missing = ResolvedArgumentMissing(next); }
-                catch (GesVmException exception)
+                var (argument, failure) = SkippedArgument(next);
+                if (argument >= 0)
                 {
-                    RecordRuntimeError(exception.Diagnostic with { ProgramName = next.Instance?.Program.ModuleName, HandlerName = next.DispatchSignatureId });
-                    continue;
-                }
-                catch (GesFatalRuntimeException exception)
-                {
-                    RecordRuntimeError(exception.Diagnostic with { ProgramName = next.Instance?.Program.ModuleName, HandlerName = next.DispatchSignatureId });
-                    continue;
-                }
-
-                if (missing)
-                {
-                    SkipDispatch(next);
+                    SkipDispatch(next, argument, failure);
                     continue;
                 }
             }

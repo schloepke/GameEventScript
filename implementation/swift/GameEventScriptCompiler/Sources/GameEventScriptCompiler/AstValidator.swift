@@ -364,17 +364,26 @@ final class GesAstValidator {
         }
     }
 
+    // Arguments nest, so the checks of a call or constructor run in their own functions after its arguments are visited.
     private func argumentReferences(_ e: GesExpression, _ types: [String: String]) {
         switch e.kind {
         case .call(let name, let args):
             call(name, args, e.location)
-            for argument in args { expression(argument.value, types) }
-            if let callee = definitions[callableSignature(name, args.map(\.label))] {
-                for (argument, parameter) in zip(args, callee.parameters) { handleView(argument.value, parameter.type, types) }
-            }
-        case .message(_, let args): for argument in args { expression(argument.value, types) }
-        case .constructor(let type, let args): constructor(type, args, e, types) { expression($0, types) }
+            arguments(args, types)
+            callViews(name, args, types)
+        case .message(_, let args): arguments(args, types)
+        case .constructor(let type, let args):
+            arguments(args, types)
+            constructor(type, args, e, types)
         default: preconditionFailure()
+        }
+    }
+
+    private func arguments(_ args: [GesArgument], _ types: [String: String]) { for argument in args { expression(argument.value, types) } }
+
+    private func callViews(_ name: String, _ args: [GesArgument], _ types: [String: String]) {
+        if let callee = definitions[callableSignature(name, args.map(\.label))] {
+            for (argument, parameter) in zip(args, callee.parameters) { handleView(argument.value, parameter.type, types) }
         }
     }
 
@@ -614,9 +623,7 @@ final class GesAstValidator {
         }
     }
 
-    private func constructor(_ type: String, _ args: [GesArgument], _ e: GesExpression, _ types: [String: String], _ visit: (GesExpression) -> Void) {
-        for argument in args { visit(argument.value) }
-
+    private func constructor(_ type: String, _ args: [GesArgument], _ e: GesExpression, _ types: [String: String]) {
         func invalid() { report("validate.invalidTypeConstructor", e.location, symbol: type, kind: .type) }
 
         if ["__split", "__splitWhitespace"].contains(type) { return }

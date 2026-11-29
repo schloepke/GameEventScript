@@ -25,7 +25,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `<Name>Handle` model types, `GesHandle`, `GesHash20`/`GesHash32`, `WithHandleTypes`, `WithHandleResolver`,
   `ResolveRef` and the `HandleType` import (0x22) (specs/PublicApi.md#handle-api).
 - `resolved` handler parameters: `on Shoot(shotAt as @Target resolved)` holds a message until the state of the named
-  handles is current and skips the handler, counted by `SkippedDispatchCount`, when one is missing or not visible.
+  handles is current and skips the handler, counted by `SkippedDispatchCount`, when one is missing or not visible, or
+  when its resolver fails or answers invalidly: the failure is recorded once per skipped handler, `Receive` never
+  throws, the other handlers run and a message whose handlers are all skipped counts as delivered. `DispatchSkipped`
+  (Swift `dispatchSkipped(_:id:signatureID:argument:)`) reports the position of the skipping argument.
   Messages wait per route, a newer `latest` message replaces a held one and closing a connection drops them; nested
   handles are not resolved. A network receiver batches one resolve request and asks nothing when the state came with
   the message or a pinned version is cached (specs/HostRuntime.md#resolved-arguments). Handle meta members

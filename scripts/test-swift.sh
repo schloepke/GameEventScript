@@ -12,7 +12,7 @@ ges_scratch="$ges_root/artifacts/swift/conformance"
 # - packages: the Debug package and CLI tests and the cross-port checks that need only the two CLIs;
 # - conformance: the Release Conformance adapter, the shared corpus and the cross-port checks that need the adapters.
 # Unit-test packages build in Debug, which compiles several times faster and checks overflow and exclusivity at run time;
-# the Conformance package, whose adapter runs the shared corpus and the cross-port checks, stays in Release.
+# the Conformance package, whose adapter runs the shared corpus and the cross-port checks, stays in Release; only its compiler stack-depth test also runs in Debug.
 ges_part="${1:-all}"
 case "$ges_part" in
     all | packages | conformance) ;;
@@ -73,6 +73,9 @@ run_conformance() {
         "$ges_root/artifacts/swift/runtime-fixtures/requests.json" "$ges_root/artifacts/swift/runtime-fixtures"
 
     swift test --package-path "$ges_package" --scratch-path "$ges_scratch" --disable-build-manifest-caching --configuration release
+    # Debug frames are several times larger, so the nesting limits must also fit the 512 KB stack there.
+    swift test --package-path "$ges_package" --scratch-path "$ges_scratch" --disable-build-manifest-caching --configuration debug \
+        --filter CompilerStackDepthTests
     python3 "$ges_root/conformance/runner/main.py" run --kind supported \
         --output "$ges_root/artifacts/swift/conformance-results/ConformanceResults.json" \
         --adapter "$ges_scratch/release/ges-conformance-adapter"

@@ -36,6 +36,14 @@ final class GesHeldSnapshot {
         }
         missing[handle] = state.state.isNothing
     }
+
+    // The failure of each handle whose resolver failed or answered invalidly; such a handle also counts as missing.
+    private(set) var failed: [GesHandle: GesDiagnostic] = [:]
+
+    func fail(_ handle: GesHandle, _ diagnostic: GesDiagnostic) {
+        failed[handle] = diagnostic
+        missing[handle] = true
+    }
 }
 
 // Handle members, type checks and lazy state reads (specs/Language.md#handles, specs/HostRuntime.md#handles).

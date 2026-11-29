@@ -44,7 +44,7 @@ public sealed partial class GameEventScriptHost
     /// <remarks>Held messages count towards <see cref="PendingMessageCount"/> and the queue limit.</remarks>
     public int HeldMessageCount => _heldCount;
 
-    /// <summary>Gets the number of handler dispatches skipped because a <c>resolved</c> argument was missing.</summary>
+    /// <summary>Gets the number of handler dispatches skipped because a <c>resolved</c> argument was missing or its resolver failed.</summary>
     /// <remarks>Each skip is also reported through <see cref="IGesRuntimeObserver.DispatchSkipped"/>; the count survives <see cref="Reset"/>.</remarks>
     public long SkippedDispatchCount { get; private set; }
 
@@ -113,11 +113,7 @@ public sealed partial class GameEventScriptHost
         }
 
         var held = new HeldMessage(pending, route?.Source ?? 0, route?.Route ?? 0, route is not null);
-        if (!Ask(held, initial: true))
-        {
-            _observer?.MessageDiscarded(pending.Id);
-            return false;
-        }
+        Ask(held, initial: true);
 
         if (routeHeld is null && held.Waiting.Count == 0)
         {
@@ -154,8 +150,9 @@ public sealed partial class GameEventScriptHost
     }
 
     // Asks the cache resolvers for the current state of the message's `resolved` arguments, first all of them, later
-    // those still pending. False when a resolver failed, which drops the message.
-    private bool Ask(HeldMessage held, bool initial)
+    // those still pending. A resolver that fails, or answers invalidly, fails its handles in the message's snapshot, so
+    // the handlers that mark them are skipped with the failure when the message is dispatched; nothing escapes Receive.
+    private void Ask(HeldMessage held, bool initial)
     {
         var asks = _heldAsks ??= new();
         asks.Clear();
@@ -163,7 +160,7 @@ public sealed partial class GameEventScriptHost
         {
             var entries = _resolvingEntries ??= new();
             entries.Clear();
-            if (!held.Pending.CollectResolving(entries)) return true;
+            if (!held.Pending.CollectResolving(entries)) return;
             var arguments = held.Pending.Message.Arguments;
             foreach (var entry in entries)
             {
@@ -184,7 +181,7 @@ public sealed partial class GameEventScriptHost
             held.Waiting.Clear();
         }
 
-        if (asks.Count == 0) return true;
+        if (asks.Count == 0) return;
         var snapshot = held.Pending.Snapshot ??= new GesHeldSnapshot();
         var batch = _heldBatch ??= new GesHandleResolveBatch();
         var waiter = _heldWaiter ??= new HeldWaiter(this);
@@ -204,32 +201,46 @@ public sealed partial class GameEventScriptHost
                         if (!initial) call.MarkRepeated();
                     }
 
+                    GesDiagnostic? failure = null;
                     try
                     {
                         binding.Resolver.ResolveCurrent(batch, waiter);
                     }
-                    catch (GesFatalRuntimeException)
+                    catch (GesFatalRuntimeException exception)
                     {
-                        throw;
+                        failure = exception.Diagnostic;
                     }
                     catch (Exception exception)
                     {
                         var first = batch[0].Handle;
-                        throw GesHandleStates.Fault(GesDiagnosticCodes.RuntimeHandleResolveFailed, $"The resolver of @{first.TypeName} failed.", first.ToString(), exception);
+                        failure = GesHandleStates.Fault(GesDiagnosticCodes.RuntimeHandleResolveFailed, $"The resolver of @{first.TypeName} failed.", first.ToString(), exception).Diagnostic;
                     }
 
                     for (var index = 0; index < batch.Count; index++)
                     {
                         var call = batch[index];
+                        if (failure is not null)
+                        {
+                            snapshot.Fail(call.Handle, failure);
+                            continue;
+                        }
+
                         if (call.Answer == GesHandleResolveCall.AnswerKind.Pending)
                         {
                             held.Waiting.Add(call.Handle);
                             continue;
                         }
 
-                        var state = GesHandleStates.Check(binding.Type, call);
-                        if (state.NotVisible) _context.RecordHandleNotVisible(call.Handle.ToString());
-                        snapshot.Add(call.Handle, state);
+                        try
+                        {
+                            var state = GesHandleStates.Check(binding.Type, call);
+                            if (state.NotVisible) _context.RecordHandleNotVisible(call.Handle.ToString());
+                            snapshot.Add(call.Handle, state);
+                        }
+                        catch (GesVmException exception)
+                        {
+                            snapshot.Fail(call.Handle, exception.Diagnostic);
+                        }
                     }
                 }
                 finally
@@ -238,17 +249,10 @@ public sealed partial class GameEventScriptHost
                 }
             }
         }
-        catch (GesVmException exception)
-        {
-            RecordRuntimeError(exception.Diagnostic);
-            return false;
-        }
         finally
         {
             asks.Clear();
         }
-
-        return true;
     }
 
     private static bool Contains(List<(GesHandleBinding Binding, GesHandle Handle)> asks, GesHandle handle)
@@ -298,12 +302,7 @@ public sealed partial class GameEventScriptHost
         {
             var message = held[index];
             var blocked = ordered && kept > 0;
-            if (!blocked && message.Waiting.Count > 0 && !Ask(message, initial: false))
-            {
-                _heldCount--;
-                _observer?.MessageDiscarded(message.Pending.Id);
-                continue;
-            }
+            if (!blocked && message.Waiting.Count > 0) Ask(message, initial: false);
 
             if (!blocked && message.Waiting.Count == 0)
             {
@@ -326,11 +325,12 @@ public sealed partial class GameEventScriptHost
         _heldArrived = false;
     }
 
-    // Whether a `resolved` argument of the handler is missing, so the dispatch is skipped. Authoritative resolvers answer
-    // here, once per message; the answers join the message's snapshot.
-    private bool ResolvedArgumentMissing(GesSubscriptionEntry handler)
+    // The position of the handler's first `resolved` argument that is missing or failed, so the dispatch is skipped, with
+    // the failure; -1 when every one is present. Authoritative resolvers answer here, once per message: the answers and
+    // failures join the message's snapshot, so every handler of the message sees the same.
+    private (int Argument, GesDiagnostic? Failure) SkippedArgument(GesSubscriptionEntry handler)
     {
-        if (handler.ResolvedArguments is not { } positions) return false;
+        if (handler.ResolvedArguments is not { } positions) return (-1, null);
         var arguments = _activeMessage.Message.Arguments;
         foreach (var position in positions)
         {
@@ -338,24 +338,41 @@ public sealed partial class GameEventScriptHost
             var snapshot = _activeMessage.Snapshot ??= new GesHeldSnapshot();
             if (snapshot.Missing.TryGetValue(handle, out var missing))
             {
-                if (missing) return true;
+                if (missing) return (position, snapshot.Failed is { } failed && failed.TryGetValue(handle, out var failure) ? failure : null);
                 continue;
             }
 
-            if (HeldBinding(handle) is not { } binding) return true;
+            if (HeldBinding(handle) is not { } binding) return (position, null);
             if (!binding.Type.HasState) continue;
-            var state = GesHandleStates.Resolve(binding, _heldCall ??= new GesHandleResolveCall(), handle, Projection(binding, handle), 0);
+            GesHandleState state;
+            try
+            {
+                state = GesHandleStates.Resolve(binding, _heldCall ??= new GesHandleResolveCall(), handle, Projection(binding, handle), 0);
+            }
+            catch (GesVmException exception)
+            {
+                snapshot.Fail(handle, exception.Diagnostic);
+                return (position, exception.Diagnostic);
+            }
+            catch (GesFatalRuntimeException exception)
+            {
+                snapshot.Fail(handle, exception.Diagnostic);
+                return (position, exception.Diagnostic);
+            }
+
             if (state.NotVisible) _context.RecordHandleNotVisible(handle.ToString());
             snapshot.Add(handle, state);
-            if (state.State.IsNothing) return true;
+            if (state.State.IsNothing) return (position, null);
         }
 
-        return false;
+        return (-1, null);
     }
 
-    private void SkipDispatch(GesSubscriptionEntry handler)
+    // Skips the handler: a failed `resolved` argument records its failure for the handler first.
+    private void SkipDispatch(GesSubscriptionEntry handler, int argument, GesDiagnostic? failure)
     {
+        if (failure is not null) RecordRuntimeError(failure with { ProgramName = handler.Instance?.Program.ModuleName, HandlerName = handler.DispatchSignatureId });
         SkippedDispatchCount++;
-        _observer?.DispatchSkipped(_activeMessage.Message, _activeMessage.Id, handler.DispatchSignatureId);
+        _observer?.DispatchSkipped(_activeMessage.Message, _activeMessage.Id, handler.DispatchSignatureId, argument);
     }
 }

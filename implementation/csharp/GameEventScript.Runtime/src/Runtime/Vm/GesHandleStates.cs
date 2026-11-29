@@ -47,10 +47,19 @@ internal sealed class GesHeldSnapshot
     internal Dictionary<GesHandle, GesHandleState> States { get; } = new(GesHandleStateComparer.Instance);
     internal Dictionary<GesHandle, bool> Missing { get; } = new();
 
+    // The failure of each handle whose resolver failed or answered invalidly; such a handle also counts as missing.
+    internal Dictionary<GesHandle, GesDiagnostic>? Failed { get; private set; }
+
     internal void Add(GesHandle handle, GesHandleState state)
     {
         States[handle] = state;
         Missing[handle] = state.State.IsNothing;
+    }
+
+    internal void Fail(GesHandle handle, GesDiagnostic diagnostic)
+    {
+        (Failed ??= new())[handle] = diagnostic;
+        Missing[handle] = true;
     }
 }
 

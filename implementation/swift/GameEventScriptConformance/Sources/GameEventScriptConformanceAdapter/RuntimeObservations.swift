@@ -276,6 +276,7 @@ final class RuntimeObservations: GesRuntimeObserver, GesPublishSink {
         var publish: Bool?
         var name: String?
         var period: Int64?
+        var argument: Int?
     }
 
     let sink: String
@@ -313,7 +314,7 @@ final class RuntimeObservations: GesRuntimeObserver, GesPublishSink {
     func dispatchCompleted(_ message: GameEventScriptMessage, id: Int64, signatureID: String) { trace.append(.init(kind: "dispatchCompleted", message: message, signature: signatureID, id: id)) }
 
     // Records a dispatch the host skipped because a `resolved` argument is missing.
-    func dispatchSkipped(_ message: GameEventScriptMessage, id: Int64, signatureID: String) { trace.append(.init(kind: "dispatchSkipped", message: message, signature: signatureID, id: id)) }
+    func dispatchSkipped(_ message: GameEventScriptMessage, id: Int64, signatureID: String, argument: Int) { trace.append(.init(kind: "dispatchSkipped", message: message, signature: signatureID, id: id, argument: argument)) }
 
     func runtimeLimitReached(_ limitName: String, detail: String, limit: Int) {
         let value = Limit(name: limitName, detail: detail, limit: limit)
@@ -362,6 +363,7 @@ extension RuntimeObservations {
                 if let publish = event.publish { item["publish"] = publish }
                 if let name = event.name { item["name"] = name }
                 if let period = event.period { item["period"] = String(period) }
+                if let argument = event.argument { item["argument"] = argument }
                 if let result = event.result { item["result"] = ["localAccepted": result.localAccepted, "outboundAttempted": result.outboundAttempted, "outboundAccepted": result.outboundAccepted, "anyAccepted": result.anyAccepted] }
                 if let diagnostic = event.diagnostic { item["diagnostic"] = CompilerObservations.diagnostic(diagnostic) }
                 if let limit = event.limit { item["runtimeLimit"] = ["name": limit.name, "limit": limit.limit] }

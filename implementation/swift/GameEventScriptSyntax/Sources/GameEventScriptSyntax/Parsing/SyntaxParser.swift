@@ -220,14 +220,20 @@
     var previous: GesToken { tokens[max(0, index - 1)] }
     var previousIndex: Int { max(0, index - 1) }
 
-    @discardableResult func advance() -> GesToken {
-        let t = current
-        switch t.kind {
+    // Returns nothing, so that callers do not reserve space for a token they discard; `take` returns it.
+    func advance() {
+        let kind = currentKind
+        switch kind {
         case .leftParen, .leftBracket, .leftBrace: delimiterDepth += 1
         case .rightParen, .rightBracket, .rightBrace: delimiterDepth -= 1
         default: break
         }
-        if t.kind != .endOfFile { index += 1 }
+        if kind != .endOfFile { index += 1 }
+    }
+
+    func take() -> GesToken {
+        let t = current
+        advance()
         return t
     }
 
@@ -308,13 +314,13 @@
 
     func identifier() throws -> String {
         guard current.isName else { throw failure("Expected an identifier.") }
-        return advance().text
+        return take().text
     }
 
     // A record field name in a declaration or after `.`: a name or one of the keyword-like words of an argument label.
     func fieldName() throws -> String {
         guard current.isName || Self.labelKeywords.contains(currentKind) else { throw failure("Expected an identifier.") }
-        return advance().text
+        return take().text
     }
 
     static let builtinTypeNames: Set<String> = ["Nothing", "Number", "Boolean", "Percentage", "Vector", "Point", "Series", "Tag", "Text", "List", "Range", "Message", "Handler", "Map", "Dice", "Bytes", "Record"]
@@ -327,7 +333,7 @@
         guard currentKind == .typeName || allowHandle && currentKind == .handleTypeName else { throw failure("Expected a type name.") }
         startNode(.typeReference)
         let first = current
-        let name = currentKind == .handleTypeName ? advance().text : try typeNameCore()
+        let name = currentKind == .handleTypeName ? take().text : try typeNameCore()
         guard allowUnion && currentKind == .operatorCollectionUnion else { return finishNode(name) }
         var handles = name.unicodeScalars.first == "@"
         while match(.operatorCollectionUnion) {
@@ -346,7 +352,7 @@
 
     // The canonical type name: built-in types are lowercase, a quantity type names its unit.
     func typeNameCore() throws -> String {
-        let typeToken = advance()
+        let typeToken = take()
         var name = String(typeToken.text.dropFirst())
         if name == "Numeric" { throw failure("The numeric type helper is a keyword; use numeric without ':'.", typeToken) }
         if Self.builtinTypeNames.contains(name) { name = name.lowercased() }
@@ -507,7 +513,7 @@
         default: startNode(.eventHandler)
         }
         if currentKind == .illegal {
-            let token = advance()
+            let token = take()
             throw failure("Illegal token '\(token.text)'.", token)
         }
         if match(.module) { throw failure("A module declaration must precede all other declarations and appear once.", previous) }
@@ -527,7 +533,7 @@
 
     func constantDeclaration() throws {
         guard currentKind == .constantReference else { throw failure("Expected constant name.") }
-        let nameToken = advance()
+        let nameToken = take()
         try expect(.be)
         newlines()
         switch try expression(15).shape {

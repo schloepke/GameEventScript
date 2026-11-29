@@ -16,7 +16,7 @@ def normalize(events, message, limit, expectation=False):
         event = item.get('event')
         fields = {'emit': {'message', 'id', 'accepted'}, 'publish': {'message', 'id', 'result'},
                   'dispatchStarted': {'message', 'id', 'signatureId'}, 'dispatchCompleted': {'message', 'id', 'signatureId'},
-                  'dispatchSkipped': {'message', 'id', 'signatureId'},
+                  'dispatchSkipped': {'message', 'id', 'signatureId', 'argument'},
                   'runtimeLimit': {'runtimeLimit'}, 'diagnostic': {'diagnostic'},
                   'scheduled': {'message', 'id', 'deadline', 'publish'}, 'discarded': {'id'}, 'reset': set()}
         if not isinstance(event, str) or event not in fields:
@@ -54,6 +54,9 @@ def normalize(events, message, limit, expectation=False):
             raise InvalidDocument('Invalid scheduling publish flag')
         if event.startswith('dispatch') and (not isinstance(item['signatureId'], str) or not item['signatureId']):
             raise InvalidDocument('Dispatch signature required')
+        # A skip names the zero-based position of the first missing or failed resolved argument.
+        if event == 'dispatchSkipped' and (type(item['argument']) is not int or item['argument'] < 0):
+            raise InvalidDocument('Invalid skipped argument')
         if event == 'diagnostic':
             diagnostic(item['diagnostic'], expectation=expectation, phases=('runtime',))
         if event == 'runtimeLimit':

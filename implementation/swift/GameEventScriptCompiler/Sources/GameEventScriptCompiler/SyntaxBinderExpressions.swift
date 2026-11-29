@@ -9,8 +9,10 @@ extension GesSyntaxBinder {
     func expression(_ c: inout Cursor) throws -> GesExpression {
         try c.newlines()
         if c.node != nil { return try bindExpression(c.takeNode()) }
-        return try primary(c.advance())
+        return try primary(&c)
     }
+
+    func primary(_ c: inout Cursor) throws -> GesExpression { try primary(c.advance()) }
 
     func primary(_ token: GesToken) throws -> GesExpression {
         if token.isNumber {
@@ -52,10 +54,7 @@ extension GesSyntaxBinder {
         case .typeConstructorExpression: return try typeConstructor(node)
         case .diceLiteralExpression, .bytesLiteralExpression: return try diceLiteral(node)
         case .collectionFactoryExpression: return try collectionFactory(node)
-        case .rangeExpression:
-            var c = cursor(node)
-            let start = try c.expect(.identifier)
-            return try rangeExpression(&c, start)
+        case .rangeExpression: return try rangeNode(node)
         case .randomExpression: return try random(node)
         case .seededRandomExpression: return try seededRandom(node)
         case .seriesExpression: return try series(node)
@@ -67,12 +66,21 @@ extension GesSyntaxBinder {
         case .parenthesizedExpression: return try parenthesized(node)
         case .storeExpression: return try store(node)
         case .cancelExpression: return try cancel(node)
-        case .sendExpression:
-            var c = cursor(node)
-            let start = try c.advance()
-            return try sendBody(&c, publish: start.kind == .publish, start: start)
+        case .sendExpression: return try send(node)
         default: throw Mismatch(token: node.firstToken)
         }
+    }
+
+    func rangeNode(_ node: GesSyntaxNode) throws -> GesExpression {
+        var c = cursor(node)
+        let start = try c.expect(.identifier)
+        return try rangeExpression(&c, start)
+    }
+
+    func send(_ node: GesSyntaxNode) throws -> GesExpression {
+        var c = cursor(node)
+        let start = try c.advance()
+        return try sendBody(&c, publish: start.kind == .publish, start: start)
     }
 
     func guardedChoice(_ choice: GesSyntaxNode) throws -> GesExpression {
@@ -375,20 +383,24 @@ extension GesSyntaxBinder {
 
     func argument(_ argument: GesSyntaxNode) throws -> GesArgument {
         var c = cursor(argument)
-        let start = c.current
-        var label = "_"
-        if c.isOwnToken, c.current.kind == .identifier || GesSyntaxParser.labelKeywords.contains(c.current.kind), c.peekSignificant(1).kind == .colon {
-            label = try c.advance().text
-            try c.newlines()
-            try c.expect(.colon)
-            try c.newlines()
-        }
-        if label == "kind" && (c.is(.fibonacci) || c.is(.factorial)) {
-            let kind = try c.advance()
-            return .init(label: label, value: unranged(.literal(.text(kind.text)), kind, c.previous), location: location(start, c.previous))
-        }
+        let label = try argumentLabel(&c)
+        if label == "kind" && (c.is(.fibonacci) || c.is(.factorial)) { return try seriesKindArgument(&c, argument.firstToken) }
         let value = try expression(&c)
-        return .init(label: label, value: value, location: location(start, c.previous))
+        return .init(label: label, value: value, location: location(from: argument.firstToken, to: c.previousToken))
+    }
+
+    func argumentLabel(_ c: inout Cursor) throws -> String {
+        guard c.isOwnToken, c.current.kind == .identifier || GesSyntaxParser.labelKeywords.contains(c.current.kind), c.peekSignificant(1).kind == .colon else { return "_" }
+        let label = try c.advance().text
+        try c.newlines()
+        try c.expect(.colon)
+        try c.newlines()
+        return label
+    }
+
+    func seriesKindArgument(_ c: inout Cursor, _ start: Int) throws -> GesArgument {
+        let kind = try c.advance()
+        return .init(label: "kind", value: unranged(.literal(.text(kind.text)), kind, c.previous), location: location(from: start, to: c.previousToken))
     }
 
     func memberAccess(_ access: GesSyntaxNode) throws -> GesExpression {
@@ -412,67 +424,75 @@ extension GesSyntaxBinder {
         return result
     }
 
+    // Recursive binding keeps its frames small, as Debug builds reserve stack for every local of a function on each
+    // call: the plain form reads its arguments here, and each data form binds in its own function.
     func typeConstructor(_ constructor: GesSyntaxNode) throws -> GesExpression {
         var c = cursor(constructor)
-        let start = c.current
         let type = try typeName(c.takeNode(.typeReference))
         try c.newlines()
         try c.expect(.leftParen)
         try c.newlines()
-        if type == "series" && (c.is(.fibonacci) || c.is(.factorial)) {
-            let kind = try c.advance()
-            // The series name, the handler literal and the tag list of these data forms have no range.
-            var args: [GesArgument] = [.init(label: "_", value: unranged(.literal(.text(kind.text)), kind, c.previous))]
-            try c.newlines()
-            if try c.match(.comma) {
-                repeat {
-                    try c.newlines()
-                    args.append(try argument(c.takeNode(.argument)))
-                    try c.newlines()
-                } while try c.match(.comma)
-            }
-            try c.expect(.rightParen)
-            return node(.constructor(type, args), start, c.previous)
+        if type == "series" && (c.is(.fibonacci) || c.is(.factorial)) { return try seriesConstructor(&c, type, constructor.firstToken) }
+        if type == "handler" && c.is(.message) { return try handlerConstructor(&c, type, constructor.firstToken) }
+        if type == "message" && c.isNode(.messageExpression) { return try messageConstructor(&c, type, constructor.firstToken) }
+        let arguments = try argumentsAfterOpening(&c)
+        return node(.constructor(type, arguments), from: constructor.firstToken, to: c.previousToken)
+    }
+
+    func seriesConstructor(_ c: inout Cursor, _ type: String, _ start: Int) throws -> GesExpression {
+        let kind = try c.advance()
+        // The series name, the handler literal and the tag list of these data forms have no range.
+        var args: [GesArgument] = [.init(label: "_", value: unranged(.literal(.text(kind.text)), kind, c.previous))]
+        try c.newlines()
+        if try c.match(.comma) {
+            repeat {
+                try c.newlines()
+                args.append(try argument(c.takeNode(.argument)))
+                try c.newlines()
+            } while try c.match(.comma)
         }
-        if type == "handler" && c.is(.message) {
-            let name = try c.advance()
-            try c.expect(.leftParen)
-            try c.newlines()
-            var parameters: [GesParameter] = []
-            if !c.is(.rightParen) {
-                repeat {
-                    try c.newlines()
-                    let token = c.current
-                    let label = try c.match(.underscore) ? "_" : try c.identifier()
-                    parameters.append(.init(label: label, name: label == "_" ? "literal_" + String(parameters.count) : label, type: nil, location: location(token)))
-                    try c.newlines()
-                } while try c.match(.comma)
-            }
-            try c.expect(.rightParen)
-            try c.newlines()
-            try c.expect(.rightParen)
-            return node(.constructor(type, [.init(label: "_", value: unranged(.handler(name.text, parameters), name, c.previous))]), start, c.previous)
+        try c.expect(.rightParen)
+        return node(.constructor(type, args), from: start, to: c.previousToken)
+    }
+
+    func handlerConstructor(_ c: inout Cursor, _ type: String, _ start: Int) throws -> GesExpression {
+        let name = try c.advance()
+        try c.expect(.leftParen)
+        try c.newlines()
+        var parameters: [GesParameter] = []
+        if !c.is(.rightParen) {
+            repeat {
+                try c.newlines()
+                let token = c.current
+                let label = try c.match(.underscore) ? "_" : try c.identifier()
+                parameters.append(.init(label: label, name: label == "_" ? "literal_" + String(parameters.count) : label, type: nil, location: location(token)))
+                try c.newlines()
+            } while try c.match(.comma)
         }
-        if type == "message" && c.isNode(.messageExpression) {
-            var args: [GesArgument] = [.init(label: "_", value: try messageLiteral(c.takeNode()))]
-            try c.newlines()
-            if c.isNode(.tagClause) {
-                var t = cursor(try c.takeNode())
-                try t.expect(.with)
-                var tags = [try expression(&t)]
+        try c.expect(.rightParen)
+        try c.newlines()
+        try c.expect(.rightParen)
+        return node(.constructor(type, [.init(label: "_", value: unranged(.handler(name.text, parameters), name, c.previous))]), from: start, to: c.previousToken)
+    }
+
+    func messageConstructor(_ c: inout Cursor, _ type: String, _ start: Int) throws -> GesExpression {
+        var args: [GesArgument] = [.init(label: "_", value: try messageLiteral(c.takeNode()))]
+        try c.newlines()
+        if c.isNode(.tagClause) {
+            var t = cursor(try c.takeNode())
+            try t.expect(.with)
+            var tags = [try expression(&t)]
+            try t.newlines()
+            while try t.match(.comma) {
                 try t.newlines()
-                while try t.match(.comma) {
-                    try t.newlines()
-                    tags.append(try expression(&t))
-                    try t.newlines()
-                }
-                args.append(.init(label: "tags", value: unranged(.list(tags), start, c.previous)))
+                tags.append(try expression(&t))
+                try t.newlines()
             }
-            try c.newlines()
-            try c.expect(.rightParen)
-            return node(.constructor(type, args), start, c.previous)
+            args.append(.init(label: "tags", value: unranged(.list(tags), tokens[start], c.previous)))
         }
-        return node(.constructor(type, try argumentsAfterOpening(&c)), start, c.previous)
+        try c.newlines()
+        try c.expect(.rightParen)
+        return node(.constructor(type, args), from: start, to: c.previousToken)
     }
 
     func diceLiteral(_ literal: GesSyntaxNode) throws -> GesExpression {
@@ -709,45 +729,56 @@ extension GesSyntaxBinder {
     }
 
     // Each pipeline step is one selector node that extends the expression of the steps before it.
+    // Each step binds in its own function, so that the frames of nested pipelines stay small.
     func pipelineSteps(_ c: inout Cursor, _ base: GesExpression?) throws -> GesExpression {
         var result = base
         repeat {
             try c.newlines()
             var s = cursor(try c.takeNode(.collectionSelector))
-            let start = s.current
-            if s.isOwnToken && start.kind == .selector && Self.combinedSelectors.contains(start.text) {
-                let operation = String(try s.advance().text.dropFirst())
-                try s.newlines()
-                var sources = result.map { [$0] } ?? []
-                sources.append(try expression(&s))
-                while try s.match(.comma) {
-                    try s.newlines()
-                    sources.append(try expression(&s))
-                }
-                result = node(.combined(operation == "zip" ? "lockstep" : operation, sources), start, s.previous)
-            } else if try s.matchSelector(":split") {
-                guard let input = result else { throw Mismatch(token: s.position) }
-                try s.newlines()
-                try s.expect(.on)
-                try s.newlines()
-                let whitespace = try s.matchWord("whitespace")
-                let delimiter = whitespace ? node(.literal(.nothing), s.previous, s.previous) : try expression(&s)
-                result = ranged(.constructor(whitespace ? "__splitWhitespace" : "__split", whitespace ? [.init(label: "_", value: input)] : [.init(label: "_", value: input), .init(label: "_", value: delimiter)]), input)
-            } else {
-                guard let input = result else { throw Mismatch(token: s.position) }
-                let selector = try self.selector(&s)
-                if case .store(let typeName, let root) = input.kind, let read = Self.storeSelector(selector) {
-                    result = combined(.storeRead(typeName, root, read), input, nil, s.previous)
-                    try c.newlines()
-                    continue
-                }
-                let access = combined(.selector(input, selector), input, nil, s.previous)
-                // The object-pattern selector has no range, which leaves the whole access without one.
-                result = selector.operation == "objectMatch" ? GesExpression(access.kind, GesAstOptimizer.noRange(access.location)) : access
-            }
+            result = try pipelineStep(&s, result)
             try c.newlines()
         } while c.isNode(.collectionSelector)
         return result!
+    }
+
+    func pipelineStep(_ s: inout Cursor, _ result: GesExpression?) throws -> GesExpression {
+        if isCombinedSelector(s) { return try combinedStep(&s, result) }
+        if try s.matchSelector(":split") { return try splitStep(&s, result) }
+        guard let input = result else { throw Mismatch(token: s.position) }
+        let selector = try self.selector(&s)
+        return selectorAccess(input, selector, s.previousToken)
+    }
+
+    func isCombinedSelector(_ s: Cursor) -> Bool { s.isOwnToken && s.current.kind == .selector && Self.combinedSelectors.contains(s.current.text) }
+
+    func combinedStep(_ s: inout Cursor, _ result: GesExpression?) throws -> GesExpression {
+        let start = s.current
+        let operation = String(try s.advance().text.dropFirst())
+        try s.newlines()
+        var sources = result.map { [$0] } ?? []
+        sources.append(try expression(&s))
+        while try s.match(.comma) {
+            try s.newlines()
+            sources.append(try expression(&s))
+        }
+        return node(.combined(operation == "zip" ? "lockstep" : operation, sources), start, s.previous)
+    }
+
+    func splitStep(_ s: inout Cursor, _ result: GesExpression?) throws -> GesExpression {
+        guard let input = result else { throw Mismatch(token: s.position) }
+        try s.newlines()
+        try s.expect(.on)
+        try s.newlines()
+        let whitespace = try s.matchWord("whitespace")
+        let delimiter = whitespace ? node(.literal(.nothing), s.previous, s.previous) : try expression(&s)
+        return ranged(.constructor(whitespace ? "__splitWhitespace" : "__split", whitespace ? [.init(label: "_", value: input)] : [.init(label: "_", value: input), .init(label: "_", value: delimiter)]), input)
+    }
+
+    func selectorAccess(_ input: GesExpression, _ selector: GesSelector, _ end: Int) -> GesExpression {
+        if case .store(let typeName, let root) = input.kind, let read = Self.storeSelector(selector) { return combined(.storeRead(typeName, root, read), input, nil, tokens[end]) }
+        let access = combined(.selector(input, selector), input, nil, tokens[end])
+        // The object-pattern selector has no range, which leaves the whole access without one.
+        return selector.operation == "objectMatch" ? GesExpression(access.kind, GesAstOptimizer.noRange(access.location)) : access
     }
 
     // The selectors a store reads directly: `[:count]` without a condition, `[:keys]`, `[:values]` and `[:entries]`.
@@ -762,60 +793,81 @@ extension GesSyntaxBinder {
     }
 
     func selector(_ c: inout Cursor) throws -> GesSelector {
-        let start = c.current
-        if !(c.isOwnToken && start.kind.isSelector) { return .init(operation: "index", expressions: [try expression(&c)]) }
+        if !(c.isOwnToken && c.current.kind.isSelector) { return try indexSelector(&c) }
+        let start = c.currentIndex
         let op = String(try c.advance().text.dropFirst())
         try c.newlines()
         var s = GesSelector(operation: op)
+        try selectorClauses(&c, &s, op, start)
+        if op == "highest" { s.operation = "max" }
+        if op == "lowest" { s.operation = "min" }
+        s.location = location(from: start, to: c.previousToken)
+        return s
+    }
+
+    func indexSelector(_ c: inout Cursor) throws -> GesSelector { .init(operation: "index", expressions: [try expression(&c)]) }
+
+    // The clauses after the selector word; the forms with several parts bind in their own functions.
+    func selectorClauses(_ c: inout Cursor, _ s: inout GesSelector, _ op: String, _ start: Int) throws {
         let ends = c.atEnd
         switch op {
         case "keys", "values", "entries", "shuffle", "reverse": break
         case "any", "all", "filter": try bindingClause(&c, &s, word: "where")
         case "count", "sum", "average": if !ends { try bindingClause(&c, &s, word: op == "count" ? "where" : nil) }
-        case "fold", "reduce":
-            s.accumulator = try c.identifier()
-            if op == "fold" {
-                try c.expect(.be)
-                s.expressions.append(try expression(&c))
-            }
-            try c.expect(.comma)
-            try c.newlines()
-            s.names = try bindingNames(&c)
-            s.name = s.names[0]
-            try c.expect(.projectionArrow)
-            try c.newlines()
-            s.expressions.append(try expression(&c))
+        case "fold", "reduce": try foldClauses(&c, &s, op)
         case "foreach", "select", "min", "max", "highest", "lowest": try bindingClause(&c, &s, word: nil)
         case "first", "last", "single": if !ends { try bindingClause(&c, &s, word: "where") }
         case "map", "group", "order": try keyClause(&c, &s, op)
         case "distinct": if !ends { try keyClause(&c, &s, op) }
         case "sort": s.mode = try direction(&c)
-        case "contains":
-            if c.isWord("all") || c.isWord("any") { s.mode = try c.advance().text }
-            s.expressions = [try expression(&c)]
-        case "term": s.expressions = [try expression(&c)]
+        case "contains": try containsClause(&c, &s)
+        case "term": try termClause(&c, &s)
         case "draw": s.count = try positiveInteger(&c)
         case "choose": try chooseClauses(&c, &s, start)
-        case "take", "drop":
-            if c.isWord("first") || c.isWord("last") || c.isWord("highest") || c.isWord("lowest") {
-                s.mode = try c.advance().text
-                s.count = try positiveInteger(&c)
-            } else {
-                s = try pattern(c.takeNode(.dicePattern), operation: "takePattern")
-            }
-        case "has":
-            if c.isNode(.objectPattern) {
-                s.operation = "objectMatch"
-                s.expressions = [try collection(c.takeNode())]
-            } else {
-                s = try pattern(c.takeNode(.dicePattern), operation: "hasPattern")
-            }
+        case "take", "drop": try takeClauses(&c, &s)
+        case "has": try hasClause(&c, &s)
         default: throw Mismatch(token: c.position)
         }
-        if op == "highest" { s.operation = "max" }
-        if op == "lowest" { s.operation = "min" }
-        s.location = location(start, c.previous)
-        return s
+    }
+
+    func foldClauses(_ c: inout Cursor, _ s: inout GesSelector, _ op: String) throws {
+        s.accumulator = try c.identifier()
+        if op == "fold" {
+            try c.expect(.be)
+            s.expressions.append(try expression(&c))
+        }
+        try c.expect(.comma)
+        try c.newlines()
+        s.names = try bindingNames(&c)
+        s.name = s.names[0]
+        try c.expect(.projectionArrow)
+        try c.newlines()
+        s.expressions.append(try expression(&c))
+    }
+
+    func containsClause(_ c: inout Cursor, _ s: inout GesSelector) throws {
+        if c.isWord("all") || c.isWord("any") { s.mode = try c.advance().text }
+        s.expressions = [try expression(&c)]
+    }
+
+    func termClause(_ c: inout Cursor, _ s: inout GesSelector) throws { s.expressions = [try expression(&c)] }
+
+    func takeClauses(_ c: inout Cursor, _ s: inout GesSelector) throws {
+        if c.isWord("first") || c.isWord("last") || c.isWord("highest") || c.isWord("lowest") {
+            s.mode = try c.advance().text
+            s.count = try positiveInteger(&c)
+        } else {
+            s = try pattern(c.takeNode(.dicePattern), operation: "takePattern")
+        }
+    }
+
+    func hasClause(_ c: inout Cursor, _ s: inout GesSelector) throws {
+        if c.isNode(.objectPattern) {
+            s.operation = "objectMatch"
+            s.expressions = [try collection(c.takeNode())]
+        } else {
+            s = try pattern(c.takeNode(.dicePattern), operation: "hasPattern")
+        }
     }
 
     func bindingClause(_ c: inout Cursor, _ s: inout GesSelector, word: String?) throws {
@@ -846,7 +898,7 @@ extension GesSyntaxBinder {
         return try c.advance().text
     }
 
-    func chooseClauses(_ c: inout Cursor, _ s: inout GesSelector, _ start: GesToken) throws {
+    func chooseClauses(_ c: inout Cursor, _ s: inout GesSelector, _ start: Int) throws {
         s.name = ""
         s.count = try positiveInteger(&c)
         try c.newlines()
@@ -867,7 +919,7 @@ extension GesSyntaxBinder {
             s.weightNames = try bindingNames(&c)
             s.weightName = s.weightNames[0]
             try c.expect(.projectionArrow)
-            if s.expressions.isEmpty { s.expressions = [node(.literal(.boolean(true)), start, c.previous)] }
+            if s.expressions.isEmpty { s.expressions = [node(.literal(.boolean(true)), from: start, to: c.previousToken)] }
             s.expressions.append(try expression(&c))
         }
     }

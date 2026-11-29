@@ -1123,8 +1123,9 @@ RuntimeObserver receives synchronous callbacks in exact dispatch order:
 - `MessagePublished(message, id, result)` after local/outbound Publish processing;
 - `DispatchStarted(message, id, dispatchSignatureId)` immediately before a handler;
 - `DispatchCompleted(message, id, dispatchSignatureId)` when the handler boundary closes, including cleanup after a handler failure or limit;
-- `DispatchSkipped(message, id, dispatchSignatureId)` instead of the two dispatch callbacks when a `resolved` argument of
-  the handler is missing (*Since: Unreleased*);
+- `DispatchSkipped(message, id, dispatchSignatureId, argument)` (Swift `dispatchSkipped(_:id:signatureID:argument:)`)
+  instead of the two dispatch callbacks when a `resolved` argument of the handler is missing or its resolver failed,
+  with the argument's zero-based position; a failure is reported through `RuntimeError` first (*Since: Unreleased*);
 - `RuntimeLimitReached(name, detail, limit)` for a limit stop;
 - `RuntimeError(diagnostic)` for a runtime diagnostic;
 - `MessageScheduled(message, id, deadline, publish, name, period)` once when a

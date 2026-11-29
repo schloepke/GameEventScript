@@ -1696,7 +1696,7 @@ interface GameEventScript.Api.IGesPublishSink
   method System.Boolean Publish(GameEventScript.Api.GameEventScriptMessage message)
 interface GameEventScript.Api.IGesRuntimeObserver
   method System.Void DispatchCompleted(GameEventScript.Api.GameEventScriptMessage message, System.Int64 id, System.String dispatchSignatureId)
-  method System.Void DispatchSkipped(GameEventScript.Api.GameEventScriptMessage message, System.Int64 id, System.String dispatchSignatureId)
+  method System.Void DispatchSkipped(GameEventScript.Api.GameEventScriptMessage message, System.Int64 id, System.String dispatchSignatureId, System.Int32 argument)
   method System.Void DispatchStarted(GameEventScript.Api.GameEventScriptMessage message, System.Int64 id, System.String dispatchSignatureId)
   method System.Void HostReset()
   method System.Void MessageDiscarded(System.Int64 id)

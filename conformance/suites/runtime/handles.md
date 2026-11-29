@@ -2840,6 +2840,7 @@ steps:
         id: "1"
         message: { name: Seen, args: [{ name: target, value: { type: ":Handle", value: "@Target:9" } }] }
         signatureId: "Seen(target)"
+        argument: 0
       - event: dispatchStarted
         id: "1"
         message: { name: Seen, args: [{ name: target, value: { type: ":Handle", value: "@Target:9" } }] }
@@ -2852,6 +2853,275 @@ steps:
         id: "1"
         message: { name: Seen, args: [{ name: target, value: { type: ":Handle", value: "@Target:9" } }] }
         signatureId: "Seen(target)"
+```
+
+---
+
+## Test: a cache resolver failing at receive skips only its handlers
+
+A cache resolver that fails while a message is received does not escape `Receive` and drops nothing: each handler that marks the argument `resolved` records `runtime.handleResolveFailed` and is skipped, naming the argument's position; the other handlers run and the route continues.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: resolved-cache-failure-skips
+sources:
+  - name: resolved-cache-failure-skips.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  resolvers: [Target]
+  caches: [Target]
+  answers:
+    - { handle: "@Target:4", fail: true }
+```
+
+### Source code under test
+
+```ges
+module main
+on Seen(note as :Text, target as @Target resolved) {
+  emit Out(label: target.label)
+}
+on Seen(note as :Text, target as @Target) {
+  emit Other(note: note)
+}
+on Ping() {
+  emit Pong()
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| seen | Seen | completion | |
+| ping | Ping | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  seen:
+    input:
+      args:
+        - name: note
+          value: { type: ":Text", value: "n" }
+        - name: target
+          value: { type: ":Handle", value: "@Target:4" }
+      route: { source: 1, route: 0, latest: false }
+    local:
+      - name: Other
+        args:
+          - name: note
+            value: { type: ":Text", value: "n" }
+    diagnostics:
+      - phase: runtime
+        code: runtime.handleResolveFailed
+        symbol: "@Target:4"
+        programName: "main"
+        handlerName: "Seen(note,target)"
+    trace:
+      - event: diagnostic
+        diagnostic: { phase: runtime, code: runtime.handleResolveFailed, symbol: "@Target:4", programName: main, handlerName: "Seen(note,target)" }
+      - event: dispatchSkipped
+        id: "1"
+        message: { name: Seen, args: [{ name: note, value: { type: ":Text", value: "n" } }, { name: target, value: { type: ":Handle", value: "@Target:4" } }] }
+        signatureId: "Seen(note,target)"
+        argument: 1
+      - event: dispatchStarted
+        id: "1"
+        message: { name: Seen, args: [{ name: note, value: { type: ":Text", value: "n" } }, { name: target, value: { type: ":Handle", value: "@Target:4" } }] }
+        signatureId: "Seen(note,target)"
+      - event: emit
+        id: "0"
+        message: { name: Other, args: [{ name: note, value: { type: ":Text", value: "n" } }] }
+        accepted: false
+      - event: dispatchCompleted
+        id: "1"
+        message: { name: Seen, args: [{ name: note, value: { type: ":Text", value: "n" } }, { name: target, value: { type: ":Handle", value: "@Target:4" } }] }
+        signatureId: "Seen(note,target)"
+  ping:
+    input:
+      route: { source: 1, route: 0, latest: false }
+    local:
+      - name: Pong
+```
+
+---
+
+## Test: an authoritative resolver failing at dispatch skips only its handlers
+
+An authoritative resolver that fails for a `resolved` argument records the failure for each handler that marks it and skips that handler; the other handlers run.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: resolved-authoritative-failure-skips
+sources:
+  - name: resolved-authoritative-failure-skips.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  answers:
+    - { handle: "@Target:4", fail: true }
+```
+
+### Source code under test
+
+```ges
+module main
+on Seen(note as :Text, target as @Target resolved) {
+  emit Out(label: target.label)
+}
+on Seen(note as :Text, target as @Target) {
+  emit Other(note: note)
+}
+on Ping() {
+  emit Pong()
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| seen | Seen | completion | |
+| ping | Ping | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  seen:
+    input:
+      args:
+        - name: note
+          value: { type: ":Text", value: "n" }
+        - name: target
+          value: { type: ":Handle", value: "@Target:4" }
+      route: { source: 1, route: 0, latest: false }
+    local:
+      - name: Other
+        args:
+          - name: note
+            value: { type: ":Text", value: "n" }
+    diagnostics:
+      - phase: runtime
+        code: runtime.handleResolveFailed
+        symbol: "@Target:4"
+        programName: "main"
+        handlerName: "Seen(note,target)"
+    trace:
+      - event: diagnostic
+        diagnostic: { phase: runtime, code: runtime.handleResolveFailed, symbol: "@Target:4", programName: main, handlerName: "Seen(note,target)" }
+      - event: dispatchSkipped
+        id: "1"
+        message: { name: Seen, args: [{ name: note, value: { type: ":Text", value: "n" } }, { name: target, value: { type: ":Handle", value: "@Target:4" } }] }
+        signatureId: "Seen(note,target)"
+        argument: 1
+      - event: dispatchStarted
+        id: "1"
+        message: { name: Seen, args: [{ name: note, value: { type: ":Text", value: "n" } }, { name: target, value: { type: ":Handle", value: "@Target:4" } }] }
+        signatureId: "Seen(note,target)"
+      - event: emit
+        id: "0"
+        message: { name: Other, args: [{ name: note, value: { type: ":Text", value: "n" } }] }
+        accepted: false
+      - event: dispatchCompleted
+        id: "1"
+        message: { name: Seen, args: [{ name: note, value: { type: ":Text", value: "n" } }, { name: target, value: { type: ":Handle", value: "@Target:4" } }] }
+        signatureId: "Seen(note,target)"
+  ping:
+    input:
+      route: { source: 1, route: 0, latest: false }
+    local:
+      - name: Pong
+```
+
+---
+
+## Test: a message whose handlers are all skipped counts as delivered
+
+When the resolver fails for every handler of a message, each is skipped and the message still counts as delivered, so no `undeliverable` handler runs.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: resolved-all-skipped-delivered
+sources:
+  - name: resolved-all-skipped-delivered.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  resolvers: [Target]
+  caches: [Target]
+  answers:
+    - { handle: "@Target:4", fail: true }
+```
+
+### Source code under test
+
+```ges
+module main
+on Seen(note as :Text, target as @Target resolved) {
+  emit Out(label: target.label)
+}
+on undeliverable as rejected {
+  emit Unexpected()
+}
+on Ping() {
+  emit Pong()
+}
+on Pong() {}
+on Unexpected() {}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| seen | Seen | completion | |
+| ping | Ping | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  seen:
+    input:
+      args:
+        - name: note
+          value: { type: ":Text", value: "n" }
+        - name: target
+          value: { type: ":Handle", value: "@Target:4" }
+      route: { source: 1, route: 0, latest: false }
+    local: []
+    diagnostics:
+      - phase: runtime
+        code: runtime.handleResolveFailed
+        symbol: "@Target:4"
+        programName: "main"
+        handlerName: "Seen(note,target)"
+    trace:
+      - event: diagnostic
+        diagnostic: { phase: runtime, code: runtime.handleResolveFailed, symbol: "@Target:4", programName: main, handlerName: "Seen(note,target)" }
+      - event: dispatchSkipped
+        id: "1"
+        message: { name: Seen, args: [{ name: note, value: { type: ":Text", value: "n" } }, { name: target, value: { type: ":Handle", value: "@Target:4" } }] }
+        signatureId: "Seen(note,target)"
+        argument: 1
+  ping:
+    input:
+      route: { source: 1, route: 0, latest: false }
+    local:
+      - name: Pong
 ```
 
 ---

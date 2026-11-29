@@ -35,6 +35,11 @@ final class GesSyntaxBinder {
         // The last token consumed, as the parser's previous token.
         var previous: GesToken { tokens[max(previousIndex, 0)] }
 
+        // The indices of `current` and `previous`, which recursive binding passes instead of token copies.
+        var currentIndex: Int { min(position, tokens.count - 1) }
+
+        var previousToken: Int { max(previousIndex, 0) }
+
         var atEnd: Bool { position >= end }
 
         var node: GesSyntaxNode? { child < children.count && children[child].firstToken == position ? children[child] : nil }
@@ -194,6 +199,11 @@ final class GesSyntaxBinder {
     }
 
     func node(_ kind: GesExpression.Kind, _ start: GesToken, _ end: GesToken) -> GesExpression { .init(kind, location(start, end)) }
+
+    // From the token at index `start` to the token at index `end`.
+    func location(from start: Int, to end: Int) -> GesSourceLocation { location(tokens[start], tokens[end]) }
+
+    func node(_ kind: GesExpression.Kind, from start: Int, to end: Int) -> GesExpression { .init(kind, location(from: start, to: end)) }
 
     // A node without a source range, as the parser's unranged nodes.
     func unranged(_ kind: GesExpression.Kind, _ start: GesToken, _ end: GesToken) -> GesExpression { .init(kind, GesAstOptimizer.noRange(location(start, end))) }
@@ -540,48 +550,73 @@ final class GesSyntaxBinder {
         return [try statement(c.takeNode())]
     }
 
+    // Statements nest through blocks, so each form binds in its own function to keep the frames of this path small.
     func statement(_ node: GesSyntaxNode) throws -> GesStatement {
         var c = cursor(node)
-        let start = c.current
-        let kind: GesStatement.Kind
-        switch node.kind {
-        case .assemblyBlock:
-            try c.expectWord("asm")
-            kind = .assembly(try assemblyBlock(&c, nil, allowSend: true))
-        case .emitStatement, .publishStatement:
-            // A delayed send statement is a send expression after its keyword that starts at `after`; a send expression
-            // as the sent value, as in `emit emit Done()`, starts with its own keyword and binds as an ordinary value.
-            if let send = node.children.first, send.kind == .sendExpression, ![.emit, .publish].contains(c.tokens[send.firstToken].kind) {
-                let publish = try c.advance().kind == .publish
-                try c.newlines()
-                let send = try bindSend(c.takeNode(.sendExpression), publish: publish, start: start)
-                return GesStatement(kind: .expression(send), location: send.location)
-            }
-            kind = try publishStatement(&c)
-        case .letStatement:
-            try c.expect(.let)
-            let name = try c.identifier()
-            try c.expect(.be)
-            kind = .letBinding(name, try assemblyOrExpression(&c, name, allowSend: true))
-        case .ifStatement:
-            try c.expect(.if)
-            kind = try condition(&c)
-        case .forStatement:
-            try c.expect(.for)
-            kind = try forClause(&c, start)
-        case .seededRandomStatement:
-            try c.advance()
-            try c.newlines()
-            try c.expect(.with)
-            let seed = try expression(&c)
-            kind = .seeded(seed, try body(&c))
-        case .expressionStatement:
-            kind = .expression(try expression(&c))
-        default:
-            throw Mismatch(token: node.firstToken)
-        }
-        return .init(kind: kind, location: location(start, c.previous))
+        let start = c.currentIndex
+        if isDelayedSend(node) { return try delayedSend(&c, start) }
+        let kind = try statementKind(&c, node, start)
+        return .init(kind: kind, location: location(from: start, to: c.previousToken))
     }
+
+    func statementKind(_ c: inout Cursor, _ node: GesSyntaxNode, _ start: Int) throws -> GesStatement.Kind {
+        switch node.kind {
+        case .assemblyBlock: return try assemblyStatement(&c)
+        case .emitStatement, .publishStatement: return try publishStatement(&c)
+        case .letStatement: return try letStatement(&c)
+        case .ifStatement: return try ifStatement(&c)
+        case .forStatement: return try forStatement(&c, start)
+        case .seededRandomStatement: return try seededStatement(&c)
+        case .expressionStatement: return try expressionStatement(&c)
+        default: throw Mismatch(token: node.firstToken)
+        }
+    }
+
+    // A delayed send statement is a send expression after its keyword that starts at `after`; a send expression
+    // as the sent value, as in `emit emit Done()`, starts with its own keyword and binds as an ordinary value.
+    func isDelayedSend(_ node: GesSyntaxNode) -> Bool {
+        guard node.kind == .emitStatement || node.kind == .publishStatement, let send = node.children.first, send.kind == .sendExpression else { return false }
+        return ![.emit, .publish].contains(tokens[send.firstToken].kind)
+    }
+
+    func delayedSend(_ c: inout Cursor, _ start: Int) throws -> GesStatement {
+        let publish = try c.advance().kind == .publish
+        try c.newlines()
+        let send = try bindSend(c.takeNode(.sendExpression), publish: publish, start: tokens[start])
+        return GesStatement(kind: .expression(send), location: send.location)
+    }
+
+    func assemblyStatement(_ c: inout Cursor) throws -> GesStatement.Kind {
+        try c.expectWord("asm")
+        return .assembly(try assemblyBlock(&c, nil, allowSend: true))
+    }
+
+    func letStatement(_ c: inout Cursor) throws -> GesStatement.Kind {
+        try c.expect(.let)
+        let name = try c.identifier()
+        try c.expect(.be)
+        return .letBinding(name, try assemblyOrExpression(&c, name, allowSend: true))
+    }
+
+    func ifStatement(_ c: inout Cursor) throws -> GesStatement.Kind {
+        try c.expect(.if)
+        return try condition(&c)
+    }
+
+    func forStatement(_ c: inout Cursor, _ start: Int) throws -> GesStatement.Kind {
+        try c.expect(.for)
+        return try forClause(&c, tokens[start])
+    }
+
+    func seededStatement(_ c: inout Cursor) throws -> GesStatement.Kind {
+        try c.advance()
+        try c.newlines()
+        try c.expect(.with)
+        let seed = try expression(&c)
+        return .seeded(seed, try body(&c))
+    }
+
+    func expressionStatement(_ c: inout Cursor) throws -> GesStatement.Kind { .expression(try expression(&c)) }
 
     func publishStatement(_ c: inout Cursor) throws -> GesStatement.Kind {
         let start = c.current
@@ -603,26 +638,32 @@ final class GesSyntaxBinder {
         repeat {
             try c.newlines()
             if c.isNode(.block) && !conditions.isEmpty { break }
-            var condition = cursor(try c.takeNode(.ifCondition))
-            let conditionStart = condition.current
-            var binding: String?
-            if try condition.match(.let) {
-                binding = try condition.identifier()
-                try condition.expect(.be)
-            }
-            let value = try expression(&condition)
-            conditions.append((binding, value, location(conditionStart, condition.previous)))
+            conditions.append(try ifCondition(c.takeNode(.ifCondition)))
             try c.newlines()
         } while try c.match(.semicolon)
         let then = try body(&c)
-        var otherwise: [GesStatement] = []
-        try c.newlines()
-        if c.isNode(.elseClause) {
-            var e = cursor(try c.takeNode())
-            try e.expect(.else)
-            otherwise = try body(&e)
-        }
+        let otherwise = try elseBody(&c)
         return .condition(conditions, then, otherwise)
+    }
+
+    func ifCondition(_ node: GesSyntaxNode) throws -> (binding: String?, value: GesExpression, location: GesSourceLocation) {
+        var condition = cursor(node)
+        let start = condition.currentIndex
+        var binding: String?
+        if try condition.match(.let) {
+            binding = try condition.identifier()
+            try condition.expect(.be)
+        }
+        let value = try expression(&condition)
+        return (binding, value, location(from: start, to: condition.previousToken))
+    }
+
+    func elseBody(_ c: inout Cursor) throws -> [GesStatement] {
+        try c.newlines()
+        guard c.isNode(.elseClause) else { return [] }
+        var e = cursor(try c.takeNode())
+        try e.expect(.else)
+        return try body(&e)
     }
 
     // A for clause; a nested `and` clause starts at its `and` token.

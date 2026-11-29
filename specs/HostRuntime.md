@@ -439,9 +439,12 @@ mark none is queued as before.
   state. A handle without a registered resolver counts as missing. Handles nested in the states are not resolved.
 - **Skipping.** When a `resolved` argument of a handler is missing, that handler does not run. The host increments
   `SkippedDispatchCount` (Swift `skippedDispatchCount`) and reports `DispatchSkipped` (Swift `dispatchSkipped`) to the
-  observer with the message's send ID and the handler's signature; the message's other handlers run. An invalid answer or
-  a failing resolver records `runtime.invalidHandleState` or `runtime.handleResolveFailed` for the handler, which is
-  skipped too.
+  observer with the message's send ID, the handler's signature and the zero-based position of the first missing
+  argument; the message's other handlers run. An invalid answer or a failing resolver, a fatal runtime failure included,
+  fails the handle for the whole message: each handler that marks it records `runtime.invalidHandleState`,
+  `runtime.handleResolveFailed` or the fatal failure's own code for itself, naming the handle, and is skipped the same
+  way. A cache resolver that fails while a message is received fails its handles in the message's snapshot, so nothing
+  escapes `Receive` and the message is not dropped. A message whose handlers are all skipped counts as delivered.
 
 ### Stores
 

@@ -299,6 +299,10 @@ public final class GameEventScriptHost {
                     if let existing = handleResolvers[name], (existing.resolver as? GesInternalStore)?.type.isInternal != true {
                         throw Self.linkError(GesDiagnosticCodes.linkMismatchedStoreType, "The handle type \(name) has a resolver of the host and cannot be declared internal.", program)
                     }
+                    // The validator knows only the store's own key; the root's key is known once the root is linked.
+                    if layout.entryBytes < 8 + Self.keyBytes(type) {
+                        throw Self.linkError(GesDiagnosticCodes.linkMismatchedStoreType, "The internal handle type \(name) declares fewer entry bytes than its key needs.", program)
+                    }
                     guard let (store, made) = storage.declare(type, layout.hash, layout.entryBytes) else {
                         throw Self.linkError(GesDiagnosticCodes.linkMismatchedStoreType, "A loaded Program declares the internal handle type \(name) differently.", program)
                     }
@@ -314,6 +318,14 @@ public final class GameEventScriptHost {
         }
         return created
     }
+
+    // The bytes of a type's key at its largest: a Text 2 plus its maximum length, an integer 8; a part adds to its root's key.
+    private static func keyBytes(_ type: GesHandleType) -> Int64 {
+        if let id = type.id { return keyBytes(id) }
+        return (type.root.map { keyBytes($0) } ?? 0) + (type.part.map { keyBytes($0) } ?? 0)
+    }
+
+    private static func keyBytes(_ key: GesHandleKey) -> Int64 { key.isText ? 2 + key.maxLength : 8 }
 
     private static func storeKey(_ layout: GesStoreTypeLayout, _ part: Bool) -> GesHandleKey {
         part

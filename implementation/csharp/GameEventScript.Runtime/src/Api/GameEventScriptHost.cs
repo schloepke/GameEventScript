@@ -223,6 +223,9 @@ public sealed partial class GameEventScriptHost
                     var type = GesHandleType.CreateInternal(name, program.StringConstants.Resolve(layout.StateName), key, root, layout.Parted);
                     if (HandleResolvers.TryGetValue(name, out var existing) && existing.Resolver is not GesInternalStore { Type.IsInternal: true })
                         throw LinkError(GesDiagnosticCodes.LinkMismatchedStoreType, $"The handle type {name} has a resolver of the host and cannot be declared internal.", program);
+                    // The validator knows only the store's own key; the root's key is known once the root is linked.
+                    if (layout.EntryBytes < 8 + KeyBytes(type))
+                        throw LinkError(GesDiagnosticCodes.LinkMismatchedStoreType, $"The internal handle type {name} declares fewer entry bytes than its key needs.", program);
                     var store = Storage.Declare(type, layout.Hash, layout.EntryBytes, out var made)
                         ?? throw LinkError(GesDiagnosticCodes.LinkMismatchedStoreType, $"A loaded Program declares the internal handle type {name} differently.", program);
                     if (!made) continue;
@@ -241,6 +244,12 @@ public sealed partial class GameEventScriptHost
 
         return created;
     }
+
+    // The bytes of a type's key at its largest: a Text 2 plus its maximum length, an integer 8; a part adds to its root's key.
+    private static long KeyBytes(GesHandleType type)
+        => type.Id is { } id ? KeyBytes(id) : (type.Root is { } root ? KeyBytes(root) : 0) + (type.Part is { } part ? KeyBytes(part) : 0);
+
+    private static long KeyBytes(GesHandleKey key) => key.IsText ? 2 + key.MaxLength : 8;
 
     private static GesHandleKey StoreKey(GesStoreTypeLayout layout, bool part)
         => part

@@ -241,7 +241,8 @@ a part only with a root. A present Text key has zero minimum and maximum and a p
 maximum length; a present integer key has a minimum no greater than its maximum and a
 zero maximum length; an absent key is all zero. A Text key's own bytes are 2 plus its
 maximum length, an integer key's are 8; a root key belongs to the root's entry. Unknown flags or any other shape fail
-with `InvalidProgram`.
+with `InvalidProgram`. The root's key bytes are known only once the root is linked, so the host checks
+the complete key when it loads the Program ([HostRuntime](HostRuntime.md#internal-stores)).
 
 The type hash is the [FNV-1a 64](Schemas.md#canonical-form) hash of the handle type's
 canonical form followed by one line per field of the state record, computed fields

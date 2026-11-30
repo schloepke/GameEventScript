@@ -3,8 +3,9 @@
 
 import ConformanceInstrumentation
 import GameEventScriptCompiler
-import GameEventScriptRuntime
 import XCTest
+
+@_spi(Compiler) @testable import GameEventScriptRuntime
 
 /// Host configuration of the storage (limit, log capacity, reset) has no Conformance transport, and the commit's
 /// allocation behaviour needs a native measurement, as in the C# tests.
@@ -133,6 +134,61 @@ final class TransactionTests: XCTestCase {
         XCTAssertEqual(seen.seen, ["#applied Infinity [Infinity, Infinity, -Infinity] 2"])
         try host.reset()
         XCTAssertEqual(host.droppedWrites, 3)
+    }
+
+    func testLoadRejectsAnEntrySizeBelowTheKeyWithItsRoot() throws {
+        // The validator knows only the part's own key; the root's 2 + 16 bytes are known once @Unit is linked.
+        let program = try GesProgramBuilder()
+            .addScript(
+                """
+                record :Unit as { name: :Text default "" }
+                handle @Unit of :Unit with id :Text max 16
+                record :Part as { mass: :Number default 1 }
+                handle @Part of :Part keyed by @Unit with part :Number integer between 0 and 7
+                on Go(key) { transaction { set @Part(@Unit('a'), 3).mass to key } }
+                """
+            )
+            .compile()
+        var entries = program.bindings.entries
+        let index = try XCTUnwrap(entries.firstIndex { $0.kind == .storeType && program.stringConstants[Int($0.name)] == "Part" })
+        let source = entries[index]
+        let layout = GesStoreTypeLayout.read(source.argumentNames)
+        let forged = GesStoreTypeLayout(
+            hash: layout.hash,
+            stateName: layout.stateName,
+            flags: layout.flags,
+            rootName: layout.rootName,
+            idMinimum: layout.idMinimum,
+            idMaximum: layout.idMaximum,
+            idMaxLength: layout.idMaxLength,
+            partMinimum: layout.partMinimum,
+            partMaximum: layout.partMaximum,
+            partMaxLength: layout.partMaxLength,
+            entryBytes: 8 + 8
+        )
+        entries[index] = GesBindingSegment.Entry(kind: source.kind, name: source.name, argumentNames: forged.write())
+        let copy = GameEventScriptProgram(
+            formatVersion: program.formatVersion,
+            moduleName: program.moduleName,
+            programVersion: program.metadata.programVersion,
+            requiredRegisterCount: program.metadata.requiredRegisterCount,
+            requiredCallStackDepth: program.metadata.requiredCallStackDepth,
+            stringConstants: Array(program.stringConstants),
+            uint16IndexLists: program.uint16IndexLists.map { Array($0) },
+            bindings: entries,
+            code: program.code.instructions,
+            debugSymbols: nil,
+            sourceMap: nil,
+            sourceArchive: nil,
+            buildMetadata: nil,
+            opaqueSections: []
+        )
+        try copy.validate()
+
+        let host = try GameEventScriptHost.makeBuilder().build()
+        XCTAssertThrowsError(try host.load(copy)) { error in XCTAssertEqual((error as? GesDynamicLinkError)?.diagnostic.code, GesDiagnosticCodes.linkMismatchedStoreType) }
+        _ = try host.load(program)
+        _ = try host.startForTest()
     }
 
     func testAStoreSnapshotPrintedAsADocumentReadsBackEqual() throws {

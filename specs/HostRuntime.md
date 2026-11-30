@@ -554,6 +554,8 @@ registrations take effect, when
 - a type is keyed by a root that neither the Program nor the host declares;
 - the host already has a resolver of its own for the type's name;
 - a loaded Program declares the type with another type hash or another entry size;
+- the type's entry size is below 8 plus the bytes of its complete key, the root's key
+  included ([BinaryFormat](BinaryFormat.md#required-payloads));
 - the Program's types are keyed in a cycle.
 
 A failed `Load` forgets the stores it created. A root that the

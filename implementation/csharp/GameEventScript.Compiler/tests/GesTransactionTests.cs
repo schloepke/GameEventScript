@@ -168,6 +168,37 @@ public sealed class GesTransactionTests
     }
 
     [TestMethod]
+    public void LoadRejectsAnEntrySizeBelowTheKeyWithItsRoot()
+    {
+        // The validator knows only the part's own key; the root's 2 + 16 bytes are known once @Unit is linked.
+        var program = new GesProgramBuilder().AddScript("""
+            record :Unit as { name: :Text default "" }
+            handle @Unit of :Unit with id :Text max 16
+            record :Part as { mass: :Number default 1 }
+            handle @Part of :Part keyed by @Unit with part :Number integer between 0 and 7
+            on Go(key) { transaction { set @Part(@Unit('a'), 3).mass to key } }
+            """).Compile();
+        var entries = program.Bindings.Entries.ToArray();
+        var index = Array.FindIndex(entries, entry => entry.Kind == GesBinaryBindKind.StoreType && program.StringConstants.Resolve(entry.Name) == "Part");
+        var layout = GesStoreTypeLayout.Read(entries[index].ArgumentNames);
+        var forged = new GesStoreTypeLayout(layout.Hash, layout.StateName, layout.Flags, layout.RootName, layout.IdMinimum, layout.IdMaximum,
+            layout.IdMaxLength, layout.PartMinimum, layout.PartMaximum, layout.PartMaxLength, 8 + 8);
+        var source = entries[index];
+        entries[index] = new GesBindingSegment.Entry(source.Kind, source.Name, forged.Write(), source.EntryAddress, source.Id, source.RequiredTags,
+            source.ExcludedTags, source.RequiredRegisterCount, source.RequiredCallStackDepth);
+        var copy = new GameEventScriptProgram(program.FormatVersion, program.ModuleName, program.ProgramVersion, program.RequiredRegisterCount,
+            program.RequiredCallStackDepth, program.StringConstants, program.UInt16IndexLists, new GesBindingSegment(entries), program.Code,
+            program.DebugSymbols, program.SourceMap, program.SourceArchive, program.BuildMetadata, program.OpaqueSections);
+        copy.Validate();
+
+        var host = GameEventScriptHost.CreateBuilder().Build();
+        var error = Assert.ThrowsExactly<GesDynamicLinkException>(() => host.Load(copy));
+        Assert.AreEqual(GesDiagnosticCodes.LinkMismatchedStoreType, error.Diagnostic.Code);
+        host.Load(program);
+        Assert.AreEqual(GesStartState.Ready, host.Start().State);
+    }
+
+    [TestMethod]
     [TestCategory("Performance")]
     [TestCategory("Allocation")]
     public void CommittingAnExistingEntryHasNoPerTransactionAllocation()

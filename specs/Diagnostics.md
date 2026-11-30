@@ -164,7 +164,7 @@ Program reads the state of a handle type without a registered resolver) and
 `link.mismatchedHandleType` (the registered handle type's link hash differs from the
 Program's), both with the handle type name in `symbol`. **Since: Unreleased:**
 `link.mismatchedStoreType` (the Program declares an internal handle type that a loaded
-Program declared differently, or whose name a handle resolver of the host already owns;
+Program declared differently, whose entry size is below its complete key, or whose name a handle resolver of the host already owns;
 [Host runtime](HostRuntime.md#internal-stores)) with the Program's module name in
 `programName`. `link.initializationQueueFull` rejects loading when the
 host cannot enqueue the instance's initialization snapshot. It carries the

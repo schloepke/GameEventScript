@@ -498,12 +498,15 @@ a source is an argument error; a native source for a type a loaded Program decla
 Only external types with a state take these registrations; the host's storage keeps revisions or content hashes, not
 SHA digests.
 
+- **One source per block.** A block writes the types of at most one source: the host's own storage, internal stores
+  included, counts as one source and each native source as another. A block that writes more is rejected as a whole with
+  `#severalSources` when it commits, before any record rule, the storage limit or a `Commit`, so a commit is all or
+  nothing. Work that spans several sources belongs to several blocks.
 - **Commit.** After a block passed every verb, record rule and the [storage limit](#transactions), and before it takes
-  its transaction id, the host passes each writable source the changes of its type in one `Commit` call, in key order,
+  its transaction id, the host passes the writable source the changes of its type in one `Commit` call, in key order,
   each with its kind (`Created`, `Changed`, `Removed`) and its normalized state. Reads of the committed entries show the new
   states at once, and the host fires the block's watchers once, as for an internal store. A source never reports its
-  commits back. A throwing `Commit` rejects the block with `#sourceFailed`; the sources called before keep what they took,
-  and their entries read and fire their watchers as committed. A block that writes an entry its source answers *not
+  commits back. A throwing `Commit` rejects the block with `#sourceFailed`, and the host changes nothing. A block that writes an entry its source answers *not
   visible* for is rejected with `#sourceFailed` before any `Commit`.
 - **Reports.** A native source reports the changes it makes itself with `ReportChanges(changes)` (Swift
   `reportChanges(_:)`), one batch per call, from the host's serial path. The next frame applies the batches in report

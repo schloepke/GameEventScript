@@ -21,7 +21,8 @@ tags: [stores, transactions, host, ownership]
 
 These cases verify [ownership](../../../specs/Language.md#ownership) of external handle types: a transaction block
 commits to a type the host owns through a writable [source](../../../specs/HostRuntime.md#sources), is rejected with
-`#readOnly` on a type only a read-only source serves and with `#notOwned` on a type no source serves, deferred sends
+`#readOnly` on a type only a read-only source serves, with `#notOwned` on a type no source serves and with
+`#severalSources` when it writes more than one source, deferred sends
 watch exactly the types the host owns and fire once per reported batch, and the
 [standard host library](../../../specs/Language.md#standard-libraries) reads the host's own storage.
 
@@ -462,10 +463,82 @@ steps:
 
 ---
 
+## Test: a block that writes several sources is rejected as a whole
+
+The host's own storage, its internal stores included, is one source and a writable native source another. A block that
+writes both is rejected with `#severalSources` before the source sees any change: neither store changes and the
+watcher does not fire. Two blocks, one per source, both commit.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: several-sources-rejects
+sources:
+  - name: several-sources-rejects.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  resolvers: []
+  sources: [Target]
+  access: { Target: writable }
+  answers:
+    - { handle: "@Target:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\n" }
+```
+
+### Source code under test
+
+```ges
+module main
+record :Unit as { hp: :Number default 50 }
+handle @Unit of :Unit with id :Number integer between 1 and 99
+on Write(target as @Target) {
+  emit on change of target Changed()
+  let both be transaction { set @Unit(1).hp to 10; set target.strength to 7 }
+  emit Out(status: both.status, reason: both.reason, own: @Unit[:bytes], strength: target.strength)
+  let own be transaction { set @Unit(1).hp to 10 }
+  let theirs be transaction { set target.strength to 7 }
+  emit Out(own: own.status, theirs: theirs.status, strength: target.strength)
+}
+on Changed { emit Noticed() }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| write | Write | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  write:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local:
+      - name: Out
+        args:
+          - { name: status, value: { type: ":Tag", value: "rejected" } }
+          - { name: reason, value: { type: ":Tag", value: "severalSources" } }
+          - { name: own, value: { type: ":Number.int64", value: "0" } }
+          - { name: strength, value: { type: ":Number.int64", value: "42" } }
+      - { name: Changed }
+      - name: Out
+        args:
+          - { name: own, value: { type: ":Tag", value: "applied" } }
+          - { name: theirs, value: { type: ":Tag", value: "applied" } }
+          - { name: strength, value: { type: ":Number.int64", value: "7" } }
+      - { name: Noticed }
+```
+
+---
+
 ## Test: a reset clears the host's own storage and leaves native sources alone
 
-One block writes an internal store and a writable source together. After `Reset()` the internal store is empty, while
-the source still holds what the block committed to it.
+One block writes an internal store and another a writable source. After `Reset()` the internal store is empty, while
+the source still holds what its block committed to it.
 
 ### Case description
 
@@ -496,7 +569,8 @@ module main
 record :Unit as { hp: :Number default 50 }
 handle @Unit of :Unit with id :Number integer between 1 and 99
 on Write(target as @Target) {
-  let result be transaction { set @Unit(1).hp to 10; set target.strength to 7 }
+  let own be transaction { set @Unit(1).hp to 10 }
+  let result be transaction { set target.strength to 7 }
   emit Out(status: result.status, own: @Unit[:bytes] > 0, strength: target.strength)
 }
 on Read(target as @Target) { emit Out(own: @Unit[:bytes], strength: target.strength) }

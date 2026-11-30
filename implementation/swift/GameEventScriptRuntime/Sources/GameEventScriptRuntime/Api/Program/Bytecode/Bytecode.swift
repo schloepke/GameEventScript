@@ -635,6 +635,8 @@ public enum GesTransactionReason: UInt16, Sendable, CaseIterable {
     case readOnly = 6
     /// A writable native source refused the block's changes.
     case sourceFailed = 7
+    /// The block writes the types of more than one source; the host's own storage counts as one.
+    case severalSources = 8
 }
 
 /// Portable value and VM-internal storage identifiers used as bytecode operands.

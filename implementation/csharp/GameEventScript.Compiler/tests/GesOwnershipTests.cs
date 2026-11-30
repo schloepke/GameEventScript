@@ -162,24 +162,24 @@ public sealed class GesOwnershipTests
     }
 
     [TestMethod]
-    public void ASourceThatTookItsChangesBeforeALaterOneFailedReadsAndFiresAsCommitted()
+    public void ABlockThatWritesTwoSourcesCallsNeitherAndFiresNothing()
     {
+        // One object registered for two types is still two sources: each type takes its own Commit call.
         var targets = new Objects();
         targets.States[Target(3)] = Contact("Alpha", 42);
-        var drones = new Objects { FailCommits = true };
-        drones.States[Drone(3)] = Contact("Drone", 5);
+        targets.States[Drone(3)] = Contact("Drone", 5);
         var (host, seen) = Start("""
             on Write(target as @Target, drone as @Drone) {
               emit on change of target Changed()
               let result be transaction { set target.strength to 7; set drone.strength to 8 }
               emit Out(value: result.reason as :Text, after: target.strength as :Text)
             }
-            """, builder => builder.WithHandleSource(TargetType, targets).WithHandleSource(DroneType, drones), GesHandleAccess.Writable);
+            """, builder => builder.WithHandleSource(TargetType, targets).WithHandleSource(DroneType, targets), GesHandleAccess.Writable);
         Assert.IsTrue(host.Receive(GameEventScriptMessage.Create("Write",
             [new("target", GesValue.GesHandle(Target(3))), new("drone", GesValue.GesHandle(Drone(3)))])));
         Pump(host);
-        Assert.HasCount(1, targets.Commits);
-        Assert.AreEqual("Changed,#sourceFailed7", string.Join(",", seen));
+        Assert.IsEmpty(targets.Commits);
+        Assert.AreEqual("#severalSources42", string.Join(",", seen));
     }
 
     [TestMethod]

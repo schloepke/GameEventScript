@@ -94,8 +94,8 @@ public interface IGesHandleSource : IGesHandleResolver
     /// Takes the changes one committed transaction block made to this source's type, in key order, each with its new
     /// state. The host calls it on its serial path after the block passed every rule and the storage limit, and before
     /// it logs the transaction. Afterwards the source reads the changes; it reports none of them again. Throwing rejects
-    /// the block with <c>#sourceFailed</c>; a block that writes several sources may then have changed the sources
-    /// called before, whose entries the host then reads and announces to watchers as committed.
+    /// the block with <c>#sourceFailed</c>, and the host changes nothing. A block writes the types of at most one
+    /// source; one that writes several is rejected with <c>#severalSources</c> before any call.
     /// </summary>
     /// <param name="changes">The changes; valid only during this invocation.</param>
     void Commit(IReadOnlyList<GesHandleChange> changes);

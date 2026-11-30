@@ -763,6 +763,7 @@ symbol {"access":"public","declaration":"case sectionTooLarge","kind":"swift.enu
 symbol {"access":"public","declaration":"case sends","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesNetworkVerb.sends"}
 symbol {"access":"public","declaration":"case series","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeTypeKind.series"}
 symbol {"access":"public","declaration":"case server","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesNetworkSide.server"}
+symbol {"access":"public","declaration":"case severalSources","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesTransactionReason.severalSources"}
 symbol {"access":"public","declaration":"case shuffle","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.shuffle"}
 symbol {"access":"public","declaration":"case sin","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.sin"}
 symbol {"access":"public","declaration":"case single","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.single"}

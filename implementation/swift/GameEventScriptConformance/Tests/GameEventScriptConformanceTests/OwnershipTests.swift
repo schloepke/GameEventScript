@@ -166,11 +166,11 @@ final class OwnershipTests: XCTestCase {
         XCTAssertEqual(source.commits.first?.state.asMap?.get("label"), .text("Alpha"))
     }
 
-    func testASourceThatTookItsChangesBeforeALaterOneFailedReadsAndFiresAsCommitted() throws {
+    func testABlockThatWritesTwoSourcesCallsNeitherAndFiresNothing() throws {
+        // One object registered for two types is still two sources: each type takes its own commit call.
         let targets = Objects()
         targets.states[try target(3)] = contact("Alpha", 42)
-        let drones = Objects(failCommits: true)
-        drones.states[try drone(3)] = contact("Drone", 5)
+        targets.states[try drone(3)] = contact("Drone", 5)
         let (host, seen) = try start(
             """
             on Write(target as @Target, drone as @Drone) {
@@ -180,11 +180,11 @@ final class OwnershipTests: XCTestCase {
             }
             """,
             access: .writable
-        ) { try $0.withHandleSource(targets, for: Self.targetType()).withHandleSource(drones, for: Self.droneType()) }
+        ) { try $0.withHandleSource(targets, for: Self.targetType()).withHandleSource(targets, for: Self.droneType()) }
         XCTAssertTrue(try host.receive(.init(name: "Write", arguments: [.init(name: "target", value: .handle(target(3))), .init(name: "drone", value: .handle(drone(3)))])))
         try pump(host)
-        XCTAssertEqual(targets.commits.count, 1)
-        XCTAssertEqual(seen.seen, ["Changed", "#sourceFailed7"])
+        XCTAssertTrue(targets.commits.isEmpty)
+        XCTAssertEqual(seen.seen, ["#severalSources42"])
     }
 
     func testAFailingSourceDoesNotFireARemovalWatchAtOnce() throws {

@@ -23,8 +23,6 @@ internal sealed class GesStorage
     // The changes one source takes, reused, and the read-only view the source gets.
     private readonly List<GesHandleChange> _changes = [];
     private readonly ReadOnlyCollection<GesHandleChange> _changesView;
-    // How many writable sources, in registration order, took the changes of the running commit.
-    private int _took;
     private int _rowCount;
     private GesTransactionReason _reason;
     private GesValue[] _scratch = new GesValue[8];
@@ -212,6 +210,7 @@ internal sealed class GesStorage
     {
         InBlock = false;
         long delta = 0;
+        if (_reason == GesTransactionReason.None) CheckOneSource();
         if (_reason == GesTransactionReason.None) NormalizeExternal();
         if (_reason == GesTransactionReason.None)
         {
@@ -233,16 +232,10 @@ internal sealed class GesStorage
             if (Limit > 0 && delta > 0 && Bytes + delta > Limit) _reason = GesTransactionReason.StorageLimit;
         }
 
-        _took = 0;
         if (_reason == GesTransactionReason.None && _writable.Count > 0) CommitSources();
         var id = Log.Add(_reason);
         if (_reason != GesTransactionReason.None)
         {
-            // Sources that took their changes before a later one failed keep them: their entries read and fire as committed.
-            for (var index = 0; index < _rowCount && _took > 0; index++)
-                if (Took(_rows[index].Store))
-                    Apply(_rows[index], vm);
-            _took = 0;
             ClearRows();
             ClearShadows();
             observer?.TransactionRejected(id, _reason);
@@ -257,13 +250,23 @@ internal sealed class GesStorage
         return id;
     }
 
-    // Whether a writable source took the changes of the running commit.
-    private bool Took(GesInternalStore store)
+    // Rejects a block that writes the types of more than one source (specs/HostRuntime.md#sources): the host's own
+    // storage, internal stores included, is one source and the type of each native source another, so the block makes at
+    // most one Commit call and stays all or nothing.
+    private void CheckOneSource()
     {
-        for (var index = 0; index < _took; index++)
-            if (_writable[index] == store)
-                return true;
-        return false;
+        object? first = null;
+        for (var index = 0; index < _rowCount; index++)
+        {
+            var store = _rows[index].Store;
+            var source = store.Source is null ? this : (object)store;
+            if (first is null) first = source;
+            else if (!ReferenceEquals(first, source))
+            {
+                _reason = GesTransactionReason.SeveralSources;
+                return;
+            }
+        }
     }
 
     // Writes one committed row into its store, forgets the states read of its entry and records the store event.
@@ -317,7 +320,7 @@ internal sealed class GesStorage
         }
     }
 
-    // Hands each writable native source the changes of the block, in key order; a source that throws rejects it.
+    // Hands the one writable native source the block writes its changes, in key order; a source that throws rejects it.
     private void CommitSources()
     {
         var changes = _changes;
@@ -349,11 +352,7 @@ internal sealed class GesStorage
                 changes.Add(change);
             }
 
-            if (changes.Count == 0)
-            {
-                _took++;
-                continue;
-            }
+            if (changes.Count == 0) continue;
 
             changes.Sort(static (left, right) => left.Handle.CompareTo(right.Handle));
             try
@@ -374,7 +373,7 @@ internal sealed class GesStorage
 
             // The view is valid only during the call; the reused list keeps no changes after it.
             changes.Clear();
-            _took++;
+            return;
         }
     }
 
@@ -512,6 +511,7 @@ internal sealed class GesTransactionLog : IGesHandleResolver
         GesTransactionReason.FieldRule => "fieldRule",
         GesTransactionReason.ReadOnly => "readOnly",
         GesTransactionReason.SourceFailed => "sourceFailed",
+        GesTransactionReason.SeveralSources => "severalSources",
         _ => "notOwned",
     };
 }

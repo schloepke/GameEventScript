@@ -181,6 +181,8 @@ public enum GesTransactionReason : ushort
     ReadOnly = 6,
     /// <summary>A writable native source refused the block's changes.</summary>
     SourceFailed = 7,
+    /// <summary>The block writes the types of more than one source; the host's own storage counts as one.</summary>
+    SeveralSources = 8,
 }
 
 /// <summary>

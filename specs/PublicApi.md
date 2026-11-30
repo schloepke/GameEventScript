@@ -1096,15 +1096,15 @@ pumps.
 Later transactions do not change it.
 
 `GesTransactionReason` names why a block was rejected: `None` (0), `StorageLimit` (1),
-`IndexOutOfBounds` (2), `TypeMismatch` (3), `FieldRule` (4), `NotOwned` (5), `ReadOnly` (6) and
-`SourceFailed` (7); scripts
+`IndexOutOfBounds` (2), `TypeMismatch` (3), `FieldRule` (4), `NotOwned` (5), `ReadOnly` (6),
+`SourceFailed` (7) and `SeveralSources` (8); scripts
 read the same reasons as camel-case tags ([Language](Language.md#transactions)).
 
 Swift spells these `storageLimit`, `storageBytes`, `storageBytes(of:)`, `droppedWrites`,
 `lastTransactionId` and `snapshotStores()`, which throws `GesApiError.invalidOperation`;
 the snapshot's members are `typeName`, `bytes`, `fieldNames`, `count`, `handle(at:)` and
 `record(at:)`, and the reasons are the cases `none`, `storageLimit`, `indexOutOfBounds`,
-`typeMismatch`, `fieldRule`, `notOwned`, `readOnly` and `sourceFailed` of `GesTransactionReason`.
+`typeMismatch`, `fieldRule`, `notOwned`, `readOnly`, `sourceFailed` and `severalSources` of `GesTransactionReason`.
 
 
 ## Context, messaging, and execution results
@@ -1509,7 +1509,7 @@ receives the declarations, the host one resolver per type that reads state. Cont
   type `Transaction`, and, for the latter two, a stateless type. `WithHandleStorage` also refuses SHA versions,
   `WithHandleSource` a source whose `Authority` is not `Authoritative`.
 - `Commit` receives the changes of one committed block for the source's type in key order, valid only during the call,
-  each with its normalized state (Nothing for `Removed`). Throwing rejects the block with `#sourceFailed`.
+  each with its normalized state (Nothing for `Removed`). Throwing rejects the block with `#sourceFailed` and changes nothing.
 - `ReportChanges` copies one batch and ignores versions, refs and projections of its handles; an empty batch does
   nothing. A change of a type without a native source (the host's own storage included) and a change without a handle
   are invalid arguments. A report state is always Nothing: the host reads the new states from the source.

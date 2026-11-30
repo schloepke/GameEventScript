@@ -22,8 +22,6 @@ final class GesStorage {
     private var shadowed: [GesInternalStore] = []
     // The reused change list of one source's commit.
     private var changes: [GesHandleChange] = []
-    // How many writable sources took the changes of the running commit.
-    private var took = 0
     private var rows: [Row] = []
     private var rowCount = 0
     private var reason = GesTransactionReason.none
@@ -186,6 +184,7 @@ final class GesStorage {
     func commit(_ observer: (any GesRuntimeObserver)?, _ vm: GesVirtualMachine?) throws -> Int64 {
         inBlock = false
         var delta: Int64 = 0
+        if reason == .none { checkOneSource() }
         if reason == .none { normalizeExternal() }
         if reason == .none {
             for index in 0..<rowCount {
@@ -203,17 +202,9 @@ final class GesStorage {
             if limit > 0 && delta > 0 && bytes + delta > limit { reason = .storageLimit }
         }
 
-        took = 0
         if reason == .none && !writable.isEmpty { try commitSources() }
         let id = log.add(reason)
         if reason != .none {
-            // Sources that took their changes before a later one failed keep them: their entries read and fire as committed.
-            var index = 0
-            while index < rowCount && took > 0 {
-                if tookChanges(rows[index].store!) { apply(rows[index], vm) }
-                index += 1
-            }
-            took = 0
             clearRows()
             clearShadows()
             observer?.transactionRejected(id: id, reason: reason)
@@ -228,10 +219,21 @@ final class GesStorage {
         return id
     }
 
-    // Whether a writable source took the changes of the running commit.
-    private func tookChanges(_ store: GesInternalStore) -> Bool {
-        for index in 0..<took where writable[index] === store { return true }
-        return false
+    // Rejects a block that writes the types of more than one source (specs/HostRuntime.md#sources): the host's own
+    // storage, internal stores included, is one source and the type of each native source another, so the block makes at
+    // most one commit call and stays all or nothing.
+    private func checkOneSource() {
+        var first: AnyObject?
+        for index in 0..<rowCount {
+            let store = rows[index].store!
+            let source: AnyObject = store.source == nil ? self : store
+            if first == nil {
+                first = source
+            } else if first !== source {
+                reason = .severalSources
+                return
+            }
+        }
     }
 
     // Writes one committed row into its store, forgets the states read of its entry and records the store event.
@@ -281,7 +283,7 @@ final class GesStorage {
         }
     }
 
-    // Hands each writable native source the changes of the block, in key order; a source that throws rejects it.
+    // Hands the one writable native source the block writes its changes, in key order; a source that throws rejects it.
     private func commitSources() throws {
         for store in writable {
             let source = store.source as! any GesHandleSource
@@ -308,10 +310,7 @@ final class GesStorage {
                     changes.append(GesHandleChange(kind: .changed, handle: key, state: store.stateRecord(fields)))
                 }
             }
-            if changes.isEmpty {
-                took += 1
-                continue
-            }
+            if changes.isEmpty { continue }
             changes.sort { GesHandle.compare($0.handle, $1.handle) < 0 }
             do {
                 try source.commit(changes)
@@ -325,7 +324,7 @@ final class GesStorage {
             }
             // The changes are valid only during the call; the reused list keeps none after it.
             changes.removeAll(keepingCapacity: true)
-            took += 1
+            return
         }
     }
 
@@ -432,6 +431,7 @@ final class GesTransactionLog: GesHandleResolver {
         case .fieldRule: "fieldRule"
         case .readOnly: "readOnly"
         case .sourceFailed: "sourceFailed"
+        case .severalSources: "severalSources"
         default: "notOwned"
         }
     }

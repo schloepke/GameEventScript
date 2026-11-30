@@ -78,8 +78,8 @@ per-handler logical-value stability required by the
 [External-type API](PublicApi.md#external-type-api); mutating application state
 does not relax that requirement.
 
-A transaction is atomic only for the host's own stores; a block that writes several
-native sources may leave the sources called before a failing one changed. The runtime provides no
+A transaction block is atomic: it writes the types of at most one source, the host's own storage or one
+writable native source, and commits all or nothing (`#severalSources`, [Sources](HostRuntime.md#sources)). The runtime provides no
 transaction or rollback guarantee for application state changed by native
 callbacks. The embedding defines synchronization, failure recovery and
 persistence for that state while respecting the host's serial execution
@@ -988,6 +988,7 @@ None of these is a script fault:
 | `#notOwned` | this host does not own the store: a cache or no source |
 | `#readOnly` | this host owns the store through a read-only source |
 | `#sourceFailed` | a writable native source refused the changes |
+| `#severalSources` | the block writes the types of more than one source; the host's own storage counts as one |
 
 An arithmetic result that is not a number keeps the old value without rejecting. The `@Transaction` entry reads
 `status` (`#applied` or `#rejected`), `reason` (`nothing` when applied) and `conflicts` (0 on one host), and its

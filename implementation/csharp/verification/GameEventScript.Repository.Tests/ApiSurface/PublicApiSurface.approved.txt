@@ -1646,6 +1646,7 @@ enum GameEventScript.Api.GesTransactionReason
   enum-field NotOwned = 5
   enum-field ReadOnly = 6
   enum-field SourceFailed = 7
+  enum-field SeveralSources = 8
 struct GameEventScript.Api.GesUInt16IndexList
   property System.Int32 Length { get }
   property System.Int32 Start { get }

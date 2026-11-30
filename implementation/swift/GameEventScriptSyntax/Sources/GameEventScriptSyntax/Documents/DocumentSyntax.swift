@@ -87,10 +87,10 @@
         case unexpectedToken: return "An entry, separator or closing bracket is expected here."
         case unclosedBracket: return "This bracket is never closed."
         case unclosedText: return "This Text is never closed."
-        case invalidSchemaHeader: return "A schema header names one record type or a schema file; a store header one handle type."
+        case invalidSchemaHeader: return "A schema header names one record type or a schema file; a store header one or more distinct handle types."
         case misplacedSchemaHeader: return "The schema header must come before the first entry."
         case invalidHandle: return "This is not a handle, or a handle key has a version."
-        case unexpectedModule: return "Module blocks belong only at the root of a store file."
+        case unexpectedModule: return "Module blocks belong only in the body of one store type."
         case limitExceeded: return "The document exceeds \(limitName ?? "a limit") (\(limitValue))."
         default: return "This is not a valid document."
         }
@@ -144,17 +144,23 @@
 
 /// What one item of a store file holds.
 @_spi(Syntax) public enum GesStoreItemKind: Sendable {
-    /// A root `import 'path'` of a further store file.
+    /// An `import 'path'` of a further store file, in a body or at the root of a file of several types.
     case `import`
-    /// `key: value` at the root or in a module block.
+    /// `key: value` in a body or in a module block.
     case entry
     /// `key: import 'path'`, whose state comes from a state document.
     case entryImport
+    /// The opening `@Type {` of a section; its key is the type name and its key offset that of the `@`.
+    case section
 }
 
-/// One item of a store file: an entry with its module, key and value, or an import with its path.
+/// One item of a store file: an entry with its module, key and value, an import with its path, or the opening of a
+/// section.
 @_spi(Syntax) public struct GesStoreItem: Sendable {
     @_spi(Syntax) public let kind: GesStoreItemKind
+    /// The type name of the body holding the item, without `@`: the section's, or the header's type at the root of a
+    /// file of one type; empty for an import at the root of a file of several types.
+    @_spi(Syntax) public let section: String
     /// The module name of the block holding the entry, empty at the root.
     @_spi(Syntax) public let module: String
     @_spi(Syntax) public let key: String
@@ -170,14 +176,14 @@
     @_spi(Syntax) public let pathOffset: Int
 }
 
-/// A read store file (specs/Documents.md#store-files): its handle type and items, or the first error. A text
+/// A read store file (specs/Documents.md#store-files): its handle types and items, or the first error. A text
 /// without a `:Store` header is no store file and has no error.
 @_spi(Syntax) public struct GesStoreSyntax: Sendable {
     /// The UTF-8 bytes of the text, which item and diagnostic offsets index.
     @_spi(Syntax) public let bytes: [UInt8]
     @_spi(Syntax) public let isStore: Bool
-    /// The handle type name of the header, without `@`.
-    @_spi(Syntax) public let typeName: String
+    /// The distinct handle type names of the header in written order, without `@`.
+    @_spi(Syntax) public let typeNames: [String]
     /// The UTF-8 offset of the header's `:`.
     @_spi(Syntax) public let headerOffset: Int
     @_spi(Syntax) public let items: [GesStoreItem]

@@ -3,67 +3,69 @@
 
 using System.Text;
 using GameEventScript.Api;
+using GameEventScript.Syntax;
 
 namespace GameEventScript.Tool;
 
-// The stores of `document check --store @Type root.gesd`. Each option adds a root to the store of its type; the
-// root is named by the path as given and its files are read relative to the root file's directory. Stores are read in
-// the order their types first appear, each with every earlier store as a dependency, so a store comes after the
-// stores it pins (specs/Documents.md#reading-a-store).
+// The stores of `document check file.gesd [--store @Type]...`. Every given store file is a root of one read: without
+// --store the read covers every handle type its headers name, in the order they first appear; with --store exactly the
+// named types, each of which every root must hold (specs/Documents.md#reading-a-store). A root is named by its path as
+// given and its imports are read relative to its directory. Pins between the read types resolve within the read.
 internal static class ToolStores
 {
     internal const string Option = "--store";
 
     private static readonly UTF8Encoding StrictUtf8 = new(false, true);
 
-    // Reads every store and reports each error as `path(line,column): error code: message`; returns the number of
-    // stores that failed, or -1 after a usage error was reported.
-    internal static int Check(IReadOnlyList<(string Type, string Path)> options, ToolDocumentSchemas schemas, bool quiet)
+    // True when the text has a `:Store(...)` header; its handle type names follow in written order.
+    internal static bool IsStore(string text, out string[] types)
     {
-        var order = new List<string>();
-        var roots = new Dictionary<string, List<GesStoreRoot>>(StringComparer.Ordinal);
-        foreach (var (type, path) in options)
-        {
-            if (!roots.TryGetValue(type, out var list))
-            {
-                roots.Add(type, list = []);
-                order.Add(type);
-            }
-            if (list.Exists(root => root.Name == path))
-            {
-                Console.Error.WriteLine($"error cli.usage: The root '{path}' of @{type} is given twice. Run 'dotnet ges document --help' for usage.");
-                return -1;
-            }
-            list.Add(new GesStoreRoot(path, Path.GetFileName(path)));
-        }
+        var syntax = GesDocumentReader.ReadStore(text);
+        types = syntax.TypeNames;
+        return syntax.IsStore;
+    }
 
-        var read = new List<GesStore>();
+    // Reads the stores of the given root files and reports each error as `path(line,column): error code: message`;
+    // returns the number of failures.
+    internal static int Check(IReadOnlyList<(string Path, string[] Types)> files, IReadOnlyList<string> selected, ToolDocumentSchemas schemas, bool quiet)
+    {
+        var names = new List<string>(selected);
+        if (names.Count == 0)
+            foreach (var (_, header) in files)
+                foreach (var name in header)
+                    if (!names.Contains(name)) names.Add(name);
+
         var failed = 0;
-        foreach (var name in order)
+        var types = new List<GesHandleType>();
+        foreach (var name in names)
         {
-            if (schemas.HandleType(name) is not { } type)
+            if (schemas.HandleType(name) is { } type) types.Add(type);
+            else
             {
-                Console.Error.WriteLine($"{roots[name][0].Name}: error schema.unknownName: The schemas of --schema declare no handle type @{name}.");
-                failed++;
-                continue;
-            }
-            try
-            {
-                var store = GesStore.Read(type, roots[name], new Files(), read);
-                read.Add(store);
-                if (!quiet) Console.WriteLine($"Checked store @{name}: {Count(store.Entries.Count)}.");
-            }
-            catch (GesStoreException exception)
-            {
-                foreach (var diagnostic in exception.Diagnostics)
-                    Console.Error.WriteLine($"{Place(diagnostic.Location)}: error {diagnostic.Code}: {diagnostic.Message}");
+                Console.Error.WriteLine($"{files[0].Path}: error schema.unknownName: The schemas of --schema declare no handle type @{name}.");
                 failed++;
             }
-            catch (ArgumentException exception)
-            {
-                Console.Error.WriteLine($"{roots[name][0].Name}: error cli.usage: {exception.Message}");
-                failed++;
-            }
+        }
+        if (types.Count == 0) return failed;
+
+        var roots = new List<GesStoreRoot>();
+        foreach (var (path, _) in files) roots.Add(new GesStoreRoot(path, Path.GetFileName(path)));
+        try
+        {
+            var stores = GesStore.Read(types, roots, new Files());
+            if (!quiet)
+                foreach (var store in stores) Console.WriteLine($"Checked store @{store.Type.Name}: {Count(store.Entries.Count)}.");
+        }
+        catch (GesStoreException exception)
+        {
+            foreach (var diagnostic in exception.Diagnostics)
+                Console.Error.WriteLine($"{Place(diagnostic.Location)}: error {diagnostic.Code}: {diagnostic.Message}");
+            failed++;
+        }
+        catch (ArgumentException exception)
+        {
+            Console.Error.WriteLine($"{files[0].Path}: error cli.usage: {exception.Message}");
+            failed++;
         }
         return failed;
     }

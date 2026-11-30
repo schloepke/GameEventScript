@@ -326,6 +326,10 @@ and ANSI text preservation.
 ```
 
 ```highlight
+{"name": "store file with sections", "language": "gesd", "source": ":Store(@Hull, @Unit)\n@Hull {\n  light: [armor: 20]\n}\n@Unit {\n  import 'units.gesd'\n  scout: [hull: @Hull:light~]\n}\n", "expect": [{"text": ":Store", "kind": "keyword"}, {"text": "@Hull", "kind": "type"}, {"text": "@Unit", "kind": "type"}, {"text": "@Hull", "kind": "type", "occurrence": 1}, {"text": "{", "kind": "symbol"}, {"text": "light", "kind": "identifier"}, {"text": "}", "kind": "symbol"}, {"text": "@Unit", "kind": "type", "occurrence": 1}, {"text": "import", "kind": "keyword"}, {"text": "'units.gesd'", "kind": "string"}, {"text": "scout", "kind": "identifier"}, {"text": "@Hull", "kind": "type", "occurrence": 2}], "diagnostics": []}
+```
+
+```highlight
 {"name": "state document with references", "language": "gesd", "source": ":Schema(:Composition)\nname: 'Brakk', escort: @gnabblo, hull: @Hull:light~\n", "expect": [{"text": ":Schema", "kind": "keyword"}, {"text": "@", "kind": "symbol"}, {"text": "gnabblo", "kind": "identifier"}, {"text": "@Hull", "kind": "type"}, {"text": "~", "kind": "symbol"}], "diagnostics": []}
 ```
 

@@ -306,7 +306,8 @@ def revision(raw, label):
     return raw
 
 
-# Stores read in order from one file table; each depends on every store before it. A store reads named roots or sources:
+# Stores read in order from one file table; each depends on every store before it. A store reads one `type` or several
+# `types` together, from named roots or sources:
 # root handles with the paths of their root files; for sources, the table's root is the root handle's id, a file answers
 # with its own `version`, else the root handle's, else `latest`.
 def store_input(raw):
@@ -332,9 +333,13 @@ def store_input(raw):
         raise InvalidDocument('A store input reads at least one store')
     read = []
     for store in stores:
-        closed(store, {'type', 'roots', 'sources'}, 'store')
-        name = store.get('type')
-        if not isinstance(name, str) or not STORE_NAME.fullmatch(name) or any(seen['type'] == name for seen in read):
+        closed(store, {'type', 'types', 'roots', 'sources'}, 'store')
+        if ('type' in store) == ('types' in store):
+            raise InvalidDocument('A store reads either one type or a list of types')
+        names = [store['type']] if 'type' in store else store['types']
+        if not isinstance(names, list) or not names or any(
+                not isinstance(name, str) or not STORE_NAME.fullmatch(name) for name in names) or len(set(names)) != len(names) or any(
+                name in seen['types'] for seen in read for name in names):
             raise InvalidDocument('Each store reads a distinct handle type')
         if ('roots' in store) == ('sources' in store):
             raise InvalidDocument('A store reads either named roots or sources')
@@ -342,12 +347,12 @@ def store_input(raw):
             sources = store['sources']
             if not isinstance(sources, list):
                 raise InvalidDocument('A store has a list of sources')
-            read.append({'type': name, 'roots': None, 'sources': [store_source(source) for source in sources]})
+            read.append({'types': names, 'roots': None, 'sources': [store_source(source) for source in sources]})
             continue
         roots = store.get('roots')
         if not isinstance(roots, list):
             raise InvalidDocument('A store has a list of roots')
-        read.append({'type': name, 'roots': [store_root(root, 'store root') for root in roots], 'sources': None})
+        read.append({'types': names, 'roots': [store_root(root, 'store root') for root in roots], 'sources': None})
     return {'files': table, 'stores': read, 'latest': latest, 'index': index}
 
 
@@ -372,8 +377,8 @@ def store_location(raw, label, positioned_required):
             raise InvalidDocument('A store location has a line and a column')
 
 
-# Entries of the last store, sorted by id, with the sources it was read from, or the errors of the first store that could
-# not be read, in report order, or the code of a resolver failure.
+# Entries of the last read, of each of its types in requested order and sorted by id within it, with the sources of its last
+# type, or the errors of the first store that could not be read, in report order, or the code of a resolver failure.
 def store_result(raw):
     closed(raw, {'entries', 'sources', 'indexes', 'errors', 'failure'}, 'store result')
     if len(set(raw) - {'sources', 'indexes'}) != 1 or ('sources' in raw or 'indexes' in raw) and 'entries' not in raw:
@@ -396,9 +401,16 @@ def store_result(raw):
             text(entry.get('handle'), 'store handle')
             store_location(entry.get('origin'), 'store origin', True)
             value(entry['value'])
-        ids = [entry['id'] for entry in raw['entries']]
-        if ids != sorted(ids):
-            raise InvalidDocument('Store entries are sorted by id')
+        groups = []
+        for entry in raw['entries']:
+            name = entry['handle'][1:].split(':', 1)[0]
+            if not groups or groups[-1][0] != name:
+                if any(seen == name for seen, _ in groups):
+                    raise InvalidDocument('Store entries of one type are adjacent')
+                groups.append((name, []))
+            groups[-1][1].append(entry['id'])
+        if any(ids != sorted(ids) for _, ids in groups):
+            raise InvalidDocument('Store entries are sorted by id within their type')
         return
     errors = raw['errors']
     if not isinstance(errors, list) or not errors:

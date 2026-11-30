@@ -33,44 +33,48 @@
     /// Reads a store file. A text without a `:Store` header is no store file; reading reports no error for it.
     @_spi(Syntax) public static func readStore(_ text: String) -> GesStoreSyntax {
         let bytes = Array(text.utf8)
-        if text.unicodeScalars.count > 1_048_576 { return GesStoreSyntax(bytes: bytes, isStore: true, typeName: "", headerOffset: 0, items: [], diagnostic: inputLimit()) }
+        if text.unicodeScalars.count > 1_048_576 { return GesStoreSyntax(bytes: bytes, isStore: true, typeNames: [], headerOffset: 0, items: [], diagnostic: inputLimit()) }
         var reader = Self(bytes, references: true)
         var items: [GesStoreItem] = []
-        let (isStore, typeName, headerOffset) = reader.storeFile(&items)
-        return GesStoreSyntax(bytes: bytes, isStore: isStore, typeName: typeName, headerOffset: headerOffset, items: items, diagnostic: reader.error)
+        var typeNames: [String] = []
+        let (isStore, headerOffset) = reader.storeFile(&items, &typeNames)
+        return GesStoreSyntax(bytes: bytes, isStore: isStore, typeNames: typeNames, headerOffset: headerOffset, items: items, diagnostic: reader.error)
     }
 
-    private mutating func storeFile(_ items: inout [GesStoreItem]) -> (isStore: Bool, typeName: String, headerOffset: Int) {
+    private mutating func storeFile(_ items: inout [GesStoreItem], _ typeNames: inout [String]) -> (isStore: Bool, headerOffset: Int) {
         if bytes.starts(with: [0xEF, 0xBB, 0xBF]) { position = 3 }
         whitespace()
         let headerOffset = position
-        guard isStoreHeader() else { return (false, "", headerOffset) }
-        guard let typeName = storeHeader() else { return (true, "", headerOffset) }
+        guard isStoreHeader() else { return (false, headerOffset) }
+        guard storeHeader(&typeNames) else { return (true, headerOffset) }
         spacesAndComments()
         if position < bytes.count && !atLineBreak {
             fail(Code.unexpectedToken, position)
-            return (true, typeName, headerOffset)
+            return (true, headerOffset)
         }
         whitespace()
-        _ = storeItems(&items)
-        return (true, typeName, headerOffset)
+        _ = storeItems(typeNames.count == 1 ? typeNames[0] : nil, &items)
+        return (true, headerOffset)
     }
 
-    // The items of a store file after its header; false after a failure.
-    private mutating func storeItems(_ items: inout [GesStoreItem]) -> Bool {
+    // The items of a store file after its header; false after a failure. With one type the root is that type's body
+    // (`body`); with several only sections and imports stand there.
+    private mutating func storeItems(_ body: String?, _ items: inout [GesStoreItem]) -> Bool {
         while position < bytes.count {
             let itemStart = position
             if isSchemaHeader() || isStoreHeader() { return fail(Code.misplacedSchemaHeader, itemStart) != nil }
             if self.items >= 65536 { return setLimit("MaxLiteralItems", 65536, itemStart) != nil }
             self.items += 1
-            if isItemWord("import") {
-                position += 6
-                spacesAndComments()
-                guard let (path, pathOffset) = importPath() else { return false }
-                items.append(GesStoreItem(kind: .import, module: "", key: "", keyOffset: itemStart, value: nil, valueOffset: -1, path: path, pathOffset: pathOffset))
+            if bytes[position] == 64 {
+                if !section(&items) { return false }
+            } else if isItemWord("import") {
+                if !storeImport(body ?? "", &items) { return false }
+            } else if body == nil {
+                if isItemWord("module") { return fail(Code.unexpectedModule, itemStart, end: itemStart + 6) != nil }
+                return fail(Code.unexpectedToken, itemStart) != nil
             } else if isItemWord("module") {
-                if !module(&items) { return false }
-            } else if !storeEntry("", &items) {
+                if !module(body!, &items) { return false }
+            } else if !storeEntry(body!, "", &items) {
                 return false
             }
             spacesAndComments()
@@ -84,36 +88,63 @@
 
     private func isStoreHeader() -> Bool { startsWord(":Store") }
 
-    // `:Store(@TypeName)`; nil after a failure.
-    private mutating func storeHeader() -> String? {
+    // `:Store(@TypeName, ...)` with distinct type names; false after a failure.
+    private mutating func storeHeader(_ typeNames: inout [String]) -> Bool {
         position += 6
         whitespace()
         let open = position
-        var failure: (code: String, at: Int)?
-        if !consume(40) {
-            failure = (Code.invalidSchemaHeader, position)
-        } else {
+        if !consume(40) { return fail(Code.invalidSchemaHeader, position) != nil }
+        while true {
             whitespace()
+            if position == bytes.count { return fail(Code.unclosedBracket, open) != nil }
             let argument = position
-            if position == bytes.count {
-                failure = (Code.unclosedBracket, open)
-            } else if !consume(64) {
-                failure = (Code.invalidSchemaHeader, argument)
-            } else if let name = name(), GesNames.type(name) {
-                whitespace()
-                if position == bytes.count {
-                    failure = (Code.unclosedBracket, open)
-                } else if consume(41) {
-                    return name
-                } else {
-                    failure = (Code.invalidSchemaHeader, position)
-                }
-            } else {
-                failure = (Code.invalidSchemaHeader, argument)
-            }
+            guard consume(64), let name = name(), GesNames.type(name), !typeNames.contains(name) else { return fail(Code.invalidSchemaHeader, argument) != nil }
+            typeNames.append(name)
+            whitespace()
+            if position == bytes.count { return fail(Code.unclosedBracket, open) != nil }
+            if consume(41) { return true }
+            if !consume(44) { return fail(Code.invalidSchemaHeader, position) != nil }
         }
-        fail(failure!.code, failure!.at)
-        return nil
+    }
+
+    // `import 'path'` in the body of `section`, or with an empty section at the root of a file of several types.
+    private mutating func storeImport(_ section: String, _ items: inout [GesStoreItem]) -> Bool {
+        let itemStart = position
+        position += 6
+        spacesAndComments()
+        guard let (path, pathOffset) = importPath() else { return false }
+        items.append(GesStoreItem(kind: .import, section: section, module: "", key: "", keyOffset: itemStart, value: nil, valueOffset: -1, path: path, pathOffset: pathOffset))
+        return true
+    }
+
+    // `@TypeName { body }`; sections do not nest. Whether the type belongs to the header is the store reader's check.
+    private mutating func section(_ items: inout [GesStoreItem]) -> Bool {
+        let sectionStart = position
+        position += 1
+        guard let name = name(), GesNames.type(name) else { return fail(Code.invalidKey, sectionStart) != nil }
+        spacesAndComments()
+        let open = position
+        if !consume(123) { return fail(Code.unexpectedToken, position) != nil }
+        items.append(GesStoreItem(kind: .section, section: name, module: "", key: name, keyOffset: sectionStart, value: nil, valueOffset: -1, path: "", pathOffset: -1))
+        whitespace()
+        if consume(125) { return true }
+        if position == bytes.count { return fail(Code.unclosedBracket, open) != nil }
+        while true {
+            let itemStart = position
+            if isSchemaHeader() || isStoreHeader() { return fail(Code.misplacedSchemaHeader, itemStart) != nil }
+            if bytes[position] == 64 { return fail(Code.unexpectedToken, itemStart) != nil }
+            if self.items >= 65536 { return setLimit("MaxLiteralItems", 65536, itemStart) != nil }
+            self.items += 1
+            if isItemWord("import") {
+                if !storeImport(name, &items) { return false }
+            } else if isItemWord("module") {
+                if !module(name, &items) { return false }
+            } else if !storeEntry(name, "", &items) {
+                return false
+            }
+            let next = separator(125, open)
+            if next != 0 { return next > 0 }
+        }
     }
 
     // Whether the text continues with the item word `import` or `module` and no `:` follows it, which would make the
@@ -131,7 +162,7 @@
     }
 
     // `module name { entries }`; module blocks do not nest and hold no imports. False after a failure.
-    private mutating func module(_ items: inout [GesStoreItem]) -> Bool {
+    private mutating func module(_ section: String, _ items: inout [GesStoreItem]) -> Bool {
         position += 6
         spacesAndComments()
         let nameStart = position
@@ -151,14 +182,14 @@
             if isSchemaHeader() || isStoreHeader() { return fail(Code.misplacedSchemaHeader, entryStart) != nil }
             if self.items >= 65536 { return setLimit("MaxLiteralItems", 65536, entryStart) != nil }
             self.items += 1
-            if !storeEntry(name, &items) { return false }
+            if !storeEntry(section, name, &items) { return false }
             let next = separator(125, open)
             if next != 0 { return next > 0 }
         }
     }
 
     // `key: value` or `key: import 'path'`; false after a failure.
-    private mutating func storeEntry(_ module: String, _ items: inout [GesStoreItem]) -> Bool {
+    private mutating func storeEntry(_ section: String, _ module: String, _ items: inout [GesStoreItem]) -> Bool {
         let keyStart = position
         var keyEnd = keyStart
         while keyEnd < bytes.count && Self.storeKeyByte(bytes[keyEnd]) { keyEnd += 1 }
@@ -172,7 +203,7 @@
             position += 6
             spacesAndComments()
             guard let (path, pathOffset) = importPath() else { return false }
-            items.append(GesStoreItem(kind: .entryImport, module: module, key: key, keyOffset: keyStart, value: nil, valueOffset: -1, path: path, pathOffset: pathOffset))
+            items.append(GesStoreItem(kind: .entryImport, section: section, module: module, key: key, keyOffset: keyStart, value: nil, valueOffset: -1, path: path, pathOffset: pathOffset))
             return true
         }
         let valueStart = position
@@ -181,7 +212,7 @@
         let offset = position
         guard let value = implied ? .boolean(true) : self.value(depth: 0) else { return false }
         guard case .map = value else { return fail(Code.unexpectedToken, valueStart) != nil }
-        items.append(GesStoreItem(kind: .entry, module: module, key: key, keyOffset: keyStart, value: value, valueOffset: offset, path: "", pathOffset: -1))
+        items.append(GesStoreItem(kind: .entry, section: section, module: module, key: key, keyOffset: keyStart, value: value, valueOffset: offset, path: "", pathOffset: -1))
         return true
     }
 

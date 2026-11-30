@@ -373,7 +373,7 @@ printed as a document. A value that contains [handles](#handles) reads back only
 
 A store is a set of documents that together describe many objects of one
 [handle type](Schemas.md#handles), each under a stable Text id: the units, hulls or
-weapons of a game. Every entry is the state of one object, written like a state
+weapons of a game. One set of files may hold the stores of several types. Every entry is the state of one object, written like a state
 document and checked against the type's state schema. Entries refer to each other
 by short references instead of complete handles. A store spans files through
 imports and is read as a whole; GES never reads files itself, the host passes the
@@ -421,8 +421,10 @@ Scripts do not see stores: they receive handles and read states through the reso
 ### Store files
 
 ```text
-store    = header { item }
-header     = ":Store" "(" "@" TypeName ")"
+store      = header { item | section }
+header     = ":Store" "(" type { "," type } ")"
+type       = "@" TypeName
+section    = type "{" { item } "}"
 item       = import | module | entry
 import     = "import" quoted Text
 module     = "module" name "{" { entry } "}"
@@ -431,9 +433,18 @@ name       = key { "." key }
 key        = 1*( ASCII letter | digit | "_" | "-" )
 ```
 
-- A store file starts with its header, which names the handle type of every entry;
-  comments and blank lines may precede it. The type is a handle type with a state,
-  a Text id and no root. A store file contains no other header.
+- A store file starts with its header, which names the handle types of its entries,
+  each once; comments and blank lines may precede it. Each type is a handle type with
+  a state, a Text id and no root. A store file contains no other header.
+- A section `@Type { ... }` holds the items of one type of the header; another type is
+  `store.sectionType` at the section's `@`. Sections do not nest: an `@` that starts an
+  item inside a section is `document.unexpectedToken`. The same type may have several
+  sections; their items add up. A line break directly after a section's `{` and before
+  its `}` is trivia, and its items follow the separator rules.
+- In a file of one type, the root is that type's body: entries, modules and imports may
+  stand at the root, and sections of the type may follow as well. In a file of several
+  types, only sections and imports stand at the root; a root entry is
+  `document.unexpectedToken` and a root module `document.unexpectedModule`.
 - Items follow the separator rules of root entries: a comma or a line break separates
   them. A `module` block is one item; a line break directly after its `{` and before its
   `}` is trivia, and its entries follow the same separator rules.
@@ -448,9 +459,13 @@ key        = 1*( ASCII letter | digit | "_" | "-" )
   `document.unexpectedToken` at its start. Instead of a value, `import 'path'`
   takes the entry's state from a state document: a document whose header is
   `:Schema(:StateName)` of the store's state, which may also contain references.
-- A root `import 'path'` adds a further store file of the same type. Its root entries
-  become root entries and its modules join the modules of that name. A root import
-  stands only at the root, never inside a module.
+- An `import 'path'` in the body of a type (a section, or the root of a file of one
+  type) adds that type's part of a further store file, whose header must name the type.
+  Its root entries become root entries of the type and its modules join the modules of
+  that name. An `import` at the root of a file of several types adds a further store
+  file whose header names only types of the importing header; it adds the part of every
+  type that is read. Imports stand only at the root or directly in a section, never
+  inside a module.
 
 A document read as a plain document rejects a `:Store` header with
 `document.invalidSchemaHeader` and a `module` block with `document.unexpectedModule`;
@@ -462,7 +477,8 @@ The id of an entry is its module name, a `.` and its key, or only its key for an
 at the root. `module drone { gnabblo: ... }` declares the id `drone.gnabblo`. Every id
 is a Text id of the store's type: one whose UTF-8 length exceeds the id's `max` is
 `store.invalidId`. Ids are unique across all files and roots of a store; a repeated
-id is `store.duplicateId` at the later entry, which names the first one.
+id is `store.duplicateId` at the later entry, which names the first one. Stores of
+different types may use the same ids.
 
 Store modules are names in a data file. They are unrelated to the
 [module declaration](Language.md) of a script source and follow their own name rule.
@@ -479,8 +495,9 @@ pinned     = handle-without-version "~"
   `@scout`, names an entry of the referring entry's module or a root entry; if both
   exist it is `store.ambiguousReference`, if neither exists `store.unknownReference`.
 - A complete handle, `@Unit:hull.light`, names the entry with that id as well. A handle of
-  another type names an entry of that type's store when the host passed that store
-  as a dependency; without one, a handle of another type is not checked.
+  another type names an entry of that type's store when that type is read in the same
+  read or the host passed its store as a dependency; otherwise an unpinned handle of
+  another type is not checked. References never name entries of another type.
 - `@` followed by a `TypeName`, `:` and directly the start of an id is a handle; every
   other `@` followed by a name is a reference. A reference may be a Map key; then it
   carries no `~`.
@@ -488,7 +505,8 @@ pinned     = handle-without-version "~"
   version. With a trailing `~`, a reference or a complete handle of an entry is pinned:
   it carries the content hash of the named entry as its version. Pinning needs a type
   `versioned by hash(#ges)`, otherwise it is `store.invalidPin`, and the named
-  entry's store: the own one or a dependency. Pinned references must not form a cycle,
+  entry's store: the own one, one read in the same read or a dependency. A type is never
+  read implicitly. Pinned references, across all types of a read, must not form a cycle,
   which is `store.dependencyCycle`; unpinned references may, because the game resolves
   them.
 - The resulting handle is checked against its field like every other handle: an `@Name~`
@@ -510,19 +528,30 @@ root-relative path; a file it does not have is `store.importMissing`.
 
 A file that imports a file on its own import chain is `store.importCycle`. A file
 reached a second time on another path contributes nothing further, so every file
-contributes once. A root import must name a store file and an entry import a state
-document of the store's state; another kind of file is `store.importKind`, a
-store or state of another type `store.importType`.
+contributes each of its types once. A root or section import must name a store file
+and an entry import a state document of the entry type's state; another kind of file
+is `store.importKind`. A store file without the importing section's type, a root
+import that names a type the importing header does not, and a state of another type
+are `store.importType`.
 
 ### Reading a store
 
-A host reads a store of a handle type from one or more named roots, each with the
-path of its root file, and optionally the stores of other types it depends on. The
-root file of each root follows the rules of a root import. Roots are read in the given
-order and every file in import order: its own items first, an import's file at the
-import.
+A host reads the stores of one or more distinct handle types in one read, from one or
+more named roots, each with the path of its root file, and optionally the stores of
+other types they depend on. The root file of each root is a store file whose header
+names at least one of the read types, otherwise `store.importType` at its header. Roots
+are read in the given order and every file in import order: its own items first, an
+import's file at the import.
 
-The result holds the type and every entry, sorted by id in ordinal order. An entry has
+Only the read types are read: the whole of every reached file is still read, so its
+reading errors do not depend on the read types, but the sections of other types are
+dropped and their imports are never requested from the host. A root import is requested,
+since it may hold a read type; a file whose header names none of the read types adds
+nothing. Once every root file was read, a read type that no root file's header names is
+`store.typeNotInHeader` at the header of the first root file. A read type in a header
+without any entry is an empty store.
+
+The result holds one store per read type, in the given order. A store holds its type and every entry, sorted by id in ordinal order. An entry has
 its id, its handle, its state and its origin. The handle carries the id, and for a type
 `versioned by hash(#ges)` the content hash of the state. The state is a Record of
 the state type with the schema's defaults applied, exactly as a resolver's state. The
@@ -539,9 +568,11 @@ found no error:
 
 1. Every file is read. A file reports at most its first reading error, with the codes and
    positions of [documents](#errors); import errors are reported at the import's path.
-2. Ids are checked.
+2. Ids are checked, per type.
 3. References are resolved and every entry is checked against the state schema; an entry
    reports at most one schema error.
+
+Errors of all types of a read share this order and fail the whole read.
 
 | Code | Reported when | Position |
 | --- | --- | --- |
@@ -550,6 +581,8 @@ found no error:
 | `store.importCycle` | an import names a file on its own import chain | the import's path |
 | `store.importKind` | a root file or root import is no store file, or an entry import no state document of a type schema | the import's path; the start of a root file |
 | `store.importType` | such a file names another handle or state type | the import's path; the header of a root file |
+| `store.sectionType` | a section names a type its file's header does not name | the section's `@` |
+| `store.typeNotInHeader` | a read type is named by no root file's header | the header of the first root file |
 | `store.invalidId` | an id is longer than the id's `max` | the entry's key |
 | `store.duplicateId` | an id repeats | the later key; the second position is the first key |
 | `store.unknownReference` | a reference or handle names no entry of a known store | the `@` |

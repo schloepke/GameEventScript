@@ -117,7 +117,7 @@ final class DocumentTests: XCTestCase {
 
     // Each store is read after the ones before it, every error is reported with its file and position, and a valid
     // store reports its entry count.
-    func testCheckWithStoresReadsTheStoresInOrder() throws {
+    func testCheckReadsStoreFilesAsOneRead() throws {
         let schemas = try tool.file(
             "units.gess",
             """
@@ -132,40 +132,63 @@ final class DocumentTests: XCTestCase {
         let hulls = try tool.file("content/hulls.gesd", ":Store(@Hull)\nlight: [armor: 20]\nheavy: [armor: 80]\n")
         let units = try tool.file("content/units.gesd", ":Store(@Unit)\nimport 'drones/all.gesd'\nscout: [name: 'Scout', hull: @Hull:light~]\n")
         let drones = try tool.file("content/drones/all.gesd", ":Store(@Unit)\nmodule drone {\n  gnabblo: [name: 'Gnabblo', hull: @Hull:heavy~, escort: @scout]\n}\n")
-        let stores = ["--store", "@Hull", hulls, "--store", "@Unit", units]
+        let plain = try tool.file("plain.gesd", "a: 1\n")
+        let stores = [hulls, units]
 
-        let valid = tool.run(["document", "check", "--schema", schemas] + stores)
+        let valid = tool.run(["document", "check", "--schema", schemas] + stores + [plain])
         XCTAssertEqual(valid.code, 0, valid.error)
-        XCTAssertEqual(valid.output, "Checked store @Hull: 2 entries.\nChecked store @Unit: 2 entries.\n")
+        XCTAssertEqual(valid.output, "Checked store @Hull: 2 entries.\nChecked store @Unit: 2 entries.\nChecked \(plain).\n")
         XCTAssertEqual(tool.run(["document", "check", "--schema", schemas, "-q"] + stores).output, "")
+
+        // One file of both types, read whole or for one type; a pin into an unread type needs its store.
+        let all = try tool.file(
+            "all.gesd",
+            ":Store(@Hull, @Unit)\n@Hull {\n  light: [armor: 20]\n}\n@Unit {\n  import 'content/drones/all.gesd'\n  scout: [name: 'Scout', hull: @Hull:light~]\n}\n"
+        )
+        _ = try tool.file("content/drones/all.gesd", ":Store(@Unit)\nmodule drone {\n  gnabblo: [name: 'Gnabblo', hull: @Hull:light~, escort: @scout]\n}\n")
+        let both = tool.run(["document", "check", "--schema", schemas, all])
+        XCTAssertEqual(both.code, 0, both.error)
+        XCTAssertEqual(both.output, "Checked store @Hull: 1 entry.\nChecked store @Unit: 2 entries.\n")
+        let hullsOnly = tool.run(["document", "check", "--schema", schemas, all, "--store", "@Hull"])
+        XCTAssertEqual(hullsOnly.code, 0, hullsOnly.error)
+        XCTAssertEqual(hullsOnly.output, "Checked store @Hull: 1 entry.\n")
+        let unitsOnly = tool.run(["document", "check", "--schema", schemas, all, "--store", "@Unit"])
+        XCTAssertEqual(unitsOnly.code, 1)
+        XCTAssertTrue(unitsOnly.error.contains("error store.invalidPin:"), unitsOnly.error)
 
         _ = try tool.file("content/drones/all.gesd", ":Store(@Unit)\nmodule drone {\n  gnabblo: [name: 'Gnabblo', hull: @Hull:hevy~, escort: @scout]\n}\n")
         let invalid = tool.run(["document", "check", "--schema", schemas] + stores)
         XCTAssertEqual(invalid.code, 1)
-        XCTAssertEqual(invalid.output, "Checked store @Hull: 2 entries.\n")
+        XCTAssertEqual(invalid.output, "")
         XCTAssertEqual(invalid.error, "\(drones)(3,36): error store.unknownReference: @Hull:hevy names no entry. Did you mean @Hull:heavy?\n")
 
-        let unknown = tool.run(["document", "check", "--schema", schemas, "--store", "@Ship", hulls])
+        let missing = tool.run(["document", "check", "--schema", schemas, hulls, "--store", "@Unit"])
+        XCTAssertEqual(missing.code, 1)
+        XCTAssertTrue(missing.error.contains("\(hulls)(1,1): error store.importType:"), missing.error)
+
+        let ships = try tool.file("ships.gesd", ":Store(@Ship)\n")
+        let unknown = tool.run(["document", "check", "--schema", schemas, ships])
         XCTAssertEqual(unknown.code, 1)
-        XCTAssertEqual(unknown.error, "\(hulls): error schema.unknownName: The schemas of --schema declare no handle type @Ship.\n")
+        XCTAssertEqual(unknown.error, "\(ships): error schema.unknownName: The schemas of --schema declare no handle type @Ship.\n")
 
-        let attached = tool.run(["document", "check", "--schema", schemas, "--store", "@Slot", hulls])
+        let slots = try tool.file("slots.gesd", ":Store(@Slot)\n")
+        let attached = tool.run(["document", "check", "--schema", schemas, slots])
         XCTAssertEqual(attached.code, 1)
-        XCTAssertEqual(attached.error, "\(hulls): error cli.usage: @Slot has a root; a store needs a type of its own. (Parameter 'type')\n")
-
-        let twice = tool.run(["document", "check", "--schema", schemas, "--store", "@Hull", hulls, "--store", "@Hull", hulls])
-        XCTAssertEqual(twice.code, 2)
-        XCTAssertEqual(twice.error, "error cli.usage: The root '\(hulls)' of @Hull is given twice. Run 'ges document --help' for usage.\n")
+        XCTAssertEqual(attached.error, "\(slots): error cli.usage: @Slot has a root; a store needs a type of its own. (Parameter 'types')\n")
     }
 
     func testUsageErrorsExitWithTwo() throws {
         let a = try tool.file("a.gesd", valid)
         let b = try tool.file("b.gesd", valid)
+        let g = try tool.file("a.gess", "schema :Unit as { name: :Text max 8 }\nhandle @Unit of :Unit with id :Text max 8 versioned by hash(#ges)\n")
+        let s = try tool.file("s.gesd", ":Store(@Unit)\nscout: [name: 'Scout']\n")
         for arguments in [
             ["document"], ["document", "lint", a], ["document", "check"], ["document", "format", a, b], ["document", "format", a, "-o", a], ["document", "check", "--color", a], ["document", "check", ""], ["document", "format", "", "-o", "out.gesd"],
             ["document", "check", a, "--schema"], ["document", "check", a, "--schema", "-q"], ["document", "format", a, "--schema", "units.gess"],
-            ["document", "check", "--store", "@Unit", a], ["document", "check", "--schema", "a.gess", "--store", "Unit", a], ["document", "check", "--schema", "a.gess", "--store", "@Unit"],
-            ["document", "format", a, "--store", "@Unit", b],
+            ["document", "check", "--store", "@Unit", a], ["document", "check", "--schema", "a.gess", "--store", "Unit", a], ["document", "check", "--schema", g, a, "--store"],
+            ["document", "check", "--schema", g, "--store", "@Unit"], ["document", "check", "--schema", g, "--store", "@Unit", a],
+            ["document", "check", "--schema", g, "--store", "@Unit", "--store", "@Unit", s], ["document", "check", "--schema", g, s, s],
+            ["document", "check", s], ["document", "format", a, "--store", "@Unit"],
         ] {
             let result = tool.run(arguments)
             XCTAssertEqual(result.code, 2, "\(arguments) \(result.error)")

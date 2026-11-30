@@ -218,14 +218,15 @@ internal static class SchemaApiObservations
     }
 
     // Reads the stores in order, each with every earlier one as a dependency, from named roots or from sources: the entries
-    // of the last with its sources, the errors of the first that fails, or the code of a source failure.
+    // of every type the last read names, with the sources of its last type, the errors of the first that fails, or the code
+    // of a source failure.
     private static object Stores(GesSchemaSet set, JsonElement input)
     {
         RuntimeValues.Fields(input, "files", "stores", "latest", "index");
-        List<GesStore> read;
+        List<IReadOnlyList<GesStore>> read;
         try
         {
-            read = ReadStores(set, input);
+            read = ReadGroups(set, input);
         }
         catch (GesStoreException exception)
         {
@@ -238,42 +239,50 @@ internal static class SchemaApiObservations
 
         return new
         {
-            entries = read[^1].Entries.Select(entry => new
+            entries = read[^1].SelectMany(store => store.Entries).Select(entry => new
             {
                 id = entry.Id,
                 handle = entry.Handle.ToString(),
                 origin = Location(entry.Origin),
                 value = RuntimeValues.Encode(entry.Value)
             }).ToArray(),
-            sources = read[^1].Sources.Select(source => source.ToString()).ToArray(),
-            indexes = Indexes(read[^1], input)
+            sources = read[^1][^1].Sources.Select(source => source.ToString()).ToArray(),
+            indexes = Indexes(read[^1][^1], input)
         };
     }
 
     // Reads the stores of a store input in order, each with every earlier one as a dependency; the first failure throws.
-    internal static List<GesStore> ReadStores(GesSchemaSet set, JsonElement input)
+    internal static List<GesStore> ReadStores(GesSchemaSet set, JsonElement input) => ReadGroups(set, input).SelectMany(group => group).ToList();
+
+    // Reads the stores of a store input in order, each read with one or several types; the first failure throws.
+    private static List<IReadOnlyList<GesStore>> ReadGroups(GesSchemaSet set, JsonElement input)
     {
         var table = input.GetProperty("files").EnumerateArray()
             .Select(file => new StoreFile(file.GetProperty("root").GetString()!, file.GetProperty("path").GetString()!, file.GetProperty("text").GetString()!,
                 file.GetProperty("version").ValueKind == JsonValueKind.Null ? null : file.GetProperty("version").GetInt64())).ToArray();
         var files = new StoreFiles(table);
         var source = new StoreSource(table, input.GetProperty("latest").ValueKind == JsonValueKind.Null ? null : input.GetProperty("latest").GetInt64());
-        var read = new List<GesStore>();
+        var read = new List<IReadOnlyList<GesStore>>();
+        var known = new List<GesStore>();
         foreach (var store in input.GetProperty("stores").EnumerateArray())
         {
-            var type = set.HandleType(store.GetProperty("type").GetString()!);
+            var types = store.GetProperty("types").EnumerateArray().Select(type => set.HandleType(type.GetString()!)).ToArray();
+            IReadOnlyList<GesStore> group;
             if (store.GetProperty("sources").ValueKind == JsonValueKind.Array)
             {
                 var roots = store.GetProperty("sources").EnumerateArray()
                     .Select(root => new GesStoreSourceRoot(GesHandle.Parse(root.GetProperty("handle").GetString()!), root.GetProperty("path").GetString()!)).ToArray();
-                read.Add(GesStore.Read(type, roots, source, read.ToArray()));
+                group = GesStore.Read(types, roots, source, known.ToArray());
             }
             else
             {
                 var roots = store.GetProperty("roots").EnumerateArray()
                     .Select(root => new GesStoreRoot(root.GetProperty("name").GetString()!, root.GetProperty("path").GetString()!)).ToArray();
-                read.Add(GesStore.Read(type, roots, files, read.ToArray()));
+                group = GesStore.Read(types, roots, files, known.ToArray());
             }
+
+            read.Add(group);
+            known.AddRange(group);
         }
 
         return read;

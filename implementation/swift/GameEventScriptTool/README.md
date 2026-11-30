@@ -77,7 +77,8 @@ ges compile handlers.ges definitions.ges -o build/game.gesb --verbose
 ges check "scripts/*.ges"
 ges dump build/game.gesb --addresses
 ges document check data/drive.gesd
-ges document check --schema units.gess --store @Hull content/hulls.gesd --store @Unit content/units.gesd
+ges document check content/hulls.gesd content/units.gesd --schema units.gess
+ges document check content/all.gesd --schema units.gess --store @Hull
 ges document format data/drive.gesd --color
 ges schema check bot.gess
 ges schema dump bot.gess --root Bot --param worldWidth=5000m --param worldHeight=5km --data data.bin
@@ -116,9 +117,9 @@ Compilation/check reports and ordinary dumps go to stdout.
 
 `document check` reads GES documents and reports the first error of each as
 `path(line,column): error document.code: message`, and with `--schema <file.gess>`
-also checks each document against the schema its header names; `--store @Type <root.gesd>`
-(repeatable, with `--schema`) also reads the store of that handle type from its root files, in the order the types
-first appear. `document format` prints a document in the recommended layout or writes it with `-o`. Both behave like
+also checks each document against the schema its header names. Store files (`:Store(@Type, ...)` headers, with
+`--schema`) are read together as the roots of one store read, of every type their headers name or only of the types of
+`--store @Type` (repeatable). `document format` prints a document in the recommended layout or writes it with `-o`. Both behave like
 the C# commands documented in the C# CLI README.
 
 ### Handle types

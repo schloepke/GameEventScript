@@ -186,10 +186,10 @@ internal sealed record GesDocumentDiagnostic(string Code, int Start, int End, st
         UnexpectedToken => "An entry, separator or closing bracket is expected here.",
         UnclosedBracket => "This bracket is never closed.",
         UnclosedText => "This Text is never closed.",
-        InvalidSchemaHeader => "A schema header names one record type or a schema file; a store header one handle type.",
+        InvalidSchemaHeader => "A schema header names one record type or a schema file; a store header one or more distinct handle types.",
         MisplacedSchemaHeader => "The schema header must come before the first entry.",
         InvalidHandle => "This is not a handle, or a handle key has a version.",
-        UnexpectedModule => "Module blocks belong only at the root of a store file.",
+        UnexpectedModule => "Module blocks belong only in the body of one store type.",
         LimitExceeded => $"The document exceeds {limitName ?? "a limit"} ({limitValue}).",
         _ => "This is not a valid document."
     };
@@ -241,18 +241,25 @@ internal sealed class GesDocumentSyntax(string text, GesDocumentNode? root, GesD
 
 internal enum GesStoreItemKind : byte
 {
-    // A root `import 'path'` of a further store file.
+    // An `import 'path'` of a further store file, in a body or at the root of a file of several types.
     Import,
-    // `key: value` at the root or in a module block.
+    // `key: value` in a body or in a module block.
     Entry,
     // `key: import 'path'`, whose state comes from a state document.
-    EntryImport
+    EntryImport,
+    // The opening `@Type {` of a section; its key is the type name and its key offset that of the `@`.
+    Section
 }
 
-/// <summary>One item of a store file: an entry with its module, key and value, or an import with its path.</summary>
-internal sealed class GesStoreItem(GesStoreItemKind kind, string module, string key, int keyOffset, GesDocumentNode? value, string path, int pathOffset)
+/// <summary>One item of a store file: an entry with its module, key and value, an import with its path, or the
+/// opening of a section.</summary>
+internal sealed class GesStoreItem(GesStoreItemKind kind, string section, string module, string key, int keyOffset, GesDocumentNode? value, string path, int pathOffset)
 {
     internal GesStoreItemKind Kind { get; } = kind;
+
+    // The type name of the body holding the item, without `@`: the section's, or the header's type at the root of a
+    // file of one type; empty for an import at the root of a file of several types.
+    internal string Section { get; } = section;
 
     // The module name of the block holding the entry, empty at the root.
     internal string Module { get; } = module;
@@ -271,17 +278,17 @@ internal sealed class GesStoreItem(GesStoreItemKind kind, string module, string 
 }
 
 /// <summary>
-/// A read store file (specs/Documents.md#store-files): its handle type and items, or the first error. A text
+/// A read store file (specs/Documents.md#store-files): its handle types and items, or the first error. A text
 /// without a <c>:Store</c> header is no store file and has no error.
 /// </summary>
-internal sealed class GesStoreSyntax(string text, bool isStore, string typeName, int headerOffset, GesStoreItem[] items, GesDocumentDiagnostic? diagnostic)
+internal sealed class GesStoreSyntax(string text, bool isStore, string[] typeNames, int headerOffset, GesStoreItem[] items, GesDocumentDiagnostic? diagnostic)
 {
     internal string Text { get; } = text;
 
     internal bool IsStore { get; } = isStore;
 
-    // The handle type name of the header, without `@`.
-    internal string TypeName { get; } = typeName;
+    // The distinct handle type names of the header in written order, without `@`.
+    internal string[] TypeNames { get; } = typeNames;
 
     // The offset of the header's `:`.
     internal int HeaderOffset { get; } = headerOffset;

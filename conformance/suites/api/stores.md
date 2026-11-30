@@ -19,11 +19,11 @@ tags: [portable-api, documents, handles]
 
 This suite verifies reading [stores](../../../specs/Documents.md#stores): store files with modules and imports,
 references and pins, the entries with their handles, states and origins, and every error with its position. Each case
-reads its stores in order from one file table; a later store depends on every earlier one. A store reads named
-roots or, [from sources](../../../specs/Documents.md#reading-from-handles), root handles with the paths of their root
+reads its stores in order from one file table; a later store depends on every earlier one. A store reads one `type` or
+several `types` together, from named roots or, [from sources](../../../specs/Documents.md#reading-from-handles), root handles with the paths of their root
 files: the table's root is then the root handle's id, and a file answers with its own `version`, else the root handle's,
-else `latest`. The expectation holds the entries of the last store with its
-`sources`, the errors of the first store that fails, or the `failure` code of a handle read.
+else `latest`. The expectation holds the entries of the last read, of each of its types in requested order, with the
+`sources` of its last type, the errors of the first store that fails, or the `failure` code of a handle read.
 
 ---
 
@@ -635,6 +635,388 @@ schema:
         location:
           root: "other"
           path: "none.gesd"
+```
+
+---
+
+## Test: several types in one store file
+
+A store file of several types holds one section per type; several sections of one type add up, and a section may import a file of its type. A complete handle names an entry of another type read in the same read, pins included.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-several-types
+schemaApi:
+  sources: ["schema :Hull as { name: :Text max 32, armor: :Number integer between 0 and 100 }\nhandle @Hull of :Hull with id :Text max 32 versioned by hash(#ges)\nschema :Composition as { name: :Text max 64, hull: @Hull~ optional, escort: @Unit optional, leader: @Unit~ optional, cost: :Number integer between 0 and 1000 default 10, tag: @Tag optional, rivals: :Map(@Unit → :Number integer between 0 and 9) max 4 optional }\nhandle @Unit of :Composition with id :Text max 16 versioned by hash(#ges)\nschema :Contact as { label: :Text max 16 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Tag of :Contact with id :Text max 16\nhandle @Slot of :Contact attached to @Tag with part :Number integer between 0 and 15\n"]
+  store:
+    files:
+      - root: "content"
+        path: "all.gesd"
+        text: ":Store(@Hull, @Unit)\n@Hull {\n  light: [name: 'Light', armor: 20]\n  import 'hulls/heavy.gesd'\n}\n@Unit {\n  scout: [name: 'Scout', hull: @Hull:light~]\n  module drone { gnabblo: [name: 'Gnabblo', hull: @Hull:heavy~, escort: @scout] }\n}\n@Hull { medium: [name: 'Medium', armor: 50] }\n"
+      - root: "content"
+        path: "hulls/heavy.gesd"
+        text: ":Store(@Hull)\nheavy: [name: 'Heavy', armor: 80]\n"
+    stores:
+      - types: ["Hull", "Unit"]
+        roots:
+          - name: "content"
+            path: "all.gesd"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  store:
+    entries:
+      - id: "heavy"
+        handle: "@Hull:heavy~32d3077cc8c29cd23f92b29e7152a189118eb86d22d6efad853e4484c6d79a95"
+        origin:
+          root: "content"
+          path: "hulls/heavy.gesd"
+          line: 2
+          column: 1
+        value:
+          type: ":Hull"
+          entries:
+            - key: "armor"
+              value:
+                type: ":Number.int64"
+                value: "80"
+            - key: "name"
+              value:
+                type: ":Text"
+                value: "Heavy"
+      - id: "light"
+        handle: "@Hull:light~ceb617dc154ff63867314365e0b1b213314376f154fccf932aac68e3a3096966"
+        origin:
+          root: "content"
+          path: "all.gesd"
+          line: 3
+          column: 3
+        value:
+          type: ":Hull"
+          entries:
+            - key: "armor"
+              value:
+                type: ":Number.int64"
+                value: "20"
+            - key: "name"
+              value:
+                type: ":Text"
+                value: "Light"
+      - id: "medium"
+        handle: "@Hull:medium~5757fda233656adf6178f95f1fda97b974fb4d4cd7c977584e7dfcc397b9b544"
+        origin:
+          root: "content"
+          path: "all.gesd"
+          line: 10
+          column: 9
+        value:
+          type: ":Hull"
+          entries:
+            - key: "armor"
+              value:
+                type: ":Number.int64"
+                value: "50"
+            - key: "name"
+              value:
+                type: ":Text"
+                value: "Medium"
+      - id: "drone.gnabblo"
+        handle: "@Unit:drone.gnabblo~b215b15cf644eeaf848eeaee99d0e7cd5a8e6e617db12ec482221378676712aa"
+        origin:
+          root: "content"
+          path: "all.gesd"
+          line: 8
+          column: 18
+        value:
+          type: ":Composition"
+          entries:
+            - key: "cost"
+              value:
+                type: ":Number.int64"
+                value: "10"
+            - key: "escort"
+              value:
+                type: ":Handle"
+                value: "@Unit:scout"
+            - key: "hull"
+              value:
+                type: ":Handle"
+                value: "@Hull:heavy~32d3077cc8c29cd23f92b29e7152a189118eb86d22d6efad853e4484c6d79a95"
+            - key: "name"
+              value:
+                type: ":Text"
+                value: "Gnabblo"
+      - id: "scout"
+        handle: "@Unit:scout~aa143fe749cd290cd239ef7ae5b19f9eefbfca7c40bb118f987d7afd6b766e88"
+        origin:
+          root: "content"
+          path: "all.gesd"
+          line: 7
+          column: 3
+        value:
+          type: ":Composition"
+          entries:
+            - key: "cost"
+              value:
+                type: ":Number.int64"
+                value: "10"
+            - key: "hull"
+              value:
+                type: ":Handle"
+                value: "@Hull:light~ceb617dc154ff63867314365e0b1b213314376f154fccf932aac68e3a3096966"
+            - key: "name"
+              value:
+                type: ":Text"
+                value: "Scout"
+```
+
+---
+
+## Test: reading some of the types of a store file
+
+Reading a subset parses every section and drops those of the other types; their imports are not fetched and their entries are not checked. A root import of a file of several types needs the imported types within the importer's header.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-type-subset
+schemaApi:
+  sources: ["schema :Hull as { name: :Text max 32, armor: :Number integer between 0 and 100 }\nhandle @Hull of :Hull with id :Text max 32 versioned by hash(#ges)\nschema :Composition as { name: :Text max 64, hull: @Hull~ optional, escort: @Unit optional, leader: @Unit~ optional, cost: :Number integer between 0 and 1000 default 10, tag: @Tag optional, rivals: :Map(@Unit → :Number integer between 0 and 9) max 4 optional }\nhandle @Unit of :Composition with id :Text max 16 versioned by hash(#ges)\nschema :Contact as { label: :Text max 16 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Tag of :Contact with id :Text max 16\nhandle @Slot of :Contact attached to @Tag with part :Number integer between 0 and 15\n"]
+  store:
+    files:
+      - root: "content"
+        path: "all.gesd"
+        text: ":Store(@Hull, @Unit)\nimport 'tags.gesd'\n@Hull {\n  import 'missing.gesd'\n  light: [name: 'Light', armor: 999]\n}\n@Unit { scout: [name: 'Scout'] }\n"
+      - root: "content"
+        path: "tags.gesd"
+        text: ":Store(@Unit, @Hull)\n@Unit { drone: [name: 'Drone', escort: @scout] }\n@Hull { heavy: [name: 'Heavy', armor: 1000] }\n"
+    stores:
+      - type: "Unit"
+        roots:
+          - name: "content"
+            path: "all.gesd"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  store:
+    entries:
+      - id: "drone"
+        handle: "@Unit:drone~c12bf4c73536ca84e944c37919283fef2d23c05af2bc5f5694cca47a1d4b5cbc"
+        origin:
+          root: "content"
+          path: "tags.gesd"
+          line: 2
+          column: 9
+        value:
+          type: ":Composition"
+          entries:
+            - key: "cost"
+              value:
+                type: ":Number.int64"
+                value: "10"
+            - key: "escort"
+              value:
+                type: ":Handle"
+                value: "@Unit:scout"
+            - key: "name"
+              value:
+                type: ":Text"
+                value: "Drone"
+      - id: "scout"
+        handle: "@Unit:scout~57e7785f280886f1de095e4178244d517c5d7606b9e07af7dc11e69c379de34f"
+        origin:
+          root: "content"
+          path: "all.gesd"
+          line: 7
+          column: 9
+        value:
+          type: ":Composition"
+          entries:
+            - key: "cost"
+              value:
+                type: ":Number.int64"
+                value: "10"
+            - key: "name"
+              value:
+                type: ":Text"
+                value: "Scout"
+```
+
+---
+
+## Test: sections and imports must match the header
+
+A section of a type the header does not name is reported at the section, once per file. A section's import needs its type in the imported header; a root import needs the imported header within the importer's.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-section-types
+schemaApi:
+  sources: ["schema :Hull as { name: :Text max 32, armor: :Number integer between 0 and 100 }\nhandle @Hull of :Hull with id :Text max 32 versioned by hash(#ges)\nschema :Composition as { name: :Text max 64, hull: @Hull~ optional, escort: @Unit optional, leader: @Unit~ optional, cost: :Number integer between 0 and 1000 default 10, tag: @Tag optional, rivals: :Map(@Unit → :Number integer between 0 and 9) max 4 optional }\nhandle @Unit of :Composition with id :Text max 16 versioned by hash(#ges)\nschema :Contact as { label: :Text max 16 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Tag of :Contact with id :Text max 16\nhandle @Slot of :Contact attached to @Tag with part :Number integer between 0 and 15\n"]
+  store:
+    files:
+      - root: "content"
+        path: "all.gesd"
+        text: ":Store(@Hull, @Unit)\nimport 'wide.gesd'\n@Hull { import 'units.gesd' }\n@Tag { red: [label: 'Red'] }\n@Unit { scout: [name: 'Scout'] }\n"
+      - root: "content"
+        path: "wide.gesd"
+        text: ":Store(@Unit, @Tag)\n"
+      - root: "content"
+        path: "units.gesd"
+        text: ":Store(@Unit)\n"
+    stores:
+      - types: ["Hull", "Unit"]
+        roots:
+          - name: "content"
+            path: "all.gesd"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  store:
+    errors:
+      - code: "store.importType"
+        location:
+          root: "content"
+          path: "all.gesd"
+          line: 2
+          column: 8
+      - code: "store.importType"
+        location:
+          root: "content"
+          path: "all.gesd"
+          line: 3
+          column: 16
+      - code: "store.sectionType"
+        location:
+          root: "content"
+          path: "all.gesd"
+          line: 4
+          column: 1
+```
+
+---
+
+## Test: a requested type that no root file names
+
+Once every root file was read, each requested type that no root file's header names is reported at the header of the first root file.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-type-not-in-header
+schemaApi:
+  sources: ["schema :Hull as { name: :Text max 32, armor: :Number integer between 0 and 100 }\nhandle @Hull of :Hull with id :Text max 32 versioned by hash(#ges)\nschema :Composition as { name: :Text max 64, hull: @Hull~ optional, escort: @Unit optional, leader: @Unit~ optional, cost: :Number integer between 0 and 1000 default 10, tag: @Tag optional, rivals: :Map(@Unit → :Number integer between 0 and 9) max 4 optional }\nhandle @Unit of :Composition with id :Text max 16 versioned by hash(#ges)\nschema :Contact as { label: :Text max 16 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Tag of :Contact with id :Text max 16\nhandle @Slot of :Contact attached to @Tag with part :Number integer between 0 and 15\n"]
+  store:
+    files:
+      - root: "content"
+        path: "hulls.gesd"
+        text: "\n:Store(@Hull)\nlight: [name: 'Light', armor: 20]\n"
+    stores:
+      - types: ["Hull", "Unit", "Tag"]
+        roots:
+          - name: "content"
+            path: "hulls.gesd"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  store:
+    errors:
+      - code: "store.typeNotInHeader"
+        location:
+          root: "content"
+          path: "hulls.gesd"
+          line: 2
+          column: 1
+      - code: "store.typeNotInHeader"
+        location:
+          root: "content"
+          path: "hulls.gesd"
+          line: 2
+          column: 1
+```
+
+---
+
+## Test: the items a file of several types holds
+
+A file of several types holds sections and root imports only; an entry or a module at its root is a reading error.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-several-types-root-items
+schemaApi:
+  sources: ["schema :Hull as { name: :Text max 32, armor: :Number integer between 0 and 100 }\nhandle @Hull of :Hull with id :Text max 32 versioned by hash(#ges)\nschema :Composition as { name: :Text max 64, hull: @Hull~ optional, escort: @Unit optional, leader: @Unit~ optional, cost: :Number integer between 0 and 1000 default 10, tag: @Tag optional, rivals: :Map(@Unit → :Number integer between 0 and 9) max 4 optional }\nhandle @Unit of :Composition with id :Text max 16 versioned by hash(#ges)\nschema :Contact as { label: :Text max 16 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Tag of :Contact with id :Text max 16\nhandle @Slot of :Contact attached to @Tag with part :Number integer between 0 and 15\n"]
+  store:
+    files:
+      - root: "a"
+        path: "entry.gesd"
+        text: ":Store(@Hull, @Unit)\nlight: [name: 'Light', armor: 20]\n"
+      - root: "b"
+        path: "module.gesd"
+        text: ":Store(@Hull, @Unit)\nmodule drone { }\n"
+      - root: "c"
+        path: "nested.gesd"
+        text: ":Store(@Hull, @Unit)\n@Hull { @Unit { } }\n"
+    stores:
+      - types: ["Hull", "Unit"]
+        roots:
+          - name: "a"
+            path: "entry.gesd"
+          - name: "b"
+            path: "module.gesd"
+          - name: "c"
+            path: "nested.gesd"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  store:
+    errors:
+      - code: "document.unexpectedToken"
+        location:
+          root: "a"
+          path: "entry.gesd"
+          line: 2
+          column: 1
+      - code: "document.unexpectedModule"
+        location:
+          root: "b"
+          path: "module.gesd"
+          line: 2
+          column: 1
+      - code: "document.unexpectedToken"
+        location:
+          root: "c"
+          path: "nested.gesd"
+          line: 2
+          column: 9
 ```
 
 ---

@@ -13,7 +13,7 @@ internal static class DocumentCommand
     private const string HelpText = """
 Usage:
   dotnet ges document check <data.gesd> [more.gesd ...] [--schema <file.gess> ...] [-q]
-  dotnet ges document check --schema <file.gess> ... --store @<Type> <root.gesd> ... [data.gesd ...] [-q]
+  dotnet ges document check <store.gesd> ... --schema <file.gess> ... [--store @<Type> ...] [-q]
   dotnet ges document format <data.gesd> [-o <output.gesd>] [--color]
 
 Commands:
@@ -22,8 +22,7 @@ Commands:
 
 Options:
   --schema <file.gess> Check each document against the schema its header names; repeatable.
-  --store @<Type> <root.gesd>
-                       Read the store of a handle type from a root file; repeatable.
+  --store @<Type>      Read only this handle type from the store files; repeatable.
   -o, --output <path>  Write the formatted document to a UTF-8 file instead of stdout.
   --color              Color terminal output (unless NO_COLOR is set).
   -q, --quiet          Hide the success report of check.
@@ -41,10 +40,12 @@ set, :Schema('file.gess') a file relative to the document that must be one of th
 given files. A schema that the set does not hold is schema.unknownName. Documents
 without a header are only read.
 
-With --store, check reads the store of each named handle type of the schema
-set from its root files and reports every error of it. Imports are read relative
-to the directory of their root file and cannot leave it. Stores are read in the
-order their types first appear; each may pin entries of the stores before it.
+A document with a :Store(@Type, ...) header is a store file and needs --schema.
+Check reads all given store files together as the roots of one read and reports
+every error: without --store every handle type their headers name, with --store
+only the named types, which every store file must hold. Imports are read
+relative to the directory of their root file and cannot leave it. Entries may
+pin entries of every type of the read.
 """;
 
     internal static int Run(string[] arguments)
@@ -58,7 +59,7 @@ order their types first appear; each may pin entries of the stores before it.
         var check = arguments[0] == "check";
         var paths = new List<string>();
         var schemaArguments = new List<string>();
-        var storeArguments = new List<(string Type, string Path)>();
+        var storeTypes = new List<string>();
         string? outputPath = null;
         var quiet = false;
         var color = false;
@@ -87,11 +88,11 @@ order their types first appear; each may pin entries of the stores before it.
             }
             else if (parseOptions && check && argument == ToolStores.Option)
             {
-                if (index + 2 >= arguments.Length || !arguments[index + 1].StartsWith('@') || arguments[index + 1].Length == 1
-                    || arguments[index + 2].StartsWith('-') || string.IsNullOrWhiteSpace(arguments[index + 2]))
-                    return UsageError("Specify a handle type and a root file after --store, for example '--store @Unit units.gesd'.");
-                storeArguments.Add((arguments[index + 1][1..], arguments[index + 2]));
-                index += 2;
+                if (index + 1 == arguments.Length || !arguments[index + 1].StartsWith('@') || arguments[index + 1].Length == 1)
+                    return UsageError("Specify a handle type after --store, for example '--store @Unit'.");
+                var type = arguments[++index][1..];
+                if (storeTypes.Contains(type)) return UsageError($"The handle type @{type} is given twice with --store.");
+                storeTypes.Add(type);
             }
             else if (parseOptions && !check && argument == "--color") color = Environment.GetEnvironmentVariable("NO_COLOR") is null;
             else if (parseOptions && argument.StartsWith('-')) return UsageError($"Unknown document {arguments[0]} option '{argument}'.");
@@ -99,8 +100,8 @@ order their types first appear; each may pin entries of the stores before it.
             else paths.Add(argument);
         }
 
-        if (paths.Count == 0 && storeArguments.Count == 0) return UsageError("Specify a document file.");
-        if (storeArguments.Count > 0 && schemaArguments.Count == 0) return UsageError("--store needs the schemas of --schema.");
+        if (paths.Count == 0) return UsageError("Specify a document file.");
+        if (storeTypes.Count > 0 && schemaArguments.Count == 0) return UsageError("--store needs the schemas of --schema.");
         if (!check && paths.Count > 1) return UsageError("Format accepts exactly one document file.");
         if (outputPath is not null && string.IsNullOrWhiteSpace(outputPath)) return UsageError("The output path must not be empty.");
         string? activePath = null;
@@ -110,17 +111,22 @@ order their types first appear; each may pin entries of the stores before it.
             {
                 var schemas = ToolDocumentSchemas.Load(schemaArguments, ref activePath);
                 var failed = 0;
-                if (storeArguments.Count > 0)
-                {
-                    failed = ToolStores.Check(storeArguments, schemas!, quiet);
-                    if (failed < 0) return 2;
-                }
+                var documents = 0;
+                var stores = new List<(string Path, string[] Types)>();
                 // An unreadable file fails like an invalid one; the remaining files are still checked.
                 foreach (var path in paths)
                 {
                     try
                     {
                         var source = StrictUtf8.GetString(File.ReadAllBytes(path));
+                        if (ToolStores.IsStore(source, out var types))
+                        {
+                            if (schemas is null) return UsageError($"The store file '{path}' needs the schemas of --schema.");
+                            if (stores.Exists(store => store.Path == path)) return UsageError($"The store file '{path}' is given twice.");
+                            stores.Add((path, types));
+                            continue;
+                        }
+                        documents++;
                         if (Read(path, source) is not { } read || schemas?.Check(path, source, read) == false) failed++;
                     }
                     catch (DecoderFallbackException exception)
@@ -134,7 +140,9 @@ order their types first appear; each may pin entries of the stores before it.
                         failed++;
                     }
                 }
-                if (!quiet && failed == 0 && paths.Count > 0) Console.WriteLine(paths.Count == 1 ? $"Checked {paths[0]}." : $"Checked {paths.Count} documents.");
+                if (storeTypes.Count > 0 && stores.Count == 0) return UsageError("--store needs a store file.");
+                if (stores.Count > 0) failed += ToolStores.Check(stores, storeTypes, schemas!, quiet);
+                if (!quiet && failed == 0 && documents > 0) Console.WriteLine(documents == 1 ? $"Checked {paths.Find(path => !stores.Exists(store => store.Path == path))}." : $"Checked {documents} documents.");
                 return failed == 0 ? 0 : 1;
             }
 

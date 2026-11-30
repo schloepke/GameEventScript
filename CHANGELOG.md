@@ -44,8 +44,14 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   of the target. Reading resolves every import within named roots and reports all errors at once with `store.*`
   codes, an unknown reference with a suggestion (specs/Documents.md#stores). `GesStore.Read` (Swift
   `GesStore.read`) reads one through a host file source and returns entries with handle, value and origin, sorted by
-  id (specs/PublicApi.md#stores). `document check --schema ... --store @Unit <path>` checks stores in both CLIs;
+  id (specs/PublicApi.md#stores). `document check <store.gesd> ... --schema ...` checks stores in both CLIs;
   highlighting and the editor grammars know store files and references.
+- One store file set can hold several handle types: `:Store(@Hull, @Unit)` files group their items in `@Hull { ... }`
+  sections, and imports in a section add that type's part of another file. `GesStore.Read(types, roots, files)`
+  (Swift `read(_:roots:files:)`) reads a subset of the types in one read, resolving complete handles and pins between
+  them; sections of other types are dropped and their imports never requested. `store.sectionType` reports a section
+  outside the header, `store.typeNotInHeader` a read type no root header names. `document check` reads every given
+  store file in one read, of all header types or of the types of `--store @Type`.
 - Stores can be read from versioned sources: the host passes root handles, such as `@Repository:content` of a
   stateless `handle @Repository with id :Text max 64 versioned by hash(#sha1)`, each with a path, and
   `GesStore.Read(type, roots, source)` (Swift `read(_:roots:source:)`) asks an `IGesStoreSource` (Swift

@@ -61,7 +61,7 @@ class HandleSetupTests(unittest.TestCase):
         store = {'files': [{'root': 'base', 'path': 'a.gesd', 'text': 'x: 1'}], 'stores': [{'type': 'Item', 'roots': [{'name': 'base', 'path': ''}]}]}
         listing = {'type': 'Drone', 'handles': ['@Drone:7']}
         setup = handle_setup.prepare(self.with_setup(self.script, stores=store, lists=[listing, {**listing, 'root': '@Fleet:1'}], enumerable=['Drone', 'Item']))
-        self.assertEqual(['Item'], [item['type'] for item in setup['stores']['stores']])
+        self.assertEqual(['Item'], [name for item in setup['stores']['stores'] for name in item['types']])
         self.assertNotIn('index', setup['stores'])
         self.assertEqual([{'type': 'Drone', 'root': None, 'handles': ['@Drone:7']}, {'type': 'Drone', 'root': '@Fleet:1', 'handles': ['@Drone:7']}], setup['lists'])
         self.assertEqual(['Drone', 'Item'], setup['enumerable'])

@@ -100,12 +100,19 @@ public sealed class GameEventScriptDocumentCommandTests
     [DataRow("document", "format", "a.gesd", "--schema", "units.gess")]
     [DataRow("document", "check", "--store", "@Unit", "a.gesd")]
     [DataRow("document", "check", "--schema", "a.gess", "--store", "Unit", "a.gesd")]
+    [DataRow("document", "check", "--schema", "a.gess", "a.gesd", "--store")]
     [DataRow("document", "check", "--schema", "a.gess", "--store", "@Unit")]
-    [DataRow("document", "format", "a.gesd", "--store", "@Unit", "b.gesd")]
+    [DataRow("document", "check", "--schema", "a.gess", "--store", "@Unit", "a.gesd")]
+    [DataRow("document", "check", "--schema", "a.gess", "--store", "@Unit", "--store", "@Unit", "s.gesd")]
+    [DataRow("document", "check", "--schema", "a.gess", "s.gesd", "s.gesd")]
+    [DataRow("document", "check", "s.gesd")]
+    [DataRow("document", "format", "a.gesd", "--store", "@Unit")]
     public void UsageErrorsExitWithTwo(params string[] arguments)
     {
         Write("a.gesd", Valid);
         Write("b.gesd", Valid);
+        Write("a.gess", "schema :Unit as { name: :Text max 8 }\nhandle @Unit of :Unit with id :Text max 8 versioned by hash(#ges)\n");
+        Write("s.gesd", ":Store(@Unit)\nscout: [name: 'Scout']\n");
         var result = Run(arguments);
         Assert.AreEqual(2, result.ExitCode, result.StandardError + result.StandardOutput);
         if (arguments.Length > 1) StringAssert.Contains(result.StandardError, "cli.usage");
@@ -156,11 +163,12 @@ public sealed class GameEventScriptDocumentCommandTests
     }
 
     /// <summary>
-    /// Verifies that check with <c>--store</c> reads each store after the ones before it, reports every error with
-    /// its file and position and counts the entries of a valid store.
+    /// Verifies that check reads the given store files as the roots of one read, of every type of their headers or
+    /// of the types of <c>--store</c>, reports every error with its file and position and counts the entries of each
+    /// valid store.
     /// </summary>
     [TestMethod]
-    public void CheckWithStoresReadsTheStoresInOrder()
+    public void CheckReadsStoreFilesAsOneRead()
     {
         Write("units.gess", "schema :Hull as { armor: :Number integer between 0 and 100 }\n"
             + "handle @Hull of :Hull with id :Text max 32 versioned by hash(#ges)\n"
@@ -170,24 +178,43 @@ public sealed class GameEventScriptDocumentCommandTests
         Write(Path.Combine("content", "hulls.gesd"), ":Store(@Hull)\nlight: [armor: 20]\nheavy: [armor: 80]\n");
         Write(Path.Combine("content", "units.gesd"), ":Store(@Unit)\nimport 'drones/all.gesd'\nscout: [name: 'Scout', hull: @Hull:light~]\n");
         Write(Path.Combine("content", "drones", "all.gesd"), ":Store(@Unit)\nmodule drone {\n  gnabblo: [name: 'Gnabblo', hull: @Hull:heavy~, escort: @scout]\n}\n");
-        string[] stores = ["--store", "@Hull", Path.Combine("content", "hulls.gesd"), "--store", "@Unit", Path.Combine("content", "units.gesd")];
+        Write("plain.gesd", "a: 1\n");
+        string[] stores = [Path.Combine("content", "hulls.gesd"), Path.Combine("content", "units.gesd")];
 
-        var valid = Run(["document", "check", "--schema", "units.gess", .. stores]);
+        var valid = Run(["document", "check", "--schema", "units.gess", .. stores, "plain.gesd"]);
         Assert.AreEqual(0, valid.ExitCode, valid.StandardError);
-        Assert.AreEqual(Lines("Checked store @Hull: 2 entries.", "Checked store @Unit: 2 entries."), valid.StandardOutput);
+        Assert.AreEqual(Lines("Checked store @Hull: 2 entries.", "Checked store @Unit: 2 entries.", "Checked plain.gesd."), valid.StandardOutput);
         Assert.AreEqual(string.Empty, Run(["document", "check", "--schema", "units.gess", "-q", .. stores]).StandardOutput);
+
+        // One file of both types, read whole or for one type; a pin into an unread type needs its store.
+        Write("all.gesd", ":Store(@Hull, @Unit)\n@Hull {\n  light: [armor: 20]\n}\n@Unit {\n  import 'content/drones/all.gesd'\n  scout: [name: 'Scout', hull: @Hull:light~]\n}\n");
+        Write(Path.Combine("content", "drones", "all.gesd"), ":Store(@Unit)\nmodule drone {\n  gnabblo: [name: 'Gnabblo', hull: @Hull:light~, escort: @scout]\n}\n");
+        var both = Run("document", "check", "--schema", "units.gess", "all.gesd");
+        Assert.AreEqual(0, both.ExitCode, both.StandardError);
+        Assert.AreEqual(Lines("Checked store @Hull: 1 entry.", "Checked store @Unit: 2 entries."), both.StandardOutput);
+        var hulls = Run("document", "check", "--schema", "units.gess", "all.gesd", "--store", "@Hull");
+        Assert.AreEqual(0, hulls.ExitCode, hulls.StandardError);
+        Assert.AreEqual(Lines("Checked store @Hull: 1 entry."), hulls.StandardOutput);
+        var units = Run("document", "check", "--schema", "units.gess", "all.gesd", "--store", "@Unit");
+        Assert.AreEqual(1, units.ExitCode);
+        StringAssert.Contains(units.StandardError, "error store.invalidPin:");
 
         Write(Path.Combine("content", "drones", "all.gesd"), ":Store(@Unit)\nmodule drone {\n  gnabblo: [name: 'Gnabblo', hull: @Hull:hevy~, escort: @scout]\n}\n");
         var invalid = Run(["document", "check", "--schema", "units.gess", .. stores]);
         Assert.AreEqual(1, invalid.ExitCode);
-        Assert.AreEqual(Lines("Checked store @Hull: 2 entries."), invalid.StandardOutput);
+        Assert.AreEqual(string.Empty, invalid.StandardOutput);
         Assert.AreEqual(Lines(
             $"{Path.Combine("content", "drones", "all.gesd")}(3,36): error store.unknownReference: @Hull:hevy names no entry. Did you mean @Hull:heavy?"),
             invalid.StandardError);
 
-        var unknown = Run("document", "check", "--schema", "units.gess", "--store", "@Ship", Path.Combine("content", "hulls.gesd"));
+        var missing = Run("document", "check", "--schema", "units.gess", Path.Combine("content", "hulls.gesd"), "--store", "@Unit");
+        Assert.AreEqual(1, missing.ExitCode);
+        StringAssert.Contains(missing.StandardError, $"{Path.Combine("content", "hulls.gesd")}(1,1): error store.importType:");
+
+        Write("ships.gesd", ":Store(@Ship)\n");
+        var unknown = Run("document", "check", "--schema", "units.gess", "ships.gesd");
         Assert.AreEqual(1, unknown.ExitCode);
-        Assert.AreEqual(Lines($"{Path.Combine("content", "hulls.gesd")}: error schema.unknownName: The schemas of --schema declare no handle type @Ship."), unknown.StandardError);
+        Assert.AreEqual(Lines("ships.gesd: error schema.unknownName: The schemas of --schema declare no handle type @Ship."), unknown.StandardError);
     }
 
     /// <summary>Verifies that :show displays a file and marks its errors without loading it.</summary>

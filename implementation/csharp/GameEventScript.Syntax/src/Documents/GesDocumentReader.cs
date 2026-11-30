@@ -47,21 +47,21 @@ internal sealed class GesDocumentReader
     // Reads a store file. A text without a `:Store` header is no store file; reading reports no error for it.
     internal static GesStoreSyntax ReadStore(string text)
     {
-        if (GesText.CountScalars(text) > MaximumInputScalars) return new GesStoreSyntax(text, true, "", 0, [], InputLimit());
+        if (GesText.CountScalars(text) > MaximumInputScalars) return new GesStoreSyntax(text, true, [], 0, [], InputLimit());
         var reader = new GesDocumentReader(text, references: true);
         var items = new List<GesStoreItem>();
-        reader.ReadStoreFile(items, out var isStore, out var typeName, out var headerOffset);
-        return new GesStoreSyntax(text, isStore, typeName, headerOffset, items.ToArray(), reader._error);
+        var typeNames = new List<string>();
+        reader.ReadStoreFile(items, typeNames, out var isStore, out var headerOffset);
+        return new GesStoreSyntax(text, isStore, typeNames.ToArray(), headerOffset, items.ToArray(), reader._error);
     }
 
-    private void ReadStoreFile(List<GesStoreItem> items, out bool isStore, out string typeName, out int headerOffset)
+    private void ReadStoreFile(List<GesStoreItem> items, List<string> typeNames, out bool isStore, out int headerOffset)
     {
-        typeName = "";
         if (_text.Length > 0 && _text[0] == '\uFEFF') _position = 1;
         SkipWhitespace();
         headerOffset = _position;
         isStore = IsStoreHeader();
-        if (!isStore || !ReadStoreHeader(out typeName)) return;
+        if (!isStore || !ReadStoreHeader(typeNames)) return;
         SkipSpacesAndComments();
         if (_position < _text.Length && !AtLineBreak)
         {
@@ -69,6 +69,8 @@ internal sealed class GesDocumentReader
             return;
         }
         SkipWhitespace();
+        // With one type the root is that type's body; with several only sections and imports stand there.
+        var body = typeNames.Count == 1 ? typeNames[0] : null;
         while (_position < _text.Length)
         {
             var itemStart = _position;
@@ -83,18 +85,25 @@ internal sealed class GesDocumentReader
                 return;
             }
             _items++;
-            if (IsItemWord("import"))
+            if (_text[_position] == '@')
             {
-                _position += 6;
-                SkipSpacesAndComments();
-                if (ReadImportPath(out var pathOffset) is not { } path) return;
-                items.Add(new GesStoreItem(GesStoreItemKind.Import, "", "", itemStart, null, path, pathOffset));
+                if (!ReadSection(items)) return;
+            }
+            else if (IsItemWord("import"))
+            {
+                if (!ReadImport(body ?? "", items)) return;
+            }
+            else if (body is null)
+            {
+                if (IsItemWord("module")) Fail(Code.UnexpectedModule, itemStart, itemStart + 6);
+                else Fail(Code.UnexpectedToken, itemStart);
+                return;
             }
             else if (IsItemWord("module"))
             {
-                if (!ReadModule(items)) return;
+                if (!ReadModule(body, items)) return;
             }
-            else if (!ReadStoreEntry("", items))
+            else if (!ReadStoreEntry(body, "", items))
             {
                 return;
             }
@@ -116,22 +125,73 @@ internal sealed class GesDocumentReader
 
     private bool IsStoreHeader() => StartsWord(":Store");
 
-    // `:Store(@TypeName)`.
-    private bool ReadStoreHeader(out string typeName)
+    // `:Store(@TypeName, ...)` with distinct type names.
+    private bool ReadStoreHeader(List<string> typeNames)
     {
-        typeName = "";
         _position += 6;
         SkipWhitespace();
         var open = _position;
         if (!Consume('(')) return Fail(Code.InvalidSchemaHeader, _position) is not null;
+        while (true)
+        {
+            SkipWhitespace();
+            if (_position == _text.Length) return Fail(Code.UnclosedBracket, open) is not null;
+            var argument = _position;
+            if (!Consume('@') || ReadName() is not { } name || !GesText.IsTypeName(name) || typeNames.Contains(name)) return Fail(Code.InvalidSchemaHeader, argument) is not null;
+            typeNames.Add(name);
+            SkipWhitespace();
+            if (_position == _text.Length) return Fail(Code.UnclosedBracket, open) is not null;
+            if (Consume(')')) return true;
+            if (!Consume(',')) return Fail(Code.InvalidSchemaHeader, _position) is not null;
+        }
+    }
+
+    // `import 'path'` in the body of `section`, or with an empty section at the root of a file of several types.
+    private bool ReadImport(string section, List<GesStoreItem> items)
+    {
+        var itemStart = _position;
+        _position += 6;
+        SkipSpacesAndComments();
+        if (ReadImportPath(out var pathOffset) is not { } path) return false;
+        items.Add(new GesStoreItem(GesStoreItemKind.Import, section, "", "", itemStart, null, path, pathOffset));
+        return true;
+    }
+
+    // `@TypeName { body }`; sections do not nest. Whether the type belongs to the header is the store reader's check.
+    private bool ReadSection(List<GesStoreItem> items)
+    {
+        var sectionStart = _position;
+        _position++;
+        if (ReadName() is not { } name || !GesText.IsTypeName(name)) return Fail(Code.InvalidKey, sectionStart) is not null;
+        SkipSpacesAndComments();
+        var open = _position;
+        if (!Consume('{')) return Fail(Code.UnexpectedToken, _position) is not null;
+        items.Add(new GesStoreItem(GesStoreItemKind.Section, name, "", name, sectionStart, null, "", -1));
         SkipWhitespace();
+        if (Consume('}')) return true;
         if (_position == _text.Length) return Fail(Code.UnclosedBracket, open) is not null;
-        var argument = _position;
-        if (!Consume('@') || ReadName() is not { } name || !GesText.IsTypeName(name)) return Fail(Code.InvalidSchemaHeader, argument) is not null;
-        typeName = name;
-        SkipWhitespace();
-        if (_position == _text.Length) return Fail(Code.UnclosedBracket, open) is not null;
-        return Consume(')') || Fail(Code.InvalidSchemaHeader, _position) is not null;
+        while (true)
+        {
+            var itemStart = _position;
+            if (IsSchemaHeader() || IsStoreHeader()) return Fail(Code.MisplacedSchemaHeader, itemStart) is not null;
+            if (_text[_position] == '@') return Fail(Code.UnexpectedToken, itemStart) is not null;
+            if (_items >= MaximumItems) return Limit("MaxLiteralItems", MaximumItems, itemStart) is not null;
+            _items++;
+            if (IsItemWord("import"))
+            {
+                if (!ReadImport(name, items)) return false;
+            }
+            else if (IsItemWord("module"))
+            {
+                if (!ReadModule(name, items)) return false;
+            }
+            else if (!ReadStoreEntry(name, "", items))
+            {
+                return false;
+            }
+            var separator = Separator('}', open);
+            if (separator != 0) return separator > 0;
+        }
     }
 
     // Whether the text continues with the item word `import` or `module` and no `:` follows it, which would make the
@@ -150,7 +210,7 @@ internal sealed class GesDocumentReader
     }
 
     // `module name { entries }`; module blocks do not nest and hold no imports.
-    private bool ReadModule(List<GesStoreItem> items)
+    private bool ReadModule(string section, List<GesStoreItem> items)
     {
         _position += 6;
         SkipSpacesAndComments();
@@ -173,14 +233,14 @@ internal sealed class GesDocumentReader
             if (IsSchemaHeader() || IsStoreHeader()) return Fail(Code.MisplacedSchemaHeader, entryStart) is not null;
             if (_items >= MaximumItems) return Limit("MaxLiteralItems", MaximumItems, entryStart) is not null;
             _items++;
-            if (!ReadStoreEntry(name, items)) return false;
+            if (!ReadStoreEntry(section, name, items)) return false;
             var separator = Separator('}', open);
             if (separator != 0) return separator > 0;
         }
     }
 
     // `key: value` or `key: import 'path'`.
-    private bool ReadStoreEntry(string module, List<GesStoreItem> items)
+    private bool ReadStoreEntry(string section, string module, List<GesStoreItem> items)
     {
         var keyStart = _position;
         var keyEnd = keyStart;
@@ -197,13 +257,13 @@ internal sealed class GesDocumentReader
             _position += 6;
             SkipSpacesAndComments();
             if (ReadImportPath(out var pathOffset) is not { } path) return false;
-            items.Add(new GesStoreItem(GesStoreItemKind.EntryImport, module, key, keyStart, null, path, pathOffset));
+            items.Add(new GesStoreItem(GesStoreItemKind.EntryImport, section, module, key, keyStart, null, path, pathOffset));
             return true;
         }
         var valueStart = _position;
         if (ReadEntryValue(0) is not { } value) return false;
         if (value.Kind != GesDocumentNodeKind.Map) return Fail(Code.UnexpectedToken, valueStart) is not null;
-        items.Add(new GesStoreItem(GesStoreItemKind.Entry, module, key, keyStart, value, "", -1));
+        items.Add(new GesStoreItem(GesStoreItemKind.Entry, section, module, key, keyStart, value, "", -1));
         return true;
     }
 

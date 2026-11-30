@@ -363,7 +363,7 @@ enum ToolHelp {
     static let document = #"""
         Usage:
           ges document check <data.gesd> [more.gesd ...] [--schema <file.gess> ...] [-q]
-          ges document check --schema <file.gess> ... --store @<Type> <root.gesd> ... [data.gesd ...] [-q]
+          ges document check <store.gesd> ... --schema <file.gess> ... [--store @<Type> ...] [-q]
           ges document format <data.gesd> [-o <output.gesd>] [--color]
 
         Commands:
@@ -372,8 +372,7 @@ enum ToolHelp {
 
         Options:
           --schema <file.gess> Check each document against the schema its header names; repeatable.
-          --store @<Type> <root.gesd>
-                               Read the store of a handle type from a root file; repeatable.
+          --store @<Type>      Read only this handle type from the store files; repeatable.
           -o, --output <path>  Write the formatted document to a UTF-8 file instead of stdout.
           --color              Color terminal output (unless NO_COLOR is set).
           -q, --quiet          Hide the success report of check.
@@ -391,9 +390,11 @@ enum ToolHelp {
         given files. A schema that the set does not hold is schema.unknownName. Documents
         without a header are only read.
 
-        With --store, check reads the store of each named handle type of the schema
-        set from its root files and reports every error of it. Imports are read relative
-        to the directory of their root file and cannot leave it. Stores are read in the
-        order their types first appear; each may pin entries of the stores before it.
+        A document with a :Store(@Type, ...) header is a store file and needs --schema.
+        Check reads all given store files together as the roots of one read and reports
+        every error: without --store every handle type their headers name, with --store
+        only the named types, which every store file must hold. Imports are read
+        relative to the directory of their root file and cannot leave it. Entries may
+        pin entries of every type of the read.
         """#
 }

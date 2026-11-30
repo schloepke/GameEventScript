@@ -126,9 +126,9 @@ def prepare(case):
     lists = [listing(item) for item in lists]
     if len({(item['type'], item['root']) for item in lists}) != len(lists):
         raise InvalidDocument('One listing per type and root')
-    if stores is not None and set(sources) & {store['type'] for store in stores['stores']}:
+    if stores is not None and set(sources) & {name for store in stores['stores'] for name in store['types']}:
         raise InvalidDocument('A store read from files is no writable source')
-    if stores is not None and any(item['type'] in {store['type'] for store in stores['stores']} for item in lists):
+    if stores is not None and any(item['type'] in {name for store in stores['stores'] for name in store['types']} for item in lists):
         raise InvalidDocument('A store lists its own handles')
     answers = raw.get('answers', [])
     if not isinstance(answers, list):

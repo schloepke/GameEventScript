@@ -780,18 +780,22 @@ a host-provided file source, or from root handles through a versioned source; Ru
 | root | `sealed record GesStoreRoot(string Name, string Path)` | `struct GesStoreRoot` with `init(name:path:)` |
 | files | `interface IGesStoreFiles` with `string? Read(string root, string path)` | `protocol GesStoreFiles` with `read(root:path:) -> String?` |
 | read | `static GesStore GesStore.Read(GesHandleType type, IReadOnlyList<GesStoreRoot> roots, IGesStoreFiles files, IReadOnlyList<GesStore>? dependencies = null)` | `static func GesStore.read(_:roots:files:dependencies:) throws`, throwing `GesStoreError` |
+| read several types | `static IReadOnlyList<GesStore> GesStore.Read(IReadOnlyList<GesHandleType> types, IReadOnlyList<GesStoreRoot> roots, IGesStoreFiles files, IReadOnlyList<GesStore>? dependencies = null)` | `static func GesStore.read(_ types: [GesHandleType], roots:files:dependencies:) throws -> [GesStore]` |
 | source root | `sealed record GesStoreSourceRoot(GesHandle Handle, string Path)` | `struct GesStoreSourceRoot` with `init(handle:path:)` |
 | source file | `readonly struct GesStoreFile` with `GesStoreFile(string? text, GesValue version = default)`, `Text`, `Version`, `static Missing` | `struct GesStoreFile` with `init(text:version:)`, `text`, `version`, `static missing` |
 | source | `interface IGesStoreSource` with `GesStoreFile Read(GesHandle root, string path)` | `protocol GesStoreSource` with `read(root:path:) throws -> GesStoreFile` |
 | read from handles | `static GesStore GesStore.Read(GesHandleType type, IReadOnlyList<GesStoreSourceRoot> roots, IGesStoreSource source, IReadOnlyList<GesStore>? dependencies = null)` | `static func GesStore.read(_:roots:source:dependencies:) throws` |
+| read several types from handles | `static IReadOnlyList<GesStore> GesStore.Read(IReadOnlyList<GesHandleType> types, IReadOnlyList<GesStoreSourceRoot> roots, IGesStoreSource source, IReadOnlyList<GesStore>? dependencies = null)` | `static func GesStore.read(_ types: [GesHandleType], roots:source:dependencies:) throws -> [GesStore]` |
 | store | `sealed class GesStore : IGesHandleResolver` with `Type`, `Sources`, `Entries`, `this[id]`, `Module(name)`, `Index(projection)`, `Contains(handle)` | `final class GesStore: GesHandleResolver` with `type`, `sources`, `entries`, `subscript(_:)`, `module(_:)`, `index(_:)`, `contains(_:)` |
 | entry | `sealed class GesStoreEntry` with `Id`, `Handle`, `Value`, `Origin` | `struct GesStoreEntry` with `id`, `handle`, `value`, `origin` |
 | error | `GesStoreException` with `Diagnostics` and a constant per `store.*` code | `GesStoreError` with `diagnostics` and a static constant per code |
 | diagnostic | `sealed class GesStoreDiagnostic` with `Code`, `Message`, `Location`, `FieldPath`, `Other`, `Suggestion` | `struct GesStoreDiagnostic` with `code`, `message`, `location`, `fieldPath`, `other`, `suggestion` |
 
-The type must have a state, Text ids and no root, root names must be unique and dependencies
-must have distinct types other than the read type; otherwise C# throws
-`ArgumentException` and Swift `GesApiError.invalidArgument`. A dependency is a store
+Every read type must have a state, Text ids and no root; the types of one read must be distinct and at least one,
+root names must be unique and dependencies must have distinct types other than the read types; otherwise C# throws
+`ArgumentException` and Swift `GesApiError.invalidArgument`. A read of several types
+returns one store per type in the given order and reads only the [requested types](Documents.md#reading-a-store);
+a one-type overload reads exactly that type. A dependency is a store
 read before; its entries are the targets of handles and pinned references of its type.
 A file source returns null (Swift nil) for a file it does not have. `Origin` is a
 `GesSourceLocation` whose module name is the root name and whose source name is the

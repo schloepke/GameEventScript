@@ -184,43 +184,52 @@ enum SchemaApiObservations {
     }
 
     // Reads the stores in order, each with every earlier one as a dependency, from named roots or from sources: the entries
-    // of the last with its sources, the errors of the first that fails, or the code of a source failure.
+    // of every type the last read names, with the sources of its last type, the errors of the first that fails, or the code
+    // of a source failure.
     private static func stores(_ set: GesSchemaSet, _ input: Input) throws -> [String: Any] {
         try Validation.fields(input, ["files", "stores", "latest", "index"])
-        let read: [GesStore]
+        let read: [[GesStore]]
         do {
-            read = try readStores(set, input)
+            read = try readGroups(set, input)
         } catch let error as GesStoreError {
             return ["errors": error.diagnostics.map(storeError)]
         } catch let error as GesHandleError {
             return ["failure": error.code]
         }
+        let last = read.last?.last
         return [
-            "entries": try (read.last?.entries ?? []).map { entry -> [String: Any] in
+            "entries": try (read.last ?? []).flatMap(\.entries).map { entry -> [String: Any] in
                 ["id": entry.id, "handle": entry.handle.description, "origin": location(entry.origin), "value": try RuntimeValues.encode(entry.value)]
             },
-            "sources": (read.last?.sources ?? []).map(\.description),
-            "indexes": try read.last.map { try indexes($0, input) } ?? [:],
+            "sources": (last?.sources ?? []).map(\.description),
+            "indexes": try last.map { try indexes($0, input) } ?? [:],
         ]
     }
 
     // Reads the stores of a store input in order, each with every earlier one as a dependency; the first failure throws.
-    static func readStores(_ set: GesSchemaSet, _ input: Input) throws -> [GesStore] {
+    static func readStores(_ set: GesSchemaSet, _ input: Input) throws -> [GesStore] { try readGroups(set, input).flatMap { $0 } }
+
+    // Reads the stores of a store input in order, each read with one or several types; the first failure throws.
+    private static func readGroups(_ set: GesSchemaSet, _ input: Input) throws -> [[GesStore]] {
         let table = try input.values("files").map { file in
             StoreFile(root: try file.text("root"), path: try file.text("path"), text: try file.text("text"), version: try optionalInt64(file["version"]))
         }
         let files = StoreFiles(files: table)
         let source = StoreSource(files: table, latest: try optionalInt64(input["latest"]))
-        var read: [GesStore] = []
+        var read: [[GesStore]] = []
+        var known: [GesStore] = []
         for store in input.values("stores") {
-            let type = try set.handleType(try store.text("type"))
+            let types = try store.values("types").map { try set.handleType($0.stringValue ?? "") }
+            let group: [GesStore]
             if let sources = store["sources"]?.arrayValue {
                 let roots = try sources.map { GesStoreSourceRoot(handle: try GesHandle(parsing: try $0.text("handle")), path: try $0.text("path")) }
-                read.append(try GesStore.read(type, roots: roots, source: source, dependencies: read))
+                group = try GesStore.read(types, roots: roots, source: source, dependencies: known)
             } else {
                 let roots = try store.values("roots").map { GesStoreRoot(name: try $0.text("name"), path: try $0.text("path")) }
-                read.append(try GesStore.read(type, roots: roots, files: files, dependencies: read))
+                group = try GesStore.read(types, roots: roots, files: files, dependencies: known)
             }
+            read.append(group)
+            known.append(contentsOf: group)
         }
         return read
     }

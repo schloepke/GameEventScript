@@ -2,56 +2,55 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import GameEventScriptRuntime
+@_spi(Syntax) import GameEventScriptSyntax
 
-// The stores of `document check --store @Type root.gesd`. Each option adds a root to the store of its type; the
-// root is named by the path as given and its files are read relative to the root file's directory. Stores are read in
-// the order their types first appear, each with every earlier store as a dependency, so a store comes after the
-// stores it pins (specs/Documents.md#reading-a-store).
+// The stores of `document check file.gesd [--store @Type]...`. Every given store file is a root of one read: without
+// --store the read covers every handle type its headers name, in the order they first appear; with --store exactly the
+// named types, each of which every root must hold (specs/Documents.md#reading-a-store). A root is named by its path as
+// given and its imports are read relative to its directory. Pins between the read types resolve within the read.
 enum ToolStores {
     static let option = "--store"
 
-    // Reads every store and reports each error as `path(line,column): error code: message`; returns the number of
-    // stores that failed. A root given twice for one type is a usage error.
-    static func check(_ options: [(type: String, path: String)], _ schemas: ToolDocumentSchemas, quiet: Bool, _ io: ToolIO) throws -> Int {
-        var order: [String] = []
-        var roots: [[UInt8]: [GesStoreRoot]] = [:]
-        for (type, path) in options {
-            let key = keyOf(type)
-            if roots[key] == nil {
-                roots[key] = []
-                order.append(type)
-            }
-            if roots[key]!.contains(where: { $0.name.utf8.elementsEqual(path.utf8) }) { throw ToolError.usage("The root '\(path)' of @\(type) is given twice.") }
-            roots[key]!.append(GesStoreRoot(name: path, path: fileName(path)))
-        }
+    // The handle type names of a `:Store(...)` header in written order, or nil when the text is no store file.
+    static func storeTypes(_ text: String) -> [String]? {
+        let syntax = GesDocumentReader.readStore(text)
+        return syntax.isStore ? syntax.typeNames : nil
+    }
 
-        var read: [GesStore] = []
+    // Reads the stores of the given root files and reports each error as `path(line,column): error code: message`;
+    // returns the number of failures.
+    static func check(_ files: [(path: String, types: [String])], _ selected: [String], _ schemas: ToolDocumentSchemas, quiet: Bool, _ io: ToolIO) throws -> Int {
+        var names = selected
+        if names.isEmpty {
+            for (_, header) in files {
+                for name in header where !names.contains(where: { $0.utf8.elementsEqual(name.utf8) }) { names.append(name) }
+            }
+        }
         var failed = 0
-        for name in order {
-            let typeRoots = roots[keyOf(name)]!
-            guard let type = schemas.handleType(name) else {
-                io.line("\(typeRoots[0].name): error schema.unknownName: The schemas of --schema declare no handle type @\(name).", toError: true)
-                failed += 1
-                continue
-            }
-            do {
-                let store = try GesStore.read(type, roots: typeRoots, files: Files(), dependencies: read)
-                read.append(store)
-                if !quiet { io.line("Checked store @\(name): \(count(store.entries.count)).") }
-            } catch let error as GesStoreError {
-                for diagnostic in error.diagnostics { io.line("\(place(diagnostic.location)): error \(diagnostic.code): \(diagnostic.message)", toError: true) }
-                failed += 1
-            } catch GesApiError.invalidArgument(let message) {
-                // The parameter suffix matches the C# CLI, whose argument errors name the type parameter.
-                io.line("\(typeRoots[0].name): error cli.usage: \(message) (Parameter 'type')", toError: true)
+        var types: [GesHandleType] = []
+        for name in names {
+            if let type = schemas.handleType(name) {
+                types.append(type)
+            } else {
+                io.line("\(files[0].path): error schema.unknownName: The schemas of --schema declare no handle type @\(name).", toError: true)
                 failed += 1
             }
+        }
+        if types.isEmpty { return failed }
+        let roots = files.map { GesStoreRoot(name: $0.path, path: fileName($0.path)) }
+        do {
+            let stores = try GesStore.read(types, roots: roots, files: Files())
+            if !quiet { for store in stores { io.line("Checked store @\(store.type.name): \(count(store.entries.count)).") } }
+        } catch let error as GesStoreError {
+            for diagnostic in error.diagnostics { io.line("\(place(diagnostic.location)): error \(diagnostic.code): \(diagnostic.message)", toError: true) }
+            failed += 1
+        } catch GesApiError.invalidArgument(let message) {
+            // The parameter suffix matches the C# CLI, whose argument errors name the types parameter.
+            io.line("\(files[0].path): error cli.usage: \(message) (Parameter 'types')", toError: true)
+            failed += 1
         }
         return failed
     }
-
-    // Type names compare by their UTF-8 bytes, as the C# CLI compares them ordinally.
-    private static func keyOf(_ type: String) -> [UInt8] { Array(type.utf8) }
 
     private static func count(_ entries: Int) -> String { entries == 1 ? "1 entry" : "\(entries) entries" }
 

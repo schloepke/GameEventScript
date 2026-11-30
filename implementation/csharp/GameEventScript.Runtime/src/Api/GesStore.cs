@@ -192,6 +192,12 @@ public sealed class GesStoreException : Exception
     /// <summary>The code of pinned references that form a cycle.</summary>
     public const string DependencyCycle = "store.dependencyCycle";
 
+    /// <summary>The code of a section whose type the file's header does not name.</summary>
+    public const string SectionType = "store.sectionType";
+
+    /// <summary>The code of a requested type that no root file's header names.</summary>
+    public const string TypeNotInHeader = "store.typeNotInHeader";
+
     internal GesStoreException(IReadOnlyList<GesStoreDiagnostic> diagnostics)
         : base(diagnostics.Count == 1 ? diagnostics[0].ToString() : $"{diagnostics[0]} (and {diagnostics.Count - 1} more errors)")
         => Diagnostics = diagnostics;
@@ -331,9 +337,31 @@ public sealed class GesStore : IGesHandleResolver
     /// <exception cref="GesStoreException">The store has errors; the exception lists every one.</exception>
     public static GesStore Read(GesHandleType type, IReadOnlyList<GesStoreRoot> roots, IGesStoreFiles files, IReadOnlyList<GesStore>? dependencies = null)
     {
+        if (type is null) throw new ArgumentNullException(nameof(type));
+        return Read([type], roots, files, dependencies)[0];
+    }
+
+    /// <summary>
+    /// Reads the stores of several handle types from the same roots (specs/Documents.md#reading-a-store): each file holds the entries of
+    /// the types its header names, and only the requested types are checked.
+    /// </summary>
+    /// <param name="types">The handle types, each with a state and a Text id and no root, with distinct names.</param>
+    /// <param name="roots">The roots, read in this order.</param>
+    /// <param name="files">The source of every file's text.</param>
+    /// <param name="dependencies">The stores of other types whose handles entries may name or pin; none when <see langword="null"/>.</param>
+    /// <returns>The stores, one per type in the order of <paramref name="types"/>.</returns>
+    /// <exception cref="ArgumentNullException">An argument other than <paramref name="dependencies"/>, a type, a root or a dependency is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">
+    /// No type is given, a type has no state, has a root or has no Text id, two types share a name, two roots share a name, or two
+    /// stores share a type.
+    /// </exception>
+    /// <exception cref="GesStoreException">The stores have errors; the exception lists every one.</exception>
+    public static IReadOnlyList<GesStore> Read(IReadOnlyList<GesHandleType> types, IReadOnlyList<GesStoreRoot> roots, IGesStoreFiles files, IReadOnlyList<GesStore>? dependencies = null)
+    {
         if (roots is null) throw new ArgumentNullException(nameof(roots));
         if (files is null) throw new ArgumentNullException(nameof(files));
-        var others = Dependencies(type, dependencies);
+        var read = Types(types);
+        var others = Dependencies(read, dependencies);
         var names = new HashSet<string>(StringComparer.Ordinal);
         foreach (var root in roots)
         {
@@ -342,7 +370,7 @@ public sealed class GesStore : IGesHandleResolver
             if (!names.Add(root.Name)) throw new ArgumentException($"Two roots are named '{root.Name}'.", nameof(roots));
         }
 
-        return new Reading(type, files.Read, others).Run(roots, null);
+        return new Reading(read, files.Read, others).Run(roots, null);
     }
 
     /// <summary>
@@ -366,9 +394,36 @@ public sealed class GesStore : IGesHandleResolver
     /// <exception cref="GesStoreException">The store has errors; the exception lists every one.</exception>
     public static GesStore Read(GesHandleType type, IReadOnlyList<GesStoreSourceRoot> roots, IGesStoreSource source, IReadOnlyList<GesStore>? dependencies = null)
     {
+        if (type is null) throw new ArgumentNullException(nameof(type));
+        return Read([type], roots, source, dependencies)[0];
+    }
+
+    /// <summary>
+    /// Reads the stores of several handle types from versioned sources (specs/Documents.md#reading-from-handles), as
+    /// <see cref="Read(IReadOnlyList{GesHandleType}, IReadOnlyList{GesStoreRoot}, IGesStoreFiles, IReadOnlyList{GesStore})"/> reads them from
+    /// named roots.
+    /// </summary>
+    /// <param name="types">The handle types, each with a state and a Text id and no root, with distinct names.</param>
+    /// <param name="roots">The roots, read in this order; a root without a version is pinned by the version of its first answer.</param>
+    /// <param name="source">The source of every file.</param>
+    /// <param name="dependencies">The stores of other types whose handles entries may name or pin; none when <see langword="null"/>.</param>
+    /// <returns>The stores, one per type in the order of <paramref name="types"/>, whose <see cref="Sources"/> are the root handles with the versions they were read at.</returns>
+    /// <exception cref="ArgumentNullException">An argument other than <paramref name="dependencies"/>, a type, a root or a dependency is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">
+    /// No type is given, a type has no state, has a root or has no Text id, two types share a name, a root handle carries a part, two
+    /// roots have equal handles, or two stores share a type.
+    /// </exception>
+    /// <exception cref="GesHandleException">
+    /// The source passed an invalid version (<c>runtime.handleResolveFailed</c>) or another version than the root's
+    /// (<c>runtime.handleVersionMismatch</c>).
+    /// </exception>
+    /// <exception cref="GesStoreException">The stores have errors; the exception lists every one.</exception>
+    public static IReadOnlyList<GesStore> Read(IReadOnlyList<GesHandleType> types, IReadOnlyList<GesStoreSourceRoot> roots, IGesStoreSource source, IReadOnlyList<GesStore>? dependencies = null)
+    {
         if (roots is null) throw new ArgumentNullException(nameof(roots));
         if (source is null) throw new ArgumentNullException(nameof(source));
-        var others = Dependencies(type, dependencies);
+        var read = Types(types);
+        var others = Dependencies(read, dependencies);
         var sources = new HandleSources(source, roots.Count);
         var names = new GesStoreRoot[roots.Count];
         for (var index = 0; index < names.Length; index++)
@@ -380,7 +435,7 @@ public sealed class GesStore : IGesHandleResolver
             names[index] = new GesStoreRoot(root.Handle.ToString(), root.Path);
         }
 
-        return new Reading(type, sources.Read, others).Run(names, sources);
+        return new Reading(read, sources.Read, others).Run(names, sources);
     }
 
     /// <summary>Returns whether the store holds an entry for a handle's identity, its id and part; its version is not compared.</summary>
@@ -455,17 +510,32 @@ public sealed class GesStore : IGesHandleResolver
         return new GesReadOnlyArray<GesHandle>(result.ToArray());
     }
 
-    private static Dictionary<string, GesStore> Dependencies(GesHandleType type, IReadOnlyList<GesStore>? dependencies)
+    private static GesHandleType[] Types(IReadOnlyList<GesHandleType> types)
     {
-        if (type is null) throw new ArgumentNullException(nameof(type));
-        if (!type.HasState) throw new ArgumentException($"@{type.Name} has no state; a store needs a type with one.", nameof(type));
-        if (type.Root is not null) throw new ArgumentException($"@{type.Name} has a root; a store needs a type of its own.", nameof(type));
-        if (type.Id is not { IsText: true }) throw new ArgumentException($"@{type.Name} has no Text id.", nameof(type));
+        if (types is null) throw new ArgumentNullException(nameof(types));
+        if (types.Count == 0) throw new ArgumentException("A read needs at least one type.", nameof(types));
+        var result = new GesHandleType[types.Count];
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        for (var index = 0; index < result.Length; index++)
+        {
+            var type = types[index] ?? throw new ArgumentNullException(nameof(types));
+            if (!type.HasState) throw new ArgumentException($"@{type.Name} has no state; a store needs a type with one.", nameof(types));
+            if (type.Root is not null) throw new ArgumentException($"@{type.Name} has a root; a store needs a type of its own.", nameof(types));
+            if (type.Id is not { IsText: true }) throw new ArgumentException($"@{type.Name} has no Text id.", nameof(types));
+            if (!names.Add(type.Name)) throw new ArgumentException($"@{type.Name} is requested twice.", nameof(types));
+            result[index] = type;
+        }
+
+        return result;
+    }
+
+    private static Dictionary<string, GesStore> Dependencies(GesHandleType[] types, IReadOnlyList<GesStore>? dependencies)
+    {
         var others = new Dictionary<string, GesStore>(StringComparer.Ordinal);
         foreach (var dependency in dependencies ?? [])
         {
             if (dependency is null) throw new ArgumentNullException(nameof(dependencies));
-            if (dependency.Type.Name == type.Name || !others.TryAdd(dependency.Type.Name, dependency))
+            if (Array.Exists(types, type => type.Name == dependency.Type.Name) || !others.TryAdd(dependency.Type.Name, dependency))
                 throw new ArgumentException($"More than one store of @{dependency.Type.Name}.", nameof(dependencies));
         }
 
@@ -505,8 +575,11 @@ public sealed class GesStore : IGesHandleResolver
     }
 
     // An entry before its check: the key in its store file and the value, written there or in an imported state document.
-    private sealed class Pending(SourceFile keyFile, GesStoreItem item, SourceFile valueFile, GesDocumentNode value)
+    private sealed class Pending(TypeReading owner, SourceFile keyFile, GesStoreItem item, SourceFile valueFile, GesDocumentNode value)
     {
+        // The read type the entry belongs to.
+        internal TypeReading Owner { get; } = owner;
+
         internal SourceFile KeyFile { get; } = keyFile;
 
         internal GesStoreItem Item { get; } = item;
@@ -543,6 +616,18 @@ public sealed class GesStore : IGesHandleResolver
         internal Pending? Own { get; } = own;
 
         internal GesStoreEntry? Other { get; } = other;
+    }
+
+    // The entries of one read type: in reading order, by id and, once the ids are checked, the sorted ids.
+    private sealed class TypeReading(GesHandleType type)
+    {
+        internal GesHandleType Type { get; } = type;
+
+        internal List<Pending> Pending { get; } = [];
+
+        internal Dictionary<string, Pending> Ids { get; } = new(StringComparer.Ordinal);
+
+        internal string[] SortedIds { get; set; } = [];
     }
 
     // The text of a root's file, or null when the root has none.
@@ -608,18 +693,41 @@ public sealed class GesStore : IGesHandleResolver
         }
     }
 
-    private sealed class Reading(GesHandleType type, Fetch files, Dictionary<string, GesStore> dependencies)
+    private sealed class Reading
     {
+        private readonly GesHandleType[] _types;
+        private readonly Fetch _fetch;
+        private readonly Dictionary<string, GesStore> _dependencies;
+        private readonly Dictionary<string, TypeReading> _reading = new(StringComparer.Ordinal);
+        private readonly string[] _names;
         private readonly List<(SourceFile File, int Offset, GesStoreDiagnostic Diagnostic)> _diagnostics = [];
         private readonly List<SourceFile> _files = [];
+
+        // Every store file read so far by root and path, null when it failed; each is read and reports its errors once.
+        private readonly Dictionary<string, (SourceFile File, GesStoreSyntax Syntax)?> _parsed = new(StringComparer.Ordinal);
+
+        // The root, path and type of every part of a file read so far.
         private readonly HashSet<string> _visited = new(StringComparer.Ordinal);
         private readonly HashSet<string> _chain = new(StringComparer.Ordinal);
         private readonly List<Pending> _pending = [];
-        private readonly Dictionary<string, Pending> _ids = new(StringComparer.Ordinal);
-        private string[] _sortedIds = [];
 
-        internal GesStore Run(IReadOnlyList<GesStoreRoot> roots, HandleSources? sources)
+        internal Reading(GesHandleType[] types, Fetch files, Dictionary<string, GesStore> dependencies)
         {
+            _types = types;
+            _fetch = files;
+            _dependencies = dependencies;
+            _names = new string[types.Length];
+            for (var index = 0; index < types.Length; index++)
+            {
+                _names[index] = types[index].Name;
+                _reading.Add(types[index].Name, new TypeReading(types[index]));
+            }
+        }
+
+        internal GesStore[] Run(IReadOnlyList<GesStoreRoot> roots, HandleSources? sources)
+        {
+            var named = new HashSet<string>(StringComparer.Ordinal);
+            var complete = true;
             foreach (var root in roots)
             {
                 var path = Combine("", root.Path);
@@ -627,39 +735,131 @@ public sealed class GesStore : IGesHandleResolver
                 {
                     var file = AddFile(root.Name, root.Path, null);
                     Report(file, -1, GesStoreException.ImportOutsideRoot, $"The root file path '{root.Path}' steps above the root.");
+                    complete = false;
                     continue;
                 }
 
-                ReadStoreFile(root.Name, path, null, -1);
+                if (ReadStoreFile(root.Name, path, null, -1, new HashSet<string>(_names, StringComparer.Ordinal), null, null) is { } header) named.UnionWith(header);
+                else complete = false;
+            }
+
+            // A requested type that no root file names, once every root file was read: at the header of the first.
+            if (complete && roots.Count > 0)
+            {
+                var (first, firstSyntax) = _parsed[roots[0].Name + "\n" + Combine("", roots[0].Path)]!.Value;
+                foreach (var name in _names)
+                    if (!named.Contains(name))
+                        Report(first, firstSyntax.HeaderOffset, GesStoreException.TypeNotInHeader, $"No root file's header names @{name}.");
             }
 
             if (_diagnostics.Count == 0) CheckIds();
             if (_diagnostics.Count == 0) CheckEntries();
             if (_diagnostics.Count > 0) throw new GesStoreException(Sorted());
-            var entries = new GesStoreEntry[_pending.Count];
-            for (var index = 0; index < entries.Length; index++) entries[index] = _pending[index].Entry!;
-            Array.Sort(entries, (left, right) => string.CompareOrdinal(left.Id, right.Id));
-            return new GesStore(type, entries, sources?.Read() ?? []);
+            var read = sources?.Read() ?? [];
+            var result = new GesStore[_types.Length];
+            for (var index = 0; index < result.Length; index++)
+            {
+                var reading = _reading[_names[index]];
+                var entries = new GesStoreEntry[reading.Pending.Count];
+                for (var entry = 0; entry < entries.Length; entry++) entries[entry] = reading.Pending[entry].Entry!;
+                Array.Sort(entries, (left, right) => string.CompareOrdinal(left.Id, right.Id));
+                result[index] = new GesStore(_types[index], entries, read);
+            }
+
+            return result;
         }
 
-        // Step 1: a store file and, at each import, the imported file.
-        private void ReadStoreFile(string root, string path, SourceFile? importer, int importOffset)
+        // Step 1: the parts of a store file of the wanted types and, at each import, the imported file. An import in the body of
+        // `section` needs that type in the imported header; a root import of a file of several types needs the imported types
+        // `within` the importer's. Returns the header's types, or null when the file failed or holds none of the wanted types.
+        private string[]? ReadStoreFile(string root, string path, SourceFile? importer, int importOffset, HashSet<string> want, string? section, string[]? within)
         {
             var key = root + "\n" + path;
             if (_chain.Contains(key))
             {
                 Report(importer!, importOffset, GesStoreException.ImportCycle, $"'{path}' imports itself through its import chain.");
-                return;
+                return null;
             }
 
-            if (!_visited.Add(key)) return;
-            var text = files(root, path);
+            if (!_parsed.TryGetValue(key, out var parsed))
+            {
+                parsed = Parse(root, path, importer, importOffset);
+                _parsed.Add(key, parsed);
+            }
 
+            if (parsed is not var (file, syntax)) return null;
+            string? mismatch = null;
+            if (section is not null && Array.IndexOf(syntax.TypeNames, section) < 0)
+            {
+                mismatch = $"'{path}' is a store of {Names(syntax.TypeNames)}, which holds no @{section}.";
+            }
+            else if (within is not null)
+            {
+                foreach (var name in syntax.TypeNames)
+                {
+                    if (Array.IndexOf(within, name) >= 0) continue;
+                    mismatch = $"'{path}' holds @{name}, which the header of the importing file does not name.";
+                    break;
+                }
+            }
+            else if (importer is null && !Array.Exists(syntax.TypeNames, want.Contains))
+            {
+                mismatch = $"'{path}' is a store of {Names(syntax.TypeNames)}, not of {Names(want)}.";
+            }
+
+            if (mismatch is not null)
+            {
+                if (importer is null) Report(file, syntax.HeaderOffset, GesStoreException.ImportType, mismatch);
+                else Report(importer, importOffset, GesStoreException.ImportType, mismatch);
+                return null;
+            }
+
+            var wanted = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var name in syntax.TypeNames)
+                if (want.Contains(name) && _visited.Add(key + "\n" + name)) wanted.Add(name);
+            if (wanted.Count == 0) return syntax.TypeNames;
+            _chain.Add(key);
+            foreach (var item in syntax.Items)
+            {
+                switch (item.Kind)
+                {
+                    case GesStoreItemKind.Section:
+                        break;
+                    case GesStoreItemKind.Import when item.Section.Length == 0:
+                        if (Imported(file, item) is { } rooted) ReadStoreFile(root, rooted, file, item.PathOffset, wanted, null, syntax.TypeNames);
+                        break;
+                    case GesStoreItemKind.Import:
+                        if (wanted.Contains(item.Section) && Imported(file, item) is { } imported)
+                            ReadStoreFile(root, imported, file, item.PathOffset, [item.Section], item.Section, null);
+                        break;
+                    case GesStoreItemKind.Entry:
+                        if (wanted.Contains(item.Section))
+                        {
+                            var owner = _reading[item.Section];
+                            Add(new Pending(owner, file, item, file, item.Value!));
+                        }
+
+                        break;
+                    default:
+                        if (wanted.Contains(item.Section)) ReadStateDocument(file, item, _reading[item.Section]);
+                        break;
+                }
+            }
+
+            _chain.Remove(key);
+            return syntax.TypeNames;
+        }
+
+        // Reads a store file the first time it is reached and reports its kind, its first reading error and its sections of
+        // types its header does not name.
+        private (SourceFile File, GesStoreSyntax Syntax)? Parse(string root, string path, SourceFile? importer, int importOffset)
+        {
+            var text = _fetch(root, path);
             if (text is null)
             {
                 if (importer is null) Report(AddFile(root, path, null), -1, GesStoreException.ImportMissing, $"The root '{root}' has no file '{path}'.");
                 else Report(importer, importOffset, GesStoreException.ImportMissing, $"The root '{root}' has no file '{path}'.");
-                return;
+                return null;
             }
 
             var file = AddFile(root, path, text);
@@ -668,48 +868,44 @@ public sealed class GesStore : IGesHandleResolver
             {
                 if (importer is null) Report(file, syntax.HeaderOffset, GesStoreException.ImportKind, $"'{path}' is no store file.");
                 else Report(importer, importOffset, GesStoreException.ImportKind, $"'{path}' is no store file.");
-                return;
+                return null;
             }
 
             if (syntax.Diagnostic is { } diagnostic)
             {
                 ReportDocument(file, diagnostic);
-                return;
+                return null;
             }
 
-            if (syntax.TypeName != type.Name)
-            {
-                var message = $"'{path}' is a store of @{syntax.TypeName}, not of @{type.Name}.";
-                if (importer is null) Report(file, syntax.HeaderOffset, GesStoreException.ImportType, message);
-                else Report(importer, importOffset, GesStoreException.ImportType, message);
-                return;
-            }
-
-            _chain.Add(key);
             foreach (var item in syntax.Items)
+                if (item.Kind == GesStoreItemKind.Section && Array.IndexOf(syntax.TypeNames, item.Key) < 0)
+                    Report(file, item.KeyOffset, GesStoreException.SectionType, $"The header of '{path}' does not name @{item.Key}.");
+            return (file, syntax);
+        }
+
+        private static string Names(IEnumerable<string> names)
+        {
+            var builder = new StringBuilder();
+            foreach (var name in names)
             {
-                switch (item.Kind)
-                {
-                    case GesStoreItemKind.Import:
-                        if (Imported(file, item) is { } imported) ReadStoreFile(root, imported, file, item.PathOffset);
-                        break;
-                    case GesStoreItemKind.Entry:
-                        _pending.Add(new Pending(file, item, file, item.Value!));
-                        break;
-                    default:
-                        ReadStateDocument(file, item);
-                        break;
-                }
+                if (builder.Length > 0) builder.Append(", ");
+                builder.Append('@').Append(name);
             }
 
-            _chain.Remove(key);
+            return builder.ToString();
+        }
+
+        private void Add(Pending pending)
+        {
+            _pending.Add(pending);
+            pending.Owner.Pending.Add(pending);
         }
 
         // The state document of `key: import 'path'`.
-        private void ReadStateDocument(SourceFile file, GesStoreItem item)
+        private void ReadStateDocument(SourceFile file, GesStoreItem item, TypeReading owner)
         {
             if (Imported(file, item) is not { } path) return;
-            var text = files(file.Root, path);
+            var text = _fetch(file.Root, path);
 
             if (text is null)
             {
@@ -737,13 +933,13 @@ public sealed class GesStore : IGesHandleResolver
                 return;
             }
 
-            if (syntax.SchemaName != type.StateName)
+            if (syntax.SchemaName != owner.Type.StateName)
             {
-                Report(file, item.PathOffset, GesStoreException.ImportType, $"'{path}' is a :{syntax.SchemaName} document, not a :{type.StateName} state.");
+                Report(file, item.PathOffset, GesStoreException.ImportType, $"'{path}' is a :{syntax.SchemaName} document, not a :{owner.Type.StateName} state.");
                 return;
             }
 
-            _pending.Add(new Pending(file, item, document, syntax.Root!));
+            Add(new Pending(owner, file, item, document, syntax.Root!));
         }
 
         private string? Imported(SourceFile file, GesStoreItem item)
@@ -753,18 +949,19 @@ public sealed class GesStore : IGesHandleResolver
             return null;
         }
 
-        // Step 2: every id fits the type's id and occurs once.
+        // Step 2: every id fits its type's id and occurs once within its type.
         private void CheckIds()
         {
             foreach (var pending in _pending)
             {
+                var type = pending.Owner.Type;
                 if (Encoding.UTF8.GetByteCount(pending.Id) > type.Id!.Value.MaxLength)
                 {
                     Report(pending.KeyFile, pending.Item.KeyOffset, GesStoreException.InvalidId, $"The id '{pending.Id}' is longer than {type.Id.Value.MaxLength} bytes.");
                     continue;
                 }
 
-                if (_ids.TryGetValue(pending.Id, out var first))
+                if (pending.Owner.Ids.TryGetValue(pending.Id, out var first))
                 {
                     var location = pending.KeyFile.At(pending.Item.KeyOffset);
                     _diagnostics.Add((pending.KeyFile, pending.Item.KeyOffset, new GesStoreDiagnostic(GesStoreException.DuplicateId,
@@ -772,16 +969,21 @@ public sealed class GesStore : IGesHandleResolver
                     continue;
                 }
 
-                _ids.Add(pending.Id, pending);
+                pending.Owner.Ids.Add(pending.Id, pending);
             }
         }
 
         // Step 3: references resolve, pinned entries are checked before the entries that pin them, every state is checked.
         private void CheckEntries()
         {
-            _sortedIds = new string[_ids.Count];
-            _ids.Keys.CopyTo(_sortedIds, 0);
-            Array.Sort(_sortedIds, StringComparer.Ordinal);
+            foreach (var reading in _reading.Values)
+            {
+                var sorted = new string[reading.Ids.Count];
+                reading.Ids.Keys.CopyTo(sorted, 0);
+                Array.Sort(sorted, StringComparer.Ordinal);
+                reading.SortedIds = sorted;
+            }
+
             foreach (var pending in _pending) Collect(pending, pending.Value);
             var stack = new List<Pending>();
             foreach (var pending in _pending) Visit(pending, stack);
@@ -806,17 +1008,19 @@ public sealed class GesStore : IGesHandleResolver
             }
         }
 
+        // A reference names an entry of the referring entry's own type.
         private void Resolve(Pending pending, GesDocumentNode node, int keyIndex, string name, int offset, bool pinned)
         {
+            var owner = pending.Owner;
             Pending? target;
             if (name.IndexOf('.') >= 0 || pending.Item.Module.Length == 0)
             {
-                _ids.TryGetValue(name, out target);
+                owner.Ids.TryGetValue(name, out target);
             }
             else
             {
-                _ids.TryGetValue(pending.Item.Module + "." + name, out var inModule);
-                _ids.TryGetValue(name, out var atRoot);
+                owner.Ids.TryGetValue(pending.Item.Module + "." + name, out var inModule);
+                owner.Ids.TryGetValue(name, out var atRoot);
                 if (inModule is not null && atRoot is not null)
                 {
                     Fail(pending, offset, GesStoreException.AmbiguousReference, $"@{name} names both {inModule.Id} and the root entry {atRoot.Id}.");
@@ -828,20 +1032,20 @@ public sealed class GesStore : IGesHandleResolver
 
             if (target is null)
             {
-                FailUnknown(pending, offset, "@" + name, name, pending.Item.Module, _sortedIds);
+                FailUnknown(pending, offset, "@" + name, name, pending.Item.Module, owner.SortedIds);
                 return;
             }
 
-            if (pinned && type.Version != GesHandleVersionKind.GesHash)
+            if (pinned && owner.Type.Version != GesHandleVersionKind.GesHash)
             {
-                Fail(pending, offset, GesStoreException.InvalidPin, $"@{type.Name} has no content hash to pin @{name} to.");
+                Fail(pending, offset, GesStoreException.InvalidPin, $"@{owner.Type.Name} has no content hash to pin @{name} to.");
                 return;
             }
 
             pending.Links.Add(new Link(node, keyIndex, offset, pinned, target, null));
         }
 
-        // A complete handle names an entry of its type's store when the store is known.
+        // A complete handle names an entry of its type's store when the store is read here or known as a dependency.
         private void ResolveHandle(Pending pending, GesDocumentNode node, int keyIndex, string text, int offset, bool pinned)
         {
             if (!GesHandle.TryRead(text, out var handle) || handle!.HasPart)
@@ -851,17 +1055,17 @@ public sealed class GesStore : IGesHandleResolver
             }
 
             var id = handle.Id.ValueKind == GesBytecodeTypeKind.Text ? handle.Id.AsText() : null;
-            if (handle.TypeName == type.Name)
+            if (_reading.TryGetValue(handle.TypeName, out var reading))
             {
-                if (id is null || !_ids.TryGetValue(id, out var target))
+                if (id is null || !reading.Ids.TryGetValue(id, out var target))
                 {
-                    FailUnknown(pending, offset, text, id ?? "", "", _sortedIds);
+                    FailUnknown(pending, offset, text, id ?? "", "", reading.SortedIds);
                     return;
                 }
 
-                if (pinned && type.Version != GesHandleVersionKind.GesHash)
+                if (pinned && reading.Type.Version != GesHandleVersionKind.GesHash)
                 {
-                    Fail(pending, offset, GesStoreException.InvalidPin, $"@{type.Name} has no content hash to pin {text} to.");
+                    Fail(pending, offset, GesStoreException.InvalidPin, $"@{reading.Type.Name} has no content hash to pin {text} to.");
                     return;
                 }
 
@@ -869,7 +1073,7 @@ public sealed class GesStore : IGesHandleResolver
                 return;
             }
 
-            if (!dependencies.TryGetValue(handle.TypeName, out var store))
+            if (!_dependencies.TryGetValue(handle.TypeName, out var store))
             {
                 if (pinned) Fail(pending, offset, GesStoreException.InvalidPin, $"No store of @{handle.TypeName} is known to pin {text} to.");
                 return;
@@ -902,7 +1106,7 @@ public sealed class GesStore : IGesHandleResolver
                 if (!link.Pinned || link.Own is not { } target) continue;
                 if (target.State == 1)
                 {
-                    Report(pending.ValueFile, link.Offset, GesStoreException.DependencyCycle, $"Pinning @{target.Id} closes a cycle of pinned references.");
+                    Report(pending.ValueFile, link.Offset, GesStoreException.DependencyCycle, $"Pinning @{target.Owner.Type.Name}:{target.Id} closes a cycle of pinned references.");
                     pending.Broken = true;
                     break;
                 }
@@ -924,9 +1128,10 @@ public sealed class GesStore : IGesHandleResolver
         {
             var replacements = new Dictionary<GesDocumentNode, string>();
             var keys = new Dictionary<(GesDocumentNode, int), string>();
+            var type = pending.Owner.Type;
             foreach (var link in pending.Links)
             {
-                var handle = link.Other?.Handle ?? (link.Pinned ? link.Own!.Entry!.Handle : GesHandle.Create(type.Name, GesValue.GesText(link.Own!.Id)));
+                var handle = link.Other?.Handle ?? (link.Pinned ? link.Own!.Entry!.Handle : GesHandle.Create(link.Own!.Owner.Type.Name, GesValue.GesText(link.Own.Id)));
                 if (link.KeyIndex < 0) replacements[link.Node] = handle.ToString();
                 else keys[(link.Node, link.KeyIndex)] = handle.ToString();
             }

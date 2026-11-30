@@ -37,7 +37,7 @@ extension Tool {
         let check = arguments[0] == "check"
         var paths: [String] = []
         var schemaArguments: [String] = []
-        var storeArguments: [(type: String, path: String)] = []
+        var storeTypes: [String] = []
         var output: String?
         var quiet = false
         var color = false
@@ -63,11 +63,13 @@ extension Tool {
                 index += 1
                 schemaArguments.append(arguments[index])
             } else if options && check && argument == ToolStores.option {
-                guard index + 2 < arguments.count, arguments[index + 1].hasPrefix("@"), arguments[index + 1].count > 1, !arguments[index + 2].hasPrefix("-"),
-                    !arguments[index + 2].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                else { throw ToolError.usage("Specify a handle type and a root file after --store, for example '--store @Unit units.gesd'.") }
-                storeArguments.append((String(arguments[index + 1].dropFirst()), arguments[index + 2]))
-                index += 2
+                guard index + 1 < arguments.count, arguments[index + 1].hasPrefix("@"), arguments[index + 1].count > 1 else {
+                    throw ToolError.usage("Specify a handle type after --store, for example '--store @Unit'.")
+                }
+                index += 1
+                let type = String(arguments[index].dropFirst())
+                if storeTypes.contains(where: { $0.utf8.elementsEqual(type.utf8) }) { throw ToolError.usage("The handle type @\(type) is given twice with --store.") }
+                storeTypes.append(type)
             } else if options && !check && argument == "--color" {
                 color = !io.noColor
             } else if options && argument.hasPrefix("-") {
@@ -78,8 +80,8 @@ extension Tool {
             }
             index += 1
         }
-        guard !paths.isEmpty || !storeArguments.isEmpty else { throw ToolError.usage("Specify a document file.") }
-        guard storeArguments.isEmpty || !schemaArguments.isEmpty else { throw ToolError.usage("--store needs the schemas of --schema.") }
+        guard !paths.isEmpty else { throw ToolError.usage("Specify a document file.") }
+        guard storeTypes.isEmpty || !schemaArguments.isEmpty else { throw ToolError.usage("--store needs the schemas of --schema.") }
         guard check || paths.count == 1 else { throw ToolError.usage("Format accepts exactly one document file.") }
         if let path = output {
             guard !path.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw ToolError.usage("The output path must not be empty.") }
@@ -89,7 +91,8 @@ extension Tool {
         if check {
             let schemas = try ToolDocumentSchemas.load(schemaArguments)
             var failed = 0
-            if let schemas, !storeArguments.isEmpty { failed = try ToolStores.check(storeArguments, schemas, quiet: quiet, io) }
+            var documents: [String] = []
+            var stores: [(path: String, types: [String])] = []
             // An unreadable file fails like an invalid one; the remaining files are still checked.
             for path in paths {
                 let text: String
@@ -100,13 +103,22 @@ extension Tool {
                     failed += 1
                     continue
                 }
+                if let types = ToolStores.storeTypes(text) {
+                    guard schemas != nil else { throw ToolError.usage("The store file '\(path)' needs the schemas of --schema.") }
+                    if stores.contains(where: { $0.path.utf8.elementsEqual(path.utf8) }) { throw ToolError.usage("The store file '\(path)' is given twice.") }
+                    stores.append((path, types))
+                    continue
+                }
+                documents.append(path)
                 guard let document = try readDocument(path, text) else {
                     failed += 1
                     continue
                 }
                 if let schemas, !schemas.check(path, text, document, io) { failed += 1 }
             }
-            if !quiet && failed == 0 && !paths.isEmpty { io.line(paths.count == 1 ? "Checked \(paths[0])." : "Checked \(paths.count) documents.") }
+            guard storeTypes.isEmpty || !stores.isEmpty else { throw ToolError.usage("--store needs a store file.") }
+            if let schemas, !stores.isEmpty { failed += try ToolStores.check(stores, storeTypes, schemas, quiet: quiet, io) }
+            if !quiet && failed == 0 && !documents.isEmpty { io.line(documents.count == 1 ? "Checked \(documents[0])." : "Checked \(documents.count) documents.") }
             return failed == 0 ? 0 : 1
         }
         guard let document = try readDocument(paths[0], ToolFiles.source(paths[0])) else { return 1 }

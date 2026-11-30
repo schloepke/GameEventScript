@@ -55,12 +55,12 @@ internal sealed class GesStorage
     internal bool IsInternal(string typeName)
         => (_stores.TryGetValue(typeName, out var store) && store.Type.IsInternal) || string.Equals(typeName, GesHandleType.TransactionTypeName, StringComparison.Ordinal);
 
-    // The store of a declaration; the same name with another declaration hash is a conflict and gives null.
-    internal GesInternalStore? Declare(GesHandleType type, ulong hash, out bool created)
+    // The store of a declaration; the same name with another declaration hash or entry size is a conflict and gives null.
+    internal GesInternalStore? Declare(GesHandleType type, ulong hash, long entryBytes, out bool created)
     {
         created = false;
-        if (_stores.TryGetValue(type.Name, out var store)) return store.Hash == hash ? store : null;
-        store = new GesInternalStore(type, hash);
+        if (_stores.TryGetValue(type.Name, out var store)) return store.Hash == hash && store.MaxEntryBytes == entryBytes ? store : null;
+        store = new GesInternalStore(type, hash, entryBytes);
         _stores.Add(type.Name, store);
         created = true;
         return store;

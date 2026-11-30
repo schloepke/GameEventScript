@@ -299,7 +299,7 @@ public final class GameEventScriptHost {
                     if let existing = handleResolvers[name], (existing.resolver as? GesInternalStore)?.type.isInternal != true {
                         throw Self.linkError(GesDiagnosticCodes.linkMismatchedStoreType, "The handle type \(name) has a resolver of the host and cannot be declared internal.", program)
                     }
-                    guard let (store, made) = storage.declare(type, layout.hash) else {
+                    guard let (store, made) = storage.declare(type, layout.hash, layout.entryBytes) else {
                         throw Self.linkError(GesDiagnosticCodes.linkMismatchedStoreType, "A loaded Program declares the internal handle type \(name) differently.", program)
                     }
                     if !made { continue }

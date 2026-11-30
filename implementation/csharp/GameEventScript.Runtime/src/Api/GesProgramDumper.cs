@@ -805,7 +805,7 @@ internal static class GesProgramDumper
         }
     }
 
-    // An internal store type: its hash, state record, root and the forms of its id and part.
+    // An internal store type: its hash, state record, root, the forms of its id and part and the bytes of one full entry.
     private static void AppendStoreType(StringBuilder builder, DisassemblyContext context, GesStoreTypeLayout layout)
     {
         builder.Append(" hash=0x").Append(layout.Hash.ToString("x16", CultureInfo.InvariantCulture))
@@ -815,6 +815,7 @@ internal static class GesProgramDumper
             AppendStoreKey(builder.Append(" id="), (layout.Flags & GesStoreTypeLayout.IdText) != 0, layout.IdMinimum, layout.IdMaximum, layout.IdMaxLength);
         if (layout.Parted)
             AppendStoreKey(builder.Append(" part="), (layout.Flags & GesStoreTypeLayout.PartText) != 0, layout.PartMinimum, layout.PartMaximum, layout.PartMaxLength);
+        builder.Append(" entryBytes=").Append(layout.EntryBytes.ToString(CultureInfo.InvariantCulture));
     }
 
     private static void AppendStoreKey(StringBuilder builder, bool text, long minimum, long maximum, uint maxLength)

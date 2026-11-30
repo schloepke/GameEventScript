@@ -552,7 +552,7 @@ registrations take effect, when
 
 - a type is keyed by a root that neither the Program nor the host declares;
 - the host already has a resolver of its own for the type's name;
-- a loaded Program declares the type with another type hash;
+- a loaded Program declares the type with another type hash or another entry size;
 - the Program's types are keyed in a cycle.
 
 A failed `Load` forgets the stores it created. A root that the
@@ -595,7 +595,10 @@ hold, not what a runtime allocates. An entry counts 8, its key and its fields:
 | Record | the sum of its fields |
 
 `[:bytes]` reads the bytes a store holds now; `[:entryBytes]` is the compiler's bound
-for one entry ([Language](Language.md#internal-stores)).
+for one entry ([Language](Language.md#internal-stores)). The Program carries that bound
+in its `StoreType` binding ([BinaryFormat](BinaryFormat.md#bindings)); the Program and the
+host report it to the embedding, so that a game can check before Start that the entries
+it expects fit the storage limit ([PublicApi](PublicApi.md#host-storage)).
 
 ### Transactions
 

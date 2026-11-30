@@ -277,6 +277,12 @@ The Program exposes:
 | `DebugSymbols`, `SourceMap`, `SourceArchive`, `BuildMetadata` | Independent optional known segments. Absence is represented explicitly. |
 | `OpaqueSections` | Immutable retained unknown optional sections in original relative order. |
 
+The Program also reports `EntryBytesOf(typeName)` (Swift `entryBytes(of:)`): the
+[logical bytes](HostRuntime.md#logical-bytes) of one entry of an internal store type it
+declares, named without `@`, with a Text key at its maximum length and every List full,
+the value a script reads as `@Name[:entryBytes]`; 0 when it declares no internal type of
+that name. A null name is an invalid argument. *Since: Unreleased.*
+
 Segments and sections are read-only: they have no public constructors, because
 only the Compiler and the binary Reader create Programs
 ([Program model](ProgramModel.md)). All segment entry order, duplicate string
@@ -1086,6 +1092,7 @@ pumps.
 | `StorageLimit` | Gets or sets the storage limit in logical bytes; 0 or less means no limit. Lowering it keeps the stored entries. |
 | `StorageBytes` | The logical bytes the host's own storage holds now: all internal stores and the external types it stores with `WithHandleStorage`. |
 | `StorageBytesOf(typeName)` | The logical bytes of one store, named without `@`; 0 when no loaded Program declares the type. A null name is an invalid argument. |
+| `EntryBytesOf(typeName)` | The logical bytes of one entry of an internal store type with full lists, as the declaring Program carries it; 0 when no loaded Program declares an internal type of that name. A null name is an invalid argument. |
 | `DroppedWrites` | The number of writes a transaction dropped, keeping the field's previous value. |
 | `LastTransactionId` | The id of the latest transaction, 0 before the first one. |
 | `SnapshotStores()` | A new list of `GesStoreSnapshot` values, one per store in type-name order. Throws `InvalidOperationException` from the host's own callbacks. |
@@ -1100,7 +1107,7 @@ Later transactions do not change it.
 `SourceFailed` (7) and `SeveralSources` (8); scripts
 read the same reasons as camel-case tags ([Language](Language.md#transactions)).
 
-Swift spells these `storageLimit`, `storageBytes`, `storageBytes(of:)`, `droppedWrites`,
+Swift spells these `storageLimit`, `storageBytes`, `storageBytes(of:)`, `entryBytes(of:)`, `droppedWrites`,
 `lastTransactionId` and `snapshotStores()`, which throws `GesApiError.invalidOperation`;
 the snapshot's members are `typeName`, `bytes`, `fieldNames`, `count`, `handle(at:)` and
 `record(at:)`, and the reasons are the cases `none`, `storageLimit`, `indexOutOfBounds`,

@@ -221,7 +221,7 @@ the Program's `handle` declarations define. Its name is the type name without `@
 unique among `HandleType` and `StoreType` entries together, and serves as a handle type
 name for instructions; its `Id` and `EntryAddress` are the sentinel, its tag lists are
 empty, it has no tag alternatives or resolved arguments, and its register count and
-call depth are `0`. `ArgumentNamesListIndex` names a list of exactly 27 `u16` words:
+call depth are `0`. `ArgumentNamesListIndex` names a list of exactly 31 `u16` words:
 
 | Words | Content |
 | --- | --- |
@@ -233,19 +233,21 @@ call depth are `0`. `ArgumentNamesListIndex` names a list of exactly 27 `u16` wo
 | 15..16 | the id's maximum Text length in UTF-8 bytes |
 | 17..20, 21..24 | the part's integer minimum and maximum |
 | 25..26 | the part's maximum Text length in UTF-8 bytes |
+| 27..30 | the [logical bytes](HostRuntime.md#logical-bytes) of one entry with a Text key at its maximum length and every List full, at least 8 plus the bytes of the store's own id or part key |
 
 Multi-word integers are little-endian sequences of 16-bit words; minima and maxima
 are two's-complement 64-bit integers. A store has an id exactly when it has no root and
 a part only with a root. A present Text key has zero minimum and maximum and a positive
 maximum length; a present integer key has a minimum no greater than its maximum and a
-zero maximum length; an absent key is all zero. Unknown flags or any other shape fail
+zero maximum length; an absent key is all zero. A Text key's own bytes are 2 plus its
+maximum length, an integer key's are 8; a root key belongs to the root's entry. Unknown flags or any other shape fail
 with `InvalidProgram`.
 
 The type hash is the [FNV-1a 64](Schemas.md#canonical-form) hash of the handle type's
 canonical form followed by one line per field of the state record, computed fields
 included, in declaration order: `field <name> <type>`, then ` of <element type>` for a
 typed List, then ` exactly <n>` or ` max <n>` for a bounded List, and a line feed. Hosts compare these hashes when several Programs
-declare the same store ([HostRuntime](HostRuntime.md#storage)).
+declare the same store and require equal entry sizes too ([HostRuntime](HostRuntime.md#storage)).
 
 The built-in handle type `Transaction` needs neither a `HandleType` nor a `StoreType`
 entry; see [Bytecode](Bytecode.md#transactions).

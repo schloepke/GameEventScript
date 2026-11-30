@@ -164,8 +164,15 @@ enum GesProgramValidator {
             && (layout.rooted ? Int(layout.rootName) < strings && GesNames.type(p.stringConstants[Int(layout.rootName)]) : layout.rootName == GesStoreTypeLayout.noRoot)
             && validStoreKey(!layout.rooted, layout.flags & GesStoreTypeLayout.idText != 0, layout.idMinimum, layout.idMaximum, layout.idMaxLength)
             && validStoreKey(layout.parted, layout.flags & GesStoreTypeLayout.partText != 0, layout.partMinimum, layout.partMaximum, layout.partMaxLength)
+            && layout.entryBytes >= 8 + ownKeyBytes(layout)
         if !valid || !names.insert(name).inserted { throw failure(.invalidProgram, 4, index) }
         return layout
+    }
+
+    // The bytes of the store's own key at its largest, the id or the part; a root adds its own, which another binding holds.
+    private static func ownKeyBytes(_ layout: GesStoreTypeLayout) -> Int64 {
+        if layout.rooted { return !layout.parted ? 0 : layout.flags & GesStoreTypeLayout.partText != 0 ? 2 + Int64(layout.partMaxLength) : 8 }
+        return layout.flags & GesStoreTypeLayout.idText != 0 ? 2 + Int64(layout.idMaxLength) : 8
     }
 
     // A key that is present is a Text with a positive maximum or an integer range; one that is absent is all zero.

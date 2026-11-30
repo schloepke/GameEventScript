@@ -120,6 +120,7 @@ function bindingGroups(allBindings) {
             { title: 'Name', code: true, value: row => shortened('@' + row.name) },
             { title: 'Record', code: true, value: row => row.stateRecord === null ? '' : shortened(':' + row.stateRecord) },
             { title: 'Keyed by', code: true, value: row => row.root === null ? '' : shortened('@' + row.root) },
+            { title: 'Entry bytes', code: true, value: row => row.entryBytes === null || row.entryBytes === undefined ? '' : String(row.entryBytes) },
             { title: 'Hash', code: true, value: row => row.hash ?? '' },
         ]],
     ];

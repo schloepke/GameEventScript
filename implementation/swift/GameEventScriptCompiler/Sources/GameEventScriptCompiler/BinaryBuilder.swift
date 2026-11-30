@@ -40,6 +40,7 @@ final class GesBinaryBuilder {
         let partMinimum: Int64
         let partMaximum: Int64
         let partMaxLength: UInt32
+        let entryBytes: Int64
     }
 
     init(sources: [GesSource], options: GesCompileOptions, fallbackLocation: GesSourceLocation) {

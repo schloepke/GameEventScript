@@ -45,11 +45,11 @@ final class GesStorage {
     // Whether a handle type name is one of the host's internal types, the built-in `@Transaction` included.
     func isInternal(_ typeName: String) -> Bool { stores[typeName]?.type.isInternal == true || typeName == GesHandleType.transactionTypeName }
 
-    // The store of a declaration and whether it was created; the same name with another declaration hash is a conflict
-    // and gives nil.
-    func declare(_ type: GesHandleType, _ hash: UInt64) -> (store: GesInternalStore, created: Bool)? {
-        if let store = stores[type.name] { return store.hash == hash ? (store, false) : nil }
-        let store = GesInternalStore(type: type, hash: hash)
+    // The store of a declaration and whether it was created; the same name with another declaration hash or entry size is a
+    // conflict and gives nil.
+    func declare(_ type: GesHandleType, _ hash: UInt64, _ entryBytes: Int64) -> (store: GesInternalStore, created: Bool)? {
+        if let store = stores[type.name] { return store.hash == hash && store.maxEntryBytes == entryBytes ? (store, false) : nil }
+        let store = GesInternalStore(type: type, hash: hash, entryBytes: entryBytes)
         stores[type.name] = store
         return (store, true)
     }

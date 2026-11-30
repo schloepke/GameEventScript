@@ -152,12 +152,12 @@ internal sealed partial class GesBinaryBuilder
     public void AddHandleType(string name, ulong hash, string stateName, string[] projections) => _handleTypes[name] = (hash, stateName, projections);
 
     // An internal handle type the Program declares; its binding names the state record and the root by string index and
-    // carries the hash and the key forms (specs/BinaryFormat.md#bindings).
+    // carries the hash, the key forms and the bytes of one entry with full lists (specs/BinaryFormat.md#bindings).
     public void AddStoreType(string name, StoreTypePlan plan) => _storeTypes[name] = plan;
 
     // The data of a StoreType binding before its names become string indexes.
     internal readonly record struct StoreTypePlan(ulong Hash, string StateName, string? RootName, bool HasPart, bool IdText, long IdMinimum, long IdMaximum, uint IdMaxLength,
-        bool PartText, long PartMinimum, long PartMaximum, uint PartMaxLength);
+        bool PartText, long PartMinimum, long PartMaximum, uint PartMaxLength, long EntryBytes);
 
     // `h.member` of a statically typed handle reads the state of one of the named types (specs/Bytecode.md#handles).
     public GesBinaryBuilder HandleStateRead(GesRegisterRef destination, string memberName, GesRegisterRef target, string[] typeNames)
@@ -329,7 +329,7 @@ internal sealed partial class GesBinaryBuilder
             var flags = (ushort)((plan.RootName is null ? 0 : GesStoreTypeLayout.HasRoot) | (plan.HasPart ? GesStoreTypeLayout.HasPart : 0)
                 | (plan.IdText ? GesStoreTypeLayout.IdText : 0) | (plan.PartText ? GesStoreTypeLayout.PartText : 0));
             var layout = new GesStoreTypeLayout(plan.Hash, builder.AddText(plan.StateName), flags, plan.RootName is null ? GesStoreTypeLayout.NoRoot : builder.AddText(plan.RootName),
-                plan.IdMinimum, plan.IdMaximum, plan.IdMaxLength, plan.PartMinimum, plan.PartMaximum, plan.PartMaxLength);
+                plan.IdMinimum, plan.IdMaximum, plan.IdMaxLength, plan.PartMinimum, plan.PartMaximum, plan.PartMaxLength, plan.EntryBytes);
             var words = layout.Write();
             builder.AddUInt16Slice(words);
             builder.AddUInt16Slice([]);

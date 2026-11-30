@@ -90,7 +90,7 @@ internal static partial class GesCompiler
                 _builder.AddStoreType(type.Name, new GesBinaryBuilder.StoreTypePlan(StoreTypeHash(type), type.StateName, root?.Name, part is not null,
                     id?.IsText ?? false, id is { IsText: false } idKey ? idKey.Minimum : 0, id is { IsText: false } idRange ? idRange.Maximum : 0, id is { IsText: true } idText ? checked((uint)idText.MaxLength) : 0,
                     part?.IsText ?? false, part is { IsText: false } partKey ? partKey.Minimum : 0, part is { IsText: false } partRange ? partRange.Maximum : 0,
-                    part is { IsText: true } partText ? checked((uint)partText.MaxLength) : 0));
+                    part is { IsText: true } partText ? checked((uint)partText.MaxLength) : 0, EntryBytes(type)));
             }
         }
 

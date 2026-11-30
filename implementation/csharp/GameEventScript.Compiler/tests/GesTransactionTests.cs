@@ -39,6 +39,32 @@ public sealed class GesTransactionTests
     }
 
     [TestMethod]
+    public void TheProgramAndTheHostReportTheEntryBytesTheScriptReads()
+    {
+        var source = $$"""
+            {{Declarations}}
+            on Go(key) {
+              emit Seen(reason: @Wave[:entryBytes] as :Text)
+            }
+            """;
+        var program = new GesProgramBuilder().AddScript(source).Compile();
+        var host = GameEventScriptHost.CreateBuilder().Build();
+        Assert.AreEqual(0, host.EntryBytesOf("Wave"));
+        host.Load(program);
+        Assert.AreEqual(GesStartState.Ready, host.Start().State);
+        var seen = Subscribe(host);
+        Send(host, 1);
+        var bytes = long.Parse(seen[0], System.Globalization.CultureInfo.InvariantCulture);
+        Assert.AreEqual(bytes, program.EntryBytesOf("Wave"));
+        Assert.AreEqual(bytes, host.EntryBytesOf("Wave"));
+        Assert.AreEqual(0, program.EntryBytesOf("Other"));
+        Assert.AreEqual(0, host.EntryBytesOf("Other"));
+        StringAssert.Contains(program.Dump(), " entryBytes=" + bytes.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.ThrowsExactly<ArgumentNullException>(() => program.EntryBytesOf(null!));
+        Assert.ThrowsExactly<ArgumentNullException>(() => host.EntryBytesOf(null!));
+    }
+
+    [TestMethod]
     public void ResetClearsTheStoresAndRestartsTransactionIdsUnlessKept()
     {
         var host = Start($$"""

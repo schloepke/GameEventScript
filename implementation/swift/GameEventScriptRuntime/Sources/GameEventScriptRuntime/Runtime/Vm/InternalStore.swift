@@ -21,6 +21,8 @@ final class GesInternalStore: GesHandleResolver {
     let type: GesHandleType
     // The canonical hash of the declaration the store was created for; a Program that declares the type again must match it.
     let hash: UInt64
+    // The bytes of one entry with full lists that the declaration's StoreType binding carries; 0 for an external type.
+    let maxEntryBytes: Int64
     private(set) var count = 0
     // The deferred sends that watch the store; a commit records its events only while there is one.
     var watchers = 0
@@ -34,9 +36,10 @@ final class GesInternalStore: GesHandleResolver {
     // Whether the host's blocks may change the store: its own storage or a writable native source.
     let writable: Bool
 
-    init(type: GesHandleType, hash: UInt64) {
+    init(type: GesHandleType, hash: UInt64, entryBytes: Int64) {
         self.type = type
         self.hash = hash
+        maxEntryBytes = entryBytes
         source = nil
         writable = true
     }
@@ -47,6 +50,7 @@ final class GesInternalStore: GesHandleResolver {
     init(type: GesHandleType, source: (any GesHandleResolver)?, writable: Bool) {
         self.type = type
         hash = 0
+        maxEntryBytes = 0
         self.source = source
         self.writable = source == nil || writable
         let schema = type.resolved.state!

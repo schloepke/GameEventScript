@@ -192,7 +192,8 @@ extension GesCompiler {
                 partText: part.text,
                 partMinimum: part.minimum,
                 partMaximum: part.maximum,
-                partMaxLength: part.maxLength
+                partMaxLength: part.maxLength,
+                entryBytes: entryBytes(type)
             )
         }
     }

@@ -197,7 +197,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 - `[:argmax]` and `[:argmin]` give the key of the largest or smallest value of a List or store, and `@X[:bytes]` and
   `@X[:entryBytes]` the logical size of a store and of its entries (specs/Language.md#transactions,
   specs/HostRuntime.md#logical-bytes).
-- Host storage API: `GesHostBuilder.WithStorageLimit`, `StorageLimit`, `StorageBytes`, `StorageBytesOf`,
+- Host storage API: `GesHostBuilder.WithStorageLimit`, `StorageLimit`, `StorageBytes`, `StorageBytesOf`, `EntryBytesOf`
+  (also on the Program, so a game can check before Start that one full entry of each internal type fits),
   `DroppedWrites`, `LastTransactionId`, `SnapshotStores()` with `GesStoreSnapshot`, `GesTransactionReason`,
   `GesRuntimeLimits.MaxTransactionLog`, the observer callbacks `TransactionCommitted` and `TransactionRejected`, and
   `Reset(keepStorage)` (specs/PublicApi.md#host-storage). Bytecode adds opcodes `0xE4..0xED` and the `StoreType`

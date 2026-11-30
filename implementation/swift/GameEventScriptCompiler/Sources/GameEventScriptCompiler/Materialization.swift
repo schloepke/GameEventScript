@@ -76,7 +76,8 @@ extension GesBinaryBuilder {
                 idMaxLength: plan.idMaxLength,
                 partMinimum: plan.partMinimum,
                 partMaximum: plan.partMaximum,
-                partMaxLength: plan.partMaxLength
+                partMaxLength: plan.partMaxLength,
+                entryBytes: plan.entryBytes
             ).write()
             _ = rawList(words)
             _ = rawList([])

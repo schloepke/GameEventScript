@@ -223,7 +223,7 @@ public sealed partial class GameEventScriptHost
                     var type = GesHandleType.CreateInternal(name, program.StringConstants.Resolve(layout.StateName), key, root, layout.Parted);
                     if (HandleResolvers.TryGetValue(name, out var existing) && existing.Resolver is not GesInternalStore { Type.IsInternal: true })
                         throw LinkError(GesDiagnosticCodes.LinkMismatchedStoreType, $"The handle type {name} has a resolver of the host and cannot be declared internal.", program);
-                    var store = Storage.Declare(type, layout.Hash, out var made)
+                    var store = Storage.Declare(type, layout.Hash, layout.EntryBytes, out var made)
                         ?? throw LinkError(GesDiagnosticCodes.LinkMismatchedStoreType, $"A loaded Program declares the internal handle type {name} differently.", program);
                     if (!made) continue;
                     HandleResolvers.Add(name, new GesHandleBinding(type, store));

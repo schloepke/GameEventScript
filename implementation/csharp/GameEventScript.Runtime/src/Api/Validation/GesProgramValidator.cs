@@ -221,13 +221,20 @@ internal static class GesProgramValidator
             && (!layout.Parted || layout.Rooted)
             && (layout.Rooted ? layout.RootName < strings && IsPortableTypeName(program.StringConstants, layout.RootName) : layout.RootName == GesStoreTypeLayout.NoRoot)
             && ValidStoreKey(!layout.Rooted, (layout.Flags & GesStoreTypeLayout.IdText) != 0, layout.IdMinimum, layout.IdMaximum, layout.IdMaxLength)
-            && ValidStoreKey(layout.Parted, (layout.Flags & GesStoreTypeLayout.PartText) != 0, layout.PartMinimum, layout.PartMaximum, layout.PartMaxLength);
-        if (!valid) Throw(GesProgramFormatErrorCode.InvalidProgram, "A store type binding has an invalid state, root or key form.", (ushort)GesSectionType.Bindings, index);
+            && ValidStoreKey(layout.Parted, (layout.Flags & GesStoreTypeLayout.PartText) != 0, layout.PartMinimum, layout.PartMaximum, layout.PartMaxLength)
+            && layout.EntryBytes >= 8 + OwnKeyBytes(layout);
+        if (!valid) Throw(GesProgramFormatErrorCode.InvalidProgram, "A store type binding has an invalid state, root, key form or entry size.", (ushort)GesSectionType.Bindings, index);
         names ??= new HashSet<string>(StringComparer.Ordinal);
         if (!names.Add(program.StringConstants.Resolve(bind.Name)))
             Throw(GesProgramFormatErrorCode.InvalidProgram, "Handle type binding names must be unique.", (ushort)GesSectionType.Bindings, index);
         return layout;
     }
+
+    // The bytes of the store's own key at its largest, the id or the part; a root adds its own, which another binding holds.
+    private static long OwnKeyBytes(GesStoreTypeLayout layout)
+        => layout.Rooted
+            ? !layout.Parted ? 0 : (layout.Flags & GesStoreTypeLayout.PartText) != 0 ? 2L + layout.PartMaxLength : 8
+            : (layout.Flags & GesStoreTypeLayout.IdText) != 0 ? 2L + layout.IdMaxLength : 8;
 
     // A key that is present is a Text with a positive maximum or an integer range; one that is absent is all zero.
     private static bool ValidStoreKey(bool present, bool text, long minimum, long maximum, uint maxLength)

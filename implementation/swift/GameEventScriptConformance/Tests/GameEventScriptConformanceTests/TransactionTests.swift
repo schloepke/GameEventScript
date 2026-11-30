@@ -40,6 +40,29 @@ final class TransactionTests: XCTestCase {
         XCTAssertEqual(host.lastTransactionId, 4)
     }
 
+    func testTheProgramAndTheHostReportTheEntryBytesTheScriptReads() throws {
+        let program = try GesProgramBuilder().addScript(
+            """
+            \(Self.declarations)
+            on Go(key) {
+              emit Seen(reason: @Wave[:entryBytes] as :Text)
+            }
+            """
+        ).compile()
+        let host = try GameEventScriptHost.makeBuilder().build()
+        XCTAssertEqual(host.entryBytes(of: "Wave"), 0)
+        _ = try host.load(program)
+        _ = try host.startForTest()
+        let seen = try subscribe(host)
+        try send(host, 1)
+        let bytes = try XCTUnwrap(Int64(seen.seen[0]))
+        XCTAssertEqual(program.entryBytes(of: "Wave"), bytes)
+        XCTAssertEqual(host.entryBytes(of: "Wave"), bytes)
+        XCTAssertEqual(program.entryBytes(of: "Other"), 0)
+        XCTAssertEqual(host.entryBytes(of: "Other"), 0)
+        XCTAssertTrue(program.dump().contains(" entryBytes=" + String(bytes)))
+    }
+
     func testResetClearsTheStoresAndRestartsTransactionIdsUnlessKept() throws {
         let host = try start(
             """

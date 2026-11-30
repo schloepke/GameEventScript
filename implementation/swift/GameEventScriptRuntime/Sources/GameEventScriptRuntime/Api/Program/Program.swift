@@ -71,6 +71,20 @@ public final class GameEventScriptProgram: Sendable {
         self.buildMetadata = buildMetadata
         self.opaqueSections = opaqueSections
     }
+
+    /// Returns the logical bytes of one entry of an internal handle type this Program declares, with a Text key at its
+    /// maximum length and every List full, so that a tool or an embedding can check before start that the entries it
+    /// expects fit the host's storage limit. A script reads the same value as `@X[:entryBytes]`.
+    ///
+    /// - Parameter typeName: The handle type name without `@`, compared by Unicode scalars.
+    /// - Returns: The bytes of one entry, or 0 when the Program declares no internal type of that name.
+    public func entryBytes(of typeName: String) -> Int64 {
+        for binding in bindings where binding.kind == .storeType && binding.argumentNames.count == GesStoreTypeLayout.wordCount {
+            guard Int(binding.name) < stringConstants.count, stringConstants[Int(binding.name)].unicodeScalars.elementsEqual(typeName.unicodeScalars) else { continue }
+            return GesStoreTypeLayout.read(binding.argumentNames).entryBytes
+        }
+        return 0
+    }
 }
 
 /// Module identity, application version and the Program's resource requirements.

@@ -4,10 +4,11 @@
 /// The argument words of a StoreType binding (specs/BinaryFormat.md#bindings): the canonical hash, the state record and
 /// the root by string index, flags and the id and part forms. Words 0-3 hold the hash, least significant first; 4 the
 /// state record name; 5 the flags; 6 the root name or 0xFFFF; 7-14 the id minimum and maximum; 15-16 the id's maximum
-/// length; 17-24 the part minimum and maximum; 25-26 the part's maximum length. Integers are little-endian 16-bit words.
+/// length; 17-24 the part minimum and maximum; 25-26 the part's maximum length; 27-30 the bytes of one entry with full
+/// lists. Integers are little-endian 16-bit words.
 @_spi(Compiler) public struct GesStoreTypeLayout: Sendable {
     /// The number of argument words.
-    public static let wordCount = 27
+    public static let wordCount = 31
     /// The flag of a store with a root.
     public static let hasRoot: UInt16 = 0x1
     /// The flag of a store with a part.
@@ -41,9 +42,11 @@
     public let partMaximum: Int64
     /// The maximum length of a Text part.
     public let partMaxLength: UInt32
+    /// The logical bytes of one entry with a Text key at its maximum length and every List full.
+    public let entryBytes: Int64
 
     /// Creates a layout from its fields.
-    public init(hash: UInt64, stateName: UInt16, flags: UInt16, rootName: UInt16, idMinimum: Int64, idMaximum: Int64, idMaxLength: UInt32, partMinimum: Int64, partMaximum: Int64, partMaxLength: UInt32) {
+    public init(hash: UInt64, stateName: UInt16, flags: UInt16, rootName: UInt16, idMinimum: Int64, idMaximum: Int64, idMaxLength: UInt32, partMinimum: Int64, partMaximum: Int64, partMaxLength: UInt32, entryBytes: Int64) {
         self.hash = hash
         self.stateName = stateName
         self.flags = flags
@@ -54,6 +57,7 @@
         self.partMinimum = partMinimum
         self.partMaximum = partMaximum
         self.partMaxLength = partMaxLength
+        self.entryBytes = entryBytes
     }
 
     /// Whether the store has a root.
@@ -73,7 +77,8 @@
             idMaxLength: UInt32(words[15]) | UInt32(words[16]) << 16,
             partMinimum: Int64(bitPattern: word64(words, 17)),
             partMaximum: Int64(bitPattern: word64(words, 21)),
-            partMaxLength: UInt32(words[25]) | UInt32(words[26]) << 16
+            partMaxLength: UInt32(words[25]) | UInt32(words[26]) << 16,
+            entryBytes: Int64(bitPattern: word64(words, 27))
         )
     }
 
@@ -90,6 +95,7 @@
         Self.put(&words, 17, UInt64(bitPattern: partMinimum), 4)
         Self.put(&words, 21, UInt64(bitPattern: partMaximum), 4)
         Self.put(&words, 25, UInt64(partMaxLength), 2)
+        Self.put(&words, 27, UInt64(bitPattern: entryBytes), 4)
         return words
     }
 

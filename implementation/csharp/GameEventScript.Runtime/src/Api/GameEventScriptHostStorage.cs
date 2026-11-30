@@ -44,6 +44,20 @@ public sealed partial class GameEventScriptHost
     }
 
     /// <summary>
+    /// Returns the logical bytes of one entry of an internal handle type with full lists, as the declaring Program carries it
+    /// (<see cref="GameEventScriptProgram.EntryBytesOf"/>), so that an embedding can check against <see cref="StorageLimit"/>
+    /// before it starts that the entries it expects fit.
+    /// </summary>
+    /// <param name="typeName">The handle type name without <c>@</c>.</param>
+    /// <returns>The bytes of one entry, or 0 when no loaded Program declares an internal type of that name.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="typeName"/> is <see langword="null"/>.</exception>
+    public long EntryBytesOf(string typeName)
+    {
+        if (typeName is null) throw new ArgumentNullException(nameof(typeName));
+        return Storage.Store(typeName)?.MaxEntryBytes ?? 0;
+    }
+
+    /// <summary>
     /// Takes a read-only snapshot of the internal stores of this host, one table per handle type in type-name order, for
     /// tools and consoles.
     /// </summary>

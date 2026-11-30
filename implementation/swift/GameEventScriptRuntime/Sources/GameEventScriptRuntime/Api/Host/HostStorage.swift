@@ -28,6 +28,14 @@ extension GameEventScriptHost {
     /// - Returns: The bytes of the store, or 0 when no loaded Program declares the type.
     public func storageBytes(of typeName: String) -> Int64 { storage.store(typeName)?.bytes ?? 0 }
 
+    /// Returns the logical bytes of one entry of an internal handle type with full lists, as the declaring Program carries it
+    /// (``GameEventScriptProgram/entryBytes(of:)``), so that an embedding can check against ``storageLimit`` before it starts
+    /// that the entries it expects fit.
+    ///
+    /// - Parameter typeName: The handle type name without `@`.
+    /// - Returns: The bytes of one entry, or 0 when no loaded Program declares an internal type of that name.
+    public func entryBytes(of typeName: String) -> Int64 { storage.store(typeName)?.maxEntryBytes ?? 0 }
+
     /// Takes a read-only snapshot of the internal stores of this host, one table per handle type in type-name order, for
     /// tools and consoles.
     ///

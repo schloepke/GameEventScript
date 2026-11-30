@@ -26,10 +26,11 @@ internal sealed class GesInternalStore : IGesHandleResolver
     private string[] _fieldNames = [];
     private GesValue[] _defaults = [];
 
-    internal GesInternalStore(GesHandleType type, ulong hash)
+    internal GesInternalStore(GesHandleType type, ulong hash, long entryBytes)
     {
         Type = type;
         Hash = hash;
+        MaxEntryBytes = entryBytes;
     }
 
     // The store of an external type (specs/HostRuntime.md#sources): the host's own storage when the source is null, else
@@ -70,6 +71,9 @@ internal sealed class GesInternalStore : IGesHandleResolver
 
     // The canonical hash of the declaration the store was created for; a Program that declares the type again must match it.
     internal ulong Hash { get; }
+
+    // The bytes of one entry with full lists that the declaration's StoreType binding carries; 0 for an external type.
+    internal long MaxEntryBytes { get; }
 
     internal int Count { get; private set; }
 

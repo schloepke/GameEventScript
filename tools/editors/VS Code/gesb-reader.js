@@ -39,7 +39,7 @@ const HANDLE_TYPE = 0x22;
 // A StoreType entry's list holds raw words (specs/BinaryFormat.md#bindings): the
 // hash in words 0-3, the state record name in word 4 and the root name in word 6.
 const STORE_TYPE = 0x23;
-const STORE_TYPE_WORDS = 27;
+const STORE_TYPE_WORDS = 31;
 
 const BINDING_KINDS = new Map([
     [0x10, 'MessageHandler'],
@@ -338,6 +338,8 @@ function readGesb(bytes) {
         return { resolved, groups };
     };
     const hashOf = words => '0x' + words.slice(0, 4).map(word => word.toString(16).padStart(4, '0')).reverse().join('');
+    // The bytes of one full entry, a signed 64-bit integer in words 27..30, least significant first.
+    const entryBytesOf = words => Number(BigInt.asIntN(64, words.slice(27, 31).reduce((value, word, index) => value | BigInt(word) << BigInt(16 * index), 0n)));
     const handleTypeHash = entry => {
         if (entry.argumentsList >= lists.length) {
             problem(`A reference names list ${entry.argumentsList}, which does not exist.`);
@@ -391,6 +393,7 @@ function readGesb(bytes) {
                 kind: BINDING_KINDS.get(entry.kind), id: entry.id === NO_INDEX ? null : entry.id,
                 name: text(entry.nameIndex), arguments: [], hash: words ? hashOf(words) : null,
                 stateRecord: words ? text(words[4]) : null, root: words && words[6] !== NO_INDEX ? text(words[6]) : null,
+                entryBytes: words ? entryBytesOf(words) : null,
                 requiredTags: [], tagAlternatives: [], resolvedArguments: [], excludedTags: [], entry: null,
                 registers: entry.registers, callDepth: entry.callDepth, location: null,
             };

@@ -249,12 +249,13 @@ private final class GesProgramDump {
         return text
     }
 
-    // An internal store type: its hash, state record, root and the forms of its id and part.
+    // An internal store type: its hash, state record, root, the forms of its id and part and the bytes of one full entry.
     private func storeType(_ layout: GesStoreTypeLayout) -> String {
         var result = " hash=0x" + GesProgramDump.hex16(layout.hash) + " state=" + textLabels[Int(layout.stateName)]
         if layout.rooted { result += " root=" + textLabels[Int(layout.rootName)] }
         if !layout.rooted { result += " id=" + storeKey(layout.flags & GesStoreTypeLayout.idText != 0, layout.idMinimum, layout.idMaximum, layout.idMaxLength) }
         if layout.parted { result += " part=" + storeKey(layout.flags & GesStoreTypeLayout.partText != 0, layout.partMinimum, layout.partMaximum, layout.partMaxLength) }
+        result += " entryBytes=" + String(layout.entryBytes)
         return result
     }
 

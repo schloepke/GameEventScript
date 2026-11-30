@@ -239,6 +239,11 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `link.invalidChangeRequestHandler`) (specs/Language.md#change-requests, specs/HostRuntime.md#change-requests).
   Bytecode adds the `ChangeRequestHandler` binding (0x14) (specs/Bytecode.md#entry-tables). The editor grammars,
   completions, snippets and the `.gesb` viewer know the new form.
+- Network `owns` routes accept change requests with `accepting changes from client` (or `server`), naming the side
+  opposite the owner; without it the owner answers change requests to the store with `#noRight`. Accepting changes to
+  a type without state is `schema.invalidHandle`, naming the owner's own side `schema.invalidRoute`. The network hash
+  marks such `owns` and `store` lines with `accepting`, `GesNetworkOwner` and `GesNetworkStore` add `AcceptsChanges`,
+  and the generation layout adds `acceptingChanges` (specs/Network.md#declaration). The editor grammars know the clause.
 - Deferred sends: `emit on change of @Unit(id) Changed(...)` (and `publish on`, with `creation`, `removal`,
   `success`, `failure` or `result` of a handle, store or transaction) sends the message once the event occurs;
   `every` with `named 'key'` repeats it until `cancel 'key'`, and `as name` binds the affected entry for the message

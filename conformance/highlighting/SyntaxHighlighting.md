@@ -202,6 +202,10 @@ and ANSI text preservation.
 ```
 
 ```highlight
+{"name":"schema owns accepting changes","language":"gess","source":"schema :C as { state: :Boolean }\nhandle @U of :C with id :Text max 8 versioned by hash(#ges)\nwire schema :W as { u: @U }\nnetwork :G as {\n  server publishes :W latest\n  server owns @U sending state accepting changes from client\n}\n","expect":[{"text":"sending","kind":"keyword"},{"text":"accepting","kind":"keyword"},{"text":"changes","kind":"keyword"},{"text":"from","kind":"keyword"},{"text":"client","occurrence":0,"kind":"keyword"}],"diagnostics":[]}
+```
+
+```highlight
 {"name":"schema network without routes","language":"gess","source":"network :Game as {\n}\n","expect":[{"text":"network","kind":"keyword"}],"diagnostics":[{"code":"schema.syntax","text":"}"}]}
 ```
 

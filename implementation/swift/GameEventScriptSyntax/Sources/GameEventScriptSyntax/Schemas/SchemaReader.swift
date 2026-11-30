@@ -497,7 +497,7 @@
     }
 
     /// `client|server sends|publishes :Root|Message reliable|latest|bulk [at most every value]` or
-    /// `client|server owns @Handle [as :Projection] [sending state]` on one line.
+    /// `client|server owns @Handle [as :Projection] [sending state] [accepting changes from client|server]` on one line.
     private mutating func route() throws -> GesSchemaRouteSyntax {
         var result = GesSchemaRouteSyntax()
         result.offset = position
@@ -524,6 +524,18 @@
                 try expectWord("state")
                 skipSpaces()
                 result.sendingState = true
+            }
+            if atWord("accepting") {
+                _ = word()
+                skipSpaces()
+                try expectWord("changes")
+                skipSpaces()
+                try expectWord("from")
+                skipSpaces()
+                result.changesOffset = position
+                result.changesFrom = word()
+                if result.changesFrom != "client" && result.changesFrom != "server" { throw Failure(offset: result.changesOffset, message: "Expected 'client' or 'server'.") }
+                skipSpaces()
             }
             result.server = side == "server"
             result.owns = true

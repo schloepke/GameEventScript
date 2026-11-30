@@ -834,6 +834,98 @@ schema: {"network": {"canonical": "gesn1\nnetwork Game\nroute server publishes W
 
 ---
 
+## Test: owns routes accepting changes
+
+`accepting changes from` the other side adds `accepting` to the `owns` line and to the line of its store.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-owns-accepting-changes
+schemaApi:
+  sources: ["schema :Composition as { name: :Text max 64, mass: :Number integer between 0 and 999 }\nprojection :UnitPublic of :Composition as { name }\nhandle @Unit of :Composition with id :Text max 64 versioned by hash(#ges)\nhandle @Drone of :Composition with id :Number integer between 0 and 99 versioned by revision max 65535\nhandle @Target with id :Number integer between 0 and 99\nwire schema :Order as { unit: @Unit, drone: @Drone, target: @Target }\nnetwork :Game as {\n  client sends :Order reliable\n  server owns @Unit as :UnitPublic sending state accepting changes from client\n  server owns @Drone\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"network": {"canonical": "gesn1\nnetwork Game\nroute client sends Order reliable 0 ab04ee750ca3c1f0\nowns server Drone c515315f47a1ab52 c72fa4103594b877\nowns server Unit c937254224118591 c72fa4103594b877 as UnitPublic c4809d16c5c44c68 sending accepting\nstore Drone server Composition 57cf50e545c6fc70\nstore Unit server UnitPublic e8b6d967343eb9f6 sending accepting\n", "hash": "fc0043b6fbc0d160"}}
+```
+
+---
+
+## Test: an owner does not accept changes from its own side
+
+The owner changes its type itself; `accepting changes from` its own side is `schema.invalidRoute` at the side.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-owns-accepting-own-side
+schemaApi:
+  sources: ["schema :Composition as { name: :Text max 64, mass: :Number integer between 0 and 999 }\nprojection :UnitPublic of :Composition as { name }\nhandle @Unit of :Composition with id :Text max 64 versioned by hash(#ges)\nhandle @Drone of :Composition with id :Number integer between 0 and 99 versioned by revision max 65535\nhandle @Target with id :Number integer between 0 and 99\nwire schema :Order as { unit: @Unit, drone: @Drone, target: @Target }\nnetwork :Game as {\n  client sends :Order reliable\n  server owns @Unit accepting changes from server\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidRoute", "line": 9, "column": 44}}
+```
+
+---
+
+## Test: a stateless type accepts no changes
+
+A handle type without a state has nothing to change; `accepting changes from` on it is `schema.invalidHandle` at the type.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-owns-accepting-stateless
+schemaApi:
+  sources: ["schema :Composition as { name: :Text max 64, mass: :Number integer between 0 and 999 }\nprojection :UnitPublic of :Composition as { name }\nhandle @Unit of :Composition with id :Text max 64 versioned by hash(#ges)\nhandle @Drone of :Composition with id :Number integer between 0 and 99 versioned by revision max 65535\nhandle @Target with id :Number integer between 0 and 99\nwire schema :Order as { unit: @Unit, drone: @Drone, target: @Target }\nnetwork :Game as {\n  client sends :Order reliable\n  server owns @Target accepting changes from client\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidHandle", "line": 9, "column": 15}}
+```
+
+---
+
+## Test: accepting changes names a side
+
+`accepting changes from` is followed by `client` or `server`; another word is `schema.syntax` there.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-owns-accepting-side-syntax
+schemaApi:
+  sources: ["schema :Composition as { name: :Text max 64, mass: :Number integer between 0 and 999 }\nprojection :UnitPublic of :Composition as { name }\nhandle @Unit of :Composition with id :Text max 64 versioned by hash(#ges)\nhandle @Drone of :Composition with id :Number integer between 0 and 99 versioned by revision max 65535\nhandle @Target with id :Number integer between 0 and 99\nwire schema :Order as { unit: @Unit, drone: @Drone, target: @Target }\nnetwork :Game as {\n  client sends :Order reliable\n  server owns @Unit accepting changes from everyone\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.syntax", "line": 9, "column": 44}}
+```
+
+---
+
 ## Test: the owner sends a full view to a projected side
 
 A handle of the owned type in a route from its owner that reads more than the other side's projection is `schema.invalidProjection` at the route's root, also inside a List.

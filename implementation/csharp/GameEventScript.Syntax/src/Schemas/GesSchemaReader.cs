@@ -572,7 +572,7 @@ internal sealed partial class GesSchemaSourceReader
     }
 
     // `client|server sends|publishes :Root|Message reliable|latest|bulk [at most every value]` or
-    // `client|server owns @Handle [as :Projection] [sending state]` on one line.
+    // `client|server owns @Handle [as :Projection] [sending state] [accepting changes from client|server]` on one line.
     private GesSchemaRouteSyntax ReadRoute()
     {
         var offset = _position;
@@ -607,6 +607,22 @@ internal sealed partial class GesSchemaSourceReader
                 SkipSpaces();
             }
 
+            var changesFrom = "";
+            var changesOffset = 0;
+            if (AtWord("accepting"))
+            {
+                ReadWord();
+                SkipSpaces();
+                ExpectWord("changes");
+                SkipSpaces();
+                ExpectWord("from");
+                SkipSpaces();
+                changesOffset = _position;
+                changesFrom = ReadWord();
+                if (changesFrom is not ("client" or "server")) throw new SyntaxFailure(changesOffset, "Expected 'client' or 'server'.");
+                SkipSpaces();
+            }
+
             return new GesSchemaRouteSyntax
             {
                 Server = side == "server",
@@ -616,7 +632,9 @@ internal sealed partial class GesSchemaSourceReader
                 Offset = offset,
                 Projection = projection,
                 ProjectionOffset = projectionOffset,
-                SendingState = sending
+                SendingState = sending,
+                ChangesFrom = changesFrom,
+                ChangesOffset = changesOffset
             };
         }
 

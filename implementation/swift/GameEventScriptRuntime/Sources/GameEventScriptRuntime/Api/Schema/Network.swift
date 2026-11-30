@@ -71,12 +71,16 @@ public final class GesNetworkOwner: @unchecked Sendable {
     /// Whether the route is written `sending state`: the owner sends the state the other side reads with each handle
     /// instead of leaving it to a resolve.
     public let sendsState: Bool
+    /// Whether the route is written `accepting changes from` the other side: the owner takes change requests to the type
+    /// from it (specs/HostRuntime.md#change-requests); without it, it rejects them with `noRight`.
+    public let acceptsChanges: Bool
 
-    init(side: GesNetworkSide, handle: GesHandleType, projection: GesSchema?, sendsState: Bool) {
+    init(side: GesNetworkSide, handle: GesHandleType, projection: GesSchema?, sendsState: Bool, acceptsChanges: Bool) {
         self.side = side
         self.handle = handle
         self.projection = projection
         self.sendsState = sendsState
+        self.acceptsChanges = acceptsChanges
     }
 }
 
@@ -127,8 +131,12 @@ public final class GesNetworkStore: @unchecked Sendable {
     public let boundView: GesBoundSchema
     /// Whether the owner sends the view state with each handle its routes carry (`sending state`).
     public let sendsState: Bool
+    /// Whether the owner takes change requests to the store's entries from the other side (`accepting changes from` on the
+    /// route of the type or of its root).
+    public let acceptsChanges: Bool
 
-    init(index: Int, channel: Int, type: GesHandleType, side: GesNetworkSide, view: GesSchema, boundView: GesBoundSchema, sendsState: Bool) {
+    init(index: Int, channel: Int, type: GesHandleType, side: GesNetworkSide, view: GesSchema, boundView: GesBoundSchema, sendsState: Bool, acceptsChanges: Bool) {
+        self.acceptsChanges = acceptsChanges
         self.index = index
         self.channel = channel
         self.type = type
@@ -144,9 +152,10 @@ public final class GesNetworkStore: @unchecked Sendable {
         let side: GesNetworkSide
         let view: GesSchema
         let sendsState: Bool
+        let acceptsChanges: Bool
 
         func bind(_ index: Int, _ routeCount: Int, _ parameters: GesSchemaParameters) throws -> GesNetworkStore {
-            GesNetworkStore(index: index, channel: routeCount + index + 1, type: type, side: side, view: view, boundView: try view.bind(parameters: parameters), sendsState: sendsState)
+            GesNetworkStore(index: index, channel: routeCount + index + 1, type: type, side: side, view: view, boundView: try view.bind(parameters: parameters), sendsState: sendsState, acceptsChanges: acceptsChanges)
         }
     }
 
@@ -176,11 +185,11 @@ public final class GesNetworkStore: @unchecked Sendable {
         var plans: [Plan] = []
         for owner in owners {
             guard let state = owner.handle.resolved.state else { continue }
-            plans.append(Plan(type: owner.handle, side: owner.side, view: owner.projection ?? state.schema!, sendsState: owner.sendsState))
+            plans.append(Plan(type: owner.handle, side: owner.side, view: owner.projection ?? state.schema!, sendsState: owner.sendsState, acceptsChanges: owner.acceptsChanges))
         }
         for handle in attached {
             let root = owned[ObjectIdentifier(handle.root!)]!
-            plans.append(Plan(type: handle.publicType!, side: root.side, view: handle.state!.schema!, sendsState: root.sendsState))
+            plans.append(Plan(type: handle.publicType!, side: root.side, view: handle.state!.schema!, sendsState: root.sendsState, acceptsChanges: root.acceptsChanges))
         }
         return plans
     }
@@ -248,11 +257,13 @@ public final class GesBoundNetwork: @unchecked Sendable {
             text += network.ownerStates[index].map { GesSchemaCanonical.hex($0.hash) } ?? "none"
             if let projection = owner.projection { text += " as \(projection.name) \(GesSchemaCanonical.hex(projection.hash))" }
             if owner.sendsState { text += " sending" }
+            if owner.acceptsChanges { text += " accepting" }
             text += "\n"
         }
         for store in stores {
             text += "store \(store.type.name) \(store.side == .client ? "client" : "server") \(store.view.name) \(GesSchemaCanonical.hex(store.boundView.bindingHash))"
             if store.sendsState { text += " sending" }
+            if store.acceptsChanges { text += " accepting" }
             text += "\n"
         }
         canonicalForm = text
@@ -297,6 +308,10 @@ extension GesFileScope {
                         throw error(Code.invalidHandle, route.rootOffset, "'@\(route.root)' is attached to '@\(handle.root!.name)'; its root's owner owns it.")
                     }
                     if route.sendingState && handle.state == nil { throw error(Code.invalidHandle, route.rootOffset, "'@\(route.root)' has no state to send.") }
+                    if !route.changesFrom.isEmpty && route.changesFrom == (route.server ? "server" : "client") {
+                        throw error(Code.invalidRoute, route.changesOffset, "The owner of '@\(route.root)' changes it itself; it accepts changes only from the other side.")
+                    }
+                    if !route.changesFrom.isEmpty && handle.state == nil { throw error(Code.invalidHandle, route.rootOffset, "'@\(route.root)' has no state to change.") }
                     if owners.contains(where: { $0.handle.name == route.root }) {
                         throw error(Code.duplicateRoute, route.offset, "The network names '@\(route.root)' in two owns routes.")
                     }
@@ -308,7 +323,7 @@ extension GesFileScope {
                             throw error(Code.invalidProjection, route.projectionOffset, "':\(route.projection)' is no projection of the state of '@\(route.root)'.")
                         }
                     }
-                    owners.append(GesNetworkOwner(side: route.server ? .server : .client, handle: handle.publicType!, projection: projection?.schema, sendsState: route.sendingState))
+                    owners.append(GesNetworkOwner(side: route.server ? .server : .client, handle: handle.publicType!, projection: projection?.schema, sendsState: route.sendingState, acceptsChanges: !route.changesFrom.isEmpty))
                     continue
                 }
                 let index = routes.count

@@ -153,6 +153,9 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     @_spi(Syntax) public var projectionOffset = 0
     /// `owns @Target sending state`: the owner sends the state its party reads with each handle.
     @_spi(Syntax) public var sendingState = false
+    /// The side of `owns @Target accepting changes from client|server`, whose change requests the owner takes; empty without one.
+    @_spi(Syntax) public var changesFrom = ""
+    @_spi(Syntax) public var changesOffset = 0
     @_spi(Syntax) public var offset = 0
 }
 

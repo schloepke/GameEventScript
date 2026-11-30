@@ -89,6 +89,7 @@ internal static class GesSchemaFormatter
                             builder.Append("  ").Append(route.Server ? "server" : "client").Append(" owns @").Append(route.Root);
                             if (route.Projection.Length > 0) builder.Append(" as :").Append(route.Projection);
                             if (route.SendingState) builder.Append(" sending state");
+                            if (route.ChangesFrom.Length > 0) builder.Append(" accepting changes from ").Append(route.ChangesFrom);
                             builder.Append('\n');
                             continue;
                         }

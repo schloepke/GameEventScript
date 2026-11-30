@@ -121,7 +121,8 @@ tagset      = "(" "#" TagName { "," "#" TagName } ")"
 network     = "network" ":" TypeName "as" "{" route { route } "}"
 route       = ( "client" | "server" ) ( ( "sends" | "publishes" ) ( ":" TypeName | MessageName )
               ( "reliable" | "latest" | "bulk" ) [ "at" "most" "every" value ]
-              | "owns" "@" TypeName [ "as" ":" TypeName ] [ "sending" "state" ] )
+              | "owns" "@" TypeName [ "as" ":" TypeName ] [ "sending" "state" ]
+                [ "accepting" "changes" "from" ( "client" | "server" ) ] )
 handle      = "handle" "@" TypeName [ "of" ":" TypeName ]
               ( "with" "id" handleid [ versioned ]
               | "attached" "to" "@" TypeName [ "with" "part" handleid ]
@@ -876,7 +877,8 @@ checking accepts it.
 **Networks.** A [network](Network.md#declaration) names the side that owns the objects of a handle type with
 `server owns @Target`. At most one `owns` route names a type per network; an attached type has no route of its own,
 since its root's owner owns it; a keyed type has its own. `server owns @Unit as :UnitPublic` lets the other side read the state only as that
-[projection](#projections), and `sending state` declares that the owner sends the state along with its handles; the
+[projection](#projections), `sending state` declares that the owner sends the state along with its handles, and `accepting changes from client`
+that the owner takes change requests from the other side; the
 [network declaration](Network.md#declaration) owns their rules; a session synchronizes the [store](Network.md#stores)
 of such a type with [entry deltas](#entry-deltas).
 
@@ -3077,7 +3079,8 @@ any, then `members` and `memberWidth`; a schema
   `publishes`), `root`, `class` (`reliable`, `latest` or `bulk`) and `rateMicroseconds`, the rounded `at most every`
   interval or 0 without one. *Since: 0.6.0.* A network with `owns` routes adds `owners`, in ascending scalar order of the
   handle type's name, each with `side` and `handle`, the handle type's name without `@`, `projection`, the name of
-  the projection after `as`, only with one, and `sendingState: true` only with `sending state`; they have no index.
+  the projection after `as`, only with one, `sendingState: true` only with `sending state` and `acceptingChanges: true` only with `accepting changes from`; they
+  have no index.
   *Since: Unreleased.*
 - An encoding has `kind` and the members of its kind:
   - `boolean`: none.

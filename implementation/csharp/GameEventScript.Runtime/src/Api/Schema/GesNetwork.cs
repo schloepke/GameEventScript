@@ -81,12 +81,13 @@ public sealed class GesNetworkRoute
 /// <summary>An <c>owns</c> route of a network: the side that owns the objects of a handle type. Immutable.</summary>
 public sealed class GesNetworkOwner
 {
-    internal GesNetworkOwner(GesNetworkSide side, GesHandleType handle, GesSchema? projection, bool sendsState)
+    internal GesNetworkOwner(GesNetworkSide side, GesHandleType handle, GesSchema? projection, bool sendsState, bool acceptsChanges)
     {
         Side = side;
         Handle = handle;
         Projection = projection;
         SendsState = sendsState;
+        AcceptsChanges = acceptsChanges;
     }
 
     /// <summary>Gets the side that owns the objects and can resolve their handles.</summary>
@@ -102,6 +103,11 @@ public sealed class GesNetworkOwner
     /// <summary>Gets whether the route is written <c>sending state</c>: the owner sends the state the other side reads with
     /// each handle instead of leaving it to a resolve.</summary>
     public bool SendsState { get; }
+
+    /// <summary>Gets whether the route is written <c>accepting changes from</c> the other side: the owner takes change
+    /// requests to the type from it (specs/HostRuntime.md#change-requests); without it, it rejects them with
+    /// <see cref="GesTransactionReason.NoRight"/>.</summary>
+    public bool AcceptsChanges { get; }
 }
 
 /// <summary>A network declaration: the routes of one client–server pair. Immutable; it can be bound any number of times.</summary>
@@ -142,8 +148,9 @@ public sealed class GesNetwork
 /// </summary>
 public sealed class GesNetworkStore
 {
-    internal GesNetworkStore(int index, int channel, GesHandleType type, GesNetworkSide side, GesSchema view, GesBoundSchema boundView, bool sendsState)
+    internal GesNetworkStore(int index, int channel, GesHandleType type, GesNetworkSide side, GesSchema view, GesBoundSchema boundView, bool sendsState, bool acceptsChanges)
     {
+        AcceptsChanges = acceptsChanges;
         Index = index;
         Channel = channel;
         Type = type;
@@ -174,6 +181,10 @@ public sealed class GesNetworkStore
     /// <summary>Gets whether the owner sends the view state with each handle its routes carry (<c>sending state</c>).</summary>
     public bool SendsState { get; }
 
+    /// <summary>Gets whether the owner takes change requests to the store's entries from the other side
+    /// (<c>accepting changes from</c> on the route of the type or of its root).</summary>
+    public bool AcceptsChanges { get; }
+
     // The stores of a network: every owned type with state in the order of the owns routes, then every type with state attached
     // to an owned root that a route root or a store view reaches, by name. Each view is bound with the network's parameters.
     internal static GesNetworkStore[] Collect(GesNetwork network, GesSchemaParameters parameters)
@@ -201,14 +212,14 @@ public sealed class GesNetworkStore
         {
             if (owner.Handle.Resolved.State is not { } state) continue;
             var view = owner.Projection ?? state.Public;
-            stores.Add(new GesNetworkStore(stores.Count, routeCount + stores.Count + 1, owner.Handle, owner.Side, view, view.Bind(parameters), owner.SendsState));
+            stores.Add(new GesNetworkStore(stores.Count, routeCount + stores.Count + 1, owner.Handle, owner.Side, view, view.Bind(parameters), owner.SendsState, owner.AcceptsChanges));
         }
 
         foreach (var handle in attached.Values)
         {
             var root = owned[handle.Root!];
             var view = handle.State!.Public;
-            stores.Add(new GesNetworkStore(stores.Count, routeCount + stores.Count + 1, handle.Public, root.Side, view, view.Bind(parameters), root.SendsState));
+            stores.Add(new GesNetworkStore(stores.Count, routeCount + stores.Count + 1, handle.Public, root.Side, view, view.Bind(parameters), root.SendsState, root.AcceptsChanges));
         }
 
         return stores.ToArray();
@@ -324,6 +335,7 @@ public sealed class GesBoundNetwork
                 .Append(owner.Handle.Resolved.State is { } state ? GesSchemaCanonical.Hex(state.Public.Hash) : "none");
             if (owner.Projection is { } projection) text.Append(" as ").Append(projection.Name).Append(' ').Append(GesSchemaCanonical.Hex(projection.Hash));
             if (owner.SendsState) text.Append(" sending");
+            if (owner.AcceptsChanges) text.Append(" accepting");
             text.Append('\n');
         }
 
@@ -335,6 +347,7 @@ public sealed class GesBoundNetwork
                 .Append(store.View.Name).Append(' ')
                 .Append(GesSchemaCanonical.Hex(store.BoundView.BindingHash));
             if (store.SendsState) text.Append(" sending");
+            if (store.AcceptsChanges) text.Append(" accepting");
             text.Append('\n');
         }
 
@@ -372,6 +385,10 @@ internal sealed partial class GesFileScope
                         throw Error(Code.InvalidHandle, route.RootOffset, $"'@{route.Root}' is attached to '@{handle.Root!.Name}'; its root's owner owns it.");
                     if (route.SendingState && handle.State is null)
                         throw Error(Code.InvalidHandle, route.RootOffset, $"'@{route.Root}' has no state to send.");
+                    if (route.ChangesFrom.Length > 0 && route.ChangesFrom == (route.Server ? "server" : "client"))
+                        throw Error(Code.InvalidRoute, route.ChangesOffset, $"The owner of '@{route.Root}' changes it itself; it accepts changes only from the other side.");
+                    if (route.ChangesFrom.Length > 0 && handle.State is null)
+                        throw Error(Code.InvalidHandle, route.RootOffset, $"'@{route.Root}' has no state to change.");
                     if (owners.Exists(owner => owner.Handle.Name == route.Root))
                         throw Error(Code.DuplicateRoute, route.Offset, $"The network names '@{route.Root}' in two owns routes.");
                     GesResolvedDeclaration? projection = null;
@@ -383,7 +400,7 @@ internal sealed partial class GesFileScope
                             throw Error(Code.InvalidProjection, route.ProjectionOffset, $"':{route.Projection}' is no projection of the state of '@{route.Root}'.");
                     }
 
-                    owners.Add(new GesNetworkOwner(route.Server ? GesNetworkSide.Server : GesNetworkSide.Client, handle.Public, projection?.Public, route.SendingState));
+                    owners.Add(new GesNetworkOwner(route.Server ? GesNetworkSide.Server : GesNetworkSide.Client, handle.Public, projection?.Public, route.SendingState, route.ChangesFrom.Length > 0));
                     continue;
                 }
 

@@ -111,6 +111,7 @@ internal static class GesSchemaLayoutJson
                         json.String("handle", owner.Handle);
                         if (owner.Projection.Length > 0) json.String("projection", owner.Projection);
                         if (owner.SendingState) json.Boolean("sendingState", true);
+                        if (owner.AcceptingChanges) json.Boolean("acceptingChanges", true);
                         json.EndObject();
                     }
 

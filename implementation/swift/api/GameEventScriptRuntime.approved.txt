@@ -1276,6 +1276,8 @@ symbol {"access":"public","declaration":"init?(rawValue: UInt8)","kind":"swift.i
 symbol {"access":"public","declaration":"init?(strictLiteral input: String) throws","kind":"swift.init","path":"GameEventScriptRuntime.GesValue.init(strictLiteral:)","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.struct"}}
 symbol {"access":"public","declaration":"init?(value: GesValue)","kind":"swift.init","path":"GameEventScriptRuntime.GesDataList.init(value:)"}
 symbol {"access":"public","declaration":"init?(value: GesValue)","kind":"swift.init","path":"GameEventScriptRuntime.GesDataMap.init(value:)"}
+symbol {"access":"public","declaration":"let acceptsChanges: Bool","kind":"swift.property","path":"GameEventScriptRuntime.GesNetworkOwner.acceptsChanges"}
+symbol {"access":"public","declaration":"let acceptsChanges: Bool","kind":"swift.property","path":"GameEventScriptRuntime.GesNetworkStore.acceptsChanges"}
 symbol {"access":"public","declaration":"let alternatives: [GesSchemaType]","kind":"swift.property","path":"GameEventScriptRuntime.GesSchemaFieldInfo.alternatives"}
 symbol {"access":"public","declaration":"let argumentLabels: [String]","kind":"swift.property","path":"GameEventScriptRuntime.GesExtensionReference.argumentLabels"}
 symbol {"access":"public","declaration":"let argumentLabels: [String]","kind":"swift.property","path":"GameEventScriptRuntime.GesExternalTypeConstructorReference.argumentLabels"}

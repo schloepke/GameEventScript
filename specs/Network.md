@@ -55,7 +55,7 @@ The [schema grammar](Schemas.md#grammar) reads it:
 network = "network" ":" TypeName "as" "{" route { route } "}"
 route   = ( "client" | "server" ) ( ( "sends" | "publishes" ) ( ":" TypeName | MessageName )
           ( "reliable" | "latest" | "bulk" ) [ "at" "most" "every" value ] | "owns" "@" TypeName
-          [ "as" ":" TypeName ] [ "sending" "state" ] )
+          [ "as" ":" TypeName ] [ "sending" "state" ] [ "accepting" "changes" "from" ( "client" | "server" ) ] )
 ```
 
 Routes are separated by commas or line breaks; repeated and trailing separators are
@@ -92,6 +92,11 @@ allowed. Each route stays on one line.
   keeps revisions. *Since: Unreleased.*
 - **`sending state`** declares that the owner sends the state of its handles along with them, so the other side does
   not resolve them; [sending state](#sending-state) owns the rules. *Since: Unreleased.*
+- **`accepting changes from`** names the other side, whose [change requests](HostRuntime.md#change-requests) to the
+  type's store the owner accepts for its decision: `server owns @Unit accepting changes from client`. It needs a type
+  with state. Without it the owner answers every change request to the store with `#noRight`; with it, the owner's
+  change validator and change request handlers decide. An attached type's store follows its root's route.
+  *Since: Unreleased.*
 - A side names a root at most once per verb.
 - A network holds 1 to 64 routes that send or publish. The position of a route, counting from 0, is its
   route index; its channel on the wire is the index plus 1. A network without such a route, even with `owns` routes, is `schema.syntax`, like an
@@ -105,9 +110,9 @@ nowhere in a network.
 | Code | Condition |
 | --- | --- |
 | `schema.unknownName` | a route names no declared handle type with `@` or no declared projection after `owns ... as`, no declared message or message set without `:`, no declared schema with it, or a rate names no constant of its file; a set named with `:`, the spelling of 0.6.0, adds a hint to the spelling without it |
-| `schema.invalidRoute` | a route names a declaration of the wrong kind or without a `wire` role, an abstract schema, a class its verb does not take, a rate on `sends`, or a rate that is no time, not positive or above `3600s` |
+| `schema.invalidRoute` | a route names a declaration of the wrong kind or without a `wire` role, an abstract schema, a class its verb does not take, a rate on `sends`, or a rate that is no time, not positive or above `3600s`; or `accepting changes from` names the owning side itself (reported at the side) |
 | `schema.duplicateRoute` | a side names the same root twice with the same verb, or two `owns` routes name the same handle type |
-| `schema.invalidHandle` | an `owns` route names an attached handle type, or a route from the owner of a projected handle type pins a handle of it with a revision version (`@X(:P)~`); reported at the route's root |
+| `schema.invalidHandle` | an `owns` route names an attached handle type or accepts changes to a type without state, or a route from the owner of a projected handle type pins a handle of it with a revision version (`@X(:P)~`); reported at the route's root |
 | `schema.invalidProjection` | the projection of an `owns` route does not narrow the handle type's state (reported at the projection), or a route from the owner carries a handle of that type in a view that is not the projection or one that narrows it (reported at the route's root) |
 | `schema.tooLarge` | a network has more than 64 routes |
 
@@ -134,20 +139,20 @@ One `route` line follows per route in route order, then one `owns` line per `own
 the handle type's name *(Since: Unreleased)*:
 
 ```text
-owns <client|server> <HandleName> <handle hash> <state hash> [as <ProjectionName> <projection hash>] [sending]
+owns <client|server> <HandleName> <handle hash> <state hash> [as <ProjectionName> <projection hash>] [sending] [accepting]
 ```
 
 `<handle hash>` is the [handle hash](Schemas.md#canonical-form) and `<state hash>` the schema hash of the state schema,
 each as 16 lowercase hexadecimal digits, so both sides agree on the identity and the state of each owned type.
-`as` and the schema hash of the projection follow only with a projection, `sending` only with `sending state`, so an
-`owns` route without them keeps its line. One `store` line per [store](#stores) follows in store order:
+`as` and the schema hash of the projection follow only with a projection, `sending` only with `sending state` and
+`accepting` only with `accepting changes from`, so an `owns` route without them keeps its line. One `store` line per [store](#stores) follows in store order:
 
 ```text
-store <HandleName> <client|server> <ViewName> <view binding hash> [sending]
+store <HandleName> <client|server> <ViewName> <view binding hash> [sending] [accepting]
 ```
 
 `<ViewName>` is the projection or the state schema the other side reads, `<view binding hash>` its binding hash with
-the network's parameter values, and `sending` marks a store whose owner sends state. A network without `owns` routes
+the network's parameter values, `sending` marks a store whose owner sends state and `accepting` one whose owner accepts change requests. A network without `owns` routes
 keeps its hash.
 
  `<class>` is `reliable`, `latest` or

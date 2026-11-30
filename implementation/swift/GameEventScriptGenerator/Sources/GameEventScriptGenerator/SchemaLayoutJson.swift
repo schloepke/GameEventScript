@@ -83,6 +83,7 @@ enum GesSchemaLayoutJson {
                         json.string("handle", owner.handle)
                         if !owner.projection.isEmpty { json.string("projection", owner.projection) }
                         if owner.sendingState { json.boolean("sendingState", true) }
+                        if owner.acceptingChanges { json.boolean("acceptingChanges", true) }
                         json.endObject()
                     }
                     json.endArray()

@@ -74,6 +74,11 @@ internal sealed class GesSchemaRouteSyntax
     // `owns @Target sending state`: the owner sends the state its party reads with each handle.
     internal bool SendingState { get; init; }
 
+    // The side of `owns @Target accepting changes from client|server`, whose change requests the owner takes; empty without one.
+    internal string ChangesFrom { get; init; } = "";
+
+    internal int ChangesOffset { get; init; }
+
     internal int Offset { get; init; }
 }
 

@@ -86,6 +86,7 @@
                         output += "  \(route.server ? "server" : "client") owns @\(route.root)"
                         if !route.projection.isEmpty { output += " as :\(route.projection)" }
                         if route.sendingState { output += " sending state" }
+                        if !route.changesFrom.isEmpty { output += " accepting changes from \(route.changesFrom)" }
                         output += "\n"
                         continue
                     }

@@ -39,12 +39,13 @@ struct GesLayoutNetwork {
 }
 
 // One `owns` route: the side, `client` or `server`, the handle type's name without `@`, the projection the other side
-// reads, empty without one, and whether the owner sends state along.
+// reads, empty without one, whether the owner sends state along and whether it accepts changes from the other side.
 struct GesLayoutOwner {
     var side: String
     var handle: String
     var projection: String
     var sendingState: Bool
+    var acceptingChanges: Bool
 }
 
 // A handle type: its name without `@`, its handle hash, its state schema's type name (empty without state) and the encodings of
@@ -411,7 +412,7 @@ enum GesSchemaLayoutBuilder {
                 rateMicroseconds: route.rateMicroseconds
             )
         }
-        var owners = network.owners.map { GesLayoutOwner(side: $0.side == .client ? "client" : "server", handle: $0.handle.name, projection: $0.projection?.name ?? "", sendingState: $0.sendsState) }
+        var owners = network.owners.map { GesLayoutOwner(side: $0.side == .client ? "client" : "server", handle: $0.handle.name, projection: $0.projection?.name ?? "", sendingState: $0.sendsState, acceptingChanges: $0.acceptsChanges) }
         owners.sort { ordinal($0.handle, $1.handle) }
         return GesLayoutNetwork(name: network.name, hash: try network.bind(parameters: parameters).hash, routes: routes, owners: owners)
     }

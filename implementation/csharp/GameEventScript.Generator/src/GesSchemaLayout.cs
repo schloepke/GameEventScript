@@ -78,8 +78,8 @@ internal sealed class GesLayoutNetwork(string name, ulong hash, List<GesLayoutRo
 }
 
 // One `owns` route: the side, `client` or `server`, the handle type's name without `@`, the projection the other side
-// reads, empty without one, and whether the owner sends state along.
-internal sealed class GesLayoutOwner(string side, string handle, string projection, bool sendingState)
+// reads, empty without one, whether the owner sends state along and whether it accepts changes from the other side.
+internal sealed class GesLayoutOwner(string side, string handle, string projection, bool sendingState, bool acceptingChanges)
 {
     internal string Side { get; } = side;
 
@@ -88,6 +88,8 @@ internal sealed class GesLayoutOwner(string side, string handle, string projecti
     internal string Projection { get; } = projection;
 
     internal bool SendingState { get; } = sendingState;
+
+    internal bool AcceptingChanges { get; } = acceptingChanges;
 }
 
 // A handle type: its name without `@`, its handle hash, its state schema's type name (empty without state) and the encodings of
@@ -494,7 +496,7 @@ internal static class GesSchemaLayoutBuilder
             routes.Add(new GesLayoutRoute(route.Index, route.Side == GesNetworkSide.Client ? "client" : "server", route.Verb == GesNetworkVerb.Sends ? "sends" : "publishes",
                 route.Root.Name, TypeName(route.Root, messageSuffix), set.RootName(route.Root), route.Root.Kind == GesSchemaKind.Schema, GesBoundNetwork.ClassName(route.DeliveryClass), route.RateMicroseconds));
         var owners = new List<GesLayoutOwner>();
-        foreach (var owner in network.Owners) owners.Add(new GesLayoutOwner(owner.Side == GesNetworkSide.Client ? "client" : "server", owner.Handle.Name, owner.Projection?.Name ?? "", owner.SendsState));
+        foreach (var owner in network.Owners) owners.Add(new GesLayoutOwner(owner.Side == GesNetworkSide.Client ? "client" : "server", owner.Handle.Name, owner.Projection?.Name ?? "", owner.SendsState, owner.AcceptsChanges));
         owners.Sort((first, second) => string.CompareOrdinal(first.Handle, second.Handle));
         return new GesLayoutNetwork(network.Name, network.Bind(parameters).Hash, routes, owners);
     }

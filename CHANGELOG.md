@@ -190,7 +190,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `scale`, `raise`, `lower`, `append` and `remove`. The body reads the state before the block and cannot send, cancel
   or nest (`validate.verbOutsideTransaction`, `validate.forbiddenInTransaction`, `validate.invalidVerb`); a commit
   normalizes each changed entry through its record type and checks the host's logical-byte storage limit, otherwise
-  the block is rejected with a reason. `let t be transaction { ... }` binds the block's `@Transaction` entry of the
+  the block is rejected with a reason. `set ... to nothing` resets a field to its default, also where the value is
+  cast to the field's type (an element rejects `nothing`). `let t be transaction { ... }` binds the block's `@Transaction` entry of the
   bounded host transaction log (`id`, `status`, `reason`, ...) (specs/Language.md#transactions,
   specs/HostRuntime.md#transaction-log). Internal handles never leave the host: publishing one is
   `validate.internalHandleOutbound` or `runtime.internalHandleOutbound`.

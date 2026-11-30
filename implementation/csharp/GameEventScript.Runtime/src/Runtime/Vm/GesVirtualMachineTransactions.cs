@@ -52,9 +52,11 @@ internal partial class GesVirtualMachine
         }
 
         ref var slot = ref storage.Field(row, field);
+        // A nothing written as such stays nothing even where the cast to the field's type turns it into a value, such as Text.
+        var written = (instruction.InstructionFlags & GesInstructionFlag.CheckedCast) != 0 && Register(instruction.DU).IsNothing;
         if ((instruction.InstructionFlags & GesInstructionFlag.Element) != 0)
         {
-            if (value.IsNothing)
+            if (value.IsNothing || written)
             {
                 storage.Reject(GesTransactionReason.TypeMismatch);
                 return;
@@ -67,10 +69,10 @@ internal partial class GesVirtualMachine
             return;
         }
 
-        if (value.IsNothing)
+        if (value.IsNothing || written)
         {
             // A cast that turned a value into nothing is a type mismatch; a nothing written as such clears to the default.
-            if ((instruction.InstructionFlags & GesInstructionFlag.CheckedCast) != 0 && !Register(instruction.DU).IsNothing)
+            if (!written && (instruction.InstructionFlags & GesInstructionFlag.CheckedCast) != 0)
                 storage.Reject(GesTransactionReason.TypeMismatch);
             else slot = store.Defaults[field];
             return;

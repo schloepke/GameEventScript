@@ -566,7 +566,7 @@ final class GesAstValidator {
             if meta && !GesHandleTypeNames.isKnownMetaMember(member) {
                 let message = "'.\(member)' is no handle meta member; they are '.@id', '.@version', '.@root', '.@part', '.@cached', '.@resolved' and '.@missing'."
                 report("validate.invalidHandleUse", e.location, symbol: member, kind: .type, message: message)
-            } else if meta && !type.isEmpty && type != "unknown" && !GesHandleTypeNames.isHandleType(type) {
+            } else if meta && !["", "unknown", "other"].contains(type) && !GesHandleTypeNames.isHandleType(type) {
                 report("validate.invalidHandleUse", e.location, symbol: member, kind: .type, message: "'.\(member)' reads a handle meta member, but the value is ':\(type)', no handle.")
             } else if GesHandleTypeNames.isHandleType(type) {
                 if meta || statelessAlternative(type) != nil {

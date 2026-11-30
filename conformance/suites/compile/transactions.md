@@ -317,6 +317,48 @@ error:
 
 ---
 
+## Test: a computed field is not a verb target
+
+A field the record computes follows from the other fields; `set` on it is `validate.invalidVerb`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: set-computed-field
+sources:
+  - name: set-computed-field.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :Unit as { hp: :Number default 0, double: :Number computed by hp * 2 }
+handle @Unit of :Unit with id :Number integer between 1 and 99
+on Go {
+  transaction { set @Unit(1).double to 4 }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error:
+  phase: validate
+  code: validate.invalidVerb
+  symbol: "set"
+  sourceName: set-computed-field.ges
+  line: 5
+  column: 17
+  endLine: 5
+  endColumn: 41
+```
+
+---
+
 ## Test: a published message cannot carry an internal handle
 
 An internal handle never leaves its host; publish its id instead.

@@ -866,6 +866,55 @@ errors:
 
 ---
 
+## Test: an internal type keyed by an external root links against the root's schema
+
+> **Since: Unreleased**
+
+`@Crew` is an internal store keyed by the external `@Hull`; its root link goes through the `@Hull` handle type, so a
+host whose `@Hull` has another id form fails loading with `link.mismatchedHandleType` before any entry exists.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: mismatched-store-root
+kind: loadError
+sources:
+  - name: mismatched-store-root.ges
+    program: main
+handles:
+  schemas: ["schema :Hull as { name: :Text max 32 }\nhandle @Hull of :Hull with id :Text max 32\n"]
+  hostSchemas: ["schema :Hull as { name: :Text max 32 }\nhandle @Hull of :Hull with id :Text max 16\n"]
+```
+
+### Source code under test
+
+```ges
+module main
+record :Crew as { size: :Number default 1 }
+handle @Crew of :Crew keyed by @Hull
+on Go(hull as @Hull) {
+  transaction { set @Crew(hull).size to 4 }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+errors:
+  - phase: link
+    code: link.mismatchedHandleType
+    symbol: "Hull"
+    sourceName: null
+    line: null
+    column: null
+    endLine: null
+    endColumn: null
+```
+
+---
+
 ## Test: a projection must narrow the type's state
 
 `@Name(:P)` with a `:P` that is no projection of the type's state schema is `validate.invalidProjection`.

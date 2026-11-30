@@ -1,11 +1,13 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+import ConformanceInstrumentation
 import GameEventScriptCompiler
 import GameEventScriptRuntime
 import XCTest
 
-/// Host configuration of the storage (limit, log capacity, reset) has no Conformance transport, as in the C# tests.
+/// Host configuration of the storage (limit, log capacity, reset) has no Conformance transport, and the commit's
+/// allocation behaviour needs a native measurement, as in the C# tests.
 final class TransactionTests: XCTestCase {
     private static let declarations = """
         record :Wave as { origin: :Number default 0, direction: :Number default 1, speed: :Number default 0 }
@@ -99,6 +101,139 @@ final class TransactionTests: XCTestCase {
         let seen = try subscribe(host)
         for key in 1...5 { try send(host, Int64(key)) }
         XCTAssertEqual(seen.seen, ["1", "2", "3", "3", "3"])
+    }
+
+    func testANotANumberResultIsDroppedAndCountedOncePerElement() throws {
+        // Infinity minus Infinity is not a number: the field keeps its value, each List element counts once, a set of
+        // 0 / 0 resets to the default without counting, and the count survives a reset of the host.
+        let host = try start(
+            """
+            record :Gauge as { level: :Number default 2, marks: :List(:Number) max 3 default [] }
+            handle @Gauge of :Gauge with id :Number integer between 1 and 9
+            on Go(key) {
+              transaction {
+                set @Gauge(1).level to 1 / 0
+                append 1 / 0 to @Gauge(1).marks
+                append 1 / 0 to @Gauge(1).marks
+                append 5 to @Gauge(1).marks
+              }
+              let result be transaction {
+                subtract 1 / 0 from @Gauge(1).level
+                subtract 1 / 0 from @Gauge(1).marks
+                set @Gauge(2).level to 0 / 0
+              }
+              emit Seen(reason: (result.status as :Text) + " " + (@Gauge(1).level as :Text) + " " + (@Gauge(1).marks as :Text) + " " + (@Gauge(2).level as :Text))
+            }
+            """
+        )
+        let seen = try subscribe(host)
+        XCTAssertEqual(host.droppedWrites, 0)
+        try send(host, 1)
+        XCTAssertEqual(host.droppedWrites, 3)
+        XCTAssertEqual(seen.seen, ["#applied Infinity [Infinity, Infinity, -Infinity] 2"])
+        try host.reset()
+        XCTAssertEqual(host.droppedWrites, 3)
+    }
+
+    func testAStoreSnapshotPrintedAsADocumentReadsBackEqual() throws {
+        // Keys with and without a part: a store snapshot as a Map from handles to Records survives printing.
+        let host = try start(
+            """
+            record :Unit as { name: :Text default "", tags: :List(:Text) max 2 default [] }
+            handle @Unit of :Unit with id :Text max 16
+            record :Part as { mass: :Number default 1 }
+            handle @Part of :Part keyed by @Unit with part :Number integer between 0 and 7
+            on Go(key) {
+              transaction {
+                set @Unit('drone.a').name to 'A'
+                append 'x' to @Unit('7').tags
+                set @Part(@Unit('drone.a'), 3).mass to 2.5
+                set @Part(@Unit('7'), 0).mass to key
+              }
+            }
+            """
+        )
+        try send(host, 4)
+        let stores = try host.snapshotStores()
+        XCTAssertEqual(stores.count, 2)
+        for store in stores {
+            let keys = (0..<store.count).map { GesValue.handle(store.handle(at: $0)) }
+            let records = (0..<store.count).map { store.record(at: $0) }
+            let document = try GesDocument(try GesValue.map(keyValues: keys, values: records))
+            let text = document.text()
+            XCTAssertEqual(try GesDocument(parsing: text), document, text)
+        }
+    }
+
+    func testCommittingAnExistingEntryHasNoPerTransactionAllocation() throws {
+        // The handles are built once: making a handle value allocates it, the block and its commit must not.
+        var limits = GesRuntimeLimits()
+        limits.maxExecutionSteps = 0
+        limits.maxLoopIterations = 0
+        let host = try start(
+            """
+            \(Self.declarations)
+            on Go(key) {
+              let first be @Wave(1)
+              let second be @Wave(2)
+              for step in (from 1 to key) as :Range {
+                transaction {
+                  add 1 to first.speed
+                  scale second.direction by 1
+                }
+              }
+            }
+            """,
+            GameEventScriptHost.makeBuilder().withRuntimeLimits(limits)
+        )
+        try assertNoPerTransactionAllocation(host)
+    }
+
+    func testAWatcherOnAnotherEntryAddsNoPerTransactionAllocation() throws {
+        // A watcher on @Wave(3) must not make commits of other entries allocate: the commit only looks up watchers.
+        var limits = GesRuntimeLimits()
+        limits.maxExecutionSteps = 0
+        limits.maxLoopIterations = 0
+        let host = try start(
+            """
+            \(Self.declarations)
+            on Watch() {
+              emit on every change of @Wave(3) named 'w' Seen(reason: "changed")
+            }
+            on Go(key) {
+              let first be @Wave(1)
+              for step in (from 1 to key) as :Range {
+                transaction { add 1 to first.speed }
+              }
+            }
+            """,
+            GameEventScriptHost.makeBuilder().withRuntimeLimits(limits)
+        )
+        XCTAssertTrue(try host.receive(.init(name: "Watch", arguments: [])))
+        XCTAssertEqual(try host.runToCompletion().state, .completed)
+        try assertNoPerTransactionAllocation(host)
+    }
+
+    // Measures one warmed run of 16 and of 1024 transactions: more transactions must not request more heap bytes.
+    private func assertNoPerTransactionAllocation(_ host: GameEventScriptHost) throws {
+        #if !canImport(Darwin)
+            throw XCTSkip("The allocation counter uses libmalloc.")
+        #else
+            guard ges_allocation_install(), ges_allocation_controls() else { throw XCTSkip("The allocation counter is not available.") }
+
+            func measure(_ iterations: Int64) throws -> UInt64 {
+                for _ in 0..<10 { try send(host, iterations) }
+                XCTAssertTrue(ges_allocation_begin())
+                try send(host, iterations)
+                let sample = ges_allocation_end()
+                XCTAssertTrue(sample.valid)
+                return sample.bytes
+            }
+
+            let small = try measure(16)
+            let large = try measure(1024)
+            XCTAssertEqual(small, large, "Additional transactions on existing entries must not allocate additional heap storage.")
+        #endif
     }
 
     private func start(_ source: String, _ builder: GesHostBuilder = GameEventScriptHost.makeBuilder()) throws -> GameEventScriptHost {

@@ -3824,6 +3824,44 @@ document:
 
 ---
 
+## Test: a store snapshot survives printing
+
+This case checks the following contract: A snapshot of internal stores as a Map from handles to Records, with Text and integer ids and with a part, reads back to an equal document after printing. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: "case"
+id: "store-snapshot"
+kind: "documentApi"
+level: "atomic"
+documentApi:
+  text: "@Unit:'7': :Record(\"Unit\", [name: '', tags: ['x']])\n@Unit:'drone.a': :Record(\"Unit\", [name: 'A', tags: []])\n@Part:'drone.a'/3: :Record(\"Part\", [mass: 2.5])\n@Part:'7'/0: :Record(\"Part\", [mass: 4])\n@Wave:12: :Record(\"Wave\", [speed: 1])\n"
+  print: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+document:
+  value:
+    type: ":Map"
+    entries:
+      - handle: "@Part:'7'/0"
+        value: { type: ":Part", entries: [{ key: "mass", value: { type: ":Number.int64", value: "4" } }] }
+      - handle: "@Part:drone.a/3"
+        value: { type: ":Part", entries: [{ key: "mass", value: { type: ":Number.binary64", value: "2.5" } }] }
+      - handle: "@Unit:'7'"
+        value: { type: ":Unit", entries: [{ key: "name", value: { type: ":Text", value: "" } }, { key: "tags", value: { type: ":List", items: [{ type: ":Text", value: "x" }] } }] }
+      - handle: "@Unit:drone.a"
+        value: { type: ":Unit", entries: [{ key: "name", value: { type: ":Text", value: "A" } }, { key: "tags", value: { type: ":List", items: [] } }] }
+      - handle: "@Wave:12"
+        value: { type: ":Wave", entries: [{ key: "speed", value: { type: ":Number.int64", value: "1" } }] }
+```
+
+---
+
 ## Test: a part with a double slash is quoted
 
 This case checks the following contract: A bare part never starts with `/` and never contains `//`, which begins a comment; such a part is quoted and stays quoted when printed, and a `//` after a bare part starts a comment. *Since: Unreleased.*

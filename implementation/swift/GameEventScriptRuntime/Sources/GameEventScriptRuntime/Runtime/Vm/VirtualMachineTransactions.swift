@@ -36,8 +36,10 @@ extension GesVirtualMachine {
         }
 
         let slot = storage.field(row, Int(field))
+        // A nothing written as such stays nothing even where the cast to the field's type turns it into a value, such as Text.
+        let written = instruction.unitAndFlags & Self.checkedCastFlag != 0 && self.value(Int(instruction.d)).isNothing
         if instruction.unitAndFlags & Self.elementFlag != 0 {
-            if value.isNothing {
+            if value.isNothing || written {
                 storage.reject(.typeMismatch)
                 return
             }
@@ -49,9 +51,9 @@ extension GesVirtualMachine {
             return
         }
 
-        if value.isNothing {
+        if value.isNothing || written {
             // A cast that turned a value into nothing is a type mismatch; a nothing written as such clears to the default.
-            if instruction.unitAndFlags & Self.checkedCastFlag != 0 && !self.value(Int(instruction.d)).isNothing {
+            if !written && instruction.unitAndFlags & Self.checkedCastFlag != 0 {
                 storage.reject(.typeMismatch)
             } else {
                 storage.setField(row, Int(field), store.defaults[Int(field)])

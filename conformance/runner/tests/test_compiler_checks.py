@@ -28,7 +28,7 @@ class CompilerChecksTests(unittest.TestCase):
 
     def test_all_compiler_requests_exclude_expectations(self):
         request = requests(self.cases)
-        self.assertEqual(481, len(request['cases']))
+        self.assertEqual(482, len(request['cases']))
         for case in request['cases']:
             self.assertEqual({'id', 'kind', 'sources', 'compile', 'requires'}, set(case) - {'handles'})
             if 'handles' in case:

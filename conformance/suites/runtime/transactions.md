@@ -553,3 +553,294 @@ steps:
           - name: long
             value: { type: ":Boolean", value: "true" }
 ```
+
+---
+
+## Test: an arithmetic result that is not a number keeps the old value
+
+Subtracting infinity from infinity and scaling an infinite element by 0 keep the previous values while the block
+applies; `set` to `0 / 0` writes `nothing` and resets the field to its default.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-drops-nan
+sources:
+  - name: transaction-drops-nan.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :Unit as { hp: :Number default 5, rate: :Number default 2, vals: :List(:Number) max 3 default [] }
+handle @Unit of :Unit with id :Number integer between 1 and 99
+on Go {
+  transaction { set @Unit(1).hp to 1 / 0; set @Unit(2).rate to 7; append 1 / 0 to @Unit(2).vals; append 4 to @Unit(2).vals }
+  let dropped be transaction { subtract 1 / 0 from @Unit(1).hp; add 1 to @Unit(2).rate; scale @Unit(2).vals by 0 }
+  let rate be @Unit(2).rate
+  let reset be transaction { set @Unit(2).rate to 0 / 0 }
+  emit Out(dropped: dropped.status, kept: @Unit(1).hp = infinity, first: @Unit(2).vals[1] = infinity, second: @Unit(2).vals[2], rate: rate, reset: reset.status, restored: @Unit(2).rate)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| go | Go | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  go:
+    input:
+      args: []
+    local:
+      - name: Out
+        args:
+          - { name: dropped, value: { type: ":Tag", value: "applied" } }
+          - { name: kept, value: { type: ":Boolean", value: true } }
+          - { name: first, value: { type: ":Boolean", value: true } }
+          - { name: second, value: { type: ":Number.int64", value: "0" } }
+          - { name: rate, value: { type: ":Number.int64", value: "8" } }
+          - { name: reset, value: { type: ":Tag", value: "applied" } }
+          - { name: restored, value: { type: ":Number.int64", value: "2" } }
+```
+
+---
+
+## Test: the byte counts follow every commit
+
+The store and host byte counts equal a recount of every entry after inserts, appends, removals of List heads, longer
+Text, entry removals and the removal of a root's parts; a rejected block changes none. An entry counts 8, its key and
+its fields: `@Log(1)` with `"abc"` and two numbers is 8 + 8 + 5 + 20 = 41, a `@Note` keyed by it with part `"ab"` is
+8 + 8 + 4 + 1 = 21.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-bytes-recount
+sources:
+  - name: transaction-bytes-recount.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :Log as { name: :Text default "", vals: :List(:Number) max 4 default [] }
+handle @Log of :Log with id :Number integer between 1 and 9
+record :Note as { flag: :Boolean default false }
+handle @Note of :Note keyed by @Log with part :Text max 8
+on Go {
+  transaction {
+    set @Log(1).name to "abc"
+    append 1 to @Log(1).vals
+    append 2 to @Log(1).vals
+    set @Log(2).name to "x"
+    set @Note(@Log(1), "ab").flag to true
+  }
+  emit Out(logs: @Log[:bytes], notes: @Note[:bytes], host: :host.storage().bytes)
+  transaction {
+    remove first from @Log(1).vals
+    set @Log(1).name to "abcdef"
+    remove @Log(2)
+    set @Log(3).name to nothing
+  }
+  emit Out(logs: @Log[:bytes], notes: @Note[:bytes], host: :host.storage().bytes)
+  let rejected be transaction { set @Log(4).name to "y"; remove first from @Log(3).vals }
+  emit Out(logs: @Log[:bytes], notes: @Note[:bytes], host: :host.storage().bytes, reason: rejected.reason)
+  transaction { remove @Note(@Log(1)) }
+  emit Out(logs: @Log[:bytes], notes: @Note[:bytes], host: :host.storage().bytes)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| go | Go | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  go:
+    input:
+      args: []
+    local:
+      - name: Out
+        args:
+          - { name: logs, value: { type: ":Number.int64", value: "64" } }
+          - { name: notes, value: { type: ":Number.int64", value: "21" } }
+          - { name: host, value: { type: ":Number.int64", value: "85" } }
+      - name: Out
+        args:
+          - { name: logs, value: { type: ":Number.int64", value: "58" } }
+          - { name: notes, value: { type: ":Number.int64", value: "21" } }
+          - { name: host, value: { type: ":Number.int64", value: "79" } }
+      - name: Out
+        args:
+          - { name: logs, value: { type: ":Number.int64", value: "58" } }
+          - { name: notes, value: { type: ":Number.int64", value: "21" } }
+          - { name: host, value: { type: ":Number.int64", value: "79" } }
+          - { name: reason, value: { type: ":Tag", value: "indexOutOfBounds" } }
+      - name: Out
+        args:
+          - { name: logs, value: { type: ":Number.int64", value: "58" } }
+          - { name: notes, value: { type: ":Number.int64", value: "0" } }
+          - { name: host, value: { type: ":Number.int64", value: "58" } }
+```
+
+---
+
+## Test: a commit refreshes the resolved state of the entries it wrote
+
+A handler reads its `resolved` arguments from the message's snapshot. After a commit the entry it wrote reads the
+committed state, in this handler and in the message's later handler; the entry it did not write keeps its snapshot,
+and both stay resolved.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-refreshes-resolved
+sources:
+  - name: transaction-refreshes-resolved.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :Unit as { hp: :Number default 5 }
+handle @Unit of :Unit with id :Number integer between 1 and 99
+on Seed {
+  transaction { set @Unit(1).hp to 10; set @Unit(2).hp to 20 }
+}
+on Hit(self as @Unit resolved, other as @Unit resolved) {
+  let before be self.hp
+  transaction { add 1 to self.hp }
+  emit Out(before: before, after: self.hp, other: other.hp, resolved: self.@resolved, otherResolved: other.@resolved)
+}
+on Hit(self as @Unit resolved, other as @Unit resolved) {
+  emit Later(hp: self.hp, other: other.hp)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| seed | Seed | completion | |
+| hit | Hit | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  seed:
+    input:
+      args: []
+    local: []
+  hit:
+    input:
+      args:
+        - { name: self, value: { type: ":Handle", value: "@Unit:1" } }
+        - { name: other, value: { type: ":Handle", value: "@Unit:2" } }
+    local:
+      - name: Out
+        args:
+          - { name: before, value: { type: ":Number.int64", value: "10" } }
+          - { name: after, value: { type: ":Number.int64", value: "11" } }
+          - { name: other, value: { type: ":Number.int64", value: "20" } }
+          - { name: resolved, value: { type: ":Boolean", value: true } }
+          - { name: otherResolved, value: { type: ":Boolean", value: true } }
+      - name: Later
+        args:
+          - { name: hp, value: { type: ":Number.int64", value: "11" } }
+          - { name: other, value: { type: ":Number.int64", value: "20" } }
+```
+
+---
+
+## Test: an internal type keyed by an external root
+
+An internal type may be keyed by a handle type the host resolves: without a part one entry belongs to each root, with
+a part several do.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-external-root
+sources:
+  - name: transaction-external-root.ges
+    program: main
+handles:
+  schemas: ["schema :Hull as { name: :Text max 32 }\nhandle @Hull of :Hull with id :Text max 32\n"]
+  resolvers: []
+  stores:
+    files:
+      - root: "content"
+        path: "hulls.gesd"
+        text: ":Store(@Hull)\nlight: [name: 'Light']\nheavy: [name: 'Heavy']\n"
+    stores:
+      - type: "Hull"
+        roots:
+          - name: "content"
+            path: "hulls.gesd"
+```
+
+### Source code under test
+
+```ges
+module main
+record :Crew as { size: :Number default 1 }
+handle @Crew of :Crew keyed by @Hull
+record :Slot as { mass: :Number default 0 }
+handle @Slot of :Slot keyed by @Hull with part :Number integer between 0 and 3
+on Go(light as @Hull, heavy as @Hull) {
+  transaction {
+    set @Crew(light).size to 4
+    set @Slot(light, 2).mass to 3
+    set @Slot(light, 0).mass to 2
+    set @Slot(heavy, 1).mass to 1
+  }
+  emit Out(crew: @Crew(light).size, root: @Crew(light).@root.name, crews: @Crew[:keys], slots: @Slot(light)[:count], keys: @Slot[:keys])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| go | Go | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  go:
+    input:
+      args: [{ name: light, value: { type: ":Handle", value: "@Hull:light" } }, { name: heavy, value: { type: ":Handle", value: "@Hull:heavy" } }]
+    local:
+      - name: Out
+        args:
+          - { name: crew, value: { type: ":Number.int64", value: "4" } }
+          - { name: root, value: { type: ":Text", value: "Light" } }
+          - { name: crews, value: { type: ":List", items: [{ type: ":Handle", value: "@Crew:light" }] } }
+          - { name: slots, value: { type: ":Number.int64", value: "2" } }
+          - { name: keys, value: { type: ":List", items: [{ type: ":Handle", value: "@Slot:heavy/1" }, { type: ":Handle", value: "@Slot:light/0" }, { type: ":Handle", value: "@Slot:light/2" }] } }
+```

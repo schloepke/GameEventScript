@@ -58,6 +58,9 @@ final class GesVirtualMachine {
     var handleParty = 0
     // The message the running invocation processes.
     var processingMessage: GameEventScriptMessage?
+    // Whether the root frame's return value is kept, for construct, and the value it kept.
+    private var captureRoot = false
+    private var rootResult = GesValue.nothing
 
     init(maxRegisters: Int, maxCallDepth: Int) {
         self.maxRegisters = maxRegisters
@@ -348,6 +351,7 @@ final class GesVirtualMachine {
         clear(frameStart, frameLength + stageLength)
         stageLength = 0
         if depth == 0 {
+            if captureRoot { rootResult = value }
             frameLength = 0
             processing = false
             return
@@ -360,6 +364,32 @@ final class GesVirtualMachine {
         frameLength = frame.length
         setValue(frame.destination, frame.predicate && value.kind != .boolean ? .nothing : value)
         try frame.literal?.resume(value)
+    }
+
+    // Runs a record constructor of the Program outside a handler, as the host does when it reads an internal store's entries
+    // (specs/HostRuntime.md#loading-stores). The arguments in parameter order form the root frame, as a constructor call
+    // stages them, and the returned Record is the result; an error or an exhausted budget gives the diagnostic instead. The VM
+    // is ready again afterwards.
+    func construct(_ linked: GesLinkedProgram, entry: Int, arguments: [GesValue], context: GesContext) -> Result<GesValue, GesRuntimeError> {
+        reset()
+        self.linked = linked
+        ip = entry
+        if ensureRegisterCapacity(arguments.count) {
+            frameLength = arguments.count
+            for index in arguments.indices { registers[index] = arguments[index] }
+            processing = true
+            captureRoot = true
+            while processing && error == nil && !context.budget.isExhausted { _ = runSlice(context: context, budget: .max) }
+            captureRoot = false
+        }
+        let finished = !processing && error == nil
+        let result: Result<GesValue, GesRuntimeError> =
+            finished
+            ? .success(rootResult)
+            : .failure(GesRuntimeError(diagnostic: error ?? GesDiagnostic(phase: .runtime, code: GesDiagnosticCodes.runtimeInvalidRecordConstructor, message: "The record constructor did not finish within the runtime limits.")))
+        rootResult = .nothing
+        reset()
+        return result
     }
 
     func reset() {

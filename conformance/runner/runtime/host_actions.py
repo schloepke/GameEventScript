@@ -7,8 +7,10 @@ from core.corpus import InvalidDocument, closed
 from checks.compiler_checks import LINK_NULLABLE, diagnostic
 from checks.lifecycle_checks import duration
 
-OPERATIONS = {'loadProgram', 'detachProgram', 'subscribeHandler', 'unsubscribeHandler', 'advanceMicroseconds', 'resetHost', 'startHost', 'setStorageLimit', 'reportChanges'}
+OPERATIONS = {'loadProgram', 'detachProgram', 'subscribeHandler', 'unsubscribeHandler', 'advanceMicroseconds', 'resetHost', 'startHost', 'setStorageLimit', 'reportChanges', 'loadStores'}
 CHANGE_KINDS = ('created', 'changed', 'removed')
+# A Program load fails while linking; a store load fails while reading its document.
+ERROR_PHASES = {'loadProgram': ('link',), 'loadStores': ('store',)}
 HANDLE = re.compile(r'@[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*:.+', re.S)
 
 
@@ -29,6 +31,8 @@ def actions(raw, programs, deferred, handlers):
             duration(target)
         elif operation == 'reportChanges':
             changes(target)
+        elif operation == 'loadStores':
+            stores(target)
         elif operation in ('resetHost', 'startHost'):
             # The host itself is the only target; the result reports whether the host accepted the call.
             if target != 'host':
@@ -39,15 +43,26 @@ def actions(raw, programs, deferred, handlers):
             raise InvalidDocument('Expected Boolean action result')
         # `expectError` constrains the first diagnostic; `expectErrors` lists every diagnostic in order.
         if 'expectError' in action or 'expectErrors' in action:
-            if operation != 'loadProgram' or 'expectResult' in action or ('expectError' in action and 'expectErrors' in action):
-                raise InvalidDocument('Only load supports an exclusive error expectation')
+            if operation not in ERROR_PHASES or 'expectResult' in action or ('expectError' in action and 'expectErrors' in action):
+                raise InvalidDocument('Only loads support an exclusive error expectation')
             expected = action['expectErrors'] if 'expectErrors' in action else [action['expectError']]
             if not isinstance(expected, list) or not expected:
                 raise InvalidDocument('Expected load diagnostics')
             for item in expected:
-                diagnostic(item, expectation=True, phases=('link',), nullable=LINK_NULLABLE)
+                diagnostic(item, expectation=True, phases=ERROR_PHASES[operation], nullable=LINK_NULLABLE)
         result.append({'operation': operation, 'target': target})
     return result
+
+
+def stores(raw):
+    # A store document to load and, optionally, the handle types it replaces; without them the header's types.
+    closed(raw, {'document', 'types'}, 'store load')
+    if not isinstance(raw.get('document'), str):
+        raise InvalidDocument('A store load names its document text')
+    if 'types' in raw:
+        types = raw['types']
+        if not isinstance(types, list) or any(not isinstance(t, str) or not t for t in types) or len(set(types)) != len(types):
+            raise InvalidDocument('A store load lists distinct type names')
 
 
 def changes(raw):
@@ -118,7 +133,7 @@ def compare(case, observed, step, check):
                     check(path + '/result', action['expectResult'], result['result'])
             else:
                 for error in errors:
-                    diagnostic(error, phases=('link',))
+                    diagnostic(error, phases=('link', 'store'))
                 if result['result'] is not None:
                     raise InvalidDocument('Error action has a Boolean result')
                 if 'expectErrors' in action:

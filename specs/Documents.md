@@ -623,6 +623,16 @@ Errors of all types of a read share this order and fail the whole read.
 Each file stays within the document [limits](#limits) on its own. A store has no
 further limits; the host decides which files it passes.
 
+An [internal type](Language.md#internal-stores) has no state schema; a host reads it
+against the record constructor of a loaded Program that declares it, as
+[loading stores](HostRuntime.md#loading-stores) and `document check --program` do, and a
+read without that Program refuses it as an argument error. Its id takes the declared
+key form and must lie in the declared range, otherwise `store.invalidId`. The
+constructor builds the state as a write does: a field equal to its default may be
+omitted, a written field the constructor does not take, a computed field included, is
+`document.unknownField`, and a field rule that turns a written value into `nothing` is
+`document.outOfRange` at the field.
+
 ### Reading from handles
 
 > **Since: Unreleased**

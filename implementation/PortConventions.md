@@ -56,7 +56,7 @@ class files append an aspect (`GesBinaryBuilderOpcodes.cs`). Swift file names ar
 | Builder completion | `Build()` | `build()` | `build()` |
 | Other factory methods | `CreateX(...)` | `makeX(...)` | `newX(...)` / `createX(...)` |
 | Immutable list exposure | `GesReadOnlyArray<T>` / read-only spans | `[T]` | read-only list |
-| Cross-package internals | `internal` + `InternalsVisibleTo` | `@_spi(Compiler)` / `@_spi(Bridge)` public | module-internal |
+| Cross-package internals | `internal` + `InternalsVisibleTo` | `@_spi(Compiler)` / `@_spi(Bridge)` / `@_spi(Tool)` public | module-internal |
 | Type-erased wrapper | object or interface | `GesAnyX` | interface |
 | Map/Record from entries | `GesMap(params (string, GesValue)[])` | `.map([(String, GesValue)])` | pair or entry class |
 | Member lookup | `value["name"]` | `value["name"]` | — |

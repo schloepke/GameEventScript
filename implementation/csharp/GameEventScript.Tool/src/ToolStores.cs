@@ -10,7 +10,9 @@ namespace GameEventScript.Tool;
 // The stores of `document check file.gesd [--store @Type]...`. Every given store file is a root of one read: without
 // --store the read covers every handle type its headers name, in the order they first appear; with --store exactly the
 // named types, each of which every root must hold (specs/Documents.md#reading-a-store). A root is named by its path as
-// given and its imports are read relative to its directory. Pins between the read types resolve within the read.
+// given and its imports are read relative to its directory. Pins between the read types resolve within the read. An
+// internal type of a Program of --program is read against that Program, as the host loads it; the other types come from
+// the schemas of --schema.
 internal static class ToolStores
 {
     internal const string Option = "--store";
@@ -27,7 +29,7 @@ internal static class ToolStores
 
     // Reads the stores of the given root files and reports each error as `path(line,column): error code: message`;
     // returns the number of failures.
-    internal static int Check(IReadOnlyList<(string Path, string[] Types)> files, IReadOnlyList<string> selected, ToolDocumentSchemas schemas, bool quiet)
+    internal static int Check(IReadOnlyList<(string Path, string[] Types)> files, IReadOnlyList<string> selected, ToolDocumentSchemas? schemas, GameEventScriptHost? host, bool quiet)
     {
         var names = new List<string>(selected);
         if (names.Count == 0)
@@ -39,10 +41,10 @@ internal static class ToolStores
         var types = new List<GesHandleType>();
         foreach (var name in names)
         {
-            if (schemas.HandleType(name) is { } type) types.Add(type);
+            if ((host?.InternalHandleType(name) ?? schemas?.HandleType(name)) is { } type) types.Add(type);
             else
             {
-                Console.Error.WriteLine($"{files[0].Path}: error schema.unknownName: The schemas of --schema declare no handle type @{name}.");
+                Console.Error.WriteLine($"{files[0].Path}: error schema.unknownName: {(host is null ? "The schemas of --schema declare no" : "Neither --schema nor --program declares a")} handle type @{name}.");
                 failed++;
             }
         }
@@ -52,7 +54,7 @@ internal static class ToolStores
         foreach (var (path, _) in files) roots.Add(new GesStoreRoot(path, Path.GetFileName(path)));
         try
         {
-            var stores = GesStore.Read(types, roots, new Files());
+            var stores = host is null ? GesStore.Read(types, roots, new Files()) : host.ReadStores(types, roots, new Files());
             if (!quiet)
                 foreach (var store in stores) Console.WriteLine($"Checked store @{store.Type.Name}: {Count(store.Entries.Count)}.");
         }

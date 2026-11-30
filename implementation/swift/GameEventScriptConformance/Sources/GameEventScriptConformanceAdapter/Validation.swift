@@ -232,6 +232,16 @@ enum Validation {
                     try AdapterHandles.validateReport(action.required("target"))
                     continue
                 }
+                if try action.text("operation") == "loadStores" {
+                    let target = try action.required("target")
+                    try fields(target, ["document"], optional: ["types"])
+                    _ = try target.text("document")
+                    if let types = target["types"] {
+                        let names = try strings(types)
+                        try require(!names.contains("") && Set(names.map { Array($0.unicodeScalars) }).count == names.count)
+                    }
+                    continue
+                }
                 let target = try action.text("target")
                 switch try action.text("operation") {
                 case "advanceMicroseconds", "setStorageLimit": try require(Int64(target).map { $0 >= 0 } == true)

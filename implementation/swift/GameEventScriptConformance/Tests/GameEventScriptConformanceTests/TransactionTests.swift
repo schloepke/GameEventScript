@@ -86,6 +86,44 @@ final class TransactionTests: XCTestCase {
         XCTAssertEqual(host.storageBytes, 0)
     }
 
+    func testEachTypeCountsItsRevisionsAcrossChangesRemovalsAndLoads() throws {
+        // Revisions are not script-visible, so their counter is checked on the host's stores.
+        let host = try start(
+            """
+            \(Self.declarations)
+            handle @Tide of :Wave with id :Number integer between 0 and 65535
+            on Set(key, speed) {
+              transaction { set @Wave(key as :Number).speed to speed }
+            }
+            on Drop(key) {
+              transaction { remove @Wave(key as :Number) }
+            }
+            on Ebb(key, speed) {
+              transaction { set @Tide(key as :Number).speed to speed }
+            }
+            """
+        )
+        try send(host, "Set", 1, 5)
+        try send(host, "Set", 2, 5)
+        try send(host, "Set", 1, 6)
+        try send(host, "Set", 1, 6)
+        try send(host, "Ebb", 1, 5)
+        XCTAssertEqual(revisions(host, "Wave"), [3, 2])
+        XCTAssertEqual(revisions(host, "Tide"), [1])
+
+        // A removal takes the next value, so the entry written again after it is newer than every earlier change.
+        try send(host, "Drop", 2, 0)
+        try send(host, "Set", 2, 5)
+        XCTAssertEqual(revisions(host, "Wave"), [3, 5])
+
+        // A load replaces the entries as one transaction whose writes continue the counter.
+        XCTAssertTrue(try host.loadStores(":Store(@Wave)\n1: [speed: 7]\n", types: ["Wave"]).isCommitted)
+        let loaded = revisions(host, "Wave")
+        XCTAssertEqual(loaded.count, 1)
+        XCTAssertGreaterThan(loaded.first ?? 0, 5)
+        XCTAssertEqual(revisions(host, "Tide"), [1])
+    }
+
     func testTheLogCapacityFollowsTheRuntimeLimit() throws {
         var limits = GesRuntimeLimits()
         limits.maxTransactionLog = 3
@@ -308,6 +346,19 @@ final class TransactionTests: XCTestCase {
     private func send(_ host: GameEventScriptHost, _ key: Int64) throws {
         XCTAssertTrue(try host.receive(.init(name: "Go", arguments: [.init(name: "key", value: .integer(key))])))
         XCTAssertEqual(try host.runToCompletion().state, .completed)
+    }
+
+    private func send(_ host: GameEventScriptHost, _ name: String, _ key: Int64, _ speed: Int64) throws {
+        var arguments: [GesMessageArgument] = [try .init(name: "key", value: .integer(key))]
+        if name != "Drop" { arguments.append(try .init(name: "speed", value: .integer(speed))) }
+        XCTAssertTrue(try host.receive(.init(name: name, arguments: arguments)))
+        XCTAssertEqual(try host.runToCompletion().state, .completed)
+    }
+
+    // The revisions of a store's entries in key order.
+    private func revisions(_ host: GameEventScriptHost, _ type: String) -> [Int64] {
+        let store = host.storage.store(type)!
+        return (0..<store.count).map { store.revision($0) }
     }
 
     // The logical bytes of one @Wave entry, as the script reads them.

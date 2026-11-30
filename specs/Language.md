@@ -2399,6 +2399,8 @@ handle @Part of :Part keyed by @Unit with part :Number integer between 0 and 7
 - **Bounded entries.** Every stored field has a bounded size: a List field needs `max n`, and no field holds an untyped
   or unbounded List, a Map, a Handler, a Message or `:Any`; a nested record field follows the same rule. Computed fields
   are exempt, since the record recomputes them.
+- **Labeled fields.** Every constructor field of a stored record has a label: a [store document](Documents.md#stores)
+  names each field it writes, so a field declared positional with `_` is not allowed.
 - **Handles.** `@Name(id)`, `@Name(root)` for a type keyed by a root without a part, and `@Name(root, part)` make the
   handle of one entry, without version. A key outside the declared range, an integral unitless Float excepted, and a
   root of another type give `nothing`. Only internal types construct handles this way, and only with the form their
@@ -2417,10 +2419,10 @@ handle @Part of :Part keyed by @Unit with part :Number integer between 0 and 7
   handle type is `validate.internalHandleOutbound`, and the host rejects any other attempt at runtime
   ([Host runtime](HostRuntime.md#internal-stores)). Send its id instead.
 - **Transaction log.** The built-in internal type `@Transaction` needs no declaration; its entries are the latest
-  transactions ([Transactions](#transactions)).
+  transactions ([Transactions](#transactions)), and `@Transaction(id)` names the entry of a transaction id.
 
 An invalid declaration is `validate.invalidHandleDeclaration`: a handle type declared twice, a record that the Program
-does not declare, a field without a bounded size, an empty or too large key range, a root that has a part, and a root
+does not declare, a field without a bounded size, an unlabeled field, an empty or too large key range, a root that has a part, and a root
 that names no handle type or closes a cycle. A Program that declares an internal type also declared by an already
 loaded Program shares its store when both declarations are equal; how the host keeps stores is owned by
 [Host runtime](HostRuntime.md#storage).

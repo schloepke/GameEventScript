@@ -300,8 +300,10 @@ internal partial class GesVirtualMachine
 
     private void ExecuteMakeHandle(in GesBytecodeInstruction instruction)
     {
-        var store = Storage.Store(FetchStringByPointer(instruction.StringIndex));
-        var handle = store is null ? null : MakeStoreHandle(store.Type, in Register(instruction.YRegister),
+        // The log @Transaction is no store, but its entries have handles too.
+        var name = FetchStringByPointer(instruction.StringIndex);
+        var type = string.Equals(name, GesHandleType.TransactionTypeName, StringComparison.Ordinal) ? GesHandleType.Transaction : Storage.Store(name)?.Type;
+        var handle = type is null ? null : MakeStoreHandle(type, in Register(instruction.YRegister),
             (instruction.InstructionFlags & GesInstructionFlag.Element) != 0, in Register(instruction.AU));
         if (handle is null)
         {

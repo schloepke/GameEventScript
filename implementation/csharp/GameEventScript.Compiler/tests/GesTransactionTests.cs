@@ -84,6 +84,44 @@ public sealed class GesTransactionTests
     }
 
     [TestMethod]
+    public void EachTypeCountsItsRevisionsAcrossChangesRemovalsAndLoads()
+    {
+        // Revisions are not script-visible, so their counter is checked on the host's stores.
+        var host = Start($$"""
+            {{Declarations}}
+            handle @Tide of :Wave with id :Number integer between 0 and 65535
+            on Set(key, speed) {
+              transaction { set @Wave(key as :Number).speed to speed }
+            }
+            on Drop(key) {
+              transaction { remove @Wave(key as :Number) }
+            }
+            on Ebb(key, speed) {
+              transaction { set @Tide(key as :Number).speed to speed }
+            }
+            """);
+        Send(host, "Set", 1, 5);
+        Send(host, "Set", 2, 5);
+        Send(host, "Set", 1, 6);
+        Send(host, "Set", 1, 6);
+        Send(host, "Ebb", 1, 5);
+        CollectionAssert.AreEqual(new long[] { 3, 2 }, Revisions(host, "Wave"));
+        CollectionAssert.AreEqual(new long[] { 1 }, Revisions(host, "Tide"));
+
+        // A removal takes the next value, so the entry written again after it is newer than every earlier change.
+        Send(host, "Drop", 2, 0);
+        Send(host, "Set", 2, 5);
+        CollectionAssert.AreEqual(new long[] { 3, 5 }, Revisions(host, "Wave"));
+
+        // A load replaces the entries as one transaction whose writes continue the counter.
+        Assert.IsTrue(host.LoadStores(":Store(@Wave)\n1: [speed: 7]\n", ["Wave"]).IsCommitted);
+        var loaded = Revisions(host, "Wave");
+        Assert.HasCount(1, loaded);
+        Assert.IsGreaterThan(5L, loaded[0]);
+        CollectionAssert.AreEqual(new long[] { 1 }, Revisions(host, "Tide"));
+    }
+
+    [TestMethod]
     public void TheLogCapacityFollowsTheRuntimeLimit()
     {
         var host = Start($$"""
@@ -278,6 +316,24 @@ public sealed class GesTransactionTests
     {
         if (!host.Receive(GameEventScriptMessage.Create("Go", [new("key", GesValue.GesInteger(key))])) || host.RunToCompletion().State != GesExecutionState.Completed)
             throw new InvalidOperationException("The transaction workload did not complete.");
+    }
+
+    private static void Send(GameEventScriptHost host, string name, long key, long speed)
+    {
+        GesMessageArgument[] arguments = name == "Drop"
+            ? [new("key", GesValue.GesInteger(key))]
+            : [new("key", GesValue.GesInteger(key)), new("speed", GesValue.GesInteger(speed))];
+        if (!host.Receive(GameEventScriptMessage.Create(name, arguments)) || host.RunToCompletion().State != GesExecutionState.Completed)
+            throw new InvalidOperationException("The transaction workload did not complete.");
+    }
+
+    // The revisions of a store's entries in key order.
+    private static long[] Revisions(GameEventScriptHost host, string type)
+    {
+        var store = host.Storage.Store(type)!;
+        var revisions = new long[store.Count];
+        for (var slot = 0; slot < revisions.Length; slot++) revisions[slot] = store.Revision(slot);
+        return revisions;
     }
 
     // The logical bytes of one @Wave entry, as the script reads them.

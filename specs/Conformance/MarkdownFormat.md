@@ -521,6 +521,17 @@ The adapter's scripted resolver and source answer later reads with the reported 
 and native-handler actions, accepts `expectResult` and reports true; the batch is applied when the host's next pump
 starts, so all its changes fire each watcher at most once.
 
+> **Since: Unreleased** — store load action
+
+`loadStores` loads a store document into the host's stores, as an embedding's
+[`LoadStores`](../HostRuntime.md#loading-stores) call does. Its target is a map instead of a string:
+`{ document: "...", types: [Unit, Player] }` with `document` the document text and the optional `types` a list of
+distinct handle type names without `@`; without `types` the header's types are loaded. It is allowed in `stepActions`
+and native-handler actions. With `expectResult` it reports true when the load's transaction committed and false when
+the transaction was rejected or the host refused the call (always the case inside a native handler). A document that
+cannot be read reports its diagnostics in phase `store` instead, with `code`, `line` and `column`; `expectError` and
+`expectErrors` constrain them exactly as for `loadProgram`.
+
 ## Ordered steps
 
 Runtime and performance tests express chronological input in exactly one table

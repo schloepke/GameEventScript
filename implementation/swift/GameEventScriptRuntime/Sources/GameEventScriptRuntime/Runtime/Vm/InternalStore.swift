@@ -11,6 +11,8 @@ final class GesInternalStore: GesHandleResolver {
 
     private var keys: [GesHandle?] = []
     private var revisions: [Int64] = []
+    // The type's revision counter: every change takes its next value (specs/HostRuntime.md#internal-stores).
+    private var revision: Int64 = 0
     private var entryByteCounts: [Int64] = []
     private var columns: [[GesValue]] = []
     // The Record of each entry, built at its first read after a change; Nothing until then.
@@ -131,7 +133,9 @@ final class GesInternalStore: GesHandleResolver {
         return slot
     }
 
+    // Removes an entry; the removal takes the type's next revision.
     func remove(_ slot: Int) {
+        revision += 1
         bytes -= entryByteCounts[slot]
         var index = slot
         while index < count - 1 {
@@ -158,7 +162,8 @@ final class GesInternalStore: GesHandleResolver {
         bytes += entryBytes - entryByteCounts[slot]
         entryByteCounts[slot] = entryBytes
         if !changed { return }
-        revisions[slot] += 1
+        revision += 1
+        revisions[slot] = revision
         records[slot] = .nothing
     }
 

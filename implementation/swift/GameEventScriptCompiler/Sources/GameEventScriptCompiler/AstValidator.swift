@@ -139,6 +139,16 @@ final class GesAstValidator {
                     report("validate.invalidHandleDeclaration", definition.location, symbol: field, kind: .type, message: "'@\(name)' cannot store ':\(definition.record)': its field '\(field)' has no bounded size.")
                     continue
                 }
+                if let positional = record.fields.first(where: { $0.label == "_" }) {
+                    report(
+                        "validate.invalidHandleDeclaration",
+                        definition.location,
+                        symbol: positional.name,
+                        kind: .type,
+                        message: "'@\(name)' cannot store ':\(definition.record)': its field '\(positional.name)' is unlabeled, and a store document names every field."
+                    )
+                    continue
+                }
                 if let key = definition.key, key.isText ? key.maximumLength < 1 || key.maximumLength > 65535 : key.minimum > key.maximum {
                     report("validate.invalidHandleDeclaration", definition.location, symbol: definition.name, kind: .type, message: "The key of '@\(name)' has an empty or too large range.")
                     continue

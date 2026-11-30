@@ -370,6 +370,56 @@ steps:
 
 ---
 
+## Test: a handle literal of the transaction log reads its entry
+
+`@Transaction(id)` names a log entry like the handle a block yields, although the log is no declared store.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-log-literal
+sources:
+  - name: transaction-log-literal.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :Unit as { hp: :Number default 50 }
+handle @Unit of :Unit with id :Number integer between 1 and 9
+on Go {
+  let result be transaction { set @Unit(1).hp to 3 }
+  emit Out(status: @Transaction(1).status, same: @Transaction(1) = result, later: @Transaction(2).status)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| go | Go | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  go:
+    input:
+      args: []
+    local:
+      - name: Out
+        args:
+          - { name: status, value: { type: ":Tag", value: "applied" } }
+          - { name: same, value: { type: ":Boolean", value: "true" } }
+          - { name: later, value: { type: ":Nothing" } }
+```
+
+---
+
 ## Test: argmax and argmin give the 1-based position in a List
 
 Ties go to the first element, a key expression ranks by its result and an empty List gives nothing.

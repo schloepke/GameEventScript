@@ -363,10 +363,14 @@ public sealed class GesStore : IGesHandleResolver
     /// </exception>
     /// <exception cref="GesStoreException">The stores have errors; the exception lists every one.</exception>
     public static IReadOnlyList<GesStore> Read(IReadOnlyList<GesHandleType> types, IReadOnlyList<GesStoreRoot> roots, IGesStoreFiles files, IReadOnlyList<GesStore>? dependencies = null)
+        => Read(types, roots, files, dependencies, null);
+
+    // Reads named roots; internal types are allowed only with the host's builder of their states.
+    internal static IReadOnlyList<GesStore> Read(IReadOnlyList<GesHandleType> types, IReadOnlyList<GesStoreRoot> roots, IGesStoreFiles files, IReadOnlyList<GesStore>? dependencies, GesInternalStates? states)
     {
         if (roots is null) throw new ArgumentNullException(nameof(roots));
         if (files is null) throw new ArgumentNullException(nameof(files));
-        var read = Types(types);
+        var read = Types(types, states is not null);
         var others = Dependencies(read, dependencies);
         var names = new HashSet<string>(StringComparer.Ordinal);
         foreach (var root in roots)
@@ -376,7 +380,7 @@ public sealed class GesStore : IGesHandleResolver
             if (!names.Add(root.Name)) throw new ArgumentException($"Two roots are named '{root.Name}'.", nameof(roots));
         }
 
-        return new Reading(read, files.Read, others).Run(roots, null);
+        return new Reading(read, files.Read, others, states).Run(roots, null);
     }
 
     /// <summary>
@@ -531,7 +535,7 @@ public sealed class GesStore : IGesHandleResolver
         return new GesReadOnlyArray<GesHandle>(result.ToArray());
     }
 
-    private static GesHandleType[] Types(IReadOnlyList<GesHandleType> types)
+    private static GesHandleType[] Types(IReadOnlyList<GesHandleType> types, bool internals = false)
     {
         if (types is null) throw new ArgumentNullException(nameof(types));
         if (types.Count == 0) throw new ArgumentException("A read needs at least one type.", nameof(types));
@@ -541,6 +545,7 @@ public sealed class GesStore : IGesHandleResolver
         {
             var type = types[index] ?? throw new ArgumentNullException(nameof(types));
             if (!type.HasState) throw new ArgumentException($"@{type.Name} has no state; a store needs a type with one.", nameof(types));
+            if (type.IsInternal && !internals) throw new ArgumentException($"@{type.Name} is internal; only its host reads its stores.", nameof(types));
             if (!names.Add(type.Name)) throw new ArgumentException($"@{type.Name} is requested twice.", nameof(types));
             result[index] = type;
         }
@@ -657,14 +662,14 @@ public sealed class GesStore : IGesHandleResolver
         internal string[] SortedIds { get; set; } = [];
 
         // The state declaration as the one schema type of an entry's value.
-        internal List<GesResolvedType> StateTypes { get; } = type.Resolved.State is { } state ? [new GesResolvedType { Kind = GesSchemaTypeKind.Reference, Reference = state }] : [];
+        internal List<GesResolvedType> StateTypes { get; } = !type.IsInternal && type.Resolved.State is { } state ? [new GesResolvedType { Kind = GesSchemaTypeKind.Reference, Reference = state }] : [];
     }
 
     // The text of a root's file, or null when the root has none.
-    private delegate string? Fetch(string root, string path);
+    internal delegate string? Fetch(string root, string path);
 
     // The roots of a store read from handles, by the text form of each root handle, with the version each is read at.
-    private sealed class HandleSources(IGesStoreSource source, int capacity)
+    internal sealed class HandleSources(IGesStoreSource source, int capacity)
     {
         private const int MaxPathLength = 256;
         private readonly List<Source> _ordered = new(capacity);
@@ -723,7 +728,7 @@ public sealed class GesStore : IGesHandleResolver
         }
     }
 
-    private sealed class Reading
+    internal sealed class Reading
     {
         private readonly GesHandleType[] _types;
         private readonly Fetch _fetch;
@@ -741,8 +746,12 @@ public sealed class GesStore : IGesHandleResolver
         private readonly HashSet<string> _chain = new(StringComparer.Ordinal);
         private readonly List<Pending> _pending = [];
 
-        internal Reading(GesHandleType[] types, Fetch files, Dictionary<string, GesStore> dependencies)
+        // Builds the states of internal types; only the host reads them (GameEventScriptHost.LoadStores).
+        private readonly GesInternalStates? _states;
+
+        internal Reading(GesHandleType[] types, Fetch files, Dictionary<string, GesStore> dependencies, GesInternalStates? states = null)
         {
+            _states = states;
             _types = types;
             _fetch = files;
             _dependencies = dependencies;
@@ -1359,6 +1368,7 @@ public sealed class GesStore : IGesHandleResolver
 
             var root = Replace(pending.Value, replacements, keys);
             var text = pending.ValueFile.Text!;
+            if (type.IsInternal) return CheckInternal(pending, text, root);
             var declaration = type.Resolved.State!;
             try
             {
@@ -1392,6 +1402,34 @@ public sealed class GesStore : IGesHandleResolver
                 _diagnostics.Add((pending.ValueFile, pending.Value.Start, new GesStoreDiagnostic(exception.Code, exception.Message, location, exception.Path, null, null)));
                 return false;
             }
+        }
+
+        // An internal entry: its record constructor builds the state from the written fields.
+        private bool CheckInternal(Pending pending, string text, GesDocumentNode root)
+        {
+            GesValue written;
+            try
+            {
+                written = GesDocumentReading.Entries(text, root, null);
+            }
+            catch (GesDocumentException exception)
+            {
+                ReportException(pending.ValueFile, exception);
+                return false;
+            }
+
+            // Only the host reads internal types, and it always passes its builder.
+            if (!_states!.Build(pending.Owner.Type, written, out var state, out var field, out var code, out var message))
+            {
+                var offset = pending.Value.Start;
+                var index = field is null ? -1 : Array.IndexOf(pending.Value.Labels, field);
+                if (index >= 0 && index < pending.Value.KeyOffsets.Length) offset = pending.Value.KeyOffsets[index];
+                _diagnostics.Add((pending.ValueFile, offset, new GesStoreDiagnostic(code, message, pending.ValueFile.At(offset), field, null, null)));
+                return false;
+            }
+
+            pending.Entry = new GesStoreEntry(pending.Id, pending.Identity!, state, pending.KeyFile.At(pending.Item.KeyOffset));
+            return true;
         }
 
         private static GesDocumentNode Replace(GesDocumentNode node, Dictionary<GesDocumentNode, string> replacements, Dictionary<(GesDocumentNode, int), string> keys)
@@ -1559,4 +1597,12 @@ public sealed class GesStore : IGesHandleResolver
 
         return string.Join("/", segments);
     }
+}
+
+// Builds the state Record of an internal entry from its written fields with the record constructor of a loaded Program, which
+// fills omitted fields with their defaults and recomputes computed ones (specs/Documents.md#reading-a-store).
+internal abstract class GesInternalStates
+{
+    // Returns false with the failing field (null for the entry as a whole), a stable code and a message.
+    internal abstract bool Build(GesHandleType type, GesValue written, out GesValue state, out string? field, out string code, out string message);
 }

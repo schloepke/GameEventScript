@@ -179,6 +179,46 @@ final class DocumentTests: XCTestCase {
         XCTAssertEqual(attached.output, "Checked store @Hull: 1 entry.\nChecked store @Unit: 2 entries.\nChecked store @Slot: 1 entry.\n")
     }
 
+    // An internal type of a Program of --program is read as its host loads it: id range and field rules apply.
+    func testCheckReadsInternalStoresAgainstTheirPrograms() throws {
+        let source = try tool.file(
+            "tides.ges",
+            "module main\nrecord :Wave as { origin: :Number default 0, speed: :Number clamped between 0 and 9 default 0 }\n"
+                + "handle @Wave of :Wave with id :Number integer between 0 and 100\nrecord :Tide as { level: :Number default 1 }\n"
+                + "handle @Tide of :Tide with id :Number integer between 0 and 10\n"
+        )
+        let tides = try tool.file("tides.gesd", ":Store(@Wave, @Tide)\n@Wave {\n  1: [speed: 7]\n  2: [origin: 3]\n}\n@Tide {\n  4: [level: 2]\n}\n")
+        let far = try tool.file("far.gesd", ":Store(@Wave)\n200: [speed: 1]\n")
+        let field = try tool.file("field.gesd", ":Store(@Wave)\n3: [foo: 1]\n")
+
+        let valid = tool.run(["document", "check", tides, "--program", source])
+        XCTAssertEqual(valid.code, 0, valid.error)
+        XCTAssertEqual(valid.output, "Checked store @Wave: 2 entries.\nChecked store @Tide: 1 entry.\n")
+        let tidesOnly = tool.run(["document", "check", tides, "--program", source, "--store", "@Tide"])
+        XCTAssertEqual(tidesOnly.code, 0, tidesOnly.error)
+        XCTAssertEqual(tidesOnly.output, "Checked store @Tide: 1 entry.\n")
+
+        let outside = tool.run(["document", "check", far, "--program", source])
+        XCTAssertEqual(outside.code, 1)
+        XCTAssertEqual(outside.error, "\(far)(2,1): error store.invalidId: The id 200 lies outside 0...100.\n")
+        let unknownField = tool.run(["document", "check", field, "--program", source])
+        XCTAssertEqual(unknownField.code, 1)
+        XCTAssertEqual(unknownField.error, "\(field)(2,5): error document.unknownField: The state :Wave of @Wave has no written field foo.\n")
+
+        let binary = tool.directory.appendingPathComponent("tides.gesb").path
+        let compiled = tool.run(["compile", source, "-o", binary, "-q"])
+        XCTAssertEqual(compiled.code, 0, compiled.error)
+        XCTAssertEqual(tool.run(["document", "check", tides, "--program", binary, "-q"]).code, 0)
+
+        let ships = try tool.file("ships.gesd", ":Store(@Ship)\n")
+        let unknown = tool.run(["document", "check", ships, "--program", source])
+        XCTAssertEqual(unknown.code, 1)
+        XCTAssertEqual(unknown.error, "\(ships): error schema.unknownName: Neither --schema nor --program declares a handle type @Ship.\n")
+        XCTAssertEqual(tool.run(["document", "check", tides]).code, 2)
+        let plain = try tool.file("plain.gesd", "a: 1\n")
+        XCTAssertEqual(tool.run(["document", "check", plain, "--program", source]).code, 2)
+    }
+
     func testUsageErrorsExitWithTwo() throws {
         let a = try tool.file("a.gesd", valid)
         let b = try tool.file("b.gesd", valid)

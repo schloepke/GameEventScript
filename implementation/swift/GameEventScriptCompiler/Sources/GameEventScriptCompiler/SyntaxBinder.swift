@@ -805,8 +805,10 @@ final class GesSyntaxBinder {
             var n = cursor(try c.takeNode())
             let next = try n.advance()
             try n.newlines()
+            // A nested clause's range starts at the last token before its bindings, as in the parser.
+            let first = n.previous
             let inner = try forClause(&n, next)
-            return .loop(names, sequence, range, [.init(kind: inner, location: location(next, n.previous))])
+            return .loop(names, sequence, range, [.init(kind: inner, location: location(first, n.previous))])
         }
         return .loop(names, sequence, range, try body(&c))
     }

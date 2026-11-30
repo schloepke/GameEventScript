@@ -258,9 +258,10 @@ enum GesProgramValidator {
                 if Int(i.address(operand)) >= p.code.count { throw failure(.invalidJumpAddress, 16, index) }
             } else if operand == .storeName {
                 if Int(i.word1) >= p.stringConstants.count { throw failure(.invalidStringIndex, 16, index) }
-                // An internal store has a StoreType binding, an external handle type its HandleType binding.
+                // An internal store has a StoreType binding, an external handle type its HandleType binding; the host's
+                // log @Transaction needs none.
                 let storeName = p.stringConstants[Int(i.word1)]
-                if !storeTypeNames.contains(storeName) && !handleTypeNames.contains(storeName) { throw failure(.invalidOperand, 16, index) }
+                if !storeTypeNames.contains(storeName) && !handleTypeNames.contains(storeName) && storeName != GesHandleType.transactionTypeName { throw failure(.invalidOperand, 16, index) }
             } else if operand.isString {
                 let stringIndex = operand == .customTypeName ? i.word2 : i.word1
                 if Int(stringIndex) >= p.stringConstants.count { throw failure(.invalidStringIndex, 16, index) }

@@ -363,7 +363,7 @@ enum ToolHelp {
     static let document = #"""
         Usage:
           ges document check <data.gesd> [more.gesd ...] [--schema <file.gess> ...] [-q]
-          ges document check <store.gesd> ... --schema <file.gess> ... [--store @<Type> ...] [-q]
+          ges document check <store.gesd> ... [--schema <file.gess> ...] [--program <file.ges|.gesb> ...] [--store @<Type> ...] [-q]
           ges document format <data.gesd> [-o <output.gesd>] [--color]
 
         Commands:
@@ -372,6 +372,8 @@ enum ToolHelp {
 
         Options:
           --schema <file.gess> Check each document against the schema its header names; repeatable.
+          --program <file>     Read the internal stores of this Program: sources are compiled
+                               together, .gesb files are read; repeatable.
           --store @<Type>      Read only this handle type from the store files; repeatable.
           -o, --output <path>  Write the formatted document to a UTF-8 file instead of stdout.
           --color              Color terminal output (unless NO_COLOR is set).
@@ -390,11 +392,14 @@ enum ToolHelp {
         given files. A schema that the set does not hold is schema.unknownName. Documents
         without a header are only read.
 
-        A document with a :Store(@Type, ...) header is a store file and needs --schema.
-        Check reads all given store files together as the roots of one read and reports
-        every error: without --store every handle type their headers name, with --store
-        only the named types, which every store file must hold. Imports are read
-        relative to the directory of their root file and cannot leave it. Entries may
-        pin entries of every type of the read.
+        A document with a :Store(@Type, ...) header is a store file and needs --schema
+        or --program. Check reads all given store files together as the roots of one read
+        and reports every error: without --store every handle type their headers name,
+        with --store only the named types, which every store file must hold. Imports are
+        read relative to the directory of their root file and cannot leave it. Entries
+        may pin entries of every type of the read. An internal type that a Program of
+        --program declares is read against that Program as its host loads it: its
+        record constructor fills defaults and checks the field rules. Other types come
+        from the schemas of --schema.
         """#
 }

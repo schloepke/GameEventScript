@@ -542,9 +542,13 @@ Programs declare and of the external types it [stores itself](#sources), a stora
 ([BinaryFormat](BinaryFormat.md#bindings)), roots before the types keyed by them. A
 store is the resolver of its handle type, so state reads, `has value`, meta members
 and [store reads](#stores) take the same path as for every other handle type: an
-entry resolves with its Record and a revision that starts at 0 and grows with every
-commit that changes a field, a missing key resolves as missing, and every store
-enumerates its entries in key order. A store is shared by all instances of the host:
+entry resolves with its Record and its revision, a missing key resolves as missing, and
+every store enumerates its entries in key order. Each type has one monotonic revision
+counter, which a host creates at 0 with the type's store: every committed change of an
+entry's fields, from a block or a [load](#loading-stores), and every removal takes the
+counter's next value, and the changed entry carries it as its revision; a new entry whose
+fields equal the defaults keeps revision 0. The counter is kept while the host lives,
+also when `Reset` clears the stores, and starts again with a new host. A store is shared by all instances of the host:
 another Program that declares a type of the same name with the same type hash uses the
 existing store. Detaching an instance keeps the stores and their entries.
 
@@ -633,6 +637,45 @@ never drops a write: its value has no observable `NaN`
 `WithStorageLimit(bytes)` on the builder sets the limit of the hosts it builds, and the
 host's `StorageLimit` property reads and changes it; 0 or less, the default, means no
 limit. Lowering the limit below the usage keeps the stored entries.
+
+### Loading stores
+
+`LoadStores(document, types)` (Swift `loadStores(_:types:)`) replaces the entries of
+handle types with those of a [store document](Documents.md#stores) as one ordinary
+transaction. `types` names the types without `@`; without it, every type of the header
+that the host knows is loaded. Exactly the named types are replaced, every other type
+keeps its entries. A name given twice is an argument error; a name the readable header
+does not name is `store.typeNotInHeader` at the header, before anything is read.
+
+The document is read as one root, as [reading a store](Documents.md#reading-a-store)
+describes, with the document as the root file and no file it may import; reading errors
+throw `GesStoreException` (Swift `GesStoreError`) and load nothing. An internal type is
+read against the record constructor of a loaded Program that declares it:
+
+- an id outside the declared key range is `store.invalidId`;
+- a written field the constructor does not take, a computed field included, is
+  `document.unknownField`;
+- the constructor applies defaults, clamps and computed fields as a write does, so a
+  field equal to its default may be omitted; a field rule that turns a written value
+  into `nothing` is `document.outOfRange` at the field, and a failing constructor reports
+  its code.
+
+A readable load takes the next transaction id and enters the [log](#transaction-log);
+the observer receives `TransactionCommitted` or `TransactionRejected` as for a block,
+and the result (`GesStoreLoadResult`) carries the id and the reason. The block rules
+apply: the whole load commits or none of it, the storage limit rejects it with
+`#storageLimit`, and a load that changes host storage and a native source together is
+`#severalSources`. A type the host does not keep is `#notOwned`, as is an internal type
+whose declaring Programs are all detached; `@Transaction`, a read-only source and a
+cache are `#readOnly`; a writable native source that cannot list or resolve its current
+entries is `#sourceFailed`. A committed load removes the entries the document does not
+hold, writes the others, and fires the creation, change and removal sends of the
+[watched](Language.md#deferred-sends) entries it changed, like a commit.
+
+The host refuses `LoadStores` from its own callbacks, while it pumps or starts, and while
+a script handler is paused, with `InvalidOperationException` (Swift
+`GesApiError.invalidOperation`). Loading works on a loading host as well as on a ready
+one.
 
 ### Transaction log
 

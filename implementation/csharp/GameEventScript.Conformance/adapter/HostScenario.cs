@@ -27,7 +27,7 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
         foreach (var action in actions.EnumerateArray())
         {
             var operation = action.GetProperty("operation").GetString();
-            var target = operation == "reportChanges" ? "" : action.GetProperty("target").GetString()!;
+            var target = operation is "reportChanges" or "loadStores" ? "" : action.GetProperty("target").GetString()!;
             try
             {
                 var result = operation switch
@@ -41,6 +41,7 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
                     "resetHost" => Reset(),
                     "startHost" => StartHost(),
                     "setStorageLimit" => SetStorageLimit(target),
+                    "loadStores" => LoadStores(action.GetProperty("target")),
                     _ => throw new ArgumentException("Unknown host action.")
                 };
                 results.Add(new { result = (bool?)result, errors = Array.Empty<object>() });
@@ -48,6 +49,10 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
             catch (GesDynamicLinkException exception)
             {
                 results.Add(new { result = (bool?)null, errors = exception.Diagnostics.Select(CompilerObservations.Diagnostic).ToArray<object>() });
+            }
+            catch (GesStoreException exception)
+            {
+                results.Add(new { result = (bool?)null, errors = exception.Diagnostics.Select(StoreDiagnostic).ToArray<object>() });
             }
         }
     }
@@ -72,6 +77,28 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
         host.StorageLimit = long.Parse(target!, NumberStyles.None, CultureInfo.InvariantCulture);
         return true;
     }
+
+    // Loads a store document; a rejected transaction or a refused call reports false.
+    private bool LoadStores(JsonElement target)
+    {
+        var types = target.TryGetProperty("types", out var names) ? names.EnumerateArray().Select(name => name.GetString()!).ToArray() : null;
+        try
+        {
+            return host.LoadStores(target.GetProperty("document").GetString()!, types).IsCommitted;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    private static object StoreDiagnostic(GesStoreDiagnostic diagnostic) => new
+    {
+        phase = "store",
+        code = diagnostic.Code,
+        line = diagnostic.Location.Line,
+        column = diagnostic.Location.Column,
+    };
 
     private bool StartHost()
     {
@@ -127,6 +154,17 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
         return true;
     }
 
+    private static void ValidateStoreLoad(JsonElement target)
+    {
+        if (target.ValueKind != JsonValueKind.Object || target.EnumerateObject().Any(p => p.Name is not ("document" or "types"))
+            || !target.TryGetProperty("document", out var document) || document.ValueKind != JsonValueKind.String)
+            throw new ArgumentException("Invalid store load.");
+        if (!target.TryGetProperty("types", out var types)) return;
+        if (types.ValueKind != JsonValueKind.Array || types.EnumerateArray().Any(t => t.ValueKind != JsonValueKind.String || t.GetString()!.Length == 0)
+            || types.EnumerateArray().Select(t => t.GetString()).Distinct(StringComparer.Ordinal).Count() != types.GetArrayLength())
+            throw new ArgumentException("Invalid store load types.");
+    }
+
     internal static void Validate(JsonElement request, IReadOnlySet<string> programs)
     {
         var deferred = request.GetProperty("deferredPrograms").EnumerateArray().Select(p => p.GetString()!).ToArray();
@@ -141,6 +179,12 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
                 if (operation == "reportChanges")
                 {
                     AdapterHandles.ValidateReport(action.GetProperty("target"));
+                    continue;
+                }
+
+                if (operation == "loadStores")
+                {
+                    ValidateStoreLoad(action.GetProperty("target"));
                     continue;
                 }
 

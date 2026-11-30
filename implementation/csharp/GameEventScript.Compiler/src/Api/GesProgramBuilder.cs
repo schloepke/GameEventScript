@@ -412,6 +412,12 @@ public sealed class GesProgramBuilder
                     continue;
                 }
 
+                if (PositionalField(record) is { } positional)
+                {
+                    errors.Add(module, $"'@{name}' cannot store ':{definition.RecordTypeName}': its field '{positional.Name}' is unlabeled, and a store document names every field.", positional.Name, GesDiagnosticSymbolKind.Type, ValidateInvalidHandleDeclaration, definition);
+                    continue;
+                }
+
                 if (definition.Key is { } key && (key.IsText ? key.MaximumLength is < 1 or > 65535 : key.Minimum > key.Maximum))
                 {
                     errors.Add(module, $"The key of '@{name}' has an empty or too large range.", definition.Name, GesDiagnosticSymbolKind.Type, ValidateInvalidHandleDeclaration, definition);
@@ -472,6 +478,17 @@ public sealed class GesProgramBuilder
             var type = field.TypeName;
             if (type is "list" or "map" or "Any" or "handler" or "message" || type.StartsWith("map(", StringComparison.Ordinal) || type.StartsWith("list(", StringComparison.Ordinal)) return field.Name;
             if (typeDefinitions.TryGetValue(type, out var nested) && (depth > 8 || UnstorableField(nested, typeDefinitions, depth + 1) is not null)) return field.Name;
+        }
+
+        return null;
+    }
+
+    // The first unlabeled field of a stored record; a store document names every field it writes.
+    private static GesTypeFieldDefinitionNode? PositionalField(GesTypeDefinitionNode record)
+    {
+        foreach (var field in record.Fields)
+        {
+            if (field.ConstructorLabel == GesMessageSignature.UnlabeledParameterName) return field;
         }
 
         return null;

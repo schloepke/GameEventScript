@@ -1100,11 +1100,15 @@ pumps.
 | `DroppedWrites` | The number of writes a transaction dropped, keeping the field's previous value. |
 | `LastTransactionId` | The id of the latest transaction, 0 before the first one. |
 | `SnapshotStores()` | A new list of `GesStoreSnapshot` values, one per store in type-name order. Throws `InvalidOperationException` from the host's own callbacks. |
+| `LoadStores(document, types)` | [Loads](HostRuntime.md#loading-stores) the entries of the named types, without `@`, from a store document as one transaction and returns its `GesStoreLoadResult`; without `types`, every type of the header the host knows. Throws `GesStoreException` when the document cannot be read for the types, `ArgumentException` for a null or repeated name, and `InvalidOperationException` from the host's own callbacks, while it pumps or while a script handler is paused. |
 
 `GesStoreSnapshot` is an immutable table of one store: `TypeName` (without `@`),
 `Bytes`, `FieldNames` (canonical field order, empty before the store's first write),
 `Count`, `HandleAt(index)` and `RecordAt(index)` with zero-based indexes in key order.
 Later transactions do not change it.
+
+`GesStoreLoadResult` holds a load's `TransactionId`, its `Reason` and `IsCommitted`, which is
+true exactly when the reason is `None`.
 
 `GesTransactionReason` names why a block was rejected: `None` (0), `StorageLimit` (1),
 `IndexOutOfBounds` (2), `TypeMismatch` (3), `FieldRule` (4), `NotOwned` (5), `ReadOnly` (6),
@@ -1112,7 +1116,8 @@ Later transactions do not change it.
 read the same reasons as camel-case tags ([Language](Language.md#transactions)).
 
 Swift spells these `storageLimit`, `storageBytes`, `storageBytes(of:)`, `entryBytes(of:)`, `droppedWrites`,
-`lastTransactionId` and `snapshotStores()`, which throws `GesApiError.invalidOperation`;
+`lastTransactionId`, `snapshotStores()` and `loadStores(_:types:)`, which throw `GesApiError.invalidOperation`, the latter also
+`GesStoreError`; the load result's members are `transactionId`, `reason` and `isCommitted`;
 the snapshot's members are `typeName`, `bytes`, `fieldNames`, `count`, `handle(at:)` and
 `record(at:)`, and the reasons are the cases `none`, `storageLimit`, `indexOutOfBounds`,
 `typeMismatch`, `fieldRule`, `notOwned`, `readOnly`, `sourceFailed` and `severalSources` of `GesTransactionReason`.

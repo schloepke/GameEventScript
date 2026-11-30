@@ -342,13 +342,18 @@ public final class GesStore: GesHandleResolver {
     ///   share a name, or two stores share a type; `GesStoreError` listing every error when
     ///   the stores have errors.
     public static func read(_ types: [GesHandleType], roots: [GesStoreRoot], files: some GesStoreFiles, dependencies: [GesStore] = []) throws -> [GesStore] {
-        try checkTypes(types)
+        try read(types, roots: roots, files: files, dependencies: dependencies, states: nil)
+    }
+
+    // Reads named roots; internal types are allowed only with the host's builder of their states.
+    static func read(_ types: [GesHandleType], roots: [GesStoreRoot], files: some GesStoreFiles, dependencies: [GesStore] = [], states: GesInternalStates?) throws -> [GesStore] {
+        try checkTypes(types, internals: states != nil)
         let others = try Self.dependencies(types, dependencies)
         var names = Set<[UInt8]>()
         for root in roots where !names.insert(Array(root.name.utf8)).inserted {
             throw GesApiError.invalidArgument("Two roots are named '\(root.name)'.")
         }
-        var reading = Reading(types: types, fetch: { root, path in files.read(root: root, path: path) }, dependencies: others)
+        var reading = Reading(types: types, fetch: { root, path in files.read(root: root, path: path) }, dependencies: others, states: states)
         return try reading.run(roots, nil)
     }
 
@@ -460,11 +465,12 @@ public final class GesStore: GesHandleResolver {
     }
 
     // Checks the read types: at least one, each with a state, with distinct names.
-    private static func checkTypes(_ types: [GesHandleType]) throws {
+    private static func checkTypes(_ types: [GesHandleType], internals: Bool = false) throws {
         if types.isEmpty { throw GesApiError.invalidArgument("A read needs at least one type.") }
         var names = Set<[UInt8]>()
         for type in types {
             if !type.hasState { throw GesApiError.invalidArgument("@\(type.name) has no state; a store needs a type with one.") }
+            if type.isInternal && !internals { throw GesApiError.invalidArgument("@\(type.name) is internal; only its host reads its stores.") }
             if !names.insert(Array(type.name.utf8)).inserted { throw GesApiError.invalidArgument("@\(type.name) is requested twice.") }
         }
     }
@@ -586,7 +592,7 @@ public final class GesStore: GesHandleResolver {
 
         init(_ type: GesHandleType) {
             self.type = type
-            if let state = type.resolved.state {
+            if !type.isInternal, let state = type.resolved.state {
                 let resolved = GesResolvedType(
                     kind: .reference,
                     unit: .none,
@@ -623,10 +629,10 @@ public final class GesStore: GesHandleResolver {
     }
 
     // The text of a root's file, or nil when the root has none.
-    private typealias Fetch = (_ root: String, _ path: String) throws -> String?
+    typealias Fetch = (_ root: String, _ path: String) throws -> String?
 
     // The roots of a store read from handles, by the text form of each root handle, with the version each is read at.
-    private final class HandleSources {
+    final class HandleSources {
         private final class Source {
             let handle: GesHandle
             var version: GesValue
@@ -687,10 +693,12 @@ public final class GesStore: GesHandleResolver {
         }
     }
 
-    private struct Reading {
+    struct Reading {
         let types: [GesHandleType]
         let fetch: Fetch
         let dependencies: [String: GesStore]
+        // Builds the states of internal types; only the host reads them (GameEventScriptHost.loadStores).
+        private let states: GesInternalStates?
         private var reading: [String: TypeReading] = [:]
         private let names: [String]
         private var diagnostics: [(file: SourceFile, diagnostic: GesStoreDiagnostic)] = []
@@ -702,7 +710,8 @@ public final class GesStore: GesHandleResolver {
         private var chain = Set<[UInt8]>()
         private var pendingEntries: [Pending] = []
 
-        init(types: [GesHandleType], fetch: @escaping Fetch, dependencies: [String: GesStore]) {
+        init(types: [GesHandleType], fetch: @escaping Fetch, dependencies: [String: GesStore], states: GesInternalStates? = nil) {
+            self.states = states
             self.types = types
             self.fetch = fetch
             self.dependencies = dependencies
@@ -1202,6 +1211,7 @@ public final class GesStore: GesHandleResolver {
             let file = pending.valueFile
             let type = pending.owner.type
             let syntax = GesDocumentSyntax(bytes: file.bytes!, root: root)
+            if type.isInternal { return checkInternal(pending, syntax, root) }
             let declaration = type.resolved.state!
             do {
                 let value = try GesDocumentReading.entries(syntax, root, recordType: type.stateName)
@@ -1223,6 +1233,33 @@ public final class GesStore: GesHandleResolver {
             } catch let error as GesWireError {
                 let message = error.detail.isEmpty ? "\(error.code) at '\(error.path)'" : "\(error.code) at '\(error.path)': \(error.detail)"
                 diagnostics.append((file, GesStoreDiagnostic(code: error.code, message: message, location: file.at(pending.valueStart), fieldPath: error.path, other: nil, suggestion: nil)))
+                return false
+            }
+        }
+
+        // An internal entry: its record constructor builds the state from the written fields.
+        private mutating func checkInternal(_ pending: Pending, _ syntax: GesDocumentSyntax, _ root: GesDocumentNode) -> Bool {
+            let file = pending.valueFile
+            let written: GesValue
+            do {
+                written = try GesDocumentReading.entries(syntax, root, recordType: nil)
+            } catch let error as GesDocumentError {
+                reportError(file, error)
+                return false
+            } catch {
+                preconditionFailure("Document reading throws only GesDocumentError.")
+            }
+            // Only the host reads internal types, and it always passes its builder.
+            switch states!.build(pending.owner.type, written) {
+            case .success(let state):
+                pending.entry = GesStoreEntry(id: pending.id, handle: pending.identity!, value: state, origin: pending.keyFile.at(pending.item.keyOffset))
+                return true
+            case .failure(let failure):
+                var offset = pending.valueStart
+                if let field = failure.field, case .map(let keys, _, let keyOffsets, _, _) = pending.value, let index = keys.firstIndex(where: { GesText.scalarEqual($0, field) }), index < keyOffsets.count {
+                    offset = keyOffsets[index]
+                }
+                diagnostics.append((file, GesStoreDiagnostic(code: failure.code, message: failure.message, location: file.at(offset), fieldPath: failure.field ?? "", other: nil, suggestion: nil)))
                 return false
             }
         }
@@ -1361,4 +1398,18 @@ public final class GesStore: GesHandleResolver {
             }.map { diagnostics[$0].diagnostic }
         }
     }
+}
+
+// Builds the state Record of an internal entry from its written fields with the record constructor of a loaded Program, which
+// fills omitted fields with their defaults and recomputes computed ones (specs/Documents.md#reading-a-store).
+protocol GesInternalStates: AnyObject {
+    // The state, or the failing field (nil for the entry as a whole), a stable code and a message.
+    func build(_ type: GesHandleType, _ written: GesValue) -> Result<GesValue, GesInternalStateFailure>
+}
+
+// Why an internal entry's state could not be built.
+struct GesInternalStateFailure: Error {
+    let field: String?
+    let code: String
+    let message: String
 }

@@ -19,6 +19,8 @@ internal sealed class GesInternalStore : IGesHandleResolver
 
     private GesHandle[] _keys = [];
     private long[] _revisions = [];
+    // The type's revision counter: every change takes its next value (specs/HostRuntime.md#internal-stores).
+    private long _revision;
     private long[] _bytes = [];
     private GesValue[][] _columns = [];
     // The Record of each entry, built at its first read after a change.
@@ -160,8 +162,10 @@ internal sealed class GesInternalStore : IGesHandleResolver
         return slot;
     }
 
+    // Removes an entry; the removal takes the type's next revision.
     internal void Remove(int slot)
     {
+        _revision++;
         Bytes -= _bytes[slot];
         var move = Count - slot - 1;
         if (move > 0)
@@ -186,7 +190,7 @@ internal sealed class GesInternalStore : IGesHandleResolver
         Bytes += bytes - _bytes[slot];
         _bytes[slot] = bytes;
         if (!changed) return;
-        _revisions[slot]++;
+        _revisions[slot] = ++_revision;
         _records[slot] = default;
     }
 

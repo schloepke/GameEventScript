@@ -217,6 +217,44 @@ public sealed class GameEventScriptDocumentCommandTests
         Assert.AreEqual(Lines("ships.gesd: error schema.unknownName: The schemas of --schema declare no handle type @Ship."), unknown.StandardError);
     }
 
+    /// <summary>Verifies that check reads the internal stores of the Programs of --program against their record constructors.</summary>
+    [TestMethod]
+    public void CheckReadsInternalStoresAgainstTheirPrograms()
+    {
+        Write("tides.ges", "module main\nrecord :Wave as { origin: :Number default 0, speed: :Number clamped between 0 and 9 default 0 }\n"
+            + "handle @Wave of :Wave with id :Number integer between 0 and 100\nrecord :Tide as { level: :Number default 1 }\n"
+            + "handle @Tide of :Tide with id :Number integer between 0 and 10\n");
+        Write("tides.gesd", ":Store(@Wave, @Tide)\n@Wave {\n  1: [speed: 7]\n  2: [origin: 3]\n}\n@Tide {\n  4: [level: 2]\n}\n");
+        Write("far.gesd", ":Store(@Wave)\n200: [speed: 1]\n");
+        Write("field.gesd", ":Store(@Wave)\n3: [foo: 1]\n");
+
+        var valid = Run("document", "check", "tides.gesd", "--program", "tides.ges");
+        Assert.AreEqual(0, valid.ExitCode, valid.StandardError);
+        Assert.AreEqual(Lines("Checked store @Wave: 2 entries.", "Checked store @Tide: 1 entry."), valid.StandardOutput);
+        var tides = Run("document", "check", "tides.gesd", "--program", "tides.ges", "--store", "@Tide");
+        Assert.AreEqual(0, tides.ExitCode, tides.StandardError);
+        Assert.AreEqual(Lines("Checked store @Tide: 1 entry."), tides.StandardOutput);
+
+        var far = Run("document", "check", "far.gesd", "--program", "tides.ges");
+        Assert.AreEqual(1, far.ExitCode);
+        Assert.AreEqual(Lines("far.gesd(2,1): error store.invalidId: The id 200 lies outside 0...100."), far.StandardError);
+        var field = Run("document", "check", "field.gesd", "--program", "tides.ges");
+        Assert.AreEqual(1, field.ExitCode);
+        Assert.AreEqual(Lines("field.gesd(2,5): error document.unknownField: The state :Wave of @Wave has no written field foo."), field.StandardError);
+
+        var binary = Run("compile", "tides.ges", "-o", "tides.gesb", "-q");
+        Assert.AreEqual(0, binary.ExitCode, binary.StandardError);
+        Assert.AreEqual(0, Run("document", "check", "tides.gesd", "--program", "tides.gesb", "-q").ExitCode);
+
+        Write("ships.gesd", ":Store(@Ship)\n");
+        var unknown = Run("document", "check", "ships.gesd", "--program", "tides.ges");
+        Assert.AreEqual(1, unknown.ExitCode);
+        Assert.AreEqual(Lines("ships.gesd: error schema.unknownName: Neither --schema nor --program declares a handle type @Ship."), unknown.StandardError);
+        Assert.AreEqual(2, Run("document", "check", "tides.gesd").ExitCode);
+        Write("plain.gesd", "a: 1\n");
+        Assert.AreEqual(2, Run("document", "check", "plain.gesd", "--program", "tides.ges").ExitCode);
+    }
+
     /// <summary>Verifies that :show displays a file and marks its errors without loading it.</summary>
     [TestMethod]
     public void ShowMarksErrorsBelowTheText()

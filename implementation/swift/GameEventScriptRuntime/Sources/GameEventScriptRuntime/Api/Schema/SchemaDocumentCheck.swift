@@ -7,9 +7,9 @@
 // forms construct through document reading.
 struct GesSchemaDocumentCheck {
     private static let missingField = "document.missingField"
-    private static let unknownField = "document.unknownField"
+    static let unknownField = "document.unknownField"
     private static let fieldType = "document.fieldType"
-    private static let outOfRange = "document.outOfRange"
+    static let outOfRange = "document.outOfRange"
     private static let tooDeep = "document.tooDeep"
     private static let unexpectedVersion = "document.unexpectedVersion"
 

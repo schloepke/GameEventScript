@@ -236,8 +236,10 @@ extension GesVirtualMachine {
 
     func executeMakeHandle(_ instruction: GesBytecodeInstruction) {
         let destination = Int(instruction.word0)
-        guard let store = storage.store(text(instruction.word1)),
-            let handle = Self.makeStoreHandle(store.type, value(Int(instruction.word2)), instruction.unitAndFlags & Self.elementFlag != 0, value(Int(instruction.a)))
+        // The log @Transaction is no store, but its entries have handles too.
+        let name = text(instruction.word1)
+        guard let type = name == GesHandleType.transactionTypeName ? GesHandleType.transaction : storage.store(name)?.type,
+            let handle = Self.makeStoreHandle(type, value(Int(instruction.word2)), instruction.unitAndFlags & Self.elementFlag != 0, value(Int(instruction.a)))
         else {
             setNothing(destination)
             return

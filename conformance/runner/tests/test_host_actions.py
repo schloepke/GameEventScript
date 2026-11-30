@@ -39,6 +39,21 @@ class HostActionTests(unittest.TestCase):
             with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
                 actions([{'reportChanges': broken}], {'main'}, [], set())
 
+    def test_load_stores_takes_a_document_and_types(self):
+        load = {'document': ':Store of @Unit\n', 'types': ['Unit']}
+        self.assertEqual([{'operation': 'loadStores', 'target': load}],
+                         actions([{'loadStores': load, 'expectResult': True}], {'main'}, [], set()))
+        failing = {'loadStores': {'document': 'x'}, 'expectError': {'phase': 'store', 'code': 'store.typeNotInHeader'}}
+        self.assertEqual(1, len(actions([failing], {'main'}, [], set())))
+        for broken in ({'loadStores': 'text'}, {'loadStores': {}}, {'loadStores': {'document': 1}},
+                       {'loadStores': {'document': 'x', 'types': 'Unit'}},
+                       {'loadStores': {'document': 'x', 'types': ['Unit', 'Unit']}},
+                       {'loadStores': {'document': 'x', 'types': ['']}},
+                       {'loadStores': {'document': 'x', 'extra': 1}},
+                       {'loadStores': {'document': 'x'}, 'expectError': {'phase': 'link', 'code': 'link.test'}}):
+            with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
+                actions([broken], {'main'}, [], set())
+
     def test_expect_errors_lists_every_diagnostic_in_order(self):
         first = {'phase': 'link', 'code': 'link.test', 'line': 1}
         second = {'phase': 'link', 'code': 'link.test', 'line': 2}

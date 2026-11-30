@@ -7,6 +7,7 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("GameEventScript.CSharpBridge")]
 [assembly: InternalsVisibleTo("GameEventScript.Generator")]
 [assembly: InternalsVisibleTo("GameEventScript.Network")]
+[assembly: InternalsVisibleTo("GameEventScript.Tool")]
 [assembly: InternalsVisibleTo("GameEventScript.Runtime.Tests")]
 [assembly: InternalsVisibleTo("GameEventScript.Compiler.Tests")]
 [assembly: InternalsVisibleTo("GameEventScript.CSharpBridge.Tests")]

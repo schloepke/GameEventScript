@@ -233,6 +233,46 @@ error:
 
 ---
 
+## Test: an internal store needs labeled fields
+
+A store document names every field it writes, so a stored record cannot declare a positional field.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handle-positional-field
+sources:
+  - name: handle-positional-field.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :Unit as { _ hp: :Number default 50 }
+handle @Unit of :Unit with id :Number integer between 1 and 99
+on Go { emit Done }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error:
+  phase: validate
+  code: validate.invalidHandleDeclaration
+  symbol: "hp"
+  sourceName: handle-positional-field.ges
+  line: 3
+  column: 1
+  endLine: 3
+  endColumn: 63
+```
+
+---
+
 ## Test: arithmetic verbs change numbers
 
 `add` on a Text field is `validate.invalidVerb`.

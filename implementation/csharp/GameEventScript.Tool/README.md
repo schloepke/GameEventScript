@@ -694,6 +694,7 @@ dotnet ges document check data/drive.gesd data/weapons.gesd
 dotnet ges document check data/*.gesd --schema schemas/*.gess
 dotnet ges document check content/hulls.gesd content/units.gesd --schema units.gess
 dotnet ges document check content/all.gesd --schema units.gess --store @Hull
+dotnet ges document check saves/tides.gesd --program tides.ges
 dotnet ges document format data/drive.gesd
 dotnet ges document format data/drive.gesd --color
 dotnet ges document format data/drive.gesd -o data/drive.gesd.new
@@ -726,10 +727,10 @@ the given files. Errors with a position use `path(line,column): error code: mess
 errors without one, such as `schema.unknownName` for a schema the set does not
 hold, use `path: error code: message`. Documents without a header are only read.
 
-> **Since: Unreleased** — store files and `document check --store`
+> **Since: Unreleased** — store files, `document check --store` and `--program`
 
 A document whose header is `:Store(@Type, ...)` is a [store file](../../../specs/Documents.md#stores)
-and requires `--schema`. `document check` reads all given store files together
+and requires `--schema` or `--program`. `document check` reads all given store files together
 as the roots of one store read: without `--store` every handle type their headers
 name, in the order the types first appear; with `--store @Type` (repeatable) only
 the named types, each of which every given store file must hold, so one type can
@@ -739,8 +740,16 @@ type of the read; a pin into a type that is not read is `store.invalidPin`. Ever
 store error is reported as `path(line,column): error store.code: message`, an
 unknown reference with a suggested id; a file that cannot be read is
 `store.importMissing`. A valid read prints `Checked store @Type: N entries.` per
-type unless `-q` is given. A type the schemas do not declare is
-`schema.unknownName`.
+type unless `-q` is given. A type that neither the schemas nor the Programs
+declare is `schema.unknownName`.
+
+`--program <file>` (repeatable) reads the internal stores of a Program: source
+files are compiled together with the handle types of `--schema`, `.gesb` files
+are read and loaded in order, and both kinds cannot be mixed. An internal type
+such a Program declares with `handle @X of :R ...` is read as its host loads it
+([loading stores](../../../specs/HostRuntime.md#loading-stores)): ids must lie in
+the declared range, and the record constructor fills omitted defaults and checks
+the field rules. Compile and link errors are reported as for `compile`.
 
 In the event console, `:show <file>` displays a `.ges`, `.gesa`, `.gesd` or `.gess` file
 on stderr, highlighted with `--color`, and lists each error below the text with

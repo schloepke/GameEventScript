@@ -13,7 +13,7 @@ internal static class DocumentCommand
     private const string HelpText = """
 Usage:
   dotnet ges document check <data.gesd> [more.gesd ...] [--schema <file.gess> ...] [-q]
-  dotnet ges document check <store.gesd> ... --schema <file.gess> ... [--store @<Type> ...] [-q]
+  dotnet ges document check <store.gesd> ... [--schema <file.gess> ...] [--program <file.ges|.gesb> ...] [--store @<Type> ...] [-q]
   dotnet ges document format <data.gesd> [-o <output.gesd>] [--color]
 
 Commands:
@@ -22,6 +22,8 @@ Commands:
 
 Options:
   --schema <file.gess> Check each document against the schema its header names; repeatable.
+  --program <file>     Read the internal stores of this Program: sources are compiled
+                       together, .gesb files are read; repeatable.
   --store @<Type>      Read only this handle type from the store files; repeatable.
   -o, --output <path>  Write the formatted document to a UTF-8 file instead of stdout.
   --color              Color terminal output (unless NO_COLOR is set).
@@ -40,12 +42,15 @@ set, :Schema('file.gess') a file relative to the document that must be one of th
 given files. A schema that the set does not hold is schema.unknownName. Documents
 without a header are only read.
 
-A document with a :Store(@Type, ...) header is a store file and needs --schema.
-Check reads all given store files together as the roots of one read and reports
-every error: without --store every handle type their headers name, with --store
-only the named types, which every store file must hold. Imports are read
-relative to the directory of their root file and cannot leave it. Entries may
-pin entries of every type of the read.
+A document with a :Store(@Type, ...) header is a store file and needs --schema
+or --program. Check reads all given store files together as the roots of one read
+and reports every error: without --store every handle type their headers name,
+with --store only the named types, which every store file must hold. Imports are
+read relative to the directory of their root file and cannot leave it. Entries
+may pin entries of every type of the read. An internal type that a Program of
+--program declares is read against that Program as its host loads it: its
+record constructor fills defaults and checks the field rules. Other types come
+from the schemas of --schema.
 """;
 
     internal static int Run(string[] arguments)
@@ -60,6 +65,7 @@ pin entries of every type of the read.
         var paths = new List<string>();
         var schemaArguments = new List<string>();
         var storeTypes = new List<string>();
+        var programArguments = new List<string>();
         string? outputPath = null;
         var quiet = false;
         var color = false;
@@ -86,6 +92,12 @@ pin entries of every type of the read.
                     return UsageError("Specify a schema path after --schema; prefix a path starting with '-' with './'.");
                 schemaArguments.Add(arguments[++index]);
             }
+            else if (parseOptions && check && argument == "--program")
+            {
+                if (index + 1 == arguments.Length || arguments[index + 1].StartsWith('-') || string.IsNullOrWhiteSpace(arguments[index + 1]))
+                    return UsageError("Specify a program path after --program; prefix a path starting with '-' with './'.");
+                programArguments.Add(arguments[++index]);
+            }
             else if (parseOptions && check && argument == ToolStores.Option)
             {
                 if (index + 1 == arguments.Length || !arguments[index + 1].StartsWith('@') || arguments[index + 1].Length == 1)
@@ -101,7 +113,7 @@ pin entries of every type of the read.
         }
 
         if (paths.Count == 0) return UsageError("Specify a document file.");
-        if (storeTypes.Count > 0 && schemaArguments.Count == 0) return UsageError("--store needs the schemas of --schema.");
+        if (storeTypes.Count > 0 && schemaArguments.Count == 0 && programArguments.Count == 0) return UsageError("--store needs --schema or --program.");
         if (!check && paths.Count > 1) return UsageError("Format accepts exactly one document file.");
         if (outputPath is not null && string.IsNullOrWhiteSpace(outputPath)) return UsageError("The output path must not be empty.");
         string? activePath = null;
@@ -110,6 +122,7 @@ pin entries of every type of the read.
             if (check)
             {
                 var schemas = ToolDocumentSchemas.Load(schemaArguments, ref activePath);
+                var host = programArguments.Count == 0 ? null : ProgramHost(programArguments, schemaArguments, ref activePath);
                 var failed = 0;
                 var documents = 0;
                 var stores = new List<(string Path, string[] Types)>();
@@ -121,7 +134,7 @@ pin entries of every type of the read.
                         var source = StrictUtf8.GetString(File.ReadAllBytes(path));
                         if (ToolStores.IsStore(source, out var types))
                         {
-                            if (schemas is null) return UsageError($"The store file '{path}' needs the schemas of --schema.");
+                            if (schemas is null && host is null) return UsageError($"The store file '{path}' needs --schema or --program.");
                             if (stores.Exists(store => store.Path == path)) return UsageError($"The store file '{path}' is given twice.");
                             stores.Add((path, types));
                             continue;
@@ -141,7 +154,8 @@ pin entries of every type of the read.
                     }
                 }
                 if (storeTypes.Count > 0 && stores.Count == 0) return UsageError("--store needs a store file.");
-                if (stores.Count > 0) failed += ToolStores.Check(stores, storeTypes, schemas!, quiet);
+                if (programArguments.Count > 0 && stores.Count == 0) return UsageError("--program needs a store file.");
+                if (stores.Count > 0) failed += ToolStores.Check(stores, storeTypes, schemas, host, quiet);
                 if (!quiet && failed == 0 && documents > 0) Console.WriteLine(documents == 1 ? $"Checked {paths.Find(path => !stores.Exists(store => store.Path == path))}." : $"Checked {documents} documents.");
                 return failed == 0 ? 0 : 1;
             }
@@ -170,6 +184,21 @@ pin entries of every type of the read.
             ToolSchemas.Report(exception);
             return 1;
         }
+        catch (GesCompileException exception)
+        {
+            foreach (var diagnostic in exception.Diagnostics) RunObserver.WriteDiagnostic(diagnostic, "compile");
+            return 1;
+        }
+        catch (GesProgramFormatException exception)
+        {
+            RunObserver.WriteDiagnostic(exception.Diagnostic, activePath ?? "decode");
+            return 1;
+        }
+        catch (GesDynamicLinkException exception)
+        {
+            foreach (var diagnostic in exception.Diagnostics) RunObserver.WriteDiagnostic(diagnostic, "link");
+            return 1;
+        }
         catch (DecoderFallbackException exception)
         {
             Console.Error.WriteLine($"{activePath}: error cli.invalidEncoding: {exception.Message}");
@@ -184,6 +213,25 @@ pin entries of every type of the read.
         {
             return UsageError(exception.Message);
         }
+    }
+
+    // The Programs of --program on a loading host: source files are compiled together with the handle types of --schema,
+    // .gesb files are read and loaded in order; both kinds cannot be mixed, as for run.
+    private static GameEventScriptHost ProgramHost(IReadOnlyList<string> arguments, IReadOnlyList<string> schemaArguments, ref string? activePath)
+    {
+        var handleTypes = ToolSchemas.Load(schemaArguments, ref activePath);
+        var paths = CompileSources.Expand(arguments);
+        var binaryCount = paths.Count(path => string.Equals(Path.GetExtension(path), ".gesb", StringComparison.OrdinalIgnoreCase));
+        if (binaryCount > 0 && binaryCount != paths.Count) throw new ArgumentException("--program accepts either source files compiled together or binary files; inputs cannot be mixed.");
+        var programs = new List<GameEventScriptProgram>();
+        if (binaryCount == 0) programs.Add(RunProgramFiles.Compile(paths, handleTypes, ref activePath));
+        else
+            foreach (var path in paths)
+            {
+                activePath = path;
+                programs.Add(RunProgramFiles.ReadBinary(path, handleTypes));
+            }
+        return ToolSchemas.ProgramHost(programs, handleTypes);
     }
 
     // Reads one document and reports its error as `path(line,column): error code: message`.

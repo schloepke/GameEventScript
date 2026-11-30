@@ -16,28 +16,28 @@ public final class GameEventScriptHost {
     // Host-local send IDs start at 1; 0 reports a send without an ID.
     private var lastSendID: Int64 = 0
     private let sink: (any GesPublishSink)?
-    private lazy var context = GesContext(host: self, random: random, limits: limits, extensions: extensions, observer: observer)
+    private(set) lazy var context = GesContext(host: self, random: random, limits: limits, extensions: extensions, observer: observer)
     private var exact: [String: [GesSubscriptionEntry]] = [:]
     private var byName: [String: [GesSubscriptionEntry]] = [:]
     private var native: [Int64: GesSubscriptionEntry] = [:]
-    private var instances: [Int64: GesProgramInstance] = [:]
+    private(set) var instances: [Int64: GesProgramInstance] = [:]
     private var queue = GesMessageQueue()
     private var active: GesPendingMessage?
     private var activeHandler: GesSubscriptionEntry?
-    private var scriptActive = false
+    private(set) var scriptActive = false
     private var startupQueue = GesMessageQueue(capacity: 0)
     private var startupResult: GesStartResult?
     private var initializationFailure: GesStartResult?
     private var initializationOpcodes = 0, initializationEmits = 0, initializationPublishes = 0
-    private var starting = false
-    private var executingScript = false
+    private(set) var starting = false
+    private(set) var executingScript = false
     // Counts host operations outside pumping that may call the observer or publish sink, so those callbacks cannot reset the host.
     private(set) var callbackDepth = 0
     private var initializationInstance: GesProgramInstance?
     private var initializationDiagnostic: GesStartDiagnostic?
     private var initializationPublications: [GesDeferredPublication] = []
     private var startupPublications: [GesDeferredPublication] = []
-    private var vm: GesVirtualMachine?
+    private(set) var vm: GesVirtualMachine?
     private var nextID: Int64 = 0
     private var nextOrder: Int64 = 0
     private var opcodes = 0, processed = 0, emitted = 0, published = 0

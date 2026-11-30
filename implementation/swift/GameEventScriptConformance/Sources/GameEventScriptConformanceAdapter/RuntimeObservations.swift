@@ -149,6 +149,10 @@ final class HostScenario {
                     results.append(["result": try handles?.report(host, action.required("target")) ?? false, "errors": [Any]()])
                     continue
                 }
+                if operation == "loadStores" {
+                    results.append(["result": try loadStores(action.required("target")), "errors": [Any]()])
+                    continue
+                }
                 let target = try action.text("target")
                 let result: Bool
                 switch operation {
@@ -165,6 +169,8 @@ final class HostScenario {
                 results.append(["result": result, "errors": [Any]()])
             } catch let error as GesDynamicLinkError {
                 results.append(["result": NSNull(), "errors": error.diagnostics.map(CompilerObservations.diagnostic)])
+            } catch let error as GesStoreError {
+                results.append(["result": NSNull(), "errors": error.diagnostics.map(HostScenario.storeDiagnostic)])
             }
         }
         actionResults[group]["results"] = results
@@ -182,6 +188,23 @@ final class HostScenario {
                 "program": instances.first(where: { $0.value === timer.instance })!.key, "publish": timer.publish,
             ]
         }
+        return result
+    }
+
+    // Loads a store document; a rejected transaction or a refused call reports false.
+    func loadStores(_ target: Input) throws -> Bool {
+        let types = try target["types"].map { try Validation.strings($0) }
+        do {
+            return try host.loadStores(target.text("document"), types: types).isCommitted
+        } catch GesApiError.invalidOperation {
+            return false
+        }
+    }
+
+    static func storeDiagnostic(_ diagnostic: GesStoreDiagnostic) -> [String: Any] {
+        var result: [String: Any] = ["phase": "store", "code": diagnostic.code]
+        result["line"] = diagnostic.location.line ?? NSNull()
+        result["column"] = diagnostic.location.column ?? NSNull()
         return result
     }
 

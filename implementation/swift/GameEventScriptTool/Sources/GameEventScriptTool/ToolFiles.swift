@@ -120,7 +120,7 @@ enum ToolFiles {
         if let builder { _ = try builder.build().load(program) }
     }
 
-    private struct UnusedResolver: GesHandleResolver {
+    struct UnusedResolver: GesHandleResolver {
         func resolve(_ call: GesHandleResolveCall) throws { throw ToolError.io("The import check reads no state.") }
     }
 

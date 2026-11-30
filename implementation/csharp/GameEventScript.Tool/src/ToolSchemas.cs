@@ -70,6 +70,25 @@ internal static class ToolSchemas
         builder?.Build().Load(program);
     }
 
+    // A loading host with the Programs of `document check --program`, which reads their internal stores. A handle type a
+    // Program imports links to a resolver that is never called, as for the import check.
+    internal static GameEventScriptHost ProgramHost(IReadOnlyList<GameEventScriptProgram> programs, IReadOnlyList<GesHandleType>? handleTypes)
+    {
+        var builder = GameEventScriptHost.CreateBuilder();
+        var linked = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var program in programs)
+            foreach (var bind in program.Bindings.Entries)
+            {
+                if (bind.Kind != GesBinaryBindKind.HandleType) continue;
+                var name = program.StringConstants.Resolve(bind.Name);
+                if (handleTypes?.FirstOrDefault(candidate => candidate.Name == name) is { } type && linked.Add(name))
+                    builder.WithHandleResolver(type, UnusedResolver.Instance);
+            }
+        var host = builder.Build();
+        foreach (var program in programs) host.Load(program);
+        return host;
+    }
+
     private sealed class UnusedResolver : IGesHandleResolver
     {
         internal static readonly UnusedResolver Instance = new();

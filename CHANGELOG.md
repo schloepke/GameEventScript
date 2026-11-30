@@ -51,7 +51,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   (Swift `read(_:roots:files:)`) reads a subset of the types in one read, resolving complete handles and pins between
   them; sections of other types are dropped and their imports never requested. `store.sectionType` reports a section
   outside the header, `store.typeNotInHeader` a read type no root header names. `document check` reads every given
-  store file in one read, of all header types or of the types of `--store @Type`.
+  store file in one read, of all header types or of the types of `--store @Type`; `--program` reads internal types
+  against the record constructors of the given Programs.
 - Stores can be read from versioned sources: the host passes root handles, such as `@Repository:content` of a
   stateless `handle @Repository with id :Text max 64 versioned by hash(#sha1)`, each with a path, and
   `GesStore.Read(type, roots, source)` (Swift `read(_:roots:source:)`) asks an `IGesStoreSource` (Swift
@@ -190,8 +191,9 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `keyed by @Root [with part ...]`) in a script source declares a handle type whose entries the host keeps, one
   bounded record per key; `@Unit(id)` and `@Part(root, part)` make their handles, a missing entry reads `nothing` with
   `.@missing` true while a field never written reads its record default, and Programs of one host share a store by name. A differing redeclaration or a resolver of the same name
-  is `link.mismatchedStoreType`; an invalid declaration is `validate.invalidHandleDeclaration`
-  (specs/Language.md#internal-stores, specs/HostRuntime.md#internal-stores).
+  is `link.mismatchedStoreType`; an invalid declaration is `validate.invalidHandleDeclaration`, also for a stored
+  record with an unlabeled field. Each type has one revision counter: every changed entry and every removal takes its
+  next value (specs/Language.md#internal-stores, specs/HostRuntime.md#internal-stores).
 - Transactions: `transaction { ... }` changes internal stores all or nothing with the verbs `set`, `add`, `subtract`,
   `scale`, `raise`, `lower`, `append` and `remove`. The body reads the state before the block and cannot send, cancel
   or nest (`validate.verbOutsideTransaction`, `validate.forbiddenInTransaction`, `validate.invalidVerb`); a commit
@@ -208,7 +210,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   (also on the Program, so a game can check before Start that one full entry of each internal type fits),
   `DroppedWrites`, `LastTransactionId`, `SnapshotStores()` with `GesStoreSnapshot`, `GesTransactionReason`,
   `GesRuntimeLimits.MaxTransactionLog`, the observer callbacks `TransactionCommitted` and `TransactionRejected`, and
-  `Reset(keepStorage)` (specs/PublicApi.md#host-storage). Bytecode adds opcodes `0xE4..0xED` and the `StoreType`
+  `Reset(keepStorage)` (specs/PublicApi.md#host-storage). `LoadStores(document, types)` (Swift
+  `loadStores(_:types:)`) replaces the entries of the requested types with those of a store document as one ordinary
+  transaction with id, log entry, observer callbacks and watcher sends, returning `GesStoreLoadResult`; internal types
+  are read against the record constructor of their Program (specs/HostRuntime.md#loading-stores). Bytecode adds opcodes `0xE4..0xED` and the `StoreType`
   binding (0x23) (specs/Bytecode.md#transactions, specs/BinaryFormat.md). The editor grammars, completions and
   snippets know `handle`, `transaction`, the verbs and the new selectors.
 - Deferred sends: `emit on change of @Unit(id) Changed(...)` (and `publish on`, with `creation`, `removal`,
@@ -250,6 +255,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `throws(GesWireError)`, so callers add `try` (specs/PublicApi.md#handle-api).
 
 ### Fixed
+- The Swift compiler maps a nested `for ... and` clause written after a line break to the same source range as the
+  C# compiler, so both write identical source maps.
 - The TextMate, Sublime Text and VS Code grammars highlight `between`, `step`, `ascending`/`descending`,
   `:contains any`/`all`, `:map … by`, `:split on whitespace` and `:has three of …` as keywords, and words such as
   `from`, `after` and `integer` as names when they are argument labels or variables.

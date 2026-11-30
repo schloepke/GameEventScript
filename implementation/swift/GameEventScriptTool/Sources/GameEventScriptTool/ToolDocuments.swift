@@ -38,6 +38,7 @@ extension Tool {
         var paths: [String] = []
         var schemaArguments: [String] = []
         var storeTypes: [String] = []
+        var programArguments: [String] = []
         var output: String?
         var quiet = false
         var color = false
@@ -62,6 +63,12 @@ extension Tool {
                 }
                 index += 1
                 schemaArguments.append(arguments[index])
+            } else if options && check && argument == "--program" {
+                guard index + 1 < arguments.count, !arguments[index + 1].hasPrefix("-"), !arguments[index + 1].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    throw ToolError.usage("Specify a program path after --program; prefix a path starting with '-' with './'.")
+                }
+                index += 1
+                programArguments.append(arguments[index])
             } else if options && check && argument == ToolStores.option {
                 guard index + 1 < arguments.count, arguments[index + 1].hasPrefix("@"), arguments[index + 1].count > 1 else {
                     throw ToolError.usage("Specify a handle type after --store, for example '--store @Unit'.")
@@ -81,7 +88,7 @@ extension Tool {
             index += 1
         }
         guard !paths.isEmpty else { throw ToolError.usage("Specify a document file.") }
-        guard storeTypes.isEmpty || !schemaArguments.isEmpty else { throw ToolError.usage("--store needs the schemas of --schema.") }
+        guard storeTypes.isEmpty || !schemaArguments.isEmpty || !programArguments.isEmpty else { throw ToolError.usage("--store needs --schema or --program.") }
         guard check || paths.count == 1 else { throw ToolError.usage("Format accepts exactly one document file.") }
         if let path = output {
             guard !path.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw ToolError.usage("The output path must not be empty.") }
@@ -90,6 +97,7 @@ extension Tool {
         }
         if check {
             let schemas = try ToolDocumentSchemas.load(schemaArguments)
+            let host = programArguments.isEmpty ? nil : try ToolStores.programHost(programArguments, schemas?.handleTypes)
             var failed = 0
             var documents: [String] = []
             var stores: [(path: String, types: [String])] = []
@@ -104,7 +112,7 @@ extension Tool {
                     continue
                 }
                 if let types = ToolStores.storeTypes(text) {
-                    guard schemas != nil else { throw ToolError.usage("The store file '\(path)' needs the schemas of --schema.") }
+                    guard schemas != nil || host != nil else { throw ToolError.usage("The store file '\(path)' needs --schema or --program.") }
                     if stores.contains(where: { $0.path.utf8.elementsEqual(path.utf8) }) { throw ToolError.usage("The store file '\(path)' is given twice.") }
                     stores.append((path, types))
                     continue
@@ -117,7 +125,8 @@ extension Tool {
                 if let schemas, !schemas.check(path, text, document, io) { failed += 1 }
             }
             guard storeTypes.isEmpty || !stores.isEmpty else { throw ToolError.usage("--store needs a store file.") }
-            if let schemas, !stores.isEmpty { failed += try ToolStores.check(stores, storeTypes, schemas, quiet: quiet, io) }
+            guard programArguments.isEmpty || !stores.isEmpty else { throw ToolError.usage("--program needs a store file.") }
+            if !stores.isEmpty { failed += try ToolStores.check(stores, storeTypes, schemas, host, quiet: quiet, io) }
             if !quiet && failed == 0 && !documents.isEmpty { io.line(documents.count == 1 ? "Checked \(documents[0])." : "Checked \(documents.count) documents.") }
             return failed == 0 ? 0 : 1
         }
@@ -168,6 +177,9 @@ final class ToolDocumentSchemas {
         guard let sources = try ToolFiles.schemaSources(arguments, activePath: &activePath) else { return nil }
         return try ToolDocumentSchemas(sources)
     }
+
+    // The handle types of the set.
+    var handleTypes: [GesHandleType] { self.set.handleTypes }
 
     // The handle type of the set with this name, or nil.
     func handleType(_ name: String) -> GesHandleType? { set.handleTypes.first { $0.name.utf8.elementsEqual(name.utf8) } }

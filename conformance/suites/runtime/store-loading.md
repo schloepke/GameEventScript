@@ -1,0 +1,559 @@
+---
+formatVersion: 1
+suiteId: runtime.store-loading
+title: Loading store documents into a host
+kind: scriptApi
+level: scenario
+categories: [conformance]
+tags: [stores, transactions, host, documents]
+---
+
+# Loading store documents into a host
+
+> [!CAUTION]
+> **Executable Conformance Test Markdown**
+>
+> - This file controls executable conformance tests; it is not free-form documentation.
+> - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
+> - Validate every edit with a conforming parser and runner.
+
+> **Since: Unreleased**
+
+These cases verify [loading stores](../../../specs/HostRuntime.md#loading-stores): a store document replaces the
+entries of the requested types as one ordinary transaction, reads internal types against the Program that declares them
+([Documents](../../../specs/Documents.md#reading-a-store)), fires the creation, change and removal sends of the
+replaced entries and is refused where a block could not write or the host is not idle.
+
+---
+
+## Test: an internal type is read against its Program
+
+The entries take the defaults of the state's record, a field equal to its default may be omitted, and the load is one
+transaction with an `@Transaction` entry.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-load-internal-type
+sources:
+  - name: store-load-internal-type.ges
+    program: main
+stepActions:
+  look:
+    - loadStores: { document: ":Store(@Unit)\n1: [hp: 30, name: 'One']\n2: [name: 'Two']\n" }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+record :Unit as { hp: :Number clamped between 0 and 100 default 50, name: :Text default '' }
+handle @Unit of :Unit with id :Number integer between 1 and 99
+on Look {
+  emit Out(keys: @Unit[:keys], hp: @Unit(1).hp, name: @Unit(2).name, other: @Unit(2).hp, logged: @Transaction[:count], status: @Transaction(1).status)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| look | Look | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  look:
+    input:
+      args: []
+    local:
+      - name: Out
+        args:
+          - name: keys
+            value: { type: ":List", items: [{ type: ":Handle", value: "@Unit:1" }, { type: ":Handle", value: "@Unit:2" }] }
+          - { name: hp, value: { type: ":Number.int64", value: "30" } }
+          - { name: name, value: { type: ":Text", value: "Two" } }
+          - { name: other, value: { type: ":Number.int64", value: "50" } }
+          - { name: logged, value: { type: ":Number.int64", value: "1" } }
+          - { name: status, value: { type: ":Tag", value: "applied" } }
+```
+
+---
+
+## Test: a key outside the declared range or a broken field rule loads nothing
+
+An id outside the handle's range is `store.invalidId` at the key, a List longer than its field's bound is
+`document.outOfRange`; neither load starts a transaction.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-load-internal-rules
+sources:
+  - name: store-load-internal-rules.ges
+    program: main
+stepActions:
+  look:
+    - loadStores: { document: ":Store(@Unit)\n1: [hp: 30]\n100: [hp: 1]\n" }
+      expectError: { phase: store, code: store.invalidId, line: 3, column: 1 }
+    - loadStores: { document: ":Store(@Unit)\n1: [tags: ['a', 'b', 'c']]\n" }
+      expectError: { phase: store, code: document.outOfRange }
+```
+
+### Source code under test
+
+```ges
+module main
+record :Unit as { hp: :Number default 50, tags: :List(:Text) max 2 default [] }
+handle @Unit of :Unit with id :Number integer between 1 and 99
+on Look {
+  emit Out(count: @Unit[:count], logged: @Transaction[:count])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| look | Look | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  look:
+    input:
+      args: []
+    local:
+      - name: Out
+        args:
+          - { name: count, value: { type: ":Number.int64", value: "0" } }
+          - { name: logged, value: { type: ":Number.int64", value: "0" } }
+```
+
+---
+
+## Test: several types load as one commit and a failing type loads nothing
+
+A document of two types replaces both in one transaction. A later document whose second type cannot be read loads
+neither type, and a load of only `@Squad` leaves `@Unit` untouched. A requested type the header does not name is
+`store.typeNotInHeader`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-load-several-types
+sources:
+  - name: store-load-several-types.ges
+    program: main
+stepActions:
+  first:
+    - loadStores: { document: ":Store(@Unit, @Squad)\n@Unit {\n  1: [hp: 5]\n  2: [hp: 6]\n}\n@Squad {\n  1: [size: 3]\n}\n" }
+      expectResult: true
+  second:
+    - loadStores: { document: ":Store(@Unit, @Squad)\n@Unit {\n  3: [hp: 7]\n}\n@Squad {\n  1: [weight: 3]\n}\n" }
+      expectError: { phase: store, code: document.unknownField, line: 6, column: 7 }
+    - loadStores: { document: ":Store(@Unit, @Squad)\n@Unit {\n  3: [hp: 7]\n}\n@Squad {\n  2: [size: 4]\n}\n", types: [Squad] }
+      expectResult: true
+    - loadStores: { document: ":Store(@Unit)\n3: [hp: 7]\n", types: [Squad] }
+      expectError: { phase: store, code: store.typeNotInHeader, line: 1, column: 1 }
+```
+
+### Source code under test
+
+```ges
+module main
+record :Unit as { hp: :Number default 50 }
+handle @Unit of :Unit with id :Number integer between 1 and 99
+record :Squad as { size: :Number default 0 }
+handle @Squad of :Squad with id :Number integer between 1 and 9
+on Look {
+  emit Out(units: @Unit[:keys], squads: @Squad[:keys], logged: @Transaction[:count])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| first | Look | completion | |
+| second | Look | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  first:
+    input:
+      args: []
+    local:
+      - name: Out
+        args:
+          - name: units
+            value: { type: ":List", items: [{ type: ":Handle", value: "@Unit:1" }, { type: ":Handle", value: "@Unit:2" }] }
+          - name: squads
+            value: { type: ":List", items: [{ type: ":Handle", value: "@Squad:1" }] }
+          - { name: logged, value: { type: ":Number.int64", value: "1" } }
+  second:
+    input:
+      args: []
+    local:
+      - name: Out
+        args:
+          - name: units
+            value: { type: ":List", items: [{ type: ":Handle", value: "@Unit:1" }, { type: ":Handle", value: "@Unit:2" }] }
+          - name: squads
+            value: { type: ":List", items: [{ type: ":Handle", value: "@Squad:2" }] }
+          - { name: logged, value: { type: ":Number.int64", value: "2" } }
+```
+
+---
+
+## Test: a load replaces a store and fires its sends
+
+Entry 1 is removed, entry 2 changes and entry 3 is created, which is a change too; the watchers of the store fire after the load like after a
+block. A second load of the same entries changes nothing and fires no change.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-load-fires-sends
+sources:
+  - name: store-load-fires-sends.ges
+    program: main
+stepActions:
+  load:
+    - loadStores: { document: ":Store(@Unit)\n2: [hp: 30]\n3: [hp: 40]\n" }
+      expectResult: true
+  again:
+    - loadStores: { document: ":Store(@Unit)\n2: [hp: 30]\n3: [hp: 40]\n" }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+record :Unit as { hp: :Number default 50 }
+handle @Unit of :Unit with id :Number integer between 1 and 99
+on Seed {
+  transaction { set @Unit(1).hp to 10; set @Unit(2).hp to 20 }
+  emit on every creation of @Unit as unit named 'created' Created(unit: unit)
+  emit on every change of @Unit as unit named 'changed' Changed(unit: unit)
+  emit on every removal of @Unit as unit named 'removed' Removed(unit: unit)
+}
+on Look {
+  emit Out(keys: @Unit[:keys], hp: @Unit(2).hp)
+}
+on Created(unit as @Unit) { emit Seen(kind: 'created', unit: unit) }
+on Changed(unit as @Unit) { emit Seen(kind: 'changed', unit: unit) }
+on Removed(unit as @Unit) { emit Seen(kind: 'removed', unit: unit) }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| seed | Seed | completion | |
+| load | Look | completion | |
+| again | Look | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  seed:
+    input:
+      args: []
+  load:
+    input:
+      args: []
+    local:
+      - { name: Created, args: [{ name: unit, value: { type: ":Handle", value: "@Unit:3" } }] }
+      - { name: Changed, args: [{ name: unit, value: { type: ":Handle", value: "@Unit:2" } }] }
+      - { name: Changed, args: [{ name: unit, value: { type: ":Handle", value: "@Unit:3" } }] }
+      - { name: Removed, args: [{ name: unit, value: { type: ":Handle", value: "@Unit:1" } }] }
+      - name: Seen
+        args:
+          - { name: kind, value: { type: ":Text", value: created } }
+          - { name: unit, value: { type: ":Handle", value: "@Unit:3" } }
+      - name: Seen
+        args:
+          - { name: kind, value: { type: ":Text", value: changed } }
+          - { name: unit, value: { type: ":Handle", value: "@Unit:2" } }
+      - name: Seen
+        args:
+          - { name: kind, value: { type: ":Text", value: changed } }
+          - { name: unit, value: { type: ":Handle", value: "@Unit:3" } }
+      - name: Seen
+        args:
+          - { name: kind, value: { type: ":Text", value: removed } }
+          - { name: unit, value: { type: ":Handle", value: "@Unit:1" } }
+      - name: Out
+        args:
+          - name: keys
+            value: { type: ":List", items: [{ type: ":Handle", value: "@Unit:2" }, { type: ":Handle", value: "@Unit:3" }] }
+          - { name: hp, value: { type: ":Number.int64", value: "30" } }
+  again:
+    input:
+      args: []
+    local:
+      - name: Out
+        args:
+          - name: keys
+            value: { type: ":List", items: [{ type: ":Handle", value: "@Unit:2" }, { type: ":Handle", value: "@Unit:3" }] }
+          - { name: hp, value: { type: ":Number.int64", value: "30" } }
+```
+
+---
+
+## Test: a load over the storage limit loads nothing
+
+The commit checks the storage limit like a block's; the rejected load keeps the store and logs its reason.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-load-storage-limit
+sources:
+  - name: store-load-storage-limit.ges
+    program: main
+stepActions:
+  look:
+    - setStorageLimit: "64"
+      expectResult: true
+    - loadStores: { document: ":Store(@Unit)\n1: [name: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa']\n2: [name: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb']\n" }
+      expectResult: false
+```
+
+### Source code under test
+
+```ges
+module main
+record :Unit as { name: :Text default '' }
+handle @Unit of :Unit with id :Number integer between 1 and 99
+on Look {
+  emit Out(count: @Unit[:count], logged: @Transaction[:count], reason: @Transaction(1).reason)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| look | Look | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  look:
+    input:
+      args: []
+    local:
+      - name: Out
+        args:
+          - { name: count, value: { type: ":Number.int64", value: "0" } }
+          - { name: logged, value: { type: ":Number.int64", value: "1" } }
+          - { name: reason, value: { type: ":Tag", value: "storageLimit" } }
+```
+
+---
+
+## Test: a load from a host callback is refused
+
+A native handler runs while the host pumps, so its load is refused and nothing changes.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-load-from-callback
+sources:
+  - name: store-load-from-callback.ges
+    program: main
+nativeHandlers:
+  - id: loader
+    message: Load
+    actions:
+      - loadStores: { document: ":Store(@Unit)\n1: [hp: 5]\n" }
+        expectResult: false
+```
+
+### Source code under test
+
+```ges
+module main
+record :Unit as { hp: :Number default 50 }
+handle @Unit of :Unit with id :Number integer between 1 and 99
+on Go { emit Load() }
+on Look { emit Out(count: @Unit[:count], logged: @Transaction[:count]) }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| go | Go | completion | |
+| look | Look | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  go:
+    input:
+      args: []
+    local:
+      - { name: Load }
+  look:
+    input:
+      args: []
+    local:
+      - name: Out
+        args:
+          - { name: count, value: { type: ":Number.int64", value: "0" } }
+          - { name: logged, value: { type: ":Number.int64", value: "0" } }
+```
+
+---
+
+## Test: a read-only or cached type refuses a load
+
+A load into a type only a read-only source serves is rejected with `#readOnly`, a load into a cached type with
+`#notOwned`; both are logged transactions that change nothing.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-load-refused-types
+sources:
+  - name: store-load-refused-types.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Drone of :Contact with id :Number integer between 0 and 255\n"]
+  resolvers: [Target, Drone]
+  access: { Target: readOnly }
+  caches: [Drone]
+  answers:
+    - { handle: "@Target:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\n" }
+stepActions:
+  look:
+    - loadStores: { document: ":Store(@Target)\n3: [label: 'Beta', strength: 1]\n" }
+      expectResult: false
+    - loadStores: { document: ":Store(@Drone)\n3: [label: 'Beta', strength: 1]\n" }
+      expectResult: false
+```
+
+### Source code under test
+
+```ges
+module main
+on Look(target as @Target) {
+  emit Out(strength: target.strength, first: @Transaction(1).reason, second: @Transaction(2).reason)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| look | Look | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  look:
+    input:
+      args:
+        - { name: target, value: { type: ":Handle", value: "@Target:3" } }
+    local:
+      - name: Out
+        args:
+          - { name: strength, value: { type: ":Number.int64", value: "42" } }
+          - { name: first, value: { type: ":Tag", value: "readOnly" } }
+          - { name: second, value: { type: ":Tag", value: "notOwned" } }
+```
+
+---
+
+## Test: a writable native source takes a load as one commit
+
+The source lists entries 3 and 9; the load keeps 3 with new fields, removes 9 and creates 5, and the source answers
+the loaded states.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-load-writable-source
+sources:
+  - name: store-load-writable-source.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  resolvers: []
+  sources: [Target]
+  access: { Target: writable }
+  lists:
+    - type: "Target"
+      handles: ["@Target:9", "@Target:3"]
+  answers:
+    - { handle: "@Target:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\n" }
+    - { handle: "@Target:9", document: ":Schema(:Contact)\nlabel: 'Omega'\nstrength: 1\n" }
+stepActions:
+  look:
+    - loadStores: { document: ":Store(@Target)\n3: [label: 'Alpha', strength: 7]\n5: [label: 'Five', strength: 5]\n" }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on Look(kept as @Target, gone as @Target, fresh as @Target) {
+  emit Out(kept: kept.strength, gone: gone.label has value, fresh: fresh.label, status: @Transaction(1).status)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| look | Look | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  look:
+    input:
+      args:
+        - { name: kept, value: { type: ":Handle", value: "@Target:3" } }
+        - { name: gone, value: { type: ":Handle", value: "@Target:9" } }
+        - { name: fresh, value: { type: ":Handle", value: "@Target:5" } }
+    local:
+      - name: Out
+        args:
+          - { name: kept, value: { type: ":Number.int64", value: "7" } }
+          - { name: gone, value: { type: ":Boolean", value: false } }
+          - { name: fresh, value: { type: ":Text", value: "Five" } }
+          - { name: status, value: { type: ":Tag", value: "applied" } }
+```

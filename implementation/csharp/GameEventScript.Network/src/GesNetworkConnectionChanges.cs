@@ -1,0 +1,234 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+
+using System;
+using System.Collections.Generic;
+using GameEventScript.Api;
+using GameEventScript.Runtime.Values;
+using GameEventScript.Runtime.Vm;
+using Link = GameEventScript.Network.GesNetworkStoreLink;
+
+namespace GameEventScript.Network;
+
+// Change requests across a connection (specs/Network.md#change-requests): the receiver of a store sends the operations of
+// a host's block to the owner, whose host decides them; the owner sends the answer back.
+public sealed partial class GesNetworkConnection
+{
+    // The entry forms of an operation on the wire.
+    private const byte NoEntry = 0;
+    private const byte StoreEntry = 1;
+    private const byte RootEntry = 2;
+
+    private ChangeEnd? _changeEnd;
+    private readonly List<GesChangeOperation> _changeOperations = [];
+
+    /// <summary>
+    /// Gets the route a writer host registers with <see cref="GesHostBuilder.WithChangeRoute"/> for each type whose store
+    /// this side receives: it sends the operations of a block to the owner as one change request. Its send throws, which
+    /// rejects the block with <see cref="GesTransactionReason.Unreachable"/>, when the connection is not connected, an
+    /// operation names a type without a store this side receives, or the request does not fit the send queue or a store
+    /// frame. The owner's answer arrives as a <see cref="GesNetworkEventKind.ChangeAnswered"/> event.
+    /// </summary>
+    public IGesChangeRoute ChangeRoute => _changeEnd ??= new ChangeEnd(this);
+
+    /// <summary>
+    /// Gets the sink an owner host passes to <see cref="GameEventScriptHost.SubmitChangeRequest"/> with the request of a
+    /// <see cref="GesNetworkEventKind.ChangeRequested"/> event; it sends the answer as <see cref="AnswerChange"/> does.
+    /// </summary>
+    public IGesChangeAnswerSink ChangeAnswers => _changeEnd ??= new ChangeEnd(this);
+
+    /// <summary>
+    /// Sends the answer to a change request this side received to the other side, which reports it as a
+    /// <see cref="GesNetworkEventKind.ChangeAnswered"/> event. An answer waits in the send queue regardless of its byte
+    /// limit. Never throws for the connection's state.
+    /// </summary>
+    /// <param name="request">The request of a <see cref="GesNetworkEventKind.ChangeRequested"/> event.</param>
+    /// <param name="reason"><see cref="GesTransactionReason.None"/> when applied, otherwise the reason of the rejection.</param>
+    /// <param name="detail">The detail tag name of a rejection, without <c>#</c>, or <see langword="null"/>.</param>
+    /// <returns>The send status.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="request"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">
+    /// The request's first operation names a type without a store this side owns, the reason is undefined, or the detail is no
+    /// tag name or comes with an application.
+    /// </exception>
+    public GesNetworkSendStatus AnswerChange(GesChangeRequest request, GesTransactionReason reason, string? detail = null)
+    {
+        if (request is null) throw new ArgumentNullException(nameof(request));
+        var index = StoreIndex(request.Operations[0].TypeName, true);
+        if (reason is < GesTransactionReason.None or > GesTransactionReason.PendingLimit) throw new ArgumentException($"The reason {reason} is not defined.", nameof(reason));
+        if (detail is not null && (reason == GesTransactionReason.None || !IsDetail(detail)))
+            throw new ArgumentException($"'{detail}' is no detail of this answer.", nameof(detail));
+        if (State != GesNetworkState.Connected) return GesNetworkSendStatus.NotConnected;
+        return SendChangeAnswer(index, request.Transaction, reason, detail);
+    }
+
+    // Queues an answer on a store's channel, regardless of the byte limit.
+    private GesNetworkSendStatus SendChangeAnswer(int index, long transaction, GesTransactionReason reason, string? detail)
+    {
+        _storeFrame.Clear();
+        _storeFrame.WriteByte(Link.ChangeAnswer);
+        _storeFrame.WriteVarint((ulong)transaction);
+        _storeFrame.WriteText(reason == GesTransactionReason.None ? string.Empty : GesTransactionLog.ReasonTag(reason));
+        _storeFrame.WriteText(detail ?? string.Empty);
+        if (!HasStoreRoom(_storeFrame.Length, false)) return GesNetworkSendStatus.QueueFull;
+        EnqueueStoreFrame(index, _storeFrame.Span);
+        return GesNetworkSendStatus.Queued;
+    }
+
+    // Writer: queues the operations of a block as one change request on the channel of its first operation's store.
+    private void SendChangeRequest(long transactionId, IReadOnlyList<GesChangeOperation> operations)
+    {
+        if (operations is null) throw new ArgumentNullException(nameof(operations));
+        if (operations.Count == 0 || transactionId < 1) throw new ArgumentException("A change request has a transaction id and at least one operation.");
+        if (State != GesNetworkState.Connected) throw new InvalidOperationException("The connection is not connected.");
+        _storeFrame.Clear();
+        _storeFrame.WriteByte(Link.ChangeRequest);
+        _storeFrame.WriteVarint((ulong)transactionId);
+        _storeFrame.WriteVarint((ulong)operations.Count);
+        var first = -1;
+        foreach (var operation in operations)
+        {
+            var index = StoreIndex(operation.TypeName, false);
+            if (first < 0) first = index;
+            _storeFrame.WriteVarint((ulong)index);
+            _storeFrame.WriteByte((byte)operation.Verb);
+            if (operation.Entry is not { } entry)
+            {
+                _storeFrame.WriteByte(NoEntry);
+            }
+            else
+            {
+                _storeFrame.WriteByte(string.Equals(entry.TypeName, operation.TypeName, StringComparison.Ordinal) ? StoreEntry : RootEntry);
+                GesEntryDelta.WriteIdentity(_storeFrame, entry);
+            }
+
+            _storeFrame.WriteText(operation.Field ?? string.Empty);
+            _storeFrame.WriteVarint((ulong)operation.Index);
+            _storeFrame.WriteText(operation.Operand.ToJson());
+        }
+
+        if (_storeFrame.Length > _storeLinks[first].FrameLimit) throw new InvalidOperationException("The change request does not fit a store frame.");
+        if (!HasStoreRoom(_storeFrame.Length, true)) throw new InvalidOperationException("The send queue is full.");
+        EnqueueStoreFrame(first, _storeFrame.Span);
+    }
+
+    // Handles a change request at the owner or an answer at the receiver. False when it closed the connection.
+    private bool ReceiveChangeFrame(int index, Link link, ReadOnlySpan<byte> message)
+    {
+        var request = message[0] == Link.ChangeRequest;
+        if (request != link.Owner) return Fail(GesNetworkCodes.Malformed);
+        try
+        {
+            return request ? ReceiveChangeRequest(index, message) : ReceiveChangeAnswer(index, message);
+        }
+        catch (GesWireException exception)
+        {
+            return Fail(GesNetworkCodes.Malformed, exception.Message);
+        }
+        catch (Exception exception) when (exception is GesMessageFormatException or ArgumentException or OverflowException)
+        {
+            // Operations that are well formed on the wire but do not form a request close the connection as well.
+            return Fail(GesNetworkCodes.Malformed);
+        }
+    }
+
+    // Owner: reads a request. Stores that do not accept changes answer #noRight and an unowned one #notOwned at once;
+    // otherwise the host decides it.
+    private bool ReceiveChangeRequest(int index, ReadOnlySpan<byte> message)
+    {
+        var cursor = new GesWireCursor(message.Slice(1));
+        var transaction = checked((long)cursor.ReadVarint());
+        var count = cursor.ReadCount(message.Length);
+        if (count == 0) return Fail(GesNetworkCodes.Malformed);
+        _changeOperations.Clear();
+        var accepts = true;
+        for (var position = 0; position < count; position++)
+        {
+            var store = checked((int)cursor.ReadVarint());
+            if (store >= _storeLinks.Length || !_storeLinks[store].Owner || (position == 0 && store != index)) return Fail(GesNetworkCodes.Malformed);
+            var link = _storeLinks[store];
+            accepts &= link.Store.AcceptsChanges;
+            var verb = cursor.ReadByte();
+            if (verb > (byte)GesChangeVerb.RemoveAll) return Fail(GesNetworkCodes.Malformed);
+            var entry = cursor.ReadByte() switch
+            {
+                NoEntry => null,
+                StoreEntry => GesEntryDelta.ReadIdentity(ref cursor, link.Type),
+                RootEntry when verb == (byte)GesChangeVerb.RemoveAll && link.Type.Root is { } root => GesEntryDelta.ReadIdentity(ref cursor, root),
+                _ => throw new GesWireException(GesWireException.TypeMismatch, "entry"),
+            };
+            var field = cursor.ReadText(link.FrameLimit);
+            var element = checked((int)cursor.ReadVarint());
+            var operand = GesValue.FromJson(cursor.ReadText(link.FrameLimit));
+            _changeOperations.Add(new GesChangeOperation((GesChangeVerb)verb, link.Type.Name, entry, field.Length == 0 ? null : field, element, operand));
+        }
+
+        if (!cursor.AtEnd || transaction < 1) return Fail(GesNetworkCodes.Malformed);
+        var first = _storeLinks[index];
+        if (!accepts) return Answered(SendChangeAnswer(index, transaction, GesTransactionReason.NoRight, null));
+        if (first.Binding is null) return Answered(SendChangeAnswer(index, transaction, GesTransactionReason.NotOwned, null));
+        var received = new GesChangeRequest(first.Party, transaction, _changeOperations);
+        _changeOperations.Clear();
+        return ReserveEvent(GesNetworkEventKind.ChangeRequested, index, 0, Counter.None, string.Empty, string.Empty, false, -1, 0, 0, out _, received)
+            || Fail(GesNetworkCodes.QueueFull);
+    }
+
+    private bool Answered(GesNetworkSendStatus status) => status == GesNetworkSendStatus.Queued || Fail(GesNetworkCodes.QueueFull);
+
+    // Receiver: reads an answer and reports it.
+    private bool ReceiveChangeAnswer(int index, ReadOnlySpan<byte> message)
+    {
+        var cursor = new GesWireCursor(message.Slice(1));
+        var transaction = checked((long)cursor.ReadVarint());
+        var tag = cursor.ReadText(Link.MaxModuleBytes);
+        var detail = cursor.ReadText(Link.MaxModuleBytes);
+        if (!cursor.AtEnd || transaction < 1) return Fail(GesNetworkCodes.Malformed);
+        var reason = GesTransactionReason.None;
+        if (tag.Length > 0 && !TryReason(tag, out reason)) return Fail(GesNetworkCodes.Malformed);
+        if (detail.Length > 0 && (reason == GesTransactionReason.None || !IsDetail(detail))) return Fail(GesNetworkCodes.Malformed);
+        return ReserveEvent(GesNetworkEventKind.ChangeAnswered, index, 0, Counter.None, string.Empty, detail, false, -1, transaction, (long)reason, out _)
+            || Fail(GesNetworkCodes.QueueFull);
+    }
+
+    // The reason of a rejection tag, such as noRight.
+    private static bool TryReason(string tag, out GesTransactionReason reason)
+    {
+        for (var candidate = GesTransactionReason.StorageLimit; candidate <= GesTransactionReason.PendingLimit; candidate++)
+        {
+            if (!string.Equals(GesTransactionLog.ReasonTag(candidate), tag, StringComparison.Ordinal)) continue;
+            reason = candidate;
+            return true;
+        }
+
+        reason = GesTransactionReason.None;
+        return false;
+    }
+
+    // Whether a text is a tag name a rejection may carry as its detail.
+    private static bool IsDetail(string detail)
+    {
+        try
+        {
+            GesChangeDecision.Reject(GesTransactionReason.Refused, detail);
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+    }
+
+    // The route and the answer sink of a connection.
+    private sealed class ChangeEnd(GesNetworkConnection connection) : IGesChangeRoute, IGesChangeAnswerSink
+    {
+        public void Send(long transactionId, IReadOnlyList<GesChangeOperation> operations) => connection.SendChangeRequest(transactionId, operations);
+
+        public void ChangeAnswered(GesChangeRequest request, GesChangeAnswer answer)
+        {
+            // An answer the queue cannot take would leave the writer waiting, so it closes the connection as an automatic one does.
+            if (connection.State == GesNetworkState.Connected && connection.Network.FindStore(request.Operations[0].TypeName) is { } store && connection._storeLinks[store.Index].Owner
+                && connection.SendChangeAnswer(store.Index, request.Transaction, answer.Reason, answer.Detail) != GesNetworkSendStatus.Queued)
+                connection.Fail(GesNetworkCodes.QueueFull);
+        }
+    }
+}

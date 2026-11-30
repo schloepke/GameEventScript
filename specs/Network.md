@@ -533,6 +533,29 @@ Script-declared handle types never travel: a network names only handle types of 
 types have no store or route. A per-field marker that sends one field's state while another field of the same type
 sends handles alone is not part of this version: the choice is one per handle type and network.
 
+#### Change requests
+
+A receiver sends the [change requests](HostRuntime.md#change-requests) of its host to the owner of a store whose route
+is `accepting changes from` its side. A connection's `ChangeRoute` (Swift `changeRoute`) is the route a host registers
+for each type whose store this side receives. Its send queues the operations of one block as one request frame on the
+channel of the first operation's store, in block order. It throws, which settles the transaction as `#unreachable`,
+when the connection is not connected, an operation names a type without a store this side receives, or the request does
+not fit a store frame or the send queue's byte limit.
+
+The owner answers a request at once, without an event, when a store the request names does not accept changes
+(`#noRight`) or the first store has no registered resolver (`#notOwned`). Otherwise it reports `changeRequested` with the
+store index and the request, whose author is the party the store's resolver was registered with; a store that accepts
+changes needs a party of at least 1. The host submits the request with `SubmitChangeRequest` and the connection's
+`ChangeAnswers` sink (Swift `changeAnswers`), or answers it with `AnswerChange(request, reason, detail)`. Both queue the
+answer on the request's channel regardless of the send queue's byte limit; an answer that finds the connection no longer
+connected is dropped. When the queue holds its largest number of messages, `AnswerChange` reports `queueFull`, and an
+automatic answer or one through the sink closes the connection with `network.queueFull`.
+
+The receiver reports the answer as `changeAnswered` with the store index, the transaction id of the request, the reason
+(`None` when applied) and the detail; its host passes them to `ReceiveChangeAnswer`. The connection keeps no state of a
+request: a request whose answer never arrives, for example because the connection closed, is settled by the host's
+[timeout](HostRuntime.md#change-requests) or `Reset`.
+
 ### Sending state
 
 > **Since: Unreleased**
@@ -838,6 +861,8 @@ connection ignores received data and sends nothing beyond its `close` packet.
 | `transferProgress` | route index, transfer id, bytes and total of the transfer's message |
 | `transferCancelled` | route index, transfer id, code and whether the peer cancelled it |
 | `storeUpdated` | store index; a receiver cache changed *(Since: Unreleased)* |
+| `changeRequested` | store index and the [change request](#change-requests); owner only *(Since: Unreleased)* |
+| `changeAnswered` | store index, transaction id, reason and detail of an answer; receiver only *(Since: Unreleased)* |
 
 A connection reports events in the order they arise. A `message` event's payload is valid
 until the next event is taken.
@@ -1028,6 +1053,8 @@ byte:
 | `2` resolve request | receiver | varint count; per object its identity |
 | `3` entries | owner | varint count; per object an [entry](Schemas.md#entry-deltas) |
 | `4` forget | receiver | varint count, at least 1; per object its identity |
+| `5` change request | receiver | varint transaction id, at least 1; varint count, at least 1; per operation the varint store index, the verb byte (`0` `set` to `9` `removeAll` in the order of `GesChangeVerb`), an entry byte (`0` none, `1` an identity of the store's type, `2` an identity of its root, for `removeAll` only) followed by the identity, the field text (empty for none), the varint index and the operand as [value JSON](MessageFormat.md) text |
+| `6` change answer | owner | varint transaction id; the reason tag without `#`, empty when applied; the detail tag without `#`, empty for none |
 
 A page fills a frame up to the store frame limit. The receiver closes with `network.malformed` when a kind is unknown or
 sent by the wrong side, an index answer names another module than the oldest unanswered index request or lists an
@@ -1035,6 +1062,11 @@ identity outside it or out of order, an identity, entry or count is malformed, a
 differs from the decoded state, or bytes are left over. The owner closes with `network.malformed` when a forget frame
 has no identity or a malformed one, or bytes are left over; it reads a forget frame at once, even while earlier requests
 wait for room in the send queue.
+A change request on a channel other than its first operation's store, naming a store this side does not own, an unknown
+verb or entry byte, a root identity on another verb or on a type without a root, an operand that is no value, a
+transaction id of 0 or no operation closes the owner with `network.malformed`; so does an answer with an unknown reason,
+a transaction id of 0, or a detail that is no tag name or comes with an application at the receiver. A change request
+frame sent by the owner or an answer sent by the receiver is a kind sent by the wrong side.
 
 ### Transports
 
@@ -1433,6 +1465,7 @@ its `clientDisconnected` event.
 | `message` | client id on the server; route index and payload, borrowed until the handler returns |
 | `tick` | client id on the server; tick number |
 | `transferProgress`, `transferCancelled` | client id on the server; as the connection's events |
+| `changeRequested`, `changeAnswered` | client id on the server; as the connection's events *(Since: Unreleased)* |
 | `received` | the last event of every `poll` that reported at least one `message` or `tick` |
 
 After `received` every state of the latest complete tick and every message of the `poll`

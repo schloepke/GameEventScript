@@ -119,6 +119,15 @@ public enum GesNetworkEventKind: Sendable, Equatable {
     /// A receiver store changed: entries of a fetch, a resolve or sending state arrived. `GesNetworkEvent.route` tells the
     /// store's index in `GesBoundNetwork.stores`.
     case storeUpdated
+    /// The other side sent a change request to stores this side owns and accepts changes for: `GesNetworkEvent.changeRequest`
+    /// holds it, for `GameEventScriptHost.submitChangeRequest(_:sink:)` with `GesNetworkConnection.changeAnswers`.
+    /// `GesNetworkEvent.route` tells the store index of its first operation.
+    case changeRequested
+    /// The owner answered a change request this side sent through `GesNetworkConnection.changeRoute`:
+    /// `GesNetworkEvent.transaction`, `GesNetworkEvent.reason` and `GesNetworkEvent.detail` are the arguments of
+    /// `GameEventScriptHost.receiveChangeAnswer(_:reason:detail:)`. `GesNetworkEvent.route` tells the store index of the
+    /// request's first operation.
+    case changeAnswered
 }
 
 /// One event of a connection.
@@ -132,7 +141,7 @@ public struct GesNetworkEvent {
     public let payload: UnsafeRawBufferPointer
     /// The `network.*` code of a close or the code of a cancelled transfer; empty otherwise.
     public let code: String
-    /// The detail of a close, at most 512 UTF-8 bytes; empty otherwise.
+    /// The detail of a close, at most 512 UTF-8 bytes, or the detail tag name of a change answer; empty otherwise.
     public let detail: String
     /// Whether the peer closed the connection or cancelled the transfer.
     public let byPeer: Bool
@@ -145,6 +154,13 @@ public struct GesNetworkEvent {
     public let total: Int64
     /// The number, 0 to 65535, of a tick event; -1 for other events.
     public let tickNumber: Int
+    /// The request of a `GesNetworkEventKind.changeRequested` event; nil for other events.
+    public var changeRequest: GesChangeRequest? = nil
+    /// This side's transaction id that a `GesNetworkEventKind.changeAnswered` event answers; 0 for other events.
+    public var transaction: Int64 = 0
+    /// The reason of a `GesNetworkEventKind.changeAnswered` event: `GesTransactionReason.none` when the owner applied the
+    /// request, otherwise the reason it rejected it with; `GesTransactionReason.none` for other events.
+    public var reason: GesTransactionReason = .none
 }
 
 /// The limits and timings of a connection. Times are microseconds.

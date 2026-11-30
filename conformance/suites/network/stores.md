@@ -22,6 +22,11 @@ and [store frames](../../../specs/Network.md#store-frames) with the [entry delta
 they carry. Traces follow the [session suite](sessions.md); a store adds `<side> store <index>` for an updated store,
 `<side> fetch <status>` and `<side> resolve <status>` for the calls, and for a read step `<side> cache <type> <count>`
 followed by `<side> entry <id>[ <part>] <version> <value JSON>` per entry, where the version is the native version or `-`.
+[Change requests](../../../specs/Network.md#change-requests) add `<side> change sent` for a sent request,
+`<side> changeRequested <index> <author> <transaction> <count>` followed by
+`<side> operation <verb> <type> <id>[ <part>]|- <field>|- <index> <operand JSON>` per operation for a received one,
+`<side> answer <status>` for an answer and `<side> changeAnswered <index> <transaction> applied|<reason> <detail>|-` for
+a received answer.
 
 ---
 
@@ -920,4 +925,207 @@ network:
     - "server packet 03018080018080048080802001"
     - "client connected"
     - "server closed network.malformed local \"wire.typeMismatch at 'part'\""
+```
+
+---
+
+## Test: A change request reaches the owner and its answer the writer
+
+The client sends two operations of one block on `@Unit`, which the server owns accepting changes from the client. The server reports the request with the party it registered as author; its answer reaches the client with the transaction id.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: change-request-applied
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Drone of :Composition with id :Number integer between 0 and 99 versioned by revision max 65535\nwire schema :Look as { unit: @Unit, drone: @Drone }\nnetwork :Game as {\n  server sends :Look reliable\n  server owns @Unit accepting changes from client\n  server owns @Drone\n}\n"]
+  network: "Game"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Unit", "party": 2, "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
+    - {"change": {"side": "client", "transaction": 7, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "name", "operand": "\"bravo\""}, {"verb": "add", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "mass", "operand": "3"}]}}
+    - {"advance": 1000}
+    - {"advance": 2000}
+    - {"answer": {"side": "server", "reason": "applied"}}
+    - {"advance": 3000}
+    - {"advance": 4000}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "client change sent"
+    - "server changeRequested 1 2 7 2"
+    - "server operation set Unit fleet.alpha name 0 {\"value\":{\"type\":\"Text\",\"value\":\"bravo\"},\"version\":1}"
+    - "server operation add Unit fleet.alpha mass 0 {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"3\"},\"version\":1}"
+    - "server answer queued"
+    - "client changeAnswered 1 7 applied -"
+```
+
+---
+
+## Test: A rejection carries its reason and detail
+
+The owner refuses the request with the detail `#busy`; the writer reports both.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: change-request-refused
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Drone of :Composition with id :Number integer between 0 and 99 versioned by revision max 65535\nwire schema :Look as { unit: @Unit, drone: @Drone }\nnetwork :Game as {\n  server sends :Look reliable\n  server owns @Unit accepting changes from client\n  server owns @Drone\n}\n"]
+  network: "Game"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Unit", "party": 2, "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
+    - {"change": {"side": "client", "transaction": 3, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "name", "operand": "\"bravo\""}]}}
+    - {"advance": 1000}
+    - {"advance": 2000}
+    - {"answer": {"side": "server", "reason": "refused", "detail": "busy"}}
+    - {"advance": 3000}
+    - {"advance": 4000}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "client change sent"
+    - "server changeRequested 1 2 3 1"
+    - "server operation set Unit fleet.alpha name 0 {\"value\":{\"type\":\"Text\",\"value\":\"bravo\"},\"version\":1}"
+    - "server answer queued"
+    - "client changeAnswered 1 3 refused busy"
+```
+
+---
+
+## Test: A store without accepting answers noRight at once
+
+`@Drone` does not accept changes: the owner answers `#noRight` without reporting the request.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: change-request-no-right
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Drone of :Composition with id :Number integer between 0 and 99 versioned by revision max 65535\nwire schema :Look as { unit: @Unit, drone: @Drone }\nnetwork :Game as {\n  server sends :Look reliable\n  server owns @Unit accepting changes from client\n  server owns @Drone\n}\n"]
+  network: "Game"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"change": {"side": "client", "transaction": 5, "operations": [{"verb": "set", "type": "Drone", "entry": {"type": "Drone", "id": 4}, "field": "name", "operand": "\"x\""}]}}
+    - {"advance": 1000}
+    - {"advance": 2000}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "client change sent"
+    - "client changeAnswered 0 5 noRight -"
+```
+
+---
+
+## Test: An unregistered owner answers notOwned at once
+
+The server has not registered a resolver for `@Unit`, so it answers `#notOwned`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: change-request-not-owned
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Drone of :Composition with id :Number integer between 0 and 99 versioned by revision max 65535\nwire schema :Look as { unit: @Unit, drone: @Drone }\nnetwork :Game as {\n  server sends :Look reliable\n  server owns @Unit accepting changes from client\n  server owns @Drone\n}\n"]
+  network: "Game"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"change": {"side": "client", "transaction": 2, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "name", "operand": "\"bravo\""}]}}
+    - {"advance": 1000}
+    - {"advance": 2000}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "client change sent"
+    - "client changeAnswered 1 2 notOwned -"
+```
+
+---
+
+## Test: Change calls of the wrong side are invalid
+
+A store that accepts changes needs a party of at least 1, only the receiver sends requests, a request needs a transaction id, and an answer needs a received request.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: change-wrong-side
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Drone of :Composition with id :Number integer between 0 and 99 versioned by revision max 65535\nwire schema :Look as { unit: @Unit, drone: @Drone }\nnetwork :Game as {\n  server sends :Look reliable\n  server owns @Unit accepting changes from client\n  server owns @Drone\n}\n"]
+  network: "Game"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Unit", "objects": []}}
+    - {"change": {"side": "server", "transaction": 1, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "name", "operand": "\"bravo\""}]}}
+    - {"change": {"side": "client", "transaction": 0, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "name", "operand": "\"bravo\""}]}}
+    - {"answer": {"side": "server", "reason": "applied"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "server error invalidArgument"
+    - "server error invalidArgument"
+    - "client error invalidArgument"
+    - "server error invalidArgument"
 ```

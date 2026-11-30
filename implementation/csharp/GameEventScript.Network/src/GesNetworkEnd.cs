@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System;
+using GameEventScript.Api;
 
 namespace GameEventScript.Network;
 
@@ -85,6 +86,18 @@ public enum GesNetworkEndEventKind
     /// <summary>A receiver store changed; <see cref="GesNetworkEndEvent.Route"/> tells the store's index.</summary>
     StoreUpdated,
 
+    /// <summary>
+    /// The other side sent a change request to stores this side owns; <see cref="GesNetworkEndEvent.ChangeRequest"/> holds it
+    /// and <see cref="GesNetworkEndEvent.Route"/> tells the store index of its first operation.
+    /// </summary>
+    ChangeRequested,
+
+    /// <summary>
+    /// The owner answered a change request this side sent: <see cref="GesNetworkEndEvent.Transaction"/>,
+    /// <see cref="GesNetworkEndEvent.Reason"/> and <see cref="GesNetworkEndEvent.Detail"/> tell the answer.
+    /// </summary>
+    ChangeAnswered,
+
     /// <summary>The last event of a poll that reported at least one message or tick.</summary>
     Received
 }
@@ -109,6 +122,9 @@ public readonly ref struct GesNetworkEndEvent
         TransferId = source.TransferId;
         Bytes = source.Bytes;
         Total = source.Total;
+        ChangeRequest = source.ChangeRequest;
+        Transaction = source.Transaction;
+        Reason = source.Reason;
     }
 
     internal GesNetworkEndEvent(GesNetworkEndEventKind kind, int client, GesNetworkSecurity security)
@@ -136,7 +152,7 @@ public readonly ref struct GesNetworkEndEvent
     /// <summary>Gets the close code of a disconnect or the code of a cancelled transfer; empty for other events.</summary>
     public string Code => _code ?? string.Empty;
 
-    /// <summary>Gets the close detail of a disconnect; empty for other events.</summary>
+    /// <summary>Gets the close detail of a disconnect or the detail tag name of a change answer; empty for other events.</summary>
     public string Detail => _detail ?? string.Empty;
 
     /// <summary>Gets whether the peer closed the connection of a disconnect or cancelled the transfer of a cancelled event.</summary>
@@ -156,6 +172,18 @@ public readonly ref struct GesNetworkEndEvent
 
     /// <summary>Gets the encoded length of a progress event's transfer; 0 for other events.</summary>
     public long Total { get; }
+
+    /// <summary>Gets the request of a <see cref="GesNetworkEndEventKind.ChangeRequested"/> event; <see langword="null"/> for other events.</summary>
+    public GesChangeRequest? ChangeRequest { get; }
+
+    /// <summary>Gets this side's transaction id that a <see cref="GesNetworkEndEventKind.ChangeAnswered"/> event answers; 0 for other events.</summary>
+    public long Transaction { get; }
+
+    /// <summary>
+    /// Gets the reason of a <see cref="GesNetworkEndEventKind.ChangeAnswered"/> event: <see cref="GesTransactionReason.None"/>
+    /// when the owner applied the request; <see cref="GesTransactionReason.None"/> for other events.
+    /// </summary>
+    public GesTransactionReason Reason { get; }
 }
 
 /// <summary>Receives the events of an end during its poll.</summary>
@@ -178,6 +206,8 @@ internal static class GesNetworkEnds
         GesNetworkEventKind.Tick => GesNetworkEndEventKind.Tick,
         GesNetworkEventKind.TransferProgress => GesNetworkEndEventKind.TransferProgress,
         GesNetworkEventKind.StoreUpdated => GesNetworkEndEventKind.StoreUpdated,
+        GesNetworkEventKind.ChangeRequested => GesNetworkEndEventKind.ChangeRequested,
+        GesNetworkEventKind.ChangeAnswered => GesNetworkEndEventKind.ChangeAnswered,
         _ => GesNetworkEndEventKind.TransferCancelled,
     };
 

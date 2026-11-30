@@ -521,7 +521,8 @@ public sealed partial class GesNetworkConnection
         ref readonly var entry = ref _events[_eventHead++];
         if (entry.Counter == Counter.Pending) _pending -= entry.Length;
         else if (entry.Counter == Counter.Bulk) _pendingBulk -= entry.Length;
-        return new GesNetworkEvent(
+        var answer = entry.Kind == GesNetworkEventKind.ChangeAnswered;
+        var next = new GesNetworkEvent(
             entry.Kind,
             entry.Route,
             _arena.AsSpan(entry.Offset, entry.Length),
@@ -529,9 +530,15 @@ public sealed partial class GesNetworkConnection
             entry.Detail,
             entry.ByPeer,
             entry.Kind == GesNetworkEventKind.Tick ? -1 : entry.TransferId,
-            entry.Bytes,
-            entry.Total,
-            entry.Kind == GesNetworkEventKind.Tick ? entry.TransferId : -1);
+            answer ? 0 : entry.Bytes,
+            answer ? 0 : entry.Total,
+            entry.Kind == GesNetworkEventKind.Tick ? entry.TransferId : -1,
+            entry.Item as GameEventScript.Api.GesChangeRequest,
+            answer ? entry.Bytes : 0,
+            answer ? (GameEventScript.Api.GesTransactionReason)entry.Total : GameEventScript.Api.GesTransactionReason.None);
+        // A taken event keeps no request alive.
+        if (entry.Item is not null) _events[_eventHead - 1] = default;
+        return next;
     }
 
     // Moves the pending events and their payloads to the front once the taken ones occupy at least as much as the pending
@@ -546,7 +553,7 @@ public sealed partial class GesNetworkConnection
         for (var i = 0; i < count; i++)
         {
             ref readonly var entry = ref _events[_eventHead + i];
-            _events[i] = new EventEntry(entry.Kind, entry.Route, entry.Offset - taken, entry.Length, entry.Counter, entry.Code, entry.Detail, entry.ByPeer, entry.TransferId, entry.Bytes, entry.Total);
+            _events[i] = new EventEntry(entry.Kind, entry.Route, entry.Offset - taken, entry.Length, entry.Counter, entry.Code, entry.Detail, entry.ByPeer, entry.TransferId, entry.Bytes, entry.Total, entry.Item);
         }
 
         Array.Clear(_events, count, _eventCount - count);
@@ -629,7 +636,8 @@ public sealed partial class GesNetworkConnection
         int transferId,
         long bytes,
         long total,
-        out Span<byte> reserved)
+        out Span<byte> reserved,
+        object? item = null)
     {
         reserved = default;
         if (_eventCount - _eventHead >= MaxPendingEvents && kind != GesNetworkEventKind.Closed) return false;
@@ -647,7 +655,7 @@ public sealed partial class GesNetworkConnection
         if (_eventCount == _events.Length) Array.Resize(ref _events, _events.Length * 2);
         if (_arena.Length - _arenaLength < length)
             Array.Resize(ref _arena, (int)Math.Min(Math.Max(Math.Max((long)_arena.Length * 2, 256), (long)_arenaLength + length), int.MaxValue));
-        _events[_eventCount++] = new EventEntry(kind, route, _arenaLength, length, counter, code, detail, byPeer, transferId, bytes, total);
+        _events[_eventCount++] = new EventEntry(kind, route, _arenaLength, length, counter, code, detail, byPeer, transferId, bytes, total, item);
         reserved = _arena.AsSpan(_arenaLength, length);
         _arenaLength += length;
         return true;
@@ -699,7 +707,8 @@ public sealed partial class GesNetworkConnection
         bool byPeer,
         int transferId,
         long bytes,
-        long total)
+        long total,
+        object? item = null)
     {
         internal readonly GesNetworkEventKind Kind = kind;
         internal readonly int Route = route;
@@ -712,5 +721,7 @@ public sealed partial class GesNetworkConnection
         internal readonly int TransferId = transferId;
         internal readonly long Bytes = bytes;
         internal readonly long Total = total;
+        // The change request of a change requested event.
+        internal readonly object? Item = item;
     }
 }

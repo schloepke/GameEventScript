@@ -791,7 +791,8 @@ request with id 0 and every pending one with `#unreachable`. The observer receiv
 
 **Sending.** A host sends change requests for a type another side owns through a *route*,
 `WithChangeRoute(type, route)` (Swift `withChangeRoute(_:for:)`): an `IGesChangeRoute` (Swift `GesChangeRoute`) per external
-type with a state that has no owned source on this host, usually one network connection for the types of one owner. A
+type with a state that has no owned source on this host, usually one [network connection](Network.md#change-requests)
+for the types of one owner. A
 block that writes only routed types of one route stages no state: its commit records the verbs as `GesChangeOperation`s
 in block order, takes the next transaction id, logs it as `#pending` and calls `Send(id, operations)` on the route
 before the handler continues; the operations are valid only during the call. A block that also writes a type of

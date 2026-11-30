@@ -1,0 +1,190 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+
+@_spi(Network) import GameEventScriptRuntime
+
+// Change requests across a connection (specs/Network.md#change-requests): the receiver of a store sends the operations of
+// a host's block to the owner, whose host decides them; the owner sends the answer back.
+extension GesNetworkConnection {
+    private typealias Link = GesNetworkStoreLink
+
+    // The entry forms of an operation on the wire.
+    private static let noEntry: UInt8 = 0
+    private static let storeEntry: UInt8 = 1
+    private static let rootEntry: UInt8 = 2
+
+    // The verbs in wire order.
+    private static let verbs: [GesChangeVerb] = [.set, .add, .subtract, .scale, .raise, .lower, .append, .removeFirst, .remove, .removeAll]
+
+    /// The route a writer host registers with `GesHostBuilder.withChangeRoute(_:route:)` for each type whose store this
+    /// side receives: it sends the operations of a block to the owner as one change request. Its send throws, which rejects
+    /// the block with `GesTransactionReason.unreachable`, when the connection is not connected, an operation names a type
+    /// without a store this side receives, or the request does not fit the send queue or a store frame. The owner's answer
+    /// arrives as a `GesNetworkEventKind.changeAnswered` event.
+    public var changeRoute: any GesChangeRoute { changeEnd }
+
+    /// The sink an owner host passes to `GameEventScriptHost.submitChangeRequest(_:sink:)` with the request of a
+    /// `GesNetworkEventKind.changeRequested` event; it sends the answer as `answerChange(_:reason:detail:)` does.
+    public var changeAnswers: any GesChangeAnswerSink { changeEnd }
+
+    private var changeEnd: ChangeEnd {
+        if let end = changeEndStorage { return end }
+        let end = ChangeEnd(self)
+        changeEndStorage = end
+        return end
+    }
+
+    /// Sends the answer to a change request this side received to the other side, which reports it as a
+    /// `GesNetworkEventKind.changeAnswered` event. An answer waits in the send queue regardless of its byte limit. Never
+    /// throws for the connection's state.
+    /// - Parameters:
+    ///   - request: The request of a `GesNetworkEventKind.changeRequested` event.
+    ///   - reason: `GesTransactionReason.none` when applied, otherwise the reason of the rejection.
+    ///   - detail: The detail tag name of a rejection, without `#`, or nil.
+    /// - Returns: The send status.
+    /// - Throws: `GesApiError.invalidArgument` when the request's first operation names a type without a store this side
+    ///   owns, or the detail is no tag name or comes with an application.
+    public func answerChange(_ request: GesChangeRequest, reason: GesTransactionReason, detail: String? = nil) throws -> GesNetworkSendStatus {
+        let index = try storeIndex(request.operations[0].typeName, true)
+        if let detail, reason == .none || !Self.isDetail(detail) { throw GesApiError.invalidArgument("'\(detail)' is no detail of this answer.") }
+        if state != .connected { return .notConnected }
+        return sendChangeAnswer(index, request.transaction, reason, detail)
+    }
+
+    // Queues an answer on a store's channel, regardless of the byte limit.
+    func sendChangeAnswer(_ index: Int, _ transaction: Int64, _ reason: GesTransactionReason, _ detail: String?) -> GesNetworkSendStatus {
+        storeFrame.clear()
+        storeFrame.writeByte(Link.changeAnswer)
+        storeFrame.writeVarint(UInt64(transaction))
+        storeFrame.writeText(reason == .none ? "" : reason.tagName)
+        storeFrame.writeText(detail ?? "")
+        if !hasStoreRoom(storeFrame.length, false) { return .queueFull }
+        enqueueStoreFrame(index)
+        return .queued
+    }
+
+    // Writer: queues the operations of a block as one change request on the channel of its first operation's store.
+    func sendChangeRequest(_ transactionId: Int64, _ operations: [GesChangeOperation]) throws {
+        if operations.isEmpty || transactionId < 1 { throw GesApiError.invalidArgument("A change request has a transaction id and at least one operation.") }
+        if state != .connected { throw GesApiError.invalidOperation("The connection is not connected.") }
+        storeFrame.clear()
+        storeFrame.writeByte(Link.changeRequest)
+        storeFrame.writeVarint(UInt64(transactionId))
+        storeFrame.writeVarint(UInt64(operations.count))
+        var first = -1
+        for operation in operations {
+            let index = try storeIndex(operation.typeName, false)
+            if first < 0 { first = index }
+            storeFrame.writeVarint(UInt64(index))
+            storeFrame.writeByte(UInt8(Self.verbs.firstIndex(of: operation.verb)!))
+            if let entry = operation.entry {
+                storeFrame.writeByte(entry.typeName.utf16.elementsEqual(operation.typeName.utf16) ? Self.storeEntry : Self.rootEntry)
+                GesEntryDelta.writeIdentity(storeFrame, entry)
+            } else {
+                storeFrame.writeByte(Self.noEntry)
+            }
+            storeFrame.writeText(operation.field ?? "")
+            storeFrame.writeVarint(UInt64(operation.index))
+            storeFrame.writeText(try operation.operand.json())
+        }
+        if storeFrame.length > storeLinks[first].frameLimit { throw GesApiError.invalidOperation("The change request does not fit a store frame.") }
+        if !hasStoreRoom(storeFrame.length, true) { throw GesApiError.invalidOperation("The send queue is full.") }
+        enqueueStoreFrame(first)
+    }
+
+    // Handles a change request at the owner or an answer at the receiver. False when it closed the connection.
+    func receiveChangeFrame(_ index: Int, _ link: GesNetworkStoreLink, _ message: [UInt8]) -> Bool {
+        let request = message[0] == Link.changeRequest
+        if request != link.owner { return fail(GesNetworkCodes.malformed) }
+        do {
+            return request ? try receiveChangeRequest(index, message) : try receiveChangeAnswer(index, message)
+        } catch let error as GesWireError {
+            return fail(GesNetworkCodes.malformed, error.detail.isEmpty ? "\(error.code) at '\(error.path)'" : "\(error.code) at '\(error.path)': \(error.detail)")
+        } catch {
+            // Operations that are well formed on the wire but do not form a request close the connection as well.
+            return fail(GesNetworkCodes.malformed)
+        }
+    }
+
+    // Owner: reads a request. Stores that do not accept changes answer #noRight and an unowned one #notOwned at once;
+    // otherwise the host decides it.
+    private func receiveChangeRequest(_ index: Int, _ message: [UInt8]) throws -> Bool {
+        var cursor = GesWireCursor(Array(message[1...]))
+        guard let transaction = Int64(exactly: try cursor.readVarint()) else { return fail(GesNetworkCodes.malformed) }
+        let count = try cursor.readCount(Int64(message.count))
+        if count == 0 { return fail(GesNetworkCodes.malformed) }
+        var operations: [GesChangeOperation] = []
+        operations.reserveCapacity(count)
+        var accepts = true
+        for position in 0..<count {
+            guard let store = Int(exactly: try cursor.readVarint()), store < storeLinks.count, storeLinks[store].owner, position > 0 || store == index else {
+                return fail(GesNetworkCodes.malformed)
+            }
+            let link = storeLinks[store]
+            accepts = accepts && link.store.acceptsChanges
+            let verb = try cursor.readByte()
+            if Int(verb) >= Self.verbs.count { return fail(GesNetworkCodes.malformed) }
+            let entry: GesHandle?
+            switch try cursor.readByte() {
+            case Self.noEntry:
+                entry = nil
+            case Self.storeEntry:
+                entry = try GesEntryDelta.readIdentity(&cursor, link.type)
+            case Self.rootEntry where Self.verbs[Int(verb)] == .removeAll && link.type.root != nil:
+                entry = try GesEntryDelta.readIdentity(&cursor, link.type.root!)
+            default:
+                return fail(GesNetworkCodes.malformed)
+            }
+            let field = try cursor.readText(Int64(link.frameLimit))
+            guard let element = Int(exactly: try cursor.readVarint()) else { return fail(GesNetworkCodes.malformed) }
+            let operand = try GesValue(json: try cursor.readText(Int64(link.frameLimit)))
+            operations.append(try GesChangeOperation(verb: Self.verbs[Int(verb)], typeName: link.type.name, entry: entry, field: field.isEmpty ? nil : field, index: element, operand: operand))
+        }
+        if !cursor.atEnd || transaction < 1 { return fail(GesNetworkCodes.malformed) }
+        let first = storeLinks[index]
+        if !accepts { return answered(sendChangeAnswer(index, transaction, .noRight, nil)) }
+        if first.binding == nil { return answered(sendChangeAnswer(index, transaction, .notOwned, nil)) }
+        let received = try GesChangeRequest(author: first.party, transaction: transaction, operations: operations)
+        return reserveEvent(.changeRequested, index, 0, .none, "", "", false, -1, 0, 0, received) != nil || fail(GesNetworkCodes.queueFull)
+    }
+
+    private func answered(_ status: GesNetworkSendStatus) -> Bool { status == .queued || fail(GesNetworkCodes.queueFull) }
+
+    // Receiver: reads an answer and reports it.
+    private func receiveChangeAnswer(_ index: Int, _ message: [UInt8]) throws(GesWireError) -> Bool {
+        var cursor = GesWireCursor(Array(message[1...]))
+        let transaction = Int64(exactly: try cursor.readVarint()) ?? 0
+        let tag = try cursor.readText(Int64(Link.maxModuleBytes))
+        let detail = try cursor.readText(Int64(Link.maxModuleBytes))
+        if !cursor.atEnd || transaction < 1 { return fail(GesNetworkCodes.malformed) }
+        var reason = GesTransactionReason.none
+        if !tag.isEmpty {
+            guard let found = GesTransactionReason.allCases.first(where: { $0 != .none && $0.tagName == tag }) else {
+                return fail(GesNetworkCodes.malformed)
+            }
+            reason = found
+        }
+        if !detail.isEmpty && (reason == .none || !Self.isDetail(detail)) { return fail(GesNetworkCodes.malformed) }
+        return reserveEvent(.changeAnswered, index, 0, .none, "", detail, false, -1, transaction, Int64(reason.rawValue)) != nil || fail(GesNetworkCodes.queueFull)
+    }
+
+    // Whether a text is a tag name a rejection may carry as its detail.
+    private static func isDetail(_ detail: String) -> Bool { (try? GesChangeDecision.reject(.refused, detail: detail)) != nil }
+}
+
+// The route and the answer sink of a connection; it holds the connection unowned, since the connection keeps it.
+extension GesNetworkConnection {
+    final class ChangeEnd: GesChangeRoute, GesChangeAnswerSink {
+        private unowned let connection: GesNetworkConnection
+
+        init(_ connection: GesNetworkConnection) { self.connection = connection }
+
+        func send(_ transactionId: Int64, operations: [GesChangeOperation]) throws { try connection.sendChangeRequest(transactionId, operations) }
+
+        func changeAnswered(_ request: GesChangeRequest, answer: GesChangeAnswer) {
+            guard connection.state == .connected, let store = connection.network.findStore(request.operations[0].typeName), connection.storeLinks[store.index].owner else { return }
+            // An answer the queue cannot take would leave the writer waiting, so it closes the connection as an automatic one does.
+            if connection.sendChangeAnswer(store.index, request.transaction, answer.reason, answer.detail) != .queued { _ = connection.fail(GesNetworkCodes.queueFull) }
+        }
+    }
+}

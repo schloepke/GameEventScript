@@ -244,6 +244,11 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   a type without state is `schema.invalidHandle`, naming the owner's own side `schema.invalidRoute`. The network hash
   marks such `owns` and `store` lines with `accepting`, `GesNetworkOwner` and `GesNetworkStore` add `AcceptsChanges`,
   and the generation layout adds `acceptingChanges` (specs/Network.md#declaration). The editor grammars know the clause.
+- Network connections carry change requests: `ChangeRoute` (Swift `changeRoute`) is the route a writer host
+  registers for a received store, the owner reports `ChangeRequested` events with the request and answers through
+  `ChangeAnswers` or `AnswerChange`, and the writer reports `ChangeAnswered` for `ReceiveChangeAnswer`. A store that does
+  not accept changes answers `#noRight` and one without a resolver `#notOwned` at once; `Own` needs a party of at
+  least 1 on a store that accepts changes. Store frames add kinds `5` and `6` (specs/Network.md#change-requests).
 - Deferred sends: `emit on change of @Unit(id) Changed(...)` (and `publish on`, with `creation`, `removal`,
   `success`, `failure` or `result` of a handle, store or transaction) sends the message once the event occurs;
   `every` with `named 'key'` repeats it until `cancel 'key'`, and `as name` binds the affected entry for the message

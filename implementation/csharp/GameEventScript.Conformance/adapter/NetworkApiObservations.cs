@@ -11,7 +11,7 @@ using GameEventScript.Runtime.Vm;
 // Runs scripted steps over a client and a server connection and records their events and packets as trace lines.
 internal static class NetworkApiObservations
 {
-    private static readonly string[] Steps = ["advance", "accept", "refuse", "close", "send", "publish", "subscribe", "unsubscribe", "receive", "transmit", "transportClosed", "budget", "deliver", "cookie", "cancel", "beginTick", "include", "endTick", "own", "fetch", "resolve", "read", "list"];
+    private static readonly string[] Steps = ["advance", "accept", "refuse", "close", "send", "publish", "subscribe", "unsubscribe", "receive", "transmit", "transportClosed", "budget", "deliver", "cookie", "cancel", "beginTick", "include", "endTick", "own", "fetch", "resolve", "read", "list", "change", "answer"];
 
     internal static void Validate(JsonElement input)
     {
@@ -56,6 +56,7 @@ internal static class NetworkApiObservations
         var trace = new List<string>();
         var sent = new Dictionary<GesNetworkConnection, List<byte[]>> { [client] = [], [server] = [] };
         var now = 0L;
+        var requests = new Dictionary<string, GesChangeRequest>(StringComparer.Ordinal);
         foreach (var step in input.GetProperty("steps").EnumerateArray())
         {
             var action = step.GetProperty("action").GetString()!;
@@ -144,7 +145,7 @@ internal static class NetworkApiObservations
                         break;
                     case "own":
                         var owned = HandleType(connection == client ? clientSet : serverSet, step.GetProperty("type").GetString()!);
-                        connection.Own(owned, new Objects(owned, step.GetProperty("objects")));
+                        connection.Own(owned, new Objects(owned, step.GetProperty("objects")), step.TryGetProperty("party", out var party) ? party.GetInt32() : 0);
                         break;
                     case "fetch":
                         var fetched = HandleType(connection == client ? clientSet : serverSet, step.GetProperty("type").GetString()!);
@@ -168,6 +169,18 @@ internal static class NetworkApiObservations
                         trace.Add($"{name} list {listed.Count}");
                         foreach (var handle in listed) trace.Add($"{name} listed {Key(handle.Id)}{(handle.HasPart ? " " + Key(handle.Part) : "")}");
                         break;
+                    case "change":
+                        var changeSet = connection == client ? clientSet : serverSet;
+                        var operations = step.GetProperty("operations").EnumerateArray().Select(raw => Operation(changeSet, raw)).ToArray();
+                        connection.ChangeRoute.Send(step.GetProperty("transaction").GetInt64(), operations);
+                        trace.Add($"{name} change sent");
+                        break;
+                    case "answer":
+                        if (!requests.TryGetValue(name, out var kept)) throw new ArgumentException("No change request arrived.");
+                        var answer = step.GetProperty("reason").GetString()!;
+                        var reason = answer == "applied" ? GesTransactionReason.None : Enum.Parse<GesTransactionReason>(answer, true);
+                        trace.Add($"{name} answer {SendStatus(connection.AnswerChange(kept, reason, step.TryGetProperty("detail", out var detail) ? detail.GetString() : null))}");
+                        break;
                 }
             }
             catch (InvalidOperationException)
@@ -179,8 +192,8 @@ internal static class NetworkApiObservations
                 trace.Add($"{name} error invalidArgument");
             }
 
-            Drain(client, "client", trace);
-            Drain(server, "server", trace);
+            Drain(client, "client", trace, requests);
+            Drain(server, "server", trace, requests);
         }
 
         return new { status = "ok", network = new { trace, client = Describe(client), server = Describe(server) } };
@@ -388,7 +401,23 @@ internal static class NetworkApiObservations
         _ => "invalidRoute"
     };
 
-    private static void Drain(GesNetworkConnection connection, string name, List<string> trace)
+    // An operation of {"verb", "type", "entry", "field", "index", "operand"}: the operand is a GES literal.
+    private static GesChangeOperation Operation(GesSchemaSet set, JsonElement raw)
+    {
+        var verb = Enum.Parse<GesChangeVerb>(raw.GetProperty("verb").GetString()!, true);
+        var entry = raw.TryGetProperty("entry", out var rawEntry) ? Handle(set, rawEntry) : (GesHandle?)null;
+        return new GesChangeOperation(
+            verb,
+            raw.GetProperty("type").GetString()!,
+            entry,
+            raw.TryGetProperty("field", out var field) ? field.GetString() : null,
+            raw.TryGetProperty("index", out var index) ? index.GetInt32() : 0,
+            raw.TryGetProperty("operand", out var operand) ? GesValue.ParseLiteral(operand.GetString()!) : GesValue.GesNothing());
+    }
+
+    private static string Camel(string name) => char.ToLowerInvariant(name[0]) + name[1..];
+
+    private static void Drain(GesNetworkConnection connection, string name, List<string> trace, Dictionary<string, GesChangeRequest> requests)
     {
         while (true)
         {
@@ -420,6 +449,21 @@ internal static class NetworkApiObservations
                     break;
                 case GesNetworkEventKind.StoreUpdated:
                     trace.Add($"{name} store {next.Route}");
+                    break;
+                case GesNetworkEventKind.ChangeRequested:
+                    var request = next.ChangeRequest!;
+                    requests[name] = request;
+                    trace.Add($"{name} changeRequested {next.Route} {request.Author} {request.Transaction} {request.Operations.Count}");
+                    foreach (var operation in request.Operations)
+                    {
+                        var entry = operation.Entry is { } handle ? Key(handle.Id) + (handle.HasPart ? " " + Key(handle.Part) : "") : "-";
+                        trace.Add($"{name} operation {Camel(operation.Verb.ToString())} {operation.TypeName} {entry} {operation.Field ?? "-"} {operation.Index} {operation.Operand.ToJson()}");
+                    }
+
+                    break;
+                case GesNetworkEventKind.ChangeAnswered:
+                    var detailText = next.Detail.Length == 0 ? "-" : next.Detail;
+                    trace.Add($"{name} changeAnswered {next.Route} {next.Transaction} {(next.Reason == GesTransactionReason.None ? "applied" : Camel(next.Reason.ToString()))} {detailText}");
                     break;
             }
         }

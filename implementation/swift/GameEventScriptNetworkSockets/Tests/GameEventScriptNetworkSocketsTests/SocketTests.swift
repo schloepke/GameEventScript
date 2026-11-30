@@ -57,6 +57,8 @@ final class SocketTests: XCTestCase {
         case .transferCancelled: return "cancelled \(next.route) \(next.transferId) \(next.code)"
         case .tick: return "tick \(next.tickNumber)"
         case .storeUpdated: return "store \(next.route)"
+        case .changeRequested: return "changeRequested \(next.route)"
+        case .changeAnswered: return "changeAnswered \(next.route)"
         }
     }
 

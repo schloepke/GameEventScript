@@ -8,8 +8,9 @@ import GameEventScriptRuntime
 enum NetworkApiObservations {
     private static let steps: Set<String> = [
         "advance", "accept", "refuse", "close", "send", "publish", "subscribe", "unsubscribe", "receive", "transmit", "transportClosed", "budget", "deliver", "cookie", "cancel", "beginTick", "include", "endTick", "own", "fetch", "resolve", "read",
-        "list",
+        "list", "change", "answer",
     ]
+    private static let verbs: [GesChangeVerb] = [.set, .add, .subtract, .scale, .raise, .lower, .append, .removeFirst, .remove, .removeAll]
 
     static func validate(_ input: Input) throws {
         try Validation.fields(input, ["sources", "clientSources", "network", "options", "clientOptions", "token", "link", "steps"])
@@ -59,6 +60,7 @@ enum NetworkApiObservations {
         var clientSent: [[UInt8]] = []
         var serverSent: [[UInt8]] = []
         var now: Int64 = 0
+        var requests: [String: GesChangeRequest] = [:]
         for step in input.values("steps") {
             let action = try step.text("action")
             let connection = step["side"]?.stringValue == "client" ? client : server
@@ -128,7 +130,7 @@ enum NetworkApiObservations {
                 case "transportClosed": connection.transportClosed()
                 case "own":
                     let owned = try handleType(set, step.text("type"))
-                    try connection.own(owned, resolver: Objects(owned, step.values("objects")))
+                    try connection.own(owned, resolver: Objects(owned, step.values("objects")), party: Int(try step["party"].map(integer) ?? 0))
                 case "fetch": trace.append("\(name) fetch \(try connection.fetch(handleType(set, step.text("type")), module: step.text("module")))")
                 case "resolve":
                     let handles = try step.values("handles").map { try handle(handleType(set, $0.text("type")), $0) }
@@ -148,6 +150,22 @@ enum NetworkApiObservations {
                         let part = handle.hasPart ? " " + key(handle.part) : ""
                         trace.append("\(name) listed \(key(handle.id))\(part)")
                     }
+                case "change":
+                    let operations = try step.values("operations").map { try operation(set, $0) }
+                    try connection.changeRoute.send(try integer(step.required("transaction")), operations: operations)
+                    trace.append("\(name) change sent")
+                case "answer":
+                    guard let kept = requests[name] else { throw GesApiError.invalidArgument("No change request arrived.") }
+                    let answer = try step.text("reason")
+                    let reason: GesTransactionReason
+                    if answer == "applied" {
+                        reason = .none
+                    } else if let found = GesTransactionReason.allCases.first(where: { "\($0)".lowercased() == answer.lowercased() }) {
+                        reason = found
+                    } else {
+                        throw GesApiError.invalidArgument("No such reason.")
+                    }
+                    trace.append("\(name) answer \(try connection.answerChange(kept, reason: reason, detail: step["detail"]?.stringValue))")
                 default: try connection.setSendBudgetBytesPerSecond(integer(step.required("bytesPerSecond")))
                 }
             } catch GesApiError.invalidOperation {
@@ -155,8 +173,8 @@ enum NetworkApiObservations {
             } catch GesApiError.invalidArgument {
                 trace.append("\(name) error invalidArgument")
             }
-            drain(client, "client", &trace)
-            drain(server, "server", &trace)
+            drain(client, "client", &trace, &requests)
+            drain(server, "server", &trace, &requests)
         }
 
         return ["status": "ok", "network": ["trace": trace, "client": describe(client), "server": describe(server)]]
@@ -321,7 +339,22 @@ enum NetworkApiObservations {
         return (0..<length).map { UInt8(($0 + seed) % 251) }
     }
 
-    private static func drain(_ connection: GesNetworkConnection, _ name: String, _ trace: inout [String]) {
+    // An operation of {"verb", "type", "entry", "field", "index", "operand"}: the operand is a GES literal.
+    private static func operation(_ set: GesSchemaSet, _ raw: Input) throws -> GesChangeOperation {
+        let name = try raw.text("verb")
+        guard let verb = verbs.first(where: { "\($0)".lowercased() == name.lowercased() }) else { throw GesApiError.invalidArgument("No such verb.") }
+        let entry = try raw["entry"].map { try handle(handleType(set, $0.text("type")), $0) }
+        return try GesChangeOperation(
+            verb: verb,
+            typeName: raw.text("type"),
+            entry: entry,
+            field: raw["field"]?.stringValue,
+            index: Int(try raw["index"].map(integer) ?? 0),
+            operand: raw["operand"] == nil ? .nothing : try GesValue(literal: raw.text("operand"))
+        )
+    }
+
+    private static func drain(_ connection: GesNetworkConnection, _ name: String, _ trace: inout [String], _ requests: inout [String: GesChangeRequest]) {
         while true {
             let next = connection.nextEvent()
             switch next.kind {
@@ -334,6 +367,17 @@ enum NetworkApiObservations {
             case .transferCancelled: trace.append("\(name) cancelled \(next.route) \(next.transferId) \(next.code) \(next.byPeer ? "peer" : "local")")
             case .tick: trace.append("\(name) tick \(next.tickNumber)")
             case .storeUpdated: trace.append("\(name) store \(next.route)")
+            case .changeRequested:
+                guard let request = next.changeRequest else { break }
+                requests[name] = request
+                trace.append("\(name) changeRequested \(next.route) \(request.author) \(request.transaction) \(request.operations.count)")
+                for operation in request.operations {
+                    let entry = operation.entry.map { key($0.id) + ($0.hasPart ? " " + key($0.part) : "") } ?? "-"
+                    let operand = (try? operation.operand.json()) ?? "?"
+                    trace.append("\(name) operation \(operation.verb) \(operation.typeName) \(entry) \(operation.field ?? "-") \(operation.index) \(operand)")
+                }
+            case .changeAnswered:
+                trace.append("\(name) changeAnswered \(next.route) \(next.transaction) \(next.reason == .none ? "applied" : "\(next.reason)") \(next.detail.isEmpty ? "-" : next.detail)")
             }
         }
     }

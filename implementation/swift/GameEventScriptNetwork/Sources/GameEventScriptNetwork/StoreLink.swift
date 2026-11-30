@@ -12,6 +12,8 @@ final class GesNetworkStoreLink {
     static let resolveRequest: UInt8 = 2
     static let entries: UInt8 = 3
     static let forget: UInt8 = 4
+    static let changeRequest: UInt8 = 5
+    static let changeAnswer: UInt8 = 6
 
     // The longest module name of an index request, in UTF-8 bytes.
     static let maxModuleBytes = 256

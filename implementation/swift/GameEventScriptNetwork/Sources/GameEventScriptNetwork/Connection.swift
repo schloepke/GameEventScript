@@ -66,6 +66,8 @@ public final class GesNetworkConnection {
     var storeIndexBytes: Int64 = 0
     // The use clock of the receiver caches: each read or receipt of an entry takes the next stamp.
     var storeClock: Int64 = 0
+    // The change route and answer sink, made on first use; it holds the connection unowned.
+    var changeEndStorage: ChangeEnd?
     let storeFrame = GesWireBuffer()
     let storeBody = GesWireBuffer()
     let storeEntry = GesWireBuffer()
@@ -691,6 +693,9 @@ public final class GesNetworkConnection {
             pendingBulk -= Int64(entry.length)
         }
         let payload = UnsafeRawBufferPointer(start: entry.length == 0 ? nil : arena! + entry.offset, count: entry.length)
+        let answer = entry.kind == .changeAnswered
+        // A taken event keeps no request alive.
+        if entry.item != nil { events[eventHead - 1].item = nil }
         return GesNetworkEvent(
             kind: entry.kind,
             route: entry.route,
@@ -699,9 +704,12 @@ public final class GesNetworkConnection {
             detail: entry.detail,
             byPeer: entry.byPeer,
             transferId: entry.kind == .tick ? -1 : entry.transferId,
-            bytes: entry.bytes,
-            total: entry.total,
-            tickNumber: entry.kind == .tick ? entry.transferId : -1
+            bytes: answer ? 0 : entry.bytes,
+            total: answer ? 0 : entry.total,
+            tickNumber: entry.kind == .tick ? entry.transferId : -1,
+            changeRequest: entry.item,
+            transaction: answer ? entry.bytes : 0,
+            reason: answer ? GesTransactionReason(rawValue: UInt16(entry.total)) ?? .none : .none
         )
     }
 
@@ -726,7 +734,8 @@ public final class GesNetworkConnection {
                 byPeer: entry.byPeer,
                 transferId: entry.transferId,
                 bytes: entry.bytes,
-                total: entry.total
+                total: entry.total,
+                item: entry.item
             )
         }
         events.removeLast(eventHead)
@@ -795,7 +804,8 @@ public final class GesNetworkConnection {
         _ byPeer: Bool,
         _ transferId: Int,
         _ bytes: Int64,
-        _ total: Int64
+        _ total: Int64,
+        _ item: GesChangeRequest? = nil
     ) -> UnsafeMutableRawBufferPointer? {
         if events.count - eventHead >= GesNetworkConnection.maxPendingEvents && kind != .closed { return nil }
         if counter == .pending {
@@ -827,7 +837,8 @@ public final class GesNetworkConnection {
                 byPeer: byPeer,
                 transferId: transferId,
                 bytes: bytes,
-                total: total
+                total: total,
+                item: item
             )
         )
         let reserved = UnsafeMutableRawBufferPointer(start: length == 0 ? nil : arena! + arenaLength, count: length)
@@ -887,5 +898,7 @@ public final class GesNetworkConnection {
         let transferId: Int
         let bytes: Int64
         let total: Int64
+        // The change request of a change requested event.
+        var item: GesChangeRequest? = nil
     }
 }

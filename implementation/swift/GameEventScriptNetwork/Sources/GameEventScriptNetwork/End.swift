@@ -75,6 +75,12 @@ public enum GesNetworkEndEventKind: Sendable, Equatable {
     case transferCancelled
     /// A receiver store changed; `GesNetworkEndEvent.route` tells the store's index.
     case storeUpdated
+    /// The other side sent a change request to stores this side owns; `GesNetworkEndEvent.changeRequest` holds it and
+    /// `GesNetworkEndEvent.route` tells the store index of its first operation.
+    case changeRequested
+    /// The owner answered a change request this side sent: `GesNetworkEndEvent.transaction`, `GesNetworkEndEvent.reason`
+    /// and `GesNetworkEndEvent.detail` tell the answer.
+    case changeAnswered
     /// The last event of a poll that reported at least one message or tick.
     case received
 }
@@ -92,7 +98,7 @@ public struct GesNetworkEndEvent {
     public let payload: UnsafeRawBufferPointer
     /// The close code of a disconnect or the code of a cancelled transfer; empty for other events.
     public let code: String
-    /// The close detail of a disconnect; empty for other events.
+    /// The close detail of a disconnect or the detail tag name of a change answer; empty for other events.
     public let detail: String
     /// Whether the peer closed the connection of a disconnect or cancelled the transfer of a cancelled event.
     public let byPeer: Bool
@@ -106,6 +112,13 @@ public struct GesNetworkEndEvent {
     public let bytes: Int64
     /// The encoded length of a progress event's transfer; 0 for other events.
     public let total: Int64
+    /// The request of a `GesNetworkEndEventKind.changeRequested` event; nil for other events.
+    public let changeRequest: GesChangeRequest?
+    /// This side's transaction id that a `GesNetworkEndEventKind.changeAnswered` event answers; 0 for other events.
+    public let transaction: Int64
+    /// The reason of a `GesNetworkEndEventKind.changeAnswered` event: `GesTransactionReason.none` when the owner applied the
+    /// request; `GesTransactionReason.none` for other events.
+    public let reason: GesTransactionReason
 
     init(_ kind: GesNetworkEndEventKind, client: Int, source: GesNetworkEvent, security: GesNetworkSecurity) {
         self.kind = kind
@@ -120,6 +133,9 @@ public struct GesNetworkEndEvent {
         transferId = source.transferId
         bytes = source.bytes
         total = source.total
+        changeRequest = source.changeRequest
+        transaction = source.transaction
+        reason = source.reason
     }
 
     init(_ kind: GesNetworkEndEventKind, client: Int, security: GesNetworkSecurity) {
@@ -135,6 +151,9 @@ public struct GesNetworkEndEvent {
         transferId = -1
         bytes = 0
         total = 0
+        changeRequest = nil
+        transaction = 0
+        reason = .none
     }
 
     // Translates a connection event kind into an end event kind.
@@ -147,6 +166,8 @@ public struct GesNetworkEndEvent {
         case .tick: .tick
         case .transferProgress: .transferProgress
         case .storeUpdated: .storeUpdated
+        case .changeRequested: .changeRequested
+        case .changeAnswered: .changeAnswered
         case .none, .transferCancelled: .transferCancelled
         }
     }

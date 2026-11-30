@@ -18,6 +18,8 @@ internal sealed class GesNetworkStoreLink
     internal const byte ResolveRequest = 2;
     internal const byte Entries = 3;
     internal const byte Forget = 4;
+    internal const byte ChangeRequest = 5;
+    internal const byte ChangeAnswer = 6;
 
     // The longest module name of an index request, in UTF-8 bytes.
     internal const int MaxModuleBytes = 256;

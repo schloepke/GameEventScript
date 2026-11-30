@@ -54,7 +54,8 @@ public sealed partial class GesNetworkConnection
     /// <exception cref="ArgumentNullException"><paramref name="type"/> or <paramref name="resolver"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">
     /// The network has no store of the type that this side owns, or the resolver is a cache
-    /// (<see cref="GesHandleAuthority.Cache"/>), which never makes a side the owner (specs/Language.md#ownership).
+    /// (<see cref="GesHandleAuthority.Cache"/>), which never makes a side the owner (specs/Language.md#ownership), or the
+    /// store accepts changes and the party is less than 1, since it authors the other side's change requests.
     /// </exception>
     public void Own(GesHandleType type, IGesHandleResolver resolver, int party = 0)
     {
@@ -62,6 +63,8 @@ public sealed partial class GesNetworkConnection
         if (resolver.Authority != GesHandleAuthority.Authoritative)
             throw new ArgumentException("The side that owns a store reads it from an authoritative source, not a cache.", nameof(resolver));
         var link = StoreLink(type, true, out _);
+        if (link.Store.AcceptsChanges && party < 1)
+            throw new ArgumentException("A store that accepts changes names the other side's party, at least 1, as their author.", nameof(party));
         link.Binding = new GesHandleBinding(link.Type, resolver);
         link.Party = party;
     }
@@ -181,6 +184,7 @@ public sealed partial class GesNetworkConnection
             }
         }
 
+        if (kind is Link.ChangeRequest or Link.ChangeAnswer) return ReceiveChangeFrame(index, link, message);
         var request = kind is Link.IndexRequest or Link.ResolveRequest;
         var answer = kind is Link.IndexAnswer or Link.Entries;
         if (!(request && link.Owner) && !(answer && !link.Owner)) return Fail(GesNetworkCodes.Malformed);

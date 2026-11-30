@@ -17,7 +17,7 @@ CLIENT_SECURITY = ('none', 'development', 'pinned')
 SERVER_SECURITY = ('none', 'key')
 STEPS = {'advance', 'accept', 'refuse', 'close', 'send', 'receive', 'transmit', 'transportClosed', 'budget',
          'publish', 'subscribe', 'unsubscribe', 'deliver', 'cookie', 'cancel', 'beginTick', 'include', 'endTick',
-         'own', 'fetch', 'resolve', 'read', 'list'}
+         'own', 'fetch', 'resolve', 'read', 'list', 'change', 'answer'}
 TRANSPORTS = ('message', 'stream', 'datagram')
 LINK_FIELDS = {'seed', 'latencyMicroseconds', 'jitterMicroseconds', 'lossPerMille', 'duplicatePerMille', 'reorder'}
 SIDE_FIELDS = {'state', 'security', 'roundTripMicroseconds', 'queuedSendBytes', 'pendingReceiveBytes'}
@@ -143,7 +143,7 @@ def step(raw):
         return result
     if name == 'own':
         # Registers an owner's objects of a store: GES literal states, a revision for revision types, invisible objects.
-        closed(value, {'side', 'type', 'objects'}, 'own step')
+        closed(value, {'side', 'type', 'objects', 'party'}, 'own step')
         objects = value.get('objects')
         if not isinstance(objects, list):
             raise InvalidDocument('An own step lists objects')
@@ -157,7 +157,11 @@ def step(raw):
                 integer(item['revision'], 'revision', -2**63, 2**63 - 1)
             if 'visible' in item and type(item['visible']) is not bool:
                 raise InvalidDocument('visible is true or false')
-        return {'action': name, 'side': side(value.get('side')), 'type': text(value.get('type'), 'handle type'), 'objects': objects}
+        result = {'action': name, 'side': side(value.get('side')), 'type': text(value.get('type'), 'handle type'), 'objects': objects}
+        if 'party' in value:
+            # The party of the resolve calls and, for a store that accepts changes, the author of the other side's requests.
+            result['party'] = integer(value['party'], 'party', -2**31, 2**31 - 1)
+        return result
     if name == 'fetch':
         closed(value, {'side', 'type', 'module'}, 'fetch step')
         return {'action': name, 'side': side(value.get('side')), 'type': text(value.get('type'), 'handle type'),
@@ -185,6 +189,37 @@ def step(raw):
             text(value['root'].get('type'), 'handle type')
             key(value['root'].get('id'), 'handle id')
             result['root'] = value['root']
+        return result
+    if name == 'change':
+        # Sends a change request through the side's change route: operations with a GES literal operand.
+        closed(value, {'side', 'transaction', 'operations'}, 'change step')
+        operations = value.get('operations')
+        if not isinstance(operations, list):
+            raise InvalidDocument('A change step lists operations')
+        for item in operations:
+            closed(item, {'verb', 'type', 'entry', 'field', 'index', 'operand'}, 'change operation')
+            text(item.get('verb'), 'change verb')
+            text(item.get('type'), 'handle type')
+            if 'entry' in item:
+                closed(item['entry'], {'type', 'id', 'part'}, 'entry handle')
+                text(item['entry'].get('type'), 'handle type')
+                key(item['entry'].get('id'), 'handle id')
+                if 'part' in item['entry']:
+                    key(item['entry']['part'], 'handle part')
+            if 'field' in item:
+                text(item['field'], 'change field')
+            if 'index' in item:
+                integer(item['index'], 'change index', 0, 2**31 - 1)
+            if 'operand' in item:
+                text(item['operand'], 'change operand')
+        return {'action': name, 'side': side(value.get('side')), 'transaction': integer(value.get('transaction'), 'transaction', -2**63, 2**63 - 1),
+                'operations': operations}
+    if name == 'answer':
+        # Answers the last change request the side received: applied or a rejection reason, with an optional detail tag.
+        closed(value, {'side', 'reason', 'detail'}, 'answer step')
+        result = {'action': name, 'side': side(value.get('side')), 'reason': text(value.get('reason'), 'answer reason')}
+        if 'detail' in value:
+            result['detail'] = text(value['detail'], 'answer detail')
         return result
     closed(value, {'side', 'detail', 'route', 'payload', 'count', 'bytes', 'bytesPerSecond'}, name + ' step')
     result = {'action': name, 'side': side(value.get('side'))}

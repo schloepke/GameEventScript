@@ -619,3 +619,9 @@ final class GesRoutedType {
         self.fieldNames = fieldNames
     }
 }
+
+extension GesTransactionReason {
+    /// The tag name, without `#`, that a log entry's `reason` field and a network change answer report; `notOwned` for
+    /// `GesTransactionReason.none`.
+    @_spi(Network) public var tagName: String { GesTransactionLog.reasonTag(self) }
+}

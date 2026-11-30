@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System;
+using GameEventScript.Api;
 
 namespace GameEventScript.Network;
 
@@ -159,7 +160,23 @@ public enum GesNetworkEventKind
     /// A receiver store changed: entries of a fetch, a resolve or sending state arrived. <see cref="GesNetworkEvent.Route"/>
     /// tells the store's index in <see cref="GameEventScript.Api.GesBoundNetwork.Stores"/>.
     /// </summary>
-    StoreUpdated
+    StoreUpdated,
+
+    /// <summary>
+    /// The other side sent a change request to stores this side owns and accepts changes for:
+    /// <see cref="GesNetworkEvent.ChangeRequest"/> holds it, for <see cref="GameEventScript.Api.GameEventScriptHost.SubmitChangeRequest"/>
+    /// with <see cref="GesNetworkConnection.ChangeAnswers"/>. <see cref="GesNetworkEvent.Route"/> tells the store index of
+    /// its first operation.
+    /// </summary>
+    ChangeRequested,
+
+    /// <summary>
+    /// The owner answered a change request this side sent through <see cref="GesNetworkConnection.ChangeRoute"/>:
+    /// <see cref="GesNetworkEvent.Transaction"/>, <see cref="GesNetworkEvent.Reason"/> and <see cref="GesNetworkEvent.Detail"/>
+    /// are the arguments of <see cref="GameEventScript.Api.GameEventScriptHost.ReceiveChangeAnswer"/>.
+    /// <see cref="GesNetworkEvent.Route"/> tells the store index of the request's first operation.
+    /// </summary>
+    ChangeAnswered
 }
 
 /// <summary>
@@ -180,9 +197,15 @@ public readonly ref struct GesNetworkEvent
         int transferId,
         long bytes,
         long total,
-        int tickNumber = -1)
+        int tickNumber = -1,
+        GesChangeRequest? changeRequest = null,
+        long transaction = 0,
+        GesTransactionReason reason = GesTransactionReason.None)
     {
         TickNumber = tickNumber;
+        ChangeRequest = changeRequest;
+        Transaction = transaction;
+        Reason = reason;
         Kind = kind;
         Route = route;
         Payload = payload;
@@ -206,7 +229,7 @@ public readonly ref struct GesNetworkEvent
     /// <summary>Gets the close code of a closed event or the code of a cancelled transfer; empty for other events.</summary>
     public string Code => _code ?? string.Empty;
 
-    /// <summary>Gets the close detail of a closed event; empty for other events.</summary>
+    /// <summary>Gets the close detail of a closed event or the detail tag name of a change answer; empty for other events.</summary>
     public string Detail => _detail ?? string.Empty;
 
     /// <summary>Gets whether the peer sent the close of a closed event or cancelled the transfer of a cancelled event.</summary>
@@ -226,6 +249,19 @@ public readonly ref struct GesNetworkEvent
 
     /// <summary>Gets the number, 0 to 65535, of a tick event; -1 for other events.</summary>
     public int TickNumber { get; }
+
+    /// <summary>Gets the request of a <see cref="GesNetworkEventKind.ChangeRequested"/> event; <see langword="null"/> for other events.</summary>
+    public GesChangeRequest? ChangeRequest { get; }
+
+    /// <summary>Gets this side's transaction id that a <see cref="GesNetworkEventKind.ChangeAnswered"/> event answers; 0 for other events.</summary>
+    public long Transaction { get; }
+
+    /// <summary>
+    /// Gets the reason of a <see cref="GesNetworkEventKind.ChangeAnswered"/> event: <see cref="GesTransactionReason.None"/>
+    /// when the owner applied the request, otherwise the reason it rejected it with; <see cref="GesTransactionReason.None"/>
+    /// for other events.
+    /// </summary>
+    public GesTransactionReason Reason { get; }
 }
 
 /// <summary>The limits and transport of one connection. Values are checked when a connection is created.</summary>

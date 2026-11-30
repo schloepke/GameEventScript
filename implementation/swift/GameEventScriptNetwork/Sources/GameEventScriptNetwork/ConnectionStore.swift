@@ -17,12 +17,16 @@ extension GesNetworkConnection {
     ///   - resolver: The resolver; its `GesHandleResolver.handles(root:)` lists the store's objects.
     ///   - party: The party passed to every resolve call.
     /// - Throws: `GesApiError.invalidArgument` when the network has no store of the type that this side owns, or when the
-    ///   resolver is a cache (`GesHandleAuthority.cache`), which never makes a side the owner (specs/Language.md#ownership).
+    ///   resolver is a cache (`GesHandleAuthority.cache`), which never makes a side the owner (specs/Language.md#ownership),
+    ///   or when the store accepts changes and the party is less than 1, since it authors the other side's change requests.
     public func own(_ type: GesHandleType, resolver: any GesHandleResolver, party: Int = 0) throws {
         if resolver.authority != .authoritative {
             throw GesApiError.invalidArgument("The side that owns a store reads it from an authoritative source, not a cache.")
         }
         let link = try storeLink(type, true).link
+        if link.store.acceptsChanges && party < 1 {
+            throw GesApiError.invalidArgument("A store that accepts changes names the other side's party, at least 1, as their author.")
+        }
         link.binding = GesHandleBinding(type: link.type, resolver: resolver)
         link.party = party
     }
@@ -93,7 +97,7 @@ extension GesNetworkConnection {
         return (storeLinks[index], index)
     }
 
-    private func storeIndex(_ typeName: String, _ owner: Bool) throws -> Int {
+    func storeIndex(_ typeName: String, _ owner: Bool) throws -> Int {
         guard let store = network.findStore(typeName), storeLinks[store.index].owner == owner else {
             throw GesApiError.invalidArgument(owner ? "The network has no store of @\(typeName) that this side owns." : "The network has no store of @\(typeName) that this side receives.")
         }
@@ -122,6 +126,7 @@ extension GesNetworkConnection {
             }
         }
 
+        if kind == Link.changeRequest || kind == Link.changeAnswer { return receiveChangeFrame(index, link, Array(message)) }
         let request = kind == Link.indexRequest || kind == Link.resolveRequest
         let answer = kind == Link.indexAnswer || kind == Link.entries
         if !(request && link.owner) && !(answer && !link.owner) { return fail(GesNetworkCodes.malformed) }
@@ -330,14 +335,14 @@ extension GesNetworkConnection {
     }
 
     // Queues the store frame on the store's channel.
-    private func enqueueStoreFrame(_ index: Int) {
+    func enqueueStoreFrame(_ index: Int) {
         let length = storeFrame.length
         storeFrame.bytes.withUnsafeBytes { sendReliable.enqueue(routeCount + index, UnsafeRawBufferPointer(rebasing: $0[0..<length])) }
         storeBarrier = sendReliable.nextSerial
     }
 
     // Whether the reliable queue takes another message of the length; strict also applies the byte limit.
-    private func hasStoreRoom(_ length: Int, _ strict: Bool) -> Bool {
+    func hasStoreRoom(_ length: Int, _ strict: Bool) -> Bool {
         sendReliable.count < GesNetworkSendQueue.maximumReliable && (!strict || sendReliable.byteCount + Int64(length) <= maxSendQueue)
     }
 

@@ -167,7 +167,8 @@ public sealed partial class GameEventScriptHost
             var changes = _changeScratch ??= [];
             changes.Clear();
             storage.CollectChanges(changes);
-            if (changes.Count > 0 && Storage.Store(changes[0].Entry.TypeName) is { ReadOnly: true } store &&
+            if (changes.Count > 0) RunChangeRequestHandlers(request, changes);
+            if (!storage.Rejected && changes.Count > 0 && Storage.Store(changes[0].Entry.TypeName) is { ReadOnly: true } store &&
                 _changeParticipants?.TryGetValue(store.Type.Name, out var participant) == true)
             {
                 if (_limits.MaxPendingTransactions > 0 && storage.Log.PendingCount >= _limits.MaxPendingTransactions)
@@ -233,6 +234,88 @@ public sealed partial class GameEventScriptHost
             else if (!decision.Accepted) Storage.Reject(decision.Reason, decision.Detail);
             if (Storage.Rejected) return;
         }
+    }
+
+    // The change request handlers of the types the request changes (specs/Language.md#change-requests): per type in
+    // first-named order, the Programs in load order; the first rejection decides.
+    private void RunChangeRequestHandlers(GesChangeRequest request, List<(GesHandle Entry, GesValue Current, GesValue Proposed)> changes)
+    {
+        List<GesProgramInstance>? ordered = null;
+        for (var instance = _instances; instance is not null; instance = instance.NextRegistration)
+            if (instance.LinkedProgram.ChangeRequestHandlers.Length > 0) (ordered ??= []).Add(instance);
+        if (ordered is null) return;
+        // Instances are linked newest first.
+        ordered.Reverse();
+        var operations = request.Operations;
+        for (var index = 0; index < operations.Count; index++)
+        {
+            var name = operations[index].TypeName;
+            var seen = false;
+            for (var earlier = 0; earlier < index && !seen; earlier++) seen = string.Equals(operations[earlier].TypeName, name, StringComparison.Ordinal);
+            if (seen) continue;
+            GesValue requestValue = default;
+            var built = false;
+            foreach (var instance in ordered)
+            {
+                foreach (var (typeName, entryAddress) in instance.LinkedProgram.ChangeRequestHandlers)
+                {
+                    if (!string.Equals(typeName, name, StringComparison.Ordinal)) continue;
+                    if (!built)
+                    {
+                        requestValue = ChangeRequestValue(request, name, changes);
+                        built = true;
+                    }
+
+                    var (reason, detail) = DecideChangeRequest(instance.LinkedProgram, entryAddress, requestValue);
+                    if (reason == GesTransactionReason.None) continue;
+                    Storage.Reject(reason, detail);
+                    return;
+                }
+            }
+        }
+    }
+
+    // Runs one handler; `accept` returns true, `reject` false and `reject #detail` the tag.
+    private (GesTransactionReason Reason, string? Detail) DecideChangeRequest(GesLinkedProgram program, ushort entryAddress, GesValue requestValue)
+    {
+        var context = _context;
+        var boundary = context.BeginHandler();
+        bool finished;
+        GesValue result;
+        try { finished = _vm!.Construct(program, entryAddress, [requestValue], context, out result, out _); }
+        finally { context.EndRandomBoundary(boundary); }
+
+        if (!finished) return (GesTransactionReason.Undecided, null);
+        return result.Kind switch
+        {
+            GesBytecodeTypeKind.Boolean => result.IsTrue ? (GesTransactionReason.None, null) : (GesTransactionReason.Refused, null),
+            GesBytecodeTypeKind.Tag => (GesTransactionReason.Refused, result.AsText()),
+            _ => (GesTransactionReason.Undecided, null),
+        };
+    }
+
+    private static readonly string[] ChangeRequestFields = ["author", "transaction", "key", "changes"];
+    private static readonly string[] ChangeFields = ["entry", "current", "proposed", "fields"];
+
+    // The handler's `request`: the changes of one type, in the key order of their handles.
+    private static GesValue ChangeRequestValue(GesChangeRequest request, string typeName, List<(GesHandle Entry, GesValue Current, GesValue Proposed)> changes)
+    {
+        var own = new List<(GesHandle Entry, GesValue Current, GesValue Proposed)>();
+        foreach (var change in changes)
+            if (string.Equals(change.Entry.TypeName, typeName, StringComparison.Ordinal)) own.Add(change);
+        own.Sort(static (left, right) => left.Entry.CompareTo(right.Entry));
+        var items = new GesValue[own.Count];
+        for (var index = 0; index < items.Length; index++)
+        {
+            var (entry, current, proposed) = own[index];
+            var paths = ChangedFields(request, entry);
+            var fields = new GesValue[paths.Count];
+            for (var field = 0; field < fields.Length; field++) fields[field] = GesValue.GesText(paths[field]);
+            items[index] = GesValue.GesRecord("Change", ChangeFields, [GesValue.GesHandle(entry), current, proposed, GesValue.GesList(fields)]);
+        }
+
+        return GesValue.GesRecord("ChangeRequest", ChangeRequestFields,
+            [GesValue.GesInteger(request.Author), GesValue.GesInteger(request.Transaction), GesValue.GesNothing(), GesValue.GesList(items)]);
     }
 
     // Stages one operation as the transaction block verb of the same name does.

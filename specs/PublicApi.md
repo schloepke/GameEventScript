@@ -1569,6 +1569,10 @@ receives the declarations, the host one resolver per type that reads state. Cont
   index that does not fit the verb: every verb but `RemoveAll` names an entry of the type, `RemoveAll` none or a root
   handle; field verbs need a field, `Remove` and `RemoveAll` take none, and an index is 0 or positive. A request needs
   a positive author and transaction and at least one operation.
+- A Program's [change request handlers](Language.md#change-requests) need no API: the host runs them after the record
+  rules, and `Load` fails with `link.invalidChangeRequestHandler` (`DiagnosticCodes.LinkInvalidChangeRequestHandler`,
+  Swift `GesDiagnosticCodes.linkInvalidChangeRequestHandler`) without an owned source that takes change requests. Their
+  binding kind is `BinaryBindKind.ChangeRequestHandler` (`0x14`, Swift `.changeRequestHandler`).
 - `WithChangeValidator` requires an owned source of the type registered before: the host's storage, a writable source
   or an authoritative resolver. `WithChangeParticipant` requires an authoritative read-only resolver with a state. Both
   refuse a second registration for a type.

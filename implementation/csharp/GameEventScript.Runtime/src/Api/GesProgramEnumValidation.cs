@@ -15,6 +15,7 @@ internal static class GesProgramEnumValidation
     internal static bool IsDefined(GesBinaryBindKind value)
         => value is GesBinaryBindKind.MessageHandler
             or GesBinaryBindKind.MessageNameHandler
+            or GesBinaryBindKind.ChangeRequestHandler
             or GesBinaryBindKind.Function
             or GesBinaryBindKind.Predicate
             or GesBinaryBindKind.ExtensionCall

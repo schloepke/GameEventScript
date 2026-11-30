@@ -23,7 +23,7 @@ enum GesProgramResourceValidator {
 
         for binding in executable {
             let routine = indexes[Int(binding.entryAddress)]!
-            let count = binding.kind == .messageNameHandler ? 1 : binding.argumentNames.count
+            let count = binding.kind == .messageNameHandler || binding.kind == .changeRequestHandler ? 1 : binding.argumentNames.count
             if arguments[routine] >= 0 && arguments[routine] != count { throw invalid(Int(binding.entryAddress)) }
             arguments[routine] = count
         }

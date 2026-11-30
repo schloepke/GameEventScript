@@ -115,6 +115,8 @@
     var choiceConditionDepth: Int?
     var module = ""
     var fragment = false
+    // Whether the parser is inside the body of a change request handler, where `accept` and `reject` are statements.
+    var inChangeRequest = false
     var diagnostics: [GesSyntaxDiagnostic] = []
     var tree = GesSyntaxTreeBuilder()
     var roles: [GesSyntaxRole] = []
@@ -505,6 +507,8 @@
     func declaration() throws {
         if isHandleDefinitionStart() {
             startNode(.handleDefinition)
+        } else if isChangeRequestHandlerStart() {
+            startNode(.changeRequestHandler)
         } else {
             declarationNode()
         }
@@ -521,6 +525,8 @@
             try handleDeclaration()
         } else if currentKind == .function || currentKind == .predicate {
             try routineDeclaration()
+        } else if isChangeRequestHandlerStart() {
+            try changeRequestHandlerDeclaration()
         } else {
             try handlerDeclaration()
         }
@@ -710,6 +716,44 @@
         _ = try assemblyOrExpression()
     }
 
+    // `on changeRequest(request) for @Type { ... }` declares a change request handler (specs/Language.md#change-requests).
+    func isChangeRequestHandlerStart() -> Bool { currentKind == .on && peek(1).isIdentifier("changeRequest") }
+
+    func changeRequestHandlerDeclaration() throws {
+        try expect(.on)
+        newlines()
+        advanceKeyword()
+        newlines()
+        try parameters()
+        newlines()
+        try expect(.`for`)
+        newlines()
+        try expect(.handleTypeName)
+        newlines()
+        startNode(.block)
+        try expect(.leftBrace)
+        let outer = inChangeRequest
+        inChangeRequest = true
+        defer { inChangeRequest = outer }
+        try statements()
+        try expect(.rightBrace)
+        finishNode()
+    }
+
+    // Inside a change request handler, `accept` and `reject [#detail]` at the start of a statement decide the request;
+    // elsewhere, and when another token follows on the line, they remain names.
+    func isDecisionStatementStart() -> Bool {
+        guard inChangeRequest && currentKind == .identifier && (current.text == "accept" || current.text == "reject") else { return false }
+        let next = tokens[min(index + 1, tokens.count - 1)].kind
+        return next == .newLine || next == .semicolon || next == .rightBrace || next == .endOfFile || next == .tag && current.text == "reject"
+    }
+
+    func decisionStatement() {
+        let reject = current.text == "reject"
+        advanceKeyword()
+        if reject && currentKind == .tag { advance() }
+    }
+
     func handlerDeclaration() throws {
         try expect(.on)
         newlines()
@@ -797,6 +841,8 @@
     func statement() throws {
         if current.isIdentifier("asm") {
             startNode(.assemblyBlock)
+        } else if isDecisionStatementStart() {
+            startNode(.decisionStatement)
         } else if currentKind == .keywordRandom && peekKind() == .with {
             startNode(.seededRandomStatement)
         } else if isVerbStatementStart() {
@@ -820,6 +866,8 @@
         let start = index
         if matchWord("asm") {
             try assemblyBlock()
+        } else if isDecisionStatementStart() {
+            decisionStatement()
         } else if currentKind == .emit || currentKind == .publish {
             if peek().isIdentifier("after") || peek().isIdentifier("every") || peek().kind == .on {
                 advance()

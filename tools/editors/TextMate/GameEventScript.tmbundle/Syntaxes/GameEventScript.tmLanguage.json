@@ -181,6 +181,15 @@
           "name": "keyword.control.emit.gameeventscript"
         },
         {
+          "comment": "accept and reject decide a change request handler; they are statements only at the start of one.",
+          "match": "(?:^|(?<=\\{))[ \\t]*\\b(accept|reject)\\b(?=[ \\t]*(?:$|//|\\}|#[a-z]))",
+          "captures": {
+            "1": {
+              "name": "keyword.control.gameeventscript"
+            }
+          }
+        },
+        {
           "comment": "A transaction block, optionally overwrite.",
           "match": "\\b(transaction)(?:\\s+(overwrite))?\\b",
           "captures": {
@@ -313,7 +322,7 @@
           }
         },
         {
-          "match": "\\b(on)\\s+([A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*|initialization|undeliverable)\\b",
+          "match": "\\b(on)\\s+([A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*|initialization|undeliverable|changeRequest)\\b",
           "name": "meta.handler.gameeventscript",
           "captures": {
             "1": {

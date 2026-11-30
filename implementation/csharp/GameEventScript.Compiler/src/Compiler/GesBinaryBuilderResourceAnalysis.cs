@@ -28,12 +28,20 @@ internal sealed partial class GesBinaryBuilder
         var maximumStageCounts = new int[_routines.Count];
         var currentStageCounts = new int[_routines.Count];
         for (var index = 0; index < calls.Length; index++) calls[index] = [];
+        // The first instruction of each routine that a change request handler must not reach, as a plan item index.
+        int[]? forbidden = null;
 
         for (var itemIndex = 0; itemIndex < items.Count; itemIndex++)
         {
             if (items[itemIndex].Instruction is not { } instruction || instruction.RoutineId == NoRoutineId) continue;
 
             var routineId = instruction.RoutineId;
+            if (GesProgramCallGraphValidator.IsForbiddenInChangeRequest(instruction.OpCode))
+            {
+                if (forbidden is null) Array.Fill(forbidden = new int[_routines.Count], -1);
+                if (forbidden[routineId] < 0) forbidden[routineId] = itemIndex;
+            }
+
             if (IsStageOpcode(instruction.OpCode))
             {
                 var stageCount = ++currentStageCounts[routineId];
@@ -59,15 +67,17 @@ internal sealed partial class GesBinaryBuilder
             }
         }
 
+        var order = OrderRoutineDependencies(calls);
+        if (forbidden is not null) RejectForbiddenInChangeRequest(items, calls, forbidden);
         var routineRequirements = new RoutineResourceRequirement[_routines.Count];
-        foreach (var routineId in OrderRoutineDependencies(calls)) routineRequirements[routineId] = CalculateRoutineRequirement(routineId, calls, maximumStageCounts, registerAllocation, routineRequirements);
+        foreach (var routineId in order) routineRequirements[routineId] = CalculateRoutineRequirement(routineId, calls, maximumStageCounts, registerAllocation, routineRequirements);
 
         var bindRequirements = new RoutineResourceRequirement[_binds.Count];
         var requiredRegisterCount = 0;
         var requiredCallStackDepth = 0;
         foreach (var routine in _routines)
         {
-            if (routine.Kind is not (GesBinaryBindKind.MessageHandler or GesBinaryBindKind.MessageNameHandler) || routine.Bind is not { } bind) continue;
+            if (routine.Kind is not (GesBinaryBindKind.MessageHandler or GesBinaryBindKind.MessageNameHandler or GesBinaryBindKind.ChangeRequestHandler) || routine.Bind is not { } bind) continue;
             var requirement = routineRequirements[routine.Id];
             bindRequirements[bind.Id] = requirement;
             requiredRegisterCount = Math.Max(requiredRegisterCount, requirement.RequiredRegisterCount);
@@ -75,6 +85,45 @@ internal sealed partial class GesBinaryBuilder
         }
 
         return new ProgramResourceAnalysis(routineRequirements, bindRequirements, ToResourceUShort(requiredRegisterCount, "program register requirement"), ToResourceUShort(requiredCallStackDepth, "program call-stack requirement"));
+    }
+
+    // The Syntax validator reports what a change request handler's own body writes, sends or draws; this finds the same
+    // in the functions, predicates and record constructors it calls (specs/Language.md#change-requests).
+    private void RejectForbiddenInChangeRequest(IReadOnlyList<PlanItem> items, IReadOnlyList<List<int>> calls, int[] forbidden)
+    {
+        var visited = new bool[_routines.Count];
+        var pending = new Stack<int>();
+        foreach (var handler in _routines)
+        {
+            if (handler.Kind != GesBinaryBindKind.ChangeRequestHandler || visited[handler.Id]) continue;
+            visited[handler.Id] = true;
+            pending.Push(handler.Id);
+            while (pending.Count > 0)
+            {
+                var routineId = pending.Pop();
+                if (forbidden[routineId] >= 0)
+                {
+                    var opCode = items[forbidden[routineId]].Instruction!.OpCode;
+                    var what = opCode switch
+                    {
+                        >= GesBytecodeOpCode.TransactionBegin and <= GesBytecodeOpCode.TransactionCommit or GesBytecodeOpCode.TransactionDefaults => "writes stores",
+                        GesBytecodeOpCode.Chance or >= GesBytecodeOpCode.RandomTake and <= GesBytecodeOpCode.RandomPop or GesBytecodeOpCode.CreateDice or
+                            >= GesBytecodeOpCode.OneRandom and <= GesBytecodeOpCode.TakeWeighted or GesBytecodeOpCode.Shuffle => "draws random values",
+                        _ => "sends messages",
+                    };
+                    throw new GesCompileException(new GesDiagnostic(GesDiagnosticPhase.Validate, GesDiagnosticCodes.ValidateForbiddenInChangeRequest,
+                        $"The change request handler for '@{handler.Name}' calls '{_routines[routineId].Name}', which {what}.", _routines[routineId].Name,
+                        SourceLocation: items[forbidden[routineId]].SourceRange));
+                }
+
+                foreach (var callee in calls[routineId])
+                {
+                    if (visited[callee]) continue;
+                    visited[callee] = true;
+                    pending.Push(callee);
+                }
+            }
+        }
     }
 
     private void AddCallByEntryLabel(List<int> calls, GesOperand operand, int[] routineByEntryLabel, string callerName)

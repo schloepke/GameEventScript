@@ -53,5 +53,15 @@
       "}"
     ],
     "description": "Transaction"
+  },
+  "Change request handler": {
+    "prefix": "ges-change-request",
+    "body": [
+      "on changeRequest(request) for @${1:Type} {",
+      "\t$0",
+      "\taccept",
+      "}"
+    ],
+    "description": "Change request handler"
   }
 }

@@ -123,6 +123,7 @@ Top-level declarations are:
 - `on Message as localName { ... }`
 - `on initialization { ... }`
 - `on undeliverable as localName { ... }`
+- `on changeRequest(request) for @Type { ... }` ([change requests](#change-requests))
 
 A source has at most one module declaration, before every other declaration; a
 later or repeated `module` is a `parse.syntax` error at that keyword. The module
@@ -2476,6 +2477,108 @@ current; whether a block commits depends also on whether that source takes write
 - **One source.** A type has exactly one source in a host; registering a second one is an embedding fault.
 - **Network.** A network's `owns` side must hold an authoritative source of the type, never a cache
   ([Network](Network.md#stores)).
+
+#### Change requests
+
+> **Since: Unreleased**
+
+A host that owns an external handle type may let other sides propose changes to it. A writer's `transaction` block on a
+type it does not own becomes a *change request* to the owner. The owner checks the request and then applies it or
+rejects it as a whole. A Program takes part in the check through a change request handler. In this example,
+`designer` is an extension function that the embedding provides:
+
+```ges
+on changeRequest(request) for @Design {
+  if not designer(request.author) { reject #notADesigner }
+  for change in request.changes {
+    if change.proposed has value and change.proposed.mass > 500 kg { reject #tooHeavy }
+  }
+  accept
+}
+```
+
+`changeRequest` is an entry point that only the host invokes, like `initialization` and `undeliverable`. No Message can
+be constructed with that name, and no script can send to it.
+
+**The request.** `request` is a built-in record with these fields:
+
+| Field | Value |
+| --- | --- |
+| `author` | the party that sent the request: a `:Number`, the host-local party number a [network](Network.md) assigns to the connection, as a resolver's party ([Host runtime](HostRuntime.md#sources)) |
+| `transaction` | the writer's local transaction id, a `:Number`; unique only together with `author` |
+| `key` | `nothing`; reserved for an external idempotency key of the block |
+| `changes` | a List with one element per entry of the handler's type that the request changes, in the [key order](#handles) of their handles |
+
+Each element of `changes` is a built-in record:
+
+| Field | Value |
+| --- | --- |
+| `entry` | the entry's handle, of the handler's type |
+| `current` | the entry's state as this host holds it, typed as the type's record (`:Design`); `nothing` when the request creates the entry |
+| `proposed` | the state after the request's operations on `current`, typed as the type's record and normalized by its constructor; `nothing` when the request removes the entry |
+| `fields` | a List of the field paths the request's operations name, as Text in source spelling (`"hp"`, `"tags[2]"`), each path once, in the order of its first operation; empty for a creation or removal of the whole entry |
+
+The text in printed [document](Documents.md) form does not appear in the handler. Inside the handler, values are typed and fields are read like any record's.
+
+Roles are not part of the language. Whether a party may write something is a question for the embedding, answered for
+example by an extension function (`designer(request.author)`) or by a store lookup
+(`request.author in @Designer[:keys]`).
+
+**Deciding.** Inside the handler body, `accept` and `reject` are statements. Elsewhere they remain ordinary names.
+
+- `accept` accepts the request for the handler's type.
+- `reject` and `reject #detail` reject the whole request. The writer's `@Transaction` entry then has the reason
+  `#refused` (the owner's check refused the request), and its field `detail` holds the tag, or `nothing`.
+
+Both end the handler like a `return`. A statement that no path can reach draws the warning
+`validate.unreachableStatement`; here that is a statement after `accept` or `reject` in the same block. Every path through the body must end in `accept` or `reject`, otherwise the handler is
+`validate.undecidedChangeRequest`.
+
+**The handler only decides.** The body may read stores, call functions, predicates and extensions, and compute. It must
+not:
+
+- write stores: a `transaction` block or a verb;
+- `emit`, `publish`, start or `cancel` a send;
+- draw random values: `roll`, `random with`, or a random selector (`:shuffle`, `:choose … at random`,
+  `:choose … weighted by`).
+
+Each of these is `validate.forbiddenInChangeRequest`. This keeps the decision free of side effects, so the host can
+evaluate it before anything applies. It is deterministic as long as the extensions it calls are deterministic.
+
+**Declaration rules.**
+
+- A Program has at most one change request handler per type. A second handler for the same type is
+  `validate.duplicateChangeRequestHandler`. Handlers in different Programs of one host all receive the same
+  `request`, in load order.
+- The type after `for` must be an external handle type that this host may receive change requests for. Each of the
+  following is `validate.invalidChangeRequestHandler`:
+  - an internal type: internal types never leave the host;
+  - a type marked read only or accepts changes: that side writes requests, it does not receive them.
+- If the host has no source for the type that takes change requests at Load, the result is
+  `link.invalidChangeRequestHandler`.
+
+**Order of checks.** When a request arrives, the owner runs its checks in a fixed order:
+
+1. the route: the host must own every type the request names ([Host runtime](HostRuntime.md#change-requests));
+2. the native change validator (`WithChangeValidator`, [Host runtime](HostRuntime.md#change-requests)), which answers
+   accept, or reject with `#noRight` or `#refused`, each with an optional detail tag;
+3. the type's rules on `proposed`: computing `proposed` applies the operations to `current` as a commit would, so a
+   verb that cannot apply rejects with its reason ([Transactions](#transactions)), and a record that the type's
+   field rules turn invalid rejects with `#fieldRule`. A handler therefore only ever sees valid records;
+4. the change request handlers, which reject with `#refused`;
+5. for a read-only type, the embedding's participant ([Host runtime](HostRuntime.md#change-requests)).
+
+The first rejection decides, its reason is reported, and later checks do not run. This also holds across Programs:
+the handlers of several Programs run in load order, and the first one that rejects decides. A request that changes several types
+passes each step for every type before the next step begins, with the types in the order the request names them. Each
+handler sees only the changes to its own type. The request is accepted only when every handler of every type accepts.
+After acceptance, the owner commits the request as one transaction ([Transactions](#transactions)).
+
+The checks and the commit run as one logical work item in the host's queue. No other message runs between
+the decision and the commit, so `current` is still the state the commit starts from.
+
+**Failure.** If a handler stops without deciding (a script fault, or a [limit](HostRuntime.md#limits) such as its
+instruction budget), the request is rejected with `#undecided`. It is never accepted by default.
 
 #### Handle text form
 

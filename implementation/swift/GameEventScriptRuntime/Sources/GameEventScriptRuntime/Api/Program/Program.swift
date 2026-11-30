@@ -349,8 +349,8 @@ public struct GesBindingSegment: Sendable, RandomAccessCollection {
             self.requiredCallStackDepth = requiredCallStackDepth
         }
 
-        var isExecutable: Bool { [.messageHandler, .messageNameHandler, .function, .predicate, .record].contains(kind) }
-        var isHandler: Bool { kind == .messageHandler || kind == .messageNameHandler }
+        var isExecutable: Bool { [.messageHandler, .messageNameHandler, .changeRequestHandler, .function, .predicate, .record].contains(kind) }
+        var isHandler: Bool { kind == .messageHandler || kind == .messageNameHandler || kind == .changeRequestHandler }
     }
 
     /// All entries in binding-id order.

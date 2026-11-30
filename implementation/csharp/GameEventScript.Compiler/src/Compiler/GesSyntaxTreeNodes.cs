@@ -116,7 +116,9 @@ internal static class GesSyntaxTreeNodeLists
 internal enum GesEventHandlerDispatchKind
 {
     ExactSignature,
-    MessageName
+    MessageName,
+    // `on changeRequest(request) for @Type`: Message is the handle type name with `@` (specs/Language.md#change-requests).
+    ChangeRequest
 }
 
 internal sealed record GesEventHandlerNode(
@@ -192,6 +194,9 @@ internal sealed record GesForStatementNode(string Identifier, GesIterationSource
 }
 internal sealed record GesSeededRandomStatementNode(GesExpressionNode SeedExpression, GesStatementBodyNode Body) : GesStatementNode;
 internal sealed record GesExpressionStatementNode(GesExpressionNode Expression) : GesStatementNode;
+
+// `accept`, `reject` or `reject #detail` in a change request handler, which ends the handler with its decision.
+internal sealed record GesDecisionStatementNode(bool Accept, string? Detail) : GesStatementNode;
 
 // `transaction [overwrite] { … }`, or `let Binding be transaction …`: the verbs of one atomic store change (specs/Language.md#transactions).
 internal sealed record GesTransactionStatementNode(bool Overwrite, IReadOnlyList<GesStatementNode> Statements, string? Binding) : GesStatementNode;

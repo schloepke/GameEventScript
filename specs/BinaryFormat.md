@@ -201,6 +201,10 @@ Binding argument names are `_` or plain lowercase labels without the `_number`
 suffix, which belongs to local variables only; a `MessageNameHandler` records
 exactly the single label `message` whatever its source binding is called, and
 any other argument-name list fails with `InvalidProgram`.
+A `ChangeRequestHandler` entry (`0x14`, **Since: Unreleased**) records exactly the
+label `request`, ID `0xFFFF`, no tags or alternatives and a type name unique among
+`ChangeRequestHandler` entries; anything else fails with `InvalidProgram`
+([Bytecode](Bytecode.md#entry-tables)).
 
 > **Since: Unreleased** — handle types
 

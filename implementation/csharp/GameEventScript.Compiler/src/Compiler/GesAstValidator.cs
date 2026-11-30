@@ -76,7 +76,55 @@ internal static class GesAstValidator
         bool hostLibrary, GesValidationErrors errors)
     {
         var callables = new ValidationCallables(definitions, handleTypes, enumerableHandleTypes, handleAccess, hostLibrary);
-        for (var index = 0; index < modules.Count; index++) ValidateModule(modules[index], callables, typeDefinitions, constants, errors);
+        var changeRequestTypes = new HashSet<string>(StringComparer.Ordinal);
+        for (var index = 0; index < modules.Count; index++)
+        {
+            ValidateChangeRequestHandlers(modules[index], callables, changeRequestTypes, errors);
+            ValidateModule(modules[index], callables, typeDefinitions, constants, errors);
+        }
+    }
+
+    // A Program has at most one change request handler per type, for an external type this host may receive change requests
+    // for (specs/Language.md#change-requests).
+    private static void ValidateChangeRequestHandlers(GesParsedScript parsedScript, ValidationCallables callables, HashSet<string> seen, GesValidationErrors errors)
+    {
+        for (var handlerIndex = 0; handlerIndex < parsedScript.Handlers.Count; handlerIndex++)
+        {
+            var handler = parsedScript.Handlers[handlerIndex];
+            if (handler.DispatchKind != GesEventHandlerDispatchKind.ChangeRequest) continue;
+            var typeName = handler.Message;
+            var name = typeName.Substring(1);
+            if (!callables.HandleTypes.TryGetValue(name, out var type))
+                errors.Add(parsedScript, $"Handle type '{typeName}' is not declared.", typeName, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateUnknownHandleType, handler);
+            else if (type.IsInternal)
+                errors.Add(parsedScript, $"'{typeName}' is an internal type, which never leaves the host, so no change request reaches it.", typeName, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidChangeRequestHandler, handler);
+            else if (callables.HandleAccess(name) is GesHandleAccess.ReadOnly or GesHandleAccess.AcceptsChanges)
+                errors.Add(parsedScript, $"This host writes change requests for '{typeName}' rather than receiving them.", typeName, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidChangeRequestHandler, handler);
+            else if (!seen.Add(name))
+                errors.Add(parsedScript, $"The Program already has a change request handler for '{typeName}'.", typeName, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateDuplicateChangeRequestHandler, handler);
+
+            WarnUnreachable(parsedScript, handler.Statements, errors);
+        }
+    }
+
+    // A statement after accept or reject in the same block is unreachable.
+    private static void WarnUnreachable(GesParsedScript parsedScript, IReadOnlyList<GesStatementNode> statements, GesValidationErrors errors)
+    {
+        for (var index = 0; index < statements.Count; index++)
+        {
+            switch (statements[index])
+            {
+                case GesDecisionStatementNode decision when index + 1 < statements.Count:
+                    errors.AddWarning(parsedScript, $"No path reaches this statement after '{(decision.Accept ? "accept" : "reject")}'.", decision.Accept ? "accept" : "reject",
+                        GesDiagnosticSymbolKind.Handler, GesDiagnosticCodes.ValidateUnreachableStatement, statements[index + 1]);
+                    return;
+                case GesIfStatementNode ifStatement:
+                    WarnUnreachable(parsedScript, ifStatement.ThenBody.Statements, errors);
+                    if (ifStatement.ElseBody is { } elseBody) WarnUnreachable(parsedScript, elseBody.Statements, errors);
+                    break;
+                case GesForStatementNode forStatement: WarnUnreachable(parsedScript, forStatement.Body.Statements, errors); break;
+            }
+        }
     }
 
     private static void ValidateModule(GesParsedScript parsedScript, ValidationCallables callables,
@@ -124,7 +172,7 @@ internal static class GesAstValidator
         for (var handlerIndex = 0; handlerIndex < parsedScript.Handlers.Count; handlerIndex++)
         {
             var handler = parsedScript.Handlers[handlerIndex];
-            ValidateParameterTypeHints(parsedScript, "Handler", handler.Message, handler.ParameterList, typeDefinitions, callables.HandleTypes, errors);
+            if (handler.DispatchKind != GesEventHandlerDispatchKind.ChangeRequest) ValidateParameterTypeHints(parsedScript, "Handler", handler.Message, handler.ParameterList, typeDefinitions, callables.HandleTypes, errors);
             var handlerScope = ValidationScope.Create(handler.ParameterList, constants);
             for (var statementIndex = 0; statementIndex < handler.Statements.Count; statementIndex++)
             {

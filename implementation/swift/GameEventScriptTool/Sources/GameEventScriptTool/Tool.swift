@@ -137,13 +137,15 @@ final class Tool {
         io.line("Bytecode: \(program.code.count) instructions, \(16 * program.code.count) bytes (instruction data)")
         io.line("Required registers: \(program.requiredRegisterCount)")
         io.line("Required call stack depth: \(program.requiredCallStackDepth)")
-        let groups: [(String, [GesBinaryBindKind])] = [("Message bindings", [.messageHandler, .messageNameHandler, .outboundMessage]), ("Required extensions", [.extensionCall]), ("Required external types", [.externalType])]
+        let groups: [(String, [GesBinaryBindKind])] = [("Message bindings", [.messageHandler, .messageNameHandler, .changeRequestHandler, .outboundMessage]), ("Required extensions", [.extensionCall]), ("Required external types", [.externalType])]
         for (title, kinds) in groups {
             let entries = program.bindings.filter { kinds.contains($0.kind) }
             io.line("\(title) (\(entries.count)):")
             for entry in entries {
                 let name = program.stringConstants[Int(entry.name)]
-                let signature = entry.kind == .messageNameHandler ? name + " as message" : name + "(" + entry.argumentNames.map { program.stringConstants[Int($0)] }.joined(separator: ", ") + ")"
+                let signature =
+                    entry.kind == .changeRequestHandler
+                    ? "changeRequest(request) for @" + name : entry.kind == .messageNameHandler ? name + " as message" : name + "(" + entry.argumentNames.map { program.stringConstants[Int($0)] }.joined(separator: ", ") + ")"
                 let prefix = isHandler(entry) ? "handler " : entry.kind == .outboundMessage ? "outbound " : ""
                 io.line("  " + prefix + signature)
             }
@@ -204,4 +206,4 @@ final class Tool {
     }
 }
 
-func isHandler(_ binding: GesBindingSegment.Entry) -> Bool { binding.kind == .messageHandler || binding.kind == .messageNameHandler }
+func isHandler(_ binding: GesBindingSegment.Entry) -> Bool { binding.kind == .messageHandler || binding.kind == .messageNameHandler || binding.kind == .changeRequestHandler }

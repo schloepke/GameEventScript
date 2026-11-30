@@ -17,6 +17,7 @@ enum GesProgramValidator {
         var predicates: Set<String> = []
         var signatures: Set<String> = []
         var records: Set<String> = []
+        var changeRequestTypes: Set<String> = []
         var validatedAlternatives: Set<UnsafeRawPointer> = []
         var maxRegisters: UInt16 = 0
         var maxDepth: UInt16 = 0
@@ -51,7 +52,7 @@ enum GesProgramValidator {
             case .messageHandler, .messageNameHandler: valid = GesNames.message(name)
             case .outboundMessage: valid = GesNames.type(name)
             case .function, .predicate: valid = GesNames.plain(name)
-            case .record, .externalType: valid = GesNames.type(name)
+            case .record, .externalType, .changeRequestHandler: valid = GesNames.type(name)
             case .extensionCall: valid = GesNames.extensionName(name)
             case .handleType, .storeType: valid = false
             }
@@ -64,6 +65,13 @@ enum GesProgramValidator {
             }
             // A message-name handler receives exactly one direct `:Message` argument under the fixed synthetic label.
             if binding.kind == .messageNameHandler, binding.argumentNames.count != 1 || !GesText.scalarEqual(p.stringConstants[Int(binding.argumentNames[0])], "message") { throw failure(.invalidProgram, 4, index) }
+            // A change request handler receives the fixed `request` argument, has no ID or tags, and is unique per type.
+            if binding.kind == .changeRequestHandler,
+                binding.argumentNames.count != 1 || !GesText.scalarEqual(p.stringConstants[Int(binding.argumentNames[0])], "request") || binding.id != .max
+                    || !binding.requiredTags.isEmpty || !binding.excludedTags.isEmpty || binding.tagAlternativesIdentity != nil || !changeRequestTypes.insert(name).inserted
+            {
+                throw failure(.invalidProgram, 4, index)
+            }
             for tag in binding.requiredTags + binding.excludedTags { if !GesNames.plain(p.stringConstants[Int(tag)]) { throw failure(.invalidProgram, 4, index) } }
             try validateTagAlternatives(p, binding, index, &validatedAlternatives)
             try validateResolvedArguments(binding, index)

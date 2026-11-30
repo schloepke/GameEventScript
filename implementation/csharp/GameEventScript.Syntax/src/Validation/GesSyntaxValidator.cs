@@ -28,6 +28,9 @@ internal static class GesSyntaxValidator
     internal const string VerbOutsideTransaction = "validate.verbOutsideTransaction";
     internal const string ForbiddenInTransaction = "validate.forbiddenInTransaction";
     internal const string BoundEntryArgument = "validate.boundEntryArgument";
+    internal const string ForbiddenInChangeRequest = "validate.forbiddenInChangeRequest";
+    internal const string UndecidedChangeRequest = "validate.undecidedChangeRequest";
+    internal const string InvalidChangeRequestHandler = "validate.invalidChangeRequestHandler";
 
     // The tree must come from a source without syntax errors.
     internal static IReadOnlyList<GesSyntaxDiagnostic> Validate(GesSyntaxTree tree) => new Walker(tree).Run();
@@ -67,6 +70,8 @@ internal static class GesSyntaxValidator
         private string _module = "UnknownModule";
         // The transaction blocks around the current statement; a block admits no send, cancel or nested block.
         private int _transactionDepth;
+        // Whether the current statement is in a change request handler, whose forbidden statements report only that.
+        private bool _changeRequest;
 
         internal IReadOnlyList<GesSyntaxDiagnostic> Run()
         {
@@ -81,6 +86,7 @@ internal static class GesSyntaxValidator
                     case NodeKind.PredicateDefinition: Callable(declaration, "Predicate", GesSyntaxSymbolKind.Predicate); break;
                     case NodeKind.FunctionDefinition: Callable(declaration, "Function", GesSyntaxSymbolKind.Function); break;
                     case NodeKind.EventHandler: Handler(declaration); break;
+                    case NodeKind.ChangeRequestHandler: ChangeRequestHandler(declaration); break;
                 }
             }
 
@@ -295,6 +301,107 @@ internal static class GesSyntaxValidator
             Statements(Child(node, NodeKind.Block)!, validationScope, shadowScope);
         }
 
+        // A change request handler takes one labeled parameter without a type, only decides and decides on every path
+        // (specs/Language.md#change-requests).
+        private void ChangeRequestHandler(GesSyntaxNode node)
+        {
+            const string name = "changeRequest";
+            var parameters = Parameters(Child(node, NodeKind.ParameterList));
+            if (parameters.Count != 1 || !parameters[0].Labeled || HasToken(parameters[0].Node, As))
+                Report(InvalidChangeRequestHandler, "A change request handler takes exactly one parameter, without a type: on changeRequest(request) for @Type", name, GesSyntaxSymbolKind.Handler, Span(node));
+            CheckParameters(parameters, "Handler", name, GesSyntaxSymbolKind.Handler, DuplicateHandlerParameter);
+            var body = Child(node, NodeKind.Block)!;
+            ForbiddenInRequest(body);
+            if (!Decides(body)) Report(UndecidedChangeRequest, "Every path through a change request handler must end in 'accept' or 'reject'", name, GesSyntaxSymbolKind.Handler, Span(node));
+            var validationScope = new Scope();
+            var shadowScope = new Scope();
+            foreach (var parameter in parameters)
+            {
+                validationScope.Declare(Text(parameter.Name));
+                shadowScope.Declare(Text(parameter.Name));
+            }
+
+            _changeRequest = true;
+            Statements(body, validationScope, shadowScope);
+            _changeRequest = false;
+        }
+
+        private bool HasToken(GesSyntaxNode node, GesTokenKind kind)
+        {
+            for (var token = node.FirstToken; token < node.EndToken; token++)
+                if (_tokens[token].Kind == kind) return true;
+            return false;
+        }
+
+        // Reports the outermost statements and expressions that write stores, send or draw random values.
+        private void ForbiddenInRequest(GesSyntaxNode node)
+        {
+            foreach (var child in node.Children)
+            {
+                var message = child.Kind switch
+                {
+                    NodeKind.TransactionBlock or NodeKind.VerbStatement => "A change request handler cannot write stores",
+                    NodeKind.EmitStatement or NodeKind.PublishStatement or NodeKind.SendExpression or NodeKind.CancelExpression => "A change request handler cannot send messages",
+                    NodeKind.RandomExpression or NodeKind.SeededRandomExpression or NodeKind.SeededRandomStatement or NodeKind.DiceExpression => "A change request handler cannot draw random values",
+                    NodeKind.CollectionSelector when IsRandomSelector(child) => "A change request handler cannot draw random values",
+                    _ => null,
+                };
+                if (message is null) ForbiddenInRequest(child);
+                else Report(ForbiddenInChangeRequest, message, null, GesSyntaxSymbolKind.Variable, IsExpression(child) ? Range(child) : Span(child));
+            }
+        }
+
+        // `:shuffle`, `:choose … at random` and `:choose … weighted by` draw from the host's random generator.
+        private bool IsRandomSelector(GesSyntaxNode node)
+        {
+            var first = Text(node.FirstToken);
+            if (first == ":shuffle") return true;
+            if (first != ":choose") return false;
+            var child = 0;
+            for (var token = node.FirstToken; token < node.EndToken; token++)
+            {
+                while (child < node.Children.Count && node.Children[child].EndToken <= token) child++;
+                if (child < node.Children.Count && node.Children[child].FirstToken <= token) continue;
+                if (_tokens[token].Kind == KeywordRandom || _tokens[token].IsWord("weighted")) return true;
+            }
+
+            return false;
+        }
+
+        // Whether every path through the statements ends in `accept` or `reject`: one statement that decides suffices,
+        // an `if` decides only with an `else` and when all of its branches decide, and a loop never decides.
+        private static bool Decides(GesSyntaxNode block)
+        {
+            foreach (var statement in block.Children)
+                if (StatementDecides(statement)) return true;
+            return false;
+        }
+
+        private static bool StatementDecides(GesSyntaxNode statement)
+        {
+            switch (statement.Kind)
+            {
+                case NodeKind.DecisionStatement: return true;
+                case NodeKind.Block: return Decides(statement);
+                case NodeKind.IfStatement:
+                    var hasElse = false;
+                    foreach (var child in statement.Children)
+                    {
+                        if (child.Kind == NodeKind.IfCondition) continue;
+                        if (child.Kind == NodeKind.ElseClause)
+                        {
+                            hasElse = true;
+                            foreach (var body in child.Children)
+                                if (!StatementDecides(body)) return false;
+                        }
+                        else if (!StatementDecides(child)) return false;
+                    }
+
+                    return hasElse;
+                default: return false;
+            }
+        }
+
         // Alternatives with `|` belong to `matching`; a `without` filter lists excluded tags with commas only.
         private void CheckTagFilters(GesSyntaxNode node, string message)
         {
@@ -332,8 +439,10 @@ internal static class GesSyntaxValidator
                 case NodeKind.ExpressionStatement:
                     Elements(node, shadow, validate: true, shadow: true);
                     return;
+                case NodeKind.DecisionStatement:
+                    return;
                 case NodeKind.VerbStatement:
-                    if (_transactionDepth == 0)
+                    if (_transactionDepth == 0 && !_changeRequest)
                         Report(VerbOutsideTransaction, "A store verb is written only inside a transaction block", null, GesSyntaxSymbolKind.Variable, Span(node));
                     Elements(node, shadow, validate: true, shadow: true);
                     return;
@@ -372,8 +481,11 @@ internal static class GesSyntaxValidator
             _transactionDepth--;
         }
 
+        // In a change request handler, the block itself is already forbidden.
         private void Forbidden(GesSyntaxNode node, string message)
-            => Report(ForbiddenInTransaction, message, null, GesSyntaxSymbolKind.Variable, Span(node));
+        {
+            if (!_changeRequest) Report(ForbiddenInTransaction, message, null, GesSyntaxSymbolKind.Variable, Span(node));
+        }
 
         // The seed of a seeded random statement: every element before its body.
         private void Seed(GesSyntaxNode node, GesSyntaxNode body, Scope shadow)

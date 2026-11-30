@@ -134,6 +134,10 @@
       "match": "\\bnamed\\b(?=\\s+(?:['\"#$(]|[A-Za-z_]))"
       "scope": "keyword.control.emit.gameeventscript"
     -
+      "match": "(?:^|(?<=\\{))[ \\t]*\\b(accept|reject)\\b(?=[ \\t]*(?:$|//|\\}|#[a-z]))"
+      "captures":
+        1: "keyword.control.gameeventscript"
+    -
       "match": "\\b(transaction)(?:\\s+(overwrite))?\\b"
       "captures":
         1: "keyword.control.gameeventscript"
@@ -195,7 +199,7 @@
         1: "keyword.other.definition.gameeventscript"
         2: "entity.name.function.predicate.gameeventscript"
     -
-      "match": "\\b(on)\\s+([A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*|initialization|undeliverable)\\b"
+      "match": "\\b(on)\\s+([A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*|initialization|undeliverable|changeRequest)\\b"
       "scope": "meta.handler.gameeventscript"
       "captures":
         1: "keyword.control.handler.gameeventscript"

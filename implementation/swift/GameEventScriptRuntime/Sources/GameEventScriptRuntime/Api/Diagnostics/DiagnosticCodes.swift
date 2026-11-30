@@ -93,6 +93,22 @@ public enum GesDiagnosticCodes {
     /// A `transaction` block contains `emit`, `publish`, `cancel` or another block.
     public static let validateForbiddenInTransaction = "validate.forbiddenInTransaction"
 
+    /// A change request handler writes a store, sends, cancels a send or draws a random value.
+    public static let validateForbiddenInChangeRequest = "validate.forbiddenInChangeRequest"
+
+    /// A path through a change request handler ends without `accept` or `reject`.
+    public static let validateUndecidedChangeRequest = "validate.undecidedChangeRequest"
+
+    /// A Program declares a second change request handler for one handle type.
+    public static let validateDuplicateChangeRequestHandler = "validate.duplicateChangeRequestHandler"
+
+    /// A change request handler does not take exactly one untyped parameter, or names a type this host cannot receive
+    /// change requests for: an internal type, or one marked read only or accepting changes.
+    public static let validateInvalidChangeRequestHandler = "validate.invalidChangeRequestHandler"
+
+    /// A warning, not an error: no path reaches a statement, such as one after `accept` or `reject` in the same block.
+    public static let validateUnreachableStatement = "validate.unreachableStatement"
+
     /// The `as` name of a deferred send is not used exactly once, as the whole value of one message argument.
     public static let validateBoundEntryArgument = "validate.boundEntryArgument"
 
@@ -161,6 +177,10 @@ public enum GesDiagnosticCodes {
     /// The Program declares an internal handle type that a loaded Program declared differently, or whose name a resolver
     /// of the host already owns (specs/HostRuntime.md#storage).
     public static let linkMismatchedStoreType = "link.mismatchedStoreType"
+
+    /// The Program has a change request handler for a handle type for which the host has no source that takes change
+    /// requests.
+    public static let linkInvalidChangeRequestHandler = "link.invalidChangeRequestHandler"
 
     /// Defines the link cyclic call graph value.
     public static let linkCyclicCallGraph = "link.cyclicCallGraph"

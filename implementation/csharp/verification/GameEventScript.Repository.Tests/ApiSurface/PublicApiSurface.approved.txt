@@ -82,6 +82,7 @@ enum GameEventScript.Api.GesBinaryBindKind
   enum-field MessageNameHandler = 17
   enum-field Function = 18
   enum-field Predicate = 19
+  enum-field ChangeRequestHandler = 20
   enum-field ExtensionCall = 32
   enum-field OutboundMessage = 33
   enum-field HandleType = 34
@@ -609,6 +610,7 @@ static class GameEventScript.Api.GesDiagnosticCodes
   field static System.String CompileUnsupportedConstruct
   field static System.String LinkCyclicCallGraph
   field static System.String LinkInitializationQueueFull
+  field static System.String LinkInvalidChangeRequestHandler
   field static System.String LinkInvalidExtensionReference
   field static System.String LinkInvalidProgram
   field static System.String LinkMismatchedExternalTypeConstructor
@@ -647,6 +649,7 @@ static class GameEventScript.Api.GesDiagnosticCodes
   field static System.String RuntimeUnhandledFailure
   field static System.String RuntimeVmStateConflict
   field static System.String ValidateBoundEntryArgument
+  field static System.String ValidateDuplicateChangeRequestHandler
   field static System.String ValidateDuplicateConstant
   field static System.String ValidateDuplicateDefinitionParameter
   field static System.String ValidateDuplicateFunction
@@ -655,10 +658,12 @@ static class GameEventScript.Api.GesDiagnosticCodes
   field static System.String ValidateDuplicatePublishArgument
   field static System.String ValidateDuplicateType
   field static System.String ValidateDuplicateVariable
+  field static System.String ValidateForbiddenInChangeRequest
   field static System.String ValidateForbiddenInTransaction
   field static System.String ValidateHandleTypeNotEnumerable
   field static System.String ValidateHandleWidening
   field static System.String ValidateInternalHandleOutbound
+  field static System.String ValidateInvalidChangeRequestHandler
   field static System.String ValidateInvalidHandleDeclaration
   field static System.String ValidateInvalidHandleUse
   field static System.String ValidateInvalidIdentifierCase
@@ -673,7 +678,9 @@ static class GameEventScript.Api.GesDiagnosticCodes
   field static System.String ValidateMissingCallable
   field static System.String ValidatePredicateFunctionConflict
   field static System.String ValidateShadowedVariable
+  field static System.String ValidateUndecidedChangeRequest
   field static System.String ValidateUnknownHandleType
+  field static System.String ValidateUnreachableStatement
   field static System.String ValidateUnresolvedVariable
   field static System.String ValidateVerbOutsideTransaction
   field static System.String ValidateWrongFunctionArity

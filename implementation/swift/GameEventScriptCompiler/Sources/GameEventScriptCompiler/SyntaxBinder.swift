@@ -243,6 +243,7 @@ final class GesSyntaxBinder {
             case .handleDefinition: handleDefinitions.append(try bindHandleDefinition(declaration))
             case .predicateDefinition, .functionDefinition: definitions.append(try bindRoutine(declaration))
             case .eventHandler: definitions.append(try bindHandler(declaration))
+            case .changeRequestHandler: definitions.append(try bindChangeRequestHandler(declaration))
             default: throw Mismatch(token: declaration.firstToken)
             }
             try c.separators()
@@ -496,6 +497,24 @@ final class GesSyntaxBinder {
         )
     }
 
+    // `on changeRequest(request) for @Type`: its name is the handle type name with `@` (specs/Language.md#change-requests).
+    func bindChangeRequestHandler(_ declaration: GesSyntaxNode) throws -> GesDefinition {
+        var c = cursor(declaration)
+        let begin = try c.expect(.on)
+        try c.newlines()
+        _ = try c.advance()
+        try c.newlines()
+        var list = cursor(try c.takeNode(.parameterList))
+        let parameters = try self.parameters(&list)
+        try c.newlines()
+        try c.expect(.for)
+        try c.newlines()
+        let name = try c.expect(.handleTypeName).text
+        try c.newlines()
+        let body = try block(c.takeNode(.block))
+        return .init(kind: "changeRequestHandler", name: name, parameters: parameters, expression: nil, statements: body, required: [], excluded: [], location: location(begin, c.previous))
+    }
+
     // Drops every group that a required tag or a smaller or earlier equal group already satisfies, so duplicates and
     // absorbed groups vanish; the kept groups keep their source order.
     static func reduceTagAlternatives(_ required: [String], _ alternatives: [[String]]) -> [[String]] {
@@ -628,6 +647,10 @@ final class GesSyntaxBinder {
         case .expressionStatement: return try expressionStatement(&c)
         case .transactionBlock: return try transactionStatement(&c, nil)
         case .verbStatement: return try verbStatement(&c)
+        case .decisionStatement:
+            let accept = try c.advance().text == "accept"
+            let detail = !accept && c.is(.tag) ? String(try c.advance().text.dropFirst()) : nil
+            return .decision(accept, detail)
         default: throw Mismatch(token: node.firstToken)
         }
     }

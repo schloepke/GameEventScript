@@ -1,0 +1,11 @@
+<!-- Copyright 2026 Stephan Schlöpke -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<snippet>
+<content>on changeRequest(request) for @${1:Type} {
+	$0
+	accept
+}</content>
+<tabTrigger>ges-change-request</tabTrigger>
+<scope>source.gameeventscript - source.gameeventscript.assembler - source.gameeventscript.document - comment - string</scope>
+<description>Change request handler</description>
+</snippet>

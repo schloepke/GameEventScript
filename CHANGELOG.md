@@ -229,6 +229,16 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   A writer host routes a type another host owns with `WithChangeRoute(type, route)` (Swift `withChangeRoute(_:for:)`):
   a block that changes it sends its operations through `IGesChangeRoute.Send` and stays `#pending` until
   `ReceiveChangeAnswer` settles it, firing `success` and `failure` watchers then.
+- Change request handlers: `on changeRequest(request) for @Type { ... }` lets a Program decide change requests to an
+  owned type in GES. The handler reads `request.author`, `request.transaction`, `request.key` (always `nothing` for now)
+  and `request.changes` with each entry's `current`, `proposed` and `fields`, and ends with `accept` or
+  `reject [#tag]`; the host runs it after the type's field rules, rejecting with `#refused` or, when it faults or does
+  not decide, `#undecided`. Handlers cannot change stores, send, cancel or draw random values
+  (`validate.forbiddenInChangeRequest`), must decide on every path (`validate.undecidedChangeRequest`), and each type
+  has at most one (`validate.duplicateChangeRequestHandler`, `validate.invalidChangeRequestHandler`, at load
+  `link.invalidChangeRequestHandler`) (specs/Language.md#change-requests, specs/HostRuntime.md#change-requests).
+  Bytecode adds the `ChangeRequestHandler` binding (0x14) (specs/Bytecode.md#entry-tables). The editor grammars,
+  completions, snippets and the `.gesb` viewer know the new form.
 - Deferred sends: `emit on change of @Unit(id) Changed(...)` (and `publish on`, with `creation`, `removal`,
   `success`, `failure` or `result` of a handle, store or transaction) sends the message once the event occurs;
   `every` with `named 'key'` repeats it until `cancel 'key'`, and `as name` binds the affected entry for the message

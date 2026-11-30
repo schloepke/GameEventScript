@@ -116,7 +116,8 @@ extension GameEventScriptHost {
         if !storage.rejected && storage.checkProposal() {
             var changes: [(entry: GesHandle, current: GesValue, proposed: GesValue)] = []
             storage.collectChanges(&changes)
-            if let first = changes.first, let store = storage.store(first.entry.typeName), store.readOnly, let participant = changeParticipants[store.type.name] {
+            if !changes.isEmpty { runChangeRequestHandlers(request, changes) }
+            if !storage.rejected, let first = changes.first, let store = storage.store(first.entry.typeName), store.readOnly, let participant = changeParticipants[store.type.name] {
                 if limits.maxPendingTransactions > 0 && storage.log.pendingCount >= limits.maxPendingTransactions {
                     storage.reject(.pendingLimit)
                 } else {
@@ -166,6 +167,58 @@ extension GameEventScriptHost {
             }
             if storage.rejected { return }
         }
+    }
+
+    // The change request handlers of the types the request changes (specs/Language.md#change-requests): per type in
+    // first-named order, the Programs in load order; the first rejection decides.
+    private func runChangeRequestHandlers(_ request: GesChangeRequest, _ changes: [(entry: GesHandle, current: GesValue, proposed: GesValue)]) {
+        let ordered = instances.values.filter { !$0.linked.changeRequestHandlers.isEmpty }.sorted { $0.registrationID < $1.registrationID }
+        if ordered.isEmpty { return }
+        let operations = request.operations
+        for index in operations.indices {
+            let name = operations[index].typeName
+            if operations[..<index].contains(where: { $0.typeName == name }) { continue }
+            var requestValue: GesValue?
+            for instance in ordered {
+                for handler in instance.linked.changeRequestHandlers where handler.typeName == name {
+                    if requestValue == nil { requestValue = Self.changeRequestValue(request, name, changes) }
+                    let (reason, detail) = decideChangeRequest(instance.linked, handler.entryAddress, requestValue!)
+                    if reason == .none { continue }
+                    storage.reject(reason, detail)
+                    return
+                }
+            }
+        }
+    }
+
+    // Runs one handler; `accept` returns true, `reject` false and `reject #detail` the tag.
+    private func decideChangeRequest(_ program: GesLinkedProgram, _ entryAddress: UInt16, _ requestValue: GesValue) -> (GesTransactionReason, String?) {
+        let boundary = context.beginHandler()
+        let outcome = vm!.construct(program, entry: Int(entryAddress), arguments: [requestValue], context: context)
+        _ = context.endBoundary(boundary)
+        guard case .success(let result) = outcome else { return (.undecided, nil) }
+        switch result.kind {
+        case .boolean: return result.asBoolean ? (.none, nil) : (.refused, nil)
+        case .tag: return (.refused, result.asText)
+        default: return (.undecided, nil)
+        }
+    }
+
+    // The handler's `request`: the changes of one type, in the key order of their handles.
+    private static func changeRequestValue(_ request: GesChangeRequest, _ typeName: String, _ changes: [(entry: GesHandle, current: GesValue, proposed: GesValue)]) -> GesValue {
+        let own = changes.filter { $0.entry.typeName == typeName }.sorted { $0.entry < $1.entry }
+        let items = own.map { change in
+            GesValue.record(
+                typeName: "Change",
+                keys: ["entry", "current", "proposed", "fields"],
+                values: [.handle(change.entry), change.current, change.proposed, .list(changedFields(request, change.entry).map { .text($0) })]
+            )
+        }
+        return .record(
+            typeName: "ChangeRequest",
+            keys: ["author", "transaction", "key", "changes"],
+            values: [.integer(Int64(request.author)), .integer(request.transaction), .nothing, .list(items)]
+        )
     }
 
     // Stages one operation as the transaction block verb of the same name does.

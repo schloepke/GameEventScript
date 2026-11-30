@@ -44,6 +44,7 @@ private final class GesProgramDump {
                     case .function: codePrefix = "function_"
                     case .predicate: codePrefix = "predicate_"
                     case .record: codePrefix = "record_"
+                    case .changeRequestHandler: codePrefix = "changeRequest_"
                     default: codePrefix = ""
                     }
                     var candidate = codePrefix + name
@@ -53,7 +54,7 @@ private final class GesProgramDump {
                         suffix += 1
                     }
                     codeNames[address] = candidate
-                    let kind = binding.isHandler ? "handler" : String(describing: binding.kind)
+                    let kind = binding.kind == .changeRequestHandler ? "changeRequest" : binding.isHandler ? "handler" : String(describing: binding.kind)
                     codeComments[address] = kind + " " + signature(binding, escaped: false, tags: false)
                 }
             }
@@ -318,6 +319,7 @@ private final class GesProgramDump {
 
         var result = resolve(binding.name)
         if binding.kind == .handleType || binding.kind == .storeType { return "@" + result }
+        if binding.kind == .changeRequestHandler { result = "@" + result }
         if binding.kind == .messageNameHandler { result += " as message" } else { result += "(" + binding.argumentNames.map(resolve).joined(separator: ", ") + ")" }
         if tags {
             let matching = binding.requiredTags.map { "#" + resolve($0) } + binding.requiredTagAlternatives.map { $0.map { "#" + resolve($0) }.joined(separator: " | ") }
@@ -348,6 +350,7 @@ private final class GesProgramDump {
         case .messageHandler, .messageNameHandler: "Handler"
         case .extensionCall: "Extension"
         case .outboundMessage: "Outbound"
+        case .changeRequestHandler: "ChangeRequest"
         default: enumName(kind)
         }
     }

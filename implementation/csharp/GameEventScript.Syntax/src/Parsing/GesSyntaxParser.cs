@@ -45,6 +45,9 @@ internal sealed partial class GesSyntaxParser
     private readonly List<(int Depth, GesSyntaxTreeBuilder.Checkpoint Start)> _recoveryPoints = [];
     private string _moduleName = string.Empty;
     private bool _fragment;
+
+    // Whether the parser is inside the body of a change request handler, where `accept` and `reject` are statements.
+    private bool _inChangeRequest;
     private int _expressionNesting;
     private int _statementNesting;
     private int _delimiterDepth;
@@ -236,7 +239,7 @@ internal sealed partial class GesSyntaxParser
             EnterRecoveryPoint();
             try
             {
-                _tree.StartNode(IsHandleDefinitionStart() ? GesSyntaxNodeKind.HandleDefinition : Current.Kind switch
+                _tree.StartNode(IsHandleDefinitionStart() ? GesSyntaxNodeKind.HandleDefinition : IsChangeRequestHandlerStart() ? GesSyntaxNodeKind.ChangeRequestHandler : Current.Kind switch
                 {
                     Constant => GesSyntaxNodeKind.ConstantDefinition,
                     Record => GesSyntaxNodeKind.RecordDefinition,
@@ -257,6 +260,7 @@ internal sealed partial class GesSyntaxParser
                 else if (Match(Record)) ParseTypeDefinition();
                 else if (IsHandleDefinitionStart()) ParseHandleDefinition();
                 else if (Match(Predicate) || Match(Function)) ParseCallableDefinition();
+                else if (IsChangeRequestHandlerStart()) ParseChangeRequestHandler();
                 else ParseEventHandler();
                 _tree.FinishNode();
 
@@ -594,6 +598,54 @@ internal sealed partial class GesSyntaxParser
         _tree.FinishNode();
     }
 
+    // `on changeRequest(request) for @Type { ... }` declares a change request handler (specs/Language.md#change-requests).
+    private bool IsChangeRequestHandlerStart() => Is(On) && _reader.PeekSignificant(1).IsWord("changeRequest");
+
+    private void ParseChangeRequestHandler()
+    {
+        Expect(On);
+        SkipNewLines();
+        AdvanceKeyword();
+        SkipNewLines();
+        ParseDefinitionParameters();
+        SkipNewLines();
+        Expect(For);
+        SkipNewLines();
+        Expect(HandleTypeName);
+        SkipNewLines();
+        _tree.StartNode(GesSyntaxNodeKind.Block);
+        Expect(LeftBrace);
+        var outer = _inChangeRequest;
+        _inChangeRequest = true;
+        try
+        {
+            ParseStatementsUntil(RightBrace);
+        }
+        finally
+        {
+            _inChangeRequest = outer;
+        }
+
+        Expect(RightBrace);
+        _tree.FinishNode();
+    }
+
+    // Inside a change request handler, `accept` and `reject [#detail]` at the start of a statement decide the request;
+    // elsewhere, and when another token follows on the line, they remain names.
+    private bool IsDecisionStatementStart()
+    {
+        if (!_inChangeRequest || Current.Kind != Identifier || Current.Text is not ("accept" or "reject")) return false;
+        var next = _reader.Peek(1).Kind;
+        return next is NewLine or Semicolon or RightBrace or EndOfFile || next == Tag && Current.Text == "reject";
+    }
+
+    private void ParseDecisionStatement()
+    {
+        var reject = Current.Text == "reject";
+        AdvanceKeyword();
+        if (reject && Is(Tag)) Advance();
+    }
+
     private void ParseEventHandlerMessageName()
     {
         ThrowIfIllegalToken();
@@ -671,7 +723,8 @@ internal sealed partial class GesSyntaxParser
 
     private void ParseStatement()
     {
-        _tree.StartNode(IsWord("asm") ? GesSyntaxNodeKind.AssemblyBlock : IsSeededRandomStatementStart() ? GesSyntaxNodeKind.SeededRandomStatement :
+        _tree.StartNode(IsWord("asm") ? GesSyntaxNodeKind.AssemblyBlock : IsDecisionStatementStart() ? GesSyntaxNodeKind.DecisionStatement :
+            IsSeededRandomStatementStart() ? GesSyntaxNodeKind.SeededRandomStatement :
             IsVerbStatementStart() ? GesSyntaxNodeKind.VerbStatement : Current.Kind switch
             {
                 Transaction => GesSyntaxNodeKind.TransactionBlock,
@@ -689,6 +742,7 @@ internal sealed partial class GesSyntaxParser
     private void ParseStatementCore()
     {
         if (MatchWord("asm")) ParseAssemblyBlock(standalone: true);
+        else if (IsDecisionStatementStart()) ParseDecisionStatement();
         else if (IsSeededRandomStatementStart()) ParseSeededRandomStatement();
         else if (Match(Emit) || Match(Publish)) ParsePublishStatement();
         else if (Match(Let)) ParseLetStatement();

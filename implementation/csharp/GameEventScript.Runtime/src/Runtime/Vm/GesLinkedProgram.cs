@@ -64,6 +64,7 @@ internal sealed class GesLinkedProgram
         HandleResolvers = handleResolvers;
         HandleBindings = BindHandleTypes(handleResolvers);
         Handlers = BuildHandlers(program);
+        ChangeRequestHandlers = BuildChangeRequestHandlers(program);
         RequiredRegisterCapacity = program.RequiredRegisterCount;
     }
 
@@ -103,6 +104,9 @@ internal sealed class GesLinkedProgram
     internal IGesExtensionFunction?[] BoundExtensionCalls { get; }
     internal IGesExternalTypeConstructor?[] BoundExternalTypeConstructors { get; }
     internal Handler[] Handlers { get; }
+
+    // The change request handler of each type the Program decides, in binding order (specs/Language.md#change-requests).
+    internal (string TypeName, ushort EntryAddress)[] ChangeRequestHandlers { get; }
     // The host's resolver of each handle type the Program imports, null for a type the host does not resolve.
     internal Dictionary<string, GesHandleBinding?>? HandleBindings { get; }
 
@@ -143,6 +147,17 @@ internal sealed class GesLinkedProgram
         }
 
         return handlers;
+    }
+
+    private (string TypeName, ushort EntryAddress)[] BuildChangeRequestHandlers(GameEventScriptProgram program)
+    {
+        List<(string, ushort)>? handlers = null;
+        foreach (var bind in program.Bindings.Entries)
+        {
+            if (bind.Kind == ChangeRequestHandler) (handlers ??= []).Add((FetchString(bind.Name), bind.EntryAddress));
+        }
+
+        return handlers is null ? [] : [.. handlers];
     }
 
     // Handlers whose entries share one group set (as the Program reader produces) share one resolved copy.
@@ -298,7 +313,7 @@ internal sealed class GesLinkedProgram
         ushort requiredCallStackDepth = 0;
         foreach (var bind in program.Bindings.Entries)
         {
-            if (bind.Kind is not (MessageHandler or MessageNameHandler)) continue;
+            if (bind.Kind is not (MessageHandler or MessageNameHandler or ChangeRequestHandler)) continue;
             requiredRegisterCount = Math.Max(requiredRegisterCount, bind.RequiredRegisterCount);
             requiredCallStackDepth = Math.Max(requiredCallStackDepth, bind.RequiredCallStackDepth);
         }

@@ -84,6 +84,7 @@ only	csharp	Compiler	GesConstantDefinitionNode
 only	csharp	Compiler	GesConstantReferenceExpressionNode
 only	csharp	Compiler	GesContainsSelectorNode
 only	csharp	Compiler	GesCountSelectorNode
+only	csharp	Compiler	GesDecisionStatementNode
 only	csharp	Compiler	GesDiceCountPatternNode
 only	csharp	Compiler	GesDiceExpressionNode
 only	csharp	Compiler	GesDiceFullHousePatternNode

@@ -40,6 +40,10 @@ final class GesRoutine {
     var componentRows: [Int: GesComponentRow] = [:]
     var nonListBindings: Set<Int> = []
     var dependencies: Set<String> = []
+    // The callees in order of their first call, which the change request check walks as C# does.
+    var calleeOrder: [String] = []
+    // The first instruction a change request handler must not reach: its opcode and location index.
+    var forbidden: (opcode: GesBytecodeOpCode, location: Int)?
     // Debug symbols: name, register and whether the register is a parameter.
     var symbols: [(String, Int, Bool)] = []
     var location: GesSourceLocation
@@ -196,7 +200,7 @@ final class GesCompiler {
         for record in records.values.sorted(by: { $0.name < $1.name }) { routines.append(try recordRoutine(record)) }
         let handlers = modules.flatMap(\.definitions).enumerated().filter { $0.element.kind.hasSuffix("andler") }.sorted { $0.element.name == $1.element.name ? $0.offset < $1.offset : $0.element.name < $1.element.name }
         for entry in handlers { routines.append(try routine(entry.element)) }
-        let order = ["handler": 0, "messageNameHandler": 0, "record": 1, "predicate": 2, "function": 3]
+        let order = ["handler": 0, "messageNameHandler": 0, "changeRequestHandler": 0, "record": 1, "predicate": 2, "function": 3]
         routines = routines.enumerated().sorted { a, b in
             let ak = order[a.element.definition.kind] ?? 4
             let bk = order[b.element.definition.kind] ?? 4

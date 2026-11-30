@@ -12,7 +12,7 @@
     case objectPattern, objectPatternEntry, parenthesizedExpression, storeExpression, literalExpression, nameExpression, messageExpression, callExpression
     case handlerLiteralExpression, listLiteralExpression, diceLiteralExpression, bytesLiteralExpression, collectionFactoryExpression, generatedCollectionExpression
     case mapLiteralExpression, mapEntry, randomExpression, rangeExpression, seededRandomExpression, diceExpression, extensionCallExpression
-    case typeConstructorExpression, clampExpression, variadicExpression, handleDefinition, transactionBlock, verbStatement, error
+    case typeConstructorExpression, clampExpression, variadicExpression, handleDefinition, transactionBlock, verbStatement, changeRequestHandler, decisionStatement, error
 }
 
 /// The role a name token plays, recorded while parsing for validation and highlighting.

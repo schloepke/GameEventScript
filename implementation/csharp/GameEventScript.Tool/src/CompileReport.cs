@@ -16,7 +16,7 @@ internal static class CompileReport
         foreach (var source in sources) writer.WriteLine($"  {source}");
         writer.WriteLine($"Output: {outputPath}");
         writer.WriteLine($"Module: {program.ModuleName}");
-        var handlerCount = program.Bindings.Entries.Count(binding => binding.Kind is BindKind.MessageHandler or BindKind.MessageNameHandler);
+        var handlerCount = program.Bindings.Entries.Count(binding => binding.Kind is BindKind.MessageHandler or BindKind.MessageNameHandler or BindKind.ChangeRequestHandler);
         writer.WriteLine($"Handlers: {handlerCount}");
         writer.WriteLine($"File size: {fileSize} bytes");
         var debugSections = new List<string>();
@@ -46,7 +46,7 @@ internal static class CompileReport
         writer.WriteLine($"Bytecode: {program.Code.Count} instructions, {16L * program.Code.Count} bytes (instruction data)");
         writer.WriteLine($"Required registers: {program.RequiredRegisterCount}");
         writer.WriteLine($"Required call stack depth: {program.RequiredCallStackDepth}");
-        WriteBindings(writer, program, "Message bindings", BindKind.MessageHandler, BindKind.MessageNameHandler, BindKind.OutboundMessage);
+        WriteBindings(writer, program, "Message bindings", BindKind.MessageHandler, BindKind.MessageNameHandler, BindKind.ChangeRequestHandler, BindKind.OutboundMessage);
         WriteBindings(writer, program, "Required extensions", BindKind.ExtensionCall);
         WriteBindings(writer, program, "Required external types", BindKind.ExternalType);
     }
@@ -62,6 +62,7 @@ internal static class CompileReport
             {
                 BindKind.MessageHandler => "handler ",
                 BindKind.MessageNameHandler => "handler ",
+                BindKind.ChangeRequestHandler => "handler ",
                 BindKind.OutboundMessage => "outbound ",
                 _ => string.Empty
             };
@@ -73,6 +74,7 @@ internal static class CompileReport
     {
         var name = program.StringConstants.Resolve(binding.Name);
         if (binding.Kind == BindKind.MessageNameHandler) return $"{name} as message";
+        if (binding.Kind == BindKind.ChangeRequestHandler) return $"changeRequest(request) for @{name}";
         return $"{name}({string.Join(", ", binding.ArgumentNames.Select(program.StringConstants.Resolve))})";
     }
 }

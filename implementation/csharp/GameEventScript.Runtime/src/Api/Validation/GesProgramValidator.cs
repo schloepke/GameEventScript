@@ -97,6 +97,7 @@ internal static class GesProgramValidator
         var predicateNames = new HashSet<string>(StringComparer.Ordinal);
         var recordNames = new HashSet<string>(StringComparer.Ordinal);
         HashSet<object>? validatedAlternatives = null;
+        HashSet<string>? changeRequestTypes = null;
         for (var index = 0; index < program.Bindings.Entries.Count; index++)
         {
             var bind = program.Bindings.Entries[index];
@@ -133,6 +134,11 @@ internal static class GesProgramValidator
             // A message-name handler receives exactly one direct `:Message` argument under the fixed synthetic label.
             if (bind.Kind == MessageNameHandler && (bind.ArgumentNames.Count != 1 || !MatchesAscii(program.StringConstants, bind.ArgumentNames[0], "message")))
                 Throw(GesProgramFormatErrorCode.InvalidProgram, "A message-name handler binding must record exactly the argument name 'message'.", (ushort)GesSectionType.Bindings, index);
+            // A change request handler receives the fixed `request` argument, has no ID or tags, and is unique per type.
+            if (bind.Kind == ChangeRequestHandler
+                && (bind.ArgumentNames.Count != 1 || !MatchesAscii(program.StringConstants, bind.ArgumentNames[0], "request") || bind.Id != ushort.MaxValue
+                    || bind.RequiredTags.Count != 0 || bind.ExcludedTags.Count != 0 || bind.RequiredTagAlternatives.Count != 0 || !(changeRequestTypes ??= new HashSet<string>(StringComparer.Ordinal)).Add(program.StringConstants.Resolve(bind.Name))))
+                Throw(GesProgramFormatErrorCode.InvalidProgram, "A change request handler binding records exactly the argument name 'request', no ID or tags, and one per type.", (ushort)GesSectionType.Bindings, index);
             if (bind.Kind is Function or Predicate)
             {
                 var name = program.StringConstants.Resolve(bind.Name);
@@ -161,7 +167,7 @@ internal static class GesProgramValidator
             {
                 Throw(GesProgramFormatErrorCode.InvalidEntryAddress, "Non-executable binding must use the no-entry sentinel.", (ushort)GesSectionType.Bindings, index);
             }
-            if (bind.Kind is MessageHandler or MessageNameHandler)
+            if (bind.Kind is MessageHandler or MessageNameHandler or ChangeRequestHandler)
             {
                 maxRegisters = Math.Max(maxRegisters, bind.RequiredRegisterCount);
                 maxDepth = Math.Max(maxDepth, bind.RequiredCallStackDepth);
@@ -643,7 +649,7 @@ internal static class GesProgramValidator
             MessageHandler or MessageNameHandler => IsPortableMessageName(program.StringConstants, bind.Name),
             OutboundMessage => IsPortableTypeName(program.StringConstants, bind.Name),
             Function or Predicate => IsPortablePlainName(program.StringConstants, bind.Name),
-            Record or ExternalType => IsPortableTypeName(program.StringConstants, bind.Name),
+            Record or ExternalType or ChangeRequestHandler => IsPortableTypeName(program.StringConstants, bind.Name),
             ExtensionCall => IsPortableExtensionName(program.StringConstants, bind.Name),
             _ => true
         };
@@ -819,7 +825,7 @@ internal static class GesProgramValidator
     }
 
     private static bool IsExecutable(GesBinaryBindKind kind)
-        => kind is MessageHandler or MessageNameHandler or Function or Predicate or Record;
+        => kind is MessageHandler or MessageNameHandler or ChangeRequestHandler or Function or Predicate or Record;
 
     internal static void Throw(GesProgramFormatErrorCode code, string message, ushort? sectionType = null, int? entryIndex = null)
         => throw new GesProgramFormatException(code, message, sectionType: sectionType, entryIndex: entryIndex);

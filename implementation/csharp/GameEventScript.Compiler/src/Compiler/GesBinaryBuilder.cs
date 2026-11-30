@@ -565,7 +565,8 @@ internal sealed partial class GesBinaryBuilder
         => kind switch
         {
             GesBinaryBindKind.MessageHandler or
-                GesBinaryBindKind.MessageNameHandler => 0,
+                GesBinaryBindKind.MessageNameHandler or
+                GesBinaryBindKind.ChangeRequestHandler => 0,
             GesBinaryBindKind.Record => 1,
             GesBinaryBindKind.Predicate => 2,
             GesBinaryBindKind.Function => 3,

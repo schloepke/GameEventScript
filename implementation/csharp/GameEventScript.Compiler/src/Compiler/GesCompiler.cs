@@ -269,7 +269,9 @@ internal static partial class GesCompiler
                 {
                     var handler = handlerGroup[handlerIndex];
                     using var sourceRange = _builder.SourceRange(handler.SourceRange);
-                    using var routine = handler.DispatchKind == GesEventHandlerDispatchKind.MessageName
+                    using var routine = handler.DispatchKind == GesEventHandlerDispatchKind.ChangeRequest
+                        ? _builder.BeginChangeRequestHandler(handler.Message[1..], handler.Parameters[0])
+                        : handler.DispatchKind == GesEventHandlerDispatchKind.MessageName
                         ? _builder.BeginMessageNameHandler(handler.Message, ReadSingleOrDefault(handler.Parameters, "message"), (ushort)handlerIndex, handler.MatchingTags, handler.WithoutTags, handler.MatchingAlternatives)
                         : _builder.BeginHandler(handler.Message, handler.SignatureLabels, (ushort)handlerIndex, handler.MatchingTags, handler.WithoutTags, handler.MatchingAlternatives, handler.ResolvedArguments);
                     var context = LoweringContext.ForRoutine(routine);
@@ -344,6 +346,14 @@ internal static partial class GesCompiler
                     case GesTransactionStatementNode transaction: EmitTransaction(transaction, context); break;
 
                     case GesVerbStatementNode verb: EmitVerb(verb, context); break;
+
+                    case GesDecisionStatementNode decision:
+                    {
+                        // accept returns true, reject false, reject #detail the Tag (specs/Bytecode.md#change-request-handlers).
+                        GesExpressionNode value = decision.Detail is { } detail ? new GesTagLiteralExpressionNode(detail) : new GesBooleanLiteralExpressionNode(decision.Accept);
+                        _builder.ReturnValue(EmitExpressionForRead(value, context, new ExpressionState(context.RegisterCount)));
+                        break;
+                    }
 
                     case GesSeededRandomStatementNode seededRandom:
                     {

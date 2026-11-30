@@ -47,6 +47,7 @@ const literalGlob = name => name.replace(/[[\]{}*?]/g, '[$&]');
 function signature(binding) {
     const name = shortened(binding.name);
     if (binding.kind === 'MessageNameHandler') return `${name} as message`;
+    if (binding.kind === 'ChangeRequestHandler') return `changeRequest(${joined(binding.arguments)}) for @${name}`;
     // Arguments a handler marks `resolved` keep that marker, as in the source.
     const resolved = new Set(binding.resolvedArguments ?? []);
     const shown = binding.arguments.map((argument, index) => resolved.has(index) ? `${argument} resolved` : argument);
@@ -103,9 +104,10 @@ const handlerColumns = [
 
 function bindingGroups(allBindings) {
     const bindings = withSourceLabels(allBindings);
-    const known = ['MessageHandler', 'MessageNameHandler', 'OutboundMessage', 'Function', 'Predicate', 'Record', 'ExtensionCall', 'ExternalType', 'HandleType', 'StoreType'];
+    const known = ['MessageHandler', 'MessageNameHandler', 'ChangeRequestHandler', 'OutboundMessage', 'Function', 'Predicate', 'Record', 'ExtensionCall', 'ExternalType', 'HandleType', 'StoreType'];
     const groups = [
         ['Inbound messages', ['MessageHandler', 'MessageNameHandler'], [signatureColumn, { title: 'Tags', code: true, value: row => shortened(filter(row)) }, ...handlerColumns]],
+        ['Change request handlers', ['ChangeRequestHandler'], [signatureColumn, ...handlerColumns]],
         ['Outbound messages', ['OutboundMessage'], [signatureColumn, { title: 'Id', numeric: true, value: row => row.id ?? '' }]],
         ['Functions', ['Function'], [signatureColumn, ...executableColumns]],
         ['Predicates', ['Predicate'], [signatureColumn, ...executableColumns]],

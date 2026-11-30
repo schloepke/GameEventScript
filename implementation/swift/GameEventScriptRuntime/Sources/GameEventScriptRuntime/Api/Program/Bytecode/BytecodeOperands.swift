@@ -98,6 +98,14 @@ extension GesBytecodeOpCode {
 
     var isWatchSend: Bool { self == .emitOn || self == .publishOn }
 
+    // The opcodes that write stores, send, cancel sends or draw from the host's random generator.
+    @_spi(Compiler) public var isForbiddenInChangeRequest: Bool {
+        switch rawValue {
+        case 0x0C...0x13, 0xDA...0xDD, 0xE1...0xE3, 0xE4...0xEA, 0xED, 0xEE, 0xEF, 0x68, 0x6A...0x6E, 0x36, 0xA8...0xAB, 0xC6: true
+        default: false
+        }
+    }
+
     private static let transactionOperands: [[GesOperand]] = [
         [.arithmeticOperator, .storeName, .objectRegister, .valueRegister, .fieldImmediate],
         [.storeName, .objectRegister, .valueRegister, .fieldImmediate],

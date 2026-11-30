@@ -31,6 +31,8 @@ final class GesAstValidator {
     let hostLibrary: Bool
     // Diagnostics that do not fail the compilation, in report order.
     private(set) var warnings: [GesDiagnostic] = []
+    // The types that already have a change request handler in this Program.
+    private var changeRequestTypes: Set<String> = []
     // The result types of callables whose inference met no cycle. Such a result depends only on the callee, so every
     // later inference reuses it instead of inferring the callee again; see CallableResults.
     var callResults: [String: String] = [:]
@@ -235,6 +237,7 @@ final class GesAstValidator {
     // MARK: Module declarations
 
     private func validate(_ module: GesModule) {
+        changeRequestHandlers(module)
         for record in module.records {
             for field in record.fields {
                 if GesHandleTypeNames.isHandleType(field.type) {
@@ -261,8 +264,51 @@ final class GesAstValidator {
         if d.kind == "predicate", !["boolean", "nothing"].contains(infer(value, types)) { report("validate.invalidPredicate", value.location, symbol: d.name, kind: .predicate) }
     }
 
+    // A Program has at most one change request handler per type, for an external type this host may receive change requests
+    // for (specs/Language.md#change-requests).
+    private func changeRequestHandlers(_ module: GesModule) {
+        for d in module.definitions where d.kind == "changeRequestHandler" {
+            let name = String(d.name.dropFirst())
+            if let type = handleTypes[name] {
+                if type.isInternal {
+                    report(
+                        GesDiagnosticCodes.validateInvalidChangeRequestHandler,
+                        d.location,
+                        symbol: d.name,
+                        kind: .type,
+                        message: "'\(d.name)' is an internal type, which never leaves the host, so no change request reaches it."
+                    )
+                } else if handleAccess[name] == .readOnly || handleAccess[name] == .acceptsChanges {
+                    report(GesDiagnosticCodes.validateInvalidChangeRequestHandler, d.location, symbol: d.name, kind: .type, message: "This host writes change requests for '\(d.name)' rather than receiving them.")
+                } else if !changeRequestTypes.insert(name).inserted {
+                    report(GesDiagnosticCodes.validateDuplicateChangeRequestHandler, d.location, symbol: d.name, kind: .type, message: "The Program already has a change request handler for '\(d.name)'.")
+                }
+            } else {
+                report("validate.unknownHandleType", d.location, symbol: d.name, kind: .type, message: "Handle type '\(d.name)' is not declared.")
+            }
+            warnUnreachable(d.statements)
+        }
+    }
+
+    // A statement after accept or reject in the same block is unreachable.
+    private func warnUnreachable(_ list: [GesStatement]) {
+        for index in list.indices {
+            switch list[index].kind {
+            case .decision(let accept, _) where index + 1 < list.count:
+                let word = accept ? "accept" : "reject"
+                warnings += compileError(GesDiagnosticCodes.validateUnreachableStatement, list[index + 1].location, symbol: word, kind: .handler, message: "No path reaches this statement after '\(word)'.").diagnostics
+                return
+            case .condition(_, let then, let otherwise):
+                warnUnreachable(then)
+                warnUnreachable(otherwise)
+            case .loop(_, _, _, let body): warnUnreachable(body)
+            default: break
+            }
+        }
+    }
+
     private func handler(_ d: GesDefinition) {
-        parameterTypeHints(d)
+        if d.kind != "changeRequestHandler" { parameterTypeHints(d) }
         let scope = Scope(names: Set(d.parameters.map(\.name)), types: parameterTypes(d))
         statements(d.statements, scope)
     }
@@ -369,6 +415,7 @@ final class GesAstValidator {
                 scope.types[binding] = "@" + GesHandleType.transactionTypeName
             }
         case .verb(let verb, let path, let value): self.verb(verb, path, value, s.location, scope.types)
+        case .decision: break
         }
     }
 

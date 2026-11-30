@@ -39,6 +39,9 @@ public enum GesBinaryBindKind: UInt8, Sendable, CaseIterable {
     case `function` = 0x12
     /// Script predicate returning a Boolean result.
     case `predicate` = 0x13
+    /// Script change request handler of the handle type its name gives without `@`; it takes the fixed argument `request`
+    /// and returns true to accept, false to reject or a Tag to reject with that detail.
+    case `changeRequestHandler` = 0x14
     /// Import resolved against the host extension registry.
     case `extensionCall` = 0x20
     /// Message signature used by emit or publish instructions.

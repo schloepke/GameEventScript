@@ -486,6 +486,9 @@ A host has at most one *source* per handle type; it decides whether the host [ow
 whether transaction blocks commit to it. The builder registers it, and a second registration for a type that already has
 a source is an argument error; a native source for a type a loaded Program declares fails `Load` with
 `link.mismatchedStoreType` ([Internal stores](#internal-stores)).
+A Program with a [change request handler](Language.md#change-requests) fails `Load` with
+`link.invalidChangeRequestHandler` unless the host holds an owned source of the handler's type that takes change
+requests: a writable source, or a read-only one with a participant ([Change requests](#change-requests)).
 
 | Registration (C#; Swift in [PublicApi](PublicApi.md#handle-sources)) | Source | Blocks that write it |
 | --- | --- | --- |
@@ -759,7 +762,11 @@ queued requests in submission order between messages, before the next queued mes
    number is a dropped write, as in a block.
 4. *Record rules.* The staged entries must belong to one source (`#severalSources`) and pass the state schema
    (`#fieldRule`).
-5. *Decision.* A request of a read-only type goes to that type's participant (`WithChangeParticipant`, Swift
+5. *Handlers.* The [change request handlers](Language.md#change-requests) of the loaded Programs, per type in
+   first-named order and for each type the Programs in load order, each with a `request` of the changes to its type
+   (with `key` Nothing). `accept` continues, `reject` is `#refused` with the tag as detail, and a handler that faults,
+   reaches a limit or pauses is `#undecided`. A handler runs to its end at once, between messages.
+6. *Decision.* A request of a read-only type goes to that type's participant (`WithChangeParticipant`, Swift
    `withChangeParticipant(_:_:)`); every other request commits as one transaction with the storage limit, `Commit` and
    watchers of a block.
 

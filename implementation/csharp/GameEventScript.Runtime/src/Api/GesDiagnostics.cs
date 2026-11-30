@@ -103,6 +103,19 @@ public static class GesDiagnosticCodes
     public const string ValidateVerbOutsideTransaction = "validate.verbOutsideTransaction";
     /// <summary>A <c>transaction</c> block contains <c>emit</c>, <c>publish</c>, <c>cancel</c> or another block.</summary>
     public const string ValidateForbiddenInTransaction = "validate.forbiddenInTransaction";
+    /// <summary>A change request handler writes a store, sends, cancels a send or draws a random value.</summary>
+    public const string ValidateForbiddenInChangeRequest = "validate.forbiddenInChangeRequest";
+    /// <summary>A path through a change request handler ends without <c>accept</c> or <c>reject</c>.</summary>
+    public const string ValidateUndecidedChangeRequest = "validate.undecidedChangeRequest";
+    /// <summary>A Program declares a second change request handler for one handle type.</summary>
+    public const string ValidateDuplicateChangeRequestHandler = "validate.duplicateChangeRequestHandler";
+    /// <summary>
+    /// A change request handler does not take exactly one untyped parameter, or names a type this host cannot receive
+    /// change requests for: an internal type, or one marked read only or accepting changes.
+    /// </summary>
+    public const string ValidateInvalidChangeRequestHandler = "validate.invalidChangeRequestHandler";
+    /// <summary>A warning, not an error: no path reaches a statement, such as one after <c>accept</c> or <c>reject</c> in the same block.</summary>
+    public const string ValidateUnreachableStatement = "validate.unreachableStatement";
     /// <summary>The <c>as</c> name of a deferred send is not used exactly once, as the whole value of one message argument.</summary>
     public const string ValidateBoundEntryArgument = "validate.boundEntryArgument";
     /// <summary>A deferred send watches an operand whose known type does not fit its condition.</summary>
@@ -158,6 +171,8 @@ public static class GesDiagnosticCodes
     /// of the host already owns (specs/HostRuntime.md#storage).
     /// </summary>
     public const string LinkMismatchedStoreType = "link.mismatchedStoreType";
+    /// <summary>The Program has a change request handler for a handle type for which the host has no source that takes change requests.</summary>
+    public const string LinkInvalidChangeRequestHandler = "link.invalidChangeRequestHandler";
     /// <summary>The Program's synchronous call graph contains a cycle.</summary>
     public const string LinkCyclicCallGraph = "link.cyclicCallGraph";
     /// <summary>The Program violates a call-graph or binding invariant that linking requires.</summary>

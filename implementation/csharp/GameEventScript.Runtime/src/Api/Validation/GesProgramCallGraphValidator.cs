@@ -18,6 +18,7 @@ internal static class GesProgramCallGraphValidator
         var entryNames = new Dictionary<ushort, string>();
         var recordEntriesById = new Dictionary<ushort, ushort>();
         var recordEntriesByName = new Dictionary<string, ushort>(StringComparer.Ordinal);
+        List<ushort>? changeRequestEntries = null;
         foreach (var bind in program.Bindings.Entries)
         {
             if (!IsExecutableBind(bind.Kind)) continue;
@@ -30,6 +31,7 @@ internal static class GesProgramCallGraphValidator
             entryAddresses.Add(bind.EntryAddress);
             var name = program.StringConstants.Resolve(bind.Name);
             entryNames[bind.EntryAddress] = name;
+            if (bind.Kind == ChangeRequestHandler) (changeRequestEntries ??= []).Add(bind.EntryAddress);
             if (bind.Kind == Record)
             {
                 recordEntriesById[bind.Id] = bind.EntryAddress;
@@ -107,11 +109,68 @@ internal static class GesProgramCallGraphValidator
             RejectCycle(routineIndex, calls, states, path, nextCalls, entries, entryNames, completed, ref completedCount);
         }
 
+        if (changeRequestEntries is not null) RejectForbiddenInChangeRequest(program, changeRequestEntries, entries, entryIndexes, calls, entryNames);
         new GesProgramResourceValidator(program, entries, entryIndexes, recordEntriesById, recordEntriesByName).Validate(completed);
     }
 
     private static bool IsExecutableBind(GesBinaryBindKind kind)
-        => kind is MessageHandler or MessageNameHandler or Function or Predicate or Record;
+        => kind is MessageHandler or MessageNameHandler or ChangeRequestHandler or Function or Predicate or Record;
+
+    // A change request handler only decides (specs/Language.md#change-requests): no routine it reaches may write stores,
+    // send, cancel a send or draw from the host's random generator.
+    private static void RejectForbiddenInChangeRequest(
+        GameEventScriptProgram program,
+        List<ushort> handlerEntries,
+        ushort[] entries,
+        IReadOnlyDictionary<ushort, int> entryIndexes,
+        List<int>[] calls,
+        IReadOnlyDictionary<ushort, string> entryNames
+    )
+    {
+        var visited = new bool[entries.Length];
+        var pending = new Stack<int>();
+        foreach (var handlerEntry in handlerEntries)
+        {
+            var handlerIndex = entryIndexes[handlerEntry];
+            if (visited[handlerIndex]) continue;
+            visited[handlerIndex] = true;
+            pending.Push(handlerIndex);
+            while (pending.Count > 0)
+            {
+                var routineIndex = pending.Pop();
+                var end = routineIndex + 1 < entries.Length ? entries[routineIndex + 1] : program.Code.Count;
+                for (var instructionIndex = (int)entries[routineIndex]; instructionIndex < end; instructionIndex++)
+                {
+                    var opCode = program.Code[instructionIndex].OpCode;
+                    if (IsForbiddenInChangeRequest(opCode))
+                    {
+                        throw LinkError(GesDiagnosticCodes.LinkInvalidProgram,
+                            $"The change request handler for '@{entryNames[handlerEntry]}' reaches '{opCode}' at address {instructionIndex}, which a change request handler must not execute.",
+                            instructionIndex.ToString());
+                    }
+                }
+
+                foreach (var callee in calls[routineIndex])
+                {
+                    if (visited[callee]) continue;
+                    visited[callee] = true;
+                    pending.Push(callee);
+                }
+            }
+        }
+    }
+
+    // The opcodes that write stores, send, cancel sends or draw from the host's random generator.
+    internal static bool IsForbiddenInChangeRequest(GesBytecodeOpCode opCode)
+        => opCode is >= GesBytecodeOpCode.EmitMessage and <= GesBytecodeOpCode.PublishMessageValueWithTags
+            or >= GesBytecodeOpCode.EmitInstant and <= GesBytecodeOpCode.PublishAfter
+            or GesBytecodeOpCode.EmitNamed or GesBytecodeOpCode.PublishNamed or GesBytecodeOpCode.CancelTimers
+            or >= GesBytecodeOpCode.TransactionBegin and <= GesBytecodeOpCode.TransactionCommit
+            or GesBytecodeOpCode.TransactionDefaults or GesBytecodeOpCode.EmitOn or GesBytecodeOpCode.PublishOn
+            or GesBytecodeOpCode.Chance or GesBytecodeOpCode.RandomTake or GesBytecodeOpCode.RandomTakeFloat
+            or GesBytecodeOpCode.RandomPush or GesBytecodeOpCode.RandomPushConstant or GesBytecodeOpCode.RandomPop
+            or GesBytecodeOpCode.CreateDice or GesBytecodeOpCode.OneRandom or GesBytecodeOpCode.TakeRandom
+            or GesBytecodeOpCode.OneWeighted or GesBytecodeOpCode.TakeWeighted or GesBytecodeOpCode.Shuffle;
 
     private static void AddCall(List<int>[] calls, int routineIndex, ushort targetAddress, IReadOnlyDictionary<ushort, int> entryIndexes, int[] lastCaller)
     {

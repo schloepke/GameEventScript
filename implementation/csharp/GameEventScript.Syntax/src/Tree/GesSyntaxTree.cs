@@ -78,6 +78,8 @@ internal enum GesSyntaxNodeKind : byte
     HandleDefinition,
     TransactionBlock,
     VerbStatement,
+    ChangeRequestHandler,
+    DecisionStatement,
     Error
 }
 

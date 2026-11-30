@@ -76,11 +76,21 @@ Validation uses the following semantic codes:
   store, or on a type the host cannot own) and `validate.boundEntryArgument` (the `as` name of a deferred send not used exactly
   once, as the whole value of one argument of the message literal); **Since: Unreleased** —
   deferred sends.
+- `validate.forbiddenInChangeRequest` (a [change request handler](Language.md#change-requests)
+  that writes stores, sends or cancels, or draws random values, in its body or a routine it
+  calls), `validate.undecidedChangeRequest` (a path through such a handler that ends without
+  `accept` or `reject`), `validate.duplicateChangeRequestHandler` (a second handler for the same
+  type in one Program) and `validate.invalidChangeRequestHandler` (a handler without exactly one untyped
+  parameter, or one for an internal type or a type marked read only or
+  accepts changes); an unknown type is
+  `validate.unknownHandleType`; **Since: Unreleased** — change requests.
 
 A successful compilation may carry warnings, which never fail it: the compiler reports them
 in validation order through `GesProgramBuilder.Warnings` (Swift `warnings`) with the shape of an
-error. The only warning code is `validate.handleTypeNotEnumerable`, a store read of a type the
-host did not name as enumerable ([Host runtime](HostRuntime.md#stores)), located at the read;
+error. The warning codes are `validate.handleTypeNotEnumerable`, a store read of a type the
+host did not name as enumerable ([Host runtime](HostRuntime.md#stores)), located at the read, and
+`validate.unreachableStatement`, a statement after `accept` or `reject` in the same block of a
+[change request handler](Language.md#change-requests), located at that statement;
 **Since: Unreleased**.
 
 Documents use the `document.*` codes of [Documents](Documents.md#errors) and stores the
@@ -166,7 +176,10 @@ Program's), both with the handle type name in `symbol`. **Since: Unreleased:**
 `link.mismatchedStoreType` (the Program declares an internal handle type that a loaded
 Program declared differently, whose entry size is below its complete key, or whose name a handle resolver of the host already owns;
 [Host runtime](HostRuntime.md#internal-stores)) with the Program's module name in
-`programName`. `link.initializationQueueFull` rejects loading when the
+`programName`. **Since: Unreleased:** `link.invalidChangeRequestHandler` (the Program has a
+[change request handler](Language.md#change-requests) for a type without a source on the host
+that takes change requests: an internal type, a type without a source, or a read-only source
+without a participant) with the Program's module name in `programName`. `link.initializationQueueFull` rejects loading when the
 host cannot enqueue the instance's initialization snapshot. It carries the
 Program's module name in `programName`; its atomicity and retry rules are defined
 in [Host runtime](HostRuntime.md#loading-and-startup).

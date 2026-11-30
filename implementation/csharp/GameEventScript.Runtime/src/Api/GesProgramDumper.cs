@@ -853,7 +853,7 @@ internal static class GesProgramDumper
         else
         {
             var signatureBuilder = new StringBuilder();
-            signatureBuilder.Append('"').Append(name).Append('(');
+            signatureBuilder.Append('"').Append(entry.Kind == GesBinaryBindKind.ChangeRequestHandler ? "@" : string.Empty).Append(name).Append('(');
             AppendEscapedResolvedTexts(signatureBuilder, context, entry.ArgumentNames);
             signature = signatureBuilder.Append(")\"").ToString();
         }
@@ -1312,7 +1312,7 @@ internal static class GesProgramDumper
             }
 
             if (entry.Kind is not (GesBinaryBindKind.MessageHandler or GesBinaryBindKind.MessageNameHandler or GesBinaryBindKind.Function or
-                GesBinaryBindKind.Predicate or GesBinaryBindKind.Record))
+                GesBinaryBindKind.Predicate or GesBinaryBindKind.Record or GesBinaryBindKind.ChangeRequestHandler))
             {
                 return;
             }
@@ -1410,6 +1410,7 @@ internal static class GesProgramDumper
                 GesBinaryBindKind.MessageNameHandler => "handler",
                 GesBinaryBindKind.Predicate => "predicate",
                 GesBinaryBindKind.Record => "record",
+                GesBinaryBindKind.ChangeRequestHandler => "changeRequest",
                 _ => "function"
             };
             var name = entry.Name < binary.StringConstants.Slices.Length
@@ -1421,7 +1422,7 @@ internal static class GesProgramDumper
             }
 
             var builder = new StringBuilder();
-            builder.Append(kind).Append(' ').Append(name).Append('(');
+            builder.Append(kind).Append(' ').Append(entry.Kind == GesBinaryBindKind.ChangeRequestHandler ? "@" : string.Empty).Append(name).Append('(');
             for (var index = 0; index < entry.ArgumentNames.Count; index++)
             {
                 if (index > 0)
@@ -1444,6 +1445,7 @@ internal static class GesProgramDumper
                 GesBinaryBindKind.Function => "function_",
                 GesBinaryBindKind.Predicate => "predicate_",
                 GesBinaryBindKind.Record => "record_",
+                GesBinaryBindKind.ChangeRequestHandler => "changeRequest_",
                 _ => string.Empty
             };
 
@@ -1495,6 +1497,7 @@ internal static class GesProgramDumper
                 GesBinaryBindKind.ExternalType => "ExternalType",
                 GesBinaryBindKind.HandleType => "HandleType",
                 GesBinaryBindKind.StoreType => "StoreType",
+                GesBinaryBindKind.ChangeRequestHandler => "ChangeRequest",
                 _ => "Bind"
             };
 

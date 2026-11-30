@@ -20,6 +20,9 @@
     static let verbOutsideTransaction = "validate.verbOutsideTransaction"
     static let forbiddenInTransaction = "validate.forbiddenInTransaction"
     static let boundEntryArgument = "validate.boundEntryArgument"
+    static let forbiddenInChangeRequest = "validate.forbiddenInChangeRequest"
+    static let undecidedChangeRequest = "validate.undecidedChangeRequest"
+    static let invalidChangeRequestHandler = "validate.invalidChangeRequestHandler"
 
     /// The validation diagnostics of a source without syntax errors, in source order.
     @_spi(Syntax) public static func validate(_ tree: GesSyntaxTree) -> [GesSyntaxDiagnostic] { Walker(tree).run() }
@@ -59,6 +62,8 @@
         var module = ""
         // The transaction blocks around the current statement; a block admits no send, cancel or nested block.
         var transactionDepth = 0
+        // Whether the current statement is in a change request handler, whose forbidden statements report only that.
+        var changeRequest = false
 
         init(_ tree: GesSyntaxTree) {
             self.tree = tree
@@ -74,6 +79,7 @@
                 case .predicateDefinition: callable(declaration, "Predicate", .predicate)
                 case .functionDefinition: callable(declaration, "Function", .function)
                 case .eventHandler: handler(declaration)
+                case .changeRequestHandler: changeRequestHandler(declaration)
                 default: break
                 }
             }
@@ -280,6 +286,90 @@
             statements(child(node, .block)!, validation, shadow)
         }
 
+        // A change request handler takes one labeled parameter without a type, only decides and decides on every path
+        // (specs/Language.md#change-requests).
+        func changeRequestHandler(_ node: GesSyntaxNode) {
+            let name = "changeRequest"
+            let parameters = self.parameters(child(node, .parameterList))
+            if parameters.count != 1 || !parameters[0].labeled || hasToken(parameters[0].node, .`as`) {
+                report(invalidChangeRequestHandler, "A change request handler takes exactly one parameter, without a type: on changeRequest(request) for @Type", name, .handler, span(node))
+            }
+            checkParameters(parameters, "Handler", name, .handler, duplicateHandlerParameter)
+            let body = child(node, .block)!
+            forbiddenInRequest(body)
+            if !Self.decides(body) { report(undecidedChangeRequest, "Every path through a change request handler must end in 'accept' or 'reject'", name, .handler, span(node)) }
+            let validation = Scope()
+            let shadow = Scope()
+            for parameter in parameters {
+                validation.declare(text(parameter.name))
+                shadow.declare(text(parameter.name))
+            }
+            changeRequest = true
+            statements(body, validation, shadow)
+            changeRequest = false
+        }
+
+        func hasToken(_ node: GesSyntaxNode, _ kind: GesTokenKind) -> Bool {
+            for token in node.firstToken..<node.endToken where tokens[token].kind == kind { return true }
+            return false
+        }
+
+        // Reports the outermost statements and expressions that write stores, send or draw random values.
+        func forbiddenInRequest(_ node: GesSyntaxNode) {
+            for child in node.children {
+                let message: String?
+                switch child.kind {
+                case .transactionBlock, .verbStatement: message = "A change request handler cannot write stores"
+                case .emitStatement, .publishStatement, .sendExpression, .cancelExpression: message = "A change request handler cannot send messages"
+                case .randomExpression, .seededRandomExpression, .seededRandomStatement, .diceExpression: message = "A change request handler cannot draw random values"
+                case .collectionSelector where isRandomSelector(child): message = "A change request handler cannot draw random values"
+                default: message = nil
+                }
+                if let message {
+                    report(forbiddenInChangeRequest, message, nil, .variable, isExpression(child) ? range(child) : span(child))
+                } else {
+                    forbiddenInRequest(child)
+                }
+            }
+        }
+
+        // `:shuffle`, `:choose … at random` and `:choose … weighted by` draw from the host's random generator.
+        func isRandomSelector(_ node: GesSyntaxNode) -> Bool {
+            let first = text(node.firstToken)
+            if first == ":shuffle" { return true }
+            if first != ":choose" { return false }
+            var child = 0
+            for token in node.firstToken..<node.endToken {
+                while child < node.children.count && node.children[child].endToken <= token { child += 1 }
+                if child < node.children.count && node.children[child].firstToken <= token { continue }
+                if tokens[token].kind == .keywordRandom || tokens[token].isIdentifier("weighted") { return true }
+            }
+            return false
+        }
+
+        // Whether every path through the statements ends in `accept` or `reject`: one statement that decides suffices,
+        // an `if` decides only with an `else` and when all of its branches decide, and a loop never decides.
+        static func decides(_ block: GesSyntaxNode) -> Bool { block.children.contains { statementDecides($0) } }
+
+        static func statementDecides(_ statement: GesSyntaxNode) -> Bool {
+            switch statement.kind {
+            case .decisionStatement: return true
+            case .block: return decides(statement)
+            case .ifStatement:
+                var hasElse = false
+                for child in statement.children where child.kind != .ifCondition {
+                    if child.kind == .elseClause {
+                        hasElse = true
+                        if !child.children.allSatisfy({ statementDecides($0) }) { return false }
+                    } else if !statementDecides(child) {
+                        return false
+                    }
+                }
+                return hasElse
+            default: return false
+            }
+        }
+
         // Alternatives with `|` belong to `matching`; a `without` filter lists excluded tags with commas only.
         func checkTagFilters(_ node: GesSyntaxNode, _ message: String) {
             for filter in node.children where filter.kind == .handlerTagFilter && tokens[filter.firstToken].kind == .without {
@@ -310,8 +400,9 @@
                 if transactionDepth > 0 { forbidden(node, "A transaction block cannot send messages") }
                 elements(node, shadow, validate: true, shadow: true)
             case .expressionStatement: elements(node, shadow, validate: true, shadow: true)
+            case .decisionStatement: break
             case .verbStatement:
-                if transactionDepth == 0 { report(verbOutsideTransaction, "A store verb is written only inside a transaction block", nil, .variable, span(node)) }
+                if transactionDepth == 0 && !changeRequest { report(verbOutsideTransaction, "A store verb is written only inside a transaction block", nil, .variable, span(node)) }
                 elements(node, shadow, validate: true, shadow: true)
             case .transactionBlock: transaction(node, validation, shadow)
             case .assemblyBlock: assembly(node, validation, shadow)
@@ -347,7 +438,10 @@
             transactionDepth -= 1
         }
 
-        func forbidden(_ node: GesSyntaxNode, _ message: String) { report(forbiddenInTransaction, message, nil, .variable, span(node)) }
+        // In a change request handler, the block itself is already forbidden.
+        func forbidden(_ node: GesSyntaxNode, _ message: String) {
+            if !changeRequest { report(forbiddenInTransaction, message, nil, .variable, span(node)) }
+        }
 
         // A let binding: its name, a repetition within its scope and the shadowing of an enclosing binding.
         func binding(_ name: String, _ anchor: Anchor, _ validation: Scope, _ shadow: Scope) {

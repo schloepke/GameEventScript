@@ -256,6 +256,8 @@ struct GesStatement {
         case transaction(Bool, [GesStatement], String?)
         // One store verb: its path and, except for `remove` and `remove first`, its value.
         case verb(GesVerbKind, GesExpression, GesExpression?)
+        // `accept`, `reject` or `reject #detail` in a change request handler, which ends the handler with its decision.
+        case decision(Bool, String?)
     }
 
     let kind: Kind
@@ -277,11 +279,11 @@ struct GesDefinition {
 
     // Name of an argument register in bindings and debug symbols: a message-name handler names its single
     // argument after the local binding, every other routine after the argument label, as in C#.
-    func argumentName(_ parameter: GesParameter) -> String { kind == "messageNameHandler" ? parameter.name : parameter.label }
+    func argumentName(_ parameter: GesParameter) -> String { kind == "messageNameHandler" || kind == "changeRequestHandler" ? parameter.name : parameter.label }
 
-    // The binding records the fixed label `message` for a message-name handler; the source name stays a local
-    // (specs/Bytecode.md#bindings).
-    func bindingLabel(_ parameter: GesParameter) -> String { kind == "messageNameHandler" ? "message" : parameter.label }
+    // The binding records the fixed label `message` for a message-name handler and `request` for a change request
+    // handler; the source name stays a local (specs/Bytecode.md#bindings).
+    func bindingLabel(_ parameter: GesParameter) -> String { kind == "messageNameHandler" ? "message" : kind == "changeRequestHandler" ? "request" : parameter.label }
 }
 
 struct GesField {

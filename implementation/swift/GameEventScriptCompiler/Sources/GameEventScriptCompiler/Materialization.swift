@@ -18,7 +18,7 @@ extension GesBinaryBuilder {
 
         func resolve(_ index: UInt16) -> UInt16 { UInt16(text(oldStrings[Int(index)])) }
 
-        let order: [GesBinaryBindKind: Int] = [.messageHandler: 0, .messageNameHandler: 0, .record: 1, .predicate: 2, .function: 3, .outboundMessage: 4, .extensionCall: 5, .externalType: 6]
+        let order: [GesBinaryBindKind: Int] = [.messageHandler: 0, .messageNameHandler: 0, .changeRequestHandler: 0, .record: 1, .predicate: 2, .function: 3, .outboundMessage: 4, .extensionCall: 5, .externalType: 6]
         let ordered = sourceBindings.enumerated().sorted { a, b in
             let ak = order[a.element.kind]!
             let bk = order[b.element.kind]!

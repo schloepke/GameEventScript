@@ -135,29 +135,63 @@ final class GesBinaryBuilder {
 
     func analyzeResources(_ r: GesRoutine, _ effects: EffectAnalysis) {
         var dependencies: Set<String> = []
+        var order: [String] = []
         var stage = 0
         var maxStage = 0
+        r.forbidden = nil
+
+        func depend(_ key: String) { if dependencies.insert(key).inserted { order.append(key) } }
+
         for item in r.items {
-            guard let instruction = item.instruction else { continue }
+            guard case .instruction(let instruction, let location) = item else { continue }
+            if r.forbidden == nil && instruction.opcode.isForbiddenInChangeRequest { r.forbidden = (instruction.opcode, location) }
             if Self.stages.contains(instruction.opcode) {
                 stage += 1
                 maxStage = max(maxStage, stage)
             }
             switch instruction.opcode {
             case .call:
-                dependencies.insert(r.calls[Int(instruction.word2)])
+                depend(r.calls[Int(instruction.word2)])
                 stage = 0
             case .createRecord:
-                if let key = effects.recordKeysByID[Int(instruction.word1)] { dependencies.insert(key) }
+                if let key = effects.recordKeysByID[Int(instruction.word1)] { depend(key) }
                 stage = 0
             case .castCustom:
-                if Int(instruction.word2) < strings.count, let key = effects.recordKeys[strings[Int(instruction.word2)]] { dependencies.insert(key) }
+                if Int(instruction.word2) < strings.count, let key = effects.recordKeys[strings[Int(instruction.word2)]] { depend(key) }
             default:
                 if Self.clears.contains(instruction.opcode) { stage = 0 }
             }
         }
         r.dependencies = dependencies
+        r.calleeOrder = order
         r.maxStage = maxStage
+    }
+
+    // The Syntax validator reports what a change request handler's own body writes, sends or draws; this finds the same in
+    // the functions, predicates and record constructors it calls (specs/Language.md#change-requests).
+    private func rejectForbiddenInChangeRequest(_ routinesByName: [String: GesRoutine]) throws {
+        var visited: Set<String> = []
+        for handler in routines where handler.definition.kind == "changeRequestHandler" && visited.insert(handler.key).inserted {
+            var pending = [handler]
+            while let r = pending.popLast() {
+                if let (opcode, location) = r.forbidden {
+                    let what =
+                        (0xE4...0xEA).contains(opcode.rawValue) || opcode == .transactionDefaults
+                        ? "writes stores"
+                        : [.chance, .randomTake, .randomTakeFloat, .randomPush, .randomPushConstant, .randomPop, .createDice, .oneRandom, .takeRandom, .oneWeighted, .takeWeighted, .shuffle].contains(opcode)
+                            ? "draws random values" : "sends messages"
+                    throw compileError(
+                        GesDiagnosticCodes.validateForbiddenInChangeRequest,
+                        r.locations[location],
+                        symbol: r.definition.name,
+                        message: "The change request handler for '\(handler.definition.name)' calls '\(r.definition.name)', which \(what)."
+                    )
+                }
+                for key in r.calleeOrder where visited.insert(key).inserted {
+                    if let callee = routinesByName[key] { pending.append(callee) }
+                }
+            }
+        }
     }
 
     func checkLimits(_ routine: GesRoutine? = nil) throws {
@@ -261,9 +295,13 @@ final class GesBinaryBuilder {
                     }
                 }
             }
-            let kind: GesBinaryBindKind = d.kind == "handler" ? .messageHandler : d.kind == "messageNameHandler" ? .messageNameHandler : d.kind == "function" ? .function : d.kind == "predicate" ? .predicate : .record
+            let kind: GesBinaryBindKind =
+                d.kind == "handler" ? .messageHandler : d.kind == "messageNameHandler" ? .messageNameHandler : d.kind == "changeRequestHandler" ? .changeRequestHandler : d.kind == "function" ? .function : d.kind == "predicate" ? .predicate : .record
             let id: Int
-            if isHandler {
+            if kind == .changeRequestHandler {
+                // A change request handler binding has no id (specs/Bytecode.md#bindings).
+                id = 65535
+            } else if isHandler {
                 id = handlerIDs[d.name] ?? 0
                 handlerIDs[d.name] = id + 1
             } else if d.kind == "record" {
@@ -281,7 +319,7 @@ final class GesBinaryBuilder {
             executable.append(
                 .init(
                     kind: kind,
-                    name: UInt16(text(d.name)),
+                    name: UInt16(text(kind == .changeRequestHandler ? String(d.name.dropFirst()) : d.name)),
                     argumentNames: d.parameters.map { UInt16(text(d.bindingLabel($0))) },
                     entryAddress: UInt16(offset),
                     id: UInt16(id),
@@ -299,6 +337,7 @@ final class GesBinaryBuilder {
                 }
             }
         }
+        try rejectForbiddenInChangeRequest(routinesByName)
         // C# register creation order: routines are emitted callables first, then records, then handlers, and each
         // creates its arguments when it begins, followed by its locals.
         let callables = routines.filter { ["function", "predicate"].contains($0.definition.kind) }.sorted { $0.definition.signature < $1.definition.signature }

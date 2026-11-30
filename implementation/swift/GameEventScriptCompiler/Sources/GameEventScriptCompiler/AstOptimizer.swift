@@ -100,6 +100,7 @@ struct GesAstOptimizer {
             let optimizedValue = value.flatMap(changed)
             guard optimizedPath != nil || optimizedValue != nil else { return nil }
             kind = .verb(verb, optimizedPath ?? path, optimizedValue ?? value)
+        case .decision: return nil
         }
         return .init(kind: kind, location: s.location)
     }

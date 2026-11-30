@@ -93,6 +93,12 @@ word (`set`, `add`, `subtract`, `scale`, `raise`, `lower`, `append`, `remove`) s
 only when the next token on the same line can begin an operand, so a variable named like a
 verb still starts an expression statement.
 
+> **Since: Unreleased** — change requests
+
+`on changeRequest(...) for @Type { ... }` is a `ChangeRequestHandler` node. Inside its body,
+`accept` and `reject` at the start of a statement are a `DecisionStatement` node, `reject`
+with an optional tag; elsewhere both words keep their existing meanings.
+
 ## Roles
 
 The parser records a role for each token whose meaning depends on its
@@ -127,7 +133,10 @@ verbs and transaction blocks (`validate.verbOutsideTransaction` for a verb outsi
 block, `validate.forbiddenInTransaction` for a send, `cancel` or nested block inside one;
 **Since: Unreleased**), and the use of a deferred send's `as` binding, which must be
 the whole value of exactly one direct message argument (`validate.boundEntryArgument`;
-**Since: Unreleased**). It runs only on a
+**Since: Unreleased**), and the form of a change request handler: its single untyped
+parameter (`validate.invalidChangeRequestHandler`), the statements and expressions it may not
+contain (`validate.forbiddenInChangeRequest`) and a decision on every path
+(`validate.undecidedChangeRequest`; **Since: Unreleased**). It runs only on a
 tree without syntax errors. The Compiler keeps
 the rules that need other sources, the external catalog or the host, and
 reports both groups in the order

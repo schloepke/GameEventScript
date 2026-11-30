@@ -289,6 +289,20 @@
 				</dict>
 				<dict>
 					<key>comment</key>
+					<string>accept and reject decide a change request handler; they are statements only at the start of one.</string>
+					<key>match</key>
+					<string>(?:^|(?&lt;=\{))[ \t]*\b(accept|reject)\b(?=[ \t]*(?:$|//|\}|#[a-z]))</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.control.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>comment</key>
 					<string>A transaction block, optionally overwrite.</string>
 					<key>match</key>
 					<string>\b(transaction)(?:\s+(overwrite))?\b</string>
@@ -497,7 +511,7 @@
 				</dict>
 				<dict>
 					<key>match</key>
-					<string>\b(on)\s+([A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*|initialization|undeliverable)\b</string>
+					<string>\b(on)\s+([A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*|initialization|undeliverable|changeRequest)\b</string>
 					<key>name</key>
 					<string>meta.handler.gameeventscript</string>
 					<key>captures</key>

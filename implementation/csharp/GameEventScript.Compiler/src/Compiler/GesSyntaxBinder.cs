@@ -246,6 +246,7 @@ internal sealed partial class GesSyntaxBinder
                 case NodeKind.PredicateDefinition: predicates.Add(BindPredicate(node)); break;
                 case NodeKind.FunctionDefinition: functions.Add(BindFunction(node)); break;
                 case NodeKind.EventHandler: handlers.Add(BindHandler(node)); break;
+                case NodeKind.ChangeRequestHandler: handlers.Add(BindChangeRequestHandler(node)); break;
                 default: throw Mismatch(node.FirstToken);
             }
 
@@ -526,6 +527,23 @@ internal sealed partial class GesSyntaxBinder
         return Set(new GesEventHandlerNode(message, dispatchKind, parameters, statements, requiredTags, excludedTags, ReduceTagAlternatives(requiredTags, alternatives)), start, c.Previous);
     }
 
+    private GesEventHandlerNode BindChangeRequestHandler(GesSyntaxNode node)
+    {
+        var c = new Cursor(this, node);
+        var start = c.Expect(On);
+        c.SkipNewLines();
+        c.Advance();
+        c.SkipNewLines();
+        var parameters = BindParameterList(c.TakeNode(NodeKind.ParameterList));
+        c.SkipNewLines();
+        c.Expect(For);
+        c.SkipNewLines();
+        var typeName = c.Expect(HandleTypeName).Text;
+        c.SkipNewLines();
+        var statements = BindBlock(c.TakeNode(NodeKind.Block));
+        return Set(new GesEventHandlerNode(typeName, GesEventHandlerDispatchKind.ChangeRequest, parameters, statements), start, c.Previous);
+    }
+
     // A `matching` filter is a conjunction of groups: a single tag is required, a `|` group needs one of its tags.
     // `without` filters hold no `|`, which the syntax validator reports.
     // Sets beside the ordered tag lists keep long filters linear.
@@ -778,6 +796,13 @@ internal sealed partial class GesSyntaxBinder
             }
             case NodeKind.TransactionBlock: return BindTransaction(node, null);
             case NodeKind.VerbStatement: return BindVerb(node);
+            case NodeKind.DecisionStatement:
+            {
+                var start = c.Advance();
+                var accept = start.Text == "accept";
+                var detail = !accept && c.Is(Tag) ? GameEventScriptMessage.NormalizeTagName(c.Advance().Text[1..]) : null;
+                return Set(new GesDecisionStatementNode(accept, detail), start, c.Previous);
+            }
             case NodeKind.LetStatement:
             {
                 var start = c.Expect(Let);

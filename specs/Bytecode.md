@@ -587,6 +587,16 @@ handler metadata, priority, and declaration order.
 `undeliverable` also supports tag filters; `initialization` is parameterless and
 does not use tag filters.
 
+**Since: Unreleased:** a [change request handler](Language.md#change-requests) is a
+`ChangeRequestHandler` entry (`0x14`) whose name is the handle type name without `@`, with
+the single argument label `request`, ID `0xFFFF` and no tag filters; a Program has at most one
+per type. The host invokes it like a constructor with the request Record; `accept` returns
+`true`, `reject` returns `false` and `reject #detail` returns the tag. No routine reachable
+from its entry through local calls may contain a store write (`0xE4..0xEA`, `0xED`), a send
+or cancel (`0x0C..0x13`, `0xDA..0xDD`, `0xE1..0xE3`, `0xEE`, `0xEF`) or a random draw
+(`0x36`, `0x68`, `0x6A..0x6E`, `0xA8..0xAB`, `0xC6`); such a Program fails validation with
+`InvalidProgram`.
+
 Type definitions may reference code addresses for computed fields and clamps:
 
 ```text

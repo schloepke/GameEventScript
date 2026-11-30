@@ -134,6 +134,14 @@ public sealed partial class GameEventScriptHost
         try
         {
             linked = new GesLinkedProgram(program, _extensionRegistry, _externalTypeRegistry, HandleResolvers);
+            foreach (var (typeName, _) in linked.ChangeRequestHandlers)
+            {
+                if (Storage.IsInternal(typeName) || Storage.Store(typeName) is not { } store)
+                    throw LinkError(GesDiagnosticCodes.LinkInvalidChangeRequestHandler, $"The host has no source for '@{typeName}' that takes change requests.", program);
+                if (store.ReadOnly && _changeParticipants?.ContainsKey(typeName) != true)
+                    throw LinkError(GesDiagnosticCodes.LinkInvalidChangeRequestHandler, $"The source of '@{typeName}' is read only and the host has no participant for it.", program);
+            }
+
             if (IsMessageQueueFull)
             {
                 for (var index = 0; index < linked.Handlers.Length; index++)

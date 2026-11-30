@@ -25,6 +25,8 @@ final class GesLinkedProgram {
     var constructors: [UInt16: any GesExternalTypeConstructor] = [:]
     var constructorBindings: [UInt16: GesBindingSegment.Entry] = [:]
     var outbound: [UInt16: GesMessageSignature] = [:]
+    // The change request handler of each type the Program decides, in binding order (specs/Language.md#change-requests).
+    var changeRequestHandlers: [(typeName: String, entryAddress: UInt16)] = []
     // The host's resolvers by handle type name, which state reads use.
     let handleResolvers: [String: GesHandleBinding]?
     // Each imported handle type with the host's registration, nil when the host registered none.
@@ -83,6 +85,7 @@ final class GesLinkedProgram {
                         excludedTags: binding.excludedTags.map { program.stringConstants[Int($0)] }
                     )
                 )
+            case .changeRequestHandler: changeRequestHandlers.append((name, binding.entryAddress))
             case .record:
                 if binding.id != .max { records[binding.id] = binding }
                 recordsByName[name] = binding

@@ -175,6 +175,18 @@ public final class GameEventScriptHost {
         let linked: GesLinkedProgram
         do {
             linked = try GesLinkedProgram(program, extensions: extensions, types: externalTypes, handleResolvers: handleResolvers)
+            for handler in linked.changeRequestHandlers {
+                guard !storage.isInternal(handler.typeName), let store = storage.store(handler.typeName) else {
+                    throw GesDynamicLinkError(code: GesDiagnosticCodes.linkInvalidChangeRequestHandler, program: program.moduleName, message: "The host has no source for '@\(handler.typeName)' that takes change requests.")
+                }
+                if store.readOnly && changeParticipants[handler.typeName] == nil {
+                    throw GesDynamicLinkError(
+                        code: GesDiagnosticCodes.linkInvalidChangeRequestHandler,
+                        program: program.moduleName,
+                        message: "The source of '@\(handler.typeName)' is read only and the host has no participant for it."
+                    )
+                }
+            }
             if queueFull && linked.handlers.contains(where: { $0.signature.name == "initialization" }) {
                 throw GesDynamicLinkError(code: "link.initializationQueueFull", program: program.moduleName, message: "The host message queue has no capacity for program initialization.")
             }

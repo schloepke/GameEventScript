@@ -125,7 +125,7 @@ internal static class RunConsole
                 var sourceName = $"<interactive:{lineNumber}>";
                 var source = "on initialization {\n" + line + "\n}\n";
                 var program = ToolSchemas.Builder(session.Workspace.HandleTypes).AddScript(source, sourceName).Compile();
-                var handlers = program.Bindings.Entries.Where(binding => binding.Kind is GesBinaryBindKind.MessageHandler or GesBinaryBindKind.MessageNameHandler).ToArray();
+                var handlers = program.Bindings.Entries.Where(binding => binding.Kind is GesBinaryBindKind.MessageHandler or GesBinaryBindKind.MessageNameHandler or GesBinaryBindKind.ChangeRequestHandler).ToArray();
                 if (handlers.Length != 1 || program.StringConstants.Resolve(handlers[0].Name) != "initialization")
                 {
                     Console.Error.WriteLine("error cli.interactiveInput: Enter handler-body statements, not additional handler declarations.");

@@ -30,6 +30,12 @@ internal sealed partial class GesBinaryBuilder
 
     internal const string MessageNameHandlerLabel = "message";
 
+    public GesBinaryRoutineScope BeginChangeRequestHandler(string typeName, string requestArgumentName)
+        // The binding records the fixed label `request` and no id (specs/Bytecode.md#bindings).
+        => BeginRoutine(DeclareRoutine(GesBinaryBindKind.ChangeRequestHandler, typeName, [requestArgumentName], ushort.MaxValue, bindArgumentNames: [ChangeRequestHandlerLabel]));
+
+    internal const string ChangeRequestHandlerLabel = "request";
+
     public GesBinaryRoutineScope BeginFunction(string name, IReadOnlyList<string>? argumentNames = null, ushort? id = null) => BeginRoutine(GesBinaryBindKind.Function, name, argumentNames, id);
 
     public GesBinaryRoutineScope BeginPredicate(string name, IReadOnlyList<string>? argumentNames = null, ushort? id = null) => BeginRoutine(GesBinaryBindKind.Predicate, name, argumentNames, id);

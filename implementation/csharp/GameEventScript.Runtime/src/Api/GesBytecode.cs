@@ -32,6 +32,11 @@ public enum GesBinaryBindKind : byte
     /// </summary>
     Predicate = 0x13,
     /// <summary>
+    /// Script change request handler of the handle type its name gives without <c>@</c>; it takes the fixed argument
+    /// <c>request</c> and returns true to accept, false to reject or a Tag to reject with that detail.
+    /// </summary>
+    ChangeRequestHandler = 0x14,
+    /// <summary>
     /// Import resolved against the host extension registry.
     /// </summary>
     ExtensionCall = 0x20,

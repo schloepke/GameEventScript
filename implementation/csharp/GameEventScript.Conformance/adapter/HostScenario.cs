@@ -5,7 +5,7 @@ using System.Globalization;
 using System.Text.Json;
 using GameEventScript.Api;
 
-internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary<string, GameEventScriptProgram> programs, JsonElement request, VirtualClock clock, AdapterHandles? handles)
+internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary<string, GameEventScriptProgram> programs, JsonElement request, VirtualClock clock, AdapterHandles? handles, AdapterChanges changes)
 {
     private readonly Dictionary<string, GesProgramInstance> _instances = new(StringComparer.Ordinal);
     private readonly Dictionary<string, GesSubscription> _subscriptions = new(StringComparer.Ordinal);
@@ -28,7 +28,7 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
         foreach (var action in actions.EnumerateArray())
         {
             var operation = action.GetProperty("operation").GetString();
-            var target = operation is "reportChanges" or "loadStores" or "printStores" ? "" : action.GetProperty("target").GetString()!;
+            var target = operation is "reportChanges" or "loadStores" or "printStores" or "submitChangeRequest" or "answerChangeRequest" ? "" : action.GetProperty("target").GetString()!;
             try
             {
                 var result = operation switch
@@ -44,6 +44,8 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
                     "setStorageLimit" => SetStorageLimit(target),
                     "loadStores" => LoadStores(action.GetProperty("target")),
                     "printStores" => PrintStores(action.GetProperty("target")),
+                    "submitChangeRequest" => changes.Submit(host, action.GetProperty("target")),
+                    "answerChangeRequest" => changes.Answer(host, action.GetProperty("target")),
                     _ => throw new ArgumentException("Unknown host action.")
                 };
                 results.Add(new { result = (bool?)result, errors = Array.Empty<object>() });
@@ -134,6 +136,7 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
 
     internal void CaptureState(Dictionary<string, object> observation)
     {
+        changes.Capture(observation);
         observation["hostReady"] = host.IsReady;
         observation["idleDurationMicroseconds"] = host.IdleDurationMicroseconds?.ToString(CultureInfo.InvariantCulture) ?? "none";
         observation["programStarts"] = _instances.ToDictionary(pair => pair.Key, pair => pair.Value.StartResult?.State switch
@@ -203,6 +206,18 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
                 if (operation == "reportChanges")
                 {
                     AdapterHandles.ValidateReport(action.GetProperty("target"));
+                    continue;
+                }
+
+                if (operation == "submitChangeRequest")
+                {
+                    AdapterChanges.ValidateSubmit(action.GetProperty("target"));
+                    continue;
+                }
+
+                if (operation == "answerChangeRequest")
+                {
+                    AdapterChanges.ValidateAnswer(action.GetProperty("target"));
                     continue;
                 }
 

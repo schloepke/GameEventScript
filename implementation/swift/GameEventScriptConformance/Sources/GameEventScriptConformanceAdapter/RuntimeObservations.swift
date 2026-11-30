@@ -22,6 +22,7 @@ final class HostScenario {
     let host: GameEventScriptHost
     let collector: RuntimeObservations
     let handles: AdapterHandles?
+    let changes: AdapterChanges
     var actionResults: [[String: Any]] = []
     var instances: [String: GesProgramInstance] = [:]
     var subscriptions: [String: GesSubscription] = [:]
@@ -32,16 +33,19 @@ final class HostScenario {
         self.test = test
         self.programs = programs
         self.handles = handles
+        changes = AdapterChanges(handles)
         collector = RuntimeObservations(sink: test["publishSink"]?.stringValue ?? "accept")
-        host = try Self.makeHost(test, observer: collector, publishSink: collector.sink == "absent" ? nil : collector, clock: clock, handles: handles)
+        host = try Self.makeHost(test, observer: collector, publishSink: collector.sink == "absent" ? nil : collector, clock: clock, handles: handles, changes: changes)
+        changes.host = host
     }
 
-    static func makeHost(_ test: Input, observer: (any GesRuntimeObserver)?, publishSink: (any GesPublishSink)?, clock: (any GesClock)? = nil, handles: AdapterHandles? = nil) throws -> GameEventScriptHost {
+    static func makeHost(_ test: Input, observer: (any GesRuntimeObserver)?, publishSink: (any GesPublishSink)?, clock: (any GesClock)? = nil, handles: AdapterHandles? = nil, changes: AdapterChanges? = nil) throws -> GameEventScriptHost {
         var limits = GesRuntimeLimits()
         let setters: [String: WritableKeyPath<GesRuntimeLimits, Int>] = [
             "maxProcessedMessagesPerRun": \.maxProcessedMessagesPerRun, "maxQueuedMessages": \.maxQueuedMessages, "maxExecutionSteps": \.maxExecutionSteps, "maxRegisterValues": \.maxRegisterValues, "maxLoopIterations": \.maxLoopIterations,
             "maxCallDepth": \.maxCallDepth, "maxRandomScopeDepth": \.maxRandomScopeDepth, "maxRangeItems": \.maxRangeItems, "maxGeneratedCollectionItems": \.maxGeneratedCollectionItems, "maxValueDepth": \.maxValueDepth,
             "maxDiceCount": \.maxDiceCount, "maxDiceSides": \.maxDiceSides, "maxNamedTimers": \.maxNamedTimers,
+            "maxPendingTransactions": \.maxPendingTransactions,
         ]
         for entry in test["limits"]?.objectValue ?? [] { if let key = setters[entry.key], let number = entry.value.integerValue { limits[keyPath: key] = number } }
         let random = test["random"]
@@ -69,6 +73,7 @@ final class HostScenario {
         if let publishSink { builder.withPublishSink(publishSink) }
         if let clock { builder.withClock(clock) }
         try handles?.register(builder)
+        if let changes { try handles?.registerChanges(builder, changes) }
         return try builder.build()
     }
 
@@ -87,6 +92,7 @@ final class HostScenario {
         var steps: [String: Any] = [:]
         for step in test.values("steps") {
             collector.clear()
+            changes.clear()
             actionResults.removeAll()
             let id = try step.text("id")
             path = "step/" + id
@@ -158,6 +164,14 @@ final class HostScenario {
                     results.append(["result": try printStores(action.required("target")), "errors": [Any]()])
                     continue
                 }
+                if operation == "submitChangeRequest" {
+                    results.append(["result": try changes.submit(host, action.required("target")), "errors": [Any]()])
+                    continue
+                }
+                if operation == "answerChangeRequest" {
+                    results.append(["result": try changes.answer(host, action.required("target")), "errors": [Any]()])
+                    continue
+                }
                 let target = try action.text("target")
                 let result: Bool
                 switch operation {
@@ -183,6 +197,7 @@ final class HostScenario {
 
     func capture() throws -> [String: Any] {
         var result = try collector.capture()
+        changes.capture(&result)
         result["actions"] = actionResults
         result["hostReady"] = host.isReady
         result["idleDurationMicroseconds"] = host.idleDurationMicroseconds.map(String.init) ?? "none"

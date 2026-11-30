@@ -81,11 +81,11 @@ public sealed partial class GameEventScriptHost
     /// <summary>
     /// Gets the number of logical messages waiting behind the currently active message.
     /// </summary>
-    public int PendingMessageCount => _queue.Count + _startupQueue.Count + (_delayed?.Count ?? 0) + _heldCount;
+    public int PendingMessageCount => _queue.Count + _startupQueue.Count + (_delayed?.Count ?? 0) + _heldCount + ChangeWorkCount;
     /// <summary>
     /// Gets a value indicating whether no message is active or queued.
     /// </summary>
-    public bool IsIdle => !_hasActiveMessage && PendingMessageCount == 0 && ReportCount == 0;
+    public bool IsIdle => !_hasActiveMessage && PendingMessageCount == 0 && ReportCount == 0 && !HasChangeDeadline;
     internal GesVirtualMachine? VirtualMachine => _vm;
 
     /// <summary>
@@ -441,12 +441,20 @@ public sealed partial class GameEventScriptHost
                 if (!_starting && ReportCount > 0) ApplyReports();
                 if (!_starting && _heldArrived) ReleaseHeld();
                 if (!_starting) PromoteDelayed();
-                if (!_starting && _limits.MaxProcessedMessagesPerRun > 0 && _stepProcessedMessages >= _limits.MaxProcessedMessagesPerRun && _queue.Count > 0)
+                if (!_starting) ExpireChanges();
+                if (!_starting && _limits.MaxProcessedMessagesPerRun > 0 && _stepProcessedMessages >= _limits.MaxProcessedMessagesPerRun && (_queue.Count > 0 || ChangeWorkCount > 0))
                 {
                     _context.RecordRuntimeLimitReached(nameof(GesRuntimeLimits.MaxProcessedMessagesPerRun), "Message processing limit reached before the host became idle.", _limits.MaxProcessedMessagesPerRun);
                     runtimeLimitReached = true;
                     break;
                 }
+                if (!_starting && ChangeWorkCount > 0)
+                {
+                    ProcessNextChange();
+                    _stepProcessedMessages++;
+                    continue;
+                }
+
                 if (!StartNextMessage()) break;
             }
 

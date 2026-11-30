@@ -25,8 +25,19 @@ public sealed partial class GameEventScriptHost
     private readonly IGesClock _clock;
     private GesDelayedQueue? _delayed;
 
-    /// <summary>Gets whole microseconds until the earliest delayed message, or null when no delayed message remains. Reading never pumps the host.</summary>
-    public long? NextMessageDelay => _delayed is { Count: > 0 } ? Math.Max(0, _delayed.First.Deadline - _clock.ElapsedMicroseconds) : null;
+    /// <summary>
+    /// Gets whole microseconds until the earliest delayed message or change request deadline, or null when neither remains.
+    /// Reading never pumps the host.
+    /// </summary>
+    public long? NextMessageDelay
+    {
+        get
+        {
+            long? first = _delayed is { Count: > 0 } ? _delayed.First.Deadline : null;
+            if (NextChangeDeadline is { } deadline && (first is null || deadline < first)) first = deadline;
+            return first is { } due ? Math.Max(0, due - _clock.ElapsedMicroseconds) : null;
+        }
+    }
 
     internal bool SendFromContext(GameEventScriptMessage message, bool publish, long microseconds)
     {

@@ -419,7 +419,7 @@ internal partial class GesVirtualMachine
     }
 
     // The index of a list element inside the list's bounds; anything else rejects the block.
-    private static int? ElementIndex(GesStorage storage, in GesValue list, in GesValue index)
+    internal static int? ElementIndex(GesStorage storage, in GesValue list, in GesValue index)
     {
         if (list.Kind != List)
         {
@@ -444,7 +444,7 @@ internal partial class GesVirtualMachine
         return (int)index.IntegerValue - 1;
     }
 
-    private static GesValue[] CopyList(in GesValue list)
+    internal static GesValue[] CopyList(in GesValue list)
     {
         var items = list.AsList();
         var copy = new GesValue[items.Length];
@@ -452,7 +452,7 @@ internal partial class GesVirtualMachine
         return copy;
     }
 
-    private enum ArithmeticStatus : byte
+    internal enum ArithmeticStatus : byte
     {
         Changed,
         Mismatch,
@@ -461,7 +461,7 @@ internal partial class GesVirtualMachine
 
     // Applies an arithmetic verb to one number: units must agree (a scale factor is unitless or a percentage), a
     // percentage adds to a quantity by its own magnitude, and a result that is not a number keeps the old value.
-    private static ArithmeticStatus Combine(GesTransactionOperator op, ref GesValue target, in GesValue operand)
+    internal static ArithmeticStatus Combine(GesTransactionOperator op, ref GesValue target, in GesValue operand)
     {
         if (target.Kind is not (Integer or Float or Percentage) || operand.Kind is not (Integer or Float or Percentage)) return ArithmeticStatus.Mismatch;
         var result = new GesValue();

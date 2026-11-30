@@ -25,6 +25,7 @@ final class GesStorage {
     private var rows: [Row] = []
     private var rowCount = 0
     private var reason = GesTransactionReason.none
+    private var detail: String?
 
     let log: GesTransactionLog
     // The limit in logical bytes; 0 or less is no limit.
@@ -97,13 +98,16 @@ final class GesStorage {
         if !shadowed.isEmpty { clearShadows() }
         inBlock = true
         reason = .none
+        detail = nil
     }
 
     var rejected: Bool { reason != .none }
 
     // Rejects the running block; the first reason stays.
-    func reject(_ reason: GesTransactionReason) {
-        if self.reason == .none { self.reason = reason }
+    func reject(_ reason: GesTransactionReason, _ detail: String? = nil) {
+        if self.reason != .none { return }
+        self.reason = reason
+        self.detail = detail
     }
 
     // The pending row of an entry, made from its committed fields or from the defaults when it is missing or removed.
@@ -203,7 +207,7 @@ final class GesStorage {
         }
 
         if reason == .none && !writable.isEmpty { try commitSources() }
-        let id = log.add(reason)
+        let id = log.add(reason, detail)
         if reason != .none {
             clearRows()
             clearShadows()
@@ -217,6 +221,39 @@ final class GesStorage {
         clearShadows()
         observer?.transactionCommitted(id: id, delta: delta)
         return id
+    }
+
+    // Checks a change request's staged rows for a participant, which applies them itself (specs/HostRuntime.md#change-requests):
+    // one source and the state schema, as a commit does. Returns false when the block is rejected; the caller then commits it
+    // to log the rejection, or else collects the changes and discards the block.
+    func checkProposal() -> Bool {
+        if reason == .none { checkOneSource() }
+        if reason == .none { normalizeExternal() }
+        return reason == .none
+    }
+
+    // The entries the staged rows change, in row order, with their state before and after the block; Nothing for a missing
+    // entry or a removed one.
+    func collectChanges(_ changes: inout [(entry: GesHandle, current: GesValue, proposed: GesValue)]) {
+        for index in 0..<rowCount {
+            let row = rows[index]
+            if !writes(row) { continue }
+            let store = row.store!
+            let slot = store.find(row.key!)
+            var current = GesValue.nothing
+            if slot >= 0 {
+                let fields = (0..<store.fieldCount).map { store.field(slot, $0) }
+                current = store.stateRecord(fields[...])
+            }
+            changes.append((row.key!, current, row.exists ? store.stateRecord(row.fields[0..<store.fieldCount]) : .nothing))
+        }
+    }
+
+    // Ends a checked block without writing it.
+    func discard() {
+        inBlock = false
+        clearRows()
+        clearShadows()
     }
 
     // Rejects a block that writes the types of more than one source (specs/HostRuntime.md#sources): the host's own
@@ -383,31 +420,73 @@ final class GesStorage {
 }
 
 // The store of the built-in `@Transaction`, the transaction log: a ring of the latest transactions, read only to scripts.
+// A change request that waits for a participant's answer stays readable as pending beyond the ring until it is settled.
 final class GesTransactionLog: GesHandleResolver {
     static let defaultCapacity = 64
-    private static let fieldNames = ["conflicts", "reason", "status"]
+    private static let fieldNames = ["conflicts", "detail", "reason", "status"]
 
     private var reasons: [GesTransactionReason]
+    private var details: [String?]
+    // The pending transaction ids in ascending order.
+    private var pending: [Int64] = []
 
-    init(capacity: Int) { reasons = [GesTransactionReason](repeating: .none, count: capacity > 0 ? capacity : Self.defaultCapacity) }
+    init(capacity: Int) {
+        reasons = [GesTransactionReason](repeating: .none, count: capacity > 0 ? capacity : Self.defaultCapacity)
+        details = [String?](repeating: nil, count: reasons.count)
+    }
 
     // The id of the latest transaction; ids start at 1.
     private(set) var lastId: Int64 = 0
 
     var capacity: Int { reasons.count }
 
-    func add(_ reason: GesTransactionReason) -> Int64 {
+    var pendingCount: Int { pending.count }
+
+    func add(_ reason: GesTransactionReason, _ detail: String? = nil) -> Int64 {
         lastId += 1
-        reasons[Int(lastId % Int64(reasons.count))] = reason
+        let slot = Int(lastId % Int64(reasons.count))
+        reasons[slot] = reason
+        details[slot] = detail
         return lastId
     }
 
-    func clear() { lastId = 0 }
+    // Logs a transaction that waits for its owner's later answer.
+    func addPending() -> Int64 {
+        let id = add(.none)
+        pending.append(id)
+        return id
+    }
 
-    // The outcome of a transaction the log still holds, or nil.
-    func outcome(_ id: Int64) -> GesTransactionReason? { holds(id) ? reasons[Int(id % Int64(reasons.count))] : nil }
+    // Settles a pending transaction; one the ring no longer holds is forgotten.
+    func settle(_ id: Int64, _ reason: GesTransactionReason, _ detail: String?) {
+        guard let index = pending.firstIndex(of: id) else { return }
+        pending.remove(at: index)
+        if !inRing(id) { return }
+        let slot = Int(id % Int64(reasons.count))
+        reasons[slot] = reason
+        details[slot] = detail
+    }
 
-    private func holds(_ id: Int64) -> Bool { id >= 1 && id <= lastId && lastId - id < Int64(reasons.count) }
+    func clear() {
+        lastId = 0
+        pending.removeAll()
+        for index in details.indices { details[index] = nil }
+    }
+
+    // The outcome of a settled transaction the log still holds, or nil, also while it is pending.
+    func outcome(_ id: Int64) -> GesTransactionReason? { inRing(id) && !isPending(id) ? reasons[Int(id % Int64(reasons.count))] : nil }
+
+    // The detail tag of a settled rejection the log still holds.
+    func detail(_ id: Int64) -> String? {
+        guard let reason = outcome(id), reason != .none else { return nil }
+        return details[Int(id % Int64(reasons.count))]
+    }
+
+    private func inRing(_ id: Int64) -> Bool { id >= 1 && id <= lastId && lastId - id < Int64(reasons.count) }
+
+    private func isPending(_ id: Int64) -> Bool { pending.contains(id) }
+
+    private func holds(_ id: Int64) -> Bool { inRing(id) || isPending(id) }
 
     func resolve(_ call: GesHandleResolveCall) throws {
         let id = call.handle.id
@@ -415,19 +494,25 @@ final class GesTransactionLog: GesHandleResolver {
             try call.setMissing()
             return
         }
-        let reason = reasons[Int(id.asInteger % Int64(reasons.count))]
+        let waiting = isPending(id.asInteger)
+        let slot = Int(id.asInteger % Int64(reasons.count))
+        let reason = waiting ? .none : reasons[slot]
+        let detail = reason == .none ? nil : details[slot]
         let values: [GesValue] = [
             .integer(0),
+            detail.map(Self.tag) ?? .nothing,
             reason == .none ? .nothing : Self.tag(Self.reasonTag(reason)),
-            Self.tag(reason == .none ? "applied" : "rejected"),
+            Self.tag(waiting ? "pending" : reason == .none ? "applied" : "rejected"),
         ]
         try call.setState(.record(typeName: GesHandleType.transactionTypeName, fields: GesValueMap(canonicalKeys: Self.fieldNames, values: values)), version: .integer(0))
     }
 
     func handles(root: GesHandle?) throws -> [GesHandle]? {
         let first = max(1, lastId - Int64(reasons.count) + 1)
-        guard lastId >= first else { return [] }
-        return (first...lastId).map { GesHandle.fromWire(typeName: GesHandleType.transactionTypeName, id: .integer($0), version: .nothing, part: .nothing, isKeyed: false) }
+        // Pending transactions older than the ring come first, in id order.
+        var ids = pending.filter { $0 < first }
+        if lastId >= first { ids.append(contentsOf: first...lastId) }
+        return ids.map { GesHandle.fromWire(typeName: GesHandleType.transactionTypeName, id: .integer($0), version: .nothing, part: .nothing, isKeyed: false) }
     }
 
     func contains(_ handle: GesHandle) throws -> Bool? { handle.id.kind == .integer && holds(handle.id.asInteger) }
@@ -444,6 +529,12 @@ final class GesTransactionLog: GesHandleResolver {
         case .readOnly: "readOnly"
         case .sourceFailed: "sourceFailed"
         case .severalSources: "severalSources"
+        case .noRight: "noRight"
+        case .refused: "refused"
+        case .undecided: "undecided"
+        case .ownerLimit: "ownerLimit"
+        case .unreachable: "unreachable"
+        case .pendingLimit: "pendingLimit"
         default: "notOwned"
         }
     }

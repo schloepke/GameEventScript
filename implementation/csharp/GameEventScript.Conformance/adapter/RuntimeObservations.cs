@@ -32,9 +32,12 @@ internal sealed class RuntimeObservations(string publishSink) : IGesRuntimeObser
             .WithExtensionRegistry(GesHostLibrary.Extensions(GesGeometryLibrary.Extensions(new RuntimeFixtures()))).WithRuntimeLimits(CreateLimits(request.GetProperty("limits")));
         if (request.GetProperty("publishSink").GetString() != "absent") builder.WithPublishSink(observer);
         handles?.Register(builder);
+        var changes = new AdapterChanges(handles);
+        handles?.RegisterChanges(builder, changes);
         RuntimeRandom.Configure(builder, request.GetProperty("random"));
         var host = builder.Build();
-        var scenario = new HostScenario(host, programs, request, clock, handles);
+        changes.Host = host;
+        var scenario = new HostScenario(host, programs, request, clock, handles, changes);
         scenario.Configure();
         host.Start();
         if (host.IsReady && request.GetProperty("initializationPump").GetString() == "completion") host.RunToCompletion();
@@ -47,6 +50,7 @@ internal sealed class RuntimeObservations(string publishSink) : IGesRuntimeObser
         {
             observer.Clear();
             scenario.Actions.Clear();
+            changes.Clear();
             var stepId = step.GetProperty("id").GetString()!;
             if (request.GetProperty("stepActions").TryGetProperty(stepId, out var actions)) scenario.Apply("step/" + stepId, actions);
             bool accepted;
@@ -122,7 +126,8 @@ internal sealed class RuntimeObservations(string publishSink) : IGesRuntimeObser
             MaxGeneratedCollectionItems = Read("maxGeneratedCollectionItems", defaults.MaxGeneratedCollectionItems),
             MaxValueDepth = Read("maxValueDepth", defaults.MaxValueDepth),
             MaxDiceCount = Read("maxDiceCount", defaults.MaxDiceCount),
-            MaxDiceSides = Read("maxDiceSides", defaults.MaxDiceSides)
+            MaxDiceSides = Read("maxDiceSides", defaults.MaxDiceSides),
+            MaxPendingTransactions = Read("maxPendingTransactions", defaults.MaxPendingTransactions)
         };
     }
 

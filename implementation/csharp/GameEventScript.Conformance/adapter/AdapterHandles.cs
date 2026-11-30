@@ -21,7 +21,8 @@ internal sealed class AdapterHandles
 
     internal static void Validate(JsonElement store)
     {
-        Fields(store, "schemas", "hostSchemas", "resolvers", "answers", "refAnswers", "resolveRefs", "stores", "lists", "enumerable", "caches", "held", "access", "sources");
+        Fields(store, "schemas", "hostSchemas", "resolvers", "answers", "refAnswers", "resolveRefs", "stores", "lists", "enumerable", "caches", "held", "access", "sources", "validators", "participants", "changeTimeoutMicroseconds");
+        AdapterChanges.Validate(store);
         _ = Parse(store.GetProperty("schemas"));
         if (store.GetProperty("access").ValueKind != JsonValueKind.Object) throw new ArgumentException("Invalid access marks.");
         foreach (var mark in store.GetProperty("access").EnumerateObject()) _ = Access(mark.Value.GetString());
@@ -136,6 +137,19 @@ internal sealed class AdapterHandles
         foreach (var change in batch) _states[change.Handle] = change.Kind == GesHandleChangeKind.Removed ? default : change.State;
         return true;
     }
+
+    // Writes the proposed states an accepting participant applies and reports them to the host: an entry without a current
+    // state is created, one without a proposed state removed.
+    internal void Apply(GameEventScriptHost host, IReadOnlyList<GesChangeEntry> changes)
+    {
+        var batch = changes.Select(change => change.Proposed.IsNothing ? new GesHandleChange(GesHandleChangeKind.Removed, change.Entry)
+            : new GesHandleChange(change.Current.IsNothing ? GesHandleChangeKind.Created : GesHandleChangeKind.Changed, change.Entry, change.Proposed)).ToArray();
+        host.ReportChanges(batch);
+        foreach (var change in batch) _states[change.Handle] = change.Kind == GesHandleChangeKind.Removed ? default : change.State;
+    }
+
+    // The change decisions of the setup, registered on the host builder.
+    internal void RegisterChanges(GesHostBuilder builder, AdapterChanges changes) => changes.Register(builder, _store);
 
     private static GesHandleChange Change(JsonElement change)
     {

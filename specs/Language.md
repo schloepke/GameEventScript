@@ -989,14 +989,22 @@ None of these is a script fault:
 | `#readOnly` | this host owns the store through a read-only source |
 | `#sourceFailed` | a writable native source refused the changes |
 | `#severalSources` | the block writes the types of more than one source; the host's own storage counts as one |
+| `#noRight` | the owner found that the author may not change the type ([change requests](HostRuntime.md#change-requests)) |
+| `#refused` | the owner refused the change request; `detail` may hold a tag saying why |
+| `#undecided` | a check of the change request stopped without deciding it |
+| `#ownerLimit` | the owner could not take the change request: its queue is full |
+| `#unreachable` | no answer to the change request arrived in time, or the owner was reset |
+| `#pendingLimit` | the owner already waits for as many participant answers as it allows |
 
 An arithmetic result that is not a number keeps the old value without rejecting and counts as a dropped write
 ([storage](HostRuntime.md#storage)). Only an arithmetic verb computes such a result: the value a `set` writes is
 evaluated first, and an expression that would be `NaN` is already `nothing` ([Numbers](Semantics/Numbers.md)), so
 `set P to 0 / 0` resets the field to its default like `set P to nothing`, without counting a dropped write, while a
 value the cast to the field's type turns into `nothing` rejects the block with `#typeMismatch`. The `@Transaction` entry reads
-`status` (`#applied` or `#rejected`), `reason` (`nothing` when applied) and `conflicts` (0 on one host), and its
-`.@id` is the transaction's number from 1.
+`status` (`#applied`, `#rejected`, or `#pending` while a change request waits for its owner's participant), `reason`
+(`nothing` unless rejected), `detail` (the tag a change request was rejected with, else `nothing`) and `conflicts` (0 on
+one host), and its `.@id` is the transaction's number from 1. The change request reasons apply only to requests of
+other parties ([Host runtime](HostRuntime.md#change-requests)).
 
 ## Expressions and Operators
 

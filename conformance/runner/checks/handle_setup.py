@@ -4,7 +4,8 @@
 import re
 
 from core.corpus import InvalidDocument, closed
-from checks import runtime_checks, schema_api_checks
+from checks import change_checks, runtime_checks, schema_api_checks
+from checks.lifecycle_checks import duration
 
 KINDS = {'scriptApi', 'loadError', 'compileError', 'compileMetadata', 'bytecode', 'bytecodeSnapshot'}
 ANSWERS = ('document', 'record', 'missing', 'notVisible', 'fail', 'pending')
@@ -100,7 +101,8 @@ def prepare(case):
         return None
     if case.kind not in KINDS:
         raise InvalidDocument('A handle setup belongs to compiler, loading and script cases')
-    closed(raw, {'schemas', 'hostSchemas', 'resolvers', 'answers', 'resolveRefs', 'stores', 'lists', 'enumerable', 'caches', 'held', 'access', 'sources'}, 'handle setup')
+    closed(raw, {'schemas', 'hostSchemas', 'resolvers', 'answers', 'resolveRefs', 'stores', 'lists', 'enumerable', 'caches', 'held', 'access', 'sources',
+                 'validators', 'participants', 'changeTimeoutMicroseconds'}, 'handle setup')
     schemas = texts(raw.get('schemas'), 'schemas')
     host = texts(raw['hostSchemas'], 'hostSchemas') if 'hostSchemas' in raw else schemas
     resolvers = raw.get('resolvers')
@@ -136,8 +138,12 @@ def prepare(case):
     refs = raw.get('resolveRefs', [])
     if not isinstance(refs, list) or any(not isinstance(text, str) or not HANDLE.fullmatch(text) for text in refs):
         raise InvalidDocument('resolveRefs lists handles in their text form')
-    if (case.kind != 'scriptApi') and (answers or refs or lists or stores is not None or caches or held or sources):
-        raise InvalidDocument('Only script cases answer state reads, list handles, read stores, resolve refs and declare caches or sources')
+    validators = change_checks.decisions(raw.get('validators', {}), change_checks.VALIDATOR_DECISIONS, 'validators')
+    participants = change_checks.decisions(raw.get('participants', {}), change_checks.PARTICIPANT_DECISIONS, 'participants')
+    timeout = raw.get('changeTimeoutMicroseconds', '0')
+    duration(timeout)
+    if (case.kind != 'scriptApi') and (answers or refs or lists or stores is not None or caches or held or sources or validators or participants or 'changeTimeoutMicroseconds' in raw):
+        raise InvalidDocument('Only script cases answer state reads, list handles, read stores, resolve refs, declare caches or sources and decide change requests')
     expected = (case.expected or {}).get('resolvedRefs')
     if refs:
         resolved_refs(expected, refs)
@@ -147,7 +153,8 @@ def prepare(case):
             'answers': [answer(item) for item in answers if 'ref' not in item],
             'refAnswers': [ref_answer(item) for item in answers if 'ref' in item], 'resolveRefs': list(refs),
             'stores': stores, 'lists': lists, 'enumerable': enumerable, 'caches': caches, 'held': list(held),
-            'access': dict(access), 'sources': sources}
+            'access': dict(access), 'sources': sources, 'validators': validators, 'participants': participants,
+            'changeTimeoutMicroseconds': timeout}
 
 
 def outcome(raw, refs, index, expectation):

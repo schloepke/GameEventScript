@@ -339,7 +339,7 @@ extension GesVirtualMachine {
     }
 
     // The index of a list element inside the list's bounds; anything else rejects the block.
-    private static func elementIndex(_ storage: GesStorage, _ list: GesValue, _ index: GesValue) -> Int? {
+    static func elementIndex(_ storage: GesStorage, _ list: GesValue, _ index: GesValue) -> Int? {
         guard let items = list.listValue else {
             storage.reject(list.isNothing ? .indexOutOfBounds : .typeMismatch)
             return nil
@@ -359,7 +359,7 @@ extension GesVirtualMachine {
         return Int(position) - 1
     }
 
-    private enum ArithmeticStatus {
+    enum ArithmeticStatus {
         case changed
         case mismatch
         case notANumber
@@ -371,7 +371,7 @@ extension GesVirtualMachine {
 
     // Applies an arithmetic verb to one number: units must agree (a scale factor is unitless or a percentage), a
     // percentage adds to a quantity by its own magnitude, and a result that is not a number keeps the old value.
-    private static func combine(_ op: GesTransactionOperator, _ target: inout GesValue, _ operand: GesValue) -> ArithmeticStatus {
+    static func combine(_ op: GesTransactionOperator, _ target: inout GesValue, _ operand: GesValue) -> ArithmeticStatus {
         guard isNumber(target), isNumber(operand) else { return .mismatch }
         let result: GesValue
         switch op {

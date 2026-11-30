@@ -88,6 +88,10 @@ public sealed partial class GameEventScriptHost
         _reports?.Clear();
         _startResult = null;
         _idleSinceMicroseconds = null;
+        _callbackDepth++;
+        try { AbandonChanges(); }
+        finally { _callbackDepth--; }
+
         if (!keepStorage)
         {
             Storage.Clear();

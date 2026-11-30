@@ -27,6 +27,8 @@ internal sealed class GesInternalStore : IGesHandleResolver
     private GesValue[] _records = [];
     private string[] _fieldNames = [];
     private GesValue[] _defaults = [];
+    // The element bound of each list field of an external store's schema; 0 for none.
+    private long[] _listBounds = [];
 
     internal GesInternalStore(GesHandleType type, ulong hash, long entryBytes)
     {
@@ -50,8 +52,13 @@ internal sealed class GesInternalStore : IGesHandleResolver
         var defaults = new GesValue[names.Length];
         for (var index = 0; index < names.Length; index++)
             defaults[index] = GesSchemaValues.LiteralDefault(Array.Find(schema.Fields, field => field.Name == names[index])!);
+        var bounds = new long[names.Length];
+        for (var index = 0; index < names.Length; index++)
+            if (Array.Find(schema.Fields, field => field.Name == names[index])!.Alternatives is [{ Kind: GesSchemaTypeKind.List, Max: { } max }])
+                bounds[index] = max;
         _fieldNames = names;
         _defaults = defaults;
+        _listBounds = bounds;
         _columns = new GesValue[names.Length][];
         for (var field = 0; field < _columns.Length; field++) _columns[field] = [];
         HasDefaults = true;
@@ -94,6 +101,17 @@ internal sealed class GesInternalStore : IGesHandleResolver
     internal int FieldCount => _fieldNames.Length;
 
     internal string FieldName(int field) => _fieldNames[field];
+
+    // The field's index in canonical order, or -1.
+    internal int FieldIndex(string name)
+    {
+        for (var field = 0; field < _fieldNames.Length; field++)
+            if (string.Equals(_fieldNames[field], name, StringComparison.Ordinal)) return field;
+        return -1;
+    }
+
+    // The most elements an append may leave in a list field; long.MaxValue without a bound.
+    internal long ListBound(int field) => field < _listBounds.Length && _listBounds[field] > 0 ? _listBounds[field] : long.MaxValue;
 
     internal ReadOnlySpan<GesValue> Defaults => _defaults;
 

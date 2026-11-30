@@ -183,6 +183,18 @@ public enum GesTransactionReason : ushort
     SourceFailed = 7,
     /// <summary>The block writes the types of more than one source; the host's own storage counts as one.</summary>
     SeveralSources = 8,
+    /// <summary>The owner's native validator found that the author may not change a type of the request.</summary>
+    NoRight = 9,
+    /// <summary>The owner's native validator or participant refused the request; the log entry's <c>detail</c> may say why.</summary>
+    Refused = 10,
+    /// <summary>A check of the request stopped without deciding it.</summary>
+    Undecided = 11,
+    /// <summary>The owner could not take the request: its work queue is full.</summary>
+    OwnerLimit = 12,
+    /// <summary>No answer to the request arrived within the owner's change request timeout.</summary>
+    Unreachable = 13,
+    /// <summary>The owner already waits for as many answers of its participants as it allows.</summary>
+    PendingLimit = 14,
 }
 
 /// <summary>

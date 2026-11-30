@@ -218,6 +218,14 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   given order or by name, entries in key order, without default-valued and computed fields (specs/HostRuntime.md#printing-stores). Bytecode adds opcodes `0xE4..0xED` and the `StoreType`
   binding (0x23) (specs/Bytecode.md#transactions, specs/BinaryFormat.md). The editor grammars, completions and
   snippets know `handle`, `transaction`, the verbs and the new selectors.
+- Change requests: a host that owns a handle type takes the transactions of other parties with
+  `SubmitChangeRequest(request, sink)` (Swift `submitChangeRequest(_:sink:)`), checks them between messages (route,
+  native `IGesChangeValidator`, replay of the verbs, field rules) and commits each whole or rejects it whole, answering
+  the sink once. A read-only type's `IGesChangeParticipant` decides proposals with the current and proposed records at
+  once or later through `AnswerChangeRequest`; pending requests show as `#pending` in the log, expire with
+  `#unreachable` after `WithChangeRequestTimeout` and are bounded by `GesRuntimeLimits.MaxPendingTransactions`.
+  `GesTransactionReason` adds `NoRight`, `Refused`, `Undecided`, `OwnerLimit`, `Unreachable` and `PendingLimit`, and
+  `@Transaction` entries read a `detail` tag (specs/HostRuntime.md#change-requests, specs/PublicApi.md#change-requests).
 - Deferred sends: `emit on change of @Unit(id) Changed(...)` (and `publish on`, with `creation`, `removal`,
   `success`, `failure` or `result` of a handle, store or transaction) sends the message once the event occurs;
   `every` with `named 'key'` repeats it until `cancel 'key'`, and `as name` binds the affected entry for the message

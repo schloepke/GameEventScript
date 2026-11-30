@@ -637,6 +637,18 @@ public enum GesTransactionReason: UInt16, Sendable, CaseIterable {
     case sourceFailed = 7
     /// The block writes the types of more than one source; the host's own storage counts as one.
     case severalSources = 8
+    /// The owner's native validator found that the author may not change a type of the request.
+    case noRight = 9
+    /// The owner's native validator or participant refused the request; the log entry's `detail` may say why.
+    case refused = 10
+    /// A check of the request stopped without deciding it.
+    case undecided = 11
+    /// The owner could not take the request: its work queue is full.
+    case ownerLimit = 12
+    /// No answer to the request arrived within the owner's change request timeout.
+    case unreachable = 13
+    /// The owner already waits for as many answers of its participants as it allows.
+    case pendingLimit = 14
 }
 
 /// Portable value and VM-internal storage identifiers used as bytecode operands.

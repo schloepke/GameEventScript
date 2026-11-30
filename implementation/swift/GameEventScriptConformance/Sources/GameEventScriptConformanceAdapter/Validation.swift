@@ -176,7 +176,7 @@ enum Validation {
     static func limits(_ input: Input) throws {
         let allowed = [
             "maxProcessedMessagesPerRun", "maxQueuedMessages", "maxExecutionSteps", "maxRegisterValues", "maxLoopIterations", "maxCallDepth", "maxRandomScopeDepth", "maxRangeItems", "maxGeneratedCollectionItems", "maxValueDepth", "maxDiceCount",
-            "maxDiceSides", "maxNamedTimers",
+            "maxDiceSides", "maxNamedTimers", "maxPendingTransactions",
         ]
         try fields(input, [], optional: allowed)
         for entry in input.objectValue! {
@@ -233,6 +233,14 @@ enum Validation {
                     continue
                 }
                 let operation = try action.text("operation")
+                if operation == "submitChangeRequest" {
+                    try AdapterChanges.validateSubmit(action.required("target"))
+                    continue
+                }
+                if operation == "answerChangeRequest" {
+                    try AdapterChanges.validateAnswer(action.required("target"))
+                    continue
+                }
                 if operation == "loadStores" || operation == "printStores" {
                     // A store load names its document or the printed text; both store actions may name distinct types.
                     let target = try action.required("target")

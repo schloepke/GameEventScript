@@ -19,6 +19,8 @@ final class GesInternalStore: GesHandleResolver {
     private var records: [GesValue] = []
     private var fieldNames: [String] = []
     private(set) var defaults: [GesValue] = []
+    // The element bound of each list field of an external store's schema; 0 for none.
+    private var listBounds: [Int64] = []
 
     let type: GesHandleType
     // The canonical hash of the declaration the store was created for; a Program that declares the type again must match it.
@@ -61,6 +63,10 @@ final class GesInternalStore: GesHandleResolver {
         let names = schema.fields.map(\.name).sorted(by: GesText.scalarLess)
         fieldNames = names
         defaults = names.map { name in GesSchemaValues.literalDefault(schema.fields.first { $0.name == name }!) }
+        listBounds = names.map { name in
+            let alternatives = schema.fields.first { $0.name == name }!.alternatives
+            return alternatives.count == 1 && alternatives[0].kind == .list ? alternatives[0].max ?? 0 : 0
+        }
         columns = [[GesValue]](repeating: [], count: names.count)
         hasDefaults = true
     }
@@ -74,6 +80,12 @@ final class GesInternalStore: GesHandleResolver {
     var fieldCount: Int { fieldNames.count }
 
     func fieldName(_ field: Int) -> String { fieldNames[field] }
+
+    // The field's index in canonical order, or -1.
+    func fieldIndex(_ name: String) -> Int { fieldNames.firstIndex { GesText.scalarEqual($0, name) } ?? -1 }
+
+    // The most elements an append may leave in a list field; Int64.max without a bound.
+    func listBound(_ field: Int) -> Int64 { field < listBounds.count && listBounds[field] > 0 ? listBounds[field] : Int64.max }
 
     func key(_ slot: Int) -> GesHandle { keys[slot]! }
 

@@ -54,6 +54,16 @@ public sealed class GesRuntimeLimits
     public int MaxTransactionLog { get; init; } = 64;
 
     /// <summary>
+    /// Specifies how many change requests may wait at once for the later answer of a native participant.
+    /// </summary>
+    /// <remarks>
+    /// The default is 64; a nonpositive value disables the limit. A pending transaction stays in the transaction log until
+    /// it is answered, beyond <see cref="MaxTransactionLog"/>. A request that would wait beyond the limit is rejected with
+    /// <see cref="GesTransactionReason.PendingLimit"/> (specs/HostRuntime.md#change-requests).
+    /// </remarks>
+    public int MaxPendingTransactions { get; init; } = 64;
+
+    /// <summary>
     /// Specifies the maximum number of opcodes one script handler may execute.
     /// </summary>
     /// <remarks>

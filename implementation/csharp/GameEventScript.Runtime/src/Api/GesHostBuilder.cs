@@ -207,6 +207,68 @@ public sealed class GesHostBuilder
         return this;
     }
 
+    private Dictionary<string, IGesChangeValidator>? _changeValidators;
+    private Dictionary<string, IGesChangeParticipant>? _changeParticipants;
+    private long _changeTimeout;
+
+    /// <summary>
+    /// Registers the native check of change requests for a handle type this builder already gave an owned source: its
+    /// storage, a writable source or an authoritative resolver (specs/HostRuntime.md#change-requests).
+    /// </summary>
+    /// <param name="typeName">The handle type name without <c>@</c>.</param>
+    /// <param name="validator">The validator. It is shared by every host this builder builds afterwards.</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="typeName"/> or <paramref name="validator"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The type has no owned source in this builder or already has a validator.</exception>
+    public GesHostBuilder WithChangeValidator(string typeName, IGesChangeValidator validator)
+    {
+        if (typeName is null) throw new ArgumentNullException(nameof(typeName));
+        if (validator is null) throw new ArgumentNullException(nameof(validator));
+        if (_handleResolvers?.TryGetValue(typeName, out var binding) != true || !binding!.Type.HasState ||
+            binding.Kind == GesHandleSourceKind.Resolver && binding.Resolver.Authority != GesHandleAuthority.Authoritative)
+            throw new ArgumentException($"The handle type {typeName} has no owned source in this builder.", nameof(typeName));
+        _changeValidators ??= new Dictionary<string, IGesChangeValidator>(StringComparer.Ordinal);
+        if (_changeValidators.ContainsKey(typeName)) throw new ArgumentException($"The handle type {typeName} already has a change validator.", nameof(typeName));
+        _changeValidators.Add(typeName, validator);
+        return this;
+    }
+
+    /// <summary>
+    /// Registers the participant that decides the change requests for a handle type this builder already reads through a
+    /// read-only authoritative resolver (specs/HostRuntime.md#change-requests).
+    /// </summary>
+    /// <param name="typeName">The handle type name without <c>@</c>.</param>
+    /// <param name="participant">The participant. It is shared by every host this builder builds afterwards.</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="typeName"/> or <paramref name="participant"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">
+    /// The type has no read-only authoritative resolver with a state in this builder or already has a participant.
+    /// </exception>
+    public GesHostBuilder WithChangeParticipant(string typeName, IGesChangeParticipant participant)
+    {
+        if (typeName is null) throw new ArgumentNullException(nameof(typeName));
+        if (participant is null) throw new ArgumentNullException(nameof(participant));
+        if (_handleResolvers?.TryGetValue(typeName, out var binding) != true || binding!.Kind != GesHandleSourceKind.Resolver ||
+            !binding.Type.HasState || binding.Resolver.Authority != GesHandleAuthority.Authoritative)
+            throw new ArgumentException($"The handle type {typeName} has no read-only authoritative resolver in this builder.", nameof(typeName));
+        _changeParticipants ??= new Dictionary<string, IGesChangeParticipant>(StringComparer.Ordinal);
+        if (_changeParticipants.ContainsKey(typeName)) throw new ArgumentException($"The handle type {typeName} already has a change participant.", nameof(typeName));
+        _changeParticipants.Add(typeName, participant);
+        return this;
+    }
+
+    /// <summary>
+    /// Configures how long a change request may wait for its participant's answer before it is rejected with
+    /// <see cref="GesTransactionReason.Unreachable"/> (specs/HostRuntime.md#change-requests).
+    /// </summary>
+    /// <param name="microseconds">The time in microseconds of the host's clock; 0 or less waits without a deadline, the default.</param>
+    /// <returns>This builder.</returns>
+    public GesHostBuilder WithChangeRequestTimeout(long microseconds)
+    {
+        _changeTimeout = Math.Max(0, microseconds);
+        return this;
+    }
+
     private long _storageLimit;
 
     /// <summary>
@@ -252,6 +314,10 @@ public sealed class GesHostBuilder
             foreach (var binding in resolvers)
                 host.AddSource(binding.Value);
         host.Storage.Limit = _storageLimit;
+        host.SetChangeHandling(
+            _changeValidators is null ? null : new(_changeValidators, StringComparer.Ordinal),
+            _changeParticipants is null ? null : new(_changeParticipants, StringComparer.Ordinal),
+            _changeTimeout);
         return host;
     }
 }

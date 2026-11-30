@@ -18,7 +18,8 @@ struct AdapterHandles {
     static func from(_ test: Input) -> AdapterHandles? { test["handles"].map(AdapterHandles.init) }
 
     static func validate(_ store: Input) throws {
-        try Validation.fields(store, ["schemas", "hostSchemas", "resolvers", "answers", "refAnswers", "resolveRefs", "stores", "lists", "enumerable", "caches", "held", "access", "sources"])
+        try Validation.fields(store, ["schemas", "hostSchemas", "resolvers", "answers", "refAnswers", "resolveRefs", "stores", "lists", "enumerable", "caches", "held", "access", "sources", "validators", "participants", "changeTimeoutMicroseconds"])
+        try AdapterChanges.validate(store)
         _ = try parse(store.required("schemas"))
         guard let marks = try store.required("access").objectValue else { throw ConformanceExecutionError.invalidInput("Invalid access marks.") }
         for mark in marks { _ = try Self.access(mark.value.stringValue) }
@@ -116,6 +117,21 @@ struct AdapterHandles {
         for change in batch { states.values[change.handle] = change.kind == .removed ? .nothing : change.state }
         return true
     }
+
+    // Writes the proposed states an accepting participant applies and reports them to the host: an entry without a current
+    // state is created, one without a proposed state removed.
+    func apply(_ host: GameEventScriptHost, _ changes: [GesChangeEntry]) throws {
+        let batch = changes.map { change in
+            change.proposed.isNothing
+                ? GesHandleChange(kind: .removed, handle: change.entry)
+                : GesHandleChange(kind: change.current.isNothing ? .created : .changed, handle: change.entry, state: change.proposed)
+        }
+        try host.reportChanges(batch)
+        for change in batch { states.values[change.handle] = change.kind == .removed ? .nothing : change.state }
+    }
+
+    // The change decisions of the setup, registered on the host builder.
+    func registerChanges(_ builder: GesHostBuilder, _ changes: AdapterChanges) throws { try changes.register(builder, store) }
 
     private static func change(_ change: Input) throws -> GesHandleChange {
         try Validation.fields(change, ["handle", "kind"], optional: ["record"])

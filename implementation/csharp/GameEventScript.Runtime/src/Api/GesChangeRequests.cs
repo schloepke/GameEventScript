@@ -1,0 +1,302 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+
+using System;
+using System.Collections.Generic;
+using GameEventScript.Runtime.Values;
+using GameEventScript.Syntax;
+
+namespace GameEventScript.Api;
+
+/// <summary>The verb of one operation of a change request, as the transaction block verbs of the same name write it.</summary>
+public enum GesChangeVerb
+{
+    /// <summary>Sets a field, a list element or, without a field, the whole entry; Nothing resets a field to its default.</summary>
+    Set,
+
+    /// <summary>Adds a number to a field or list element, or to every element of a list field.</summary>
+    Add,
+
+    /// <summary>Subtracts a number from a field or list element, or from every element of a list field.</summary>
+    Subtract,
+
+    /// <summary>Multiplies a field or list element, or every element of a list field, by a unitless factor or a percentage.</summary>
+    Scale,
+
+    /// <summary>Raises a field or list element to at least the operand.</summary>
+    Raise,
+
+    /// <summary>Lowers a field or list element to at most the operand.</summary>
+    Lower,
+
+    /// <summary>Appends the operand to a list field.</summary>
+    Append,
+
+    /// <summary>Removes the first element of a list field.</summary>
+    RemoveFirst,
+
+    /// <summary>Removes the entry.</summary>
+    Remove,
+
+    /// <summary>Removes every entry of the type or, with a root handle as the entry, every part of that root.</summary>
+    RemoveAll,
+}
+
+/// <summary>One operation of a <see cref="GesChangeRequest"/>: a verb on one entry, field or list element of a handle type.</summary>
+public sealed class GesChangeOperation
+{
+    /// <summary>Creates an operation.</summary>
+    /// <param name="verb">The verb.</param>
+    /// <param name="typeName">The handle type the operation changes, without <c>@</c>.</param>
+    /// <param name="entry">
+    /// The entry; its version, ref and projection are ignored. <see cref="GesChangeVerb.RemoveAll"/> takes
+    /// <see langword="null"/> for the whole type or a handle of the type's root for that root's parts.
+    /// </param>
+    /// <param name="field">The field name; <see langword="null"/> for a whole-entry <see cref="GesChangeVerb.Set"/>, <see cref="GesChangeVerb.Remove"/> and <see cref="GesChangeVerb.RemoveAll"/>.</param>
+    /// <param name="index">The one-based list element the verb changes; 0 for the field itself.</param>
+    /// <param name="operand">The value the verb writes or combines; Nothing for verbs without one.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="typeName"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">
+    /// The verb is undefined, the entry, field or index does not fit the verb, or the entry names another type.
+    /// </exception>
+    public GesChangeOperation(GesChangeVerb verb, string typeName, GesHandle? entry, string? field, int index, GesValue operand)
+    {
+        if (typeName is null) throw new ArgumentNullException(nameof(typeName));
+        if (verb is < GesChangeVerb.Set or > GesChangeVerb.RemoveAll) throw new ArgumentException($"The verb {verb} is not defined.", nameof(verb));
+        if (index < 0) throw new ArgumentException("A list element index is one-based; 0 names the field itself.", nameof(index));
+        var whole = verb is GesChangeVerb.Remove or GesChangeVerb.RemoveAll;
+        if (verb != GesChangeVerb.RemoveAll)
+        {
+            if (entry is null) throw new ArgumentException($"The verb {verb} needs an entry.", nameof(entry));
+            if (!string.Equals(entry.TypeName, typeName, StringComparison.Ordinal))
+                throw new ArgumentException($"The entry is a handle of @{entry.TypeName}, not of @{typeName}.", nameof(entry));
+        }
+
+        if (field is null ? !whole && verb != GesChangeVerb.Set : whole)
+            throw new ArgumentException(whole ? $"The verb {verb} takes no field." : $"The verb {verb} needs a field.", nameof(field));
+        if (index > 0 && (field is null || verb is GesChangeVerb.Append or GesChangeVerb.RemoveFirst))
+            throw new ArgumentException($"The verb {verb} takes no list element index here.", nameof(index));
+        Verb = verb;
+        TypeName = typeName;
+        Entry = entry is not null && (entry.HasVersion || !entry.Ref.IsNothing || entry.Projection.Length > 0) ? entry.WithView(default, "") : entry;
+        Field = field;
+        Index = index;
+        Operand = operand;
+    }
+
+    /// <summary>Gets the verb.</summary>
+    public GesChangeVerb Verb { get; }
+
+    /// <summary>Gets the handle type the operation changes, without <c>@</c>.</summary>
+    public string TypeName { get; }
+
+    /// <summary>Gets the entry, without version, ref or projection; for <see cref="GesChangeVerb.RemoveAll"/> the root or <see langword="null"/>.</summary>
+    public GesHandle? Entry { get; }
+
+    /// <summary>Gets the field name, or <see langword="null"/>.</summary>
+    public string? Field { get; }
+
+    /// <summary>Gets the one-based list element index; 0 for the field itself.</summary>
+    public int Index { get; }
+
+    /// <summary>Gets the operand; Nothing for verbs without one.</summary>
+    public GesValue Operand { get; }
+}
+
+/// <summary>
+/// A change request to the owner of external handle types (specs/HostRuntime.md#change-requests): the operations of one
+/// writer's transaction block, which the owner applies whole or rejects whole.
+/// </summary>
+public sealed class GesChangeRequest
+{
+    /// <summary>Creates a change request.</summary>
+    /// <param name="author">The host-local party number of the writer; at least 1, since 0 is the owner itself.</param>
+    /// <param name="transaction">The writer's own transaction id of the block; at least 1.</param>
+    /// <param name="operations">The operations in block order; the request copies them.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="operations"/> or one of them is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="author"/> or <paramref name="transaction"/> is less than 1.</exception>
+    /// <exception cref="ArgumentException"><paramref name="operations"/> is empty.</exception>
+    public GesChangeRequest(int author, long transaction, IReadOnlyList<GesChangeOperation> operations)
+    {
+        if (author < 1) throw new ArgumentOutOfRangeException(nameof(author), "The author of a change request is a party number of at least 1.");
+        if (transaction < 1) throw new ArgumentOutOfRangeException(nameof(transaction), "A transaction id is at least 1.");
+        if (operations is null) throw new ArgumentNullException(nameof(operations));
+        if (operations.Count == 0) throw new ArgumentException("A change request has at least one operation.", nameof(operations));
+        var copy = new GesChangeOperation[operations.Count];
+        for (var index = 0; index < copy.Length; index++) copy[index] = operations[index] ?? throw new ArgumentNullException(nameof(operations));
+        Author = author;
+        Transaction = transaction;
+        Operations = GesReadOnlyArray<GesChangeOperation>.FromOwnedArray(copy);
+    }
+
+    /// <summary>Gets the host-local party number of the writer.</summary>
+    public int Author { get; }
+
+    /// <summary>Gets the writer's own transaction id of the block.</summary>
+    public long Transaction { get; }
+
+    /// <summary>Gets the operations in block order.</summary>
+    public IReadOnlyList<GesChangeOperation> Operations { get; }
+}
+
+/// <summary>What a change request does to one entry: the state before it and the state it proposes.</summary>
+public sealed class GesChangeEntry
+{
+    internal GesChangeEntry(GesHandle entry, GesValue current, GesValue proposed, IReadOnlyList<string> fields)
+    {
+        Entry = entry;
+        Current = current;
+        Proposed = proposed;
+        Fields = fields;
+    }
+
+    /// <summary>Gets the entry, without version, ref or projection.</summary>
+    public GesHandle Entry { get; }
+
+    /// <summary>Gets the entry's state Record before the request; Nothing when the entry is missing.</summary>
+    public GesValue Current { get; }
+
+    /// <summary>Gets the state Record the request leaves, normalized by the type's field rules; Nothing when it removes the entry.</summary>
+    public GesValue Proposed { get; }
+
+    /// <summary>
+    /// Gets the field paths the request writes, in source spelling such as <c>tags[2]</c>, each once and in the order of its
+    /// first operation; empty when it creates or removes the whole entry.
+    /// </summary>
+    public IReadOnlyList<string> Fields { get; }
+}
+
+/// <summary>The checked form of a change request that the owner hands its native participant to decide.</summary>
+public sealed class GesChangeProposal
+{
+    internal GesChangeProposal(long transactionId, GesChangeRequest request, IReadOnlyList<GesChangeEntry> changes)
+    {
+        TransactionId = transactionId;
+        Request = request;
+        Changes = changes;
+    }
+
+    /// <summary>Gets the owner's own transaction id of the request, which <see cref="GameEventScriptHost.AnswerChangeRequest"/> names.</summary>
+    public long TransactionId { get; }
+
+    /// <summary>Gets the host-local party number of the writer.</summary>
+    public int Author => Request.Author;
+
+    /// <summary>Gets the writer's own transaction id.</summary>
+    public long Transaction => Request.Transaction;
+
+    /// <summary>Gets the request as submitted.</summary>
+    public GesChangeRequest Request { get; }
+
+    /// <summary>Gets one change per entry the request changes, in the order of the first operation on it.</summary>
+    public IReadOnlyList<GesChangeEntry> Changes { get; }
+}
+
+/// <summary>How the owner decided a change request.</summary>
+public enum GesChangeStatus
+{
+    /// <summary>The owner applied the whole request.</summary>
+    Applied,
+
+    /// <summary>The owner rejected the whole request.</summary>
+    Rejected,
+}
+
+/// <summary>The decision of a native validator or participant on a change request.</summary>
+public sealed class GesChangeDecision
+{
+    private GesChangeDecision(GesTransactionReason reason, string? detail)
+    {
+        Reason = reason;
+        Detail = detail;
+    }
+
+    /// <summary>Gets the decision that accepts the request.</summary>
+    public static GesChangeDecision Accept { get; } = new(GesTransactionReason.None, null);
+
+    // The decision of a participant that failed.
+    internal static GesChangeDecision Undecided { get; } = new(GesTransactionReason.Undecided, null);
+
+    /// <summary>Creates a decision that rejects the request.</summary>
+    /// <param name="reason"><see cref="GesTransactionReason.NoRight"/> or <see cref="GesTransactionReason.Refused"/>.</param>
+    /// <param name="detail">An optional tag name, without <c>#</c>, that the log entry's <c>detail</c> field reports.</param>
+    /// <returns>The decision.</returns>
+    /// <exception cref="ArgumentException">The reason is another one, or the detail is no tag name.</exception>
+    public static GesChangeDecision Reject(GesTransactionReason reason, string? detail = null)
+    {
+        if (reason is not (GesTransactionReason.NoRight or GesTransactionReason.Refused))
+            throw new ArgumentException("A native decision rejects with NoRight or Refused.", nameof(reason));
+        if (detail is not null && !GesText.IsTagName(detail)) throw new ArgumentException($"'{detail}' is no tag name.", nameof(detail));
+        return new GesChangeDecision(reason, detail);
+    }
+
+    /// <summary>Gets whether the decision accepts the request.</summary>
+    public bool Accepted => Reason == GesTransactionReason.None;
+
+    /// <summary>Gets the reason of a rejection; <see cref="GesTransactionReason.None"/> for an acceptance.</summary>
+    public GesTransactionReason Reason { get; }
+
+    /// <summary>Gets the detail tag name of a rejection, or <see langword="null"/>.</summary>
+    public string? Detail { get; }
+}
+
+/// <summary>The owner's final answer to a change request.</summary>
+public sealed class GesChangeAnswer
+{
+    internal GesChangeAnswer(long transactionId, GesTransactionReason reason, string? detail)
+    {
+        TransactionId = transactionId;
+        Reason = reason;
+        Detail = detail;
+    }
+
+    /// <summary>Gets the owner's own transaction id of the request; 0 when the owner could not take it.</summary>
+    public long TransactionId { get; }
+
+    /// <summary>Gets whether the owner applied or rejected the request.</summary>
+    public GesChangeStatus Status => Reason == GesTransactionReason.None ? GesChangeStatus.Applied : GesChangeStatus.Rejected;
+
+    /// <summary>Gets the reason of a rejection; <see cref="GesTransactionReason.None"/> when applied.</summary>
+    public GesTransactionReason Reason { get; }
+
+    /// <summary>Gets the detail tag name of a rejection, or <see langword="null"/>.</summary>
+    public string? Detail { get; }
+}
+
+/// <summary>
+/// The owner's native check of change requests for one handle type (specs/HostRuntime.md#change-requests), run after the
+/// route and before the type's field rules.
+/// </summary>
+public interface IGesChangeValidator
+{
+    /// <summary>Decides whether the author of a request may change a type.</summary>
+    /// <param name="typeName">The type the validator was registered for, which the request changes.</param>
+    /// <param name="request">The whole request.</param>
+    /// <returns><see cref="GesChangeDecision.Accept"/> or a rejection; <see langword="null"/> rejects with <see cref="GesTransactionReason.Undecided"/>.</returns>
+    GesChangeDecision? Validate(string typeName, GesChangeRequest request);
+}
+
+/// <summary>
+/// Host code that owns a handle type behind a read-only authoritative resolver and decides the change requests for it
+/// (specs/HostRuntime.md#change-requests): it applies an accepted request itself and reports the changes through
+/// <see cref="GameEventScriptHost.ReportChanges"/>.
+/// </summary>
+public interface IGesChangeParticipant
+{
+    /// <summary>Decides a checked request now or later.</summary>
+    /// <param name="proposal">The request with the current and proposed state of each entry it changes.</param>
+    /// <returns>
+    /// The decision, or <see langword="null"/> to answer later with <see cref="GameEventScriptHost.AnswerChangeRequest"/>;
+    /// until then the transaction is pending.
+    /// </returns>
+    GesChangeDecision? Decide(GesChangeProposal proposal);
+}
+
+/// <summary>Receives the owner's final answer to a submitted change request.</summary>
+public interface IGesChangeAnswerSink
+{
+    /// <summary>Called once with the final answer, during <see cref="GameEventScriptHost.ExecuteFrame"/>, <see cref="GameEventScriptHost.AnswerChangeRequest"/> or, when the owner cannot take the request, <see cref="GameEventScriptHost.SubmitChangeRequest"/>.</summary>
+    /// <param name="request">The request.</param>
+    /// <param name="answer">The answer.</param>
+    void ChangeAnswered(GesChangeRequest request, GesChangeAnswer answer);
+}

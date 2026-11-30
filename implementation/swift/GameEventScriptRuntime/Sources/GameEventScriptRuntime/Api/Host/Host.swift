@@ -5,10 +5,10 @@
 public final class GameEventScriptHost {
     private let random: GesRandomGenerator
     private let profiler: (any GesProfiler)?
-    private let observer: (any GesRuntimeObserver)?
+    let observer: (any GesRuntimeObserver)?
     private let extensions: (any GesExtensionRegistry)?
     private let externalTypes: (any GesExternalTypeRegistry)?
-    private let limits: GesRuntimeLimits
+    let limits: GesRuntimeLimits
     private let clock: GesClockSource?
     // Whether the active handler already reported a runtime error; its random-scope cleanup is then expected recovery.
     private var activeHandlerFailed = false
@@ -61,6 +61,13 @@ public final class GameEventScriptHost {
     var handleResolvers: [String: GesHandleBinding] = [:]
     // The internal stores of the loaded Programs, the storage limit and the transaction log (specs/HostRuntime.md#storage).
     let storage: GesStorage
+    // The owner side of change requests (HostChanges.swift).
+    var changeWork: [(request: GesChangeRequest, sink: any GesChangeAnswerSink)] = []
+    var pendingChanges: [PendingChange] = []
+    var changeValidators: [String: any GesChangeValidator] = [:]
+    var changeParticipants: [String: any GesChangeParticipant] = [:]
+    var changeTimeout: Int64 = 0
+    lazy var changeResolveCall = GesHandleResolveCall()
     // A fault a native publish raised; the typed-throwing publish API cannot carry it, so it ends the handler afterwards.
     private var pendingFault: GesRuntimeError?
     // The batches native sources reported and the next pump applies, in report order (specs/HostRuntime.md#sources).
@@ -115,9 +122,9 @@ public final class GameEventScriptHost {
     /// Whether the complete initial load group started successfully; later instance failures do not clear readiness.
     public private(set) var isReady = false
     /// Number of queued ordinary and initialization messages, excluding an active dispatch.
-    public var pendingMessageCount: Int { queue.count + startupQueue.count + delayed.count + heldCount }
+    public var pendingMessageCount: Int { queue.count + startupQueue.count + delayed.count + heldCount + changeWork.count }
     /// Whether no dispatch is active and both message queues are empty; this does not imply readiness.
-    public var isIdle: Bool { active == nil && pendingMessageCount == 0 && reportCount == 0 }
+    public var isIdle: Bool { active == nil && pendingMessageCount == 0 && reportCount == 0 && !hasChangeDeadline }
 
     /// Elapsed whole microseconds in the current ready, work-free phase, or nil before readiness or while work
     /// is active, queued or delayed. Uses the host's monotonic clock; reading never pumps or schedules work.
@@ -406,10 +413,16 @@ public final class GameEventScriptHost {
                 if !starting && reportCount > 0 { applyReports() }
                 if !starting && heldArrived { releaseHeld() }
                 if !starting { promoteDelayed() }
-                if !starting && limits.maxProcessedMessagesPerRun > 0 && processed >= limits.maxProcessedMessagesPerRun && queue.count > 0 {
+                if !starting { expireChanges() }
+                if !starting && limits.maxProcessedMessagesPerRun > 0 && processed >= limits.maxProcessedMessagesPerRun && (queue.count > 0 || !changeWork.isEmpty) {
                     context.reportLimit("MaxProcessedMessagesPerRun", limits.maxProcessedMessagesPerRun)
                     limitReached = true
                     break
+                }
+                if !starting && !changeWork.isEmpty {
+                    try processNextChange()
+                    processed += 1
+                    continue
                 }
                 active = starting ? startupQueue.dequeue() : queue.dequeue()
                 if active == nil { break }
@@ -539,10 +552,15 @@ public final class GameEventScriptHost {
         }
     }
 
-    private var elapsedMicroseconds: Int64 { clock?.value.elapsedMicroseconds ?? GesSystemClock.read() }
+    var elapsedMicroseconds: Int64 { clock?.value.elapsedMicroseconds ?? GesSystemClock.read() }
 
-    /// Whole microseconds until the earliest delayed message, or nil when none remain. Reading does not pump.
-    public var nextMessageDelay: Int64? { delayed.first.map { max(0, $0.deadline - elapsedMicroseconds) } }
+    /// Whole microseconds until the earliest delayed message or change request deadline, or nil when neither remains.
+    /// Reading does not pump.
+    public var nextMessageDelay: Int64? {
+        var first = delayed.first?.deadline
+        if let deadline = nextChangeDeadline, first == nil || deadline < first! { first = deadline }
+        return first.map { max(0, $0 - elapsedMicroseconds) }
+    }
 
     func send(_ message: GameEventScriptMessage, publish: Bool, microseconds: Int64) throws(GesRuntimeError) -> Bool {
         // Pumping already rejects reset, so the hot path skips the guard.
@@ -707,7 +725,7 @@ public final class GameEventScriptHost {
         if let handler { observer?.dispatchCompleted(active!.message, id: active!.id, signatureID: handler.dispatchSignature) }
     }
 
-    private var queueFull: Bool { limits.maxQueuedMessages > 0 && pendingMessageCount + watchers.count >= limits.maxQueuedMessages }
+    var queueFull: Bool { limits.maxQueuedMessages > 0 && pendingMessageCount + watchers.count >= limits.maxQueuedMessages }
 
     // Enqueues under a fresh send ID, or under the ID a publish reserved. Returns that ID, or 0 when nothing was enqueued.
     private func enqueue(_ message: GameEventScriptMessage, initializationOutput: Bool = false, reservedID: Int64 = 0) -> Int64 {
@@ -993,6 +1011,9 @@ extension GameEventScriptHost {
         startupResult = nil
         isReady = false
         idleSinceMicroseconds = nil
+        callbackDepth += 1
+        abandonChanges()
+        callbackDepth -= 1
         if !keepStorage {
             storage.clear()
             storage.log.clear()

@@ -713,12 +713,74 @@ resolves with revision 0 and a Record of type `Transaction` with the fields
 | Field | Value |
 | --- | --- |
 | `conflicts` | 0 |
-| `reason` | the reason tag of a rejected block (`#storageLimit`, `#indexOutOfBounds`, `#typeMismatch`, `#fieldRule`, `#notOwned`, `#readOnly`, `#sourceFailed`, `#severalSources`), absent for a committed one |
-| `status` | `#applied` or `#rejected` |
+| `detail` | the detail tag a [change request](#change-requests) was rejected with, absent otherwise (*Since: Unreleased*) |
+| `reason` | the reason tag of a rejected block or change request ([Language](Language.md#transactions)), absent for a committed or pending one |
+| `status` | `#applied`, `#rejected`, or `#pending` while a change request waits for its participant (*Since: Unreleased*) |
 
 An id that was never assigned or that the log has already dropped resolves as missing.
-`@Transaction[:keys]` lists the logged transactions in id order, at most the log's
-capacity.
+A pending transaction stays readable beyond the log's capacity until it is answered; a
+settled one the log has already dropped is forgotten. `@Transaction[:keys]` lists the
+pending transactions older than the logged ones first, then the logged transactions, each
+in id order.
+
+### Change requests
+
+> **Since: Unreleased**
+
+A host that owns a handle type takes *change requests* for it: the transaction of another party, as a list of the
+verbs of a [transaction block](Language.md#transactions) in block order. An embedding or the network layer submits one
+with `SubmitChangeRequest(request, sink)` (Swift `submitChangeRequest(_:sink:)`); the host answers the sink exactly once
+with `ChangeAnswered(request, answer)`, the answer holding the host's transaction id, the reason (`None` when applied)
+and an optional detail tag.
+
+A `GesChangeRequest` holds the `Author` party, the author's own `Transaction` id and the `Operations`. Each
+`GesChangeOperation` has a `Verb` (`Set`, `Add`, `Subtract`, `Scale`, `Raise`, `Lower`, `Append`, `RemoveFirst`,
+`Remove`, `RemoveAll`), a `TypeName` without `@`, an optional `Entry` handle, an optional `Field` name, a one-based
+`Index` (0 for none) and the `Operand`. `RemoveAll` without an entry removes every entry of the type, with a root
+handle every part of the root.
+
+**Queue.** A submitted request counts as a queued message for `MaxQueuedMessages`. When the queue is full, the host
+answers at once, before `SubmitChangeRequest` returns, with id 0 and `#ownerLimit`. Otherwise the next frame checks the
+queued requests in submission order between messages, before the next queued message.
+
+**Checks.** The host checks one request in this order; the first rejection decides, and later checks do not run:
+
+1. *Route.* Each type the request names, in first-named order, must have an owned source on this host
+   ([Sources](#sources)): an internal type or one without a source is `#notOwned`, a type with a read-only source and no
+   participant is `#readOnly`.
+2. *Validators.* The native validator of each type, once per type in first-named order (`WithChangeValidator`, Swift
+   `withChangeValidator(_:_:)`), decides `Accept` or `Reject(reason, detail)`, usually `#noRight` or `#refused`. No
+   decision (C# null, Swift nil) and a throwing validator are `#undecided`.
+3. *Replay.* The host stages the operations as the verbs of a block do, on the current state, with a native source's
+   entries loaded as a block loads them (`#sourceFailed` when it fails or hides one). Operands are not cast as a
+   script's values are: a field the record lacks, a value of another kind and a value outside the field's rule are
+   `#fieldRule`; arithmetic on a non-number and a List verb on a field that is no List are `#typeMismatch`; an index beyond
+   the List, `Append` beyond `max` and `RemoveFirst` on an empty List are `#indexOutOfBounds`. A result that is not a
+   number is a dropped write, as in a block.
+4. *Record rules.* The staged entries must belong to one source (`#severalSources`) and pass the state schema
+   (`#fieldRule`).
+5. *Decision.* A request of a read-only type goes to that type's participant (`WithChangeParticipant`, Swift
+   `withChangeParticipant(_:_:)`); every other request commits as one transaction with the storage limit, `Commit` and
+   watchers of a block.
+
+Every checked request takes the next transaction id, rejected ones included, and enters the
+[log](#transaction-log); a request rejected at once for a full queue takes none.
+
+**Participants.** A participant receives a `GesChangeProposal` with the transaction id, the request and the `Changes`,
+one `GesChangeEntry` per entry the request writes, in the order of the first operation on it: the `Entry` handle, the `Current` and `Proposed`
+records (Nothing for an absent entry) and the `Fields`, the distinct paths `field` or `field[index]` the request's
+field operations name for the entry, empty when it creates or removes the whole entry. The host stages nothing; its
+log shows the transaction as `#pending`. The participant decides at once or returns no decision and answers later with
+`AnswerChangeRequest(id, decision)` (Swift `answerChangeRequest(_:decision:)`), which returns whether the request was
+still pending. A throwing participant is `#undecided`. An accepted request counts as applied: the participant writes the
+entries itself and reports them with `ReportChanges`. While `MaxPendingTransactions` requests are pending, a further
+one is rejected with `#pendingLimit` before its participant is asked.
+
+**Timeout and reset.** `WithChangeRequestTimeout(microseconds)` (Swift `withChangeRequestTimeout(_:)`), 0 by default for
+no timeout, bounds how long a request stays pending on the host's clock; the next frame at or after the deadline
+answers it with `#unreachable`, and a pending request keeps the host from being idle. `Reset` answers every queued
+request with id 0 and every pending one with `#unreachable`. The observer receives `TransactionCommitted(id, 0)` or
+`TransactionRejected(id, reason)` when a pending request is settled.
 
 ## Message Semantics
 

@@ -16,6 +16,11 @@ public struct GesRuntimeLimits: Sendable {
     /// How many of the latest transactions the host's transaction log keeps for `@Transaction` reads; nonpositive selects
     /// the default 64. An older transaction reads as missing (specs/HostRuntime.md#transaction-log).
     public var maxTransactionLog = 64
+    /// How many change requests may wait at once for the later answer of a native participant; nonpositive disables the
+    /// bound. A pending transaction stays in the transaction log until it is answered, beyond `maxTransactionLog`. A request
+    /// that would wait beyond the limit is rejected with `GesTransactionReason.pendingLimit`
+    /// (specs/HostRuntime.md#change-requests).
+    public var maxPendingTransactions = 64
     /// Maximum script execution steps per handler; nonpositive disables this bound.
     public var maxExecutionSteps = 100_000
     /// Register limit used while linking and executing; nonpositive selects the runtime fallback capacity.

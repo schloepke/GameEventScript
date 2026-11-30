@@ -1,0 +1,179 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+
+import GameEventScriptRuntime
+
+// Change requests to the host as owner (specs/Conformance/MarkdownFormat.md#change-requests): the scripted native decisions
+// of the handle setup, the submit and answer actions and the proposals and answers of one phase.
+final class AdapterChanges: GesChangeAnswerSink {
+    private var answers: [[String: Any]] = []
+    fileprivate var proposals: [[String: Any]] = []
+    // The proposals the participants left pending, by transaction id, which a later accepting answer writes.
+    fileprivate var pending: [Int64: GesChangeProposal] = [:]
+    fileprivate let handles: AdapterHandles?
+
+    // The host the participants report accepted changes to; set once it is built.
+    var host: GameEventScriptHost?
+
+    init(_ handles: AdapterHandles?) { self.handles = handles }
+
+    static func validate(_ store: Input) throws {
+        for name in ["validators", "participants"] {
+            guard let decisions = try store.required(name).objectValue else { throw ConformanceExecutionError.invalidInput("Invalid change decisions.") }
+            for item in decisions { _ = try decision(item.value, name == "validators" ? "undecided" : "later") }
+        }
+        try Validation.require(Int64(try store.text("changeTimeoutMicroseconds")).map { $0 >= 0 } == true)
+    }
+
+    func register(_ builder: GesHostBuilder, _ store: Input) throws {
+        for item in try store.required("validators").objectValue ?? [] { try builder.withChangeValidator(ScriptedValidator(item.value), for: item.key) }
+        for item in try store.required("participants").objectValue ?? [] { try builder.withChangeParticipant(ScriptedParticipant(self, item.value), for: item.key) }
+        builder.withChangeRequestTimeout(Int64(try store.text("changeTimeoutMicroseconds"))!)
+    }
+
+    func clear() {
+        answers.removeAll()
+        proposals.removeAll()
+    }
+
+    func capture(_ observation: inout [String: Any]) {
+        observation["changeAnswers"] = answers
+        observation["changeProposals"] = proposals
+    }
+
+    func changeAnswered(_ request: GesChangeRequest, answer: GesChangeAnswer) {
+        var item: [String: Any] = ["id": answer.transactionId, "author": request.author, "transaction": request.transaction, "status": answer.status == .applied ? "applied" : "rejected"]
+        if answer.status == .rejected { item["reason"] = String(describing: answer.reason) }
+        if let detail = answer.detail { item["detail"] = detail }
+        answers.append(item)
+    }
+
+    // Submits the request; the host answers the sink at its next pump, or at once with a full queue.
+    func submit(_ host: GameEventScriptHost, _ target: Input) throws -> Bool {
+        try host.submitChangeRequest(Self.request(target), sink: self)
+        return true
+    }
+
+    // Answers a pending request; the participant writes an accepted one and reports it, as it does when it decides at once.
+    func answer(_ host: GameEventScriptHost, _ target: Input) throws -> Bool {
+        guard let id = try target.required("id").integerValue.map(Int64.init), let decision = try Self.decision(target.required("decision"), nil) else {
+            throw ConformanceExecutionError.invalidInput("Invalid change answer.")
+        }
+        if !(try host.answerChangeRequest(id, decision: decision)) { return false }
+        if decision.accepted, let proposal = pending[id] { try handles!.apply(host, proposal.changes) }
+        pending[id] = nil
+        return true
+    }
+
+    static func validateSubmit(_ target: Input) throws { _ = try request(target) }
+
+    static func validateAnswer(_ target: Input) throws {
+        try Validation.fields(target, ["id", "decision"])
+        try Validation.require((target["id"]?.integerValue ?? -1) >= 0 && (try decision(target.required("decision"), nil)) != nil)
+    }
+
+    private static func request(_ target: Input) throws -> GesChangeRequest {
+        try Validation.fields(target, ["author", "transaction", "operations"])
+        let operations = try Validation.array(target.required("operations")).map(operation)
+        guard let author = target["author"]?.integerValue, let transaction = target["transaction"]?.integerValue else { throw ConformanceExecutionError.invalidInput("Invalid change request.") }
+        return try GesChangeRequest(author: author, transaction: Int64(transaction), operations: operations)
+    }
+
+    private static func operation(_ item: Input) throws -> GesChangeOperation {
+        try Validation.fields(item, ["verb", "type"], optional: ["entry", "field", "index", "value"])
+        let verb: GesChangeVerb
+        switch try item.text("verb").lowercased() {
+        case "set": verb = .set
+        case "add": verb = .add
+        case "subtract": verb = .subtract
+        case "scale": verb = .scale
+        case "raise": verb = .raise
+        case "lower": verb = .lower
+        case "append": verb = .append
+        case "removefirst": verb = .removeFirst
+        case "remove": verb = .remove
+        case "removeall": verb = .removeAll
+        default: throw ConformanceExecutionError.invalidInput("Invalid change verb.")
+        }
+        let entry = try item["entry"].map { try GesHandle(parsing: $0.stringValue ?? "") }
+        let field = try item["field"].map { value -> String in
+            guard let text = value.stringValue else { throw ConformanceExecutionError.invalidInput("Invalid change field.") }
+            return text
+        }
+        let index =
+            try item["index"].map { value -> Int in
+                guard let number = value.integerValue else { throw ConformanceExecutionError.invalidInput("Invalid change index.") }
+                return number
+            } ?? 0
+        var operand = GesValue.nothing
+        if item["value"] != nil {
+            guard let value = try GesValue(strictLiteral: item.text("value")) else { throw ConformanceExecutionError.invalidInput("The change operand is no data literal.") }
+            operand = value
+        }
+        return try GesChangeOperation(verb: verb, typeName: item.text("type"), entry: entry, field: field, index: index, operand: operand)
+    }
+
+    // A scripted decision: `accept`, the word for no decision, or `{ reject, detail }`; a validator or participant that
+    // fails throws.
+    fileprivate static func decision(_ raw: Input, _ none: String?) throws -> GesChangeDecision? {
+        if let word = raw.stringValue {
+            if word == "accept" { return .accept }
+            if let none, word == none || word == "fail" { return nil }
+            throw ConformanceExecutionError.invalidInput("Invalid change decision.")
+        }
+        try Validation.fields(raw, ["reject"], optional: ["detail"])
+        let name = try raw.text("reject").lowercased()
+        guard let reason = GesTransactionReason.allCases.first(where: { String(describing: $0).lowercased() == name }), reason != GesTransactionReason.none else {
+            throw ConformanceExecutionError.invalidInput("A rejection has a reason.")
+        }
+        if let detail = raw["detail"], detail.stringValue == nil { throw ConformanceExecutionError.invalidInput("Invalid rejection detail.") }
+        return try GesChangeDecision.reject(reason, detail: raw["detail"]?.stringValue)
+    }
+
+    fileprivate static func encode(_ proposal: GesChangeProposal) throws -> [String: Any] {
+        [
+            "id": proposal.transactionId, "author": proposal.author, "transaction": proposal.transaction,
+            "entries": try proposal.changes.map { change -> [String: Any] in
+                ["entry": change.entry.description, "current": try RuntimeValues.encode(change.current), "proposed": try RuntimeValues.encode(change.proposed), "fields": change.fields]
+            },
+        ]
+    }
+}
+
+private struct ScriptedChangeError: Error, CustomStringConvertible {
+    let description: String
+}
+
+private final class ScriptedValidator: GesChangeValidator {
+    private let decision: Input
+
+    init(_ decision: Input) { self.decision = decision }
+
+    func validate(_ typeName: String, request: GesChangeRequest) throws -> GesChangeDecision? {
+        if decision.stringValue == "fail" { throw ScriptedChangeError(description: "The scripted validator fails.") }
+        return try AdapterChanges.decision(decision, "undecided")
+    }
+}
+
+// Records each proposal; an accepting participant writes the proposed states itself and reports them to the host.
+private final class ScriptedParticipant: GesChangeParticipant {
+    private unowned let owner: AdapterChanges
+    private let decision: Input
+
+    init(_ owner: AdapterChanges, _ decision: Input) {
+        self.owner = owner
+        self.decision = decision
+    }
+
+    func decide(_ proposal: GesChangeProposal) throws -> GesChangeDecision? {
+        owner.proposals.append(try AdapterChanges.encode(proposal))
+        if decision.stringValue == "fail" { throw ScriptedChangeError(description: "The scripted participant fails.") }
+        let result = try AdapterChanges.decision(decision, "later")
+        if let result, result.accepted {
+            try owner.handles!.apply(owner.host!, proposal.changes)
+        } else if result == nil {
+            owner.pending[proposal.transactionId] = proposal
+        }
+        return result
+    }
+}

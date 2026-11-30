@@ -1,0 +1,232 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+
+@_spi(Syntax) import GameEventScriptSyntax
+
+/// The verb of one operation of a change request, as the transaction block verbs of the same name write it.
+public enum GesChangeVerb: Sendable {
+    /// Sets a field, a list element or, without a field, the whole entry; Nothing resets a field to its default.
+    case set
+    /// Adds a number to a field or list element, or to every element of a list field.
+    case add
+    /// Subtracts a number from a field or list element, or from every element of a list field.
+    case subtract
+    /// Multiplies a field or list element, or every element of a list field, by a unitless factor or a percentage.
+    case scale
+    /// Raises a field or list element to at least the operand.
+    case raise
+    /// Lowers a field or list element to at most the operand.
+    case lower
+    /// Appends the operand to a list field.
+    case append
+    /// Removes the first element of a list field.
+    case removeFirst
+    /// Removes the entry.
+    case remove
+    /// Removes every entry of the type or, with a root handle as the entry, every part of that root.
+    case removeAll
+}
+
+/// One operation of a `GesChangeRequest`: a verb on one entry, field or list element of a handle type.
+public struct GesChangeOperation {
+    /// The verb.
+    public let verb: GesChangeVerb
+    /// The handle type the operation changes, without `@`.
+    public let typeName: String
+    /// The entry, without version, ref or projection; for `GesChangeVerb.removeAll` the root or nil.
+    public let entry: GesHandle?
+    /// The field name, or nil.
+    public let field: String?
+    /// The one-based list element index; 0 for the field itself.
+    public let index: Int
+    /// The operand; Nothing for verbs without one.
+    public let operand: GesValue
+
+    /// Creates an operation.
+    ///
+    /// - Parameters:
+    ///   - verb: The verb.
+    ///   - typeName: The handle type the operation changes, without `@`.
+    ///   - entry: The entry; its version, ref and projection are ignored. `GesChangeVerb.removeAll` takes nil for the
+    ///     whole type or a handle of the type's root for that root's parts.
+    ///   - field: The field name; nil for a whole-entry `set`, `remove` and `removeAll`.
+    ///   - index: The one-based list element the verb changes; 0 for the field itself.
+    ///   - operand: The value the verb writes or combines; Nothing for verbs without one.
+    /// - Throws: ``GesApiError/invalidArgument(_:)`` when the entry, field or index does not fit the verb, or the entry
+    ///   names another type.
+    public init(verb: GesChangeVerb, typeName: String, entry: GesHandle?, field: String?, index: Int = 0, operand: GesValue = .nothing) throws(GesApiError) {
+        if index < 0 { throw .invalidArgument("A list element index is one-based; 0 names the field itself.") }
+        let whole = verb == .remove || verb == .removeAll
+        if verb != .removeAll {
+            guard let entry else { throw .invalidArgument("The verb \(verb) needs an entry.") }
+            if entry.typeName != typeName { throw .invalidArgument("The entry is a handle of @\(entry.typeName), not of @\(typeName).") }
+        }
+        if field == nil ? !whole && verb != .set : whole {
+            throw .invalidArgument(whole ? "The verb \(verb) takes no field." : "The verb \(verb) needs a field.")
+        }
+        if index > 0 && (field == nil || verb == .append || verb == .removeFirst) {
+            throw .invalidArgument("The verb \(verb) takes no list element index here.")
+        }
+        self.verb = verb
+        self.typeName = typeName
+        if let entry, entry.hasVersion || !entry.ref.isNothing || !entry.projection.isEmpty {
+            self.entry = entry.withView(.nothing, "")
+        } else {
+            self.entry = entry
+        }
+        self.field = field
+        self.index = index
+        self.operand = operand
+    }
+}
+
+/// A change request to the owner of external handle types (specs/HostRuntime.md#change-requests): the operations of one
+/// writer's transaction block, which the owner applies whole or rejects whole.
+public struct GesChangeRequest {
+    /// The host-local party number of the writer.
+    public let author: Int
+    /// The writer's own transaction id of the block.
+    public let transaction: Int64
+    /// The operations in block order.
+    public let operations: [GesChangeOperation]
+
+    /// Creates a change request.
+    ///
+    /// - Parameters:
+    ///   - author: The host-local party number of the writer; at least 1, since 0 is the owner itself.
+    ///   - transaction: The writer's own transaction id of the block; at least 1.
+    ///   - operations: The operations in block order.
+    /// - Throws: ``GesApiError/invalidArgument(_:)`` when the author or transaction is less than 1 or there is no
+    ///   operation.
+    public init(author: Int, transaction: Int64, operations: [GesChangeOperation]) throws(GesApiError) {
+        if author < 1 { throw .invalidArgument("The author of a change request is a party number of at least 1.") }
+        if transaction < 1 { throw .invalidArgument("A transaction id is at least 1.") }
+        if operations.isEmpty { throw .invalidArgument("A change request has at least one operation.") }
+        self.author = author
+        self.transaction = transaction
+        self.operations = operations
+    }
+}
+
+/// What a change request does to one entry: the state before it and the state it proposes.
+public struct GesChangeEntry {
+    /// The entry, without version, ref or projection.
+    public let entry: GesHandle
+    /// The entry's state Record before the request; Nothing when the entry is missing.
+    public let current: GesValue
+    /// The state Record the request leaves, normalized by the type's field rules; Nothing when it removes the entry.
+    public let proposed: GesValue
+    /// The field paths the request writes, in source spelling such as `tags[2]`, each once and in the order of its first
+    /// operation; empty when it creates or removes the whole entry.
+    public let fields: [String]
+}
+
+/// The checked form of a change request that the owner hands its native participant to decide.
+public struct GesChangeProposal {
+    /// The owner's own transaction id of the request, which `GameEventScriptHost.answerChangeRequest(_:decision:)` names.
+    public let transactionId: Int64
+    /// The request as submitted.
+    public let request: GesChangeRequest
+    /// One change per entry the request changes, in the order of the first operation on it.
+    public let changes: [GesChangeEntry]
+
+    /// The host-local party number of the writer.
+    public var author: Int { request.author }
+
+    /// The writer's own transaction id.
+    public var transaction: Int64 { request.transaction }
+}
+
+/// How the owner decided a change request.
+public enum GesChangeStatus: Sendable {
+    /// The owner applied the whole request.
+    case applied
+    /// The owner rejected the whole request.
+    case rejected
+}
+
+/// The decision of a native validator or participant on a change request.
+public struct GesChangeDecision: Sendable {
+    /// The reason of a rejection; `GesTransactionReason.none` for an acceptance.
+    public let reason: GesTransactionReason
+    /// The detail tag name of a rejection, or nil.
+    public let detail: String?
+
+    private init(_ reason: GesTransactionReason, _ detail: String?) {
+        self.reason = reason
+        self.detail = detail
+    }
+
+    /// The decision that accepts the request.
+    public static let accept = GesChangeDecision(.none, nil)
+
+    // The decision of a participant that failed.
+    static let undecided = GesChangeDecision(.undecided, nil)
+
+    /// Creates a decision that rejects the request.
+    ///
+    /// - Parameters:
+    ///   - reason: `GesTransactionReason.noRight` or `GesTransactionReason.refused`.
+    ///   - detail: An optional tag name, without `#`, that the log entry's `detail` field reports.
+    /// - Returns: The decision.
+    /// - Throws: ``GesApiError/invalidArgument(_:)`` when the reason is another one or the detail is no tag name.
+    public static func reject(_ reason: GesTransactionReason, detail: String? = nil) throws(GesApiError) -> GesChangeDecision {
+        if reason != .noRight && reason != .refused { throw .invalidArgument("A native decision rejects with noRight or refused.") }
+        if let detail, !GesText.isLowerName(detail) { throw .invalidArgument("'\(detail)' is no tag name.") }
+        return GesChangeDecision(reason, detail)
+    }
+
+    /// Whether the decision accepts the request.
+    public var accepted: Bool { reason == .none }
+}
+
+/// The owner's final answer to a change request.
+public struct GesChangeAnswer: Sendable {
+    /// The owner's own transaction id of the request; 0 when the owner could not take it.
+    public let transactionId: Int64
+    /// The reason of a rejection; `GesTransactionReason.none` when applied.
+    public let reason: GesTransactionReason
+    /// The detail tag name of a rejection, or nil.
+    public let detail: String?
+
+    /// Whether the owner applied or rejected the request.
+    public var status: GesChangeStatus { reason == .none ? .applied : .rejected }
+}
+
+/// The owner's native check of change requests for one handle type (specs/HostRuntime.md#change-requests), run after
+/// the route and before the type's field rules.
+public protocol GesChangeValidator: AnyObject {
+    /// Decides whether the author of a request may change a type.
+    ///
+    /// - Parameters:
+    ///   - typeName: The type the validator was registered for, which the request changes.
+    ///   - request: The whole request.
+    /// - Returns: `GesChangeDecision.accept` or a rejection; nil rejects with `GesTransactionReason.undecided`.
+    /// - Throws: Any error, which rejects with `GesTransactionReason.undecided`; a `GesFatalRuntimeError` ends the frame.
+    func validate(_ typeName: String, request: GesChangeRequest) throws -> GesChangeDecision?
+}
+
+/// Host code that owns a handle type behind a read-only authoritative resolver and decides the change requests for it
+/// (specs/HostRuntime.md#change-requests): it applies an accepted request itself and reports the changes through
+/// `GameEventScriptHost.reportChanges(_:)`.
+public protocol GesChangeParticipant: AnyObject {
+    /// Decides a checked request now or later.
+    ///
+    /// - Parameter proposal: The request with the current and proposed state of each entry it changes.
+    /// - Returns: The decision, or nil to answer later with `GameEventScriptHost.answerChangeRequest(_:decision:)`; until
+    ///   then the transaction is pending.
+    /// - Throws: Any error, which rejects with `GesTransactionReason.undecided`; a `GesFatalRuntimeError` ends the frame.
+    func decide(_ proposal: GesChangeProposal) throws -> GesChangeDecision?
+}
+
+/// Receives the owner's final answer to a submitted change request.
+public protocol GesChangeAnswerSink: AnyObject {
+    /// Called once with the final answer, during `GameEventScriptHost.executeFrame`,
+    /// `GameEventScriptHost.answerChangeRequest(_:decision:)` or, when the owner cannot take the request,
+    /// `GameEventScriptHost.submitChangeRequest(_:sink:)`.
+    ///
+    /// - Parameters:
+    ///   - request: The request.
+    ///   - answer: The answer.
+    func changeAnswered(_ request: GesChangeRequest, answer: GesChangeAnswer)
+}

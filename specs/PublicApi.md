@@ -1007,9 +1007,10 @@ nesting depth, dice count, dice sides, named timers and the transaction log. The
 | `MaxDiceSides` | 1,000,000 |
 | `MaxNamedTimers` | 0 (unlimited) |
 | `MaxTransactionLog` | 64 |
+| `MaxPendingTransactions` | 64 |
 
 A nonpositive value disables the processed-event, queue, execution-step, loop,
-range, generated-item, value-depth, dice-count, dice-side or named-timer limit. A nonpositive register
+range, generated-item, value-depth, dice-count, dice-side, named-timer or pending-transaction limit. A nonpositive register
 limit selects the portable default capacity of 512, and a nonpositive
 `MaxTransactionLog` the default of 64 logged transactions ([Host runtime](HostRuntime.md#transaction-log); *Since: Unreleased*). Call depth is clamped to the
 encoded `u16` range for linking; zero permits only root handlers. Random scope
@@ -1113,7 +1114,8 @@ true exactly when the reason is `None`.
 
 `GesTransactionReason` names why a block was rejected: `None` (0), `StorageLimit` (1),
 `IndexOutOfBounds` (2), `TypeMismatch` (3), `FieldRule` (4), `NotOwned` (5), `ReadOnly` (6),
-`SourceFailed` (7) and `SeveralSources` (8); scripts
+`SourceFailed` (7), `SeveralSources` (8) and the [change request](#change-requests) reasons `NoRight` (9),
+`Refused` (10), `Undecided` (11), `OwnerLimit` (12), `Unreachable` (13) and `PendingLimit` (14); scripts
 read the same reasons as camel-case tags ([Language](Language.md#transactions)).
 
 Swift spells these `storageLimit`, `storageBytes`, `storageBytes(of:)`, `entryBytes(of:)`, `droppedWrites`,
@@ -1121,7 +1123,8 @@ Swift spells these `storageLimit`, `storageBytes`, `storageBytes(of:)`, `entryBy
 `loadStores` also `GesStoreError` and `printStores` also `GesApiError.invalidArgument`; the load result's members are `transactionId`, `reason` and `isCommitted`;
 the snapshot's members are `typeName`, `bytes`, `fieldNames`, `count`, `handle(at:)` and
 `record(at:)`, and the reasons are the cases `none`, `storageLimit`, `indexOutOfBounds`,
-`typeMismatch`, `fieldRule`, `notOwned`, `readOnly`, `sourceFailed` and `severalSources` of `GesTransactionReason`.
+`typeMismatch`, `fieldRule`, `notOwned`, `readOnly`, `sourceFailed`, `severalSources`, `noRight`, `refused`,
+`undecided`, `ownerLimit`, `unreachable` and `pendingLimit` of `GesTransactionReason`.
 
 
 ## Context, messaging, and execution results
@@ -1538,6 +1541,39 @@ receives the declarations, the host one resolver per type that reads state. Cont
   namespace `host` at registration with `ArgumentException` (Swift `GesApiError.invalidArgument`).
 - `GesHandleAccess` marks what the compiler assumes of the given types: `ReadOnly` and `AcceptsChanges` make a block
   that writes one `validate.invalidVerb`; `Writable` and `Unknown` compile it, and the host decides at commit.
+
+### Change requests
+
+> **Since: Unreleased**
+
+[Change requests](HostRuntime.md#change-requests) let another party write the types a host owns.
+
+| Concept | C# | Swift |
+| --- | --- | --- |
+| request | `sealed class GesChangeRequest(author, transaction, operations)` with `Author`, `Transaction`, `Operations` | `struct GesChangeRequest` with `init(author:transaction:operations:) throws`, `author`, `transaction`, `operations` |
+| operation | `sealed class GesChangeOperation(verb, typeName, entry, field, index, operand)` with the same properties; `enum GesChangeVerb { Set, Add, Subtract, Scale, Raise, Lower, Append, RemoveFirst, Remove, RemoveAll }` | `struct GesChangeOperation` with `init(verb:typeName:entry:field:index:operand:) throws`; `enum GesChangeVerb` with the lower-camel-case cases |
+| submit | `GameEventScriptHost.SubmitChangeRequest(request, sink)` with `interface IGesChangeAnswerSink { ChangeAnswered(request, answer) }` | `submitChangeRequest(_:sink:)` with `protocol GesChangeAnswerSink` and `changeAnswered(_:answer:)` |
+| answer | `sealed class GesChangeAnswer` with `TransactionId`, `Status`, `Reason`, `Detail`; `enum GesChangeStatus { Applied, Rejected }` | `struct GesChangeAnswer` with `transactionId`, `status`, `reason`, `detail`; `enum GesChangeStatus` with `applied`, `rejected` |
+| decision | `sealed class GesChangeDecision` with `Accept`, `Reject(reason, detail)`, `Accepted`, `Reason`, `Detail` | `struct GesChangeDecision` with `accept`, `reject(_:detail:) throws`, `accepted`, `reason`, `detail` |
+| validator | `GesHostBuilder.WithChangeValidator(type, validator)` with `interface IGesChangeValidator { GesChangeDecision? Validate(typeName, request) }` | `withChangeValidator(_:for:) throws` with `protocol GesChangeValidator` and `validate(_:request:) throws -> GesChangeDecision?` |
+| participant | `GesHostBuilder.WithChangeParticipant(type, participant)` with `interface IGesChangeParticipant { GesChangeDecision? Decide(proposal) }` | `withChangeParticipant(_:for:) throws` with `protocol GesChangeParticipant` and `decide(_:) throws -> GesChangeDecision?` |
+| proposal | `sealed class GesChangeProposal` with `TransactionId`, `Author`, `Transaction`, `Request`, `Changes`; `sealed class GesChangeEntry` with `Entry`, `Current`, `Proposed`, `Fields` | `struct GesChangeProposal` with `transactionId`, `author`, `transaction`, `request`, `changes`; `struct GesChangeEntry` with `entry`, `current`, `proposed`, `fields` |
+| later answer | `GameEventScriptHost.AnswerChangeRequest(transactionId, decision)` returning `bool` | `answerChangeRequest(_:decision:) -> Bool` |
+| timeout | `GesHostBuilder.WithChangeRequestTimeout(microseconds)` | `withChangeRequestTimeout(_:)` |
+| pending limit | `GesRuntimeLimits.MaxPendingTransactions`, 64 by default | `maxPendingTransactions` |
+
+- An operation's constructor throws `ArgumentException` (Swift `GesApiError.invalidArgument`) for an entry, field or
+  index that does not fit the verb: every verb but `RemoveAll` names an entry of the type, `RemoveAll` none or a root
+  handle; field verbs need a field, `Remove` and `RemoveAll` take none, and an index is 0 or positive. A request needs
+  a positive author and transaction and at least one operation.
+- `WithChangeValidator` requires an owned source of the type registered before: the host's storage, a writable source
+  or an authoritative resolver. `WithChangeParticipant` requires an authoritative read-only resolver with a state. Both
+  refuse a second registration for a type.
+- `Reject` accepts only `NoRight` and `Refused` and a detail that is a tag name without `#`. A null (Swift nil)
+  decision of a validator, a throwing validator and a throwing participant reject with `Undecided`; a null decision of a
+  participant leaves the request pending.
+- `GesTransactionReason` adds `NoRight` (9), `Refused` (10), `Undecided` (11), `OwnerLimit` (12), `Unreachable` (13) and
+  `PendingLimit` (14).
 
 ## Diagnostics and failure transport
 

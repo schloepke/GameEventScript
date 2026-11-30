@@ -1,0 +1,80 @@
+# Copyright 2026 Stephan Schlöpke
+# SPDX-License-Identifier: Apache-2.0
+import unittest
+from checks import change_checks
+from core.corpus import InvalidDocument
+from runtime.host_actions import actions
+
+
+def identity(raw):
+    return raw
+
+
+class ChangeCheckTests(unittest.TestCase):
+    def test_decisions_take_plain_words_or_a_rejection(self):
+        self.assertEqual({'Target': 'accept', 'Peer': {'reject': 'refused', 'detail': 'tooFast'}},
+                         change_checks.decisions({'Target': 'accept', 'Peer': {'reject': 'refused', 'detail': 'tooFast'}},
+                                                 change_checks.VALIDATOR_DECISIONS, 'validators'))
+        for broken in ([], {'@Target': 'accept'}, {'target': 'accept'}, {'Target': 'later'}, {'Target': {'reject': 'none'}},
+                       {'Target': {'reject': 'refused', 'detail': 'Too fast'}}, {'Target': {'reject': 'refused', 'extra': 1}}):
+            with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
+                change_checks.decisions(broken, change_checks.VALIDATOR_DECISIONS, 'validators')
+        self.assertEqual('later', change_checks.decision('later', change_checks.PARTICIPANT_DECISIONS, 'participant'))
+
+    def test_submit_and_answer_actions(self):
+        request = {'author': 2, 'transaction': 11,
+                   'operations': [{'verb': 'set', 'type': 'Target', 'entry': '@Target:3', 'field': 'strength', 'value': '7'},
+                                  {'verb': 'removeAll', 'type': 'Target'}]}
+        answer = {'id': 1, 'decision': {'reject': 'refused'}}
+        self.assertEqual([{'operation': 'submitChangeRequest', 'target': request},
+                          {'operation': 'answerChangeRequest', 'target': answer}],
+                         actions([{'submitChangeRequest': request, 'expectResult': True},
+                                  {'answerChangeRequest': answer, 'expectResult': False}], {'main'}, [], set()))
+        for broken in ({'submitChangeRequest': {'author': 2, 'transaction': 1, 'operations': []}},
+                       {'submitChangeRequest': {'author': 0, 'transaction': 1, 'operations': request['operations']}},
+                       {'submitChangeRequest': {'author': 2, 'transaction': 1, 'operations': [{'verb': 'move', 'type': 'Target'}]}},
+                       {'submitChangeRequest': {'author': 2, 'transaction': 1, 'operations': [{'verb': 'set', 'type': '@Target'}]}},
+                       {'submitChangeRequest': {'author': 2, 'transaction': 1,
+                                                'operations': [{'verb': 'set', 'type': 'Target', 'index': 0}]}},
+                       {'submitChangeRequest': {'author': 2, 'transaction': 1,
+                                                'operations': [{'verb': 'set', 'type': 'Target', 'value': 7}]}},
+                       {'answerChangeRequest': {'id': 1, 'decision': 'later'}},
+                       {'answerChangeRequest': {'id': -1, 'decision': 'accept'}}):
+            with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
+                actions([broken], {'main'}, [], set())
+
+    def test_answers_carry_a_reason_exactly_when_rejected(self):
+        valid = [{'id': 0, 'author': 2, 'transaction': 1, 'status': 'rejected', 'reason': 'ownerLimit'},
+                 {'id': 1, 'author': 2, 'transaction': 2, 'status': 'rejected', 'reason': 'refused', 'detail': 'tooFast'},
+                 {'id': 2, 'author': 2, 'transaction': 3, 'status': 'applied'}]
+        change_checks.validate({'changeAnswers': valid}, identity)
+        for broken in ([{'id': 1, 'author': 2, 'transaction': 1, 'status': 'applied', 'reason': 'refused'}],
+                       [{'id': 1, 'author': 2, 'transaction': 1, 'status': 'rejected'}],
+                       [{'id': 1, 'author': 2, 'transaction': 1, 'status': 'applied', 'detail': 'tag'}],
+                       [{'id': 1, 'author': 2, 'transaction': 1, 'status': 'pending'}]):
+            with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
+                change_checks.validate({'changeAnswers': broken}, identity)
+
+    def test_proposals_list_entries_with_distinct_fields(self):
+        entry = {'entry': '@Target:3', 'current': 'a', 'proposed': 'b', 'fields': ['strength']}
+        change_checks.validate({'changeProposals': [{'id': 1, 'author': 4, 'transaction': 9, 'entries': [entry]}]}, identity)
+        for broken in ({'id': 1, 'author': 4, 'transaction': 9, 'entries': []},
+                       {'id': 0, 'author': 4, 'transaction': 9, 'entries': [entry]},
+                       {'id': 1, 'author': 4, 'transaction': 9, 'entries': [dict(entry, fields=['a', 'a'])]},
+                       {'id': 1, 'author': 4, 'transaction': 9, 'entries': [{'entry': '@Target:3', 'current': 'a', 'fields': []}]}):
+            with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
+                change_checks.validate({'changeProposals': [broken]}, identity)
+
+    def test_compare_checks_only_expected_channels(self):
+        seen = []
+        observation = {'changeAnswers': [{'id': 1, 'author': 2, 'transaction': 1, 'status': 'applied'}], 'changeProposals': []}
+        change_checks.compare({}, observation, identity, lambda *args: seen.append(args))
+        self.assertEqual([], seen)
+        change_checks.compare({'changeAnswers': []}, observation, identity, lambda *args: seen.append(args))
+        self.assertEqual([('/changeAnswers', [], observation['changeAnswers'])], seen)
+        with self.assertRaises(InvalidDocument):
+            change_checks.compare({}, {'changeAnswers': None, 'changeProposals': []}, identity, lambda *args: None)
+
+
+if __name__ == '__main__':
+    unittest.main()

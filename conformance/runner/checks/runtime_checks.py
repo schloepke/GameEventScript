@@ -7,13 +7,15 @@ from runtime import native_handlers
 from runtime import host_actions
 from checks import lifecycle_checks
 from checks import trace_checks
+from checks import change_checks
 from core.corpus import InvalidDocument, closed
 from checks.compiler_checks import exact, diagnostic
 from checks import numeric_checks as numeric
 
 LIMITS = {'maxProcessedMessagesPerRun', 'maxQueuedMessages', 'maxExecutionSteps', 'maxRegisterValues',
           'maxLoopIterations', 'maxCallDepth', 'maxRandomScopeDepth', 'maxRangeItems',
-          'maxGeneratedCollectionItems', 'maxValueDepth', 'maxDiceCount', 'maxDiceSides', 'maxNamedTimers'}
+          'maxGeneratedCollectionItems', 'maxValueDepth', 'maxDiceCount', 'maxDiceSides', 'maxNamedTimers',
+          'maxPendingTransactions'}
 
 
 def value(raw):
@@ -199,7 +201,8 @@ def route(raw):
 
 
 def phase_expectation(case, exp, initialization=False):
-    allowed = {'local', 'outbound', 'runtimeLimits', 'diagnostics', 'hostReady', 'programStarts', 'idleDurationMicroseconds', 'pendingTimers', 'trace'}
+    allowed = {'local', 'outbound', 'runtimeLimits', 'diagnostics', 'hostReady', 'programStarts', 'idleDurationMicroseconds', 'pendingTimers', 'trace',
+               'changeAnswers', 'changeProposals'}
     allowed |= {'pump'} if initialization else {'input', 'accepted', 'paused', 'waiting', 'rejection'}
     closed(exp, allowed, 'supported runtime expectation')
     if 'rejection' in exp:
@@ -207,6 +210,7 @@ def phase_expectation(case, exp, initialization=False):
         if exp.get('accepted', True):
             raise InvalidDocument('A rejected input is not accepted')
     lifecycle_checks.validate(case, exp)
+    change_checks.validate(exp, value)
     if 'trace' in exp:
         trace_checks.normalize(exp['trace'], message, limit, expectation=True)
     diagnostics = exp.get('diagnostics', [])
@@ -305,11 +309,12 @@ def compare_host(case, actual):
     def channels(path, exp, obs, initialization=False, step=None):
         fields = {'local', 'outbound', 'diagnostics', 'runtimeLimits'} if initialization else {
             'local', 'outbound', 'diagnostics', 'runtimeLimits', 'accepted', 'paused', 'waiting', 'rejection'}
-        fields.update({'trace', 'actions', 'hostReady', 'programStarts', 'idleDurationMicroseconds', 'pendingTimers'})
+        fields.update({'trace', 'actions', 'hostReady', 'programStarts', 'idleDurationMicroseconds', 'pendingTimers', 'changeAnswers', 'changeProposals'})
         closed(obs, fields, 'runtime phase')
         if set(obs) != fields:
             raise InvalidDocument('Incomplete runtime observations')
-        for key in fields - {'local', 'outbound', 'diagnostics', 'runtimeLimits', 'actions', 'programStarts', 'idleDurationMicroseconds', 'pendingTimers', 'trace', 'rejection'}:
+        for key in fields - {'local', 'outbound', 'diagnostics', 'runtimeLimits', 'actions', 'programStarts', 'idleDurationMicroseconds', 'pendingTimers', 'trace', 'rejection',
+                             'changeAnswers', 'changeProposals'}:
             if type(obs[key]) is not bool:
                 raise InvalidDocument('Invalid runtime state')
         observed_trace = trace_checks.normalize(obs['trace'], message, limit)
@@ -318,6 +323,7 @@ def compare_host(case, actual):
                                  lambda suffix, expected, actual: check(path + suffix, expected, actual))
         lifecycle_checks.compare(case, exp, obs, lambda suffix, expected, actual: check(path + suffix, expected, actual))
         host_actions.compare(case, obs['actions'], step, lambda suffix, expected, actual: check(path + suffix, expected, actual))
+        change_checks.compare(exp, obs, value, lambda suffix, expected, actual: check(path + suffix, expected, actual))
         for key in ('local', 'outbound'):
             if not isinstance(obs[key], list):
                 raise InvalidDocument('Invalid observed channel')

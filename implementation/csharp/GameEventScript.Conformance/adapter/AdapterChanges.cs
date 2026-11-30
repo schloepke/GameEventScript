@@ -1,0 +1,179 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+
+using System.Globalization;
+using System.Text.Json;
+using GameEventScript.Api;
+using GameEventScript.Runtime.Values;
+
+// Change requests to the host as owner (specs/Conformance/MarkdownFormat.md#change-requests): the scripted native decisions
+// of the handle setup, the submit and answer actions and the proposals and answers of one phase.
+internal sealed class AdapterChanges : IGesChangeAnswerSink
+{
+    private readonly List<object> _answers = new();
+    private readonly List<object> _proposals = new();
+    // The proposals the participants left pending, by transaction id, which a later accepting answer writes.
+    private readonly Dictionary<long, GesChangeProposal> _pending = new();
+    private readonly AdapterHandles? _handles;
+
+    internal AdapterChanges(AdapterHandles? handles) => _handles = handles;
+
+    // The host the participants report accepted changes to; set once it is built.
+    internal GameEventScriptHost? Host { get; set; }
+
+    internal static void Validate(JsonElement store)
+    {
+        foreach (var name in new[] { "validators", "participants" })
+        {
+            if (store.GetProperty(name).ValueKind != JsonValueKind.Object) throw new ArgumentException("Invalid change decisions.");
+            foreach (var item in store.GetProperty(name).EnumerateObject()) _ = Decision(item.Value, name == "validators" ? "undecided" : "later");
+        }
+
+        if (!VirtualClock.ValidDuration(store.GetProperty("changeTimeoutMicroseconds").GetString())) throw new ArgumentException("Invalid change timeout.");
+    }
+
+    internal void Register(GesHostBuilder builder, JsonElement store)
+    {
+        foreach (var item in store.GetProperty("validators").EnumerateObject())
+            builder.WithChangeValidator(item.Name, new ScriptedValidator(item.Value));
+        foreach (var item in store.GetProperty("participants").EnumerateObject())
+            builder.WithChangeParticipant(item.Name, new ScriptedParticipant(this, item.Value));
+        builder.WithChangeRequestTimeout(long.Parse(store.GetProperty("changeTimeoutMicroseconds").GetString()!, NumberStyles.None, CultureInfo.InvariantCulture));
+    }
+
+    internal void Clear()
+    {
+        _answers.Clear();
+        _proposals.Clear();
+    }
+
+    internal void Capture(Dictionary<string, object> observation)
+    {
+        observation["changeAnswers"] = _answers.ToArray();
+        observation["changeProposals"] = _proposals.ToArray();
+    }
+
+    void IGesChangeAnswerSink.ChangeAnswered(GesChangeRequest request, GesChangeAnswer answer)
+    {
+        var item = new Dictionary<string, object>
+        {
+            ["id"] = answer.TransactionId,
+            ["author"] = request.Author,
+            ["transaction"] = request.Transaction,
+            ["status"] = answer.Status == GesChangeStatus.Applied ? "applied" : "rejected",
+        };
+        if (answer.Status == GesChangeStatus.Rejected) item["reason"] = Tag(answer.Reason);
+        if (answer.Detail is { } detail) item["detail"] = detail;
+        _answers.Add(item);
+    }
+
+    // Submits the request; the host answers the sink at its next pump, or at once with a full queue.
+    internal bool Submit(GameEventScriptHost host, JsonElement target)
+    {
+        host.SubmitChangeRequest(Request(target), this);
+        return true;
+    }
+
+    // Answers a pending request; the participant writes an accepted one and reports it, as it does when it decides at once.
+    internal bool Answer(GameEventScriptHost host, JsonElement target)
+    {
+        var id = target.GetProperty("id").GetInt64();
+        var decision = Decision(target.GetProperty("decision"), null)!;
+        if (!host.AnswerChangeRequest(id, decision)) return false;
+        if (decision.Accepted && _pending.TryGetValue(id, out var proposal)) _handles!.Apply(host, proposal.Changes);
+        _pending.Remove(id);
+        return true;
+    }
+
+    internal static void ValidateSubmit(JsonElement target) => _ = Request(target);
+
+    internal static void ValidateAnswer(JsonElement target)
+    {
+        RuntimeValues.Fields(target, "id", "decision");
+        if (target.GetProperty("id").GetInt64() < 0 || Decision(target.GetProperty("decision"), null) is null) throw new ArgumentException("Invalid change answer.");
+    }
+
+    private static GesChangeRequest Request(JsonElement target)
+    {
+        if (target.ValueKind != JsonValueKind.Object || target.EnumerateObject().Any(p => p.Name is not ("author" or "transaction" or "operations")))
+            throw new ArgumentException("Invalid change request.");
+        var operations = target.GetProperty("operations").EnumerateArray().Select(Operation).ToArray();
+        return new GesChangeRequest(target.GetProperty("author").GetInt32(), target.GetProperty("transaction").GetInt64(), operations);
+    }
+
+    private static GesChangeOperation Operation(JsonElement item)
+    {
+        if (item.ValueKind != JsonValueKind.Object || item.EnumerateObject().Any(p => p.Name is not ("verb" or "type" or "entry" or "field" or "index" or "value")))
+            throw new ArgumentException("Invalid change operation.");
+        var verb = Enum.Parse<GesChangeVerb>(item.GetProperty("verb").GetString()!, ignoreCase: true);
+        var entry = item.TryGetProperty("entry", out var handle) ? GesHandle.Parse(handle.GetString()!) : null;
+        var field = item.TryGetProperty("field", out var name) ? name.GetString() : null;
+        var index = item.TryGetProperty("index", out var position) ? position.GetInt32() : 0;
+        var operand = item.TryGetProperty("value", out var text)
+            ? GesValue.ParseLiteralStrict(text.GetString()!) ?? throw new ArgumentException("The change operand is no data literal.")
+            : default;
+        return new GesChangeOperation(verb, item.GetProperty("type").GetString()!, entry, field, index, operand);
+    }
+
+    // A scripted decision: `accept`, the word for no decision, or `{ reject, detail }`; a validator or participant that
+    // fails throws.
+    private static GesChangeDecision? Decision(JsonElement raw, string? none)
+    {
+        if (raw.ValueKind == JsonValueKind.String)
+        {
+            var word = raw.GetString();
+            if (word == "accept") return GesChangeDecision.Accept;
+            if (none is not null && (word == none || word == "fail")) return null;
+            throw new ArgumentException("Invalid change decision.");
+        }
+
+        if (raw.ValueKind != JsonValueKind.Object || raw.EnumerateObject().Any(p => p.Name is not ("reject" or "detail")))
+            throw new ArgumentException("Invalid change decision.");
+        var reason = Enum.Parse<GesTransactionReason>(raw.GetProperty("reject").GetString()!, ignoreCase: true);
+        if (reason == GesTransactionReason.None) throw new ArgumentException("A rejection has a reason.");
+        return GesChangeDecision.Reject(reason, raw.TryGetProperty("detail", out var detail) ? detail.GetString() : null);
+    }
+
+    private static string Tag(GesTransactionReason reason)
+    {
+        var name = reason.ToString();
+        return char.ToLowerInvariant(name[0]) + name[1..];
+    }
+
+    private static object Encode(GesChangeProposal proposal) => new
+    {
+        id = proposal.TransactionId,
+        author = proposal.Author,
+        transaction = proposal.Transaction,
+        entries = proposal.Changes.Select(change => new
+        {
+            entry = change.Entry.ToString(),
+            current = RuntimeValues.Encode(change.Current),
+            proposed = RuntimeValues.Encode(change.Proposed),
+            fields = change.Fields.ToArray(),
+        }).ToArray(),
+    };
+
+    private sealed class ScriptedValidator(JsonElement decision) : IGesChangeValidator
+    {
+        public GesChangeDecision? Validate(string typeName, GesChangeRequest request)
+        {
+            if (decision.ValueKind == JsonValueKind.String && decision.GetString() == "fail") throw new InvalidOperationException("The scripted validator fails.");
+            return Decision(decision, "undecided");
+        }
+    }
+
+    // Records each proposal; an accepting participant writes the proposed states itself and reports them to the host.
+    private sealed class ScriptedParticipant(AdapterChanges owner, JsonElement decision) : IGesChangeParticipant
+    {
+        public GesChangeDecision? Decide(GesChangeProposal proposal)
+        {
+            owner._proposals.Add(Encode(proposal));
+            if (decision.ValueKind == JsonValueKind.String && decision.GetString() == "fail") throw new InvalidOperationException("The scripted participant fails.");
+            var result = Decision(decision, "later");
+            if (result is { Accepted: true }) owner._handles!.Apply(owner.Host!, proposal.Changes);
+            else if (result is null) owner._pending[proposal.TransactionId] = proposal;
+            return result;
+        }
+    }
+}

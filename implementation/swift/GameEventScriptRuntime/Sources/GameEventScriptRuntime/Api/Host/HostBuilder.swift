@@ -143,6 +143,54 @@ public final class GesHostBuilder {
         return self
     }
 
+    private var changeValidators: [String: any GesChangeValidator] = [:]
+    private var changeParticipants: [String: any GesChangeParticipant] = [:]
+    private var changeTimeout: Int64 = 0
+
+    /// Registers the native check of change requests for a handle type this builder already gave an owned source: its
+    /// storage, a writable source or an authoritative resolver (specs/HostRuntime.md#change-requests). Returns this builder.
+    ///
+    /// - Parameters:
+    ///   - validator: The validator. It is shared by every host this builder builds afterwards.
+    ///   - typeName: The handle type name without `@`.
+    /// - Throws: ``GesApiError/invalidArgument(_:)`` when the type has no owned source in this builder or already has a
+    ///   validator.
+    @discardableResult public func withChangeValidator(_ validator: any GesChangeValidator, for typeName: String) throws(GesApiError) -> Self {
+        guard let binding = handleSources.first(where: { $0.type.name == typeName }), binding.type.hasState,
+            binding.kind != .resolver || binding.resolver.authority == .authoritative
+        else { throw .invalidArgument("The handle type \(typeName) has no owned source in this builder.") }
+        if changeValidators[typeName] != nil { throw .invalidArgument("The handle type \(typeName) already has a change validator.") }
+        changeValidators[typeName] = validator
+        return self
+    }
+
+    /// Registers the participant that decides the change requests for a handle type this builder already reads through a
+    /// read-only authoritative resolver (specs/HostRuntime.md#change-requests). Returns this builder.
+    ///
+    /// - Parameters:
+    ///   - participant: The participant. It is shared by every host this builder builds afterwards.
+    ///   - typeName: The handle type name without `@`.
+    /// - Throws: ``GesApiError/invalidArgument(_:)`` when the type has no read-only authoritative resolver with a state in
+    ///   this builder or already has a participant.
+    @discardableResult public func withChangeParticipant(_ participant: any GesChangeParticipant, for typeName: String) throws(GesApiError) -> Self {
+        guard let binding = handleSources.first(where: { $0.type.name == typeName }), binding.kind == .resolver, binding.type.hasState,
+            binding.resolver.authority == .authoritative
+        else { throw .invalidArgument("The handle type \(typeName) has no read-only authoritative resolver in this builder.") }
+        if changeParticipants[typeName] != nil { throw .invalidArgument("The handle type \(typeName) already has a change participant.") }
+        changeParticipants[typeName] = participant
+        return self
+    }
+
+    /// Sets how long a change request may wait for its participant's answer before it is rejected with
+    /// `GesTransactionReason.unreachable` (specs/HostRuntime.md#change-requests). Returns this builder.
+    ///
+    /// - Parameter microseconds: The time in microseconds of the host's clock; 0 or less waits without a deadline, the
+    ///   default.
+    @discardableResult public func withChangeRequestTimeout(_ microseconds: Int64) -> Self {
+        changeTimeout = max(0, microseconds)
+        return self
+    }
+
     private var storageLimit: Int64 = 0
 
     /// Sets the storage limit of subsequently built hosts: the logical bytes all internal stores may hold together
@@ -160,6 +208,9 @@ public final class GesHostBuilder {
         let host = try GameEventScriptHost(seed: seed, sequence: sequence, limits: limits, observer: observer, extensions: extensions, externalTypes: externalTypes, publishSink: sink, clock: clock, profiler: profiler)
         for binding in handleSources { host.addSource(binding) }
         host.storage.limit = storageLimit
+        host.changeValidators = changeValidators
+        host.changeParticipants = changeParticipants
+        host.changeTimeout = changeTimeout
         return host
     }
 }

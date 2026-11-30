@@ -298,7 +298,7 @@ Enabling it implicitly requires the core capability `program-binary`.
 `maxQueuedMessages`, `maxExecutionSteps`, `maxRegisterValues`,
 `maxLoopIterations`, `maxCallDepth`, `maxRandomScopeDepth`, `maxRangeItems`,
 `maxGeneratedCollectionItems`, `maxValueDepth`, `maxDiceCount`, `maxDiceSides`,
-and `maxNamedTimers` (**Since: Unreleased**). Values are positive integers. Omitted fields use Core defaults.
+`maxNamedTimers` and `maxPendingTransactions` (**Since: Unreleased**). Values are positive integers. Omitted fields use Core defaults.
 
 `comparison` is:
 
@@ -541,6 +541,23 @@ not observed. Its target is a map with the optional `types`, a list of distinct 
 refused the call: a type it does not own, or a call inside a native handler. `loadStores: { printed: true }` (with
 optional `types`) loads the text of the scenario's last successful print, or an empty text before any.
 
+> **Since: Unreleased** — change request actions
+
+`submitChangeRequest` submits a [change request](../HostRuntime.md#change-requests) to the host as its owner, as an
+embedding's `SubmitChangeRequest` call does, with the adapter's recording answer sink. Its target is a map:
+`{ author: 2, transaction: 11, operations: [...] }` with `author` (a positive party id), `transaction` (the author's
+positive transaction id) and a nonempty `operations` list in block order. Each operation has `verb`, one of `set`, `add`,
+`subtract`, `scale`, `raise`, `lower`, `append`, `removeFirst`, `remove` and `removeAll`, and `type`, a handle type name
+without `@`; optionally `entry` (a handle's text form), `field` (a field name), `index` (a one-based list position) and
+`value` (a strict literal of the operand). It reports true; the host answers at its next pump, or at once when its queue
+is full.
+
+`answerChangeRequest` answers a request a participant left pending, as `AnswerChangeRequest` does. Its target is
+`{ id: 1, decision: accept }`: the owner's transaction id and either `accept` or `{ reject: refused, detail: tag }`. An
+accepting answer makes the scripted participant write the proposed states and report them as `reportChanges` does. It
+reports whether the request was pending. Both actions are allowed in `stepActions` and native-handler actions and accept
+`expectResult`.
+
 ## Ordered steps
 
 Runtime and performance tests express chronological input in exactly one table
@@ -731,6 +748,18 @@ A timer `name` here and in `scheduled` events is a handle's text form, such as `
 nonempty Text name as a single-quoted text literal with doubled quotes, such as `"'beat'"`, so a handle and a
 Text of the same spelling stay distinct.
 
+> **Since: Unreleased** — change requests
+
+Initialization and step expectations may assert `changeAnswers` and `changeProposals`, the
+[change request](../HostRuntime.md#change-requests) answers the adapter's sink received and the proposals its
+participants were asked to decide during that phase, in order. An answer has `id` (the owner's transaction id, 0 for
+a request answered before it got one), `author`, `transaction`, `status` (`applied` or `rejected`) and, exactly when
+rejected, `reason`, a [transaction reason](../Language.md#transaction-log) tag, with an optional `detail` tag. A
+proposal has `id`, `author`, `transaction` and a nonempty `entries` list; each entry has `entry` (a handle's text
+form), `current` and `proposed` (records, or `{ type: ":Nothing" }` for an absent entry, in the
+[portable value shape](#portable-message-and-value-shape)) and `fields`, the distinct field paths the request changes,
+`field` or `field[index]`, empty for a created or removed entry. Omission makes no assertion.
+
 ### Handle setup
 
 > **Since: Unreleased**
@@ -767,6 +796,9 @@ handles:
 | `held` | sequence of distinct handle text forms | no | handles the cache resolvers report as held; requires `caches`; only `scriptApi` cases |
 | `sources` | sequence of distinct type names without `@` | no | types whose resolver is a writable [source](../HostRuntime.md#sources) that keeps committed states; not in `caches`; only `scriptApi` cases |
 | `access` | mapping of type names without `@` to `writable`, `acceptsChanges` or `readOnly` | no | the [access marks](../Language.md#ownership) the compiler is told; unmarked types are unknown |
+| `validators` | mapping of type names without `@` to decisions | no | native [change validators](../HostRuntime.md#change-requests): `accept`, `undecided` (no decision), `fail` (throws) or `{ reject, detail }`; only `scriptApi` cases |
+| `participants` | mapping of type names without `@` to decisions | no | native change participants of read-only types: `accept`, `later` (leaves the request pending), `fail` or `{ reject, detail }`; only `scriptApi` cases |
+| `changeTimeoutMicroseconds` | canonical nonnegative Int64 decimal string | no | how long a request stays pending; default `"0"`, no timeout; only `scriptApi` cases |
 
 Each answer names one object by the handle's text form and has exactly one of `document` (GES document text, read
 against the state schema), `record` (a data literal of the state record), `missing: true` (the object does not

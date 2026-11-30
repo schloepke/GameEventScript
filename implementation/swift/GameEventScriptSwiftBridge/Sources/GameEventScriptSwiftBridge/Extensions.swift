@@ -30,10 +30,13 @@ public struct GesBridgeExtensionRegistry: GesExtensionRegistry {
 
     /// Indexes unique extension signatures and optionally delegates missing imports to a fallback.
     ///
-    /// - Throws: An API error for duplicate signatures.
+    /// - Throws: An API error for duplicate signatures or an extension in the namespace `host`, which belongs to ``GesHostLibrary``.
     public init(_ extensions: [GesBridgeExtension], fallback: (any GesExtensionRegistry)? = nil) throws {
         var functions: [String: GesBridgeExtension] = [:]
-        for item in extensions { guard functions.updateValue(item, forKey: item.reference.signatureID) == nil else { throw GesApiError.invalidArgument("Duplicate extension signature: " + item.reference.signatureID) } }
+        for item in extensions {
+            guard item.reference.extensionName != GesHostLibrary.namespace else { throw GesApiError.invalidArgument("The extension namespace host belongs to the host library: " + item.reference.signatureID) }
+            guard functions.updateValue(item, forKey: item.reference.signatureID) == nil else { throw GesApiError.invalidArgument("Duplicate extension signature: " + item.reference.signatureID) }
+        }
         self.functions = functions
         self.fallback = fallback
     }

@@ -1517,7 +1517,8 @@ receives the declarations, the host one resolver per type that reads state. Cont
   null (Swift nil) when a send watches the whole store. A throwing `WatchesChanged` is reported to the observer.
 - `GesHostLibrary` offers `:host.storage()` ([Language](Language.md#standard-host-library)): the host passes
   `Catalog` to the compiler and `Extensions` to the host, each in front of its own catalog or registry. Without the
-  catalog a `host` call is `validate.missingCallable`.
+  catalog a `host` call is `validate.missingCallable`. The Bridge extension registries reject an extension in the
+  namespace `host` at registration with `ArgumentException` (Swift `GesApiError.invalidArgument`).
 - `GesHandleAccess` marks what the compiler assumes of the given types: `ReadOnly` and `AcceptsChanges` make a block
   that writes one `validate.invalidVerb`; `Writable` and `Unknown` compile it, and the host decides at commit.
 

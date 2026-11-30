@@ -47,6 +47,14 @@ token and Plain. A keyword-like word that names a record field in a
 declaration or after `.` has the field or member role and is Identifier, as it
 is as an argument label.
 
+> **Since: Unreleased** — transactions and deferred sends
+
+`transaction` is a keyword everywhere. A transaction verb, `handle` and the
+words of a [deferred send](Language.md#deferred-sends) are contextual: they are
+Keyword where the parser reads them as such, a verb only where it starts a
+statement, and Identifier where they name a variable, parameter or field, as in
+`on Go(set)`.
+
 Input is parsed as a fragment: besides declarations, it may hold statements
 outside a handler, as editor and console input does, and those are categorized
 as statements. Parsing recovers after each failed declaration or statement, so
@@ -141,7 +149,7 @@ Constant, Number, String, Comment, Symbol, Function, Module, Label and Register.
 | Category | GES | GESA | GES documents | GES schemas |
 | --- | --- | --- | --- | --- |
 | Plain | whitespace, line breaks, a BOM, unrecognized text | whitespace, other words | whitespace, line breaks, a BOM, unquoted words | whitespace, line breaks, a BOM, punctuation |
-| Keyword | keywords, contextual keywords such as `between`, `from`, `first`, `resolved`, operators, `true`, `false`, `nothing` | directives, mnemonics, `unit`, `=` | `:Schema`, `true`, `false`, `nothing`, `with` | the schema keywords |
+| Keyword | keywords such as `transaction`, contextual keywords such as `between`, `from`, `first`, `resolved`, `handle`, the verbs `set`, `add`, `subtract`, `scale`, `raise`, `lower`, `append`, `remove` where they start a statement, the words of deferred sends such as `change`, `creation`, `removal`, `success`, `failure`, `conflict` and `result` after `emit on`, operators, `true`, `false`, `nothing` | directives, mnemonics, `unit`, `=` | `:Schema`, `true`, `false`, `nothing`, `with` | the schema keywords |
 | Builtin | intrinsics, selectors, `:namespace.name` extension names, units of `:Quantity(...)`, inline-assembly opcodes, handle meta members such as `@id` after `.` | — | `fibonacci` and `factorial` of `:Series` | — |
 | Identifier | variables, bindings, parameters, fields, members, argument labels, map keys | attribute names before `=` | keys, labels, handler parameters | other words starting in lowercase, such as field and parameter names |
 | Message | message and handler names | — | message names of `:Message` and `:Handler` | other words starting in uppercase |

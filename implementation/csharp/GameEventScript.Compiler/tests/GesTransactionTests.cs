@@ -73,6 +73,43 @@ public sealed class GesTransactionTests
     }
 
     [TestMethod]
+    public void AStoreSnapshotPrintedAsADocumentReadsBackEqual()
+    {
+        // Keys with and without a part: a store snapshot as a Map from handles to Records survives printing.
+        var host = Start("""
+            record :Unit as { name: :Text default "", tags: :List(:Text) max 2 default [] }
+            handle @Unit of :Unit with id :Text max 16
+            record :Part as { mass: :Number default 1 }
+            handle @Part of :Part keyed by @Unit with part :Number integer between 0 and 7
+            on Go(key) {
+              transaction {
+                set @Unit('drone.a').name to 'A'
+                append 'x' to @Unit('7').tags
+                set @Part(@Unit('drone.a'), 3).mass to 2.5
+                set @Part(@Unit('7'), 0).mass to key
+              }
+            }
+            """);
+        Send(host, 4);
+        var stores = host.SnapshotStores();
+        Assert.HasCount(2, stores);
+        foreach (var store in stores)
+        {
+            var keys = new GesValue[store.Count];
+            var records = new GesValue[store.Count];
+            for (var index = 0; index < store.Count; index++)
+            {
+                keys[index] = GesValue.GesHandle(store.HandleAt(index));
+                records[index] = store.RecordAt(index);
+            }
+
+            var document = new GesDocument(GesValue.GesMapOfKeys(keys, records));
+            var text = document.Print();
+            Assert.AreEqual(document, GesDocument.Parse(text), text);
+        }
+    }
+
+    [TestMethod]
     [TestCategory("Performance")]
     [TestCategory("Allocation")]
     public void CommittingAnExistingEntryHasNoPerTransactionAllocation()

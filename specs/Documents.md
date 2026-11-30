@@ -317,6 +317,22 @@ Printed text must satisfy these rules so that every implementation can read it:
 - A Quantity may be written with a prefixed unit spelling only if reading that
   spelling yields exactly the same value; otherwise it uses the base symbol.
 
+**Internal stores.** *Since: Unreleased.* The entries of an
+[internal store](Language.md#internal-stores), as the host's store snapshot lists them
+([Host runtime](HostRuntime.md#internal-stores)), form a document whose root is a Map from
+each entry's handle to its Record. Its printed text reads back to an equal document, for
+keys with and without a part: each key keeps its type, id or root id and part, and each
+Record its type name and fields. The keys are written without version, and a Record as
+`:Record("Type", fields)`, which reading reconstructs without a constructor:
+
+```gesd
+@Part:'7'/0: :Record("Part", [mass: 4])
+@Part:drone.a/3: :Record("Part", [mass: 2.5])
+```
+
+Such a document is a plain document, not a [store file](#store-files): store files hold
+only types with a Text id and no root.
+
 ### Recommended layout
 
 > Informative. Implementations may differ in these details, including their

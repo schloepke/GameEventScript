@@ -58,6 +58,10 @@ and ANSI text preservation.
 ```
 
 ```highlight
+{"name":"transactions verbs and deferred sends","language":"ges","source":"record :Wave as { speed: :Number default 0, tags: :List(:Text) max 2 default [] }\nhandle @Wave of :Wave with id :Number integer between 0 and 9\non Go(set) {\n  let t be transaction { set @Wave(1).speed to 2; add 1 to @Wave(1).speed; scale @Wave(1).speed by 2; raise @Wave(1).speed to at least 1; append 'x' to @Wave(1).tags; remove first from @Wave(1).tags; remove @Wave(2) }\n  emit on every change of @Wave(1) named 'w' Seen()\n  emit on creation of @Wave as wave Seen()\n  emit on success of t Done()\n}","expect":[{"text":"handle","kind":"keyword"},{"text":"transaction","kind":"keyword"},{"text":"set","kind":"identifier"},{"text":"set","kind":"keyword","occurrence":1},{"text":"to","kind":"keyword"},{"text":"add","kind":"keyword"},{"text":"scale","kind":"keyword"},{"text":"by","kind":"keyword"},{"text":"raise","kind":"keyword"},{"text":"at","kind":"keyword"},{"text":"least","kind":"keyword"},{"text":"append","kind":"keyword"},{"text":"remove","kind":"keyword"},{"text":"first","kind":"keyword","occurrence":0},{"text":"remove","kind":"keyword","occurrence":1},{"text":"on","kind":"keyword","occurrence":1},{"text":"every","kind":"keyword"},{"text":"change","kind":"keyword"},{"text":"of","kind":"keyword","occurrence":1},{"text":"creation","kind":"keyword"},{"text":"success","kind":"keyword"},{"text":"@Wave","kind":"type","occurrence":2}]}
+```
+
+```highlight
 {"name":"zero-width end and embedded block","language":"gesa","source":".segment source \"bot.ges\"\nlet x be 42\n.region-end \"source\"\n.segment code\nLoadInteger r1, #42\n","expect":[{"text":".segment","kind":"keyword"},{"text":"let","kind":"keyword"},{"text":"42","kind":"number"},{"text":"LoadInteger","kind":"keyword"},{"text":"r1","kind":"register"},{"text":"#42","kind":"number"}]}
 ```
 

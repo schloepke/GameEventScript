@@ -182,8 +182,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   specs/Language.md#records-and-custom-types).
 - Internal stores: `handle @Unit of :Unit with id :Number integer between 1 and 999` (or `with id :Text max n`, or
   `keyed by @Root [with part ...]`) in a script source declares a handle type whose entries the host keeps, one
-  bounded record per key; `@Unit(id)` and `@Part(root, part)` make their handles, a missing entry reads the record
-  defaults, and Programs of one host share a store by name. A differing redeclaration or a resolver of the same name
+  bounded record per key; `@Unit(id)` and `@Part(root, part)` make their handles, a missing entry reads `nothing` with
+  `.@missing` true while a field never written reads its record default, and Programs of one host share a store by name. A differing redeclaration or a resolver of the same name
   is `link.mismatchedStoreType`; an invalid declaration is `validate.invalidHandleDeclaration`
   (specs/Language.md#internal-stores, specs/HostRuntime.md#internal-stores).
 - Transactions: `transaction { ... }` changes internal stores all or nothing with the verbs `set`, `add`, `subtract`,

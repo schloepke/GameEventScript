@@ -120,6 +120,13 @@ public sealed class GesBridgeExtensionAttributeTests
         public static bool Lucky([GesParam("_", GesBytecodeTypeKind.Float)] double value, GesRandomGenerator random) => random.NextFloat(0, 1) < value;
     }
 
+    [GesExtension("host")]
+    private static class HostNamespaceExtensions
+    {
+        [GesFunction("storage")]
+        public static long Storage() => 0;
+    }
+
     [GesExtension("wide")]
     private static class WideExtensions
     {
@@ -268,5 +275,12 @@ public sealed class GesBridgeExtensionAttributeTests
         StringAssert.Contains(described.Message, "receives the call's random generator and must not declare GesParamAttribute");
         var predicate = Assert.ThrowsExactly<ArgumentException>(() => GesBridgeExtensionRegistry.Create(typeof(RandomPredicateExtensions)));
         StringAssert.Contains(predicate.Message, "requires one parameter and a bool or bool? result");
+    }
+
+    [TestMethod]
+    public void TheHostNamespaceFailsRegistration()
+    {
+        var error = Assert.ThrowsExactly<ArgumentException>(() => GesBridgeExtensionRegistry.Create(typeof(HostNamespaceExtensions)));
+        StringAssert.Contains(error.Message, "cannot use the namespace 'host'");
     }
 }

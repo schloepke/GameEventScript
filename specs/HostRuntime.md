@@ -516,7 +516,7 @@ SHA digests.
   an entry reports it before the host's next frame, so the reads and watchers of one frame see one state. The host keeps
   the states it read for one handler invocation and asks the source again after a report.
 - **Watches.** When a [deferred send](Language.md#deferred-sends) starts or stops watching a type with a native source,
-  the host calls the source's `WatchesChanged(host)` (Swift `watchesChanged(host:)`, default nothing), so it can report
+  the host calls the source's `WatchesChanged(host)` (Swift `watchesChanged(_:)`, default nothing), so it can report
   only what is watched: `IsWatched(typeName)` tells whether a send watches the type, `WatchedHandles(typeName)` lists the
   watched entries and roots in key order, or none (C# null, Swift nil) when a send watches the whole store. A throwing
   `WatchesChanged` is reported to the observer as `runtime.handleResolveFailed`. Whether `on creation of` or `on removal
@@ -620,7 +620,9 @@ or `TransactionRejected(id, reason)` with the first reason (`GesTransactionReaso
 
 A write whose value cannot be stored, an arithmetic result that is not a number,
 keeps the field's previous value and increments `DroppedWrites`; the block still
-commits.
+commits. Each element of a List an arithmetic verb applies to counts once. A `set`
+never drops a write: its value has no observable `NaN`
+([Transactions](Language.md#transactions)).
 
 `WithStorageLimit(bytes)` on the builder sets the limit of the hosts it builds, and the
 host's `StorageLimit` property reads and changes it; 0 or less, the default, means no
@@ -636,7 +638,7 @@ resolves with revision 0 and a Record of type `Transaction` with the fields
 | Field | Value |
 | --- | --- |
 | `conflicts` | 0 |
-| `reason` | the reason tag of a rejected block (`#storageLimit`, `#indexOutOfBounds`, `#typeMismatch`, `#fieldRule`, `#notOwned`), absent for a committed one |
+| `reason` | the reason tag of a rejected block (`#storageLimit`, `#indexOutOfBounds`, `#typeMismatch`, `#fieldRule`, `#notOwned`, `#readOnly`, `#sourceFailed`, `#severalSources`), absent for a committed one |
 | `status` | `#applied` or `#rejected` |
 
 An id that was never assigned or that the log has already dropped resolves as missing.

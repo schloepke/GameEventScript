@@ -883,6 +883,20 @@ of such a type with [entry deltas](#entry-deltas).
 A projected side has no revision of its own, so revision handles cross towards it unpinned; a revision counter per
 projection that would let it pin them is an open point.
 
+**Owner in a host.** A schema declares no owner of its own: which host [owns](Language.md#ownership) a handle type is
+decided per host by the one source the embedding registers for it, the host's own storage, a native source, store
+files or a resolver ([Host runtime](HostRuntime.md#sources)), and, across hosts, by a network's `owns` route. A type
+whose source is the host's own storage or a writable native source is the only kind a transaction block commits to;
+a stateless type has no store and takes no source.
+
+**Store invariants.** The rules of the state schema are invariants of every store of the type: ranges, steps,
+`integer`, `max` lengths, tag sets, unions, `optional` and [defaults](#defaults) hold for each entry the host keeps or
+reads. A resolver's answer that breaks one fails the reading handler with `runtime.invalidHandleState`. A transaction
+block checks each external entry it writes against the state schema exactly as such an answer, after its verbs and
+before the storage limit or a `Commit`: a written field that the schema cannot hold rejects the whole block with
+`#fieldRule`, so no store ever holds a state its schema forbids ([Transactions](Language.md#transactions)).
+[Computed fields](#computed-fields) are recomputed from the written fields and are never written themselves.
+
 ### Content hash
 
 > **Since: Unreleased**

@@ -990,7 +990,11 @@ None of these is a script fault:
 | `#sourceFailed` | a writable native source refused the changes |
 | `#severalSources` | the block writes the types of more than one source; the host's own storage counts as one |
 
-An arithmetic result that is not a number keeps the old value without rejecting. The `@Transaction` entry reads
+An arithmetic result that is not a number keeps the old value without rejecting and counts as a dropped write
+([storage](HostRuntime.md#storage)). Only an arithmetic verb computes such a result: the value a `set` writes is
+evaluated first, and an expression that would be `NaN` is already `nothing` ([Numbers](Semantics/Numbers.md)), so
+`set P to 0 / 0` resets the field to its default like `set P to nothing`, without counting a dropped write, while a
+value the cast to the field's type turns into `nothing` rejects the block with `#typeMismatch`. The `@Transaction` entry reads
 `status` (`#applied` or `#rejected`), `reason` (`nothing` when applied) and `conflicts` (0 on one host), and its
 `.@id` is the transaction's number from 1.
 
@@ -3027,7 +3031,8 @@ evaluation result.
 
 The extension namespace `host` belongs to GES. A host that offers the *standard host library* gives the compiler its
 catalog and the host its function; without it, and for every name the library does not have, a `:host` call is
-`validate.missingCallable`.
+`validate.missingCallable`. An embedding cannot register its own extension in it: the Bridge registries reject one at
+registration ([Public API](PublicApi.md#handle-sources)).
 
 | Call | Result |
 | --- | --- |

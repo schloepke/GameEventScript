@@ -205,7 +205,7 @@ public sealed class GesBridgeExtensionRegistry : IGesExtensionRegistry
     /// </summary>
     /// <param name="extensionTypes">Types annotated with <see cref="GesExtensionAttribute"/>.</param>
     /// <returns>The validated registry.</returns>
-    /// <exception cref="ArgumentException">An extension declaration is invalid or a signature is duplicated.</exception>
+    /// <exception cref="ArgumentException">An extension declaration is invalid, uses the namespace <c>host</c> of <see cref="GesHostLibrary"/>, or a signature is duplicated.</exception>
     public static GesBridgeExtensionRegistry Create(params Type[] extensionTypes) => Create((IEnumerable<Type>)extensionTypes);
 
     /// <summary>
@@ -213,7 +213,7 @@ public sealed class GesBridgeExtensionRegistry : IGesExtensionRegistry
     /// </summary>
     /// <param name="extensionTypes">Types annotated with <see cref="GesExtensionAttribute"/>.</param>
     /// <returns>The validated registry.</returns>
-    /// <exception cref="ArgumentException">An extension declaration is invalid or a signature is duplicated.</exception>
+    /// <exception cref="ArgumentException">An extension declaration is invalid, uses the namespace <c>host</c> of <see cref="GesHostLibrary"/>, or a signature is duplicated.</exception>
     public static GesBridgeExtensionRegistry Create(IEnumerable<Type> extensionTypes) => Create(extensionTypes, []);
 
     internal static GesBridgeExtensionRegistry Create(IEnumerable<Type> extensionTypes, IEnumerable<object> instances)
@@ -260,6 +260,8 @@ public sealed class GesBridgeExtensionRegistry : IGesExtensionRegistry
     {
         var extensionAttribute = extensionType.GetCustomAttribute<GesExtensionAttribute>() ??
                                  throw new ArgumentException($"CLR extension type '{extensionType.FullName}' must declare GesExtensionAttribute.", nameof(extensionType));
+        if (extensionAttribute.Name == GesHostLibrary.Namespace)
+            throw new ArgumentException($"CLR extension type '{extensionType.FullName}' cannot use the namespace '{GesHostLibrary.Namespace}', which belongs to the host library.", nameof(extensionType));
 
         var flags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | (instance is null ? 0 : BindingFlags.Instance);
         foreach (var method in extensionType.GetMethods(flags))

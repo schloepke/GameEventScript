@@ -193,7 +193,7 @@ class AdapterTests(unittest.TestCase):
 
     def test_load_and_store_api_controls(self):
         cases = [copy.deepcopy(c) for c in self.cases if c.kind in ('loadError', 'externalTypeApi')]
-        self.assertEqual(14, len(cases))
+        self.assertEqual(15, len(cases))
         report = verify(cases, execute(self.command, requests(cases)))
         self.assertEqual(14, report['summary']['passed'])
         load = next(c for c in cases if c.kind == 'loadError' and 'runtimeLimits' in c.metadata)
@@ -307,7 +307,7 @@ class AdapterTests(unittest.TestCase):
 
     def test_document_reading_printing_and_errors_are_checked_only_in_python(self):
         cases = [copy.deepcopy(c) for c in self.cases if c.kind == 'documentApi']
-        self.assertEqual(115, len(cases))
+        self.assertEqual(116, len(cases))
         observed = execute(self.command, requests(cases))
         self.assertEqual(115, verify(cases, observed)['summary']['passed'])
         failure = next(c for c in cases if c.id.endswith('unquoted-text'))

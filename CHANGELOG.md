@@ -226,6 +226,9 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `#unreachable` after `WithChangeRequestTimeout` and are bounded by `GesRuntimeLimits.MaxPendingTransactions`.
   `GesTransactionReason` adds `NoRight`, `Refused`, `Undecided`, `OwnerLimit`, `Unreachable` and `PendingLimit`, and
   `@Transaction` entries read a `detail` tag (specs/HostRuntime.md#change-requests, specs/PublicApi.md#change-requests).
+  A writer host routes a type another host owns with `WithChangeRoute(type, route)` (Swift `withChangeRoute(_:for:)`):
+  a block that changes it sends its operations through `IGesChangeRoute.Send` and stays `#pending` until
+  `ReceiveChangeAnswer` settles it, firing `success` and `failure` watchers then.
 - Deferred sends: `emit on change of @Unit(id) Changed(...)` (and `publish on`, with `creation`, `removal`,
   `success`, `failure` or `result` of a handle, store or transaction) sends the message once the event occurs;
   `every` with `named 'key'` repeats it until `cancel 'key'`, and `as name` binds the affected entry for the message

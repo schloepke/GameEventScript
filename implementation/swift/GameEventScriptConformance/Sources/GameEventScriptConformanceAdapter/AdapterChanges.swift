@@ -7,6 +7,7 @@ import GameEventScriptRuntime
 // of the handle setup, the submit and answer actions and the proposals and answers of one phase.
 final class AdapterChanges: GesChangeAnswerSink {
     private var answers: [[String: Any]] = []
+    fileprivate var sends: [[String: Any]] = []
     fileprivate var proposals: [[String: Any]] = []
     // The proposals the participants left pending, by transaction id, which a later accepting answer writes.
     fileprivate var pending: [Int64: GesChangeProposal] = [:]
@@ -23,9 +24,20 @@ final class AdapterChanges: GesChangeAnswerSink {
             for item in decisions { _ = try decision(item.value, name == "validators" ? "undecided" : "later") }
         }
         try Validation.require(Int64(try store.text("changeTimeoutMicroseconds")).map { $0 >= 0 } == true)
+        guard let routes = try store.required("routes").objectValue, routes.allSatisfy({ $0.value.stringValue != nil }) else {
+            throw ConformanceExecutionError.invalidInput("Invalid change routes.")
+        }
     }
 
-    func register(_ builder: GesHostBuilder, _ store: Input) throws {
+    func register(_ builder: GesHostBuilder, _ store: Input, _ types: [GesHandleType]) throws {
+        var routes: [String: ScriptedRoute] = [:]
+        for item in try store.required("routes").objectValue ?? [] {
+            let name = item.value.stringValue!
+            let route = routes[name] ?? ScriptedRoute(self, name)
+            routes[name] = route
+            guard let type = types.first(where: { $0.name == item.key }) else { throw ConformanceExecutionError.invalidInput("Unknown routed type.") }
+            try builder.withChangeRoute(route, for: type)
+        }
         for item in try store.required("validators").objectValue ?? [] { try builder.withChangeValidator(ScriptedValidator(item.value), for: item.key) }
         for item in try store.required("participants").objectValue ?? [] { try builder.withChangeParticipant(ScriptedParticipant(self, item.value), for: item.key) }
         builder.withChangeRequestTimeout(Int64(try store.text("changeTimeoutMicroseconds"))!)
@@ -34,11 +46,13 @@ final class AdapterChanges: GesChangeAnswerSink {
     func clear() {
         answers.removeAll()
         proposals.removeAll()
+        sends.removeAll()
     }
 
     func capture(_ observation: inout [String: Any]) {
         observation["changeAnswers"] = answers
         observation["changeProposals"] = proposals
+        observation["changeSends"] = sends
     }
 
     func changeAnswered(_ request: GesChangeRequest, answer: GesChangeAnswer) {
@@ -63,6 +77,31 @@ final class AdapterChanges: GesChangeAnswerSink {
         if decision.accepted, let proposal = pending[id] { try handles!.apply(host, proposal.changes) }
         pending[id] = nil
         return true
+    }
+
+    // Gives the host the owner's answer to a sent request and reports whether the host still waited for it.
+    static func receive(_ host: GameEventScriptHost, _ target: Input) throws -> Bool {
+        let (id, reason, detail) = try received(target)
+        return try host.receiveChangeAnswer(id, reason: reason, detail: detail)
+    }
+
+    static func validateReceive(_ target: Input) throws { _ = try received(target) }
+
+    private static func received(_ target: Input) throws -> (Int64, GesTransactionReason, String?) {
+        try Validation.fields(target, ["id", "decision"])
+        guard let id = target["id"]?.integerValue, id >= 0 else { throw ConformanceExecutionError.invalidInput("Invalid received change answer.") }
+        let raw = try target.required("decision")
+        if let word = raw.stringValue {
+            guard word == "accept" else { throw ConformanceExecutionError.invalidInput("Invalid received change answer.") }
+            return (Int64(id), .none, nil)
+        }
+        try Validation.fields(raw, ["reject"], optional: ["detail"])
+        let name = try raw.text("reject").lowercased()
+        guard let reason = GesTransactionReason.allCases.first(where: { String(describing: $0).lowercased() == name }), reason != .none else {
+            throw ConformanceExecutionError.invalidInput("A rejection has a reason.")
+        }
+        if let detail = raw["detail"], detail.stringValue == nil { throw ConformanceExecutionError.invalidInput("Invalid rejection detail.") }
+        return (Int64(id), reason, raw["detail"]?.stringValue)
     }
 
     static func validateSubmit(_ target: Input) throws { _ = try request(target) }
@@ -142,6 +181,34 @@ final class AdapterChanges: GesChangeAnswerSink {
 
 private struct ScriptedChangeError: Error, CustomStringConvertible {
     let description: String
+}
+
+// Records each sent request with its operations, copied during the call; a route named `fail` throws.
+private final class ScriptedRoute: GesChangeRoute {
+    private unowned let owner: AdapterChanges
+    private let name: String
+
+    init(_ owner: AdapterChanges, _ name: String) {
+        self.owner = owner
+        self.name = name
+    }
+
+    func send(_ transactionId: Int64, operations: [GesChangeOperation]) throws {
+        owner.sends.append(["id": transactionId, "route": name, "operations": try operations.map(Self.sent)])
+        if name == "fail" { throw ScriptedChangeError(description: "The scripted route fails.") }
+    }
+
+    private static func sent(_ operation: GesChangeOperation) throws -> [String: Any] {
+        var item: [String: Any] = ["verb": String(describing: operation.verb), "type": operation.typeName]
+        if let entry = operation.entry { item["entry"] = entry.description }
+        if let field = operation.field { item["field"] = field }
+        if operation.index != 0 { item["index"] = operation.index }
+        switch operation.verb {
+        case .removeFirst, .remove, .removeAll: break
+        default: item["value"] = try RuntimeValues.encode(operation.operand)
+        }
+        return item
+    }
 }
 
 private final class ScriptedValidator: GesChangeValidator {

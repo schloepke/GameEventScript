@@ -33,7 +33,14 @@ internal partial class GesVirtualMachine
     private void ExecuteTransactionStore(in GesBytecodeInstruction instruction)
     {
         var storage = Storage;
-        if (storage.Rejected || PendingRow(storage, instruction) is not { } pending) return;
+        if (storage.Rejected) return;
+        if (storage.Routed(FetchStringByPointer(instruction.StringIndex)) is { } routed)
+        {
+            RecordStore(storage, routed, instruction);
+            return;
+        }
+
+        if (PendingRow(storage, instruction) is not { } pending) return;
         var (store, row) = pending;
         ref readonly var value = ref Register(instruction.AU);
         var field = instruction.CU;
@@ -84,7 +91,14 @@ internal partial class GesVirtualMachine
     private void ExecuteTransactionArithmetic(in GesBytecodeInstruction instruction)
     {
         var storage = Storage;
-        if (storage.Rejected || PendingRow(storage, instruction) is not { } pending) return;
+        if (storage.Rejected) return;
+        if (storage.Routed(FetchStringByPointer(instruction.StringIndex)) is { } routed)
+        {
+            RecordArithmetic(storage, routed, instruction);
+            return;
+        }
+
+        if (PendingRow(storage, instruction) is not { } pending) return;
         var (store, row) = pending;
         var field = instruction.CU;
         if (field >= store.FieldCount)
@@ -161,6 +175,12 @@ internal partial class GesVirtualMachine
         if (kind == GesTransactionVerbKind.Reject)
         {
             storage.Reject((GesTransactionReason)instruction.CU);
+            return;
+        }
+
+        if (storage.Routed(FetchStringByPointer(instruction.StringIndex)) is { } routed)
+        {
+            RecordVerb(storage, routed, kind, instruction);
             return;
         }
 
@@ -291,6 +311,7 @@ internal partial class GesVirtualMachine
         var id = Storage.Commit(_handleContext!.RuntimeObserver, this);
         _transactionCursor = 0;
         _transactionRow = -1;
+        if (Storage.PendingSend is not null) _handleContext.SendChange();
         if (Storage.Events.Count > 0) _handleContext.FireStoreWatchers();
         if ((instruction.InstructionFlags & GesInstructionFlag.WithHandle) == 0) return;
         var handle = new GesValue();
@@ -416,6 +437,153 @@ internal partial class GesVirtualMachine
 
         for (var index = 0; index < handles.Count; index++) LoadShadow(storage, store, handles[index]);
         return true;
+    }
+
+    // Records a store verb on a type another host owns as a change request operation (specs/HostRuntime.md#change-requests);
+    // the owner checks the state, so the writer rejects only what no request can carry.
+    private void RecordStore(GesStorage storage, GesRoutedType routed, in GesBytecodeInstruction instruction)
+    {
+        if (RoutedEntry(storage, routed, in Register(instruction.YRegister)) is not { } entry) return;
+        ref readonly var value = ref Register(instruction.AU);
+        var field = instruction.CU;
+        if (field == WholeRecord)
+        {
+            if (value.IsNothing) storage.Reject(GesTransactionReason.TypeMismatch);
+            else storage.Record(routed, new GesChangeOperation(GesChangeVerb.Set, routed.Type.Name, entry, null, 0, value));
+            return;
+        }
+
+        if (field >= routed.FieldNames.Length)
+        {
+            storage.Reject(GesTransactionReason.TypeMismatch);
+            return;
+        }
+
+        var cast = (instruction.InstructionFlags & GesInstructionFlag.CheckedCast) != 0;
+        var written = cast && Register(instruction.DU).IsNothing;
+        var index = 0;
+        if ((instruction.InstructionFlags & GesInstructionFlag.Element) != 0)
+        {
+            if (value.IsNothing || written)
+            {
+                storage.Reject(GesTransactionReason.TypeMismatch);
+                return;
+            }
+
+            if (RoutedIndex(storage, in Register(instruction.BU)) is not { } element) return;
+            index = element;
+        }
+        else if (value.IsNothing && !written && cast)
+        {
+            storage.Reject(GesTransactionReason.TypeMismatch);
+            return;
+        }
+
+        storage.Record(routed, new GesChangeOperation(GesChangeVerb.Set, routed.Type.Name, entry, routed.FieldNames[field], index, written ? default : value));
+    }
+
+    private void RecordArithmetic(GesStorage storage, GesRoutedType routed, in GesBytecodeInstruction instruction)
+    {
+        if (RoutedEntry(storage, routed, in Register(instruction.YRegister)) is not { } entry) return;
+        var field = instruction.CU;
+        if (field >= routed.FieldNames.Length)
+        {
+            storage.Reject(GesTransactionReason.TypeMismatch);
+            return;
+        }
+
+        var index = 0;
+        if ((instruction.InstructionFlags & GesInstructionFlag.Element) != 0)
+        {
+            if (RoutedIndex(storage, in Register(instruction.BU)) is not { } element) return;
+            index = element;
+        }
+
+        var verb = (GesTransactionOperator)instruction.DU switch
+        {
+            GesTransactionOperator.Add => GesChangeVerb.Add,
+            GesTransactionOperator.Subtract => GesChangeVerb.Subtract,
+            GesTransactionOperator.Scale => GesChangeVerb.Scale,
+            GesTransactionOperator.Raise => GesChangeVerb.Raise,
+            _ => GesChangeVerb.Lower,
+        };
+        storage.Record(routed, new GesChangeOperation(verb, routed.Type.Name, entry, routed.FieldNames[field], index, Register(instruction.AU)));
+    }
+
+    private void RecordVerb(GesStorage storage, GesRoutedType routed, GesTransactionVerbKind kind, in GesBytecodeInstruction instruction)
+    {
+        var name = routed.Type.Name;
+        switch (kind)
+        {
+            case GesTransactionVerbKind.SetDefaults:
+                // The owner's defaults apply; the writer keeps none.
+                return;
+            case GesTransactionVerbKind.RemoveStore:
+                storage.Record(routed, new GesChangeOperation(GesChangeVerb.RemoveAll, name, null, null, 0, default));
+                return;
+            case GesTransactionVerbKind.RemoveEntry:
+                if (RoutedEntry(storage, routed, in Register(instruction.YRegister)) is { } key)
+                    storage.Record(routed, new GesChangeOperation(GesChangeVerb.Remove, name, key, null, 0, default));
+                return;
+            case GesTransactionVerbKind.RemoveParts:
+                if (Register(instruction.YRegister).ObjectValue is not GesHandle root || root.HasPart || routed.Type.Root is not { } rootType ||
+                    !string.Equals(root.TypeName, rootType.Name, StringComparison.Ordinal))
+                {
+                    storage.Reject(GesTransactionReason.TypeMismatch);
+                    return;
+                }
+
+                storage.Record(routed, new GesChangeOperation(GesChangeVerb.RemoveAll, name, root.HasVersion || !root.Ref.IsNothing || root.Projection.Length > 0 ? root.WithView(default, "") : root, null, 0, default));
+                return;
+        }
+
+        if (RoutedEntry(storage, routed, in Register(instruction.YRegister)) is not { } entry) return;
+        var field = instruction.CU;
+        if (field >= routed.FieldNames.Length)
+        {
+            storage.Reject(GesTransactionReason.TypeMismatch);
+            return;
+        }
+
+        if (kind == GesTransactionVerbKind.Append)
+        {
+            ref readonly var value = ref Register(instruction.AU);
+            if (value.IsNothing) storage.Reject(GesTransactionReason.TypeMismatch);
+            else storage.Record(routed, new GesChangeOperation(GesChangeVerb.Append, name, entry, routed.FieldNames[field], 0, value));
+            return;
+        }
+
+        storage.Record(routed, new GesChangeOperation(GesChangeVerb.RemoveFirst, name, entry, routed.FieldNames[field], 0, default));
+    }
+
+    // The entry of a routed type from a handle of it, without version, ref or projection; null rejects.
+    private static GesHandle? RoutedEntry(GesStorage storage, GesRoutedType routed, in GesValue value)
+    {
+        if (value.ObjectValue is not GesHandle handle || !string.Equals(handle.TypeName, routed.Type.Name, StringComparison.Ordinal))
+        {
+            storage.Reject(GesTransactionReason.TypeMismatch);
+            return null;
+        }
+
+        return handle.HasVersion || !handle.Ref.IsNothing || handle.Projection.Length > 0 ? handle.WithView(default, "") : handle;
+    }
+
+    // A one-based list element position for a routed operation; the owner checks it against the list.
+    private static int? RoutedIndex(GesStorage storage, in GesValue index)
+    {
+        if (index.Kind != Integer || index.Unit != UnitNone)
+        {
+            storage.Reject(GesTransactionReason.TypeMismatch);
+            return null;
+        }
+
+        if (index.IntegerValue < 1 || index.IntegerValue > int.MaxValue)
+        {
+            storage.Reject(GesTransactionReason.IndexOutOfBounds);
+            return null;
+        }
+
+        return (int)index.IntegerValue;
     }
 
     // The index of a list element inside the list's bounds; anything else rejects the block.

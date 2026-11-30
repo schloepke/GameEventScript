@@ -300,3 +300,20 @@ public interface IGesChangeAnswerSink
     /// <param name="answer">The answer.</param>
     void ChangeAnswered(GesChangeRequest request, GesChangeAnswer answer);
 }
+
+/// <summary>
+/// The writer's way to the owner of an external handle type that another host owns (specs/HostRuntime.md#change-requests):
+/// a transaction block that changes the type sends its operations here as one change request, and the block's
+/// transaction stays pending until <see cref="GameEventScriptHost.ReceiveChangeAnswer"/> settles it.
+/// </summary>
+public interface IGesChangeRoute
+{
+    /// <summary>Sends the operations of one committed block to the owner; called during the block's commit.</summary>
+    /// <param name="transactionId">The writer's own transaction id of the block, which the answer names.</param>
+    /// <param name="operations">The operations in block order; the list is valid only during the call.</param>
+    /// <remarks>
+    /// An exception other than <see cref="GesFatalRuntimeException"/> settles the transaction at once as rejected with
+    /// <see cref="GesTransactionReason.Unreachable"/>. The route may answer at once, during this call.
+    /// </remarks>
+    void Send(long transactionId, IReadOnlyList<GesChangeOperation> operations);
+}

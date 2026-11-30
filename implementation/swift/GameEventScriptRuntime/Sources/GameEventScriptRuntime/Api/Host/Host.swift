@@ -113,6 +113,7 @@ public final class GameEventScriptHost {
         self.clock = clock.map(GesClockSource.init)
         random = GesRandomGenerator(seed: seed ?? GesRandomGenerator.entropySeed(), sequence: sequence, maxScopeDepth: limits.maxRandomScopeDepth)
         storage = GesStorage(logCapacity: limits.maxTransactionLog)
+        storage.pendingLimit = limits.maxPendingTransactions
         handleResolvers[GesHandleType.transactionTypeName] = GesHandleBinding(type: .transaction, resolver: storage.log)
     }
 
@@ -1539,14 +1540,14 @@ extension GameEventScriptHost {
         // What already holds: a transaction's outcome, an absent entry's removal, a present entry's creation.
         var holds = false
         if transaction {
-            guard key!.id.kind == .integer, let reason = storage.log.outcome(key!.id.asInteger) else { return false }
-            switch condition {
-            case .success: holds = reason == .none
-            case .failure: holds = reason != .none
-            case .result: holds = true
-            default: holds = false
+            guard key!.id.kind == .integer else { return false }
+            // A pending transaction waits for its owner's answer; a settled one fires at once or never.
+            if let reason = storage.log.outcome(key!.id.asInteger) {
+                holds = Self.outcomeHolds(condition, reason)
+                if !holds { return false }
+            } else if !storage.log.isPending(key!.id.asInteger) {
+                return false
             }
-            if !holds { return false }
         } else if mode == .entry, let store {
             let present: Bool?
             if store.source == nil {
@@ -1654,6 +1655,28 @@ extension GameEventScriptHost {
         }
         firingWatchers.removeAll(keepingCapacity: true)
         storage.events.removeAll(keepingCapacity: true)
+    }
+
+    private static func outcomeHolds(_ condition: GesWatchCondition, _ reason: GesTransactionReason) -> Bool {
+        switch condition {
+        case .success: reason == .none
+        case .failure: reason != .none
+        case .result: true
+        default: false
+        }
+    }
+
+    // Fires or ends the deferred sends that wait for a pending transaction the owner settled, in setup order.
+    func fireTransactionWatchers(_ id: Int64, _ reason: GesTransactionReason) {
+        if watchers.isEmpty { return }
+        firingWatchers.removeAll(keepingCapacity: true)
+        for watcher in watchers where watcher.mode == .transaction && watcher.key!.id.asInteger == id { firingWatchers.append(watcher) }
+        for position in firingWatchers.indices {
+            let watcher = firingWatchers[position]
+            if !watcher.watching { continue }
+            if Self.outcomeHolds(watcher.condition, reason) { fire(watcher, watcher.key!, removal: false) } else { endWatching(watcher) }
+        }
+        firingWatchers.removeAll(keepingCapacity: true)
     }
 
     private static func matches(_ watcher: GesWatcher, _ key: GesHandle) -> Bool {

@@ -20,8 +20,8 @@ public enum GesHandleAccess
     Writable,
 
     /// <summary>
-    /// The type is read only for scripts, which may later propose changes to its owner (step 5); a block that writes it
-    /// is a compile error.
+    /// Another host owns the type and accepts changes to it: this host serves it from a cache, and a block that writes it
+    /// sends its owner a change request (specs/HostRuntime.md#change-requests).
     /// </summary>
     AcceptsChanges,
 

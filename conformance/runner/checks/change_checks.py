@@ -1,7 +1,7 @@
 # Copyright 2026 Stephan Schlöpke
 # SPDX-License-Identifier: Apache-2.0
-"""Change requests to an owner host: scripted native decisions, the submit and answer actions and the observed proposals
-and answers (specs/Conformance/MarkdownFormat.md#change-requests)."""
+"""Change requests to an owner host and from a writer host: scripted native decisions and routes, the submit and answer
+actions and the observed proposals, answers and sends (specs/Conformance/MarkdownFormat.md#change-requests)."""
 import re
 
 from core.corpus import InvalidDocument, closed
@@ -16,6 +16,10 @@ TAG = re.compile(r'[a-z][A-Za-z0-9]*\Z')
 # Validators decide accept, reject, undecided (no decision) or fail (throw); participants accept, reject, decide later or fail.
 VALIDATOR_DECISIONS = ('accept', 'undecided', 'fail')
 PARTICIPANT_DECISIONS = ('accept', 'later', 'fail')
+# The observation fields of one runtime phase.
+FIELDS = ('changeAnswers', 'changeProposals', 'changeSends')
+# Verbs whose operation carries an operand.
+OPERAND_VERBS = ('set', 'add', 'subtract', 'scale', 'raise', 'lower', 'append')
 
 
 def decision(raw, plain, label):
@@ -79,6 +83,44 @@ def answer_action(raw):
     return item
 
 
+def routes(raw):
+    """The routes of a writer host: handle types without @ mapped to route names; a route named `fail` throws."""
+    if not isinstance(raw, dict) or any(not isinstance(name, str) or not TYPE_NAME.fullmatch(name) or not isinstance(route, str) or not TAG.fullmatch(route)
+                                        for name, route in raw.items()):
+        raise InvalidDocument('routes map handle types without @ to route names')
+    return dict(raw)
+
+
+def receive_action(raw):
+    """The owner's answer to a sent request: the writer's transaction id and `accept` or a rejection with any reason."""
+    closed(raw, {'id', 'decision'}, 'received change answer')
+    integer(raw.get('id'), 'A received change answer id', 0)
+    return decision(raw.get('decision'), ('accept',), 'A received change answer')
+
+
+def sends(raw, value):
+    if not isinstance(raw, list):
+        raise InvalidDocument('Expected a change send sequence')
+    result = []
+    for item in raw:
+        closed(item, {'id', 'route', 'operations'}, 'change send')
+        integer(item.get('id'), 'A change send id', 1)
+        if not isinstance(item.get('route'), str) or not TAG.fullmatch(item['route']):
+            raise InvalidDocument('A change send names its route')
+        operations = item.get('operations')
+        if not isinstance(operations, list) or not operations:
+            raise InvalidDocument('A change send has operations')
+        normalized = []
+        for raw_operation in operations:
+            closed(raw_operation, {'verb', 'type', 'entry', 'field', 'index', 'value'}, 'sent change operation')
+            operation({key: item for key, item in raw_operation.items() if key != 'value'})
+            if ('value' in raw_operation) != (raw_operation['verb'] in OPERAND_VERBS):
+                raise InvalidDocument('A sent operation has a value exactly when its verb takes an operand')
+            normalized.append({key: value(item) if key == 'value' else item for key, item in raw_operation.items()})
+        result.append({'id': item['id'], 'route': item['route'], 'operations': normalized})
+    return result
+
+
 def answers(raw, expectation):
     if not isinstance(raw, list):
         raise InvalidDocument('Expected a change answer sequence')
@@ -126,13 +168,19 @@ def validate(exp, value):
         answers(exp['changeAnswers'], True)
     if 'changeProposals' in exp:
         proposals(exp['changeProposals'], value)
+    if 'changeSends' in exp:
+        sends(exp['changeSends'], value)
 
 
 def compare(exp, obs, value, check):
-    """The answers and proposals of one phase, in the order the host gave them; an expectation without them checks none."""
+    """The answers, proposals and sends of one phase, in the order the host gave them; an expectation without them checks
+    none."""
     observed_answers = answers(obs.get('changeAnswers'), False)
     observed_proposals = proposals(obs.get('changeProposals'), value)
+    observed_sends = sends(obs.get('changeSends'), value)
     if 'changeAnswers' in exp:
         check('/changeAnswers', exp['changeAnswers'], observed_answers)
     if 'changeProposals' in exp:
         check('/changeProposals', proposals(exp['changeProposals'], value), observed_proposals)
+    if 'changeSends' in exp:
+        check('/changeSends', sends(exp['changeSends'], value), observed_sends)

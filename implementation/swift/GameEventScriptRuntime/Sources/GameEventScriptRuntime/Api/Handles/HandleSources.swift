@@ -10,8 +10,8 @@ public enum GesHandleAccess: Int, Sendable {
     /// The host owns the type through a writable source, so its blocks commit changes to it.
     case writable
 
-    /// The type is read only for scripts, which may later propose changes to its owner; a block that writes it is a
-    /// compile error.
+    /// Another host owns the type and accepts changes to it: this host serves it from a cache, and a block that writes it
+    /// sends its owner a change request (specs/HostRuntime.md#change-requests).
     case acceptsChanges
 
     /// The type is read only for scripts, its owner included; a block that writes it is a compile error.

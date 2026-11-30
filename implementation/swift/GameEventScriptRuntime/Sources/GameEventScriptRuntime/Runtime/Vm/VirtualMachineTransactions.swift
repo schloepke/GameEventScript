@@ -22,7 +22,13 @@ extension GesVirtualMachine {
 
     func executeTransactionStore(_ instruction: GesBytecodeInstruction) throws {
         let storage = self.storage
-        guard !storage.rejected, let (store, row) = try pendingRow(storage, instruction) else { return }
+        if storage.rejected { return }
+        if let routed = storage.routed(text(instruction.word1)) {
+            recordStore(storage, routed, instruction)
+            return
+        }
+
+        guard let (store, row) = try pendingRow(storage, instruction) else { return }
         let value = self.value(Int(instruction.a))
         let field = instruction.c
         if field == Self.wholeRecord {
@@ -66,7 +72,13 @@ extension GesVirtualMachine {
 
     func executeTransactionArithmetic(_ instruction: GesBytecodeInstruction) throws {
         let storage = self.storage
-        guard !storage.rejected, let (store, row) = try pendingRow(storage, instruction) else { return }
+        if storage.rejected { return }
+        if let routed = storage.routed(text(instruction.word1)) {
+            recordArithmetic(storage, routed, instruction)
+            return
+        }
+
+        guard let (store, row) = try pendingRow(storage, instruction) else { return }
         let field = Int(instruction.c)
         if field >= store.fieldCount {
             storage.reject(.typeMismatch)
@@ -116,6 +128,11 @@ extension GesVirtualMachine {
         let kind = GesTransactionVerbKind(rawValue: instruction.d) ?? .reject
         if kind == .reject {
             storage.reject(GesTransactionReason(rawValue: instruction.c) ?? .none)
+            return
+        }
+
+        if let routed = storage.routed(text(instruction.word1)) {
+            recordVerb(storage, routed, kind, instruction)
             return
         }
 
@@ -228,6 +245,7 @@ extension GesVirtualMachine {
         let id = try storage.commit(handleContext!.runtimeObserver, self)
         transactionCursor = 0
         transactionRow = -1
+        if storage.pendingSend != nil { try handleContext!.sendChange() }
         if !storage.events.isEmpty { handleContext!.fireStoreWatchers() }
         if instruction.unitAndFlags & Self.withHandleFlag == 0 { return }
         let handle = GesHandle.fromWire(typeName: GesHandleType.transactionTypeName, id: .integer(id), version: .nothing, part: .nothing, isKeyed: false)
@@ -336,6 +354,138 @@ extension GesVirtualMachine {
         }
         for handle in handles { try loadShadow(storage, store, handle) }
         return true
+    }
+
+    // Records a store verb on a type another host owns as a change request operation (specs/HostRuntime.md#change-requests);
+    // the owner checks the state, so the writer rejects only what no request can carry.
+    private func recordStore(_ storage: GesStorage, _ routed: GesRoutedType, _ instruction: GesBytecodeInstruction) {
+        guard let entry = Self.routedEntry(storage, routed, value(Int(instruction.word2))) else { return }
+        let value = self.value(Int(instruction.a))
+        let field = instruction.c
+        if field == Self.wholeRecord {
+            if value.isNothing {
+                storage.reject(.typeMismatch)
+            } else {
+                storage.record(routed, GesChangeOperation(recorded: .set, routed.type.name, entry, nil, 0, value))
+            }
+            return
+        }
+
+        if Int(field) >= routed.fieldNames.count {
+            storage.reject(.typeMismatch)
+            return
+        }
+
+        let cast = instruction.unitAndFlags & Self.checkedCastFlag != 0
+        let written = cast && self.value(Int(instruction.d)).isNothing
+        var index = 0
+        if instruction.unitAndFlags & Self.elementFlag != 0 {
+            if value.isNothing || written {
+                storage.reject(.typeMismatch)
+                return
+            }
+            guard let element = Self.routedIndex(storage, self.value(Int(instruction.b))) else { return }
+            index = element
+        } else if value.isNothing && !written && cast {
+            storage.reject(.typeMismatch)
+            return
+        }
+
+        storage.record(routed, GesChangeOperation(recorded: .set, routed.type.name, entry, routed.fieldNames[Int(field)], index, written ? .nothing : value))
+    }
+
+    private func recordArithmetic(_ storage: GesStorage, _ routed: GesRoutedType, _ instruction: GesBytecodeInstruction) {
+        guard let entry = Self.routedEntry(storage, routed, value(Int(instruction.word2))) else { return }
+        let field = Int(instruction.c)
+        if field >= routed.fieldNames.count {
+            storage.reject(.typeMismatch)
+            return
+        }
+
+        var index = 0
+        if instruction.unitAndFlags & Self.elementFlag != 0 {
+            guard let element = Self.routedIndex(storage, value(Int(instruction.b))) else { return }
+            index = element
+        }
+
+        let verb: GesChangeVerb =
+            switch GesTransactionOperator(rawValue: instruction.d) ?? .add {
+            case .add: .add
+            case .subtract: .subtract
+            case .scale: .scale
+            case .raise: .raise
+            default: .lower
+            }
+        storage.record(routed, GesChangeOperation(recorded: verb, routed.type.name, entry, routed.fieldNames[field], index, value(Int(instruction.a))))
+    }
+
+    private func recordVerb(_ storage: GesStorage, _ routed: GesRoutedType, _ kind: GesTransactionVerbKind, _ instruction: GesBytecodeInstruction) {
+        let name = routed.type.name
+        let y = Int(instruction.word2)
+        switch kind {
+        case .setDefaults:
+            // The owner's defaults apply; the writer keeps none.
+            return
+        case .removeStore:
+            storage.record(routed, GesChangeOperation(recorded: .removeAll, name, nil, nil, 0, .nothing))
+            return
+        case .removeEntry:
+            if let key = Self.routedEntry(storage, routed, value(y)) { storage.record(routed, GesChangeOperation(recorded: .remove, name, key, nil, 0, .nothing)) }
+            return
+        case .removeParts:
+            guard let root = value(y).handleValue, !root.hasPart, let rootType = routed.type.root, root.typeName == rootType.name else {
+                storage.reject(.typeMismatch)
+                return
+            }
+            let key = root.hasVersion || !root.ref.isNothing || !root.projection.isEmpty ? root.withView(.nothing, "") : root
+            storage.record(routed, GesChangeOperation(recorded: .removeAll, name, key, nil, 0, .nothing))
+            return
+        default: break
+        }
+
+        guard let entry = Self.routedEntry(storage, routed, value(y)) else { return }
+        let field = Int(instruction.c)
+        if field >= routed.fieldNames.count {
+            storage.reject(.typeMismatch)
+            return
+        }
+
+        if kind == .append {
+            let value = self.value(Int(instruction.a))
+            if value.isNothing {
+                storage.reject(.typeMismatch)
+            } else {
+                storage.record(routed, GesChangeOperation(recorded: .append, name, entry, routed.fieldNames[field], 0, value))
+            }
+            return
+        }
+
+        storage.record(routed, GesChangeOperation(recorded: .removeFirst, name, entry, routed.fieldNames[field], 0, .nothing))
+    }
+
+    // The entry of a routed type from a handle of it, without version, ref or projection; nil rejects.
+    private static func routedEntry(_ storage: GesStorage, _ routed: GesRoutedType, _ value: GesValue) -> GesHandle? {
+        guard let handle = value.handleValue, handle.typeName == routed.type.name else {
+            storage.reject(.typeMismatch)
+            return nil
+        }
+
+        return handle.hasVersion || !handle.ref.isNothing || !handle.projection.isEmpty ? handle.withView(.nothing, "") : handle
+    }
+
+    // A one-based list element position for a routed operation; the owner checks it against the list.
+    private static func routedIndex(_ storage: GesStorage, _ index: GesValue) -> Int? {
+        guard index.kind == .integer, index.unit == .none, let position = index.integerValue else {
+            storage.reject(.typeMismatch)
+            return nil
+        }
+
+        if position < 1 || position > Int64(Int32.max) {
+            storage.reject(.indexOutOfBounds)
+            return nil
+        }
+
+        return Int(position)
     }
 
     // The index of a list element inside the list's bounds; anything else rejects the block.

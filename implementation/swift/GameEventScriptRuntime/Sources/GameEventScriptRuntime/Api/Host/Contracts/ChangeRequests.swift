@@ -78,6 +78,16 @@ public struct GesChangeOperation {
         self.index = index
         self.operand = operand
     }
+
+    // An operation a routed block records, whose entry, field and index already fit the verb.
+    init(recorded verb: GesChangeVerb, _ typeName: String, _ entry: GesHandle?, _ field: String?, _ index: Int, _ operand: GesValue) {
+        self.verb = verb
+        self.typeName = typeName
+        self.entry = entry
+        self.field = field
+        self.index = index
+        self.operand = operand
+    }
 }
 
 /// A change request to the owner of external handle types (specs/HostRuntime.md#change-requests): the operations of one
@@ -229,4 +239,19 @@ public protocol GesChangeAnswerSink: AnyObject {
     ///   - request: The request.
     ///   - answer: The answer.
     func changeAnswered(_ request: GesChangeRequest, answer: GesChangeAnswer)
+}
+
+/// The writer's way to the owner of an external handle type that another host owns (specs/HostRuntime.md#change-requests):
+/// a transaction block that changes the type sends its operations here as one change request, and the block's transaction
+/// stays pending until `GameEventScriptHost.receiveChangeAnswer(_:reason:detail:)` settles it.
+public protocol GesChangeRoute: AnyObject {
+    /// Sends the operations of one committed block to the owner; called during the block's commit. The route may answer
+    /// at once, during this call.
+    ///
+    /// - Parameters:
+    ///   - transactionId: The writer's own transaction id of the block, which the answer names.
+    ///   - operations: The operations in block order.
+    /// - Throws: Any error, which settles the transaction at once as rejected with `GesTransactionReason.unreachable`; a
+    ///   `GesFatalRuntimeError` ends the frame.
+    func send(_ transactionId: Int64, operations: [GesChangeOperation]) throws
 }

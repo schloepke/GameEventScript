@@ -555,8 +555,13 @@ is full.
 `answerChangeRequest` answers a request a participant left pending, as `AnswerChangeRequest` does. Its target is
 `{ id: 1, decision: accept }`: the owner's transaction id and either `accept` or `{ reject: refused, detail: tag }`. An
 accepting answer makes the scripted participant write the proposed states and report them as `reportChanges` does. It
-reports whether the request was pending. Both actions are allowed in `stepActions` and native-handler actions and accept
-`expectResult`.
+reports whether the request was pending.
+
+`receiveChangeAnswer` gives the host the owner's answer to a request it sent through a route, as `ReceiveChangeAnswer`
+does. Its target is `{ id: 1, decision: accept }`: the host's own transaction id of the sent block and either `accept`
+or `{ reject: reason, detail: tag }` with any [transaction reason](../Language.md#transaction-log). It reports whether
+the host still waited for that answer. All three actions are allowed in `stepActions` and native-handler actions and
+accept `expectResult`.
 
 ## Ordered steps
 
@@ -750,7 +755,7 @@ Text of the same spelling stay distinct.
 
 > **Since: Unreleased** — change requests
 
-Initialization and step expectations may assert `changeAnswers` and `changeProposals`, the
+Initialization and step expectations may assert `changeAnswers`, `changeProposals` and `changeSends`, the
 [change request](../HostRuntime.md#change-requests) answers the adapter's sink received and the proposals its
 participants were asked to decide during that phase, in order. An answer has `id` (the owner's transaction id, 0 for
 a request answered before it got one), `author`, `transaction`, `status` (`applied` or `rejected`) and, exactly when
@@ -758,7 +763,11 @@ rejected, `reason`, a [transaction reason](../Language.md#transaction-log) tag, 
 proposal has `id`, `author`, `transaction` and a nonempty `entries` list; each entry has `entry` (a handle's text
 form), `current` and `proposed` (records, or `{ type: ":Nothing" }` for an absent entry, in the
 [portable value shape](#portable-message-and-value-shape)) and `fields`, the distinct field paths the request changes,
-`field` or `field[index]`, empty for a created or removed entry. Omission makes no assertion.
+`field` or `field[index]`, empty for a created or removed entry. A send is one request the host sent through a route:
+`id` (the host's transaction id), `route` (the route's name) and a nonempty `operations` list in block order, each with
+`verb`, `type` and the optional `entry`, `field` and `index` of a submitted operation, and `value`, the operand in the
+portable value shape, exactly for `set`, `add`, `subtract`, `scale`, `raise`, `lower` and `append`. Omission makes no
+assertion.
 
 ### Handle setup
 
@@ -799,6 +808,7 @@ handles:
 | `validators` | mapping of type names without `@` to decisions | no | native [change validators](../HostRuntime.md#change-requests): `accept`, `undecided` (no decision), `fail` (throws) or `{ reject, detail }`; only `scriptApi` cases |
 | `participants` | mapping of type names without `@` to decisions | no | native change participants of read-only types: `accept`, `later` (leaves the request pending), `fail` or `{ reject, detail }`; only `scriptApi` cases |
 | `changeTimeoutMicroseconds` | canonical nonnegative Int64 decimal string | no | how long a request stays pending; default `"0"`, no timeout; only `scriptApi` cases |
+| `routes` | mapping of type names without `@` to route names | no | change routes of types another host owns: the adapter's route records each send under its name, and a route named `fail` throws; a routed type keeps a resolver only as a cache (`caches`) and has no source, validator or participant; only `scriptApi` cases |
 
 Each answer names one object by the handle's text form and has exactly one of `document` (GES document text, read
 against the state schema), `record` (a data literal of the state record), `missing: true` (the object does not

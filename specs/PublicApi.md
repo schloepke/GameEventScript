@@ -1539,8 +1539,9 @@ receives the declarations, the host one resolver per type that reads state. Cont
   `Catalog` to the compiler and `Extensions` to the host, each in front of its own catalog or registry. Without the
   catalog a `host` call is `validate.missingCallable`. The Bridge extension registries reject an extension in the
   namespace `host` at registration with `ArgumentException` (Swift `GesApiError.invalidArgument`).
-- `GesHandleAccess` marks what the compiler assumes of the given types: `ReadOnly` and `AcceptsChanges` make a block
-  that writes one `validate.invalidVerb`; `Writable` and `Unknown` compile it, and the host decides at commit.
+- `GesHandleAccess` marks what the compiler assumes of the given types: `ReadOnly` makes a block that writes one
+  `validate.invalidVerb`; `Writable`, `AcceptsChanges` and `Unknown` compile it, and the host decides at commit, where a
+  block on an `AcceptsChanges` type sends a [change request](#change-requests).
 
 ### Change requests
 
@@ -1561,6 +1562,8 @@ receives the declarations, the host one resolver per type that reads state. Cont
 | later answer | `GameEventScriptHost.AnswerChangeRequest(transactionId, decision)` returning `bool` | `answerChangeRequest(_:decision:) -> Bool` |
 | timeout | `GesHostBuilder.WithChangeRequestTimeout(microseconds)` | `withChangeRequestTimeout(_:)` |
 | pending limit | `GesRuntimeLimits.MaxPendingTransactions`, 64 by default | `maxPendingTransactions` |
+| route | `GesHostBuilder.WithChangeRoute(type, route)` with `interface IGesChangeRoute { void Send(transactionId, operations) }` | `withChangeRoute(_:for:) throws` with `protocol GesChangeRoute` and `send(_:operations:) throws` |
+| owner's answer | `GameEventScriptHost.ReceiveChangeAnswer(transactionId, reason, detail = null)` returning `bool` | `receiveChangeAnswer(_:reason:detail:) throws -> Bool` |
 
 - An operation's constructor throws `ArgumentException` (Swift `GesApiError.invalidArgument`) for an entry, field or
   index that does not fit the verb: every verb but `RemoveAll` names an entry of the type, `RemoveAll` none or a root
@@ -1569,6 +1572,11 @@ receives the declarations, the host one resolver per type that reads state. Cont
 - `WithChangeValidator` requires an owned source of the type registered before: the host's storage, a writable source
   or an authoritative resolver. `WithChangeParticipant` requires an authoritative read-only resolver with a state. Both
   refuse a second registration for a type.
+- `WithChangeRoute` takes an external handle type with a state other than `Transaction` and refuses a type this builder
+  already gave an owned source, and a second route for a type; `AddSource` and the resolver registrations refuse an
+  owned source of a routed type. A route's operations list is valid only during `Send`. `ReceiveChangeAnswer` throws
+  `ArgumentException` (Swift `GesApiError.invalidArgument`) for an undefined reason or a detail beside `None` or that
+  is no tag name, and returns false for an id that is no pending transaction of a route.
 - `Reject` accepts only `NoRight` and `Refused` and a detail that is a tag name without `#`. A null (Swift nil)
   decision of a validator, a throwing validator and a throwing participant reject with `Undecided`; a null decision of a
   participant leaves the request pending.

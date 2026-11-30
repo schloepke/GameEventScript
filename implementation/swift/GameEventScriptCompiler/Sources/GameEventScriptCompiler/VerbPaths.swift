@@ -82,7 +82,7 @@ enum GesVerbPaths {
         guard let type = handleTypes[typeName] else { return .failure(.init("Handle type '@\(typeName)' is not declared.")) }
         let record: GesRecord
         if !type.isInternal {
-            if let access = accessOf?(typeName), access == .readOnly || access == .acceptsChanges {
+            if let access = accessOf?(typeName), access == .readOnly {
                 return .failure(.init("'@\(typeName)' is read only for this host's scripts, so a transaction cannot change it."))
             }
             guard let external = externalRecord(type, path.location) else { return .failure(.init("'@\(typeName)' has no state, so a transaction cannot change it.")) }

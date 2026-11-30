@@ -67,6 +67,8 @@ public sealed class GesContext
 
     internal void FireStoreWatchers() => _host.FireStoreWatchers();
 
+    internal void SendChange() => _host.SendChangeFromContext();
+
     // Script sends hold no refs, so they skip the check of the public entry points.
     internal bool EmitUnchecked(GameEventScriptMessage message) => !string.IsNullOrWhiteSpace(message.Name) && _host.EmitFromContext(message);
 

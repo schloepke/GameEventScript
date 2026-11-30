@@ -65,15 +65,32 @@ class ChangeCheckTests(unittest.TestCase):
             with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
                 change_checks.validate({'changeProposals': [broken]}, identity)
 
+    def test_routes_and_sends(self):
+        self.assertEqual({'Target': 'north'}, change_checks.routes({'Target': 'north'}))
+        for broken in ([], {'@Target': 'north'}, {'Target': 'North'}, {'Target': 3}):
+            with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
+                change_checks.routes(broken)
+        sent = {'id': 2, 'route': 'north', 'operations': [{'verb': 'set', 'type': 'Target', 'entry': '@Target:3', 'field': 'strength', 'value': 7},
+                                                          {'verb': 'remove', 'type': 'Target', 'entry': '@Target:4'}]}
+        change_checks.validate({'changeSends': [sent]}, identity)
+        for broken in (dict(sent, id=0), dict(sent, route='North'), dict(sent, operations=[]),
+                       dict(sent, operations=[{'verb': 'set', 'type': 'Target', 'entry': '@Target:3'}]),
+                       dict(sent, operations=[{'verb': 'remove', 'type': 'Target', 'entry': '@Target:3', 'value': 1}])):
+            with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
+                change_checks.validate({'changeSends': [broken]}, identity)
+        self.assertEqual({'reject': 'unreachable'}, change_checks.receive_action({'id': 2, 'decision': {'reject': 'unreachable'}}))
+        with self.assertRaises(InvalidDocument):
+            change_checks.receive_action({'id': 2, 'decision': 'later'})
+
     def test_compare_checks_only_expected_channels(self):
         seen = []
-        observation = {'changeAnswers': [{'id': 1, 'author': 2, 'transaction': 1, 'status': 'applied'}], 'changeProposals': []}
+        observation = {'changeAnswers': [{'id': 1, 'author': 2, 'transaction': 1, 'status': 'applied'}], 'changeProposals': [], 'changeSends': []}
         change_checks.compare({}, observation, identity, lambda *args: seen.append(args))
         self.assertEqual([], seen)
         change_checks.compare({'changeAnswers': []}, observation, identity, lambda *args: seen.append(args))
         self.assertEqual([('/changeAnswers', [], observation['changeAnswers'])], seen)
         with self.assertRaises(InvalidDocument):
-            change_checks.compare({}, {'changeAnswers': None, 'changeProposals': []}, identity, lambda *args: None)
+            change_checks.compare({}, {'changeAnswers': None, 'changeProposals': [], 'changeSends': []}, identity, lambda *args: None)
 
 
 if __name__ == '__main__':

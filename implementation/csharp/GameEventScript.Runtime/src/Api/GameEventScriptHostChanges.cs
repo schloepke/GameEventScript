@@ -6,14 +6,16 @@ using System.Collections.Generic;
 using GameEventScript.Runtime;
 using GameEventScript.Runtime.Values;
 using GameEventScript.Runtime.Vm;
+using GameEventScript.Syntax;
 using static GameEventScript.Api.GesBytecodeTypeKind;
 
 namespace GameEventScript.Api;
 
 public sealed partial class GameEventScriptHost
 {
-    // The owner side of change requests (specs/HostRuntime.md#change-requests): the requests waiting for the next message
-    // boundary, the native checks by type and the requests a participant has yet to answer.
+    // Change requests (specs/HostRuntime.md#change-requests). The owner side: the requests waiting for the next message
+    // boundary, the native checks by type and the requests a participant has yet to answer. The writer side shares the
+    // pending list: a block sent through a route waits there, without request or sink, for the owner's answer.
     private Queue<(GesChangeRequest Request, IGesChangeAnswerSink Sink)>? _changeWork;
     private List<PendingChange>? _pendingChanges;
     private Dictionary<string, IGesChangeValidator>? _changeValidators;
@@ -79,7 +81,7 @@ public sealed partial class GameEventScriptHost
         if (_pendingChanges is not { } pending) return false;
         for (var index = 0; index < pending.Count; index++)
         {
-            if (pending[index].Id != transactionId) continue;
+            if (pending[index].Id != transactionId || pending[index].Sink is null) continue;
             var change = pending[index];
             pending.RemoveAt(index);
             SettleChange(change, decision.Reason, decision.Detail);
@@ -87,6 +89,55 @@ public sealed partial class GameEventScriptHost
         }
 
         return false;
+    }
+
+    /// <summary>
+    /// Settles a transaction that a block left pending by sending a change request through an
+    /// <see cref="IGesChangeRoute"/> (specs/HostRuntime.md#change-requests), with the owner's answer to it.
+    /// </summary>
+    /// <param name="transactionId">This host's transaction id of the block, as <see cref="IGesChangeRoute.Send"/> named it.</param>
+    /// <param name="reason">
+    /// <see cref="GesTransactionReason.None"/> when the owner applied the request, otherwise the reason it rejected it with.
+    /// </param>
+    /// <param name="detail">The detail tag name of a rejection, without <c>#</c>, or <see langword="null"/>.</param>
+    /// <returns>Whether the transaction was pending; an expired, settled or unknown one is not.</returns>
+    /// <remarks>The deferred sends that wait for the transaction fire now; the route may also answer during its send.</remarks>
+    /// <exception cref="ArgumentException">
+    /// <paramref name="reason"/> is undefined, or <paramref name="detail"/> is no tag name or comes with an application.
+    /// </exception>
+    public bool ReceiveChangeAnswer(long transactionId, GesTransactionReason reason, string? detail = null)
+    {
+        if (reason is < GesTransactionReason.None or > GesTransactionReason.PendingLimit) throw new ArgumentException($"The reason {reason} is not defined.", nameof(reason));
+        if (detail is not null && (reason == GesTransactionReason.None || !GesText.IsTagName(detail)))
+            throw new ArgumentException($"'{detail}' is no detail of this answer.", nameof(detail));
+        if (_pendingChanges is not { } pending) return false;
+        for (var index = 0; index < pending.Count; index++)
+        {
+            if (pending[index].Id != transactionId || pending[index].Sink is not null) continue;
+            var change = pending[index];
+            pending.RemoveAt(index);
+            SettleChange(change, reason, detail);
+            return true;
+        }
+
+        return false;
+    }
+
+    // Sends the block the last commit left pending through its route, and tracks it until the owner answers; a route that
+    // fails settles it as unreachable.
+    internal void SendChangeFromContext()
+    {
+        var storage = Storage;
+        var (id, routed) = storage.PendingSend!.Value;
+        var change = new PendingChange(id, null, null, _changeTimeout > 0 ? SaturatingAdd(_clock.ElapsedMicroseconds, _changeTimeout) : long.MaxValue);
+        (_pendingChanges ??= []).Add(change);
+        try { routed.Route.Send(id, storage.Operations); }
+        catch (GesFatalRuntimeException) { throw; }
+        catch (Exception)
+        {
+            if (_pendingChanges.Remove(change)) SettleChange(change, GesTransactionReason.Unreachable, null);
+        }
+        finally { storage.ClearRoutedSend(); }
     }
 
     internal void SetChangeHandling(Dictionary<string, IGesChangeValidator>? validators, Dictionary<string, IGesChangeParticipant>? participants, long timeout)
@@ -461,7 +512,8 @@ public sealed partial class GameEventScriptHost
         Storage.Log.Settle(change.Id, reason, detail);
         if (reason == GesTransactionReason.None) _observer?.TransactionCommitted(change.Id, 0);
         else _observer?.TransactionRejected(change.Id, reason);
-        change.Sink.ChangeAnswered(change.Request, new GesChangeAnswer(change.Id, reason, detail));
+        change.Sink?.ChangeAnswered(change.Request!, new GesChangeAnswer(change.Id, reason, detail));
+        FireTransactionWatchers(change.Id, reason);
     }
 
     // Answers the pending requests whose deadline passed with Unreachable.
@@ -502,11 +554,11 @@ public sealed partial class GameEventScriptHost
         }
     }
 
-    private sealed class PendingChange(long id, GesChangeRequest request, IGesChangeAnswerSink sink, long deadline)
+    private sealed class PendingChange(long id, GesChangeRequest? request, IGesChangeAnswerSink? sink, long deadline)
     {
         internal long Id { get; } = id;
-        internal GesChangeRequest Request { get; } = request;
-        internal IGesChangeAnswerSink Sink { get; } = sink;
+        internal GesChangeRequest? Request { get; } = request;
+        internal IGesChangeAnswerSink? Sink { get; } = sink;
         internal long Deadline { get; } = deadline;
     }
 }

@@ -782,6 +782,24 @@ answers it with `#unreachable`, and a pending request keeps the host from being 
 request with id 0 and every pending one with `#unreachable`. The observer receives `TransactionCommitted(id, 0)` or
 `TransactionRejected(id, reason)` when a pending request is settled.
 
+**Sending.** A host sends change requests for a type another side owns through a *route*,
+`WithChangeRoute(type, route)` (Swift `withChangeRoute(_:for:)`): an `IGesChangeRoute` (Swift `GesChangeRoute`) per external
+type with a state that has no owned source on this host, usually one network connection for the types of one owner. A
+block that writes only routed types of one route stages no state: its commit records the verbs as `GesChangeOperation`s
+in block order, takes the next transaction id, logs it as `#pending` and calls `Send(id, operations)` on the route
+before the handler continues; the operations are valid only during the call. A block that also writes a type of
+another source or route is `#severalSources`, and while `MaxPendingTransactions` transactions are pending the block is
+`#pendingLimit`, both without a send. A record write records `Set` without a field, a field write `Set` with the field
+and the index of a list element, `remove` records `Remove` and `remove all` `RemoveAll`; operands are the script's
+values, checked only for an index that is a positive integer (`#typeMismatch`, `#indexOutOfBounds`) and a value
+where the verb needs one (`#typeMismatch`). The owner's checks decide the rest.
+
+The embedding passes the owner's answer to `ReceiveChangeAnswer(id, reason, detail)` (Swift
+`receiveChangeAnswer(_:reason:detail:)`), `None` when applied; it returns whether the transaction was still pending,
+and the route may call it during `Send`. A route that throws settles the transaction as `#unreachable`. The timeout and
+`Reset` apply as to a participant's request, and the owner's changes arrive through the type's cache like any other
+change.
+
 ## Message Semantics
 
 - Message arguments are ordered `GesMessageArgument` name/value

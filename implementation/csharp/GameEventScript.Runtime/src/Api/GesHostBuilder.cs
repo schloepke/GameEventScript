@@ -203,7 +203,44 @@ public sealed class GesHostBuilder
             throw new ArgumentException("The handle type Transaction belongs to the host's transaction log.", nameof(type));
         _handleResolvers ??= new Dictionary<string, GesHandleBinding>(StringComparer.Ordinal);
         if (_handleResolvers.ContainsKey(type.Name)) throw new ArgumentException($"The handle type {type.Name} already has a source.", nameof(type));
+        if (_changeRoutes?.ContainsKey(type.Name) == true && Owned(binding))
+            throw new ArgumentException($"The handle type {type.Name} has a change route, so another host owns it.", nameof(type));
         _handleResolvers.Add(type.Name, binding);
+        return this;
+    }
+
+    // Whether a binding makes this host the type's owner: its storage, a writable source or an authoritative resolver.
+    private static bool Owned(GesHandleBinding binding)
+        => binding.Kind != GesHandleSourceKind.Resolver || binding.Resolver.Authority == GesHandleAuthority.Authoritative;
+
+    private Dictionary<string, (GesHandleType Type, IGesChangeRoute Route)>? _changeRoutes;
+
+    /// <summary>
+    /// Registers the route to the owner of an external handle type that another host owns (specs/HostRuntime.md#change-requests):
+    /// a transaction block that changes the type sends its operations through the route as one change request instead of
+    /// being rejected with <see cref="GesTransactionReason.NotOwned"/>.
+    /// </summary>
+    /// <param name="type">The external handle type with a state, from a schema set.</param>
+    /// <param name="route">The route. It is shared by every host this builder builds afterwards.</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="type"/> or <paramref name="route"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">
+    /// The type is internal, named <c>Transaction</c> or has no state, this builder already gave it an owned source (its
+    /// storage, a writable source or an authoritative resolver; a cache resolver may serve it), or it already has a route.
+    /// </exception>
+    public GesHostBuilder WithChangeRoute(GesHandleType type, IGesChangeRoute route)
+    {
+        if (type is null) throw new ArgumentNullException(nameof(type));
+        if (route is null) throw new ArgumentNullException(nameof(route));
+        if (type.IsInternal) throw new ArgumentException("An internal handle type is stored by the Programs that declare it.", nameof(type));
+        if (string.Equals(type.Name, GesHandleType.TransactionTypeName, StringComparison.Ordinal))
+            throw new ArgumentException("The handle type Transaction belongs to the host's transaction log.", nameof(type));
+        if (!type.HasState) throw new ArgumentException("A change route needs a handle type with a state.", nameof(type));
+        if (_handleResolvers?.TryGetValue(type.Name, out var binding) == true && Owned(binding!))
+            throw new ArgumentException($"The handle type {type.Name} has an owned source in this builder.", nameof(type));
+        _changeRoutes ??= new Dictionary<string, (GesHandleType, IGesChangeRoute)>(StringComparer.Ordinal);
+        if (_changeRoutes.ContainsKey(type.Name)) throw new ArgumentException($"The handle type {type.Name} already has a change route.", nameof(type));
+        _changeRoutes.Add(type.Name, (type, route));
         return this;
     }
 
@@ -314,6 +351,9 @@ public sealed class GesHostBuilder
             foreach (var binding in resolvers)
                 host.AddSource(binding.Value);
         host.Storage.Limit = _storageLimit;
+        if (_changeRoutes is { } routes)
+            foreach (var route in routes.Values)
+                host.Storage.AddRoute(route.Type, route.Route);
         host.SetChangeHandling(
             _changeValidators is null ? null : new(_changeValidators, StringComparer.Ordinal),
             _changeParticipants is null ? null : new(_changeParticipants, StringComparer.Ordinal),

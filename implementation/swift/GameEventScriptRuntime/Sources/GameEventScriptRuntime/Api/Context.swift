@@ -27,6 +27,8 @@ public final class GesContext {
 
     func fireStoreWatchers() { host?.fireStoreWatchers() }
 
+    func sendChange() throws { try host?.sendChangeFromContext() }
+
     let observer: (any GesRuntimeObserver)?
 
     // The host's internal stores and transactions; only an executing handler asks, while its host exists.

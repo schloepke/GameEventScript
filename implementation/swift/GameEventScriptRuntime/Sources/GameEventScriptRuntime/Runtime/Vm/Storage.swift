@@ -1,6 +1,8 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+@_spi(Syntax) import GameEventScriptSyntax
+
 // The host's own storage (specs/HostRuntime.md#storage): the internal stores of every loaded Program, shared by all
 // instances and kept across detach, the storage limit and usage, the transaction ids and log, and the running block.
 // A block stages its verbs as pending rows, one per entry it touches; reads see the stores before the block, and the
@@ -26,6 +28,15 @@ final class GesStorage {
     private var rowCount = 0
     private var reason = GesTransactionReason.none
     private var detail: String?
+    // The types another host owns, which a block changes by a change request through their route
+    // (specs/HostRuntime.md#change-requests), the operations the running block records for them and the route they go to.
+    private var routes: [String: GesRoutedType] = [:]
+    private(set) var operations: [GesChangeOperation] = []
+    private var route: GesRoutedType?
+    // The limit of pending transactions; 0 or less is no limit.
+    var pendingLimit = 0
+    // The routed block the last commit left pending, which the host sends with `operations`.
+    private(set) var pendingSend: (id: Int64, route: GesRoutedType)?
 
     let log: GesTransactionLog
     // The limit in logical bytes; 0 or less is no limit.
@@ -42,6 +53,35 @@ final class GesStorage {
     var events: [GesStoreEvent] = []
 
     func store(_ typeName: String) -> GesInternalStore? { stores[typeName] }
+
+    // Adds the route of a type another host owns; the builder checks that the host owns no source for it.
+    func addRoute(_ type: GesHandleType, _ route: any GesChangeRoute) {
+        let names = type.resolved.state!.fields.map(\.name).sorted(by: GesText.scalarLess)
+        routes[type.name] = GesRoutedType(type: type, route: route, fieldNames: names)
+    }
+
+    // The routed type of a name, or nil when the host has no route for it.
+    func routed(_ typeName: String) -> GesRoutedType? { routes.isEmpty ? nil : routes[typeName] }
+
+    // Records one operation of the running block on a routed type; a second route rejects the block.
+    func record(_ routed: GesRoutedType, _ operation: GesChangeOperation) {
+        if let route {
+            if route.route !== routed.route { reject(.severalSources) }
+        } else {
+            route = routed
+        }
+        operations.append(operation)
+    }
+
+    func clearRoutedSend() {
+        pendingSend = nil
+        clearOperations()
+    }
+
+    private func clearOperations() {
+        if !operations.isEmpty { operations.removeAll(keepingCapacity: true) }
+        route = nil
+    }
 
     // Whether a handle type name is one of the host's internal types, the built-in `@Transaction` included.
     func isInternal(_ typeName: String) -> Bool { stores[typeName]?.type.isInternal == true || typeName == GesHandleType.transactionTypeName }
@@ -86,6 +126,7 @@ final class GesStorage {
         for store in stores.values where store.source == nil { store.clear() }
         clearRows()
         clearShadows()
+        clearOperations()
         inBlock = false
         bytes = 0
     }
@@ -96,6 +137,7 @@ final class GesStorage {
         // A block that ended without a commit, for example in a fault, leaves neither rows nor shadows behind.
         if rowCount > 0 { clearRows() }
         if !shadowed.isEmpty { clearShadows() }
+        clearOperations()
         inBlock = true
         reason = .none
         detail = nil
@@ -187,6 +229,7 @@ final class GesStorage {
     // Commits or rejects the running block and returns its transaction id.
     func commit(_ observer: (any GesRuntimeObserver)?, _ vm: GesVirtualMachine?) throws -> Int64 {
         inBlock = false
+        if !operations.isEmpty { return commitRouted(observer) }
         var delta: Int64 = 0
         if reason == .none { checkOneSource() }
         if reason == .none { normalizeExternal() }
@@ -223,6 +266,29 @@ final class GesStorage {
         return id
     }
 
+    // Commits a block that changes a type another host owns (specs/HostRuntime.md#change-requests): it may write no other
+    // source, and its transaction stays pending until the owner's answer; the host sends the operations through the route.
+    private func commitRouted(_ observer: (any GesRuntimeObserver)?) -> Int64 {
+        if reason == .none {
+            for index in 0..<rowCount where writes(rows[index]) {
+                reason = .severalSources
+                break
+            }
+        }
+        if reason == .none && pendingLimit > 0 && log.pendingCount >= pendingLimit { reason = .pendingLimit }
+        clearRows()
+        clearShadows()
+        if reason != .none {
+            clearOperations()
+            let rejected = log.add(reason, detail)
+            observer?.transactionRejected(id: rejected, reason: reason)
+            return rejected
+        }
+        let id = log.addPending()
+        pendingSend = (id, route!)
+        return id
+    }
+
     // Checks a change request's staged rows for a participant, which applies them itself (specs/HostRuntime.md#change-requests):
     // one source and the state schema, as a commit does. Returns false when the block is rejected; the caller then commits it
     // to log the rejection, or else collects the changes and discards the block.
@@ -254,6 +320,7 @@ final class GesStorage {
         inBlock = false
         clearRows()
         clearShadows()
+        clearOperations()
     }
 
     // Rejects a block that writes the types of more than one source (specs/HostRuntime.md#sources): the host's own
@@ -484,7 +551,7 @@ final class GesTransactionLog: GesHandleResolver {
 
     private func inRing(_ id: Int64) -> Bool { id >= 1 && id <= lastId && lastId - id < Int64(reasons.count) }
 
-    private func isPending(_ id: Int64) -> Bool { pending.contains(id) }
+    func isPending(_ id: Int64) -> Bool { pending.contains(id) }
 
     private func holds(_ id: Int64) -> Bool { inRing(id) || isPending(id) }
 
@@ -537,5 +604,18 @@ final class GesTransactionLog: GesHandleResolver {
         case .pendingLimit: "pendingLimit"
         default: "notOwned"
         }
+    }
+}
+
+// A handle type another host owns, with its route and its state field names in canonical order.
+final class GesRoutedType {
+    let type: GesHandleType
+    let route: any GesChangeRoute
+    let fieldNames: [String]
+
+    init(type: GesHandleType, route: any GesChangeRoute, fieldNames: [String]) {
+        self.type = type
+        self.route = route
+        self.fieldNames = fieldNames
     }
 }

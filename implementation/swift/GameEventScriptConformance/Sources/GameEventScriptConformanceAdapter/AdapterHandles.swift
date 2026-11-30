@@ -18,7 +18,10 @@ struct AdapterHandles {
     static func from(_ test: Input) -> AdapterHandles? { test["handles"].map(AdapterHandles.init) }
 
     static func validate(_ store: Input) throws {
-        try Validation.fields(store, ["schemas", "hostSchemas", "resolvers", "answers", "refAnswers", "resolveRefs", "stores", "lists", "enumerable", "caches", "held", "access", "sources", "validators", "participants", "changeTimeoutMicroseconds"])
+        try Validation.fields(
+            store,
+            ["schemas", "hostSchemas", "resolvers", "answers", "refAnswers", "resolveRefs", "stores", "lists", "enumerable", "caches", "held", "access", "sources", "validators", "participants", "changeTimeoutMicroseconds", "routes"]
+        )
         try AdapterChanges.validate(store)
         _ = try parse(store.required("schemas"))
         guard let marks = try store.required("access").objectValue else { throw ConformanceExecutionError.invalidInput("Invalid access marks.") }
@@ -87,7 +90,10 @@ struct AdapterHandles {
         // Handle equality ignores the version, so a pinned handle is held only in exactly the text form's version.
         let held = Set(try Validation.strings(store.required("held")).map { String(describing: try GesHandle(parsing: $0)) })
         let sources = Set(try Validation.strings(store.required("sources")))
+        let routed = Set((try store.required("routes").objectValue ?? []).map(\.key))
         for type in set.handleTypes {
+            // Another host owns a routed type, so only a cache resolver may serve it here.
+            if routed.contains(type.name) && !caches.contains(type.name) { continue }
             if let read = stores[type.name] {
                 try builder.withHandleResolver(read, for: type)
             } else if sources.contains(type.name) {
@@ -131,7 +137,7 @@ struct AdapterHandles {
     }
 
     // The change decisions of the setup, registered on the host builder.
-    func registerChanges(_ builder: GesHostBuilder, _ changes: AdapterChanges) throws { try changes.register(builder, store) }
+    func registerChanges(_ builder: GesHostBuilder, _ changes: AdapterChanges) throws { try changes.register(builder, store, Self.parse(store.required("hostSchemas")).handleTypes) }
 
     private static func change(_ change: Input) throws -> GesHandleChange {
         try Validation.fields(change, ["handle", "kind"], optional: ["record"])

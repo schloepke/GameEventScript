@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using GameEventScript.Api;
 using GameEventScript.Runtime.Values;
+using GameEventScript.Syntax;
 
 namespace GameEventScript.Runtime.Vm;
 
@@ -27,6 +28,11 @@ internal sealed class GesStorage
     private GesTransactionReason _reason;
     private string? _detail;
     private GesValue[] _scratch = new GesValue[8];
+    // The types another host owns, which a block changes by a change request through their route
+    // (specs/HostRuntime.md#change-requests), the operations the running block records for them and the route they go to.
+    private Dictionary<string, GesRoutedType>? _routes;
+    private readonly List<GesChangeOperation> _operations = [];
+    private GesRoutedType? _route;
 
     internal GesStorage(int logCapacity)
     {
@@ -49,6 +55,30 @@ internal sealed class GesStorage
 
     // The entries the latest commit inserted, changed or removed in stores with watchers; the host takes them after the commit.
     internal List<GesStoreEvent> Events { get; } = [];
+
+    // Adds the route of a type another host owns; the builder checks that the host owns no source for it.
+    internal void AddRoute(GesHandleType type, IGesChangeRoute route)
+    {
+        var schema = type.Resolved.State!;
+        var names = new string[schema.Fields.Length];
+        for (var index = 0; index < names.Length; index++) names[index] = schema.Fields[index].Name;
+        Array.Sort(names, GesText.ScalarComparer);
+        (_routes ??= new(StringComparer.Ordinal)).Add(type.Name, new GesRoutedType(type, route, names));
+    }
+
+    // The routed type of a name, or null when the host has no route for it.
+    internal GesRoutedType? Routed(string typeName) => _routes is not null && _routes.TryGetValue(typeName, out var routed) ? routed : null;
+
+    // Whether the running block recorded operations for a route.
+    internal bool Routing => _operations.Count > 0;
+
+    // Records one operation of the running block on a routed type; a second route rejects the block.
+    internal void Record(GesRoutedType routed, GesChangeOperation operation)
+    {
+        if (_route is null) _route = routed;
+        else if (!ReferenceEquals(_route.Route, routed.Route)) Reject(GesTransactionReason.SeveralSources);
+        _operations.Add(operation);
+    }
 
     internal GesInternalStore? Store(string typeName) => _stores.TryGetValue(typeName, out var store) ? store : null;
 
@@ -105,6 +135,7 @@ internal sealed class GesStorage
                 store.Clear();
         ClearRows();
         ClearShadows();
+        ClearOperations();
         InBlock = false;
         Bytes = 0;
     }
@@ -116,6 +147,7 @@ internal sealed class GesStorage
         // A block that ended without its commit, through a fault, a limit or a reset, leaves nothing behind.
         if (_rowCount > 0) ClearRows();
         if (_shadowed.Count > 0) ClearShadows();
+        ClearOperations();
         InBlock = true;
         _reason = GesTransactionReason.None;
         _detail = null;
@@ -213,6 +245,7 @@ internal sealed class GesStorage
     internal long Commit(IGesRuntimeObserver? observer, GesVirtualMachine? vm)
     {
         InBlock = false;
+        if (_operations.Count > 0) return CommitRouted(observer);
         long delta = 0;
         if (_reason == GesTransactionReason.None) CheckOneSource();
         if (_reason == GesTransactionReason.None) NormalizeExternal();
@@ -254,6 +287,49 @@ internal sealed class GesStorage
         return id;
     }
 
+    // Commits a block that changes a type another host owns (specs/HostRuntime.md#change-requests): it may write no other
+    // source, and its transaction stays pending until the owner's answer; the host sends the operations through the route.
+    private long CommitRouted(IGesRuntimeObserver? observer)
+    {
+        if (_reason == GesTransactionReason.None)
+            for (var index = 0; index < _rowCount; index++)
+                if (Writes(_rows[index]))
+                {
+                    _reason = GesTransactionReason.SeveralSources;
+                    break;
+                }
+
+        if (_reason == GesTransactionReason.None && PendingLimit > 0 && Log.PendingCount >= PendingLimit) _reason = GesTransactionReason.PendingLimit;
+        ClearRows();
+        ClearShadows();
+        if (_reason != GesTransactionReason.None)
+        {
+            ClearOperations();
+            var rejected = Log.Add(_reason, _detail);
+            observer?.TransactionRejected(rejected, _reason);
+            return rejected;
+        }
+
+        var id = Log.AddPending();
+        PendingSend = (id, _route!);
+        return id;
+    }
+
+    // The limit of pending transactions; 0 or less is no limit.
+    internal int PendingLimit { get; set; }
+
+    // The routed block the last commit left pending, which the caller sends with TakeOperations.
+    internal (long Id, GesRoutedType Route)? PendingSend { get; set; }
+
+    // The recorded operations of the pending send; the list is reused and cleared by ClearRoutedSend.
+    internal IReadOnlyList<GesChangeOperation> Operations => _operations;
+
+    internal void ClearRoutedSend()
+    {
+        PendingSend = null;
+        ClearOperations();
+    }
+
     // Checks a change request's staged rows for a participant, which applies them itself (specs/HostRuntime.md#change-requests):
     // one source and the state schema, as a commit does. Returns false when the block is rejected; the caller then commits it
     // to log the rejection, or else collects the changes and discards the block.
@@ -293,6 +369,13 @@ internal sealed class GesStorage
         InBlock = false;
         ClearRows();
         ClearShadows();
+        ClearOperations();
+    }
+
+    private void ClearOperations()
+    {
+        _operations.Clear();
+        _route = null;
     }
 
     // Rejects a block that writes the types of more than one source (specs/HostRuntime.md#sources): the host's own
@@ -505,6 +588,16 @@ internal sealed class GesStorage
     }
 }
 
+// A handle type another host owns, with its route and its state field names in canonical order.
+internal sealed class GesRoutedType(GesHandleType type, IGesChangeRoute route, string[] fieldNames)
+{
+    internal GesHandleType Type { get; } = type;
+
+    internal IGesChangeRoute Route { get; } = route;
+
+    internal string[] FieldNames { get; } = fieldNames;
+}
+
 // The store of the built-in `@Transaction`, the transaction log: a ring of the latest transactions, read only to scripts.
 // A change request that waits for a participant's answer stays readable as pending beyond the ring until it is settled.
 internal sealed class GesTransactionLog : IGesHandleResolver
@@ -528,6 +621,8 @@ internal sealed class GesTransactionLog : IGesHandleResolver
     internal int Capacity => _reasons.Length;
 
     internal int PendingCount => _pending.Count;
+
+    internal bool IsPending(long id) => _pending.Contains(id);
 
     internal long Add(GesTransactionReason reason, string? detail = null)
     {

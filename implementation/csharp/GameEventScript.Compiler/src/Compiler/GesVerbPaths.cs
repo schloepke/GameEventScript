@@ -114,7 +114,8 @@ internal static class GesVerbPaths
         GesTypeDefinitionNode? record;
         if (!type.IsInternal)
         {
-            if (accessOf?.Invoke(typeName) is GesHandleAccess.ReadOnly or GesHandleAccess.AcceptsChanges)
+            // A type another host owns and accepts changes to takes the block as a change request.
+            if (accessOf?.Invoke(typeName) is GesHandleAccess.ReadOnly)
             {
                 error = $"'@{typeName}' is read only for this host's scripts, so a transaction cannot change it.";
                 return null;

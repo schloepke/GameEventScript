@@ -696,7 +696,9 @@ store).
 - A **change** is a committed insert or a committed modification that changes at least one field of what is watched;
   a removal is not a change. A **creation** is a committed insert only. A **removal** is a committed removal.
 - **success** holds when the transaction was applied, **failure** when it was rejected, **result** at its first outcome,
-  whichever it is. A local transaction's outcome is known when its block ends, so these conditions hold at once.
+  whichever it is. A local transaction's outcome is known when its block ends, so these conditions hold at once; a
+  pending [change request](#ownership) fires them when the owner's answer arrives, and a condition its answer does not
+  satisfy ends the watch.
   **conflict** is reserved for outcomes of transactions on other hosts; locally it never holds and the send yields false.
 - **Once or every.** Without `every` the send fires at the first event and is done. `every` repeats it after each event
   until it is cancelled and requires `named`, otherwise the send is `parse.syntax`; only `change`, `creation` and
@@ -709,7 +711,7 @@ store).
   of the message literal, for example `Track(wave: wave)`; anything else is `validate.boundEntryArgument`. That argument
   carries the fired entry's handle; every other argument is captured at once.
 - **Always after the handler.** A firing is delivered after the handler that caused it, never inside it. When the
-  condition holds already as the send runs, the firing is queued at once: the outcome of a known local transaction,
+  condition holds already as the send runs, the firing is queued at once: the outcome of a settled transaction,
   `on removal of` an absent entry and `on creation of` a present one. So a later handler can still watch the outcome
   of a transaction it received.
 - **Names** share the namespace and the `cancel` forms of named timers: a named deferred send replaces a pending
@@ -967,7 +969,7 @@ type, or a binding of an external handle type, followed by at most one top-level
 | `remove P` | entry, `@Name(root)` of a type with a part, or `@Name` | removes the entry, every part of the root, or every entry |
 
 An arithmetic verb on a whole number List applies to each element. A List index in a path counts from 1, as in a
-read. A path that names no entry of a store with a state, an external type marked read only or accepts changes
+read. A path that names no entry of a store with a state, an external type marked read only
 ([Ownership](#ownership)), a field the record lacks, a computed field, a verb its
 target does not admit (such as `append` to a List with an exact length, or `add` to a Text field), and a `.@member`
 are `validate.invalidVerb`.
@@ -994,17 +996,18 @@ None of these is a script fault:
 | `#undecided` | a check of the change request stopped without deciding it |
 | `#ownerLimit` | the owner could not take the change request: its queue is full |
 | `#unreachable` | no answer to the change request arrived in time, or the owner was reset |
-| `#pendingLimit` | the owner already waits for as many participant answers as it allows |
+| `#pendingLimit` | the host already waits for as many change request answers as it allows |
 
 An arithmetic result that is not a number keeps the old value without rejecting and counts as a dropped write
 ([storage](HostRuntime.md#storage)). Only an arithmetic verb computes such a result: the value a `set` writes is
 evaluated first, and an expression that would be `NaN` is already `nothing` ([Numbers](Semantics/Numbers.md)), so
 `set P to 0 / 0` resets the field to its default like `set P to nothing`, without counting a dropped write, while a
 value the cast to the field's type turns into `nothing` rejects the block with `#typeMismatch`. The `@Transaction` entry reads
-`status` (`#applied`, `#rejected`, or `#pending` while a change request waits for its owner's participant), `reason`
+`status` (`#applied`, `#rejected`, or `#pending` while a change request waits for its owner or its participant), `reason`
 (`nothing` unless rejected), `detail` (the tag a change request was rejected with, else `nothing`) and `conflicts` (0 on
-one host), and its `.@id` is the transaction's number from 1. The change request reasons apply only to requests of
-other parties ([Host runtime](HostRuntime.md#change-requests)).
+one host), and its `.@id` is the transaction's number from 1. The change request reasons apply only to change requests,
+of other parties to this host or of this host's blocks to an owner elsewhere
+([Host runtime](HostRuntime.md#change-requests)).
 
 ## Expressions and Operators
 
@@ -2449,15 +2452,21 @@ current; whether a block commits depends also on whether that source takes write
 | internal | the Program's `handle` declaration | this host | current | commit |
 | external, writable here | the host's storage or a writable native source | this host | current | commit |
 | external, read only here | an authoritative resolver: an engine's state, store files | this host | as the source last reported | `validate.invalidVerb` where the type is marked read only, otherwise rejected with `#readOnly` |
-| external, owned elsewhere | a cache resolver, or none | another side | the cache, perhaps stale | rejected with `#notOwned` |
+| external, owned elsewhere | a cache resolver, or none | another side | the cache, perhaps stale | sent to the owner as a [change request](HostRuntime.md#change-requests) where the host has a route to it, otherwise rejected with `#notOwned` |
 
 - **Internal or external** follows the place of declaration: a `handle` in a source is internal, a handle type from a
   [schema](Schemas.md) is external. A script names the external types the compiler is given; it has no handle literal
   for them and reaches their entries through handles it receives, such as `on Seen(target as @Target)`.
 - **Access marks.** The compiler may be told what the sources of external types allow: *writable*, *accepts changes*
-  (read only for scripts, which may later propose changes to the owner) or *read only*. A block that writes a type
-  marked accepts changes or read only is `validate.invalidVerb`; a writable or unmarked type compiles, and the host
-  decides at the commit.
+  (another side owns the type and takes change requests) or *read only*. A block that writes a type marked read only
+  is `validate.invalidVerb`; any other type compiles, and the host decides at the commit.
+- **Change requests.** A block that writes only types owned elsewhere, all behind one route, commits as a *pending*
+  transaction: the host sends its verbs in block order to the owner, and the owner applies them whole or rejects them
+  whole. Until the answer arrives the block's `@Transaction` entry has the outcome `#pending`, and the reads of the block
+  stay as before; the owner's changes reach this host through the type's cache like any other change. A block that
+  writes a routed type beside a type of another source, or of a second route, is rejected with `#severalSources`; a
+  host that already waits for as many answers as it allows rejects with `#pendingLimit`. The owner's rejection reason
+  becomes the transaction's reason, and no answer in time is `#unreachable`.
 - **Reads.** An external entry reads like any handle. On a writable source a committed block is visible at once; a
   native source reads as it last [reported](HostRuntime.md#sources) its changes, unchanged between reports within and
   across handlers.

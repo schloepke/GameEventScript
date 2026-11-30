@@ -42,15 +42,14 @@ public sealed partial class GameEventScriptHost
         var holds = false;
         if (transaction)
         {
-            if (key!.Id.ValueKind != GesBytecodeTypeKind.Integer || Storage.Log.Outcome(key.Id.AsInteger()) is not { } reason) return false;
-            holds = condition switch
+            if (key!.Id.ValueKind != GesBytecodeTypeKind.Integer) return false;
+            // A pending transaction waits for its owner's answer; a settled one fires at once or never.
+            if (Storage.Log.Outcome(key.Id.AsInteger()) is { } reason)
             {
-                GesWatchCondition.Success => reason == GesTransactionReason.None,
-                GesWatchCondition.Failure => reason != GesTransactionReason.None,
-                GesWatchCondition.Result => true,
-                _ => false
-            };
-            if (!holds) return false;
+                holds = OutcomeHolds(condition, reason);
+                if (!holds) return false;
+            }
+            else if (!Storage.Log.IsPending(key.Id.AsInteger())) return false;
         }
         else if (mode == GesWatchMode.Entry)
         {
@@ -152,6 +151,32 @@ public sealed partial class GameEventScriptHost
 
         snapshot.Clear();
         events.Clear();
+    }
+
+    private static bool OutcomeHolds(GesWatchCondition condition, GesTransactionReason reason) => condition switch
+    {
+        GesWatchCondition.Success => reason == GesTransactionReason.None,
+        GesWatchCondition.Failure => reason != GesTransactionReason.None,
+        GesWatchCondition.Result => true,
+        _ => false
+    };
+
+    // Fires or ends the deferred sends that wait for a pending transaction the owner settled, in setup order.
+    private void FireTransactionWatchers(long id, GesTransactionReason reason)
+    {
+        if (_watchers is not { Count: > 0 } watchers) return;
+        var snapshot = _firingWatchers;
+        snapshot.Clear();
+        foreach (var watcher in watchers)
+            if (watcher.Mode == GesWatchMode.Transaction && watcher.Key!.Id.AsInteger() == id) snapshot.Add(watcher);
+        foreach (var watcher in snapshot)
+        {
+            if (!watcher.Watching) continue;
+            if (OutcomeHolds(watcher.Condition, reason)) Fire(watcher, watcher.Key!, false);
+            else EndWatching(watcher);
+        }
+
+        snapshot.Clear();
     }
 
     private static bool Matches(GesWatcher watcher, GesHandle key) => watcher.Mode switch

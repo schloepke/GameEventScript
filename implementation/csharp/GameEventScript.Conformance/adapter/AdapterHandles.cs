@@ -21,7 +21,7 @@ internal sealed class AdapterHandles
 
     internal static void Validate(JsonElement store)
     {
-        Fields(store, "schemas", "hostSchemas", "resolvers", "answers", "refAnswers", "resolveRefs", "stores", "lists", "enumerable", "caches", "held", "access", "sources", "validators", "participants", "changeTimeoutMicroseconds");
+        Fields(store, "schemas", "hostSchemas", "resolvers", "answers", "refAnswers", "resolveRefs", "stores", "lists", "enumerable", "caches", "held", "access", "sources", "validators", "participants", "changeTimeoutMicroseconds", "routes");
         AdapterChanges.Validate(store);
         _ = Parse(store.GetProperty("schemas"));
         if (store.GetProperty("access").ValueKind != JsonValueKind.Object) throw new ArgumentException("Invalid access marks.");
@@ -105,8 +105,11 @@ internal sealed class AdapterHandles
         // Handle equality ignores the version, so a pinned handle is held only in exactly the text form's version.
         var held = _store.GetProperty("held").EnumerateArray().Select(handle => GesHandle.Parse(handle.GetString()!).ToString()).ToHashSet(StringComparer.Ordinal);
         var sources = _store.GetProperty("sources").EnumerateArray().Select(name => name.GetString()!).ToHashSet(StringComparer.Ordinal);
+        var routed = _store.GetProperty("routes");
         foreach (var type in set.HandleTypes)
         {
+            // Another host owns a routed type, so only a cache resolver may serve it here.
+            if (routed.TryGetProperty(type.Name, out _) && !caches.Contains(type.Name)) continue;
             if (stores.TryGetValue(type.Name, out var store)) builder.WithHandleResolver(type, store);
             else if (sources.Contains(type.Name)) builder.WithHandleSource(type, new ScriptedSource(new ScriptedResolver(type.Name, answers, refAnswers, lists, calls, null, _waiters, _states), _states));
             else if (selected is null || selected.Contains(type.Name)) builder.WithHandleResolver(type, new ScriptedResolver(type.Name, answers, refAnswers, lists, calls, caches.Contains(type.Name) ? held : null, _waiters, _states));
@@ -149,7 +152,7 @@ internal sealed class AdapterHandles
     }
 
     // The change decisions of the setup, registered on the host builder.
-    internal void RegisterChanges(GesHostBuilder builder, AdapterChanges changes) => changes.Register(builder, _store);
+    internal void RegisterChanges(GesHostBuilder builder, AdapterChanges changes) => changes.Register(builder, _store, Parse(_store.GetProperty("hostSchemas")).HandleTypes);
 
     private static GesHandleChange Change(JsonElement change)
     {

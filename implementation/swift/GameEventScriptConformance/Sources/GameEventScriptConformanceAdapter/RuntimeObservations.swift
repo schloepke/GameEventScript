@@ -172,6 +172,10 @@ final class HostScenario {
                     results.append(["result": try changes.answer(host, action.required("target")), "errors": [Any]()])
                     continue
                 }
+                if operation == "receiveChangeAnswer" {
+                    results.append(["result": try AdapterChanges.receive(host, action.required("target")), "errors": [Any]()])
+                    continue
+                }
                 let target = try action.text("target")
                 let result: Bool
                 switch operation {

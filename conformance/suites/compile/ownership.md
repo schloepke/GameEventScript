@@ -20,8 +20,9 @@ tags: [handles, transactions, ownership, diagnostics]
 > **Since: Unreleased**
 
 These cases verify the compile-time half of [ownership](../../../specs/Language.md#ownership): a transaction block that
-writes an external handle type the compilation marks `readOnly` or `acceptsChanges` is `validate.invalidVerb`, a watch
-of a type marked `acceptsChanges` is `validate.invalidWatch`, and the
+writes an external handle type the compilation marks `readOnly` is `validate.invalidVerb`, a block that writes a type
+marked `acceptsChanges` compiles and sends a change request at run time, a watch of a type marked `acceptsChanges` is
+`validate.invalidWatch`, and the
 `host` namespace has only the functions of the standard host library. The
 marks come from the `access` field of the `handles` block
 ([Markdown format](../../../specs/Conformance/MarkdownFormat.md#handle-setup)); a writable or unmarked type compiles and
@@ -67,17 +68,19 @@ error:
 
 ---
 
-## Test: a type that only accepts changes cannot be written by a block
+## Test: a type that only accepts changes is written by a block
 
-A `set` on `@Target` marked `acceptsChanges` is `validate.invalidVerb` at the verb's path.
+A `set` on `@Target` marked `acceptsChanges` compiles: another host owns the type, and the commit sends the block as a
+[change request](../../../specs/Language.md#ownership).
 
 ### Case description
 
 ```yaml
 gesBlock: case
-id: accepts-changes-mark-rejects-block
+id: accepts-changes-mark-compiles-block
+kind: bytecode
 sources:
-  - name: accepts-changes-mark-rejects-block.ges
+  - name: accepts-changes-mark-compiles-block.ges
     program: main
 handles:
   schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
@@ -98,9 +101,9 @@ on Seen(target as @Target) {
 
 ```yaml
 gesBlock: expect
-error:
-  phase: validate
-  code: validate.invalidVerb
+opcodes:
+  contains: ["TransactionBegin", "TransactionStore", "TransactionCommit"]
+warnings: []
 ```
 
 ---

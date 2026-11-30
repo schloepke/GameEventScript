@@ -13,6 +13,7 @@ sealed class GameEventScript.Api.GameEventScriptHost
   method System.Boolean IsWatched(System.String typeName)
   method System.Boolean Receive(GameEventScript.Api.GameEventScriptMessage message)
   method System.Boolean Receive(GameEventScript.Api.GameEventScriptMessage message, System.Int64 source, System.Int32 route, System.Boolean latestReplaces)
+  method System.Boolean ReceiveChangeAnswer(System.Int64 transactionId, GameEventScript.Api.GesTransactionReason reason, System.String detail)
   method System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> WatchedHandles(System.String typeName)
   method System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStoreSnapshot> SnapshotStores()
   method System.Int32 DiscardHeld(System.Int64 source)
@@ -970,6 +971,7 @@ sealed class GameEventScript.Api.GesHostBuilder
   method GameEventScript.Api.GameEventScriptHost Build()
   method GameEventScript.Api.GesHostBuilder WithChangeParticipant(System.String typeName, GameEventScript.Api.IGesChangeParticipant participant)
   method GameEventScript.Api.GesHostBuilder WithChangeRequestTimeout(System.Int64 microseconds)
+  method GameEventScript.Api.GesHostBuilder WithChangeRoute(GameEventScript.Api.GesHandleType type, GameEventScript.Api.IGesChangeRoute route)
   method GameEventScript.Api.GesHostBuilder WithChangeValidator(System.String typeName, GameEventScript.Api.IGesChangeValidator validator)
   method GameEventScript.Api.GesHostBuilder WithClock(GameEventScript.Api.IGesClock clock)
   method GameEventScript.Api.GesHostBuilder WithExtensionRegistry(GameEventScript.Api.IGesExtensionRegistry registry)
@@ -1808,6 +1810,8 @@ interface GameEventScript.Api.IGesChangeAnswerSink
   method System.Void ChangeAnswered(GameEventScript.Api.GesChangeRequest request, GameEventScript.Api.GesChangeAnswer answer)
 interface GameEventScript.Api.IGesChangeParticipant
   method GameEventScript.Api.GesChangeDecision Decide(GameEventScript.Api.GesChangeProposal proposal)
+interface GameEventScript.Api.IGesChangeRoute
+  method System.Void Send(System.Int64 transactionId, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesChangeOperation> operations)
 interface GameEventScript.Api.IGesChangeValidator
   method GameEventScript.Api.GesChangeDecision Validate(System.String typeName, GameEventScript.Api.GesChangeRequest request)
 interface GameEventScript.Api.IGesClock

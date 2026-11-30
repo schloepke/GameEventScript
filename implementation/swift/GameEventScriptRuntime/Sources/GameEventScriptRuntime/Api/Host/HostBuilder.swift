@@ -139,7 +139,37 @@ public final class GesHostBuilder {
             throw GesApiError.invalidArgument("The handle type Transaction belongs to the host's transaction log.")
         }
         if handleSources.contains(where: { $0.type.name == name }) { throw GesApiError.invalidArgument("The handle type \(name) already has a source.") }
+        if changeRoutes.contains(where: { $0.type.name == name }) && Self.owned(binding) {
+            throw GesApiError.invalidArgument("The handle type \(name) has a change route, so another host owns it.")
+        }
         handleSources.append(binding)
+        return self
+    }
+
+    // Whether a binding makes this host the type's owner: its storage, a writable source or an authoritative resolver.
+    private static func owned(_ binding: GesHandleBinding) -> Bool { binding.kind != .resolver || binding.resolver.authority == .authoritative }
+
+    private var changeRoutes: [(type: GesHandleType, route: any GesChangeRoute)] = []
+
+    /// Registers the route to the owner of an external handle type that another host owns
+    /// (specs/HostRuntime.md#change-requests): a transaction block that changes the type sends its operations through the
+    /// route as one change request instead of being rejected with `GesTransactionReason.notOwned`. Returns this builder.
+    ///
+    /// - Parameters:
+    ///   - route: The route. It is shared by every host this builder builds afterwards.
+    ///   - type: The external handle type with a state, from a schema set.
+    /// - Throws: ``GesApiError/invalidArgument(_:)`` when the type is internal, named `Transaction` or has no state, when
+    ///   this builder already gave it an owned source (its storage, a writable source or an authoritative resolver; a cache
+    ///   resolver may serve it), or when it already has a route.
+    @discardableResult public func withChangeRoute(_ route: any GesChangeRoute, for type: GesHandleType) throws(GesApiError) -> Self {
+        if type.isInternal { throw .invalidArgument("An internal handle type is stored by the Programs that declare it.") }
+        if type.name == GesHandleType.transactionTypeName { throw .invalidArgument("The handle type Transaction belongs to the host's transaction log.") }
+        if !type.hasState { throw .invalidArgument("A change route needs a handle type with a state.") }
+        if let binding = handleSources.first(where: { $0.type.name == type.name }), Self.owned(binding) {
+            throw .invalidArgument("The handle type \(type.name) has an owned source in this builder.")
+        }
+        if changeRoutes.contains(where: { $0.type.name == type.name }) { throw .invalidArgument("The handle type \(type.name) already has a change route.") }
+        changeRoutes.append((type, route))
         return self
     }
 
@@ -208,6 +238,7 @@ public final class GesHostBuilder {
         let host = try GameEventScriptHost(seed: seed, sequence: sequence, limits: limits, observer: observer, extensions: extensions, externalTypes: externalTypes, publishSink: sink, clock: clock, profiler: profiler)
         for binding in handleSources { host.addSource(binding) }
         host.storage.limit = storageLimit
+        for item in changeRoutes { host.storage.addRoute(item.type, item.route) }
         host.changeValidators = changeValidators
         host.changeParticipants = changeParticipants
         host.changeTimeout = changeTimeout

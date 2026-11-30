@@ -1,17 +1,20 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-// The owner side of change requests (specs/HostRuntime.md#change-requests): the requests waiting for the next message
-// boundary, the native checks by type and the requests a participant has yet to answer.
+@_spi(Syntax) import GameEventScriptSyntax
+
+// Change requests (specs/HostRuntime.md#change-requests). The owner side: the requests waiting for the next message
+// boundary, the native checks by type and the requests a participant has yet to answer. The writer side shares the pending
+// list: a block sent through a route waits there, without request or sink, for the owner's answer.
 extension GameEventScriptHost {
     // A request a participant left pending, which an answer or the deadline settles.
     final class PendingChange {
         let id: Int64
-        let request: GesChangeRequest
-        let sink: any GesChangeAnswerSink
+        let request: GesChangeRequest?
+        let sink: (any GesChangeAnswerSink)?
         let deadline: Int64
 
-        init(_ id: Int64, _ request: GesChangeRequest, _ sink: any GesChangeAnswerSink, _ deadline: Int64) {
+        init(_ id: Int64, _ request: GesChangeRequest?, _ sink: (any GesChangeAnswerSink)?, _ deadline: Int64) {
             self.id = id
             self.request = request
             self.sink = sink
@@ -57,10 +60,44 @@ extension GameEventScriptHost {
     /// - Returns: Whether the request was pending; an expired, answered or unknown one is not.
     @discardableResult
     public func answerChangeRequest(_ transactionId: Int64, decision: GesChangeDecision) -> Bool {
-        guard let index = pendingChanges.firstIndex(where: { $0.id == transactionId }) else { return false }
+        guard let index = pendingChanges.firstIndex(where: { $0.id == transactionId && $0.sink != nil }) else { return false }
         let change = pendingChanges.remove(at: index)
         settleChange(change, decision.reason, decision.detail)
         return true
+    }
+
+    /// Settles a transaction that a block left pending by sending a change request through a `GesChangeRoute`
+    /// (specs/HostRuntime.md#change-requests), with the owner's answer to it. The deferred sends that wait for the
+    /// transaction fire now; the route may also answer during its send.
+    ///
+    /// - Parameters:
+    ///   - transactionId: This host's transaction id of the block, as `GesChangeRoute.send(_:operations:)` named it.
+    ///   - reason: `GesTransactionReason.none` when the owner applied the request, otherwise the reason it rejected it with.
+    ///   - detail: The detail tag name of a rejection, without `#`, or `nil`.
+    /// - Returns: Whether the transaction was pending; an expired, settled or unknown one is not.
+    /// - Throws: ``GesApiError/invalidArgument(_:)`` when `detail` is no tag name or comes with an application.
+    @discardableResult
+    public func receiveChangeAnswer(_ transactionId: Int64, reason: GesTransactionReason, detail: String? = nil) throws(GesApiError) -> Bool {
+        if let detail, reason == .none || !GesText.isLowerName(detail) { throw .invalidArgument("'\(detail)' is no detail of this answer.") }
+        guard let index = pendingChanges.firstIndex(where: { $0.id == transactionId && $0.sink == nil }) else { return false }
+        let change = pendingChanges.remove(at: index)
+        settleChange(change, reason, detail)
+        return true
+    }
+
+    // Sends the block the last commit left pending through its route, and tracks it until the owner answers; a route that
+    // fails settles it as unreachable.
+    func sendChangeFromContext() throws {
+        let (id, routed) = storage.pendingSend!
+        defer { storage.clearRoutedSend() }
+        let change = PendingChange(id, nil, nil, changeTimeout > 0 ? Self.saturatingAdd(elapsedMicroseconds, changeTimeout) : Int64.max)
+        pendingChanges.append(change)
+        do { try routed.route.send(id, operations: storage.operations) } catch let fault as any GesFatalRuntimeError { throw fault } catch {
+            if let index = pendingChanges.firstIndex(where: { $0 === change }) {
+                pendingChanges.remove(at: index)
+                settleChange(change, .unreachable, nil)
+            }
+        }
     }
 
     // Checks and decides the oldest submitted request.
@@ -335,7 +372,8 @@ extension GameEventScriptHost {
     private func settleChange(_ change: PendingChange, _ reason: GesTransactionReason, _ detail: String?) {
         storage.log.settle(change.id, reason, detail)
         if reason == .none { observer?.transactionCommitted(id: change.id, delta: 0) } else { observer?.transactionRejected(id: change.id, reason: reason) }
-        change.sink.changeAnswered(change.request, answer: GesChangeAnswer(transactionId: change.id, reason: reason, detail: detail))
+        change.sink?.changeAnswered(change.request!, answer: GesChangeAnswer(transactionId: change.id, reason: reason, detail: detail))
+        fireTransactionWatchers(change.id, reason)
     }
 
     // Answers the pending requests whose deadline passed with Unreachable.

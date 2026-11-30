@@ -12,6 +12,7 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink
 {
     private readonly List<object> _answers = new();
     private readonly List<object> _proposals = new();
+    private readonly List<object> _sends = new();
     // The proposals the participants left pending, by transaction id, which a later accepting answer writes.
     private readonly Dictionary<long, GesChangeProposal> _pending = new();
     private readonly AdapterHandles? _handles;
@@ -30,10 +31,20 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink
         }
 
         if (!VirtualClock.ValidDuration(store.GetProperty("changeTimeoutMicroseconds").GetString())) throw new ArgumentException("Invalid change timeout.");
+        if (store.GetProperty("routes").ValueKind != JsonValueKind.Object || store.GetProperty("routes").EnumerateObject().Any(route => route.Value.ValueKind != JsonValueKind.String))
+            throw new ArgumentException("Invalid change routes.");
     }
 
-    internal void Register(GesHostBuilder builder, JsonElement store)
+    internal void Register(GesHostBuilder builder, JsonElement store, IEnumerable<GesHandleType> types)
     {
+        var routes = new Dictionary<string, ScriptedRoute>(StringComparer.Ordinal);
+        foreach (var item in store.GetProperty("routes").EnumerateObject())
+        {
+            var name = item.Value.GetString()!;
+            if (!routes.TryGetValue(name, out var route)) routes.Add(name, route = new ScriptedRoute(this, name));
+            builder.WithChangeRoute(types.First(type => type.Name == item.Name), route);
+        }
+
         foreach (var item in store.GetProperty("validators").EnumerateObject())
             builder.WithChangeValidator(item.Name, new ScriptedValidator(item.Value));
         foreach (var item in store.GetProperty("participants").EnumerateObject())
@@ -45,12 +56,14 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink
     {
         _answers.Clear();
         _proposals.Clear();
+        _sends.Clear();
     }
 
     internal void Capture(Dictionary<string, object> observation)
     {
         observation["changeAnswers"] = _answers.ToArray();
         observation["changeProposals"] = _proposals.ToArray();
+        observation["changeSends"] = _sends.ToArray();
     }
 
     void IGesChangeAnswerSink.ChangeAnswered(GesChangeRequest request, GesChangeAnswer answer)
@@ -83,6 +96,30 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink
         if (decision.Accepted && _pending.TryGetValue(id, out var proposal)) _handles!.Apply(host, proposal.Changes);
         _pending.Remove(id);
         return true;
+    }
+
+    // Gives the host the owner's answer to a sent request and reports whether the host still waited for it.
+    internal static bool Receive(GameEventScriptHost host, JsonElement target)
+    {
+        var (id, reason, detail) = Received(target);
+        return host.ReceiveChangeAnswer(id, reason, detail);
+    }
+
+    internal static void ValidateReceive(JsonElement target) => _ = Received(target);
+
+    private static (long Id, GesTransactionReason Reason, string? Detail) Received(JsonElement target)
+    {
+        RuntimeValues.Fields(target, "id", "decision");
+        var id = target.GetProperty("id").GetInt64();
+        if (id < 0) throw new ArgumentException("Invalid received change answer.");
+        var decision = target.GetProperty("decision");
+        if (decision.ValueKind == JsonValueKind.String)
+            return decision.GetString() == "accept" ? (id, GesTransactionReason.None, null) : throw new ArgumentException("Invalid received change answer.");
+        if (decision.ValueKind != JsonValueKind.Object || decision.EnumerateObject().Any(p => p.Name is not ("reject" or "detail")))
+            throw new ArgumentException("Invalid received change answer.");
+        var reason = Enum.Parse<GesTransactionReason>(decision.GetProperty("reject").GetString()!, ignoreCase: true);
+        if (reason == GesTransactionReason.None) throw new ArgumentException("A rejection has a reason.");
+        return (id, reason, decision.TryGetProperty("detail", out var detail) ? detail.GetString() : null);
     }
 
     internal static void ValidateSubmit(JsonElement target) => _ = Request(target);
@@ -153,6 +190,32 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink
             fields = change.Fields.ToArray(),
         }).ToArray(),
     };
+
+    // Records each sent request with its operations, copied during the call; a route named `fail` throws.
+    private sealed class ScriptedRoute(AdapterChanges owner, string name) : IGesChangeRoute
+    {
+        public void Send(long transactionId, IReadOnlyList<GesChangeOperation> operations)
+        {
+            owner._sends.Add(new Dictionary<string, object>
+            {
+                ["id"] = transactionId,
+                ["route"] = name,
+                ["operations"] = operations.Select(SentOperation).ToArray(),
+            });
+            if (name == "fail") throw new InvalidOperationException("The scripted route fails.");
+        }
+
+        private static Dictionary<string, object> SentOperation(GesChangeOperation operation)
+        {
+            var verb = operation.Verb.ToString();
+            var item = new Dictionary<string, object> { ["verb"] = char.ToLowerInvariant(verb[0]) + verb[1..], ["type"] = operation.TypeName };
+            if (operation.Entry is { } entry) item["entry"] = entry.ToString();
+            if (operation.Field is { } field) item["field"] = field;
+            if (operation.Index != 0) item["index"] = operation.Index;
+            if (operation.Verb is not (GesChangeVerb.RemoveFirst or GesChangeVerb.Remove or GesChangeVerb.RemoveAll)) item["value"] = RuntimeValues.Encode(operation.Operand);
+            return item;
+        }
+    }
 
     private sealed class ScriptedValidator(JsonElement decision) : IGesChangeValidator
     {

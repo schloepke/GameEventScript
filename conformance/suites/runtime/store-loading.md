@@ -22,7 +22,9 @@ tags: [stores, transactions, host, documents]
 These cases verify [loading stores](../../../specs/HostRuntime.md#loading-stores): a store document replaces the
 entries of the requested types as one ordinary transaction, reads internal types against the Program that declares them
 ([Documents](../../../specs/Documents.md#reading-a-store)), fires the creation, change and removal sends of the
-replaced entries and is refused where a block could not write or the host is not idle.
+replaced entries and is refused where a block could not write or the host is not idle. They also verify [printing stores](../../../specs/HostRuntime.md#printing-stores):
+the printed text of the owned types loads back into the same entries, and a print of a type the host does not own or
+from a host callback is refused.
 
 ---
 
@@ -372,9 +374,9 @@ steps:
 
 ---
 
-## Test: a load from a host callback is refused
+## Test: a load or a print from a host callback is refused
 
-A native handler runs while the host pumps, so its load is refused and nothing changes.
+A native handler runs while the host pumps, so its load and its print are refused and nothing changes.
 
 ### Case description
 
@@ -389,6 +391,8 @@ nativeHandlers:
     message: Load
     actions:
       - loadStores: { document: ":Store(@Unit)\n1: [hp: 5]\n" }
+        expectResult: false
+      - printStores: {}
         expectResult: false
 ```
 
@@ -556,4 +560,140 @@ steps:
           - { name: gone, value: { type: ":Boolean", value: false } }
           - { name: fresh, value: { type: ":Text", value: "Five" } }
           - { name: status, value: { type: ":Tag", value: "applied" } }
+```
+
+---
+
+## Test: printed stores load back into the same entries
+
+The print covers both internal types; after a reset empties the stores, loading the printed text restores every entry,
+fields left at their default included, as one transaction.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-print-load-back
+sources:
+  - name: store-print-load-back.ges
+    program: main
+stepActions:
+  look:
+    - printStores: {}
+      expectResult: true
+    - resetHost: host
+      expectResult: true
+    - startHost: host
+      expectResult: true
+    - loadStores: { printed: true }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+record :Unit as { hp: :Number default 50, name: :Text default '' }
+record :Squad as { size: :Number default 1 }
+handle @Unit of :Unit with id :Number integer between 1 and 99
+handle @Squad of :Squad with id :Number integer between 1 and 99
+on Fill {
+  transaction { set @Unit(2).hp to 30; set @Unit(3).name to "Three's"; set @Squad(1).size to 4 }
+}
+on Look {
+  emit Out(units: @Unit[:keys], hp: @Unit(2).hp, name: @Unit(3).name, defaulted: @Unit(3).hp, size: @Squad(1).size, logged: @Transaction[:count])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| fill | Fill | completion | |
+| look | Look | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  fill:
+    input:
+      args: []
+    local: []
+  look:
+    input:
+      args: []
+    local:
+      - name: Out
+        args:
+          - name: units
+            value: { type: ":List", items: [{ type: ":Handle", value: "@Unit:2" }, { type: ":Handle", value: "@Unit:3" }] }
+          - { name: hp, value: { type: ":Number.int64", value: "30" } }
+          - { name: name, value: { type: ":Text", value: "Three's" } }
+          - { name: defaulted, value: { type: ":Number.int64", value: "50" } }
+          - { name: size, value: { type: ":Number.int64", value: "4" } }
+          - { name: logged, value: { type: ":Number.int64", value: "1" } }
+```
+
+---
+
+## Test: a print of a type the host does not own is refused
+
+An unknown type, a cached type and `@Transaction` are refused; a type only a read-only source serves prints before its
+first report.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-print-refused-types
+sources:
+  - name: store-print-refused-types.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Drone of :Contact with id :Number integer between 0 and 255\n"]
+  resolvers: [Target, Drone]
+  access: { Target: readOnly }
+  caches: [Drone]
+  answers:
+    - { handle: "@Target:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\n" }
+stepActions:
+  look:
+    - printStores: { types: [Missing] }
+      expectResult: false
+    - printStores: { types: [Drone] }
+      expectResult: false
+    - printStores: { types: [Transaction] }
+      expectResult: false
+    - printStores: { types: [Target] }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on Look(target as @Target) { emit Out(strength: target.strength) }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| look | Look | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  look:
+    input:
+      args:
+        - { name: target, value: { type: ":Handle", value: "@Target:3" } }
+    local:
+      - name: Out
+        args:
+          - { name: strength, value: { type: ":Number.int64", value: "42" } }
 ```

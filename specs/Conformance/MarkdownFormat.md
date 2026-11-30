@@ -532,6 +532,15 @@ the transaction was rejected or the host refused the call (always the case insid
 cannot be read reports its diagnostics in phase `store` instead, with `code`, `line` and `column`; `expectError` and
 `expectErrors` constrain them exactly as for `loadProgram`.
 
+> **Since: Unreleased** — store print action
+
+`printStores` prints the host's owned stores as an embedding's
+[`PrintStores`](../HostRuntime.md#printing-stores) call does and keeps the text in the scenario; the printed layout is
+not observed. Its target is a map with the optional `types`, a list of distinct handle type names without `@`:
+`printStores: {}` prints every owned type. With `expectResult` it reports true when the host printed and false when it
+refused the call: a type it does not own, or a call inside a native handler. `loadStores: { printed: true }` (with
+optional `types`) loads the text of the scenario's last successful print, or an empty text before any.
+
 ## Ordered steps
 
 Runtime and performance tests express chronological input in exactly one table

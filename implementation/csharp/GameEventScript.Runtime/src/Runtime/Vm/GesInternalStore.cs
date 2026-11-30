@@ -79,6 +79,9 @@ internal sealed class GesInternalStore : IGesHandleResolver
 
     internal int Count { get; private set; }
 
+    // Whether the host applied a reported batch of the store's native source; printing a read-only source waits for one.
+    internal bool Reported { get; set; }
+
     // The deferred sends that watch the store; a commit records its events only while there is one.
     internal int Watchers { get; set; }
 

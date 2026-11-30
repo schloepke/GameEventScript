@@ -9,6 +9,7 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
 {
     private readonly Dictionary<string, GesProgramInstance> _instances = new(StringComparer.Ordinal);
     private readonly Dictionary<string, GesSubscription> _subscriptions = new(StringComparer.Ordinal);
+    private string _printed = "";
     internal List<object> Actions { get; } = new();
 
     internal void Configure()
@@ -27,7 +28,7 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
         foreach (var action in actions.EnumerateArray())
         {
             var operation = action.GetProperty("operation").GetString();
-            var target = operation is "reportChanges" or "loadStores" ? "" : action.GetProperty("target").GetString()!;
+            var target = operation is "reportChanges" or "loadStores" or "printStores" ? "" : action.GetProperty("target").GetString()!;
             try
             {
                 var result = operation switch
@@ -42,6 +43,7 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
                     "startHost" => StartHost(),
                     "setStorageLimit" => SetStorageLimit(target),
                     "loadStores" => LoadStores(action.GetProperty("target")),
+                    "printStores" => PrintStores(action.GetProperty("target")),
                     _ => throw new ArgumentException("Unknown host action.")
                 };
                 results.Add(new { result = (bool?)result, errors = Array.Empty<object>() });
@@ -78,19 +80,37 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
         return true;
     }
 
-    // Loads a store document; a rejected transaction or a refused call reports false.
+    // Loads a store document or the last printed text; a rejected transaction or a refused call reports false.
     private bool LoadStores(JsonElement target)
     {
-        var types = target.TryGetProperty("types", out var names) ? names.EnumerateArray().Select(name => name.GetString()!).ToArray() : null;
+        var document = target.TryGetProperty("document", out var text) ? text.GetString()! : _printed;
         try
         {
-            return host.LoadStores(target.GetProperty("document").GetString()!, types).IsCommitted;
+            return host.LoadStores(document, StoreTypes(target)).IsCommitted;
         }
         catch (InvalidOperationException)
         {
             return false;
         }
     }
+
+    // Prints the owned stores and keeps the text for a later load; a type the host does not own or a refused call
+    // reports false.
+    private bool PrintStores(JsonElement target)
+    {
+        try
+        {
+            _printed = host.PrintStores(StoreTypes(target));
+            return true;
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    private static string[]? StoreTypes(JsonElement target) =>
+        target.TryGetProperty("types", out var names) ? names.EnumerateArray().Select(name => name.GetString()!).ToArray() : null;
 
     private static object StoreDiagnostic(GesStoreDiagnostic diagnostic) => new
     {
@@ -154,15 +174,19 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
         return true;
     }
 
-    private static void ValidateStoreLoad(JsonElement target)
+    // A store load names its document or the printed text; both store actions may name distinct types.
+    private static void ValidateStoreAction(JsonElement target, bool load)
     {
-        if (target.ValueKind != JsonValueKind.Object || target.EnumerateObject().Any(p => p.Name is not ("document" or "types"))
-            || !target.TryGetProperty("document", out var document) || document.ValueKind != JsonValueKind.String)
+        if (target.ValueKind != JsonValueKind.Object || target.EnumerateObject().Any(p => p.Name is not ("document" or "printed" or "types") || (!load && p.Name != "types")))
+            throw new ArgumentException("Invalid store action.");
+        var document = target.TryGetProperty("document", out var text);
+        var printed = target.TryGetProperty("printed", out var flag);
+        if (load && (document == printed || (document && text.ValueKind != JsonValueKind.String) || (printed && flag.ValueKind != JsonValueKind.True)))
             throw new ArgumentException("Invalid store load.");
         if (!target.TryGetProperty("types", out var types)) return;
         if (types.ValueKind != JsonValueKind.Array || types.EnumerateArray().Any(t => t.ValueKind != JsonValueKind.String || t.GetString()!.Length == 0)
             || types.EnumerateArray().Select(t => t.GetString()).Distinct(StringComparer.Ordinal).Count() != types.GetArrayLength())
-            throw new ArgumentException("Invalid store load types.");
+            throw new ArgumentException("Invalid store action types.");
     }
 
     internal static void Validate(JsonElement request, IReadOnlySet<string> programs)
@@ -182,9 +206,9 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
                     continue;
                 }
 
-                if (operation == "loadStores")
+                if (operation is "loadStores" or "printStores")
                 {
-                    ValidateStoreLoad(action.GetProperty("target"));
+                    ValidateStoreAction(action.GetProperty("target"), operation == "loadStores");
                     continue;
                 }
 

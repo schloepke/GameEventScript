@@ -7,7 +7,7 @@ from core.corpus import InvalidDocument, closed
 from checks.compiler_checks import LINK_NULLABLE, diagnostic
 from checks.lifecycle_checks import duration
 
-OPERATIONS = {'loadProgram', 'detachProgram', 'subscribeHandler', 'unsubscribeHandler', 'advanceMicroseconds', 'resetHost', 'startHost', 'setStorageLimit', 'reportChanges', 'loadStores'}
+OPERATIONS = {'loadProgram', 'detachProgram', 'subscribeHandler', 'unsubscribeHandler', 'advanceMicroseconds', 'resetHost', 'startHost', 'setStorageLimit', 'reportChanges', 'loadStores', 'printStores'}
 CHANGE_KINDS = ('created', 'changed', 'removed')
 # A Program load fails while linking; a store load fails while reading its document.
 ERROR_PHASES = {'loadProgram': ('link',), 'loadStores': ('store',)}
@@ -33,6 +33,8 @@ def actions(raw, programs, deferred, handlers):
             changes(target)
         elif operation == 'loadStores':
             stores(target)
+        elif operation == 'printStores':
+            printed(target)
         elif operation in ('resetHost', 'startHost'):
             # The host itself is the only target; the result reports whether the host accepted the call.
             if target != 'host':
@@ -55,14 +57,29 @@ def actions(raw, programs, deferred, handlers):
 
 
 def stores(raw):
-    # A store document to load and, optionally, the handle types it replaces; without them the header's types.
-    closed(raw, {'document', 'types'}, 'store load')
-    if not isinstance(raw.get('document'), str):
+    # A store document to load, or the scenario's last printed text, and, optionally, the handle types it replaces;
+    # without them the header's types.
+    closed(raw, {'document', 'printed', 'types'}, 'store load')
+    if ('document' in raw) == ('printed' in raw):
+        raise InvalidDocument('A store load names its document text or the printed text')
+    if 'document' in raw and not isinstance(raw['document'], str):
         raise InvalidDocument('A store load names its document text')
+    if 'printed' in raw and raw['printed'] is not True:
+        raise InvalidDocument('A store load of the printed text sets printed to true')
+    type_names(raw)
+
+
+def printed(raw):
+    # The handle types to print in section order; without them every type the host owns.
+    closed(raw, {'types'}, 'store print')
+    type_names(raw)
+
+
+def type_names(raw):
     if 'types' in raw:
         types = raw['types']
         if not isinstance(types, list) or any(not isinstance(t, str) or not t for t in types) or len(set(types)) != len(types):
-            raise InvalidDocument('A store load lists distinct type names')
+            raise InvalidDocument('A store action lists distinct type names')
 
 
 def changes(raw):

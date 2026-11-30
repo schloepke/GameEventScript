@@ -1101,6 +1101,7 @@ pumps.
 | `LastTransactionId` | The id of the latest transaction, 0 before the first one. |
 | `SnapshotStores()` | A new list of `GesStoreSnapshot` values, one per store in type-name order. Throws `InvalidOperationException` from the host's own callbacks. |
 | `LoadStores(document, types)` | [Loads](HostRuntime.md#loading-stores) the entries of the named types, without `@`, from a store document as one transaction and returns its `GesStoreLoadResult`; without `types`, every type of the header the host knows. Throws `GesStoreException` when the document cannot be read for the types, `ArgumentException` for a null or repeated name, and `InvalidOperationException` from the host's own callbacks, while it pumps or while a script handler is paused. |
+| `PrintStores(types)` | [Prints](HostRuntime.md#printing-stores) the entries of the named owned types, without `@`, as one store document that `LoadStores` reads back; without `types`, every owned type in code-point order of the names. Throws `ArgumentException` for a null or repeated name or a type the host does not own, and `InvalidOperationException` from the host's own callbacks, while it pumps or while a script handler is paused. |
 
 `GesStoreSnapshot` is an immutable table of one store: `TypeName` (without `@`),
 `Bytes`, `FieldNames` (canonical field order, empty before the store's first write),
@@ -1116,8 +1117,8 @@ true exactly when the reason is `None`.
 read the same reasons as camel-case tags ([Language](Language.md#transactions)).
 
 Swift spells these `storageLimit`, `storageBytes`, `storageBytes(of:)`, `entryBytes(of:)`, `droppedWrites`,
-`lastTransactionId`, `snapshotStores()` and `loadStores(_:types:)`, which throw `GesApiError.invalidOperation`, the latter also
-`GesStoreError`; the load result's members are `transactionId`, `reason` and `isCommitted`;
+`lastTransactionId`, `snapshotStores()`, `loadStores(_:types:)` and `printStores(_:)`, which throw `GesApiError.invalidOperation`,
+`loadStores` also `GesStoreError` and `printStores` also `GesApiError.invalidArgument`; the load result's members are `transactionId`, `reason` and `isCommitted`;
 the snapshot's members are `typeName`, `bytes`, `fieldNames`, `count`, `handle(at:)` and
 `record(at:)`, and the reasons are the cases `none`, `storageLimit`, `indexOutOfBounds`,
 `typeMismatch`, `fieldRule`, `notOwned`, `readOnly`, `sourceFailed` and `severalSources` of `GesTransactionReason`.

@@ -251,6 +251,58 @@ public sealed class GesOwnershipTests
     }
 
     [TestMethod]
+    public void PrintingReadsEachKindOfSource()
+    {
+        // A read-only source prints nothing before its first applied report, then what it reads, in key order.
+        var source = new Objects();
+        source.States[Target(9)] = Contact("Alpha", 42);
+        source.States[Target(3)] = Contact("Beta", 0);
+        source.Hidden.Add(Target(5));
+        source.States[Target(5)] = Contact("Hidden", 1);
+        var (host, _) = Start("on Read(target as @Target) { }", builder => builder.WithHandleResolver(TargetType, source));
+        Assert.AreEqual(":Store(@Target)\n", host.PrintStores());
+        host.ReportChanges([new(GesHandleChangeKind.Changed, Target(9))]);
+        Pump(host);
+        Assert.AreEqual(":Store(@Target)\n3: [label: \"Beta\", strength: 0]\n9: [label: \"Alpha\", strength: 42]\n", host.PrintStores());
+
+        // A writable source prints what it holds and loads it back; the host's own storage prints its entries.
+        var writable = new Objects();
+        writable.States[Target(1)] = Contact("One", 1);
+        var (written, _) = Start("on Read(target as @Target) { }", builder => builder.WithHandleSource(TargetType, writable), GesHandleAccess.Writable);
+        var printed = written.PrintStores(["Target"]);
+        Assert.AreEqual(":Store(@Target)\n1: [label: \"One\", strength: 1]\n", printed);
+        writable.States.Clear();
+        Assert.IsTrue(written.LoadStores(printed).IsCommitted);
+        Assert.AreEqual(printed, written.PrintStores());
+
+        var (stored, _) = Start("""
+            on Read(target as @Target) { transaction { set target.label to 'Two'; set target.strength to 0 } }
+            """, builder => builder.WithHandleStorage(TargetType).WithHandleStorage(DroneType), GesHandleAccess.Writable);
+        Send(stored, "Read", 2);
+        Assert.AreEqual(":Store(@Drone, @Target)\n@Target {\n  2: [label: \"Two\", strength: 0]\n}\n", stored.PrintStores());
+
+        // A cache is not owned, and a callback cannot print.
+        var (cached, _) = Start("on Read(target as @Target) { }", builder => builder.WithHandleResolver(TargetType, new Objects { Cached = true }));
+        Assert.AreEqual("", cached.PrintStores());
+        Assert.ThrowsExactly<ArgumentException>(() => cached.PrintStores(["Target"]));
+        var refused = false;
+        host.Subscribe(GesMessageSignature.Create("Print", []), new PrintingHandler(() =>
+        {
+            try
+            {
+                host.PrintStores();
+            }
+            catch (InvalidOperationException)
+            {
+                refused = true;
+            }
+        }));
+        Assert.IsTrue(host.Receive(GameEventScriptMessage.Create("Print", [])));
+        Pump(host);
+        Assert.IsTrue(refused);
+    }
+
+    [TestMethod]
     public void ReportsAndSecondSourcesAreFaults()
     {
         var source = new Objects();
@@ -367,6 +419,11 @@ public sealed class GesOwnershipTests
         public List<string> Codes { get; } = [];
 
         public void RuntimeError(GesDiagnostic diagnostic) => Codes.Add(diagnostic.Code);
+    }
+
+    private sealed class PrintingHandler(Action action) : IGesNativeMessageHandler
+    {
+        public void Handle(GameEventScriptMessage message, GesContext context) => action();
     }
 
     private sealed class SeenHandler(List<string> seen) : IGesNativeMessageHandler

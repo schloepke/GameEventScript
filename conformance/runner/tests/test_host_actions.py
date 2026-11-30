@@ -54,6 +54,18 @@ class HostActionTests(unittest.TestCase):
             with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
                 actions([broken], {'main'}, [], set())
 
+    def test_print_stores_takes_types_and_a_load_the_printed_text(self):
+        for target in ({}, {'types': ['Unit', 'Part']}):
+            self.assertEqual([{'operation': 'printStores', 'target': target}],
+                             actions([{'printStores': target, 'expectResult': True}], {'main'}, [], set()))
+        load = {'printed': True, 'types': ['Unit']}
+        self.assertEqual([{'operation': 'loadStores', 'target': load}], actions([{'loadStores': load}], {'main'}, [], set()))
+        for broken in ({'printStores': 'host'}, {'printStores': {'types': ['Unit', 'Unit']}}, {'printStores': {'extra': 1}},
+                       {'printStores': {}, 'expectError': {'phase': 'store', 'code': 'store.typeNotInHeader'}},
+                       {'loadStores': {'printed': False}}, {'loadStores': {'printed': True, 'document': 'x'}}):
+            with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
+                actions([broken], {'main'}, [], set())
+
     def test_expect_errors_lists_every_diagnostic_in_order(self):
         first = {'phase': 'link', 'code': 'link.test', 'line': 1}
         second = {'phase': 'link', 'code': 'link.test', 'line': 2}

@@ -37,6 +37,41 @@ internal static class GesDocumentFormatter
         return builder.ToString();
     }
 
+    // Writes a store document (specs/Documents.md#printing-stores): the header names every type; one type writes its
+    // entries at the root, several types one section each, an empty one none. Each entry is a key text and a Map of fields.
+    internal static string PrintStores(IReadOnlyList<(string TypeName, List<(string Key, GesValue Fields)> Entries)> stores, GesDocumentFormat format)
+    {
+        var builder = new StringBuilder();
+        if (stores.Count == 0) return "";
+        builder.Append(":Store(");
+        for (var index = 0; index < stores.Count; index++)
+        {
+            if (index > 0) builder.Append(", ");
+            builder.Append('@').Append(stores[index].TypeName);
+        }
+
+        builder.Append(")\n");
+        var sections = stores.Count > 1;
+        foreach (var (typeName, entries) in stores)
+        {
+            if (sections && entries.Count == 0) continue;
+            if (sections) builder.Append('@').Append(typeName).Append(" {\n");
+            var level = sections ? 1 : 0;
+            foreach (var (key, fields) in entries)
+            {
+                Indent(builder, level, format);
+                var start = builder.Length;
+                builder.Append(key).Append(": ");
+                WriteValue(builder, fields, level, (level * format.Indentation) + ScalarLength(builder, start), format, commas: false);
+                builder.Append('\n');
+            }
+
+            if (sections) builder.Append("}\n");
+        }
+
+        return builder.ToString();
+    }
+
     internal static string Format(in GesValue value, GesDocumentFormat format)
     {
         if (!IsPrintable(in value)) throw new ArgumentException("The value has no readable literal text.", nameof(value));

@@ -229,11 +229,11 @@ final class TransactionTests: XCTestCase {
         _ = try host.startForTest()
     }
 
-    func testAStoreSnapshotPrintedAsADocumentReadsBackEqual() throws {
-        // Keys with and without a part: a store snapshot as a Map from handles to Records survives printing.
+    func testPrintedStoresLoadBackEqual() throws {
+        // Keys with and without a part, defaults left out, a computed field never written.
         let host = try start(
             """
-            record :Unit as { name: :Text default "", tags: :List(:Text) max 2 default [] }
+            record :Unit as { name: :Text default "", tags: :List(:Text) max 2 default [], label: :Text computed by name + '!' }
             handle @Unit of :Unit with id :Text max 16
             record :Part as { mass: :Number default 1 }
             handle @Part of :Part keyed by @Unit with part :Number integer between 0 and 7
@@ -243,19 +243,42 @@ final class TransactionTests: XCTestCase {
                 append 'x' to @Unit('7').tags
                 set @Part(@Unit('drone.a'), 3).mass to 2.5
                 set @Part(@Unit('7'), 0).mass to key
+                set @Part(@Unit('7'), 1).mass to 1
               }
             }
             """
         )
         try send(host, 4)
-        let stores = try host.snapshotStores()
-        XCTAssertEqual(stores.count, 2)
-        for store in stores {
-            let keys = (0..<store.count).map { GesValue.handle(store.handle(at: $0)) }
-            let records = (0..<store.count).map { store.record(at: $0) }
-            let document = try GesDocument(try GesValue.map(keyValues: keys, values: records))
-            let text = document.text()
-            XCTAssertEqual(try GesDocument(parsing: text), document, text)
+        let printed = try host.printStores()
+        XCTAssertEqual(
+            printed,
+            """
+            :Store(@Part, @Unit)
+            @Part {
+              '7'/0: [mass: 4]
+              '7'/1: [:]
+              drone.a/3: [mass: 2.5]
+            }
+            @Unit {
+              '7': [tags: ["x"]]
+              drone.a: [name: "A"]
+            }
+
+            """
+        )
+        XCTAssertEqual(
+            try host.printStores(["Unit", "Part"]),
+            ":Store(@Unit, @Part)\n@Unit {\n  '7': [tags: [\"x\"]]\n  drone.a: [name: \"A\"]\n}\n@Part {\n  '7'/0: [mass: 4]\n  '7'/1: [:]\n  drone.a/3: [mass: 2.5]\n}\n"
+        )
+        XCTAssertEqual(try host.printStores(["Unit"]), ":Store(@Unit)\n'7': [tags: [\"x\"]]\ndrone.a: [name: \"A\"]\n")
+        try host.reset()
+        XCTAssertEqual(try host.printStores(), ":Store(@Part, @Unit)\n")
+        XCTAssertTrue(try host.loadStores(printed).isCommitted)
+        XCTAssertEqual(try host.printStores(), printed)
+        for types in [["Missing"], ["Transaction"], ["Unit", "Unit"]] {
+            XCTAssertThrowsError(try host.printStores(types)) { error in
+                guard case GesApiError.invalidArgument = error else { return XCTFail("\(types): \(error)") }
+            }
         }
     }
 

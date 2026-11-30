@@ -169,11 +169,11 @@ public sealed class GesTransactionTests
     }
 
     [TestMethod]
-    public void AStoreSnapshotPrintedAsADocumentReadsBackEqual()
+    public void PrintedStoresLoadBackEqual()
     {
-        // Keys with and without a part: a store snapshot as a Map from handles to Records survives printing.
+        // Keys with and without a part, defaults left out, a computed field never written.
         var host = Start("""
-            record :Unit as { name: :Text default "", tags: :List(:Text) max 2 default [] }
+            record :Unit as { name: :Text default "", tags: :List(:Text) max 2 default [], label: :Text computed by name + '!' }
             handle @Unit of :Unit with id :Text max 16
             record :Part as { mass: :Number default 1 }
             handle @Part of :Part keyed by @Unit with part :Number integer between 0 and 7
@@ -183,26 +183,35 @@ public sealed class GesTransactionTests
                 append 'x' to @Unit('7').tags
                 set @Part(@Unit('drone.a'), 3).mass to 2.5
                 set @Part(@Unit('7'), 0).mass to key
+                set @Part(@Unit('7'), 1).mass to 1
               }
             }
             """);
         Send(host, 4);
-        var stores = host.SnapshotStores();
-        Assert.HasCount(2, stores);
-        foreach (var store in stores)
-        {
-            var keys = new GesValue[store.Count];
-            var records = new GesValue[store.Count];
-            for (var index = 0; index < store.Count; index++)
-            {
-                keys[index] = GesValue.GesHandle(store.HandleAt(index));
-                records[index] = store.RecordAt(index);
+        var printed = host.PrintStores();
+        Assert.AreEqual("""
+            :Store(@Part, @Unit)
+            @Part {
+              '7'/0: [mass: 4]
+              '7'/1: [:]
+              drone.a/3: [mass: 2.5]
+            }
+            @Unit {
+              '7': [tags: ["x"]]
+              drone.a: [name: "A"]
             }
 
-            var document = new GesDocument(GesValue.GesMapOfKeys(keys, records));
-            var text = document.Print();
-            Assert.AreEqual(document, GesDocument.Parse(text), text);
-        }
+            """, printed);
+        Assert.AreEqual(":Store(@Unit, @Part)\n@Unit {\n  '7': [tags: [\"x\"]]\n  drone.a: [name: \"A\"]\n}\n@Part {\n  '7'/0: [mass: 4]\n  '7'/1: [:]\n  drone.a/3: [mass: 2.5]\n}\n",
+            host.PrintStores(["Unit", "Part"]));
+        Assert.AreEqual(":Store(@Unit)\n'7': [tags: [\"x\"]]\ndrone.a: [name: \"A\"]\n", host.PrintStores(["Unit"]));
+        host.Reset();
+        Assert.AreEqual(":Store(@Part, @Unit)\n", host.PrintStores());
+        Assert.IsTrue(host.LoadStores(printed).IsCommitted);
+        Assert.AreEqual(printed, host.PrintStores());
+        Assert.ThrowsExactly<ArgumentException>(() => host.PrintStores(["Missing"]));
+        Assert.ThrowsExactly<ArgumentException>(() => host.PrintStores(["Transaction"]));
+        Assert.ThrowsExactly<ArgumentException>(() => host.PrintStores(["Unit", "Unit"]));
     }
 
     [TestMethod]

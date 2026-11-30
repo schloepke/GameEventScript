@@ -1041,6 +1041,7 @@ symbol {"access":"public","declaration":"func network(_ name: String) throws -> 
 symbol {"access":"public","declaration":"func nextFloat(_ first: Double, _ second: Double) -> Double","kind":"swift.method","path":"GameEventScriptRuntime.GesRandomGenerator.nextFloat(_:_:)"}
 symbol {"access":"public","declaration":"func nextInclusiveInteger(_ first: Int64, _ second: Int64) -> Int64","kind":"swift.method","path":"GameEventScriptRuntime.GesRandomGenerator.nextInclusiveInteger(_:_:)"}
 symbol {"access":"public","declaration":"func phaseStarting(_ phase: GesProfilePhase)","kind":"swift.method","path":"GameEventScriptRuntime.GesProgramProfiler.phaseStarting(_:)"}
+symbol {"access":"public","declaration":"func printStores(_ types: [String]? = nil) throws -> String","kind":"swift.method","path":"GameEventScriptRuntime.GameEventScriptHost.printStores(_:)","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.class"}}
 symbol {"access":"public","declaration":"func publish(_ message: GameEventScriptMessage) throws -> Bool","kind":"swift.method","path":"GameEventScriptRuntime.GesPublishSink.publish(_:)"}
 symbol {"access":"public","declaration":"func read(root: GesHandle, path: String) throws -> GesStoreFile","kind":"swift.method","path":"GameEventScriptRuntime.GesStoreSource.read(root:path:)"}
 symbol {"access":"public","declaration":"func read(root: String, path: String) -> String?","kind":"swift.method","path":"GameEventScriptRuntime.GesStoreFiles.read(root:path:)"}

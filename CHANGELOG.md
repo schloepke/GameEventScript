@@ -213,7 +213,9 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `Reset(keepStorage)` (specs/PublicApi.md#host-storage). `LoadStores(document, types)` (Swift
   `loadStores(_:types:)`) replaces the entries of the requested types with those of a store document as one ordinary
   transaction with id, log entry, observer callbacks and watcher sends, returning `GesStoreLoadResult`; internal types
-  are read against the record constructor of their Program (specs/HostRuntime.md#loading-stores). Bytecode adds opcodes `0xE4..0xED` and the `StoreType`
+  are read against the record constructor of their Program (specs/HostRuntime.md#loading-stores). `PrintStores(types)`
+  (Swift `printStores(_:)`) prints the owned types as a store document that `LoadStores` reads back: sections in the
+  given order or by name, entries in key order, without default-valued and computed fields (specs/HostRuntime.md#printing-stores). Bytecode adds opcodes `0xE4..0xED` and the `StoreType`
   binding (0x23) (specs/Bytecode.md#transactions, specs/BinaryFormat.md). The editor grammars, completions and
   snippets know `handle`, `transaction`, the verbs and the new selectors.
 - Deferred sends: `emit on change of @Unit(id) Changed(...)` (and `publish on`, with `creation`, `removal`,

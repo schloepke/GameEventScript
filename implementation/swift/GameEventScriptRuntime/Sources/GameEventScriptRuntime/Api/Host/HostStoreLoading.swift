@@ -94,7 +94,7 @@ extension GameEventScriptHost {
     }
 
     // Loading and printing stores read and replace committed state, so they wait for the host to be idle.
-    private func requireStoreAccess(_ action: String) throws {
+    func requireStoreAccess(_ action: String) throws {
         if callbackDepth > 0 || pumping || starting || executingScript || scriptActive || storage.inBlock {
             throw GesApiError.invalidOperation("A host cannot \(action) from its own callback, while it pumps or while a script handler is paused.")
         }
@@ -114,7 +114,7 @@ extension GameEventScriptHost {
     }
 
     // The record constructor of an internal type's state in a loaded Program that declares the type.
-    private func stateConstructor(_ type: GesHandleType) -> (GesLinkedProgram, GesBindingSegment.Entry)? {
+    func stateConstructor(_ type: GesHandleType) -> (GesLinkedProgram, GesBindingSegment.Entry)? {
         for instance in instances.values.sorted(by: { $0.registrationID < $1.registrationID }) {
             let linked = instance.linked
             let program = linked.program

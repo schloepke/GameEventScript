@@ -1858,6 +1858,7 @@ extension GameEventScriptHost {
         for batch in batches {
             for change in batch {
                 guard let store = storage.store(change.handle.typeName) else { continue }
+                store.reported = true
                 vm?.forgetHandleState(change.handle, -1, change.kind != .changed)
                 if store.watchers == 0 { continue }
                 let kind: GesStoreEventKind =

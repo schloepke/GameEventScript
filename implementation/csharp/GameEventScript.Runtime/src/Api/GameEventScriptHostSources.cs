@@ -119,6 +119,7 @@ public sealed partial class GameEventScriptHost
             foreach (var change in reports[index])
             {
                 if (Storage.Store(change.Handle.TypeName) is not { } store) continue;
+                store.Reported = true;
                 _vm?.ForgetHandleState(change.Handle, -1, change.Kind != GesHandleChangeKind.Changed);
                 if (store.Watchers == 0) continue;
                 var kind = change.Kind switch

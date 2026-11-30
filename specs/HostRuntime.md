@@ -677,6 +677,32 @@ a script handler is paused, with `InvalidOperationException` (Swift
 `GesApiError.invalidOperation`). Loading works on a loading host as well as on a ready
 one.
 
+### Printing stores
+
+`PrintStores(types)` (Swift `printStores(_:)`) prints the entries of handle types the
+host owns as one [store document](Documents.md#stores) that `LoadStores` reads back to
+the same entries. `types` names the types without `@`, in the order of the header and
+the sections; without it, every owned type is printed in code-point order of the names.
+The result is an empty Text when no type is printed. A name given twice, and a type the
+host does not own, is an argument error (`ArgumentException`, Swift
+`GesApiError.invalidArgument`): an unknown type, a cache, `@Transaction`, and an
+internal type whose declaring Programs are all detached.
+
+Owned are the host's own storage and every native source, read-only ones included. A
+single type is printed at the root, several types in sections; a type without entries
+has no section. Entries follow in key order, each keyed by its handle without type and
+version. An entry writes the fields of its state that hold a value other than
+`nothing` and other than their default; an internal type writes only its
+constructor's arguments, so never a computed field. A native source lists and resolves
+its entries as a block reads them, and an entry it answers not visible for is left
+out; a read-only source prints no entry before its first applied
+[report](#sources), then what it reads. A source that fails to list or resolve its
+entries throws a runtime error.
+
+The host refuses `PrintStores` from its own callbacks, while it pumps or starts, and
+while a script handler is paused, with `InvalidOperationException` (Swift
+`GesApiError.invalidOperation`).
+
 ### Transaction log
 
 The log keeps the latest `GesRuntimeLimits.MaxTransactionLog` transactions, 64 by

@@ -20,6 +20,27 @@ enum GesDocumentFormatter {
         return output
     }
 
+    // A store document (specs/Documents.md#printing-stores): the header names the types in order; one type writes its
+    // entries at the root, several write a section per type that has entries.
+    static func printStores(_ stores: [(typeName: String, entries: [(key: String, fields: GesValue)])], _ format: GesDocumentFormat) -> String {
+        if stores.isEmpty { return "" }
+        var output = ":Store(" + stores.map { "@" + $0.typeName }.joined(separator: ", ") + ")\n"
+        let sections = stores.count > 1
+        for store in stores {
+            if sections && store.entries.isEmpty { continue }
+            if sections { output += "@" + store.typeName + " {\n" }
+            let level = sections ? 1 : 0
+            for entry in store.entries {
+                let key = entry.key + ": "
+                output += indent(level, format) + key
+                write(&output, entry.fields, level: level, column: level * spaces(format) + key.unicodeScalars.count, format, commas: false)
+                output += "\n"
+            }
+            if sections { output += "}\n" }
+        }
+        return output
+    }
+
     static func format(_ value: GesValue, _ format: GesDocumentFormat) throws -> String {
         guard isPrintable(value) else { throw GesApiError.invalidArgument("The value has no readable literal text.") }
         var output = ""

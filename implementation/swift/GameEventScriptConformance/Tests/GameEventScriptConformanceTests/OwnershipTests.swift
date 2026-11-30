@@ -283,6 +283,46 @@ final class OwnershipTests: XCTestCase {
         XCTAssertEqual(source.commits.count, 1)
     }
 
+    func testPrintingReadsEachKindOfSource() throws {
+        // A read-only source prints nothing before its first applied report, then what it reads, in key order.
+        let source = Objects()
+        source.states[try target(9)] = contact("Alpha", 42)
+        source.states[try target(3)] = contact("Beta", 0)
+        source.hidden.insert(try target(5))
+        source.states[try target(5)] = contact("Hidden", 1)
+        let (host, _) = try start("on Read(target as @Target) { }") { try $0.withHandleResolver(source, for: Self.targetType()) }
+        XCTAssertEqual(try host.printStores(), ":Store(@Target)\n")
+        try host.reportChanges([.init(kind: .changed, handle: target(9))])
+        try pump(host)
+        XCTAssertEqual(try host.printStores(), ":Store(@Target)\n3: [label: \"Beta\", strength: 0]\n9: [label: \"Alpha\", strength: 42]\n")
+
+        // A writable source prints what it holds and loads it back; the host's own storage prints its entries.
+        let writable = Objects()
+        writable.states[try target(1)] = contact("One", 1)
+        let (written, _) = try start("on Read(target as @Target) { }", access: .writable) { try $0.withHandleSource(writable, for: Self.targetType()) }
+        let printed = try written.printStores(["Target"])
+        XCTAssertEqual(printed, ":Store(@Target)\n1: [label: \"One\", strength: 1]\n")
+        writable.states.removeAll()
+        XCTAssertTrue(try written.loadStores(printed).isCommitted)
+        XCTAssertEqual(try written.printStores(), printed)
+
+        let (stored, _) = try start("on Read(target as @Target) { transaction { set target.label to 'Two'; set target.strength to 0 } }", access: .writable) {
+            try $0.withHandleStorage(Self.targetType()).withHandleStorage(Self.droneType())
+        }
+        try send(stored, "Read", 2)
+        XCTAssertEqual(try stored.printStores(), ":Store(@Drone, @Target)\n@Target {\n  2: [label: \"Two\", strength: 0]\n}\n")
+
+        // A cache is not owned, and a callback cannot print.
+        let (cached, _) = try start("on Read(target as @Target) { }") { try $0.withHandleResolver(Objects(cached: true), for: Self.targetType()) }
+        XCTAssertEqual(try cached.printStores(), "")
+        XCTAssertThrowsError(try cached.printStores(["Target"])) { Self.assertInvalidArgument($0) }
+        let printing = PrintingHandler(host)
+        _ = try host.subscribe(.init(name: "Print"), handler: printing)
+        XCTAssertTrue(try host.receive(.init(name: "Print", arguments: [])))
+        try pump(host)
+        XCTAssertTrue(printing.refused)
+    }
+
     func testReportsAndSecondSourcesAreFaults() throws {
         let source = Objects()
         let type = try Self.targetType()
@@ -392,6 +432,21 @@ final class OwnershipTests: XCTestCase {
     }
 
     private struct OfflineError: Error {}
+
+    private final class PrintingHandler: GesNativeMessageHandler {
+        let host: GameEventScriptHost
+        var refused = false
+
+        init(_ host: GameEventScriptHost) { self.host = host }
+
+        func handle(_ message: GameEventScriptMessage, context: GesContext) throws {
+            do {
+                _ = try host.printStores()
+            } catch GesApiError.invalidOperation {
+                refused = true
+            }
+        }
+    }
 
     private final class Errors: GesRuntimeObserver {
         var codes: [String] = []

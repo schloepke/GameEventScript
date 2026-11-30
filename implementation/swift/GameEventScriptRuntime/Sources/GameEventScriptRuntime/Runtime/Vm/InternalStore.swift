@@ -26,6 +26,8 @@ final class GesInternalStore: GesHandleResolver {
     // The bytes of one entry with full lists that the declaration's StoreType binding carries; 0 for an external type.
     let maxEntryBytes: Int64
     private(set) var count = 0
+    // Whether a report batch of the native source has been applied; a read-only source prints nothing before.
+    var reported = false
     // The deferred sends that watch the store; a commit records its events only while there is one.
     var watchers = 0
     // The logical bytes of all entries.

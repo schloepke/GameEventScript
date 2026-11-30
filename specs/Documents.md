@@ -317,21 +317,6 @@ Printed text must satisfy these rules so that every implementation can read it:
 - A Quantity may be written with a prefixed unit spelling only if reading that
   spelling yields exactly the same value; otherwise it uses the base symbol.
 
-**Internal stores.** *Since: Unreleased.* The entries of an
-[internal store](Language.md#internal-stores), as the host's store snapshot lists them
-([Host runtime](HostRuntime.md#internal-stores)), form a document whose root is a Map from
-each entry's handle to its Record. Its printed text reads back to an equal document, for
-keys with and without a part: each key keeps its type, id or root id and part, and each
-Record its type name and fields. The keys are written without version, and a Record as
-`:Record("Type", fields)`, which reading reconstructs without a constructor:
-
-```gesd
-@Part:'7'/0: :Record("Part", [mass: 4])
-@Part:drone.a/3: :Record("Part", [mass: 2.5])
-```
-
-Such a document is a plain document, not a [store file](#store-files).
-
 ### Recommended layout
 
 > Informative. Implementations may differ in these details, including their
@@ -357,6 +342,10 @@ Such a document is a plain document, not a [store file](#store-files).
   unit symbol rather than its ASCII spelling. `Wh`, `kWh`, `Ah`, `mAh` and `/s` are never
   chosen. Zero, infinities, units without prefixes such as `m/s`, `m³`, `dB` or
   `°/s`, and Vector, Point, Range and Series components use the base symbol.
+- Print a store document ([printing stores](HostRuntime.md#printing-stores)) with its
+  header, then the entries of a single type at the root, or each type with entries as
+  a section `@Type {` … `}` whose entries are indented one level, each entry as
+  `key: [fields]` with the key in the text of its handle without type and version.
 - Printing options: indentation (default 2 spaces, at most 100), maximum line
   width (default 100 Unicode scalars) and prefixed units (default on). Disabling
   prefixed units prints every Quantity with its base symbol.

@@ -26,6 +26,7 @@ final class HostScenario {
     var instances: [String: GesProgramInstance] = [:]
     var subscriptions: [String: GesSubscription] = [:]
     var path = "initialization"
+    var printed = ""
 
     init(_ test: Input, programs: [(id: String, program: GameEventScriptProgram)], handles: AdapterHandles? = nil) throws {
         self.test = test
@@ -153,6 +154,10 @@ final class HostScenario {
                     results.append(["result": try loadStores(action.required("target")), "errors": [Any]()])
                     continue
                 }
+                if operation == "printStores" {
+                    results.append(["result": try printStores(action.required("target")), "errors": [Any]()])
+                    continue
+                }
                 let target = try action.text("target")
                 let result: Bool
                 switch operation {
@@ -191,12 +196,25 @@ final class HostScenario {
         return result
     }
 
-    // Loads a store document; a rejected transaction or a refused call reports false.
+    // Loads a store document or the last printed text; a rejected transaction or a refused call reports false.
     func loadStores(_ target: Input) throws -> Bool {
         let types = try target["types"].map { try Validation.strings($0) }
+        let document = target["document"] == nil ? printed : try target.text("document")
         do {
-            return try host.loadStores(target.text("document"), types: types).isCommitted
+            return try host.loadStores(document, types: types).isCommitted
         } catch GesApiError.invalidOperation {
+            return false
+        }
+    }
+
+    // Prints the owned stores and keeps the text for a later load; a type the host does not own or a refused call
+    // reports false.
+    func printStores(_ target: Input) throws -> Bool {
+        let types = try target["types"].map { try Validation.strings($0) }
+        do {
+            printed = try host.printStores(types)
+            return true
+        } catch GesApiError.invalidOperation, GesApiError.invalidArgument {
             return false
         }
     }

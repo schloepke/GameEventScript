@@ -17,6 +17,7 @@ sealed class GameEventScript.Api.GameEventScriptHost
   method System.Int32 DiscardHeld(System.Int64 source)
   method System.Int64 EntryBytesOf(System.String typeName)
   method System.Int64 StorageBytesOf(System.String typeName)
+  method System.String PrintStores(System.Collections.Generic.IReadOnlyList<System.String> types)
   method System.Void ReportChanges(System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandleChange> changes)
   method System.Void Reset(System.Boolean keepStorage)
   method static GameEventScript.Api.GesHostBuilder CreateBuilder()

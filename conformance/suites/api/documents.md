@@ -3824,15 +3824,15 @@ document:
 
 ---
 
-## Test: a store snapshot survives printing
+## Test: a Map from handles to Records survives printing
 
-This case checks the following contract: A snapshot of internal stores as a Map from handles to Records, with Text and integer ids and with a part, reads back to an equal document after printing. *Since: Unreleased.*
+This case checks the following contract: A Map whose keys are handles with Text and integer ids and with a part and whose values are Records reads back to an equal document after printing. *Since: Unreleased.*
 
 ### Case description
 
 ```yaml
 gesBlock: "case"
-id: "store-snapshot"
+id: "handle-record-map"
 kind: "documentApi"
 level: "atomic"
 documentApi:

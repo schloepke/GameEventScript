@@ -232,10 +232,19 @@ enum Validation {
                     try AdapterHandles.validateReport(action.required("target"))
                     continue
                 }
-                if try action.text("operation") == "loadStores" {
+                let operation = try action.text("operation")
+                if operation == "loadStores" || operation == "printStores" {
+                    // A store load names its document or the printed text; both store actions may name distinct types.
                     let target = try action.required("target")
-                    try fields(target, ["document"], optional: ["types"])
-                    _ = try target.text("document")
+                    if operation == "printStores" {
+                        try fields(target, [], optional: ["types"])
+                    } else if target["printed"] != nil {
+                        try fields(target, ["printed"], optional: ["types"])
+                        try require(target["printed"]?.boolValue == true)
+                    } else {
+                        try fields(target, ["document"], optional: ["types"])
+                        _ = try target.text("document")
+                    }
                     if let types = target["types"] {
                         let names = try strings(types)
                         try require(!names.contains("") && Set(names.map { Array($0.unicodeScalars) }).count == names.count)

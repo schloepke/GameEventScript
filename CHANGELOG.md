@@ -218,7 +218,7 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   a writable native source (`WithHandleSource` with `IGesHandleSource.Commit`) or a read-only resolver
   (`WithHandleResolver`); registering a second source for a type is an argument error. `WithHandleTypes` takes an access
   mark (`GesHandleAccess`), so writing a read-only type is a compile error. A transaction rejects writes to a
-  read-only source with `#readOnly`, a throwing `Commit` with `#sourceFailed` and a block that writes the types of
+  read-only source with `#readOnly`, a throwing `Commit` with `#sourceFailed` and a block that changes entries of
   more than one source, the host's own storage counting as one, with `#severalSources`, so every block commits all or
   nothing (specs/Language.md#ownership,
   specs/HostRuntime.md#sources, specs/PublicApi.md#handle-sources).

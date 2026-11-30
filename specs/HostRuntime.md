@@ -501,7 +501,8 @@ SHA digests.
 - **One source per block.** A block writes the types of at most one source: the host's own storage, internal stores
   included, counts as one source and each native source as another. A block that writes more is rejected as a whole with
   `#severalSources` when it commits, before any record rule, the storage limit or a `Commit`, so a commit is all or
-  nothing. Work that spans several sources belongs to several blocks.
+  nothing. Only a row that changes its entry writes a source: one that removes a missing entry or leaves every field at
+  its current value counts for none. Work that spans several sources belongs to several blocks.
 - **Commit.** After a block passed every verb, record rule and the [storage limit](#transactions), and before it takes
   its transaction id, the host passes the writable source the changes of its type in one `Commit` call, in key order,
   each with its kind (`Created`, `Changed`, `Removed`) and its normalized state. Reads of the committed entries show the new

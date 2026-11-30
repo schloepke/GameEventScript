@@ -221,11 +221,13 @@ final class GesStorage {
 
     // Rejects a block that writes the types of more than one source (specs/HostRuntime.md#sources): the host's own
     // storage, internal stores included, is one source and the type of each native source another, so the block makes at
-    // most one commit call and stays all or nothing.
+    // most one commit call and stays all or nothing. A row that leaves its entry as it found it writes no source.
     private func checkOneSource() {
         var first: AnyObject?
         for index in 0..<rowCount {
-            let store = rows[index].store!
+            let row = rows[index]
+            if !writes(row) { continue }
+            let store = row.store!
             let source: AnyObject = store.source == nil ? self : store
             if first == nil {
                 first = source
@@ -234,6 +236,16 @@ final class GesStorage {
                 return
             }
         }
+    }
+
+    // Whether a row changes its entry: it creates, removes or changes a field of it.
+    private func writes(_ row: Row) -> Bool {
+        let store = row.store!
+        let slot = store.find(row.key!)
+        if !row.exists { return slot >= 0 }
+        if slot < 0 { return true }
+        for field in 0..<store.fieldCount where row.fields[field] != store.field(slot, field) { return true }
+        return false
     }
 
     // Writes one committed row into its store, forgets the states read of its entry and records the store event.

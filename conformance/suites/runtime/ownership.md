@@ -467,7 +467,8 @@ steps:
 
 The host's own storage, its internal stores included, is one source and a writable native source another. A block that
 writes both is rejected with `#severalSources` before the source sees any change: neither store changes and the
-watcher does not fire. Two blocks, one per source, both commit.
+watcher does not fire. Two blocks, one per source, both commit. A row that leaves its entry as it found it writes no
+source: a later block that sets `@Unit(1).hp` to its current value besides changing the target commits.
 
 ### Case description
 
@@ -498,7 +499,8 @@ on Write(target as @Target) {
   emit Out(status: both.status, reason: both.reason, own: @Unit[:bytes], strength: target.strength)
   let own be transaction { set @Unit(1).hp to 10 }
   let theirs be transaction { set target.strength to 7 }
-  emit Out(own: own.status, theirs: theirs.status, strength: target.strength)
+  let same be transaction { set @Unit(1).hp to 10; set target.strength to 9 }
+  emit Out(own: own.status, theirs: theirs.status, same: same.status, strength: target.strength)
 }
 on Changed { emit Noticed() }
 ```
@@ -529,7 +531,8 @@ steps:
         args:
           - { name: own, value: { type: ":Tag", value: "applied" } }
           - { name: theirs, value: { type: ":Tag", value: "applied" } }
-          - { name: strength, value: { type: ":Number.int64", value: "7" } }
+          - { name: same, value: { type: ":Tag", value: "applied" } }
+          - { name: strength, value: { type: ":Number.int64", value: "9" } }
       - { name: Noticed }
 ```
 

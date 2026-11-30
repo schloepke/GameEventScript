@@ -252,13 +252,15 @@ internal sealed class GesStorage
 
     // Rejects a block that writes the types of more than one source (specs/HostRuntime.md#sources): the host's own
     // storage, internal stores included, is one source and the type of each native source another, so the block makes at
-    // most one Commit call and stays all or nothing.
+    // most one Commit call and stays all or nothing. A row that leaves its entry as it found it writes no source.
     private void CheckOneSource()
     {
         object? first = null;
         for (var index = 0; index < _rowCount; index++)
         {
-            var store = _rows[index].Store;
+            var row = _rows[index];
+            if (!Writes(row)) continue;
+            var store = row.Store;
             var source = store.Source is null ? this : (object)store;
             if (first is null) first = source;
             else if (!ReferenceEquals(first, source))
@@ -267,6 +269,19 @@ internal sealed class GesStorage
                 return;
             }
         }
+    }
+
+    // Whether a row changes its entry: it creates, removes or changes a field of it.
+    private static bool Writes(Row row)
+    {
+        var store = row.Store;
+        var slot = store.Find(row.Key);
+        if (!row.Exists) return slot >= 0;
+        if (slot < 0) return true;
+        var fields = row.Fields.AsSpan(0, store.FieldCount);
+        for (var field = 0; field < fields.Length; field++)
+            if (!fields[field].EqualsValue(in store.Field(slot, field))) return true;
+        return false;
     }
 
     // Writes one committed row into its store, forgets the states read of its entry and records the store event.

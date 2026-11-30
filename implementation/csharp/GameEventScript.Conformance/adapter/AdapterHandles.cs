@@ -221,8 +221,22 @@ internal sealed class AdapterHandles
         /// <summary>A cache holds the case's held handles in exactly their versions; an authoritative resolver answers through a state read.</summary>
         public bool? Contains(GesHandle handle) => held?.Contains(handle.ToString());
 
-        /// <summary>Lists the case's scripted handles of this type, or of one root's parts; without a listing the type does not enumerate.</summary>
-        public IReadOnlyList<GesHandle>? Handles(GesHandle? root) => lists.TryGetValue((type, root), out var handles) ? handles : null;
+        /// <summary>
+        /// Lists the case's scripted handles of this type, or of one root's parts, as the committed and reported states
+        /// changed them; without a listing the type does not enumerate.
+        /// </summary>
+        public IReadOnlyList<GesHandle>? Handles(GesHandle? root)
+        {
+            if (!lists.TryGetValue((type, root), out var listed)) return null;
+            var handles = listed.Where(handle => !states.TryGetValue(handle, out var state) || !state.IsNothing).ToList();
+            foreach (var (handle, state) in states)
+            {
+                if (state.IsNothing || handle.TypeName != type || handles.Contains(handle)) continue;
+                if (root is null ? handle.HasPart : !handle.HasPart || !handle.Id.Equals(root.Id)) continue;
+                handles.Add(handle);
+            }
+            return handles;
+        }
 
         /// <summary>Answers one state read from the case's scripted answers; a pending answer fails outside a current read.</summary>
         public void Resolve(GesHandleResolveCall call)

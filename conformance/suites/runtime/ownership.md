@@ -46,8 +46,13 @@ handles:
   resolvers: []
   sources: [Target]
   access: { Target: writable }
+  lists:
+    - type: "Target"
+      handles: ["@Target:9", "@Target:3"]
   answers:
     - { handle: "@Target:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\n" }
+    - { handle: "@Target:9", document: ":Schema(:Contact)\nlabel: 'Omega'\nstrength: 1\n" }
+    - { handle: "@Target:5", missing: true }
 stepActions:
   read:
     - resetHost: host
@@ -66,7 +71,14 @@ on Seen(target as @Target) {
   let result be transaction { set target.strength to 7 }
   emit Out(before: before, status: result.status, after: target.strength, label: target.label, watching: watching)
 }
-on Read(target as @Target) { emit Out(after: target.strength) }
+on Read(target as @Target, gone as @Target, fresh as @Target) {
+  let changed be transaction {
+    remove gone
+    set fresh.label to 'Echo'
+    set fresh.strength to 5
+  }
+  emit Out(after: target.strength, changed: changed.status, keys: @Target[:keys])
+}
 on Changed { emit Noticed() }
 ```
 
@@ -97,9 +109,17 @@ steps:
       - { name: Noticed }
   read:
     input:
-      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+      args:
+        - { name: target, value: { type: ":Handle", value: "@Target:3" } }
+        - { name: gone, value: { type: ":Handle", value: "@Target:9" } }
+        - { name: fresh, value: { type: ":Handle", value: "@Target:5" } }
     local:
-      - { name: Out, args: [{ name: after, value: { type: ":Number.int64", value: "7" } }] }
+      - name: Out
+        args:
+          - { name: after, value: { type: ":Number.int64", value: "7" } }
+          - { name: changed, value: { type: ":Tag", value: "applied" } }
+          - name: keys
+            value: { type: ":List", items: [{ type: ":Handle", value: "@Target:3" }, { type: ":Handle", value: "@Target:5" }] }
 ```
 
 ---

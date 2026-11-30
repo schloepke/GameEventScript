@@ -225,8 +225,17 @@ private final class ScriptedResolver: GesHandleResolver {
     // A cache holds the case's held handles in exactly their versions; an authoritative resolver answers through a state read.
     func contains(_ handle: GesHandle) throws -> Bool? { held.map { $0.contains(String(describing: handle)) } }
 
-    // Lists the case's scripted handles of this type, or of one root's parts; without a listing the type does not enumerate.
-    func handles(root: GesHandle?) throws -> [GesHandle]? { shared.lists[StoreListKey(type: type, root: root)] }
+    // Lists the case's scripted handles of this type, or of one root's parts, as the committed and reported states changed
+    // them; without a listing the type does not enumerate.
+    func handles(root: GesHandle?) throws -> [GesHandle]? {
+        guard let listed = shared.lists[StoreListKey(type: type, root: root)] else { return nil }
+        var handles = listed.filter { states.values[$0].map { !$0.isNothing } ?? true }
+        for (handle, state) in states.values where !state.isNothing && handle.typeName == type && !handles.contains(handle) {
+            if let root { guard handle.hasPart && handle.id == root.id else { continue } } else if handle.hasPart { continue }
+            handles.append(handle)
+        }
+        return handles
+    }
 
     // Answers one state read from the case's scripted answers; a pending answer fails outside a current read.
     func resolve(_ call: GesHandleResolveCall) throws {

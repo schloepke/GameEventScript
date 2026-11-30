@@ -223,7 +223,7 @@ internal static class GesHandleLiteral
     internal static bool IsDelimiter(string text, int position)
         => text[position] is ' ' or '\t' or '\r' or '\n' or ',' or ']' or ')' or ':' || IsComment(text, position);
 
-    private static bool IsComment(string text, int position) => text[position] == '/' && position + 1 < text.Length && text[position + 1] == '/';
+    internal static bool IsComment(string text, int position) => text[position] == '/' && position + 1 < text.Length && text[position + 1] == '/';
 
     // An identity key: `i<integer>;` or `t<length>:<text>`.
     private static void AppendIdentity(Key key, StringBuilder identity)
@@ -255,6 +255,28 @@ internal static class GesHandleLiteral
         }
         key = new Key(bare.ToString());
         return true;
+    }
+
+    // Reads one segment of a store key at `position`: a `'`-quoted Text or a bare run, which in a part may hold `/` but
+    // neither start with it nor contain `//`. Returns the end, or -1 when no segment starts there or a quote is unclosed.
+    internal static int ScanSegment(string text, int position, bool isPart, out string value, out bool quoted)
+    {
+        value = "";
+        quoted = false;
+        if (position >= text.Length) return -1;
+        if (text[position] == '\'')
+        {
+            if (ReadQuoted(text, ref position) is not { } quotedText) return -1;
+            value = quotedText;
+            quoted = true;
+            return position;
+        }
+        if (isPart && text[position] == '/') return -1;
+        var start = position;
+        while (position < text.Length && IsBareCharacter(text[position], isPart) && !(isPart && IsComment(text, position))) position++;
+        if (position == start) return -1;
+        value = text.Substring(start, position - start);
+        return position;
     }
 
     // A `'`-quoted Text with doubled quotes, from the opening quote at `position`; null when unterminated or not valid

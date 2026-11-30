@@ -171,10 +171,12 @@ final class DocumentTests: XCTestCase {
         XCTAssertEqual(unknown.code, 1)
         XCTAssertEqual(unknown.error, "\(ships): error schema.unknownName: The schemas of --schema declare no handle type @Ship.\n")
 
-        let slots = try tool.file("slots.gesd", ":Store(@Slot)\n")
-        let attached = tool.run(["document", "check", "--schema", schemas, slots])
-        XCTAssertEqual(attached.code, 1)
-        XCTAssertEqual(attached.error, "\(slots): error cli.usage: @Slot has a root; a store needs a type of its own. (Parameter 'types')\n")
+        // An attached type's entries are keyed by their root's id and their part.
+        _ = try tool.file("content/drones/all.gesd", ":Store(@Unit)\nmodule drone {\n  gnabblo: [name: 'Gnabblo', hull: @Hull:light~, escort: @scout]\n}\n")
+        let slots = try tool.file("slots.gesd", ":Store(@Slot)\nscout/0: [name: 'Bay', hull: @Hull:light~]\n")
+        let attached = tool.run(["document", "check", "--schema", schemas, all, slots])
+        XCTAssertEqual(attached.code, 0, attached.error)
+        XCTAssertEqual(attached.output, "Checked store @Hull: 1 entry.\nChecked store @Unit: 2 entries.\nChecked store @Slot: 1 entry.\n")
     }
 
     func testUsageErrorsExitWithTwo() throws {

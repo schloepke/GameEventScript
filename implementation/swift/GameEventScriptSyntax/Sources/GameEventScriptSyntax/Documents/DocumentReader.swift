@@ -74,7 +74,7 @@
                 return fail(Code.unexpectedToken, itemStart) != nil
             } else if isItemWord("module") {
                 if !module(body!, &items) { return false }
-            } else if !storeEntry(body!, "", &items) {
+            } else if !storeEntry(body!, "", -1, &items) {
                 return false
             }
             spacesAndComments()
@@ -139,7 +139,7 @@
                 if !storeImport(name, &items) { return false }
             } else if isItemWord("module") {
                 if !module(name, &items) { return false }
-            } else if !storeEntry(name, "", &items) {
+            } else if !storeEntry(name, "", -1, &items) {
                 return false
             }
             let next = separator(125, open)
@@ -152,7 +152,7 @@
     private mutating func isItemWord(_ word: String) -> Bool {
         if !starts(word) { return false }
         let end = position + word.utf8.count
-        if end < bytes.count && Self.storeKeyByte(bytes[end]) { return false }
+        if end < bytes.count && (Self.storeKeyByte(bytes[end]) || bytes[end] == 46 || bytes[end] == 47 || bytes[end] == 39) { return false }
         let saved = position
         position = end
         spacesAndComments()
@@ -182,28 +182,40 @@
             if isSchemaHeader() || isStoreHeader() { return fail(Code.misplacedSchemaHeader, entryStart) != nil }
             if self.items >= 65536 { return setLimit("MaxLiteralItems", 65536, entryStart) != nil }
             self.items += 1
-            if !storeEntry(section, name, &items) { return false }
+            if !storeEntry(section, name, nameStart, &items) { return false }
             let next = separator(125, open)
             if next != 0 { return next > 0 }
         }
     }
 
-    // `key: value` or `key: import 'path'`; false after a failure.
-    private mutating func storeEntry(_ section: String, _ module: String, _ items: inout [GesStoreItem]) -> Bool {
+    // `key: value` or `key: import 'path'`, whose key is an id and an optional `/part`, each quoted or bare
+    // (specs/Documents.md#store-files); false after a failure.
+    private mutating func storeEntry(_ section: String, _ module: String, _ moduleOffset: Int, _ items: inout [GesStoreItem]) -> Bool {
         let keyStart = position
-        var keyEnd = keyStart
-        while keyEnd < bytes.count && Self.storeKeyByte(bytes[keyEnd]) { keyEnd += 1 }
-        if keyEnd == keyStart { return fail(Code.invalidKey, keyStart) != nil }
-        let key = String(decoding: bytes[keyStart..<keyEnd], as: UTF8.self)
+        guard let id = GesHandleLiteral.scanSegment(bytes, keyStart, isPart: false) else {
+            return fail(keyStart < bytes.count && bytes[keyStart] == 39 ? Code.unclosedText : Code.invalidKey, keyStart) != nil
+        }
+        let key = id.value
+        var keyEnd = id.end
+        var part: (value: String, quoted: Bool)?
+        if keyEnd < bytes.count && bytes[keyEnd] == 47 && !GesHandleLiteral.isComment(bytes, keyEnd) {
+            let partStart = keyEnd + 1
+            guard let scanned = GesHandleLiteral.scanSegment(bytes, partStart, isPart: true) else {
+                return fail(partStart < bytes.count && bytes[partStart] == 39 ? Code.unclosedText : Code.invalidKey, partStart) != nil
+            }
+            keyEnd = scanned.end
+            part = (scanned.value, scanned.quoted)
+        }
         position = keyEnd
         spacesAndComments()
         if !consume(58) { return fail(Code.missingColon, position) != nil }
         spacesAndComments()
+        let name = GesStoreKey(id: key, idQuoted: id.quoted, part: part?.value, partQuoted: part?.quoted ?? false, moduleOffset: moduleOffset)
         if starts("import") && (position + 6 == bytes.count || !Self.storeKeyByte(bytes[position + 6])) {
             position += 6
             spacesAndComments()
             guard let (path, pathOffset) = importPath() else { return false }
-            items.append(GesStoreItem(kind: .entryImport, section: section, module: module, key: key, keyOffset: keyStart, value: nil, valueOffset: -1, path: path, pathOffset: pathOffset))
+            items.append(GesStoreItem(kind: .entryImport, section: section, module: module, key: key, keyOffset: keyStart, value: nil, valueOffset: -1, path: path, pathOffset: pathOffset, name: name))
             return true
         }
         let valueStart = position
@@ -212,7 +224,7 @@
         let offset = position
         guard let value = implied ? .boolean(true) : self.value(depth: 0) else { return false }
         guard case .map = value else { return fail(Code.unexpectedToken, valueStart) != nil }
-        items.append(GesStoreItem(kind: .entry, section: section, module: module, key: key, keyOffset: keyStart, value: value, valueOffset: offset, path: "", pathOffset: -1))
+        items.append(GesStoreItem(kind: .entry, section: section, module: module, key: key, keyOffset: keyStart, value: value, valueOffset: offset, path: "", pathOffset: -1, name: name))
         return true
     }
 

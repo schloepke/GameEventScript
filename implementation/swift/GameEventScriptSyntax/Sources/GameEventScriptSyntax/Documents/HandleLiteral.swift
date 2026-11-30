@@ -144,7 +144,7 @@
     }
 
     /// Whether an unquoted handle word reads as an integer: a decimal with an optional `-` and no leading zero.
-    static func readsAsInteger(_ text: ArraySlice<UInt8>) -> Bool {
+    @_spi(Syntax) public static func readsAsInteger(_ text: ArraySlice<UInt8>) -> Bool {
         var index = text.startIndex
         if index < text.endIndex && text[index] == 45 { index += 1 }
         if index == text.endIndex { return false }
@@ -160,7 +160,7 @@
         }
     }
 
-    private static func isComment(_ bytes: [UInt8], _ position: Int) -> Bool { bytes[position] == 47 && position + 1 < bytes.count && bytes[position + 1] == 47 }
+    static func isComment(_ bytes: [UInt8], _ position: Int) -> Bool { bytes[position] == 47 && position + 1 < bytes.count && bytes[position + 1] == 47 }
 
     // An id or part, quoted or bare; a bare one is an integer when it reads as one.
     private static func key(_ bytes: [UInt8], _ position: inout Int, isPart: Bool) -> Key? {
@@ -178,6 +178,23 @@
             return .integer(integer)
         }
         return .text(String(decoding: bare, as: UTF8.self))
+    }
+
+    /// Reads one segment of a store key at `position`: a `'`-quoted Text or a bare run, which in a part may hold `/`
+    /// but neither start with it nor contain `//`. Returns the end, the value and whether it is quoted, or nil when no
+    /// segment starts there or a quote is unclosed.
+    static func scanSegment(_ bytes: [UInt8], _ position: Int, isPart: Bool) -> (end: Int, value: String, quoted: Bool)? {
+        guard position < bytes.count else { return nil }
+        var position = position
+        if bytes[position] == 39 {
+            guard let text = quoted(bytes, &position) else { return nil }
+            return (position, text, true)
+        }
+        if isPart && bytes[position] == 47 { return nil }
+        let start = position
+        while position < bytes.count && isBareByte(bytes[position], isPart) && !(isPart && isComment(bytes, position)) { position += 1 }
+        if position == start { return nil }
+        return (position, String(decoding: bytes[start..<position], as: UTF8.self), false)
     }
 
     // An identity key: `i<integer>;` or `t<scalar count>:<text>`.

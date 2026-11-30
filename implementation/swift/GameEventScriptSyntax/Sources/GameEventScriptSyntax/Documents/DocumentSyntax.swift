@@ -174,6 +174,24 @@
     @_spi(Syntax) public let path: String
     /// The UTF-8 offset of the import path's opening quote, or -1.
     @_spi(Syntax) public let pathOffset: Int
+    /// How an entry's key is written: quoting and part; nil for an import or a section.
+    @_spi(Syntax) public var name: GesStoreKey? = nil
+}
+
+/// The written form of an entry's key: whether the id segment is quoted, the part after `/` and whether it is quoted,
+/// and the offset of the module name of the block holding the entry. The store reader interprets it by the type's id
+/// form.
+@_spi(Syntax) public struct GesStoreKey: Sendable {
+    /// The id segment's value: the text of a bare segment, the Text of a quoted one.
+    @_spi(Syntax) public let id: String
+    /// Whether the id segment is quoted.
+    @_spi(Syntax) public let idQuoted: Bool
+    /// The part's value, nil without a part.
+    @_spi(Syntax) public let part: String?
+    /// Whether the part is quoted.
+    @_spi(Syntax) public let partQuoted: Bool
+    /// The UTF-8 offset of the module name, -1 outside a module block.
+    @_spi(Syntax) public let moduleOffset: Int
 }
 
 /// A read store file (specs/Documents.md#store-files): its handle types and items, or the first error. A text

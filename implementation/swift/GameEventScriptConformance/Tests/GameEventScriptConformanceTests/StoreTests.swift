@@ -78,14 +78,12 @@ final class StoreTests: XCTestCase {
         }
     }
 
-    func testRejectsTypesRootsAndDependenciesItCannotRead() throws {
+    func testRejectsRootsAndDependenciesItCannotRead() throws {
         let files = Files()
         let hulls = try hulls()
         let unit = try type("Unit")
         for (type, roots, dependencies) in [
-            (try type("Slot"), [GesStoreRoot](), [GesStore]()),
-            (try type("Target"), [], []),
-            (unit, [GesStoreRoot(name: "a", path: "x"), GesStoreRoot(name: "a", path: "y")], []),
+            (unit, [GesStoreRoot(name: "a", path: "x"), GesStoreRoot(name: "a", path: "y")], [GesStore]()),
             (unit, [], [hulls, hulls]),
         ] {
             XCTAssertThrowsError(try GesStore.read(type, roots: roots, files: files, dependencies: dependencies)) { error in

@@ -1808,6 +1808,7 @@ symbol {"access":"public","declaration":"static let tooShort: String","kind":"sw
 symbol {"access":"public","declaration":"static let truncated: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesWireError.truncated"}
 symbol {"access":"public","declaration":"static let typeMismatch: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesWireError.typeMismatch"}
 symbol {"access":"public","declaration":"static let typeNotInHeader: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesStoreError.typeNotInHeader"}
+symbol {"access":"public","declaration":"static let unexpectedModule: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesStoreError.unexpectedModule"}
 symbol {"access":"public","declaration":"static let unknownReference: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesStoreError.unknownReference"}
 symbol {"access":"public","declaration":"static let unknownTag: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesWireError.unknownTag"}
 symbol {"access":"public","declaration":"static let unlabeledParameterName: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesMessageSignature.unlabeledParameterName"}

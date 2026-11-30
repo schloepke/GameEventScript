@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
 using GameEventScript.Runtime;
 using GameEventScript.Runtime.Values;
@@ -174,7 +175,10 @@ public sealed class GesStoreException : Exception
     /// <summary>The code of an imported file of another handle or state type.</summary>
     public const string ImportType = "store.importType";
 
-    /// <summary>The code of an id longer than the id's <c>max</c>.</summary>
+    /// <summary>
+    /// The code of a key that does not fit the type's id form: a Text id longer than its <c>max</c>, an integer id that is no
+    /// integer or outside its range, or a part that is missing or not allowed.
+    /// </summary>
     public const string InvalidId = "store.invalidId";
 
     /// <summary>The code of a repeated id.</summary>
@@ -197,6 +201,9 @@ public sealed class GesStoreException : Exception
 
     /// <summary>The code of a requested type that no root file's header names.</summary>
     public const string TypeNotInHeader = "store.typeNotInHeader";
+
+    /// <summary>The code of a module block in the section of a type whose id is no Text or which has a root.</summary>
+    public const string UnexpectedModule = "store.unexpectedModule";
 
     internal GesStoreException(IReadOnlyList<GesStoreDiagnostic> diagnostics)
         : base(diagnostics.Count == 1 ? diagnostics[0].ToString() : $"{diagnostics[0]} (and {diagnostics.Count - 1} more errors)")
@@ -308,7 +315,7 @@ public sealed class GesStore : IGesHandleResolver
         if (!projection.Declaration.Narrows(Type.Resolved.State!))
             throw new ArgumentException($"':{projection.Name}' is no projection of '@{Type.Name}'.", nameof(projection));
         var result = new GesHandle[_entries.Length];
-        var hashed = Type.Version == GesHandleVersionKind.GesHash;
+        var hashed = Hashed(Type);
         Span<byte> bytes = stackalloc byte[GesHash32.Length];
         for (var index = 0; index < result.Length; index++)
         {
@@ -327,13 +334,13 @@ public sealed class GesStore : IGesHandleResolver
     }
 
     /// <summary>Reads a store of a handle type from its roots.</summary>
-    /// <param name="type">The handle type, which has a state and a Text id and no root.</param>
+    /// <param name="type">The handle type, which has a state.</param>
     /// <param name="roots">The roots, read in this order.</param>
     /// <param name="files">The source of every file's text.</param>
     /// <param name="dependencies">The stores of other types whose handles entries may name or pin; none when <see langword="null"/>.</param>
     /// <returns>The store.</returns>
     /// <exception cref="ArgumentNullException">An argument other than <paramref name="dependencies"/>, a root or a dependency is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException">The type has no state, has a root or has no Text id, two roots share a name, or two stores share a type.</exception>
+    /// <exception cref="ArgumentException">The type has no state, two roots share a name, or two stores share a type.</exception>
     /// <exception cref="GesStoreException">The store has errors; the exception lists every one.</exception>
     public static GesStore Read(GesHandleType type, IReadOnlyList<GesStoreRoot> roots, IGesStoreFiles files, IReadOnlyList<GesStore>? dependencies = null)
     {
@@ -345,15 +352,14 @@ public sealed class GesStore : IGesHandleResolver
     /// Reads the stores of several handle types from the same roots (specs/Documents.md#reading-a-store): each file holds the entries of
     /// the types its header names, and only the requested types are checked.
     /// </summary>
-    /// <param name="types">The handle types, each with a state and a Text id and no root, with distinct names.</param>
+    /// <param name="types">The handle types, each with a state, with distinct names.</param>
     /// <param name="roots">The roots, read in this order.</param>
     /// <param name="files">The source of every file's text.</param>
     /// <param name="dependencies">The stores of other types whose handles entries may name or pin; none when <see langword="null"/>.</param>
     /// <returns>The stores, one per type in the order of <paramref name="types"/>.</returns>
     /// <exception cref="ArgumentNullException">An argument other than <paramref name="dependencies"/>, a type, a root or a dependency is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">
-    /// No type is given, a type has no state, has a root or has no Text id, two types share a name, two roots share a name, or two
-    /// stores share a type.
+    /// No type is given, a type has no state, two types share a name, two roots share a name, or two stores share a type.
     /// </exception>
     /// <exception cref="GesStoreException">The stores have errors; the exception lists every one.</exception>
     public static IReadOnlyList<GesStore> Read(IReadOnlyList<GesHandleType> types, IReadOnlyList<GesStoreRoot> roots, IGesStoreFiles files, IReadOnlyList<GesStore>? dependencies = null)
@@ -377,15 +383,14 @@ public sealed class GesStore : IGesHandleResolver
     /// Reads a store of a handle type from versioned sources (specs/Documents.md#reading-from-handles): each root is a root handle and
     /// the path of its root file, and every file is requested from the source by the root handle and the file's root-relative path.
     /// </summary>
-    /// <param name="type">The handle type, which has a state and a Text id and no root.</param>
+    /// <param name="type">The handle type, which has a state.</param>
     /// <param name="roots">The roots, read in this order; a root without a version is pinned by the version of its first answer.</param>
     /// <param name="source">The source of every file.</param>
     /// <param name="dependencies">The stores of other types whose handles entries may name or pin; none when <see langword="null"/>.</param>
     /// <returns>The store, whose <see cref="Sources"/> are the root handles with the versions they were read at.</returns>
     /// <exception cref="ArgumentNullException">An argument other than <paramref name="dependencies"/>, a root or a dependency is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">
-    /// The type has no state, has a root or has no Text id, a root handle carries a part, two roots have equal handles, or two stores
-    /// share a type.
+    /// The type has no state, a root handle carries a part, two roots have equal handles, or two stores share a type.
     /// </exception>
     /// <exception cref="GesHandleException">
     /// The source passed an invalid version (<c>runtime.handleResolveFailed</c>) or another version than the root's
@@ -403,15 +408,15 @@ public sealed class GesStore : IGesHandleResolver
     /// <see cref="Read(IReadOnlyList{GesHandleType}, IReadOnlyList{GesStoreRoot}, IGesStoreFiles, IReadOnlyList{GesStore})"/> reads them from
     /// named roots.
     /// </summary>
-    /// <param name="types">The handle types, each with a state and a Text id and no root, with distinct names.</param>
+    /// <param name="types">The handle types, each with a state, with distinct names.</param>
     /// <param name="roots">The roots, read in this order; a root without a version is pinned by the version of its first answer.</param>
     /// <param name="source">The source of every file.</param>
     /// <param name="dependencies">The stores of other types whose handles entries may name or pin; none when <see langword="null"/>.</param>
     /// <returns>The stores, one per type in the order of <paramref name="types"/>, whose <see cref="Sources"/> are the root handles with the versions they were read at.</returns>
     /// <exception cref="ArgumentNullException">An argument other than <paramref name="dependencies"/>, a type, a root or a dependency is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">
-    /// No type is given, a type has no state, has a root or has no Text id, two types share a name, a root handle carries a part, two
-    /// roots have equal handles, or two stores share a type.
+    /// No type is given, a type has no state, two types share a name, a root handle carries a part, two roots have equal handles, or
+    /// two stores share a type.
     /// </exception>
     /// <exception cref="GesHandleException">
     /// The source passed an invalid version (<c>runtime.handleResolveFailed</c>) or another version than the root's
@@ -447,7 +452,7 @@ public sealed class GesStore : IGesHandleResolver
         if (handle is null) throw new ArgumentNullException(nameof(handle));
         if (handle.TypeName != Type.Name) return false;
         if (View is not null) return this[EntryId(handle)] is not null;
-        return !handle.HasPart && handle.Id.ValueKind == GesBytecodeTypeKind.Text && this[handle.Id.AsText()] is not null;
+        return IdOf(Type, handle) is { } id && this[id] is not null;
     }
 
     /// <summary>
@@ -481,19 +486,35 @@ public sealed class GesStore : IGesHandleResolver
             return;
         }
 
-        if (handle.HasPart || handle.Id.ValueKind != GesBytecodeTypeKind.Text || this[handle.Id.AsText()] is not { } entry)
+        if (IdOf(Type, handle) is not { } id || this[id] is not { } entry)
         {
             call.SetMissing();
             return;
         }
 
-        if (Type.Version == GesHandleVersionKind.GesHash) call.SetState(entry.Value, entry.Handle.Version);
+        if (Hashed(Type)) call.SetState(entry.Value, entry.Handle.Version);
         else call.SetState(entry.Value);
     }
 
+    // Whether the type's entries carry a content hash: a type `versioned by hash(#ges)` of its own or keyed; an attached
+    // type has its root's version.
+    private static bool Hashed(GesHandleType type) => type.Version == GesHandleVersionKind.GesHash && (type.Root is null || type.IsKeyed);
+
+    // Whether the type's entries have plain Text ids, which module blocks group and which `Module` lists.
+    private static bool PlainText(GesHandleType type) => type.Root is null && type.Id is { IsText: true };
+
+    // The entry id of a handle of a type: its Text id for a type with a Text id and no root, its text without type and
+    // version otherwise; null for a handle whose form does not fit the type.
+    private static string? IdOf(GesHandleType type, GesHandle handle)
+    {
+        if (handle.TypeName != type.Name) return null;
+        if (PlainText(type)) return !handle.HasPart && handle.Id.ValueKind == GesBytecodeTypeKind.Text ? handle.Id.AsText() : null;
+        return EntryId(handle);
+    }
+
     /// <summary>
-    /// Lists the handle of every entry, sorted by id, without versions. A document store's type has no root, so a root lists none; a
-    /// network cache of a keyed type lists for a root the entries keyed by it.
+    /// Lists the handle of every entry, sorted by id, without versions; for a root, a type with that root lists the entries with the
+    /// root's id, any other type none.
     /// </summary>
     /// <param name="root">Null for every entry, else the root whose keyed entries are listed.</param>
     /// <returns>The entry handles.</returns>
@@ -520,8 +541,6 @@ public sealed class GesStore : IGesHandleResolver
         {
             var type = types[index] ?? throw new ArgumentNullException(nameof(types));
             if (!type.HasState) throw new ArgumentException($"@{type.Name} has no state; a store needs a type with one.", nameof(types));
-            if (type.Root is not null) throw new ArgumentException($"@{type.Name} has a root; a store needs a type of its own.", nameof(types));
-            if (type.Id is not { IsText: true }) throw new ArgumentException($"@{type.Name} has no Text id.", nameof(types));
             if (!names.Add(type.Name)) throw new ArgumentException($"@{type.Name} is requested twice.", nameof(types));
             result[index] = type;
         }
@@ -588,7 +607,15 @@ public sealed class GesStore : IGesHandleResolver
 
         internal GesDocumentNode Value { get; } = value;
 
-        internal string Id { get; } = item.Module.Length == 0 ? item.Key : item.Module + "." + item.Key;
+        // The entry id and the handle without version, once the key is checked against the type's id form.
+        internal string Id { get; set; } = item.Module.Length == 0 ? item.Key : item.Module + "." + item.Key;
+
+        internal GesHandle? Identity { get; set; }
+
+        // The root handle without version and the part of a type with a root.
+        internal GesHandle? Root { get; set; }
+
+        internal GesValue Part { get; set; }
 
         // The resolved references and handles of the value, in reading order.
         internal List<Link> Links { get; } = [];
@@ -628,6 +655,9 @@ public sealed class GesStore : IGesHandleResolver
         internal Dictionary<string, Pending> Ids { get; } = new(StringComparer.Ordinal);
 
         internal string[] SortedIds { get; set; } = [];
+
+        // The state declaration as the one schema type of an entry's value.
+        internal List<GesResolvedType> StateTypes { get; } = type.Resolved.State is { } state ? [new GesResolvedType { Kind = GesSchemaTypeKind.Reference, Reference = state }] : [];
     }
 
     // The text of a root's file, or null when the root has none.
@@ -949,15 +979,24 @@ public sealed class GesStore : IGesHandleResolver
             return null;
         }
 
-        // Step 2: every id fits its type's id and occurs once within its type.
+        // Step 2: every key fits its type's id form and every id occurs once within its type.
         private void CheckIds()
         {
+            var modules = new HashSet<(SourceFile, int)>();
             foreach (var pending in _pending)
             {
                 var type = pending.Owner.Type;
-                if (Encoding.UTF8.GetByteCount(pending.Id) > type.Id!.Value.MaxLength)
+                var name = pending.Item.Name!;
+                if (pending.Item.Module.Length > 0 && !PlainText(type))
                 {
-                    Report(pending.KeyFile, pending.Item.KeyOffset, GesStoreException.InvalidId, $"The id '{pending.Id}' is longer than {type.Id.Value.MaxLength} bytes.");
+                    if (modules.Add((pending.KeyFile, name.ModuleOffset)))
+                        Report(pending.KeyFile, name.ModuleOffset, GesStoreException.UnexpectedModule, $"@{type.Name} has no Text ids of its own; its entries are not grouped in modules.");
+                    continue;
+                }
+
+                if (Identity(pending, type, name) is { } problem)
+                {
+                    Report(pending.KeyFile, pending.Item.KeyOffset, GesStoreException.InvalidId, problem);
                     continue;
                 }
 
@@ -973,6 +1012,65 @@ public sealed class GesStore : IGesHandleResolver
             }
         }
 
+        // Reads an entry's key by its type's id form and sets the entry's id and identity; returns the problem of a key that does
+        // not fit it.
+        private static string? Identity(Pending pending, GesHandleType type, GesStoreKey name)
+        {
+            if (type.Root is not { } root)
+            {
+                if (name.Part is not null) return $"@{type.Name} has no part; '{name.Id}/{name.Part}' is no id of it.";
+                if (PlainText(type))
+                {
+                    var length = Encoding.UTF8.GetByteCount(pending.Id);
+                    if (length > type.Id!.Value.MaxLength) return $"The id '{pending.Id}' is longer than {type.Id.Value.MaxLength} bytes.";
+                    pending.Identity = GesHandle.Create(type.Name, GesValue.GesText(pending.Id));
+                    return null;
+                }
+
+                var (id, idProblem) = Key(name.Id, name.IdQuoted, type.Id!.Value, "id");
+                if (idProblem is not null) return idProblem;
+                pending.Identity = GesHandle.Create(type.Name, id);
+                pending.Id = EntryId(pending.Identity);
+                return null;
+            }
+
+            var (rootId, rootProblem) = Key(name.Id, name.IdQuoted, root.Id!.Value, "root id");
+            if (rootProblem is not null) return rootProblem;
+            if (type.Part.HasValue != (name.Part is not null))
+                return type.Part is null ? $"@{type.Name} has no part; '{name.Id}/{name.Part}' is no id of it." : $"@{type.Name} needs a part after '{name.Id}/'.";
+            var part = default(GesValue);
+            if (type.Part is { } form)
+            {
+                var (partValue, partProblem) = Key(name.Part!, name.PartQuoted, form, "part");
+                if (partProblem is not null) return partProblem;
+                part = partValue;
+            }
+
+            pending.Root = GesHandle.Create(root.Name, rootId);
+            pending.Part = part;
+            pending.Identity = type.IsKeyed ? GesHandle.CreateKeyed(type.Name, pending.Root, part) : GesHandle.CreateAttached(type.Name, pending.Root, part);
+            pending.Id = EntryId(pending.Identity);
+            return null;
+        }
+
+        // One segment of a key in an id form: a Text no longer than its max, or an unquoted integer in its range.
+        private static (GesValue Value, string? Problem) Key(string text, bool quoted, GesHandleKey form, string what)
+        {
+            if (form.IsText)
+            {
+                return Encoding.UTF8.GetByteCount(text) > form.MaxLength
+                    ? (default, $"The {what} '{text}' is longer than {form.MaxLength} bytes.")
+                    : (GesValue.GesText(text), null);
+            }
+
+            if (quoted || !GesHandleLiteral.ReadsAsInteger(text.AsSpan())
+                || !long.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var integer))
+                return (default, $"The {what} '{text}' is no integer.");
+            if (integer < form.Minimum || integer > form.Maximum)
+                return (default, $"The {what} {text} lies outside {form.Minimum}...{form.Maximum}.");
+            return (GesValue.GesInteger(integer), null);
+        }
+
         // Step 3: references resolve, pinned entries are checked before the entries that pin them, every state is checked.
         private void CheckEntries()
         {
@@ -984,34 +1082,112 @@ public sealed class GesStore : IGesHandleResolver
                 reading.SortedIds = sorted;
             }
 
-            foreach (var pending in _pending) Collect(pending, pending.Value);
+            foreach (var pending in _pending)
+            {
+                CheckRoot(pending);
+                Collect(pending, pending.Value, pending.Owner.StateTypes);
+            }
+
             var stack = new List<Pending>();
             foreach (var pending in _pending) Visit(pending, stack);
         }
 
-        // Records the links of a value and reports the references that name nothing.
-        private void Collect(Pending pending, GesDocumentNode node)
+        // The root of an entry of a type with a root is an entry of the root type's store when that store is read here or known as
+        // a dependency.
+        private void CheckRoot(Pending pending)
         {
-            if (node.Kind == GesDocumentNodeKind.Reference) Resolve(pending, node, -1, node.Name, node.Start, node.Pinned);
+            if (pending.Root is not { } root) return;
+            var rootType = pending.Owner.Type.Root!;
+            bool found;
+            if (_reading.TryGetValue(rootType.Name, out var reading)) found = IdOf(rootType, root) is { } id && reading.Ids.ContainsKey(id);
+            else if (_dependencies.TryGetValue(rootType.Name, out var store)) found = store.Contains(root);
+            else return;
+            if (found) return;
+            pending.Broken = true;
+            Report(pending.KeyFile, pending.Item.KeyOffset, GesStoreException.UnknownReference, $"The root {root} of '{pending.Id}' names no entry.");
+        }
+
+        // Records the links of a value and reports the references that name nothing. `types` are the schema types the value
+        // may have; their handle types name the store of a short reference (specs/Documents.md#references).
+        private void Collect(Pending pending, GesDocumentNode node, List<GesResolvedType> types)
+        {
+            if (node.Kind == GesDocumentNodeKind.Reference) Resolve(pending, node, -1, node.Name, node.Start, node.Pinned, HandleTypes(types, false));
             else if (node.Kind == GesDocumentNodeKind.Handle) ResolveHandle(pending, node, -1, node.Name, node.Start, node.Pinned);
+            var record = types.Count > 0 && node.Kind == GesDocumentNodeKind.Form && node.Name == "record" ? GesLiteralForms.Positions("record", node.Labels) : null;
             for (var index = 0; index < node.Children.Length; index++)
             {
                 if (node.Kind == GesDocumentNodeKind.Map && node.IsHandleKey(index))
                 {
                     var label = node.Labels[index];
                     var offset = node.KeyOffsets.Length > index ? node.KeyOffsets[index] : node.Start;
-                    if (node.IsReferenceKey(index)) Resolve(pending, node, index, label.Substring(1), offset, false);
+                    if (node.IsReferenceKey(index)) Resolve(pending, node, index, label.Substring(1), offset, false, HandleTypes(types, true));
                     else ResolveHandle(pending, node, index, label, offset, false);
                 }
 
-                Collect(pending, node.Children[index]);
+                Collect(pending, node.Children[index], ChildTypes(node, index, types, record));
             }
         }
 
-        // A reference names an entry of the referring entry's own type.
-        private void Resolve(Pending pending, GesDocumentNode node, int keyIndex, string name, int offset, bool pinned)
+        // The schema types a child of a value may have: a field of a record, the value of a handle Map, a List element, the
+        // fields of a record form. A form that builds another value and a Map without declared values give none.
+        private static List<GesResolvedType> ChildTypes(GesDocumentNode node, int index, List<GesResolvedType> types, int[]? record)
         {
+            var result = new List<GesResolvedType>();
+            foreach (var type in types)
+            {
+                switch (node.Kind)
+                {
+                    case GesDocumentNodeKind.Map when type.Kind == GesSchemaTypeKind.Reference:
+                        var label = node.Labels[index];
+                        if (Array.Find(type.Reference!.Fields, field => field.Name == label) is { } field) result.AddRange(field.Alternatives);
+                        break;
+                    case GesDocumentNodeKind.Map when type is { Kind: GesSchemaTypeKind.Map, Handle: not null, Element: { } values } && node.IsHandleKey(index):
+                        result.AddRange(values);
+                        break;
+                    case GesDocumentNodeKind.List when type is { Kind: GesSchemaTypeKind.List, Element: { } elements }:
+                        result.AddRange(elements);
+                        break;
+                    case GesDocumentNodeKind.Form when record is not null && record[index] == 1 && type.Kind == GesSchemaTypeKind.Reference:
+                        result.Add(type);
+                        break;
+                }
+            }
+
+            return result;
+        }
+
+        // The distinct handle types of a value's or, for `key`, a Map key's schema types.
+        private static List<string> HandleTypes(List<GesResolvedType> types, bool key)
+        {
+            var names = new List<string>();
+            foreach (var type in types)
+            {
+                var handle = key ? type.Kind == GesSchemaTypeKind.Map ? type.Handle : null : type.Kind == GesSchemaTypeKind.Handle ? type.Handle : null;
+                if (handle is not null && !names.Contains(handle.Name)) names.Add(handle.Name);
+            }
+
+            return names;
+        }
+
+        // A short reference names an entry of the handle type its schema type declares, or of the referring entry's own type
+        // when none is declared. Within the own type a name without `.` names the entry of the referring module first.
+        private void Resolve(Pending pending, GesDocumentNode node, int keyIndex, string name, int offset, bool pinned, List<string> types)
+        {
+            if (types.Count > 1)
+            {
+                types.Sort(StringComparer.Ordinal);
+                Fail(pending, offset, GesStoreException.AmbiguousReference, $"@{name} may name an entry of @{string.Join(", @", types)}; write the complete handle.");
+                return;
+            }
+
             var owner = pending.Owner;
+            var typeName = types.Count == 1 ? types[0] : owner.Type.Name;
+            if (typeName != owner.Type.Name)
+            {
+                ResolveOther(pending, node, keyIndex, name, offset, pinned, typeName);
+                return;
+            }
+
             Pending? target;
             if (name.IndexOf('.') >= 0 || pending.Item.Module.Length == 0)
             {
@@ -1036,7 +1212,7 @@ public sealed class GesStore : IGesHandleResolver
                 return;
             }
 
-            if (pinned && owner.Type.Version != GesHandleVersionKind.GesHash)
+            if (pinned && !Hashed(owner.Type))
             {
                 Fail(pending, offset, GesStoreException.InvalidPin, $"@{owner.Type.Name} has no content hash to pin @{name} to.");
                 return;
@@ -1045,25 +1221,67 @@ public sealed class GesStore : IGesHandleResolver
             pending.Links.Add(new Link(node, keyIndex, offset, pinned, target, null));
         }
 
+        // A short reference to another type names its complete id in that type's store, read here or known as a dependency.
+        private void ResolveOther(Pending pending, GesDocumentNode node, int keyIndex, string name, int offset, bool pinned, string typeName)
+        {
+            GesHandleType type;
+            Pending? own = null;
+            GesStoreEntry? other = null;
+            if (_reading.TryGetValue(typeName, out var reading))
+            {
+                type = reading.Type;
+                if (!reading.Ids.TryGetValue(name, out own))
+                {
+                    FailUnknown(pending, offset, "@" + name, name, "", reading.SortedIds);
+                    return;
+                }
+            }
+            else if (_dependencies.TryGetValue(typeName, out var store))
+            {
+                type = store.Type;
+                other = store[name];
+                if (other is null)
+                {
+                    var ids = new string[store._entries.Length];
+                    for (var index = 0; index < ids.Length; index++) ids[index] = store._entries[index].Id;
+                    FailUnknown(pending, offset, "@" + name, name, "", ids);
+                    return;
+                }
+            }
+            else
+            {
+                Fail(pending, offset, GesStoreException.UnknownReference, $"No store of @{typeName} is known to resolve @{name}.");
+                return;
+            }
+
+            if (pinned && !Hashed(type))
+            {
+                Fail(pending, offset, GesStoreException.InvalidPin, $"@{typeName} has no content hash to pin @{name} to.");
+                return;
+            }
+
+            pending.Links.Add(new Link(node, keyIndex, offset, pinned, own, other));
+        }
+
         // A complete handle names an entry of its type's store when the store is read here or known as a dependency.
         private void ResolveHandle(Pending pending, GesDocumentNode node, int keyIndex, string text, int offset, bool pinned)
         {
-            if (!GesHandle.TryRead(text, out var handle) || handle!.HasPart)
+            if (!GesHandle.TryRead(text, out var handle))
             {
                 if (pinned) Fail(pending, offset, GesStoreException.InvalidPin, $"{text} names no store entry to pin to.");
                 return;
             }
 
-            var id = handle.Id.ValueKind == GesBytecodeTypeKind.Text ? handle.Id.AsText() : null;
-            if (_reading.TryGetValue(handle.TypeName, out var reading))
+            if (_reading.TryGetValue(handle!.TypeName, out var reading))
             {
+                var id = IdOf(reading.Type, handle);
                 if (id is null || !reading.Ids.TryGetValue(id, out var target))
                 {
                     FailUnknown(pending, offset, text, id ?? "", "", reading.SortedIds);
                     return;
                 }
 
-                if (pinned && reading.Type.Version != GesHandleVersionKind.GesHash)
+                if (pinned && !Hashed(reading.Type))
                 {
                     Fail(pending, offset, GesStoreException.InvalidPin, $"@{reading.Type.Name} has no content hash to pin {text} to.");
                     return;
@@ -1079,15 +1297,16 @@ public sealed class GesStore : IGesHandleResolver
                 return;
             }
 
-            if ((id is null ? null : store[id]) is not { } entry)
+            var known = IdOf(store.Type, handle);
+            if ((known is null ? null : store[known]) is not { } entry)
             {
                 var ids = new string[store._entries.Length];
                 for (var index = 0; index < ids.Length; index++) ids[index] = store._entries[index].Id;
-                FailUnknown(pending, offset, text, id ?? "", "", ids);
+                FailUnknown(pending, offset, text, known ?? "", "", ids);
                 return;
             }
 
-            if (pinned && store.Type.Version != GesHandleVersionKind.GesHash)
+            if (pinned && !Hashed(store.Type))
             {
                 Fail(pending, offset, GesStoreException.InvalidPin, $"@{handle.TypeName} has no content hash to pin {text} to.");
                 return;
@@ -1131,7 +1350,9 @@ public sealed class GesStore : IGesHandleResolver
             var type = pending.Owner.Type;
             foreach (var link in pending.Links)
             {
-                var handle = link.Other?.Handle ?? (link.Pinned ? link.Own!.Entry!.Handle : GesHandle.Create(link.Own!.Owner.Type.Name, GesValue.GesText(link.Own.Id)));
+                var handle = link.Other is { } other
+                    ? link.Pinned ? other.Handle : other.Handle.WithoutVersion()
+                    : link.Pinned ? link.Own!.Entry!.Handle : link.Own!.Identity!;
                 if (link.KeyIndex < 0) replacements[link.Node] = handle.ToString();
                 else keys[(link.Node, link.KeyIndex)] = handle.ToString();
             }
@@ -1149,17 +1370,12 @@ public sealed class GesStore : IGesHandleResolver
                 }
 
                 var state = GesSchemaValues.NormalizeState(declaration, GesSchemaValues.DocumentShapes(declaration, value, chosen), "", type.Declarations);
-                var id = GesValue.GesText(pending.Id);
-                GesHandle handle;
-                if (type.Version == GesHandleVersionKind.GesHash)
+                var handle = pending.Identity!;
+                if (Hashed(type))
                 {
                     var bytes = new byte[GesHash32.Length];
                     GesSchemaValues.ContentHash(type, state).CopyTo(bytes);
-                    handle = GesHandle.Create(type.Name, id, GesValue.GesBytes(bytes));
-                }
-                else
-                {
-                    handle = GesHandle.Create(type.Name, id);
+                    handle = handle.WithVersion(GesValue.GesBytes(bytes));
                 }
 
                 pending.Entry = new GesStoreEntry(pending.Id, handle, state, pending.KeyFile.At(pending.Item.KeyOffset));

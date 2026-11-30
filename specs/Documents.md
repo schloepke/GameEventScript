@@ -330,8 +330,7 @@ Record its type name and fields. The keys are written without version, and a Rec
 @Part:drone.a/3: :Record("Part", [mass: 2.5])
 ```
 
-Such a document is a plain document, not a [store file](#store-files): store files hold
-only types with a Text id and no root.
+Such a document is a plain document, not a [store file](#store-files).
 
 ### Recommended layout
 
@@ -372,7 +371,7 @@ printed as a document. A value that contains [handles](#handles) reads back only
 > **Since: Unreleased**
 
 A store is a set of documents that together describe many objects of one
-[handle type](Schemas.md#handles), each under a stable Text id: the units, hulls or
+[handle type](Schemas.md#handles), each under a stable id: the units, hulls or
 weapons of a game. One set of files may hold the stores of several types. Every entry is the state of one object, written like a state
 document and checked against the type's state schema. Entries refer to each other
 by short references instead of complete handles. A store spans files through
@@ -429,13 +428,16 @@ item       = import | module | entry
 import     = "import" quoted Text
 module     = "module" name "{" { entry } "}"
 entry      = key ":" ( value | "import" quoted Text )
-name       = key { "." key }
-key        = 1*( ASCII letter | digit | "_" | "-" )
+key        = segment [ "/" part ]
+segment    = bare | quoted Text
+part       = bare-part | quoted Text
+name       = word { "." word }
+word       = 1*( ASCII letter | digit | "_" | "-" )
 ```
 
 - A store file starts with its header, which names the handle types of its entries,
   each once; comments and blank lines may precede it. Each type is a handle type with
-  a state, a Text id and no root. A store file contains no other header.
+  a state. A store file contains no other header.
 - A section `@Type { ... }` holds the items of one type of the header; another type is
   `store.sectionType` at the section's `@`. Sections do not nest: an `@` that starts an
   item inside a section is `document.unexpectedToken`. The same type may have several
@@ -450,9 +452,13 @@ key        = 1*( ASCII letter | digit | "_" | "-" )
   `}` is trivia, and its entries follow the same separator rules.
 - `import` and `module` start an item only when no `:` follows the word; `import: 5`
   and `module: 5` are ordinary entries.
-- A key is a bare name of ASCII letters, digits, `_` and `-`; stores have no quoted
-  keys. A module name is one or more such keys joined by `.`.
-- Module blocks do not nest. The same module may appear in several blocks and files;
+- A key is the id of the entry in the [text form of a handle](#handles), without type
+  and version: a bare segment of ASCII letters, digits, `.`, `_` and `-`, or a quoted
+  Text, and for a type with a part `/` and the part, `alpha/3` or `'b c'/north`. A
+  module name is one or more words of ASCII letters, digits, `_` and `-` joined by `.`.
+- Modules group the entries of a type whose id is Text and which has no root. A module
+  entry of another type is `store.unexpectedModule` at the module name, once per block.
+  Module blocks do not nest. The same module may appear in several blocks and files;
   its entries add up.
 - An entry's value is a Map literal of the state's fields, read with the rules of
   documents and with [references](#references); another value is
@@ -473,12 +479,26 @@ references are `document.invalidHandle` there.
 
 ### Ids
 
-The id of an entry is its module name, a `.` and its key, or only its key for an entry
-at the root. `module drone { gnabblo: ... }` declares the id `drone.gnabblo`. Every id
-is a Text id of the store's type: one whose UTF-8 length exceeds the id's `max` is
-`store.invalidId`. Ids are unique across all files and roots of a store; a repeated
-id is `store.duplicateId` at the later entry, which names the first one. Stores of
-different types may use the same ids.
+The key of an entry is read against the id form of its type, and a key that does not fit
+is `store.invalidId` at the key:
+
+- A type whose id is Text and which has no root: the id is the module name, a `.` and
+  the key, or only the key for an entry at the root. `module drone { gnabblo: ... }`
+  declares the id `drone.gnabblo`. An id whose UTF-8 length exceeds the id's `max` does
+  not fit.
+- A type whose id is a Number takes an integer key, an optional `-` and decimal digits
+  without a leading zero, within the id's range: `7`, `-3`. A quoted key, a fraction,
+  an exponent, a leading zero or `+` does not fit.
+- A type with a root takes its root's id form, and a part in that type's part form
+  exactly when the type declares one: `alpha/3` for `attached to @Tag with part
+  :Number`, `alpha` for `attached to @Tag`. The root must be an entry of the root type's
+  store when that store is read in the same read or passed as a dependency; otherwise
+  `store.unknownReference` at the key.
+
+Apart from the first form, the id of an entry is its handle in text form without type and
+version: `-3`, `'b c'/north`. Ids are unique across all files and roots of a store; a
+repeated id is `store.duplicateId` at the later entry, which names the first one. Stores
+of different types may use the same ids.
 
 Store modules are names in a data file. They are unrelated to the
 [module declaration](Language.md) of a script source and follow their own name rule.
@@ -490,14 +510,23 @@ reference  = "@" name [ "~" ]
 pinned     = handle-without-version "~"
 ```
 
-- A reference names an entry of the store's own type by its id. A reference with more
-  than one segment, `@hull.light`, is the complete id. A reference with one segment,
-  `@scout`, names an entry of the referring entry's module or a root entry; if both
-  exist it is `store.ambiguousReference`, if neither exists `store.unknownReference`.
+- A reference names an entry of the handle type that its place in the state schema
+  declares: a field `escort: @Unit` in an `@Enemy` entry looks `@scout` up in the store
+  of `@Unit`, as does a List element, a handle Map value or a handle Map key of that type.
+  Where the schema declares no handle type, the reference names an entry of the referring
+  entry's own type; a union of several handle types is `store.ambiguousReference`, and
+  such places need the complete handle.
+- In the own type, a reference with more than one segment, `@hull.light`, is the
+  complete id. A reference with one segment, `@scout`, names an entry of the referring
+  entry's module or a root entry; if both exist it is `store.ambiguousReference`, if
+  neither exists `store.unknownReference`. In another type a reference is always the
+  complete id, `@hull.light` or `@-3`; that type's store must be read in the same read or
+  passed as a dependency, otherwise the reference is `store.unknownReference`. An id with
+  a part or a quoted id needs the complete handle.
 - A complete handle, `@Unit:hull.light`, names the entry with that id as well. A handle of
   another type names an entry of that type's store when that type is read in the same
   read or the host passed its store as a dependency; otherwise an unpinned handle of
-  another type is not checked. References never name entries of another type.
+  another type is not checked.
 - `@` followed by a `TypeName`, `:` and directly the start of an id is a handle; every
   other `@` followed by a name is a reference. A reference may be a Map key; then it
   carries no `~`.
@@ -583,10 +612,11 @@ Errors of all types of a read share this order and fail the whole read.
 | `store.importType` | such a file names another handle or state type | the import's path; the header of a root file |
 | `store.sectionType` | a section names a type its file's header does not name | the section's `@` |
 | `store.typeNotInHeader` | a read type is named by no root file's header | the header of the first root file |
-| `store.invalidId` | an id is longer than the id's `max` | the entry's key |
+| `store.unexpectedModule` | a module holds entries of a type with a root or without a Text id | the module name |
+| `store.invalidId` | a key does not fit the type's id form | the entry's key |
 | `store.duplicateId` | an id repeats | the later key; the second position is the first key |
-| `store.unknownReference` | a reference or handle names no entry of a known store | the `@` |
-| `store.ambiguousReference` | a one-segment reference names both a module and a root entry | the `@` |
+| `store.unknownReference` | a reference or handle names no entry of a known store, a reference's type has no known store, or an entry's root names no entry | the `@`; the key of an entry whose root is missing |
+| `store.ambiguousReference` | a one-segment reference names both a module and a root entry, or its place declares several handle types | the `@` |
 | `store.invalidPin` | a pinned reference to a type without content hashes or without a known store | the `@` |
 | `store.dependencyCycle` | pinned references form a cycle | the `@` of the reference that closes it, first in reading order |
 

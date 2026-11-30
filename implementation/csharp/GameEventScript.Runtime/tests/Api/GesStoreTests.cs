@@ -72,11 +72,9 @@ public sealed class GesStoreTests
     }
 
     [TestMethod]
-    public void RejectsTypesRootsAndDependenciesItCannotRead()
+    public void RejectsRootsAndDependenciesItCannotRead()
     {
         var files = new Files();
-        Assert.ThrowsExactly<ArgumentException>(() => GesStore.Read(Type("Slot"), [], files));
-        Assert.ThrowsExactly<ArgumentException>(() => GesStore.Read(Type("Target"), [], files));
         Assert.ThrowsExactly<ArgumentException>(() => GesStore.Read(Type("Unit"), [new GesStoreRoot("a", "x"), new GesStoreRoot("a", "y")], files));
         Assert.ThrowsExactly<ArgumentException>(() => GesStore.Read(Type("Unit"), [], files, [Hulls(), Hulls()]));
         Assert.ThrowsExactly<ArgumentNullException>(() => GesStore.Read(Type("Unit"), [null!], files));

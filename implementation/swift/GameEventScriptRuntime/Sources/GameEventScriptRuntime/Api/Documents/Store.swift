@@ -172,7 +172,8 @@ public struct GesStoreError: Error, CustomStringConvertible {
     public static let importKind = "store.importKind"
     /// The code of an imported file of another handle or state type.
     public static let importType = "store.importType"
-    /// The code of an id longer than the id's `max`.
+    /// The code of a key that does not fit the type's id form: a Text id longer than its `max`, an integer id that is no
+    /// integer or outside its range, or a part that is missing or not allowed.
     public static let invalidId = "store.invalidId"
     /// The code of a repeated id.
     public static let duplicateId = "store.duplicateId"
@@ -188,6 +189,8 @@ public struct GesStoreError: Error, CustomStringConvertible {
     public static let sectionType = "store.sectionType"
     /// The code of a requested type that no root file's header names.
     public static let typeNotInHeader = "store.typeNotInHeader"
+    /// The code of a module block in the section of a type whose id is no Text or which has a root.
+    public static let unexpectedModule = "store.unexpectedModule"
 
     /// Every error, ordered by file in reading order and by position within a file; never empty.
     public let diagnostics: [GesStoreDiagnostic]
@@ -200,7 +203,7 @@ public struct GesStoreError: Error, CustomStringConvertible {
 }
 
 /// The entries of one handle type read from store documents (specs/Documents.md#stores): every object under a stable
-/// Text id, with references between entries replaced by handles and every state checked against the state schema. A
+/// id, with references between entries replaced by handles and every state checked against the state schema. A
 /// store is the handle resolver of its type (specs/Documents.md#stores-as-resolvers).
 public final class GesStore: GesHandleResolver {
     /// The handle type of every entry.
@@ -269,7 +272,8 @@ public final class GesStore: GesHandleResolver {
     public func contains(_ handle: GesHandle) -> Bool {
         if !GesText.scalarEqual(handle.typeName, type.name) { return false }
         if view != nil { return self[Self.entryId(handle)] != nil }
-        return !handle.hasPart && handle.id.valueKind == .text && self[handle.id.asText] != nil
+        guard let id = Self.idOf(type, handle) else { return false }
+        return self[id] != nil
     }
 
     /// The entry with an id, or nil when the store has none with that id.
@@ -299,7 +303,7 @@ public final class GesStore: GesHandleResolver {
         if !projection.declaration.narrows(type.resolved.state!) {
             throw GesApiError.invalidArgument("':\(projection.name)' is no projection of '@\(type.name)'.")
         }
-        let hashed = type.version == .gesHash
+        let hashed = Self.hashed(type)
         var result: [GesHandle] = []
         result.reserveCapacity(entries.count)
         for entry in entries {
@@ -315,13 +319,13 @@ public final class GesStore: GesHandleResolver {
 
     /// Reads a store of a handle type from its roots.
     /// - Parameters:
-    ///   - type: The handle type, which has a state and a Text id and no root.
+    ///   - type: The handle type, which has a state.
     ///   - roots: The roots, read in this order.
     ///   - files: The source of every file's text.
     ///   - dependencies: The stores of other types whose handles entries may name or pin.
     /// - Returns: The store.
-    /// - Throws: `GesApiError.invalidArgument` when the type has no state, has a root or has no Text id, two roots share a
-    ///   name, or two stores share a type; `GesStoreError` listing every error when the store has errors.
+    /// - Throws: `GesApiError.invalidArgument` when the type has no state, two roots share a name, or two stores share a
+    ///   type; `GesStoreError` listing every error when the store has errors.
     public static func read(_ type: GesHandleType, roots: [GesStoreRoot], files: some GesStoreFiles, dependencies: [GesStore] = []) throws -> GesStore {
         try read([type], roots: roots, files: files, dependencies: dependencies)[0]
     }
@@ -329,13 +333,13 @@ public final class GesStore: GesHandleResolver {
     /// Reads the stores of several handle types from the same roots (specs/Documents.md#reading-a-store): each file holds
     /// the entries of the types its header names, and only the requested types are checked.
     /// - Parameters:
-    ///   - types: The handle types, each with a state and a Text id and no root, with distinct names.
+    ///   - types: The handle types, each with a state, with distinct names.
     ///   - roots: The roots, read in this order.
     ///   - files: The source of every file's text.
     ///   - dependencies: The stores of other types whose handles entries may name or pin.
     /// - Returns: The stores, one per type in the order of `types`.
-    /// - Throws: `GesApiError.invalidArgument` when no type is given, a type has no state, has a root or has no Text id, two
-    ///   types share a name, two roots share a name, or two stores share a type; `GesStoreError` listing every error when
+    /// - Throws: `GesApiError.invalidArgument` when no type is given, a type has no state, two types share a name, two roots
+    ///   share a name, or two stores share a type; `GesStoreError` listing every error when
     ///   the stores have errors.
     public static func read(_ types: [GesHandleType], roots: [GesStoreRoot], files: some GesStoreFiles, dependencies: [GesStore] = []) throws -> [GesStore] {
         try checkTypes(types)
@@ -352,13 +356,12 @@ public final class GesStore: GesHandleResolver {
     /// handle and the path of its root file, and every file is requested from the source by the root handle and the file's
     /// root-relative path.
     /// - Parameters:
-    ///   - type: The handle type, which has a state and a Text id and no root.
+    ///   - type: The handle type, which has a state.
     ///   - roots: The roots, read in this order; a root without a version is pinned by the version of its first answer.
     ///   - source: The source of every file.
     ///   - dependencies: The stores of other types whose handles entries may name or pin.
     /// - Returns: The store, whose `sources` are the root handles with the versions they were read at.
-    /// - Throws: `GesApiError.invalidArgument` when the type has no state, has a root or has no Text id, a root handle
-    ///   carries a part, two roots have equal handles, or two stores share a type; `GesHandleError` with
+    /// - Throws: `GesApiError.invalidArgument` when the type has no state, a root handle carries a part, two roots have equal handles, or two stores share a type; `GesHandleError` with
     ///   `runtime.handleResolveFailed` when the source passed an invalid version and with `runtime.handleVersionMismatch`
     ///   when it passed another version than the root's; `GesStoreError` listing every error when the store has errors.
     ///   Errors the source throws propagate unchanged.
@@ -369,14 +372,14 @@ public final class GesStore: GesHandleResolver {
     /// Reads the stores of several handle types from versioned sources (specs/Documents.md#reading-from-handles), as
     /// ``read(_:roots:files:dependencies:)-([GesHandleType],_,_,_)`` reads them from named roots.
     /// - Parameters:
-    ///   - types: The handle types, each with a state and a Text id and no root, with distinct names.
+    ///   - types: The handle types, each with a state, with distinct names.
     ///   - roots: The roots, read in this order; a root without a version is pinned by the version of its first answer.
     ///   - source: The source of every file.
     ///   - dependencies: The stores of other types whose handles entries may name or pin.
     /// - Returns: The stores, one per type in the order of `types`, whose `sources` are the root handles with the versions
     ///   they were read at.
-    /// - Throws: `GesApiError.invalidArgument` when no type is given, a type has no state, has a root or has no Text id, two
-    ///   types share a name, a root handle carries a part, two roots have equal handles, or two stores share a type;
+    /// - Throws: `GesApiError.invalidArgument` when no type is given, a type has no state, two types share a name, a root
+    ///   handle carries a part, two roots have equal handles, or two stores share a type;
     ///   `GesHandleError` with `runtime.handleResolveFailed` when the source passed an invalid version and with
     ///   `runtime.handleVersionMismatch` when it passed another version than the root's; `GesStoreError` listing every
     ///   error when the stores have errors. Errors the source throws propagate unchanged.
@@ -415,40 +418,53 @@ public final class GesStore: GesHandleResolver {
             if version.isNothing { try call.setState(cached.value) } else { try call.setState(cached.value, version: version) }
             return
         }
-        guard !handle.hasPart, handle.id.valueKind == .text, let entry = self[handle.id.asText] else {
+        guard let id = Self.idOf(type, handle), let entry = self[id] else {
             try call.setMissing()
             return
         }
-        if type.version == .gesHash {
+        if Self.hashed(type) {
             try call.setState(entry.value, version: entry.handle.version)
         } else {
             try call.setState(entry.value)
         }
     }
 
-    /// Lists the handle of every entry, sorted by id, without versions. A document store's type has no root, so a root lists
-    /// none; a network cache of a keyed type lists for a root the entries keyed by it.
+    /// Lists the handle of every entry, sorted by id, without versions; for a root, a type with that root lists the entries
+    /// with the root's id, any other type none.
     /// - Parameter root: nil for every entry, else the root whose keyed entries are listed.
     /// - Returns: The entry handles.
     public func handles(root: GesHandle?) -> [GesHandle]? {
         var result: [GesHandle] = []
         result.reserveCapacity(root == nil ? entries.count : 0)
         for entry in entries {
-            // Only a network cache of a keyed type has entries keyed by a root: those with the root's id.
+            // Only a type with a root has entries with a root: those with the root's id.
             if let root, type.root.map({ !GesText.scalarEqual($0.name, root.typeName) }) ?? true || !GesHandle.keyEquals(entry.handle.id, root.id) { continue }
             result.append(entry.handle.withView(.nothing, ""))
         }
         return result
     }
 
-    // Checks the read types: at least one, each with a state, a Text id and no root, with distinct names.
+    // Whether the type's entries carry a content hash: a type `versioned by hash(#ges)` of its own or keyed; an attached type
+    // has its root's version.
+    static func hashed(_ type: GesHandleType) -> Bool { type.version == .gesHash && (type.root == nil || type.isKeyed) }
+
+    // Whether the type's entries have plain Text ids, which module blocks group and which `module` lists.
+    static func plainText(_ type: GesHandleType) -> Bool { type.root == nil && type.id?.isText == true }
+
+    // The entry id of a handle of a type: its Text id for a type with a Text id and no root, its text without type and
+    // version otherwise; nil for a handle whose form does not fit the type.
+    static func idOf(_ type: GesHandleType, _ handle: GesHandle) -> String? {
+        if !GesText.scalarEqual(handle.typeName, type.name) { return nil }
+        if plainText(type) { return !handle.hasPart && handle.id.valueKind == .text ? handle.id.asText : nil }
+        return entryId(handle)
+    }
+
+    // Checks the read types: at least one, each with a state, with distinct names.
     private static func checkTypes(_ types: [GesHandleType]) throws {
         if types.isEmpty { throw GesApiError.invalidArgument("A read needs at least one type.") }
         var names = Set<[UInt8]>()
         for type in types {
             if !type.hasState { throw GesApiError.invalidArgument("@\(type.name) has no state; a store needs a type with one.") }
-            if type.root != nil { throw GesApiError.invalidArgument("@\(type.name) has a root; a store needs a type of its own.") }
-            guard let id = type.id, id.isText else { throw GesApiError.invalidArgument("@\(type.name) has no Text id.") }
             if !names.insert(Array(type.name.utf8)).inserted { throw GesApiError.invalidArgument("@\(type.name) is requested twice.") }
         }
     }
@@ -535,7 +551,12 @@ public final class GesStore: GesHandleResolver {
         let value: GesDocumentNode
         // The offset of the value: the entry's value in its store file, or the start of an imported state document.
         let valueStart: Int
-        let id: String
+        // The entry id and the handle without version, once the key is checked against the type's id form.
+        var id: String
+        var identity: GesHandle?
+        // The root handle without version and the part of a type with a root.
+        var root: GesHandle?
+        var part = GesValue.nothing
         // The resolved references and handles of the value, in reading order.
         var links: [Link] = []
         var broken = false
@@ -557,14 +578,31 @@ public final class GesStore: GesHandleResolver {
     // The entries of one read type: in reading order, by id and, once the ids are checked, the sorted ids.
     private final class TypeReading {
         let type: GesHandleType
-        let maxIdLength: Int64
         var pending: [Pending] = []
         var ids: [String: Pending] = [:]
         var sortedIds: [String] = []
+        // The state declaration as the one schema type of an entry's value.
+        let stateTypes: [GesResolvedType]
 
         init(_ type: GesHandleType) {
             self.type = type
-            maxIdLength = type.id!.maxLength
+            if let state = type.resolved.state {
+                let resolved = GesResolvedType(
+                    kind: .reference,
+                    unit: .none,
+                    tags: nil,
+                    max: nil,
+                    element: nil,
+                    constraints: GesResolvedConstraints(),
+                    axes: nil,
+                    reference: state,
+                    referenceName: state.name,
+                    offset: 0
+                )
+                stateTypes = [resolved]
+            } else {
+                stateTypes = []
+            }
         }
     }
 
@@ -836,12 +874,21 @@ public final class GesStore: GesHandleResolver {
             return nil
         }
 
-        // Step 2: every id fits its type's id and occurs once within its type.
+        // Step 2: every key fits its type's id form and every id occurs once within its type.
         private mutating func checkIds() {
+            var modules = Set<ModuleBlock>()
             for pending in pendingEntries {
                 let owner = pending.owner
-                if Int64(pending.id.utf8.count) > owner.maxIdLength {
-                    report(pending.keyFile, pending.item.keyOffset, GesStoreError.invalidId, "The id '\(pending.id)' is longer than \(owner.maxIdLength) bytes.")
+                let type = owner.type
+                let name = pending.item.name!
+                if !pending.item.module.isEmpty && !GesStore.plainText(type) {
+                    if modules.insert(ModuleBlock(file: ObjectIdentifier(pending.keyFile), offset: name.moduleOffset)).inserted {
+                        report(pending.keyFile, name.moduleOffset, GesStoreError.unexpectedModule, "@\(type.name) has no Text ids of its own; its entries are not grouped in modules.")
+                    }
+                    continue
+                }
+                if let problem = Self.identity(pending, type, name) {
+                    report(pending.keyFile, pending.item.keyOffset, GesStoreError.invalidId, problem)
                     continue
                 }
                 if let first = owner.ids[pending.id] {
@@ -861,51 +908,176 @@ public final class GesStore: GesHandleResolver {
             }
         }
 
+        // A module block of a file, by the offset of its name.
+        private struct ModuleBlock: Hashable {
+            let file: ObjectIdentifier
+            let offset: Int
+        }
+
+        // Reads an entry's key by its type's id form and sets the entry's id and identity; returns the problem of a key that
+        // does not fit it.
+        private static func identity(_ pending: Pending, _ type: GesHandleType, _ name: GesStoreKey) -> String? {
+            guard let root = type.root else {
+                if let part = name.part { return "@\(type.name) has no part; '\(name.id)/\(part)' is no id of it." }
+                if GesStore.plainText(type) {
+                    let maximum = type.id!.maxLength
+                    if Int64(pending.id.utf8.count) > maximum { return "The id '\(pending.id)' is longer than \(maximum) bytes." }
+                    pending.identity = try? GesHandle(typeName: type.name, id: .text(pending.id))
+                    return nil
+                }
+                let (id, problem) = key(name.id, name.idQuoted, type.id!, "id")
+                if let problem { return problem }
+                let identity = try? GesHandle(typeName: type.name, id: id)
+                pending.identity = identity
+                pending.id = identity.map(entryId) ?? pending.id
+                return nil
+            }
+            let (rootId, rootProblem) = key(name.id, name.idQuoted, root.id!, "root id")
+            if let rootProblem { return rootProblem }
+            if (type.part != nil) != (name.part != nil) {
+                return type.part == nil ? "@\(type.name) has no part; '\(name.id)/\(name.part!)' is no id of it." : "@\(type.name) needs a part after '\(name.id)/'."
+            }
+            var part = GesValue.nothing
+            if let form = type.part {
+                let (value, problem) = key(name.part!, name.partQuoted, form, "part")
+                if let problem { return problem }
+                part = value
+            }
+            guard let rootHandle = try? GesHandle(typeName: root.name, id: rootId) else { return "The root id '\(name.id)' is no id of @\(root.name)." }
+            let identity =
+                type.isKeyed
+                ? try? GesHandle(typeName: type.name, keyedBy: rootHandle, part: part)
+                : try? GesHandle(typeName: type.name, attachedTo: rootHandle, part: part)
+            guard let identity else { return "'\(name.id)/\(name.part ?? "")' is no id of @\(type.name)." }
+            pending.root = rootHandle
+            pending.part = part
+            pending.identity = identity
+            pending.id = entryId(identity)
+            return nil
+        }
+
+        // One segment of a key in an id form: a Text no longer than its max, or an unquoted integer in its range.
+        private static func key(_ text: String, _ quoted: Bool, _ form: GesHandleKey, _ what: String) -> (GesValue, String?) {
+            if form.isText {
+                return Int64(text.utf8.count) > form.maxLength ? (.nothing, "The \(what) '\(text)' is longer than \(form.maxLength) bytes.") : (.text(text), nil)
+            }
+            guard !quoted, GesHandleLiteral.readsAsInteger(Array(text.utf8)[...]), let integer = Int64(text) else {
+                return (.nothing, "The \(what) '\(text)' is no integer.")
+            }
+            if integer < form.minimum || integer > form.maximum { return (.nothing, "The \(what) \(text) lies outside \(form.minimum)...\(form.maximum).") }
+            return (.integer(integer), nil)
+        }
+
         // Step 3: references resolve, pinned entries are checked before the entries that pin them, every state is checked.
         private mutating func checkEntries() throws {
             for owner in reading.values { owner.sortedIds = owner.ids.keys.sorted(by: ordinalLess) }
             for pending in pendingEntries {
+                checkRoot(pending)
                 var counter = 0
-                collect(pending, pending.value, &counter)
+                collect(pending, pending.value, pending.owner.stateTypes, &counter)
             }
             for pending in pendingEntries { try visit(pending) }
         }
 
-        // Records the links of a value and reports the references that name nothing. Nodes are numbered depth-first in
-        // reading order, as `replace` numbers them.
-        private mutating func collect(_ pending: Pending, _ node: GesDocumentNode, _ counter: inout Int) {
+        // The root of an entry of a type with a root is an entry of the root type's store when that store is read here or
+        // known as a dependency.
+        private mutating func checkRoot(_ pending: Pending) {
+            guard let root = pending.root else { return }
+            let rootType = pending.owner.type.root!
+            let found: Bool
+            if let owner = reading[rootType.name] {
+                found = GesStore.idOf(rootType, root).map { owner.ids[$0] != nil } ?? false
+            } else if let store = dependencies[rootType.name] {
+                found = store.contains(root)
+            } else {
+                return
+            }
+            if found { return }
+            pending.broken = true
+            report(pending.keyFile, pending.item.keyOffset, GesStoreError.unknownReference, "The root \(root) of '\(pending.id)' names no entry.")
+        }
+
+        // Records the links of a value and reports the references that name nothing. `types` are the schema types the value
+        // may have; their handle types name the store of a short reference (specs/Documents.md#references). Nodes are
+        // numbered depth-first in reading order, as `replace` numbers them.
+        private mutating func collect(_ pending: Pending, _ node: GesDocumentNode, _ types: [GesResolvedType], _ counter: inout Int) {
             let number = counter
             counter += 1
             switch node {
             case .reference(let name, let pinned, let offset):
-                resolve(pending, Site(node: number, key: -1), name, offset, pinned)
+                resolve(pending, Site(node: number, key: -1), name, offset, pinned, Self.handleTypes(types, key: false))
             case .handle(let text, let pinned, let offset):
                 resolveHandle(pending, Site(node: number, key: -1), text, offset, pinned)
             case .list(let items, _):
-                for item in items { collect(pending, item, &counter) }
+                var elements: [GesResolvedType] = []
+                for type in types where type.kind == .list { elements.append(contentsOf: type.element ?? []) }
+                for item in items { collect(pending, item, elements, &counter) }
             case .map(let keys, let values, let keyOffsets, _, let handleKeys):
                 for index in values.indices {
-                    if !handleKeys.isEmpty && handleKeys[index] {
+                    let isHandleKey = !handleKeys.isEmpty && handleKeys[index]
+                    if isHandleKey {
                         let label = keys[index]
                         let site = Site(node: number, key: index)
                         if !label.utf8.contains(58) {
-                            resolve(pending, site, String(label.unicodeScalars.dropFirst()), keyOffsets[index], false)
+                            resolve(pending, site, String(label.unicodeScalars.dropFirst()), keyOffsets[index], false, Self.handleTypes(types, key: true))
                         } else {
                             resolveHandle(pending, site, label, keyOffsets[index], false)
                         }
                     }
-                    collect(pending, values[index], &counter)
+                    collect(pending, values[index], Self.mapChildTypes(types, keys[index], isHandleKey), &counter)
                 }
-            case .form(_, _, let arguments, _), .message(_, _, let arguments, _):
-                for argument in arguments { collect(pending, argument, &counter) }
+            case .form(let type, let labels, let arguments, _):
+                let record = !types.isEmpty && type == "record" ? GesLiteralForms.positions("record", labels) : nil
+                for index in arguments.indices {
+                    var children: [GesResolvedType] = []
+                    if let record, record[index] == 1 { children = types.filter { $0.kind == .reference } }
+                    collect(pending, arguments[index], children, &counter)
+                }
+            case .message(_, _, let arguments, _):
+                for argument in arguments { collect(pending, argument, [], &counter) }
             default:
                 break
             }
         }
 
-        // A reference names an entry of the referring entry's own type.
-        private mutating func resolve(_ pending: Pending, _ site: Site, _ name: String, _ offset: Int, _ pinned: Bool) {
+        // The schema types a Map's value may have: a field of a record, or the value of a handle Map. A Map without declared
+        // values gives none.
+        private static func mapChildTypes(_ types: [GesResolvedType], _ label: String, _ isHandleKey: Bool) -> [GesResolvedType] {
+            var result: [GesResolvedType] = []
+            for type in types {
+                if type.kind == .reference {
+                    if let field = type.reference!.fields.first(where: { $0.name == label }) { result.append(contentsOf: field.alternatives) }
+                } else if type.kind == .map, type.handle != nil, isHandleKey, let values = type.element {
+                    result.append(contentsOf: values)
+                }
+            }
+            return result
+        }
+
+        // The distinct handle types of a value's or, for `key`, a Map key's schema types.
+        private static func handleTypes(_ types: [GesResolvedType], key: Bool) -> [String] {
+            var names: [String] = []
+            for type in types {
+                let handle = key ? (type.kind == .map ? type.handle : nil) : (type.kind == .handle ? type.handle : nil)
+                if let handle, !names.contains(handle.name) { names.append(handle.name) }
+            }
+            return names
+        }
+
+        // A short reference names an entry of the handle type its schema type declares, or of the referring entry's own type
+        // when none is declared. Within the own type a name without `.` names the entry of the referring module first.
+        private mutating func resolve(_ pending: Pending, _ site: Site, _ name: String, _ offset: Int, _ pinned: Bool, _ types: [String]) {
+            if types.count > 1 {
+                let sorted = types.sorted(by: ordinalLess)
+                fail(pending, offset, GesStoreError.ambiguousReference, "@\(name) may name an entry of @\(sorted.joined(separator: ", @")); write the complete handle.")
+                return
+            }
             let owner = pending.owner
+            let typeName = types.first ?? owner.type.name
+            if typeName != owner.type.name {
+                resolveOther(pending, site, name, offset, pinned, typeName)
+                return
+            }
             let target: Pending?
             if name.utf8.contains(46) || pending.item.module.isEmpty {
                 target = owner.ids[name]
@@ -922,26 +1094,56 @@ public final class GesStore: GesHandleResolver {
                 failUnknown(pending, offset, "@" + name, name, pending.item.module, owner.sortedIds)
                 return
             }
-            if pinned && owner.type.version != .gesHash {
+            if pinned && !GesStore.hashed(owner.type) {
                 fail(pending, offset, GesStoreError.invalidPin, "@\(owner.type.name) has no content hash to pin @\(name) to.")
                 return
             }
             pending.links.append(Link(site: site, offset: offset, pinned: pinned, own: target, other: nil))
         }
 
+        // A short reference to another type names its complete id in that type's store, read here or known as a dependency.
+        private mutating func resolveOther(_ pending: Pending, _ site: Site, _ name: String, _ offset: Int, _ pinned: Bool, _ typeName: String) {
+            let type: GesHandleType
+            var own: Pending?
+            var other: GesStoreEntry?
+            if let owner = reading[typeName] {
+                type = owner.type
+                own = owner.ids[name]
+                if own == nil {
+                    failUnknown(pending, offset, "@" + name, name, "", owner.sortedIds)
+                    return
+                }
+            } else if let store = dependencies[typeName] {
+                type = store.type
+                other = store[name]
+                if other == nil {
+                    failUnknown(pending, offset, "@" + name, name, "", store.entries.map(\.id))
+                    return
+                }
+            } else {
+                fail(pending, offset, GesStoreError.unknownReference, "No store of @\(typeName) is known to resolve @\(name).")
+                return
+            }
+            if pinned && !GesStore.hashed(type) {
+                fail(pending, offset, GesStoreError.invalidPin, "@\(typeName) has no content hash to pin @\(name) to.")
+                return
+            }
+            pending.links.append(Link(site: site, offset: offset, pinned: pinned, own: own, other: other))
+        }
+
         // A complete handle names an entry of its type's store when the store is read here or known as a dependency.
         private mutating func resolveHandle(_ pending: Pending, _ site: Site, _ text: String, _ offset: Int, _ pinned: Bool) {
-            guard let handle = try? GesHandle(parsing: text), !handle.hasPart else {
+            guard let handle = try? GesHandle(parsing: text) else {
                 if pinned { fail(pending, offset, GesStoreError.invalidPin, "\(text) names no store entry to pin to.") }
                 return
             }
-            let id = handle.id.valueKind == .text ? handle.id.asText : nil
             if let owner = reading[handle.typeName] {
+                let id = GesStore.idOf(owner.type, handle)
                 guard let id, let target = owner.ids[id] else {
                     failUnknown(pending, offset, text, id ?? "", "", owner.sortedIds)
                     return
                 }
-                if pinned && owner.type.version != .gesHash {
+                if pinned && !GesStore.hashed(owner.type) {
                     fail(pending, offset, GesStoreError.invalidPin, "@\(owner.type.name) has no content hash to pin \(text) to.")
                     return
                 }
@@ -952,11 +1154,12 @@ public final class GesStore: GesHandleResolver {
                 if pinned { fail(pending, offset, GesStoreError.invalidPin, "No store of @\(handle.typeName) is known to pin \(text) to.") }
                 return
             }
-            guard let id, let entry = store[id] else {
-                failUnknown(pending, offset, text, id ?? "", "", store.entries.map(\.id))
+            let known = GesStore.idOf(store.type, handle)
+            guard let known, let entry = store[known] else {
+                failUnknown(pending, offset, text, known ?? "", "", store.entries.map(\.id))
                 return
             }
-            if pinned && store.type.version != .gesHash {
+            if pinned && !GesStore.hashed(store.type) {
                 fail(pending, offset, GesStoreError.invalidPin, "@\(handle.typeName) has no content hash to pin \(text) to.")
                 return
             }
@@ -988,11 +1191,9 @@ public final class GesStore: GesHandleResolver {
             for link in pending.links {
                 let handle: GesHandle
                 if let other = link.other {
-                    handle = other.handle
-                } else if link.pinned {
-                    handle = link.own!.entry!.handle
+                    handle = link.pinned ? other.handle : other.handle.withoutVersion()
                 } else {
-                    handle = try GesHandle(typeName: link.own!.owner.type.name, id: .text(link.own!.id))
+                    handle = link.pinned ? link.own!.entry!.handle : link.own!.identity!
                 }
                 replacements[link.site] = handle.description
             }
@@ -1010,12 +1211,9 @@ public final class GesStore: GesHandleResolver {
                     return false
                 }
                 let state = try GesSchemaValues.normalizeState(declaration, GesSchemaValues.documentShapes(declaration, value, chosen: chosen), "", type.declarations)
-                let id = GesValue.text(pending.id)
-                let handle: GesHandle
-                if type.version == .gesHash {
-                    handle = try GesHandle(typeName: type.name, id: id, version: .bytes(try GesSchemaValues.contentHash(type, state: state).bytes))
-                } else {
-                    handle = try GesHandle(typeName: type.name, id: id)
+                var handle = pending.identity!
+                if GesStore.hashed(type) {
+                    handle = try handle.withVersion(.bytes(try GesSchemaValues.contentHash(type, state: state).bytes))
                 }
                 pending.entry = GesStoreEntry(id: pending.id, handle: handle, value: state, origin: pending.keyFile.at(pending.item.keyOffset))
                 return true

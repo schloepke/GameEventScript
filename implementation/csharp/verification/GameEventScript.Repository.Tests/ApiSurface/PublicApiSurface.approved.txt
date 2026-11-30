@@ -1584,6 +1584,7 @@ sealed class GameEventScript.Api.GesStoreException
   field static System.String InvalidPin
   field static System.String SectionType
   field static System.String TypeNotInHeader
+  field static System.String UnexpectedModule
   field static System.String UnknownReference
   property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStoreDiagnostic> Diagnostics { get }
 struct GameEventScript.Api.GesStoreFile

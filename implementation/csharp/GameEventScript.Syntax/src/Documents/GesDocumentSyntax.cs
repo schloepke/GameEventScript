@@ -253,7 +253,7 @@ internal enum GesStoreItemKind : byte
 
 /// <summary>One item of a store file: an entry with its module, key and value, an import with its path, or the
 /// opening of a section.</summary>
-internal sealed class GesStoreItem(GesStoreItemKind kind, string section, string module, string key, int keyOffset, GesDocumentNode? value, string path, int pathOffset)
+internal sealed class GesStoreItem(GesStoreItemKind kind, string section, string module, string key, int keyOffset, GesDocumentNode? value, string path, int pathOffset, GesStoreKey? name = null)
 {
     internal GesStoreItemKind Kind { get; } = kind;
 
@@ -275,6 +275,29 @@ internal sealed class GesStoreItem(GesStoreItemKind kind, string section, string
     internal string Path { get; } = path;
 
     internal int PathOffset { get; } = pathOffset;
+
+    // How an entry's key is written: quoting and part; null for an import or a section.
+    internal GesStoreKey? Name { get; } = name;
+}
+
+/// <summary>
+/// The written form of an entry's key: whether the id segment is quoted, the part after `/` and whether it is quoted, and the
+/// offset of the module name of the block holding the entry. The store reader interprets it by the type's id form.
+/// </summary>
+internal sealed class GesStoreKey(string id, bool idQuoted, string? part, bool partQuoted, int moduleOffset)
+{
+    // The id segment's value: the text of a bare segment, the Text of a quoted one.
+    internal string Id { get; } = id;
+
+    internal bool IdQuoted { get; } = idQuoted;
+
+    // The part's value, null without a part.
+    internal string? Part { get; } = part;
+
+    internal bool PartQuoted { get; } = partQuoted;
+
+    // The offset of the module name, -1 outside a module block.
+    internal int ModuleOffset { get; } = moduleOffset;
 }
 
 /// <summary>

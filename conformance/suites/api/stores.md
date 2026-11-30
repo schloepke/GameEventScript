@@ -1940,3 +1940,594 @@ schema:
         - "@Unit:scout~42f205ca1fe5cee769f8a6310e8818528228559d902f2d4ce8ba43226ec5dbff"
         - "@Unit:scoutHeavy~42f205ca1fe5cee769f8a6310e8818528228559d902f2d4ce8ba43226ec5dbff"
 ```
+
+---
+
+## Test: ids of every form
+
+A Number id is an integer key; a type with a root takes its root's id form and, when it declares one, a part after `/`; quoted keys hold any Text. The id of an entry of such a type is its handle text without type and version, and its root must be an entry of the root type's store.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-id-forms
+schemaApi:
+  sources: ["schema :Hull as { name: :Text max 32, unit: @Unit~ optional }\nhandle @Hull of :Hull with id :Text max 32 versioned by hash(#ges)\nschema :Fleet as { name: :Text max 32, hull: @Hull optional, flagship: @Hull~ optional, escort: @Unit optional, crew: :List(@Unit) max 4 optional, ranks: :Map(@Unit → :Number integer between 0 and 9) max 4 optional, either: @Hull | @Unit optional, target: @Target optional, tag: @Tag optional }\nhandle @Unit of :Fleet with id :Text max 16 versioned by hash(#ges)\nschema :Contact as { label: :Text max 16 }\nhandle @Target of :Contact with id :Number integer between -100 and 65535\nhandle @Tag of :Contact with id :Text max 16\nhandle @Slot of :Contact attached to @Tag with part :Number integer between 0 and 15\nhandle @Note of :Contact attached to @Tag\nhandle @Cell of :Contact keyed by @Tag with part :Text max 8 versioned by hash(#ges)\n"]
+  store:
+    files:
+      - root: "content"
+        path: "all.gesd"
+        text: ":Store(@Tag, @Target, @Slot, @Note, @Cell)\n@Tag { alpha: [label: 'A'], 'b c': [label: 'B'] }\n@Target { 7: [label: 'Seven'], -3: [label: 'Minus'] }\n@Slot { alpha/3: [label: 'S3'], 'b c'/0: [label: 'S0'] }\n@Note { alpha: [label: 'N'] }\n@Cell { alpha/north: [label: 'C'], 'b c'/'x y': [label: 'D'] }\n"
+    stores:
+      - types: ["Tag", "Target", "Slot", "Note", "Cell"]
+        roots:
+          - name: "content"
+            path: "all.gesd"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  store:
+    entries:
+      - id: "alpha"
+        handle: "@Tag:alpha"
+        origin:
+          root: "content"
+          path: "all.gesd"
+          line: 2
+          column: 8
+        value:
+          type: ":Contact"
+          entries:
+            - key: "label"
+              value:
+                type: ":Text"
+                value: "A"
+      - id: "b c"
+        handle: "@Tag:'b c'"
+        origin:
+          root: "content"
+          path: "all.gesd"
+          line: 2
+          column: 29
+        value:
+          type: ":Contact"
+          entries:
+            - key: "label"
+              value:
+                type: ":Text"
+                value: "B"
+      - id: "-3"
+        handle: "@Target:-3"
+        origin:
+          root: "content"
+          path: "all.gesd"
+          line: 3
+          column: 32
+        value:
+          type: ":Contact"
+          entries:
+            - key: "label"
+              value:
+                type: ":Text"
+                value: "Minus"
+      - id: "7"
+        handle: "@Target:7"
+        origin:
+          root: "content"
+          path: "all.gesd"
+          line: 3
+          column: 11
+        value:
+          type: ":Contact"
+          entries:
+            - key: "label"
+              value:
+                type: ":Text"
+                value: "Seven"
+      - id: "'b c'/0"
+        handle: "@Slot:'b c'/0"
+        origin:
+          root: "content"
+          path: "all.gesd"
+          line: 4
+          column: 33
+        value:
+          type: ":Contact"
+          entries:
+            - key: "label"
+              value:
+                type: ":Text"
+                value: "S0"
+      - id: "alpha/3"
+        handle: "@Slot:alpha/3"
+        origin:
+          root: "content"
+          path: "all.gesd"
+          line: 4
+          column: 9
+        value:
+          type: ":Contact"
+          entries:
+            - key: "label"
+              value:
+                type: ":Text"
+                value: "S3"
+      - id: "alpha"
+        handle: "@Note:alpha"
+        origin:
+          root: "content"
+          path: "all.gesd"
+          line: 5
+          column: 9
+        value:
+          type: ":Contact"
+          entries:
+            - key: "label"
+              value:
+                type: ":Text"
+                value: "N"
+      - id: "'b c'/'x y'"
+        handle: "@Cell:'b c'/'x y'~c9b09b1fb674b0ca3af7fb8b5c32ad5c22e8940127f45dad1ebd117990499c74"
+        origin:
+          root: "content"
+          path: "all.gesd"
+          line: 6
+          column: 36
+        value:
+          type: ":Contact"
+          entries:
+            - key: "label"
+              value:
+                type: ":Text"
+                value: "D"
+      - id: "alpha/north"
+        handle: "@Cell:alpha/north~58c17cbe23bcac1601bba8582d4056a0423e348acbc157c169f1622a4b9f3731"
+        origin:
+          root: "content"
+          path: "all.gesd"
+          line: 6
+          column: 9
+        value:
+          type: ":Contact"
+          entries:
+            - key: "label"
+              value:
+                type: ":Text"
+                value: "C"
+```
+
+---
+
+## Test: keys that do not fit the id form
+
+A key that is no integer within the range of a Number id, a missing or extra part, or a part of the wrong form is `store.invalidId` at the key; a module of a type without a Text id or with a root is `store.unexpectedModule` at its name.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-id-form-errors
+schemaApi:
+  sources: ["schema :Hull as { name: :Text max 32, unit: @Unit~ optional }\nhandle @Hull of :Hull with id :Text max 32 versioned by hash(#ges)\nschema :Fleet as { name: :Text max 32, hull: @Hull optional, flagship: @Hull~ optional, escort: @Unit optional, crew: :List(@Unit) max 4 optional, ranks: :Map(@Unit → :Number integer between 0 and 9) max 4 optional, either: @Hull | @Unit optional, target: @Target optional, tag: @Tag optional }\nhandle @Unit of :Fleet with id :Text max 16 versioned by hash(#ges)\nschema :Contact as { label: :Text max 16 }\nhandle @Target of :Contact with id :Number integer between -100 and 65535\nhandle @Tag of :Contact with id :Text max 16\nhandle @Slot of :Contact attached to @Tag with part :Number integer between 0 and 15\nhandle @Note of :Contact attached to @Tag\nhandle @Cell of :Contact keyed by @Tag with part :Text max 8 versioned by hash(#ges)\n"]
+  store:
+    files:
+      - root: "content"
+        path: "all.gesd"
+        text: ":Store(@Tag, @Target, @Slot, @Note)\n@Tag { alpha: [label: 'A'] }\n@Target { 07: [label: 'a'], 1.0: [label: 'b'], 70000: [label: 'c'], '5': [label: 'd'], x: [label: 'e'] }\n@Target { module m { 1: [label: 'f'] } }\n@Slot { alpha: [label: 'g'], alpha/16: [label: 'h'], alpha/x: [label: 'i'] }\n@Note { alpha/1: [label: 'j'] }\n"
+    stores:
+      - types: ["Tag", "Target", "Slot", "Note"]
+        roots:
+          - name: "content"
+            path: "all.gesd"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  store:
+    errors:
+      - code: "store.invalidId"
+        location:
+          root: "content"
+          path: "all.gesd"
+          line: 3
+          column: 11
+      - code: "store.invalidId"
+        location:
+          root: "content"
+          path: "all.gesd"
+          line: 3
+          column: 29
+      - code: "store.invalidId"
+        location:
+          root: "content"
+          path: "all.gesd"
+          line: 3
+          column: 48
+      - code: "store.invalidId"
+        location:
+          root: "content"
+          path: "all.gesd"
+          line: 3
+          column: 69
+      - code: "store.invalidId"
+        location:
+          root: "content"
+          path: "all.gesd"
+          line: 3
+          column: 88
+      - code: "store.unexpectedModule"
+        location:
+          root: "content"
+          path: "all.gesd"
+          line: 4
+          column: 18
+      - code: "store.invalidId"
+        location:
+          root: "content"
+          path: "all.gesd"
+          line: 5
+          column: 9
+      - code: "store.invalidId"
+        location:
+          root: "content"
+          path: "all.gesd"
+          line: 5
+          column: 30
+      - code: "store.invalidId"
+        location:
+          root: "content"
+          path: "all.gesd"
+          line: 5
+          column: 54
+      - code: "store.invalidId"
+        location:
+          root: "content"
+          path: "all.gesd"
+          line: 6
+          column: 9
+```
+
+---
+
+## Test: the root of an entry must exist
+
+The root of an entry of a type with a root must be an entry of the root type's store, read in the same read or passed as a dependency; otherwise it is `store.unknownReference` at the key.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-missing-root
+schemaApi:
+  sources: ["schema :Hull as { name: :Text max 32, unit: @Unit~ optional }\nhandle @Hull of :Hull with id :Text max 32 versioned by hash(#ges)\nschema :Fleet as { name: :Text max 32, hull: @Hull optional, flagship: @Hull~ optional, escort: @Unit optional, crew: :List(@Unit) max 4 optional, ranks: :Map(@Unit → :Number integer between 0 and 9) max 4 optional, either: @Hull | @Unit optional, target: @Target optional, tag: @Tag optional }\nhandle @Unit of :Fleet with id :Text max 16 versioned by hash(#ges)\nschema :Contact as { label: :Text max 16 }\nhandle @Target of :Contact with id :Number integer between -100 and 65535\nhandle @Tag of :Contact with id :Text max 16\nhandle @Slot of :Contact attached to @Tag with part :Number integer between 0 and 15\nhandle @Note of :Contact attached to @Tag\nhandle @Cell of :Contact keyed by @Tag with part :Text max 8 versioned by hash(#ges)\n"]
+  store:
+    files:
+      - root: "content"
+        path: "tags.gesd"
+        text: ":Store(@Tag)\nalpha: [label: 'A']\n"
+      - root: "content"
+        path: "slots.gesd"
+        text: ":Store(@Slot, @Cell)\n@Slot { alpha/1: [label: 'S'], zeta/2: [label: 'Z'] }\n@Cell { alpha/n: [label: 'C'] }\n"
+    stores:
+      - type: "Tag"
+        roots:
+          - name: "content"
+            path: "tags.gesd"
+      - types: ["Slot", "Cell"]
+        roots:
+          - name: "content"
+            path: "slots.gesd"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  store:
+    errors:
+      - code: "store.unknownReference"
+        location:
+          root: "content"
+          path: "slots.gesd"
+          line: 2
+          column: 32
+```
+
+---
+
+## Test: short references through the field's handle type
+
+A short reference names an entry of the handle type its field declares: a field, a List element, a handle Map key, pins and integer ids included; a field without a declared handle type names the own type.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-typed-references
+schemaApi:
+  sources: ["schema :Hull as { name: :Text max 32, unit: @Unit~ optional }\nhandle @Hull of :Hull with id :Text max 32 versioned by hash(#ges)\nschema :Fleet as { name: :Text max 32, hull: @Hull optional, flagship: @Hull~ optional, escort: @Unit optional, crew: :List(@Unit) max 4 optional, ranks: :Map(@Unit → :Number integer between 0 and 9) max 4 optional, either: @Hull | @Unit optional, target: @Target optional, tag: @Tag optional }\nhandle @Unit of :Fleet with id :Text max 16 versioned by hash(#ges)\nschema :Contact as { label: :Text max 16 }\nhandle @Target of :Contact with id :Number integer between -100 and 65535\nhandle @Tag of :Contact with id :Text max 16\nhandle @Slot of :Contact attached to @Tag with part :Number integer between 0 and 15\nhandle @Note of :Contact attached to @Tag\nhandle @Cell of :Contact keyed by @Tag with part :Text max 8 versioned by hash(#ges)\n"]
+  store:
+    files:
+      - root: "content"
+        path: "all.gesd"
+        text: ":Store(@Hull, @Unit, @Target)\n@Hull { light: [name: 'Light'], heavy: [name: 'Heavy'] }\n@Target { -3: [label: 'T'] }\n@Unit {\n  scout: [name: 'Scout', hull: @light, flagship: @heavy~, crew: [@guard], ranks: [@guard: 2], target: @-3]\n  guard: [name: 'Guard', escort: @scout]\n}\n"
+    stores:
+      - types: ["Hull", "Unit", "Target"]
+        roots:
+          - name: "content"
+            path: "all.gesd"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  store:
+    entries:
+      - id: "heavy"
+        handle: "@Hull:heavy~3434a8093bd70fc42e88119cf6e7bc4728ba5190c80eb2e31fdf5d9d8fced28c"
+        origin:
+          root: "content"
+          path: "all.gesd"
+          line: 2
+          column: 33
+        value:
+          type: ":Hull"
+          entries:
+            - key: "name"
+              value:
+                type: ":Text"
+                value: "Heavy"
+      - id: "light"
+        handle: "@Hull:light~e0d1cfb1b8a662bee0f432489e5601df8264e8ddec0a9e82356687293a89a75d"
+        origin:
+          root: "content"
+          path: "all.gesd"
+          line: 2
+          column: 9
+        value:
+          type: ":Hull"
+          entries:
+            - key: "name"
+              value:
+                type: ":Text"
+                value: "Light"
+      - id: "guard"
+        handle: "@Unit:guard~57b4c8d4d4b620e92d50b96f49bcae9ad43080a373a17797d461298c9e57eae3"
+        origin:
+          root: "content"
+          path: "all.gesd"
+          line: 6
+          column: 3
+        value:
+          type: ":Fleet"
+          entries:
+            - key: "escort"
+              value:
+                type: ":Handle"
+                value: "@Unit:scout"
+            - key: "name"
+              value:
+                type: ":Text"
+                value: "Guard"
+      - id: "scout"
+        handle: "@Unit:scout~07a6745ae846df3c39d6fe19c68028b83e07c62a98d49889b2dd9a4b7648557b"
+        origin:
+          root: "content"
+          path: "all.gesd"
+          line: 5
+          column: 3
+        value:
+          type: ":Fleet"
+          entries:
+            - key: "crew"
+              value:
+                type: ":List"
+                items:
+                  - type: ":Handle"
+                    value: "@Unit:guard"
+            - key: "flagship"
+              value:
+                type: ":Handle"
+                value: "@Hull:heavy~3434a8093bd70fc42e88119cf6e7bc4728ba5190c80eb2e31fdf5d9d8fced28c"
+            - key: "hull"
+              value:
+                type: ":Handle"
+                value: "@Hull:light"
+            - key: "name"
+              value:
+                type: ":Text"
+                value: "Scout"
+            - key: "ranks"
+              value:
+                type: ":Map"
+                entries:
+                  - handle: "@Unit:guard"
+                    value:
+                      type: ":Number.int64"
+                      value: "2"
+            - key: "target"
+              value:
+                type: ":Handle"
+                value: "@Target:-3"
+      - id: "-3"
+        handle: "@Target:-3"
+        origin:
+          root: "content"
+          path: "all.gesd"
+          line: 3
+          column: 11
+        value:
+          type: ":Contact"
+          entries:
+            - key: "label"
+              value:
+                type: ":Text"
+                value: "T"
+```
+
+---
+
+## Test: short references into a dependency
+
+A short reference to another type resolves in that type's store passed as a dependency, pins included.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-typed-references-dependency
+schemaApi:
+  sources: ["schema :Hull as { name: :Text max 32, unit: @Unit~ optional }\nhandle @Hull of :Hull with id :Text max 32 versioned by hash(#ges)\nschema :Fleet as { name: :Text max 32, hull: @Hull optional, flagship: @Hull~ optional, escort: @Unit optional, crew: :List(@Unit) max 4 optional, ranks: :Map(@Unit → :Number integer between 0 and 9) max 4 optional, either: @Hull | @Unit optional, target: @Target optional, tag: @Tag optional }\nhandle @Unit of :Fleet with id :Text max 16 versioned by hash(#ges)\nschema :Contact as { label: :Text max 16 }\nhandle @Target of :Contact with id :Number integer between -100 and 65535\nhandle @Tag of :Contact with id :Text max 16\nhandle @Slot of :Contact attached to @Tag with part :Number integer between 0 and 15\nhandle @Note of :Contact attached to @Tag\nhandle @Cell of :Contact keyed by @Tag with part :Text max 8 versioned by hash(#ges)\n"]
+  store:
+    files:
+      - root: "content"
+        path: "hulls.gesd"
+        text: ":Store(@Hull)\nlight: [name: 'Light']\n"
+      - root: "content"
+        path: "units.gesd"
+        text: ":Store(@Unit)\nscout: [name: 'Scout', hull: @light, flagship: @light~]\n"
+    stores:
+      - type: "Hull"
+        roots:
+          - name: "content"
+            path: "hulls.gesd"
+      - type: "Unit"
+        roots:
+          - name: "content"
+            path: "units.gesd"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  store:
+    entries:
+      - id: "scout"
+        handle: "@Unit:scout~48ad8a3b06d23bbbf3754078ff1e2247075f1acb510ffa8cacde5a33d3b40f3e"
+        origin:
+          root: "content"
+          path: "units.gesd"
+          line: 2
+          column: 1
+        value:
+          type: ":Fleet"
+          entries:
+            - key: "flagship"
+              value:
+                type: ":Handle"
+                value: "@Hull:light~e0d1cfb1b8a662bee0f432489e5601df8264e8ddec0a9e82356687293a89a75d"
+            - key: "hull"
+              value:
+                type: ":Handle"
+                value: "@Hull:light"
+            - key: "name"
+              value:
+                type: ":Text"
+                value: "Scout"
+```
+
+---
+
+## Test: short references that a field does not decide
+
+A short reference in a union of several handle types is `store.ambiguousReference`; one that names no entry of its field's type is `store.unknownReference` with a suggestion, as is one whose type has no known store.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-typed-reference-errors
+schemaApi:
+  sources: ["schema :Hull as { name: :Text max 32, unit: @Unit~ optional }\nhandle @Hull of :Hull with id :Text max 32 versioned by hash(#ges)\nschema :Fleet as { name: :Text max 32, hull: @Hull optional, flagship: @Hull~ optional, escort: @Unit optional, crew: :List(@Unit) max 4 optional, ranks: :Map(@Unit → :Number integer between 0 and 9) max 4 optional, either: @Hull | @Unit optional, target: @Target optional, tag: @Tag optional }\nhandle @Unit of :Fleet with id :Text max 16 versioned by hash(#ges)\nschema :Contact as { label: :Text max 16 }\nhandle @Target of :Contact with id :Number integer between -100 and 65535\nhandle @Tag of :Contact with id :Text max 16\nhandle @Slot of :Contact attached to @Tag with part :Number integer between 0 and 15\nhandle @Note of :Contact attached to @Tag\nhandle @Cell of :Contact keyed by @Tag with part :Text max 8 versioned by hash(#ges)\n"]
+  store:
+    files:
+      - root: "content"
+        path: "all.gesd"
+        text: ":Store(@Hull, @Unit)\n@Hull { light: [name: 'Light'] }\n@Unit {\n  a: [name: 'A', either: @light]\n  b: [name: 'B', hull: @lihgt]\n  c: [name: 'C', tag: @x]\n}\n"
+    stores:
+      - types: ["Hull", "Unit"]
+        roots:
+          - name: "content"
+            path: "all.gesd"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  store:
+    errors:
+      - code: "store.ambiguousReference"
+        location:
+          root: "content"
+          path: "all.gesd"
+          line: 4
+          column: 26
+      - code: "store.unknownReference"
+        location:
+          root: "content"
+          path: "all.gesd"
+          line: 5
+          column: 24
+        suggestion: "light"
+      - code: "store.unknownReference"
+        location:
+          root: "content"
+          path: "all.gesd"
+          line: 6
+          column: 23
+```
+
+---
+
+## Test: pinned references that form a cycle across types
+
+Pinned references between the types of one read form no cycle; the reference that closes one is `store.dependencyCycle`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-dependency-cycle-types
+schemaApi:
+  sources: ["schema :Hull as { name: :Text max 32, unit: @Unit~ optional }\nhandle @Hull of :Hull with id :Text max 32 versioned by hash(#ges)\nschema :Fleet as { name: :Text max 32, hull: @Hull optional, flagship: @Hull~ optional, escort: @Unit optional, crew: :List(@Unit) max 4 optional, ranks: :Map(@Unit → :Number integer between 0 and 9) max 4 optional, either: @Hull | @Unit optional, target: @Target optional, tag: @Tag optional }\nhandle @Unit of :Fleet with id :Text max 16 versioned by hash(#ges)\nschema :Contact as { label: :Text max 16 }\nhandle @Target of :Contact with id :Number integer between -100 and 65535\nhandle @Tag of :Contact with id :Text max 16\nhandle @Slot of :Contact attached to @Tag with part :Number integer between 0 and 15\nhandle @Note of :Contact attached to @Tag\nhandle @Cell of :Contact keyed by @Tag with part :Text max 8 versioned by hash(#ges)\n"]
+  store:
+    files:
+      - root: "content"
+        path: "all.gesd"
+        text: ":Store(@Hull, @Unit)\n@Hull { light: [name: 'Light', unit: @scout~] }\n@Unit { scout: [name: 'Scout', flagship: @light~] }\n"
+    stores:
+      - types: ["Hull", "Unit"]
+        roots:
+          - name: "content"
+            path: "all.gesd"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  store:
+    errors:
+      - code: "store.dependencyCycle"
+        location:
+          root: "content"
+          path: "all.gesd"
+          line: 3
+          column: 42
+```

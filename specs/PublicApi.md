@@ -791,7 +791,7 @@ a host-provided file source, or from root handles through a versioned source; Ru
 | error | `GesStoreException` with `Diagnostics` and a constant per `store.*` code | `GesStoreError` with `diagnostics` and a static constant per code |
 | diagnostic | `sealed class GesStoreDiagnostic` with `Code`, `Message`, `Location`, `FieldPath`, `Other`, `Suggestion` | `struct GesStoreDiagnostic` with `code`, `message`, `location`, `fieldPath`, `other`, `suggestion` |
 
-Every read type must have a state, Text ids and no root; the types of one read must be distinct and at least one,
+Every read type must have a state; the types of one read must be distinct and at least one,
 root names must be unique and dependencies must have distinct types other than the read types; otherwise C# throws
 `ArgumentException` and Swift `GesApiError.invalidArgument`. A read of several types
 returns one store per type in the given order and reads only the [requested types](Documents.md#reading-a-store);

@@ -103,7 +103,7 @@ internal sealed class GesDocumentReader
             {
                 if (!ReadModule(body, items)) return;
             }
-            else if (!ReadStoreEntry(body, "", items))
+            else if (!ReadStoreEntry(body, "", -1, items))
             {
                 return;
             }
@@ -185,7 +185,7 @@ internal sealed class GesDocumentReader
             {
                 if (!ReadModule(name, items)) return false;
             }
-            else if (!ReadStoreEntry(name, "", items))
+            else if (!ReadStoreEntry(name, "", -1, items))
             {
                 return false;
             }
@@ -200,7 +200,7 @@ internal sealed class GesDocumentReader
     {
         if (!_text.AsSpan(_position).StartsWith(word.AsSpan(), StringComparison.Ordinal)) return false;
         var position = _position + word.Length;
-        if (position < _text.Length && IsStoreKeyCharacter(_text[position])) return false;
+        if (position < _text.Length && (IsStoreKeyCharacter(_text[position]) || _text[position] is '.' or '/' or '\'')) return false;
         var saved = _position;
         _position = position;
         SkipSpacesAndComments();
@@ -233,37 +233,46 @@ internal sealed class GesDocumentReader
             if (IsSchemaHeader() || IsStoreHeader()) return Fail(Code.MisplacedSchemaHeader, entryStart) is not null;
             if (_items >= MaximumItems) return Limit("MaxLiteralItems", MaximumItems, entryStart) is not null;
             _items++;
-            if (!ReadStoreEntry(section, name, items)) return false;
+            if (!ReadStoreEntry(section, name, nameStart, items)) return false;
             var separator = Separator('}', open);
             if (separator != 0) return separator > 0;
         }
     }
 
-    // `key: value` or `key: import 'path'`.
-    private bool ReadStoreEntry(string section, string module, List<GesStoreItem> items)
+    // `key: value` or `key: import 'path'`, whose key is an id and an optional `/part`, each quoted or bare
+    // (specs/Documents.md#store-files).
+    private bool ReadStoreEntry(string section, string module, int moduleOffset, List<GesStoreItem> items)
     {
         var keyStart = _position;
-        var keyEnd = keyStart;
-        while (keyEnd < _text.Length && IsStoreKeyCharacter(_text[keyEnd])) keyEnd++;
-        if (keyEnd == keyStart) return Fail(Code.InvalidKey, keyStart) is not null;
-        var key = _text.Substring(keyStart, keyEnd - keyStart);
+        var keyEnd = GesHandleLiteral.ScanSegment(_text, keyStart, false, out var key, out var keyQuoted);
+        if (keyEnd < 0) return Fail(_position < _text.Length && _text[_position] == '\'' ? Code.UnclosedText : Code.InvalidKey, keyStart) is not null;
+        string? part = null;
+        var partQuoted = false;
+        if (keyEnd < _text.Length && _text[keyEnd] == '/' && !GesHandleLiteral.IsComment(_text, keyEnd))
+        {
+            var partStart = keyEnd + 1;
+            keyEnd = GesHandleLiteral.ScanSegment(_text, partStart, true, out var partText, out partQuoted);
+            if (keyEnd < 0) return Fail(partStart < _text.Length && _text[partStart] == '\'' ? Code.UnclosedText : Code.InvalidKey, partStart) is not null;
+            part = partText;
+        }
         _position = keyEnd;
         SkipSpacesAndComments();
         if (!Consume(':')) return Fail(Code.MissingColon, _position) is not null;
         SkipSpacesAndComments();
+        var name = new GesStoreKey(key, keyQuoted, part, partQuoted, moduleOffset);
         if (_text.AsSpan(_position).StartsWith("import".AsSpan(), StringComparison.Ordinal)
             && (_position + 6 == _text.Length || !IsStoreKeyCharacter(_text[_position + 6])))
         {
             _position += 6;
             SkipSpacesAndComments();
             if (ReadImportPath(out var pathOffset) is not { } path) return false;
-            items.Add(new GesStoreItem(GesStoreItemKind.EntryImport, section, module, key, keyStart, null, path, pathOffset));
+            items.Add(new GesStoreItem(GesStoreItemKind.EntryImport, section, module, key, keyStart, null, path, pathOffset, name));
             return true;
         }
         var valueStart = _position;
         if (ReadEntryValue(0) is not { } value) return false;
         if (value.Kind != GesDocumentNodeKind.Map) return Fail(Code.UnexpectedToken, valueStart) is not null;
-        items.Add(new GesStoreItem(GesStoreItemKind.Entry, section, module, key, keyStart, value, "", -1));
+        items.Add(new GesStoreItem(GesStoreItemKind.Entry, section, module, key, keyStart, value, "", -1, name));
         return true;
     }
 

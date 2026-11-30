@@ -119,12 +119,21 @@ internal sealed class AdapterHandles
         foreach (var change in changes.EnumerateArray()) _ = Change(change);
     }
 
-    // Makes the sources answer the batch's states from now on and reports the batch to the host as one call.
+    // Reports the batch to the host as one call and, once the host took it, makes the sources answer its states; a batch
+    // the host rejects reports false and changes no state.
     internal bool Report(GameEventScriptHost host, JsonElement changes)
     {
         var batch = changes.EnumerateArray().Select(Change).ToArray();
+        try
+        {
+            host.ReportChanges(batch);
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+
         foreach (var change in batch) _states[change.Handle] = change.Kind == GesHandleChangeKind.Removed ? default : change.State;
-        host.ReportChanges(batch);
         return true;
     }
 

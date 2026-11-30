@@ -109,7 +109,8 @@ steps:
 An authoritative read-only resolver serves `@Target`, marked `readOnly`, so the host owns it and its watches compile.
 One reported batch changes entry 3 twice and creates entry 4: the entry watcher fires once, the store's `every`
 watcher once per distinct entry, and the once watcher of the store once. The next batch fires only the repeating
-watchers again. The batch is applied when the host's next frame starts, so its firings queue behind `Read`, and reads
+watchers again; a batch the host rejects, because it names a type without a native source, reports `false` and changes
+no state. The batch is applied when the host's next frame starts, so its firings queue behind `Read`, and reads
 show the last reported states.
 
 ### Case description
@@ -137,6 +138,10 @@ stepActions:
     - reportChanges:
         - { handle: "@Target:3", kind: changed, record: ":Record('Contact', [label: 'Alpha', strength: 8])" }
       expectResult: true
+    - reportChanges:
+        - { handle: "@Target:3", kind: changed, record: ":Record('Contact', [label: 'Alpha', strength: 99])" }
+        - { handle: "@Other:1", kind: created, record: ":Record('Contact', [label: 'Gamma', strength: 1])" }
+      expectResult: false
 ```
 
 ### Source code under test

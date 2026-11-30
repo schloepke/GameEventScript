@@ -104,11 +104,16 @@ struct AdapterHandles {
         for change in list { _ = try Self.change(change) }
     }
 
-    // Makes the sources answer the batch's states from now on and reports the batch to the host as one call.
+    // Reports the batch to the host as one call and, once the host took it, makes the sources answer its states; a batch
+    // the host rejects reports false and changes no state.
     func report(_ host: GameEventScriptHost, _ changes: Input) throws -> Bool {
         let batch = try Validation.array(changes).map(Self.change)
+        do {
+            try host.reportChanges(batch)
+        } catch {
+            return false
+        }
         for change in batch { states.values[change.handle] = change.kind == .removed ? .nothing : change.state }
-        try host.reportChanges(batch)
         return true
     }
 

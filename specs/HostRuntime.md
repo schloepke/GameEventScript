@@ -952,7 +952,8 @@ owner's answer goes to `ReceiveCompensationAnswer(id, reason)` (Swift `receiveCo
 returns whether the host awaited it: `None` sets the transaction's `compensated` field in the [log](#transaction-log),
 and another reason reaches the observer's `CompensationFailed(id, 0, reason)`. A route that throws, or no answer within
 the [change request timeout](#change-requests), fails the compensation `#unreachable`; the host does not send it again,
-also not after a lost connection. Waiting late requests keep the host from being idle only while a compensation is
+also not after a lost connection. The host remembers at most `GesRuntimeLimits.MaxCompensationImages` such requests and
+forgets the oldest beyond it, which fails an awaited compensation of it `#unreachable`. Waiting late requests keep the host from being idle only while a compensation is
 awaited with a timeout. `Reset` forgets them and fails an awaited compensation `#unreachable`.
 
 **Owner.** An embedding or the [network](Network.md#change-requests) submits a compensation with
@@ -978,7 +979,8 @@ its before-image back when it is still as the request left it: at the same revis
 same state in a native source; a removed entry is created again and a created one removed. The restored entries commit as
 one new transaction with watchers and log entry, exempt from the storage limit; a commit the source refuses answers
 `#conflict`. The host keeps at most `GesRuntimeLimits.MaxCompensationImages` images, 4096 by default (a nonpositive
-value disables the bound), at least one per applied request, and drops the oldest requests' images beyond it. `Reset`
+value disables the bound), at least one per applied request, and drops the oldest requests' images beyond it; a request with more images than
+the bound keeps none, so its compensation answers `#expired`. `Reset`
 clears them and answers queued compensations with `#unreachable`.
 
 ## Message Semantics

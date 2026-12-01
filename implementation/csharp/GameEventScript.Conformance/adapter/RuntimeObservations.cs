@@ -134,7 +134,8 @@ internal sealed class RuntimeObservations(string publishSink) : IGesRuntimeObser
             MaxPendingTransactions = Read("maxPendingTransactions", defaults.MaxPendingTransactions),
             MaxTransactionLog = Read("maxTransactionLog", defaults.MaxTransactionLog),
             MaxIdempotencyKeys = Read("maxIdempotencyKeys", defaults.MaxIdempotencyKeys),
-            MaxIdempotencyKeysPerParty = Read("maxIdempotencyKeysPerParty", defaults.MaxIdempotencyKeysPerParty)
+            MaxIdempotencyKeysPerParty = Read("maxIdempotencyKeysPerParty", defaults.MaxIdempotencyKeysPerParty),
+            MaxCompensationImages = Read("maxCompensationImages", defaults.MaxCompensationImages)
         };
     }
 

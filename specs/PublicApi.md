@@ -1578,7 +1578,7 @@ receives the declarations, the host one resolver per type that reads state. Cont
 | compensate | `GameEventScriptHost.CompensateChangeRequest(request, sink)` with `interface IGesCompensationSink { CompensationAnswered(request, reason) }` | `compensateChangeRequest(_:sink:)` with `protocol GesCompensationSink` and `compensationAnswered(_:reason:)` |
 | send compensation | `IGesChangeRoute.Compensate(transactionId, typeName)` | `GesChangeRoute.compensate(_:typeName:) throws` |
 | owner's compensation answer | `GameEventScriptHost.ReceiveCompensationAnswer(transactionId, reason)` returning `bool` | `receiveCompensationAnswer(_:reason:) throws -> Bool` |
-| failed compensation | `IGesRuntimeObserver.CompensationFailed(id, part, reason)` (part 0 in this version) | `compensationFailed(_:part:reason:)` |
+| failed compensation | `IGesRuntimeObserver.CompensationFailed(id, part, reason)` (part 0 in this version) | `compensationFailed(id:part:reason:)` |
 
 - An operation's constructor throws `ArgumentException` (Swift `GesApiError.invalidArgument`) for an entry, field or
   index that does not fit the verb: every verb but `RemoveAll` names an entry of the type, `RemoveAll` none or a root

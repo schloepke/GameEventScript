@@ -47,7 +47,7 @@ final class HostScenario {
             "maxCallDepth": \.maxCallDepth, "maxRandomScopeDepth": \.maxRandomScopeDepth, "maxRangeItems": \.maxRangeItems, "maxGeneratedCollectionItems": \.maxGeneratedCollectionItems, "maxValueDepth": \.maxValueDepth,
             "maxDiceCount": \.maxDiceCount, "maxDiceSides": \.maxDiceSides, "maxNamedTimers": \.maxNamedTimers,
             "maxPendingTransactions": \.maxPendingTransactions, "maxTransactionLog": \.maxTransactionLog, "maxIdempotencyKeys": \.maxIdempotencyKeys,
-            "maxIdempotencyKeysPerParty": \.maxIdempotencyKeysPerParty,
+            "maxIdempotencyKeysPerParty": \.maxIdempotencyKeysPerParty, "maxCompensationImages": \.maxCompensationImages,
         ]
         for entry in test["limits"]?.objectValue ?? [] { if let key = setters[entry.key], let number = entry.value.integerValue { limits[keyPath: key] = number } }
         let random = test["random"]
@@ -395,7 +395,7 @@ final class RuntimeObservations: GesRuntimeObserver, GesPublishSink {
     }
 
     // Records a compensation that failed in the changes observation.
-    func compensationFailed(_ id: Int64, part: Int, reason: GesTransactionReason) { changes?.failed(id, reason) }
+    func compensationFailed(id: Int64, part: Int, reason: GesTransactionReason) { changes?.failed(id, reason) }
 
     func dispatchStarted(_ message: GameEventScriptMessage, id: Int64, signatureID: String) { trace.append(.init(kind: "dispatchStarted", message: message, signature: signatureID, id: id)) }
 

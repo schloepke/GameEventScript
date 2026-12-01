@@ -218,7 +218,8 @@ public sealed partial class GameEventScriptHost
 
             change.Compensating = true;
             change.Deadline = _changeTimeout > 0 ? SaturatingAdd(now, _changeTimeout) : long.MaxValue;
-            if (_changeTimeout > 0) _compensationDeadlines++;
+            change.Timed = _changeTimeout > 0;
+            if (change.Timed) _compensationDeadlines++;
             try { change.Route.Compensate(transactionId, change.TypeName); }
             catch (GesFatalRuntimeException) { throw; }
             catch (Exception)
@@ -237,7 +238,7 @@ public sealed partial class GameEventScriptHost
     {
         var change = _lateChanges![index];
         _lateChanges.RemoveAt(index);
-        if (change.Compensating && change.Deadline != long.MaxValue) _compensationDeadlines--;
+        if (change.Timed) _compensationDeadlines--;
     }
 
     // Sends the block the last commit left pending through its route, and tracks it until the owner answers; a route that
@@ -969,10 +970,25 @@ public sealed partial class GameEventScriptHost
 
             pending.RemoveAt(index);
             // A routed request the owner may still apply is remembered for the compensation window.
-            if (change.Route is not null && _compensationImages.Window > 0)
-                (_lateChanges ??= []).Add(new LateChange(change.Id, change.Route, change.TypeName!, SaturatingAdd(now, _compensationImages.Window)));
+            if (change.Route is not null && _compensationImages.Window > 0) RememberLate(change, now);
             SettleChange(change, GesTransactionReason.Unreachable, null);
         }
+    }
+
+    // Remembers a routed request the timeout settled, bounded like the owner's images: beyond the bound the oldest is
+    // forgotten, and an awaited compensation of it fails as unreachable.
+    private void RememberLate(PendingChange change, long now)
+    {
+        var late = _lateChanges ??= [];
+        var bound = _compensationImages.MaxImages;
+        while (bound > 0 && late.Count >= bound)
+        {
+            var oldest = late[0];
+            RemoveLate(0);
+            if (oldest.Compensating) _observer?.CompensationFailed(oldest.Id, 0, GesTransactionReason.Unreachable);
+        }
+
+        late.Add(new LateChange(change.Id, change.Route!, change.TypeName!, SaturatingAdd(now, _compensationImages.Window)));
     }
 
     // Forgets the late requests whose window passed, and reports the compensations the owner did not answer in time.
@@ -1053,5 +1069,8 @@ public sealed partial class GameEventScriptHost
         internal string TypeName { get; } = typeName;
         internal long Deadline { get; set; } = deadline;
         internal bool Compensating { get; set; }
+
+        // Whether the awaited compensation has a timeout and counts in _compensationDeadlines.
+        internal bool Timed { get; set; }
     }
 }

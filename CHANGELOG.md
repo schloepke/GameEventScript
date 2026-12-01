@@ -288,7 +288,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `add`/`subtract` is inverted, any other entry gets its before-image back when it has not moved since, else the answer
   is `#conflict`; `#expired`, `#notFound` and `#notCompensable` answer only a compensation. A writer within its window
   compensates a request the owner accepts after the writer reported it `#unreachable`
-  (`IGesChangeRoute.Compensate`, `ReceiveCompensationAnswer`); the transaction keeps `#unreachable`, the new
+  (`IGesChangeRoute.Compensate`, `ReceiveCompensationAnswer`; it remembers at most `MaxCompensationImages` such
+  requests); the transaction keeps `#unreachable`, the new
   `@Transaction` field `compensated` turns true on the owner's confirmation and a failure reaches
   `IGesRuntimeObserver.CompensationFailed`. Network store frames `7` and `8` carry the compensation and its answer
   (specs/HostRuntime.md#compensation, specs/Network.md#change-requests).

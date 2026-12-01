@@ -22,14 +22,19 @@ final class GesCompensationImages {
 
     var maxImages = 4096
 
-    var enabled: Bool { window > 0 && maxImages > 0 }
+    // A nonpositive bound disables it.
+    var enabled: Bool { window > 0 }
 
     // Keeps a record of the request (author, transaction), which the owner logged as ownerId.
     @discardableResult
     func add(_ author: Int, _ transaction: Int64, _ ownerId: Int64, _ kind: GesTransactionReason, _ images: [Image], _ now: Int64) -> Record {
         prune(now)
+        // A request with more images than the bound keeps none of them, and its compensation answers expired.
+        let oversized = maxImages > 0 && images.count > maxImages
+        let kind = oversized ? GesTransactionReason.expired : kind
+        let images = oversized ? [] : images
         let weight = images.isEmpty ? 1 : images.count
-        while orderHead < order.count && self.images + weight > maxImages { drop(dequeue()) }
+        while maxImages > 0 && orderHead < order.count && self.images + weight > maxImages { drop(dequeue()) }
         let record = Record(author, transaction, ownerId, kind, images, now > Int64.max - window ? Int64.max : now + window)
         let key = WriterKey(author: author, transaction: transaction)
         if let old = byWriter[key] { drop(old) }

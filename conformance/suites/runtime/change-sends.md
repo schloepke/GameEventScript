@@ -1320,6 +1320,90 @@ steps:
 
 ---
 
+## Test: the writer forgets the oldest late request beyond the bound
+
+The writer remembers at most `maxCompensationImages` requests its timeout settled and forgets the oldest beyond it: a
+late acceptance of a forgotten request sends nothing, while the remembered one is still compensated.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: late-requests-bounded
+sources:
+  - name: late-requests-bounded.ges
+    program: main
+runtimeLimits:
+  maxCompensationImages: 1
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  access: { Target: acceptsChanges }
+  routes: { Target: owner }
+  changeTimeoutMicroseconds: "1000"
+  compensationWindowMicroseconds: "5000"
+stepActions:
+  expire:
+    - advanceMicroseconds: "1000"
+  late:
+    - receiveChangeAnswer: { id: 1, decision: accept }
+      expectResult: false
+    - receiveChangeAnswer: { id: 2, decision: accept }
+      expectResult: false
+```
+
+### Source code under test
+
+```ges
+module main
+on Write(target as @Target, peer as @Target) {
+  let t be transaction { set target.strength to 7 }
+  let u be transaction { set peer.strength to 8 }
+}
+on Check(target as @Target) {}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| write | Write | completion | |
+| expire | Check | completion | |
+| late | Check | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  write:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }, { name: peer, value: { type: ":Handle", value: "@Target:4" } }]
+    local: []
+    changeSends:
+      - id: 1
+        route: owner
+        operations:
+          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "7" } }
+      - id: 2
+        route: owner
+        operations:
+          - { verb: set, type: Target, entry: "@Target:4", field: strength, value: { type: ":Number.int64", value: "8" } }
+    compensations: []
+  expire:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local: []
+    compensations: []
+  late:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local: []
+    compensations:
+      - { event: compensate, id: 2, route: owner, type: Target }
+```
+
+---
+
 ## Test: a late acceptance after the window is not compensated
 
 Once the compensation window has passed, the host has forgotten the request, and a late acceptance sends nothing.

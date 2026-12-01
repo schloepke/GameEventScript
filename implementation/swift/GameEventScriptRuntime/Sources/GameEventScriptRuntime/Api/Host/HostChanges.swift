@@ -43,6 +43,8 @@ extension GameEventScriptHost {
         let typeName: String
         var deadline: Int64
         var compensating = false
+        // Whether the awaited compensation has a timeout and counts in compensationDeadlines.
+        var timed = false
 
         init(_ id: Int64, _ route: any GesChangeRoute, _ typeName: String, _ deadline: Int64) {
             self.id = id
@@ -108,7 +110,7 @@ extension GameEventScriptHost {
 
     /// Reports the owner's answer to a compensation this host sent through `GesChangeRoute.compensate(_:typeName:)`
     /// (specs/HostRuntime.md#compensation). `GesTransactionReason.none` marks the transaction compensated; another reason
-    /// reaches `GesRuntimeObserver.compensationFailed(_:part:reason:)`.
+    /// reaches `GesRuntimeObserver.compensationFailed(id:part:reason:)`.
     ///
     /// - Parameters:
     ///   - transactionId: This host's transaction id, as `GesChangeRoute.compensate(_:typeName:)` named it.
@@ -120,7 +122,7 @@ extension GameEventScriptHost {
             let change = lateChanges[index]
             if change.id != transactionId || !change.compensating { continue }
             removeLate(index)
-            if reason == .none { storage.log.setCompensated(transactionId) } else { observer?.compensationFailed(transactionId, part: 0, reason: reason) }
+            if reason == .none { storage.log.setCompensated(transactionId) } else { observer?.compensationFailed(id: transactionId, part: 0, reason: reason) }
             return true
         }
         return false
@@ -128,9 +130,8 @@ extension GameEventScriptHost {
 
     // An answer to a routed request the timeout settled as unreachable: an applied one is compensated, now that the owner
     // applied it after all (specs/HostRuntime.md#compensation); a rejected one needs nothing. The transaction stays
-    // unreachable. A fatal error of the route ends the running handler, as a native publish's fault does, or reaches the
-    // observer outside one: the typed-throwing answer API cannot carry it.
-    private func receiveLateAnswer(_ transactionId: Int64, _ reason: GesTransactionReason) {
+    // unreachable. A fatal error of the route propagates to the caller.
+    private func receiveLateAnswer(_ transactionId: Int64, _ reason: GesTransactionReason) throws {
         let now = elapsedMicroseconds
         for index in lateChanges.indices {
             let change = lateChanges[index]
@@ -142,17 +143,12 @@ extension GameEventScriptHost {
 
             change.compensating = true
             change.deadline = changeTimeout > 0 ? Self.saturatingAdd(now, changeTimeout) : Int64.max
-            if changeTimeout > 0 { compensationDeadlines += 1 }
-            do { try change.route.compensate(transactionId, typeName: change.typeName) } catch let fault as any GesFatalRuntimeError {
-                if activeHandler != nil {
-                    if pendingFault == nil { pendingFault = GesRuntimeError(diagnostic: fault.diagnostic) }
-                } else {
-                    observer?.runtimeError(fault.diagnostic)
-                }
-            } catch {
+            change.timed = changeTimeout > 0
+            if change.timed { compensationDeadlines += 1 }
+            do { try change.route.compensate(transactionId, typeName: change.typeName) } catch let fault as any GesFatalRuntimeError { throw fault } catch {
                 guard let at = lateChanges.firstIndex(where: { $0 === change }) else { return }
                 removeLate(at)
-                observer?.compensationFailed(transactionId, part: 0, reason: .unreachable)
+                observer?.compensationFailed(id: transactionId, part: 0, reason: .unreachable)
             }
             return
         }
@@ -160,7 +156,7 @@ extension GameEventScriptHost {
 
     private func removeLate(_ index: Int) {
         let change = lateChanges.remove(at: index)
-        if change.compensating && change.deadline != Int64.max { compensationDeadlines -= 1 }
+        if change.timed { compensationDeadlines -= 1 }
     }
 
     /// Answers a change request that the participant of its type left pending (specs/HostRuntime.md#change-requests). An
@@ -190,13 +186,14 @@ extension GameEventScriptHost {
     ///     `GesChangeAnswer.conflicts` (specs/HostRuntime.md#parked-conflicts); 0 otherwise.
     /// - Returns: Whether the transaction was pending; an expired, settled or unknown one is not.
     /// - Throws: ``GesApiError/invalidArgument(_:)`` when `detail` is no tag name or comes with an application, or
-    ///   `conflicts` is negative or comes with another reason than `GesTransactionReason.conflict`.
+    ///   `conflicts` is negative or comes with another reason than `GesTransactionReason.conflict`; a `GesFatalRuntimeError`
+    ///   the route threw while compensating a late application, unchanged.
     @discardableResult
-    public func receiveChangeAnswer(_ transactionId: Int64, reason: GesTransactionReason, detail: String? = nil, conflicts: Int = 0) throws(GesApiError) -> Bool {
-        if let detail, reason == .none || !GesText.isLowerName(detail) { throw .invalidArgument("'\(detail)' is no detail of this answer.") }
-        if conflicts < 0 || (conflicts > 0 && reason != .conflict) { throw .invalidArgument("\(conflicts) conflicts do not fit this answer.") }
+    public func receiveChangeAnswer(_ transactionId: Int64, reason: GesTransactionReason, detail: String? = nil, conflicts: Int = 0) throws -> Bool {
+        if let detail, reason == .none || !GesText.isLowerName(detail) { throw GesApiError.invalidArgument("'\(detail)' is no detail of this answer.") }
+        if conflicts < 0 || (conflicts > 0 && reason != .conflict) { throw GesApiError.invalidArgument("\(conflicts) conflicts do not fit this answer.") }
         guard let index = pendingChanges.firstIndex(where: { $0.id == transactionId && $0.sink == nil }) else {
-            if !lateChanges.isEmpty { receiveLateAnswer(transactionId, reason) }
+            if !lateChanges.isEmpty { try receiveLateAnswer(transactionId, reason) }
             return false
         }
         let change = pendingChanges.remove(at: index)
@@ -745,11 +742,21 @@ extension GameEventScriptHost {
             }
             pendingChanges.remove(at: index)
             // A routed request the owner may still apply is remembered for the compensation window.
-            if let route = change.route, compensationImages.window > 0 {
-                lateChanges.append(LateChange(change.id, route, change.typeName!, Self.saturatingAdd(now, compensationImages.window)))
-            }
+            if let route = change.route, compensationImages.window > 0 { rememberLate(change, route, now) }
             settleChange(change, .unreachable, nil)
         }
+    }
+
+    // Remembers a routed request the timeout settled, bounded like the owner's images: beyond the bound the oldest is
+    // forgotten, and an awaited compensation of it fails as unreachable.
+    private func rememberLate(_ change: PendingChange, _ route: any GesChangeRoute, _ now: Int64) {
+        let bound = compensationImages.maxImages
+        while bound > 0 && lateChanges.count >= bound {
+            let oldest = lateChanges[0]
+            removeLate(0)
+            if oldest.compensating { observer?.compensationFailed(id: oldest.id, part: 0, reason: .unreachable) }
+        }
+        lateChanges.append(LateChange(change.id, route, change.typeName!, Self.saturatingAdd(now, compensationImages.window)))
     }
 
     // Forgets the late requests whose window passed, and reports the compensations the owner did not answer in time.
@@ -763,7 +770,7 @@ extension GameEventScriptHost {
                 continue
             }
             removeLate(index)
-            if change.compensating { observer?.compensationFailed(change.id, part: 0, reason: .unreachable) }
+            if change.compensating { observer?.compensationFailed(id: change.id, part: 0, reason: .unreachable) }
         }
     }
 
@@ -786,7 +793,7 @@ extension GameEventScriptHost {
             let changes = lateChanges
             lateChanges.removeAll()
             compensationDeadlines = 0
-            for change in changes where change.compensating { observer?.compensationFailed(change.id, part: 0, reason: .unreachable) }
+            for change in changes where change.compensating { observer?.compensationFailed(id: change.id, part: 0, reason: .unreachable) }
         }
 
         if !pendingChanges.isEmpty {

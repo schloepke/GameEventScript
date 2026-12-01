@@ -16,7 +16,7 @@ LIMITS = {'maxProcessedMessagesPerRun', 'maxQueuedMessages', 'maxExecutionSteps'
           'maxLoopIterations', 'maxCallDepth', 'maxRandomScopeDepth', 'maxRangeItems',
           'maxGeneratedCollectionItems', 'maxValueDepth', 'maxDiceCount', 'maxDiceSides', 'maxNamedTimers',
           'maxPendingTransactions', 'maxTransactionLog', 'maxIdempotencyKeys', 'maxIdempotencyKeysPerParty',
-          'idempotencyWindowMicroseconds'}
+          'idempotencyWindowMicroseconds', 'maxCompensationImages'}
 
 
 def value(raw):

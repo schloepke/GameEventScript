@@ -177,6 +177,7 @@ enum Validation {
         let allowed = [
             "maxProcessedMessagesPerRun", "maxQueuedMessages", "maxExecutionSteps", "maxRegisterValues", "maxLoopIterations", "maxCallDepth", "maxRandomScopeDepth", "maxRangeItems", "maxGeneratedCollectionItems", "maxValueDepth", "maxDiceCount",
             "maxDiceSides", "maxNamedTimers", "maxPendingTransactions", "maxTransactionLog", "maxIdempotencyKeys", "maxIdempotencyKeysPerParty", "idempotencyWindowMicroseconds",
+            "maxCompensationImages",
         ]
         try fields(input, [], optional: allowed)
         for entry in input.objectValue! {

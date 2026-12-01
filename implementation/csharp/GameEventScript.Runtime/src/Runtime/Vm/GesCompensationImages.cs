@@ -21,14 +21,22 @@ internal sealed class GesCompensationImages
 
     internal int MaxImages { get; set; } = 4096;
 
-    internal bool Enabled => Window > 0 && MaxImages > 0;
+    // A nonpositive bound disables it.
+    internal bool Enabled => Window > 0;
 
     // Keeps a record of the request (author, transaction), which the owner logged as ownerId.
     internal Record Add(int author, long transaction, long ownerId, GesTransactionReason kind, Image[] images, long now)
     {
         Prune(now);
+        // A request with more images than the bound keeps none of them, and its compensation answers Expired.
+        if (MaxImages > 0 && images.Length > MaxImages)
+        {
+            kind = GesTransactionReason.Expired;
+            images = [];
+        }
+
         var weight = images.Length > 0 ? images.Length : 1;
-        while (_order.Count > 0 && _images + weight > MaxImages) Drop(_order.Dequeue());
+        while (MaxImages > 0 && _order.Count > 0 && _images + weight > MaxImages) Drop(_order.Dequeue());
         var record = new Record(author, transaction, ownerId, kind, images, now > long.MaxValue - Window ? long.MaxValue : now + Window);
         if (_byWriter.TryGetValue((author, transaction), out var old)) Drop(old);
         _byWriter[(author, transaction)] = record;

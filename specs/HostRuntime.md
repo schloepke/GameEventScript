@@ -837,7 +837,8 @@ The canonical encoding of an entry, field or element is its [wire encoding](Sche
 state schema bound without parameters, of the state alone or of the field's or element's node on its own, starting at
 bit 0 and padded to whole bytes; field rules normalize it, so −0 and 0 or a Quantity in another unit of the same value
 encode alike. A state schema that needs parameters to bind encodes nothing: its bases always take the `Hash` form, the
-hash of the UTF-8 [value JSON](MessageFormat.md) of the state normalized as for comparison (defaults applied, absent
+hash of the UTF-8 [value JSON](MessageFormat.md), its numbers written by the
+[number writing rule](MessageFormat.md#number-writing), of the state normalized as for comparison (defaults applied, absent
 optional and computed fields left out), of the field's value or of the element. A value that cannot be encoded, a field
 the schema lacks and an element beyond the List carry no base.
 

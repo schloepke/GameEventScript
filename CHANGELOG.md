@@ -311,6 +311,9 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   reading an identity without its declared part is malformed; a cast creates the resolver duty only for a
   statically typed handle.
 - Re-arming a repeating timer counts against `MaxQueuedMessages` and stops the timer when the queue is full.
+- Swift writes binary64 values from 1e15 up to below 1e17 in plain digits, as C# does, in product JSON, `as :Text`,
+  `hash(#ges)` and hashed change bases; it used an exponent above 2^53. `MessageFormat.md` now states this
+  number writing rule, and the content hash and change bases cite it.
 
 ## [0.6.0] — 2026-11-23
 

@@ -926,8 +926,8 @@ The content hash of a type `versioned by hash(#ges)` is SHA-256 over the UTF-8 b
 - computed fields and keys the schema does not declare are dropped;
 - nested Records are normalized in the same way; Lists keep their order, and entries and properties are in scalar
   key order, as product JSON writes them;
-- numbers are written as product JSON writes them, so `42`, `42.0` and `4.2e1` give the same hash and a Quantity
-  writes its canonical unit symbol;
+- numbers are written by the [number writing rule](MessageFormat.md#number-writing) of product JSON, so `42`,
+  `42.0` and `4.2e1` give the same hash and a Quantity writes its canonical unit symbol;
 - Text is hashed as it is, without Unicode normalization, so precomposed and decomposed spellings differ.
 
 The state, and each value of a field that only takes Records, must be a Record or Map (`wire.typeMismatch` with its

@@ -579,6 +579,40 @@ message:
 
 ---
 
+## Test: vector-number-writing
+
+Binary64 components below 1e17 write plain digits and from 1e17 on an exponent, by the
+[number writing rule](../../../specs/MessageFormat.md#number-writing), whatever spelling the input used.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: "vector-number-writing"
+messageApi:
+  signature:
+    name: "Done"
+    parameters:
+      - "value"
+  message:
+    name: "Done"
+    args: []
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"type\":\"Vector\",\"unit\":\"m\",\"x\":\"1e15\",\"y\":\"1.5e16\",\"z\":\"100000000000000000\"}}],\"name\":\"Done\",\"tags\":[\"ready\"]},\"version\":1}"
+  roundTripJson: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+message:
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"type\":\"Vector\",\"unit\":\"m\",\"x\":\"1000000000000000\",\"y\":\"15000000000000000\",\"z\":\"1e17\"}}],\"name\":\"Done\",\"tags\":[\"ready\"]},\"version\":1}"
+  messageSignatureId: "Done(value)"
+  argumentCount: 1
+```
+
+---
+
 ## Test: point
 
 This case verifies point.

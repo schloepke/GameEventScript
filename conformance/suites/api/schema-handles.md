@@ -796,6 +796,37 @@ schema: {"handle": {"canonical": "gess1\nhandle Contacted\nid Number integer bet
 
 ---
 
+## Test: numbers are written by the product JSON rule
+
+A binary64 is written as its shortest decimal, in plain digits for decimal exponents −4 through 16 and with an
+exponent outside them. The expected hash is the SHA-256 of
+
+```text
+{"entries":[{"key":"level","value":{"type":"Number","unit":"","value":"0.1"}},{"key":"spot","value":{"type":"Point","unit":"m","x":"10000000000000000","y":"1e17","z":"1.5e-5"}},{"key":"tiny","value":{"type":"Number","unit":"","value":"5e-324"}},{"key":"zero","value":{"type":"Number","unit":"","value":"0"}}],"name":"Probe","type":"Record"}
+```
+
+*Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: content-hash-number-spelling
+schemaApi:
+  sources: ["schema :Probe as { level: :Number, spot: :Point(m), tiny: :Number, zero: :Number }\nhandle @Probed of :Probe with id :Number integer between 0 and 65535 versioned by hash(#ges)\n"]
+  handle: "Probed"
+  contentHash: {"type": ":Probe", "entries": [{"key": "zero", "value": {"type": ":Number.binary64", "value": "0"}}, {"key": "tiny", "value": {"type": ":Number.binary64", "value": "5e-324"}}, {"key": "spot", "value": {"type": ":Point", "x": "1e16", "y": "1e17", "z": "1.5e-5", "unit": ":meter"}}, {"key": "level", "value": {"type": ":Number.binary64", "value": "0.1"}}]}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"handle": {"canonical": "gess1\nhandle Probed\nid Number integer between 0e0 65535e0\nversion hash(#ges)\n", "hash": "0b0f99da5a99679d"}, "contentHash": "7d359a7ccae4975b55238e0553c482ca16387c653f9f8c37e2f11ceb49ea796a"}
+```
+
+---
+
 ## Test: a Map in another order with an extra key
 
 Field order and undeclared keys do not change the hash.

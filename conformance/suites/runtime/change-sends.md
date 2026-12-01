@@ -586,6 +586,87 @@ steps:
 
 ---
 
+## Test: a parameterised keep type sends hashed bases
+
+A `conflicts keep` type whose state needs a parameter has no bound layout in the host, so each
+[base](../../../specs/HostRuntime.md#change-bases) is the FNV-1a 64 hash of the read value's JSON with numbers written by
+the [number writing rule](../../../specs/MessageFormat.md#number-writing), even where the value would fit into 8 wire bytes. The hashed JSON of `spot` writes its x component as
+`10000000000000000`, of `marks[2]` the element and of the removed entry the whole normalized state.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: keep-send-hashes-parameterised-bases
+sources:
+  - name: keep-send-hashes-parameterised-bases.ges
+    program: main
+handles:
+  schemas: ["parameter cap: :Number\nschema :Gauge as { level: :Number between 0 and cap, spot: :Point(m), marks: :List(:Number) max 4 }\nhandle @Gauge of :Gauge with id :Number integer between 0 and 65535 conflicts keep\n"]
+  resolvers: [Gauge]
+  caches: [Gauge]
+  access: { Gauge: acceptsChanges }
+  routes: { Gauge: owner }
+  answers:
+    - { handle: "@Gauge:1", document: ":Schema(:Gauge)\nlevel: 0.1\nspot: :Point(x: 10000000000000000m, y: 0.5m, z: 0m)\nmarks: [3, 0.25]\n" }
+    - { handle: "@Gauge:2", document: ":Schema(:Gauge)\nlevel: 2\nspot: :Point(x: 1m, y: 2m, z: 3m)\nmarks: []\n" }
+```
+
+### Source code under test
+
+```ges
+module main
+on Write(gauge as @Gauge, gone as @Gauge) {
+  let seen be [gauge.level, gauge.spot, gauge.marks[2], gone.level]
+  transaction {
+    set gauge.level to 0.5
+    set gauge.spot to :Point(x: 1m, y: 1m, z: 1m)
+    set gauge.marks[2] to 1
+    remove gone
+  }
+  emit Out(seen: seen)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| write | Write | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  write:
+    input:
+      args:
+        - { name: gauge, value: { type: ":Handle", value: "@Gauge:1" } }
+        - { name: gone, value: { type: ":Handle", value: "@Gauge:2" } }
+    changeSends:
+      - id: 1
+        route: owner
+        operations:
+          - { verb: set, type: Gauge, entry: "@Gauge:1", field: level, value: { type: ":Number.binary64", value: "0.5" }, base: "hash:fa710cfbf691d390" }
+          - { verb: set, type: Gauge, entry: "@Gauge:1", field: spot, value: { type: ":Point", x: "1", y: "1", z: "1", unit: ":meter" }, base: "hash:79337790e8bb24ab" }
+          - { verb: set, type: Gauge, entry: "@Gauge:1", field: marks, index: 2, value: { type: ":Number.int64", value: "1" }, base: "hash:a00dc20b2dcc2e6a" }
+          - { verb: remove, type: Gauge, entry: "@Gauge:2", base: "hash:a376206ed6b739c8" }
+    local:
+      - name: Out
+        args:
+          - name: seen
+            value:
+              type: ":List"
+              items:
+                - { type: ":Number.binary64", value: "0.1" }
+                - { type: ":Point", x: "1e16", y: "0.5", z: "0", unit: ":meter" }
+                - { type: ":Number.binary64", value: "0.25" }
+                - { type: ":Number.int64", value: "2" }
+```
+
+---
+
 ## Test: an overwrite block and a reject type send no bases
 
 A `transaction overwrite` block on a keep type sends its request with the overwrite flag and without bases; a block on a

@@ -1019,6 +1019,57 @@ network:
 
 ---
 
+## Test: A change request crosses ports as pinned bytes
+
+The client's request with the overwrite flag and every base form is pinned as its packet, and the owner reads exactly
+those bytes: each port writes the same frame and reads the other's. The hash bases are those a parameterised `keep`
+state hashes from its JSON. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: change-request-pinned-bases
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nwire schema :Look as { unit: @Unit }\nnetwork :Game as {\n  server sends :Look reliable\n  server owns @Unit accepting changes from client\n}\n"]
+  network: "Game"
+  token: ""
+  link: "none"
+  steps:
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"accept": true}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"own": {"side": "server", "type": "Unit", "party": 2, "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
+    - {"change": {"side": "client", "transaction": 9, "overwrite": true, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "name", "operand": "\"bravo\"", "base": "hash:fa710cfbf691d390"}, {"verb": "add", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "mass", "operand": "3"}, {"verb": "remove", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.beta"}, "base": "hash:a376206ed6b739c8"}, {"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.gamma"}, "field": "mass", "operand": "1", "base": "absent"}, {"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.delta"}, "field": "mass", "operand": "2", "base": "bytes:2a0b"}]}}
+    - {"transmit": "client"}
+    - {"receive": {"side": "server", "bytes": "0502000002000000a303a30305090105000001000b666c6565742e616c70686102046e616d6500357b2276616c7565223a7b2274797065223a2254657874222c2276616c7565223a22627261766f227d2c2276657273696f6e223a317d0390d391f6fb0c71fa000101000b666c6565742e616c70686102046d617373003d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2233227d2c2276657273696f6e223a317d00000801000a666c6565742e62657461020000287b2276616c7565223a7b2274797065223a224e6f7468696e67227d2c2276657273696f6e223a317d03c839b7d66e2076a3000001000b666c6565742e67616d6d6102046d617373003d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d01000001000b666c6565742e64656c746102046d617373003d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2232227d2c2276657273696f6e223a317d02022a0b"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "client packet 014745534e0158c58327d5630d7a0145c807af9068592c8080018080048080802001000000"
+    - "server connecting -"
+    - "server connected"
+    - "server packet 03018080018080048080802001"
+    - "client connected"
+    - "client change sent"
+    - "client packet 0502000002000000a303a30305090105000001000b666c6565742e616c70686102046e616d6500357b2276616c7565223a7b2274797065223a2254657874222c2276616c7565223a22627261766f227d2c2276657273696f6e223a317d0390d391f6fb0c71fa000101000b666c6565742e616c70686102046d617373003d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2233227d2c2276657273696f6e223a317d00000801000a666c6565742e62657461020000287b2276616c7565223a7b2274797065223a224e6f7468696e67227d2c2276657273696f6e223a317d03c839b7d66e2076a3000001000b666c6565742e67616d6d6102046d617373003d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d01000001000b666c6565742e64656c746102046d617373003d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2232227d2c2276657273696f6e223a317d02022a0b"
+    - "server changeRequested 0 2 9 5 overwrite"
+    - "server operation set Unit fleet.alpha name 0 {\"value\":{\"type\":\"Text\",\"value\":\"bravo\"},\"version\":1} hash:fa710cfbf691d390"
+    - "server operation add Unit fleet.alpha mass 0 {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"3\"},\"version\":1}"
+    - "server operation remove Unit fleet.beta - 0 {\"value\":{\"type\":\"Nothing\"},\"version\":1} hash:a376206ed6b739c8"
+    - "server operation set Unit fleet.gamma mass 0 {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"1\"},\"version\":1} absent"
+    - "server operation set Unit fleet.delta mass 0 {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"2\"},\"version\":1} bytes:2a0b"
+```
+
+---
+
 ## Test: An unknown base form is malformed
 
 The client's request with one operation and the base `bytes:2a`, as the client's last packet shows, reaches the owner with the base

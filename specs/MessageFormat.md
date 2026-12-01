@@ -64,6 +64,28 @@ There are no public Integer/Binary64 value tags.
 | `Message` | `value`: message object |
 | `Handle` | `name`: handle type name; `id`: a Number with integer storage and unit `""`, or a Text value object; for a type with a root `name` is that type's name and `id` its root's, and a handle with a part additionally has `part`: like `id`; a keyed handle with a part additionally has `keyed`: `true`; optionally `version`: a Number value object for a revision or a Bytes value object of 20 or 32 bytes; an attached handle's version is its root's, a keyed handle's its own. *Since: Unreleased* |
 
+### Number writing
+
+> **Since: Unreleased**
+
+Writers spell every numeric Text of a value object, Number, Percentage, Vector and Point components, Range
+endpoints and steps, Dice rolls and Series offsets, by one rule, so that equal values write equal bytes in every port:
+
+- a value with Int64 storage writes as a decimal integer, with a leading `-` when negative and no leading zeroes or `+`;
+- a finite binary64 writes as the shortest decimal that reads back to the same binary64 bits, with `.` as the
+  decimal point, a lowercase `e` as the exponent marker, no `+` in a positive exponent and no exponent leading zeroes;
+  with its first significant digit at the decimal exponent *e* (the value is d.ddd × 10^*e*), it writes plain digits
+  when −5 < *e* < 17 and otherwise the digits with one integer digit and `e` *e*, as `12345678901234568`,
+  `0.0001`, `1e17`, `1.5e-5` and `5e-324` show;
+- both signed zeroes write as `0`;
+- infinity writes as `Infinity` or `-Infinity`.
+
+The rule is the [canonical scalar encoding](Semantics/Numbers.md#canonical-conformance-scalar-encoding) of the
+Conformance transport with a fixed choice between plain and exponent spelling; it does not constrain `as :Text`.
+Readers accept every numeric Text that [Numbers](Semantics/Numbers.md) reads. Product JSON, the
+[content hash](Schemas.md#content-hash) and the hashed [change bases](HostRuntime.md#change-bases) all write numbers by
+this rule.
+
 Numeric decoding and normalization follow [Numbers](Semantics/Numbers.md).
 Number payloads do not embed units or percent suffixes. NaN is not a Number
 value; its canonical value representation is Nothing. Number infinities use

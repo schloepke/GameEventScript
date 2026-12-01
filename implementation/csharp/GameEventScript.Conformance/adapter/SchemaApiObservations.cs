@@ -57,7 +57,20 @@ internal static class SchemaApiObservations
             if (input.GetProperty("handle").GetString() is { } handleName)
             {
                 var handle = set.HandleType(handleName);
-                result["handle"] = new { canonical = handle.CanonicalForm, hash = handle.Hash.ToString("x16") };
+                // The owner's policy appears only when a clause changes it from rejecting conflicts and allowing overwrites.
+                result["handle"] = handle.Conflicts == GesConflictPolicy.Keep || handle.ForbidsOverwrite
+                    ? new Dictionary<string, object>
+                    {
+                        ["canonical"] = handle.CanonicalForm,
+                        ["hash"] = handle.Hash.ToString("x16"),
+                        ["changes"] = new Dictionary<string, object>
+                        {
+                            ["conflicts"] = handle.Conflicts == GesConflictPolicy.Keep ? "keep" : "reject",
+                            ["maxConflicts"] = handle.MaxConflicts,
+                            ["forbidsOverwrite"] = handle.ForbidsOverwrite
+                        }
+                    }
+                    : new Dictionary<string, object> { ["canonical"] = handle.CanonicalForm, ["hash"] = handle.Hash.ToString("x16") };
                 if (input.GetProperty("contentHash").ValueKind != JsonValueKind.Null) result["contentHash"] = ContentHash(handle, input.GetProperty("contentHash"));
             }
 

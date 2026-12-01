@@ -4,6 +4,10 @@
 # Module: GameEventScriptSyntax
 # Update explicitly with: python3 scripts/verify-swift-api.py --update
 
+relationship {"kind":"conformsTo","source":"GameEventScriptSyntax.GesConflictPolicy :: enum GesConflictPolicy","target":"Swift.Equatable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptSyntax.GesConflictPolicy :: enum GesConflictPolicy","target":"Swift.Hashable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptSyntax.GesConflictPolicy :: enum GesConflictPolicy","target":"Swift.RawRepresentable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptSyntax.GesConflictPolicy :: enum GesConflictPolicy","target":"Swift.Sendable"}
 relationship {"kind":"conformsTo","source":"GameEventScriptSyntax.GesHandleVersionKind :: enum GesHandleVersionKind","target":"Swift.Equatable"}
 relationship {"kind":"conformsTo","source":"GameEventScriptSyntax.GesHandleVersionKind :: enum GesHandleVersionKind","target":"Swift.Hashable"}
 relationship {"kind":"conformsTo","source":"GameEventScriptSyntax.GesHandleVersionKind :: enum GesHandleVersionKind","target":"Swift.RawRepresentable"}
@@ -68,6 +72,7 @@ symbol {"access":"public","declaration":"case joule","kind":"swift.enum.case","p
 symbol {"access":"public","declaration":"case joulePerKelvin","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesQuantityUnit.joulePerKelvin"}
 symbol {"access":"public","declaration":"case joulePerKilogram","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesQuantityUnit.joulePerKilogram"}
 symbol {"access":"public","declaration":"case joulePerKilogramKelvin","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesQuantityUnit.joulePerKilogramKelvin"}
+symbol {"access":"public","declaration":"case keep","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesConflictPolicy.keep"}
 symbol {"access":"public","declaration":"case kelvin","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesQuantityUnit.kelvin"}
 symbol {"access":"public","declaration":"case keyword","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesSyntaxKind.keyword"}
 symbol {"access":"public","declaration":"case kilogram","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesQuantityUnit.kilogram"}
@@ -100,6 +105,7 @@ symbol {"access":"public","declaration":"case quantity","kind":"swift.enum.case"
 symbol {"access":"public","declaration":"case range","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesSchemaTypeKind.range"}
 symbol {"access":"public","declaration":"case reference","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesSchemaTypeKind.reference"}
 symbol {"access":"public","declaration":"case register","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesSyntaxKind.register"}
+symbol {"access":"public","declaration":"case reject","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesConflictPolicy.reject"}
 symbol {"access":"public","declaration":"case revision","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesHandleVersionKind.revision"}
 symbol {"access":"public","declaration":"case second","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesQuantityUnit.second"}
 symbol {"access":"public","declaration":"case series","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesSchemaTypeKind.series"}
@@ -118,6 +124,7 @@ symbol {"access":"public","declaration":"case watt","kind":"swift.enum.case","pa
 symbol {"access":"public","declaration":"case wattPerKelvin","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesQuantityUnit.wattPerKelvin"}
 symbol {"access":"public","declaration":"case wattPerSquareMeter","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesQuantityUnit.wattPerSquareMeter"}
 symbol {"access":"public","declaration":"enum GesAnsiRenderer","kind":"swift.enum","path":"GameEventScriptSyntax.GesAnsiRenderer"}
+symbol {"access":"public","declaration":"enum GesConflictPolicy","kind":"swift.enum","path":"GameEventScriptSyntax.GesConflictPolicy"}
 symbol {"access":"public","declaration":"enum GesHandleVersionKind","kind":"swift.enum","path":"GameEventScriptSyntax.GesHandleVersionKind"}
 symbol {"access":"public","declaration":"enum GesHighlightingError","kind":"swift.enum","path":"GameEventScriptSyntax.GesHighlightingError"}
 symbol {"access":"public","declaration":"enum GesQuantityUnit","kind":"swift.enum","path":"GameEventScriptSyntax.GesQuantityUnit"}
@@ -131,6 +138,7 @@ symbol {"access":"public","declaration":"init?(rawValue: String)","kind":"swift.
 symbol {"access":"public","declaration":"init?(rawValue: String)","kind":"swift.init","path":"GameEventScriptSyntax.GesSchemaTypeKind.init(rawValue:)"}
 symbol {"access":"public","declaration":"init?(rawValue: String)","kind":"swift.init","path":"GameEventScriptSyntax.GesSyntaxKind.init(rawValue:)"}
 symbol {"access":"public","declaration":"init?(rawValue: String)","kind":"swift.init","path":"GameEventScriptSyntax.GesSyntaxLanguage.init(rawValue:)"}
+symbol {"access":"public","declaration":"init?(rawValue: UInt8)","kind":"swift.init","path":"GameEventScriptSyntax.GesConflictPolicy.init(rawValue:)"}
 symbol {"access":"public","declaration":"init?(rawValue: UInt8)","kind":"swift.init","path":"GameEventScriptSyntax.GesHandleVersionKind.init(rawValue:)"}
 symbol {"access":"public","declaration":"let code: String","kind":"swift.property","path":"GameEventScriptSyntax.GesHighlightDiagnostic.code"}
 symbol {"access":"public","declaration":"let diagnostics: [GesHighlightDiagnostic]","kind":"swift.property","path":"GameEventScriptSyntax.GesHighlightResult.diagnostics"}

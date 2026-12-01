@@ -427,6 +427,17 @@ internal sealed class GesSchemaDeclarationSyntax
 
     internal int VersionOffset { get; init; }
 
+    // The owner's policy of a handle type (specs/Schemas.md#handles): its conflict policy, the most `@Conflict` entries a
+    // `conflicts keep` type holds (0 when not written), whether `without overwrite` forbids blind writes, and where the
+    // `conflicts` clause starts (0 without one).
+    internal GesConflictPolicy Conflicts { get; init; }
+
+    internal int MaxConflicts { get; init; }
+
+    internal bool WithoutOverwrite { get; init; }
+
+    internal int ConflictsOffset { get; init; }
+
     // The group of a wire or model root, or null when the declaration has no such role.
     internal string? WireGroup { get; set; }
 

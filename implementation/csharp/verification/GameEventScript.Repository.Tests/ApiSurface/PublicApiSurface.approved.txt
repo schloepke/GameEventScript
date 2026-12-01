@@ -540,6 +540,9 @@ sealed class GameEventScript.Api.GesCompileOptions
   ctor GesCompileOptions()
   property GameEventScript.Api.GesDebugInfoOptions DebugInfo { get set }
   property System.UInt64 ProgramVersion { get set }
+enum GameEventScript.Api.GesConflictPolicy
+  enum-field Reject = 0
+  enum-field Keep = 1
 sealed class GameEventScript.Api.GesContext
   method GameEventScript.Api.GesPublishResult Publish(GameEventScript.Api.GameEventScriptMessage message)
   method GameEventScript.Api.GesPublishResult Publish(System.String message)
@@ -931,13 +934,16 @@ sealed class GameEventScript.Api.GesHandleResolveCall
   property System.Boolean Repeated { get }
   property System.Int32 Party { get }
 sealed class GameEventScript.Api.GesHandleType
+  property GameEventScript.Api.GesConflictPolicy Conflicts { get }
   property GameEventScript.Api.GesHandleKey? Id { get }
   property GameEventScript.Api.GesHandleKey? Part { get }
   property GameEventScript.Api.GesHandleType Root { get }
   property GameEventScript.Api.GesHandleVersionKind Version { get }
+  property System.Boolean ForbidsOverwrite { get }
   property System.Boolean HasState { get }
   property System.Boolean IsKeyed { get }
   property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesSchema> Projections { get }
+  property System.Int32 MaxConflicts { get }
   property System.String CanonicalForm { get }
   property System.String Name { get }
   property System.String StateName { get }

@@ -206,6 +206,10 @@ and ANSI text preservation.
 ```
 
 ```highlight
+{"name":"schema handle conflict policy","language":"gess","source":"schema :C as { keep: :Boolean, overwrite: :Boolean }\nhandle @U of :C with id :Text max 8 versioned by revision\n  conflicts keep max 8 without overwrite\nhandle @V with id :Text max 8 conflicts reject\n","expect":[{"text":"keep","occurrence":0,"kind":"identifier"},{"text":"overwrite","occurrence":0,"kind":"identifier"},{"text":"conflicts","occurrence":0,"kind":"keyword"},{"text":"keep","occurrence":1,"kind":"keyword"},{"text":"max","occurrence":1,"kind":"keyword"},{"text":"8","occurrence":2,"kind":"number"},{"text":"without","kind":"keyword"},{"text":"overwrite","occurrence":1,"kind":"keyword"},{"text":"reject","kind":"keyword"}],"diagnostics":[]}
+```
+
+```highlight
 {"name":"schema network without routes","language":"gess","source":"network :Game as {\n}\n","expect":[{"text":"network","kind":"keyword"}],"diagnostics":[{"code":"schema.syntax","text":"}"}]}
 ```
 

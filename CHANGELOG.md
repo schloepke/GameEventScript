@@ -249,6 +249,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `ChangeAnswers` or `AnswerChange`, and the writer reports `ChangeAnswered` for `ReceiveChangeAnswer`. A store that does
   not accept changes answers `#noRight` and one without a resolver `#notOwned` at once; `Own` needs a party of at
   least 1 on a store that accepts changes. Store frames add kinds `5` and `6` (specs/Network.md#change-requests).
+- Handle declarations in schema sources take a change policy after `versioned by`: `conflicts reject` (default),
+  `conflicts keep [max n]` and `without overwrite`. The clauses are owner policy, not part of the canonical form or
+  hash; `GesHandleType` reports them as `Conflicts` (`GesConflictPolicy`), `MaxConflicts` and `ForbidsOverwrite`
+  (specs/Schemas.md#handles).
 - Deferred sends: `emit on change of @Unit(id) Changed(...)` (and `publish on`, with `creation`, `removal`,
   `success`, `failure` or `result` of a handle, store or transaction) sends the message once the event occurs;
   `every` with `named 'key'` repeats it until `cancel 'key'`, and `as name` binds the affected entry for the message

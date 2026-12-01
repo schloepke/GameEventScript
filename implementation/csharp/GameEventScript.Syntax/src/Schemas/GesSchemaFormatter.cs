@@ -143,6 +143,18 @@ internal static class GesSchemaFormatter
                             break;
                     }
 
+                    if (declaration.Conflicts == GesConflictPolicy.Keep)
+                    {
+                        builder.Append(" conflicts keep");
+                        if (declaration.MaxConflicts > 0) builder.Append(" max ").Append(declaration.MaxConflicts);
+                    }
+                    else if (declaration.ConflictsOffset > 0)
+                    {
+                        builder.Append(" conflicts reject");
+                    }
+
+                    if (declaration.WithoutOverwrite) builder.Append(" without overwrite");
+
                     builder.Append('\n');
                     break;
                 case GesSchemaDeclarationKind.Messages:

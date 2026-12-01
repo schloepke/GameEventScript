@@ -2272,3 +2272,210 @@ schemaApi:
 gesBlock: expect
 schema: {"error": {"code": "schema.invalidHandle"}}
 ```
+
+---
+
+## Test: a type that keeps conflicts
+
+`conflicts keep` makes the owner park conflicting change requests, at most 64 `@Conflict` entries without `max`; the owner's policy is no part of the canonical form or the hash. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handle-conflicts-keep
+schemaApi:
+  sources: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535 conflicts keep\n"]
+  handle: "Target"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"handle": {"canonical": "gess1\nhandle Target\nid Number integer between 0e0 65535e0\nversion none\n", "hash": "a804d14c26ff9903", "changes": {"conflicts": "keep", "maxConflicts": 64, "forbidsOverwrite": false}}}
+```
+
+---
+
+## Test: a bounded keep without overwrite
+
+`max n` bounds the `@Conflict` entries; `without overwrite` follows the conflict policy, each clause on its own line. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handle-conflicts-keep-max
+schemaApi:
+  sources: ["schema :DroneState as { x: :Quantity(m) between -200m and 200m step 0.05m }\nhandle @Drone of :DroneState with id :Number integer between 0 and 255 versioned by revision max 1000\n  conflicts keep max 8\n  without overwrite\n"]
+  handle: "Drone"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"handle": {"canonical": "gess1\nhandle Drone\nid Number integer between 0e0 255e0\nversion revision Number integer between 0e0 1e3\n", "hash": "e98e874575788a5c", "changes": {"conflicts": "keep", "maxConflicts": 8, "forbidsOverwrite": true}}}
+```
+
+---
+
+## Test: an explicit reject
+
+`conflicts reject` is the default policy written out. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handle-conflicts-reject
+schemaApi:
+  sources: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535 conflicts reject\n"]
+  handle: "Target"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"handle": {"canonical": "gess1\nhandle Target\nid Number integer between 0e0 65535e0\nversion none\n", "hash": "a804d14c26ff9903"}}
+```
+
+---
+
+## Test: overwrites forbidden on a rejecting type
+
+`without overwrite` stands without a `conflicts` clause. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handle-without-overwrite
+schemaApi:
+  sources: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535 without overwrite\n"]
+  handle: "Target"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"handle": {"canonical": "gess1\nhandle Target\nid Number integer between 0e0 65535e0\nversion none\n", "hash": "a804d14c26ff9903", "changes": {"conflicts": "reject", "maxConflicts": 0, "forbidsOverwrite": true}}}
+```
+
+---
+
+## Test: at least one kept conflict
+
+The maximum of `conflicts keep max n` is a positive integer literal. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handle-conflicts-keep-zero
+schemaApi:
+  sources: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535 conflicts keep max 0\n"]
+  handle: "Target"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidHandle"}}
+```
+
+---
+
+## Test: a constant maximum of kept conflicts
+
+The maximum of `conflicts keep max n` is a literal, never a constant. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handle-conflicts-keep-constant
+schemaApi:
+  sources: ["constant $most be 4\nschema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535 conflicts keep max $most\n"]
+  handle: "Target"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidHandle"}}
+```
+
+---
+
+## Test: an unknown conflict policy
+
+A conflict policy is `reject` or `keep`. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handle-conflicts-unknown
+schemaApi:
+  sources: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535 conflicts merge\n"]
+  handle: "Target"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.syntax"}}
+```
+
+---
+
+## Test: the policy before the version
+
+The conflict policy follows `versioned by`. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handle-conflicts-order
+schemaApi:
+  sources: ["schema :DroneState as { x: :Quantity(m) between -200m and 200m step 0.05m }\nhandle @Drone of :DroneState with id :Number integer between 0 and 255 conflicts keep versioned by revision\n"]
+  handle: "Drone"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.syntax"}}
+```
+
+---
+
+## Test: a reject without a maximum
+
+Only `conflicts keep` takes a maximum. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handle-conflicts-reject-max
+schemaApi:
+  sources: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535 conflicts reject max 4\n"]
+  handle: "Target"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.syntax"}}
+```

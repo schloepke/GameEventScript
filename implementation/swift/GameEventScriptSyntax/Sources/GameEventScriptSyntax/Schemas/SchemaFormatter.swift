@@ -129,6 +129,13 @@
                     if let upper = declaration.revision!.constraints.upper { output += " max " + value(upper) }
                 case .none: break
                 }
+                if declaration.conflicts == .keep {
+                    output += " conflicts keep"
+                    if declaration.maxConflicts > 0 { output += " max \(declaration.maxConflicts)" }
+                } else if declaration.conflictsOffset > 0 {
+                    output += " conflicts reject"
+                }
+                if declaration.withoutOverwrite { output += " without overwrite" }
                 output += "\n"
             }
         }

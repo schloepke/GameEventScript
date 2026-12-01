@@ -53,6 +53,9 @@ public sealed class GesHandleType
         if (handle.HasPart) Part = key;
         else Id = key;
         Version = handle.VersionKind;
+        Conflicts = handle.Syntax.Conflicts;
+        if (Conflicts == GesConflictPolicy.Keep) MaxConflicts = handle.Syntax.MaxConflicts > 0 ? handle.Syntax.MaxConflicts : DefaultMaxConflicts;
+        ForbidsOverwrite = handle.Syntax.WithoutOverwrite;
         CanonicalForm = GesSchemaCanonical.HandleForm(handle);
         Hash = GesSchemaCanonical.Hash(CanonicalForm);
     }
@@ -121,6 +124,27 @@ public sealed class GesHandleType
 
     /// <summary>Gets the kind of version: a type attached to a root has its root's, a keyed type its own.</summary>
     public GesHandleVersionKind Version { get; }
+
+    /// <summary>
+    /// Gets what the owner does with a change request whose base no longer matches: <see cref="GesConflictPolicy.Reject"/>
+    /// unless the declaration says <c>conflicts keep</c>. Owner policy only, outside the canonical form and the hashes.
+    /// </summary>
+    public GesConflictPolicy Conflicts { get; }
+
+    /// <summary>
+    /// Gets the most <c>@Conflict</c> entries the owner keeps for the type: <c>n</c> of <c>conflicts keep max n</c>, 64 for
+    /// <c>conflicts keep</c> without a maximum, 0 for a type that rejects conflicts.
+    /// </summary>
+    public int MaxConflicts { get; }
+
+    /// <summary>
+    /// Gets whether the declaration says <c>without overwrite</c>: the owner rejects a request that overwrites without a base,
+    /// written <c>transaction overwrite</c> or <c>remove all</c>, with <c>#overwriteForbidden</c>.
+    /// </summary>
+    public bool ForbidsOverwrite { get; }
+
+    // The most @Conflict entries of a `conflicts keep` type without `max n`.
+    internal const int DefaultMaxConflicts = 64;
 
     /// <summary>Gets the root a type is attached to or keyed by; null for a type without a root.</summary>
     public GesHandleType? Root => IsInternal ? _internalRoot : _handle.Root?.Public;

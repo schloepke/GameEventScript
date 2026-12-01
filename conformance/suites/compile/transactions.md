@@ -438,3 +438,41 @@ error:
   endLine: 5
   endColumn: 30
 ```
+
+---
+
+## Test: an internal store has no conflict policy
+
+The conflict and overwrite clauses belong to `.gess` handle declarations; an internal store's owner is its own host. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: internal-store-conflicts
+sources:
+  - name: internal-store-conflicts.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :Unit as { hp: :Number default 0 }
+handle @Unit of :Unit with id :Number integer between 1 and 99 conflicts keep
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error:
+  phase: parse
+  code: parse.syntax
+  sourceName: internal-store-conflicts.ges
+  line: 3
+  column: 64
+  endLine: 3
+  endColumn: 73
+```

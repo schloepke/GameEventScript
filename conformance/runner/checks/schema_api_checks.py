@@ -169,8 +169,14 @@ def prepare(case):
     if 'handle' in expected:
         if request['handle'] is None:
             raise InvalidDocument('A handle expectation requires a handle type')
-        if not isinstance(expected['handle'], dict) or set(expected['handle']) != {'canonical', 'hash'}:
-            raise InvalidDocument('A handle result has a canonical form and a hash')
+        if not isinstance(expected['handle'], dict) or set(expected['handle']) - {'changes'} != {'canonical', 'hash'}:
+            raise InvalidDocument('A handle result has a canonical form, a hash and optionally the owner\'s change policy')
+        if 'changes' in expected['handle']:
+            changes = expected['handle']['changes']
+            if not isinstance(changes, dict) or set(changes) != {'conflicts', 'maxConflicts', 'forbidsOverwrite'} \
+                    or changes['conflicts'] not in ('keep', 'reject') or type(changes['maxConflicts']) is not int \
+                    or not isinstance(changes['forbidsOverwrite'], bool):
+                raise InvalidDocument('A change policy has conflicts, maxConflicts and forbidsOverwrite')
         text(expected['handle']['canonical'], 'handle canonical')
         if not isinstance(expected['handle']['hash'], str) or not HASH.fullmatch(expected['handle']['hash']):
             raise InvalidDocument('Invalid hash')

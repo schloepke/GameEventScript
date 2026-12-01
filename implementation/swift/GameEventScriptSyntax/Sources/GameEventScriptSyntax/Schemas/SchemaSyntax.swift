@@ -62,6 +62,14 @@ public enum GesSchemaTypeKind: String, Sendable, Equatable {
     case keyed
 }
 
+/// What the owner of a handle type does with a change request whose base no longer matches (specs/Schemas.md#handles).
+public enum GesConflictPolicy: UInt8, Sendable, Equatable {
+    /// The owner rejects the request whole, written `conflicts reject` or without a `conflicts` clause.
+    case reject
+    /// The owner parks the request and records each conflict in `@Conflict`, written `conflicts keep [max n]`.
+    case keep
+}
+
 /// The kind of version a handle type declares.
 public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     /// The type has no versions, written without `versioned by`; every handle means the current state.
@@ -451,6 +459,13 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     @_spi(Syntax) public var version = GesHandleVersionKind.none
     @_spi(Syntax) public var revision: GesSchemaTypeSyntax?
     @_spi(Syntax) public var versionOffset = 0
+    /// The owner's policy of a handle type (specs/Schemas.md#handles): its conflict policy, the most `@Conflict` entries a
+    /// `conflicts keep` type holds (0 when not written), whether `without overwrite` forbids blind writes, and where the
+    /// `conflicts` clause starts (0 without one).
+    @_spi(Syntax) public var conflicts = GesConflictPolicy.reject
+    @_spi(Syntax) public var maxConflicts = 0
+    @_spi(Syntax) public var withoutOverwrite = false
+    @_spi(Syntax) public var conflictsOffset = 0
     /// The group of a wire or model root, or nil when the declaration has no such role.
     @_spi(Syntax) public var wireGroup: String?
     @_spi(Syntax) public var modelGroup: String?

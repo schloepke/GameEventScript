@@ -38,7 +38,12 @@ enum SchemaApiObservations {
             }
             if let name = input["handle"]?.stringValue {
                 let handle = try set.handleType(name)
-                result["handle"] = ["canonical": handle.canonicalForm, "hash": hex(handle.hash)]
+                // The owner's policy appears only when a clause changes it from rejecting conflicts and allowing overwrites.
+                var observed: [String: Any] = ["canonical": handle.canonicalForm, "hash": hex(handle.hash)]
+                if handle.conflicts == .keep || handle.forbidsOverwrite {
+                    observed["changes"] = ["conflicts": handle.conflicts == .keep ? "keep" : "reject", "maxConflicts": handle.maxConflicts, "forbidsOverwrite": handle.forbidsOverwrite] as [String: Any]
+                }
+                result["handle"] = observed
                 if let state = input["contentHash"], state != .null { result["contentHash"] = try contentHash(handle, state) }
             }
             if let document = input["document"]?.stringValue { result["document"] = check(set, document, root, parameters) }

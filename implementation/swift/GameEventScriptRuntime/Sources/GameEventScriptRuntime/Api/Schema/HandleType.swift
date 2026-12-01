@@ -38,6 +38,17 @@ public final class GesHandleType: @unchecked Sendable {
     public let part: GesHandleKey?
     /// The kind of version: a type attached to a root has its root's, a keyed type its own.
     public let version: GesHandleVersionKind
+    /// What the owner does with a change request whose base no longer matches: `.reject` unless the declaration says
+    /// `conflicts keep`. Owner policy only, outside the canonical form and the hashes.
+    public let conflicts: GesConflictPolicy
+    /// The most `@Conflict` entries the owner keeps for the type: `n` of `conflicts keep max n`, 64 for `conflicts keep`
+    /// without a maximum, 0 for a type that rejects conflicts.
+    public let maxConflicts: Int
+    /// Whether the declaration says `without overwrite`: the owner rejects a request that overwrites without a base, written
+    /// `transaction overwrite` or `remove all`, with `#overwriteForbidden`.
+    public let forbidsOverwrite: Bool
+    /// The most `@Conflict` entries of a `conflicts keep` type without `max n`.
+    static let defaultMaxConflicts = 64
     /// The root a type is attached to or keyed by; nil for a type without a root.
     public internal(set) var root: GesHandleType?
     /// Whether the type is keyed by its root (`keyed by @Root`): its objects have their own version, lifetime and source;
@@ -64,6 +75,9 @@ public final class GesHandleType: @unchecked Sendable {
         id = handle.hasPart ? nil : key
         part = handle.hasPart ? key : nil
         version = handle.versionKind
+        conflicts = handle.syntax.conflicts
+        maxConflicts = conflicts == .keep ? handle.syntax.maxConflicts > 0 ? handle.syntax.maxConflicts : Self.defaultMaxConflicts : 0
+        forbidsOverwrite = handle.syntax.withoutOverwrite
         canonicalForm = GesSchemaCanonical.handleForm(handle)
         hash = GesSchemaCanonical.hash(canonicalForm)
         isInternal = false
@@ -82,6 +96,9 @@ public final class GesHandleType: @unchecked Sendable {
         part = hasPart ? key : nil
         id = hasPart ? nil : root == nil ? key : root!.id
         version = .revision
+        conflicts = .reject
+        maxConflicts = 0
+        forbidsOverwrite = false
         var form = "internal @" + name + " of :" + stateName
         if let root { form += " keyed by @" + root.name }
         if root == nil || hasPart {

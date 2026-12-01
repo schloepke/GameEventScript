@@ -874,6 +874,21 @@ without it, it is document-only.
 sends only the parts is an open point; until it is specified, such a field is `schema.notEncodable`, while document
 checking accepts it.
 
+**Change policy.** *Since: Unreleased.* Two clauses after `versioned by` tell the owner how to treat
+[change requests](HostRuntime.md#change-requests) to the type, in this order:
+
+| Clause | Meaning |
+| --- | --- |
+| `conflicts reject` (default) | a request whose base no longer matches the owner's value on any path is rejected whole with `#conflict` |
+| `conflicts keep`, `conflicts keep max n` | such a request is parked: nothing applies, and one `@Conflict` entry per conflicting path keeps both values, at most `n` (default 64) entries of the type |
+| `without overwrite` | a request that may undo another writer's change without a base, `transaction overwrite` or `remove all`, is rejected with `#overwriteForbidden` |
+
+`n` is an integer literal from 1 to 2147483647, else `schema.invalidHandle`; `max` after `conflicts reject`, any other
+policy word and a clause out of order are `schema.syntax`. The clauses are owner policy only: they are part of no
+[canonical form](#canonical-form) or hash, and two declarations that differ only in them describe the same type on the
+wire. An [internal store](Language.md#internal-stores) declared in a `.ges` source has no such clause; there it is
+`parse.syntax`.
+
 **Networks.** A [network](Network.md#declaration) names the side that owns the objects of a handle type with
 `server owns @Target`. At most one `owns` route names a type per network; an attached type has no route of its own,
 since its root's owner owns it; a keyed type has its own. `server owns @Unit as :UnitPublic` lets the other side read the state only as that

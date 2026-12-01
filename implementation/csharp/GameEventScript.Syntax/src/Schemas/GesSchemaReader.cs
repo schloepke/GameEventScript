@@ -331,8 +331,8 @@ internal sealed partial class GesSchemaSourceReader
         }
     }
 
-    // `handle @Name [of :State] (with id <type> | attached to @Root | keyed by @Root) [with part <type>] [versioned by <kind>]`;
-    // a clause may follow a line break. The removed block, `composite`, `:Store(@Type)` and the old version types name the new form.
+    // `handle @Name [of :State] (with id <type> | attached to @Root | keyed by @Root) [with part <type>] [versioned by <kind>]
+    // [conflicts reject | conflicts keep [max n]] [without overwrite]`; a clause may follow a line break. The removed block, `composite`, `:Store(@Type)` and the old version types name the new form.
     private GesSchemaDeclarationSyntax ReadHandle(int offset)
     {
         SkipSpaces();
@@ -420,6 +420,40 @@ internal sealed partial class GesSchemaSourceReader
             (version, revision) = ReadVersionKind(versionOffset);
         }
 
+        var conflicts = GesConflictPolicy.Reject;
+        var maxConflicts = 0;
+        var conflictsOffset = 0;
+        if (AtClause("conflicts"))
+        {
+            conflictsOffset = _position;
+            ReadWord();
+            SkipSpaces();
+            var policyOffset = _position;
+            var policy = AtWord("keep") || AtWord("reject") ? ReadWord() : "";
+            if (policy.Length == 0) throw new SyntaxFailure(policyOffset, "A conflict policy is 'conflicts reject' or 'conflicts keep [max n]'.");
+            SkipSpaces();
+            if (policy == "keep")
+            {
+                conflicts = GesConflictPolicy.Keep;
+                if (AtWord("max"))
+                {
+                    ReadWord();
+                    SkipSpaces();
+                    maxConflicts = ReadMaxConflicts();
+                }
+            }
+        }
+
+        var withoutOverwrite = false;
+        if (AtClause("without"))
+        {
+            ReadWord();
+            SkipSpaces();
+            ExpectWord("overwrite");
+            SkipSpaces();
+            withoutOverwrite = true;
+        }
+
         return new GesSchemaDeclarationSyntax
         {
             Kind = GesSchemaDeclarationKind.Handle,
@@ -433,8 +467,25 @@ internal sealed partial class GesSchemaSourceReader
             Id = id,
             Version = version,
             Revision = revision,
-            VersionOffset = versionOffset
+            VersionOffset = versionOffset,
+            Conflicts = conflicts,
+            MaxConflicts = maxConflicts,
+            WithoutOverwrite = withoutOverwrite,
+            ConflictsOffset = conflictsOffset
         };
+    }
+
+    // The n of `conflicts keep max n`: a decimal integer literal from 1 to 2147483647.
+    private int ReadMaxConflicts()
+    {
+        var start = _position;
+        long value = 0;
+        while (_position < _text.Length && _text[_position] is >= '0' and <= '9' && value <= int.MaxValue)
+            value = value * 10 + (_text[_position++] - '0');
+        if (_position == start || value is < 1 or > int.MaxValue || _position < _text.Length && (GesText.IsAsciiLetter(_text[_position]) || _text[_position] is '.' or '_' or (>= '0' and <= '9')))
+            throw new SyntaxFailure(start, "The most conflicts are an integer literal from 1 to 2147483647.", Code.InvalidHandle);
+        SkipSpaces();
+        return (int)value;
     }
 
     // `revision`, `revision max n`, `hash(#ges)`, `hash(#sha1)` or `hash(#sha256)`; the old version types name their new spelling.

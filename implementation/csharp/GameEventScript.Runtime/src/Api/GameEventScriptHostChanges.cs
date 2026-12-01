@@ -100,23 +100,30 @@ public sealed partial class GameEventScriptHost
     /// <see cref="GesTransactionReason.None"/> when the owner applied the request, otherwise the reason it rejected it with.
     /// </param>
     /// <param name="detail">The detail tag name of a rejection, without <c>#</c>, or <see langword="null"/>.</param>
+    /// <param name="conflicts">
+    /// The conflicts the owner parked for a rejection with <see cref="GesTransactionReason.Conflict"/>, from
+    /// <see cref="GesChangeAnswer.Conflicts"/> (specs/HostRuntime.md#parked-conflicts); 0 otherwise.
+    /// </param>
     /// <returns>Whether the transaction was pending; an expired, settled or unknown one is not.</returns>
     /// <remarks>The deferred sends that wait for the transaction fire now; the route may also answer during its send.</remarks>
     /// <exception cref="ArgumentException">
-    /// <paramref name="reason"/> is undefined, or <paramref name="detail"/> is no tag name or comes with an application.
+    /// <paramref name="reason"/> is undefined, <paramref name="detail"/> is no tag name or comes with an application, or
+    /// <paramref name="conflicts"/> is negative or comes with another reason than <see cref="GesTransactionReason.Conflict"/>.
     /// </exception>
-    public bool ReceiveChangeAnswer(long transactionId, GesTransactionReason reason, string? detail = null)
+    public bool ReceiveChangeAnswer(long transactionId, GesTransactionReason reason, string? detail = null, int conflicts = 0)
     {
         if (reason is < GesTransactionReason.None or > GesTransactionReason.OverwriteForbidden) throw new ArgumentException($"The reason {reason} is not defined.", nameof(reason));
         if (detail is not null && (reason == GesTransactionReason.None || !GesText.IsTagName(detail)))
             throw new ArgumentException($"'{detail}' is no detail of this answer.", nameof(detail));
+        if (conflicts < 0 || (conflicts > 0 && reason != GesTransactionReason.Conflict))
+            throw new ArgumentException($"{conflicts} conflicts do not fit this answer.", nameof(conflicts));
         if (_pendingChanges is not { } pending) return false;
         for (var index = 0; index < pending.Count; index++)
         {
             if (pending[index].Id != transactionId || pending[index].Sink is not null) continue;
             var change = pending[index];
             pending.RemoveAt(index);
-            SettleChange(change, reason, detail);
+            SettleChange(change, reason, detail, conflicts);
             return true;
         }
 
@@ -165,10 +172,11 @@ public sealed partial class GameEventScriptHost
                 if (storage.Rejected) break;
             }
 
-            if (_changeMismatches is { Count: > 0 } mismatches) CheckConflicts(mismatches);
+            if (_changeMismatches is { Count: > 0 } mismatches) CheckConflicts(request, mismatches);
         }
 
-        if (!storage.Rejected && storage.CheckProposal())
+        // A parked request runs no handler: its commit writes only its `@Conflict` entries.
+        if (!storage.Rejected && storage.Parked == 0 && storage.CheckProposal())
         {
             var changes = _changeScratch ??= [];
             changes.Clear();
@@ -195,7 +203,7 @@ public sealed partial class GameEventScriptHost
         var id = storage.Commit(_observer, _vm);
         if (storage.Events.Count > 0) FireStoreWatchers();
         var reason = storage.Log.Outcome(id) ?? GesTransactionReason.None;
-        sink.ChangeAnswered(request, new GesChangeAnswer(id, reason, storage.Log.Detail(id)));
+        sink.ChangeAnswered(request, new GesChangeAnswer(id, reason, storage.Log.Detail(id), storage.Log.Conflicts(id)));
     }
 
     // The route of each type the request changes, in first-named order: the host owns it, through its storage or a native
@@ -247,22 +255,126 @@ public sealed partial class GameEventScriptHost
     }
 
     // Decides the mismatched bases after the replay (specs/HostRuntime.md#change-bases): a path whose replayed value equals
-    // the owner's committed one is merged away; any other, or a replay that failed, rejects the request with #conflict.
-    private void CheckConflicts(List<(GesChangeOperation Operation, GesChangeBase? Current)> mismatches)
+    // the owner's committed one is merged away. A replay that failed rejects the request with #conflict, and so do the other
+    // conflicts unless every one is on a type declared `conflicts keep` that the host stores itself: those park the request
+    // (specs/HostRuntime.md#parked-conflicts).
+    private void CheckConflicts(GesChangeRequest request, List<(GesChangeOperation Operation, GesChangeBase? Current)> mismatches)
     {
         var storage = Storage;
-        var conflict = storage.Rejected;
-        foreach (var (operation, current) in mismatches)
+        if (storage.Rejected)
         {
-            if (conflict) break;
-            var store = storage.Store(operation.TypeName)!;
-            var replayed = PathBase(store, storage.StagedState(store, operation.Entry!), operation);
-            conflict = current is null || replayed is null || !current.Equals(replayed);
+            mismatches.Clear();
+            storage.Override(GesTransactionReason.Conflict);
+            return;
         }
 
+        var keep = true;
+        var count = 0;
+        for (var index = 0; index < mismatches.Count; index++)
+        {
+            var (operation, current) = mismatches[index];
+            var store = storage.Store(operation.TypeName)!;
+            var replayed = PathBase(store, storage.StagedState(store, operation.Entry!), operation);
+            if (current is not null && replayed is not null && current.Equals(replayed)) continue;
+            mismatches[count++] = (operation, current);
+            if (store.Type.Conflicts != GesConflictPolicy.Keep || store.ReadOnly) keep = false;
+        }
+
+        mismatches.RemoveRange(count, mismatches.Count - count);
+        if (count == 0) return;
+        if (!keep) storage.Override(GesTransactionReason.Conflict);
+        else Park(request, mismatches);
         mismatches.Clear();
-        if (conflict) storage.Override(GesTransactionReason.Conflict);
     }
+
+    // Parks a request's conflicts: one `@Conflict` entry per conflicting path, keyed by the owner's transaction id of the
+    // request, which its commit writes instead of the request's changes. A type over its conflict limit or a value that
+    // prints longer than the host's limit rejects the request with #ownerLimit.
+    private void Park(GesChangeRequest request, List<(GesChangeOperation Operation, GesChangeBase? Current)> conflicts)
+    {
+        var storage = Storage;
+        var parked = storage.Conflicts;
+        var root = GesValue.GesInteger(storage.Log.LastId + 1);
+        var entries = new List<(GesHandle Key, GesValue[] Fields)>(conflicts.Count);
+        foreach (var (operation, _) in conflicts)
+        {
+            var store = storage.Store(operation.TypeName)!;
+            var entry = operation.Entry!;
+            var entryText = GesHandle.FromWire(entry.TypeName, entry.Id, default, entry.Part, entry.IsKeyed).ToString();
+            var path = operation.Field is not { } field ? string.Empty : operation.Index > 0 ? $"{field}[{operation.Index}]" : field;
+            var part = entryText.Substring(1) + "/" + path;
+            if (System.Text.Encoding.UTF8.GetByteCount(part) > GesHandleType.ConflictPartLength)
+            {
+                storage.Reject(GesTransactionReason.OwnerLimit);
+                return;
+            }
+
+            var key = GesHandle.FromWire(GesHandleType.ConflictTypeName, root, default, GesValue.GesText(part), true);
+            if (entries.Exists(item => item.Key.Equals(key))) continue;
+            var slot = store.Find(entry);
+            var fields = new GesValue[GesInternalStore.ConflictFields.Length];
+            fields[0] = GesValue.GesInteger(request.Author);
+            if (!ConflictText(GesSchemaValues.BaseValue(store.Type, operation.Base, operation.Field, operation.Index), out fields[1]) ||
+                !ConflictText(PathValue(slot >= 0 ? store.Record(slot) : default, operation), out fields[2]) ||
+                !ConflictText(PathValue(storage.StagedState(store, entry), operation), out fields[5]))
+            {
+                storage.Reject(GesTransactionReason.OwnerLimit);
+                return;
+            }
+
+            fields[3] = GesValue.GesText(entryText);
+            fields[4] = GesValue.GesText(path);
+            fields[6] = GesValue.GesInteger(request.Transaction);
+            entries.Add((key, fields));
+        }
+
+        // A type keeps at most its limit of parked conflicts, those of earlier requests included.
+        foreach (var (operation, _) in conflicts)
+        {
+            var type = storage.Store(operation.TypeName)!.Type;
+            var prefix = type.Name + ":";
+            var held = 0;
+            for (var slot = 0; slot < parked.Count; slot++)
+                if (parked.Key(slot).Part.AsText().StartsWith(prefix, StringComparison.Ordinal)) held++;
+            foreach (var (key, _) in entries)
+                if (key.Part.AsText().StartsWith(prefix, StringComparison.Ordinal)) held++;
+            if (held <= type.MaxConflicts) continue;
+            storage.Reject(GesTransactionReason.OwnerLimit);
+            return;
+        }
+
+        storage.Park(entries.Count);
+        foreach (var (key, fields) in entries)
+        {
+            var row = storage.Upsert(parked, key);
+            fields.CopyTo(storage.Fields(row));
+        }
+    }
+
+    // The value of an operation's path in an entry state: the state, a field or one list element; Nothing when it is absent.
+    private static GesValue PathValue(in GesValue state, GesChangeOperation operation)
+    {
+        if (state.IsNothing || operation.Field is not { } field) return state;
+        var value = state.AsMap()?.Get(field) ?? default;
+        if (operation.Index == 0) return value;
+        if (value.ValueKind != GesBytecodeTypeKind.List) return default;
+        var list = value.AsList();
+        return operation.Index <= list.Length ? list[operation.Index - 1] : default;
+    }
+
+    // The printed text of a parked value, Nothing for an absent one; false when it prints longer than the host's limit.
+    private bool ConflictText(in GesValue value, out GesValue text)
+    {
+        text = default;
+        if (value.IsNothing || !GesDocumentFormatter.IsPrintable(in value, true)) return true;
+        var printed = GesDocumentFormatter.Format(in value, ConflictFormat, true);
+        if (System.Text.Encoding.UTF8.GetByteCount(printed) > Storage.ConflictTextLimit) return false;
+        text = GesValue.GesText(printed);
+        return true;
+    }
+
+    // One line, so a parked value's text does not depend on a layout.
+    private static readonly GesDocumentFormat ConflictFormat = new() { LineWidth = int.MaxValue };
 
     // The base of an operation's path in an entry state; absent for a missing entry, null when the value cannot be encoded.
     private static GesChangeBase? PathBase(GesInternalStore store, GesValue state, GesChangeOperation operation) =>
@@ -648,13 +760,13 @@ public sealed partial class GameEventScriptHost
         return fields is null ? [] : GesReadOnlyArray<string>.FromOwnedArray(fields.ToArray());
     }
 
-    private void SettleChange(PendingChange change, GesTransactionReason reason, string? detail)
+    private void SettleChange(PendingChange change, GesTransactionReason reason, string? detail, int conflicts = 0)
     {
-        Storage.Log.Settle(change.Id, reason, detail);
+        Storage.Log.Settle(change.Id, reason, detail, conflicts);
         if (reason == GesTransactionReason.None) _observer?.TransactionCommitted(change.Id, 0);
         else _observer?.TransactionRejected(change.Id, reason);
-        change.Sink?.ChangeAnswered(change.Request!, new GesChangeAnswer(change.Id, reason, detail));
-        FireTransactionWatchers(change.Id, reason);
+        change.Sink?.ChangeAnswered(change.Request!, new GesChangeAnswer(change.Id, reason, detail, conflicts));
+        FireTransactionWatchers(change.Id, reason, conflicts);
     }
 
     // Answers the pending requests whose deadline passed with Unreachable.

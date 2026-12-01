@@ -221,10 +221,12 @@ def step(raw):
                 'operations': operations, **({'overwrite': True} if value.get('overwrite') else {})}
     if name == 'answer':
         # Answers the last change request the side received: applied or a rejection reason, with an optional detail tag.
-        closed(value, {'side', 'reason', 'detail'}, 'answer step')
+        closed(value, {'side', 'reason', 'detail', 'conflicts'}, 'answer step')
         result = {'action': name, 'side': side(value.get('side')), 'reason': text(value.get('reason'), 'answer reason')}
         if 'detail' in value:
             result['detail'] = text(value['detail'], 'answer detail')
+        if 'conflicts' in value:
+            result['conflicts'] = integer(value['conflicts'], 'answer conflicts', 0, 2**31 - 1)
         return result
     closed(value, {'side', 'detail', 'route', 'payload', 'count', 'bytes', 'bytesPerSecond'}, name + ' step')
     result = {'action': name, 'side': side(value.get('side'))}

@@ -323,6 +323,8 @@ internal static class GesAstValidator
 
     private static string? VerbError(GesVerbKind verb, GesVerbTarget target)
     {
+        if (ReferenceEquals(target.Type, GesHandleType.Conflict) && (verb != GesVerbKind.Remove || target.Kind is not (GesVerbTargetKind.Entry or GesVerbTargetKind.Parts or GesVerbTargetKind.Store)))
+            return "'@Conflict' holds the host's parked conflicts; a transaction can only 'remove' its entries.";
         var field = target.Field;
         if (field?.ComputedExpression is not null) return $"'{field.Name}' is computed by its record, so no verb sets it.";
         switch (verb)

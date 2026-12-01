@@ -59,7 +59,7 @@ public sealed partial class GameEventScriptHost
 
     /// <summary>
     /// Takes a read-only snapshot of the internal stores of this host, one table per handle type in type-name order, for
-    /// tools and consoles.
+    /// tools and consoles; <c>@Conflict</c> appears only while it holds parked conflicts.
     /// </summary>
     /// <returns>The stores with their entries in key order; the snapshot does not change with later transactions.</returns>
     /// <exception cref="InvalidOperationException">The host is executing a callback.</exception>
@@ -71,6 +71,8 @@ public sealed partial class GameEventScriptHost
         {
             // A native source's entries are its own, not the host's storage.
             if (store.Source is not null) continue;
+            // `@Conflict` always exists, but appears only while it holds parked conflicts.
+            if (ReferenceEquals(store, Storage.Conflicts) && store.Count == 0) continue;
             var fields = new string[store.FieldCount];
             for (var field = 0; field < fields.Length; field++) fields[field] = store.FieldName(field);
             var keys = new GesHandle[store.Count];

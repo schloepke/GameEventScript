@@ -150,7 +150,7 @@ public sealed class GesHostBuilder
     /// <param name="resolver">The resolver. It is shared by every host this builder builds afterwards.</param>
     /// <returns>This builder.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="type"/> or <paramref name="resolver"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException">The type is named <c>Transaction</c>, which the host's transaction log owns, or
+    /// <exception cref="ArgumentException">The type is named <c>Transaction</c> or <c>Conflict</c>, which the host owns, or
     /// already has a source: a resolver, the host's storage or a native source.</exception>
     public GesHostBuilder WithHandleResolver(GesHandleType type, IGesHandleResolver resolver)
     {
@@ -166,7 +166,7 @@ public sealed class GesHostBuilder
     /// <param name="type">The external handle type, from a schema set.</param>
     /// <returns>This builder.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="type"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException">The type is internal, named <c>Transaction</c> or already has a source.</exception>
+    /// <exception cref="ArgumentException">The type is internal, named <c>Transaction</c> or <c>Conflict</c>, or already has a source.</exception>
     public GesHostBuilder WithHandleStorage(GesHandleType type)
     {
         if (type is null) throw new ArgumentNullException(nameof(type));
@@ -185,7 +185,7 @@ public sealed class GesHostBuilder
     /// <param name="source">The source. It is shared by every host this builder builds afterwards.</param>
     /// <returns>This builder.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="type"/> or <paramref name="source"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException">The type is internal, named <c>Transaction</c> or already has a source, or the
+    /// <exception cref="ArgumentException">The type is internal, named <c>Transaction</c> or <c>Conflict</c>, or already has a source, or the
     /// source is not authoritative.</exception>
     public GesHostBuilder WithHandleSource(GesHandleType type, IGesHandleSource source)
     {
@@ -201,6 +201,8 @@ public sealed class GesHostBuilder
     {
         if (string.Equals(type.Name, GesHandleType.TransactionTypeName, StringComparison.Ordinal))
             throw new ArgumentException("The handle type Transaction belongs to the host's transaction log.", nameof(type));
+        if (string.Equals(type.Name, GesHandleType.ConflictTypeName, StringComparison.Ordinal))
+            throw new ArgumentException("The handle type Conflict belongs to the host's parked conflicts.", nameof(type));
         _handleResolvers ??= new Dictionary<string, GesHandleBinding>(StringComparer.Ordinal);
         if (_handleResolvers.ContainsKey(type.Name)) throw new ArgumentException($"The handle type {type.Name} already has a source.", nameof(type));
         if (_changeRoutes?.ContainsKey(type.Name) == true && Owned(binding))
@@ -225,7 +227,7 @@ public sealed class GesHostBuilder
     /// <returns>This builder.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="type"/> or <paramref name="route"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">
-    /// The type is internal, named <c>Transaction</c> or has no state, this builder already gave it an owned source (its
+    /// The type is internal, named <c>Transaction</c> or <c>Conflict</c> or has no state, this builder already gave it an owned source (its
     /// storage, a writable source or an authoritative resolver; a cache resolver may serve it), or it already has a route.
     /// </exception>
     public GesHostBuilder WithChangeRoute(GesHandleType type, IGesChangeRoute route)
@@ -235,6 +237,8 @@ public sealed class GesHostBuilder
         if (type.IsInternal) throw new ArgumentException("An internal handle type is stored by the Programs that declare it.", nameof(type));
         if (string.Equals(type.Name, GesHandleType.TransactionTypeName, StringComparison.Ordinal))
             throw new ArgumentException("The handle type Transaction belongs to the host's transaction log.", nameof(type));
+        if (string.Equals(type.Name, GesHandleType.ConflictTypeName, StringComparison.Ordinal))
+            throw new ArgumentException("The handle type Conflict belongs to the host's parked conflicts.", nameof(type));
         if (!type.HasState) throw new ArgumentException("A change route needs a handle type with a state.", nameof(type));
         if (_handleResolvers?.TryGetValue(type.Name, out var binding) == true && Owned(binding!))
             throw new ArgumentException($"The handle type {type.Name} has an owned source in this builder.", nameof(type));
@@ -320,6 +324,23 @@ public sealed class GesHostBuilder
         return this;
     }
 
+    private int _conflictTextLimit = GesStorage.DefaultConflictTextLimit;
+
+    /// <summary>
+    /// Configures the most UTF-8 bytes of one printed value of a parked conflict in subsequently built hosts
+    /// (specs/HostRuntime.md#parked-conflicts): a conflict whose current, proposed or base value prints longer rejects
+    /// its change request with <see cref="GesTransactionReason.OwnerLimit"/> instead of parking it.
+    /// </summary>
+    /// <param name="bytes">The limit in UTF-8 bytes; 4096 by default.</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="bytes"/> is less than 1.</exception>
+    public GesHostBuilder WithConflictTextLimit(int bytes)
+    {
+        if (bytes < 1) throw new ArgumentOutOfRangeException(nameof(bytes), "The conflict text limit is at least 1 byte.");
+        _conflictTextLimit = bytes;
+        return this;
+    }
+
     /// <summary>
     /// Configures the immutable safety limits copied into subsequently built hosts.
     /// </summary>
@@ -351,6 +372,7 @@ public sealed class GesHostBuilder
             foreach (var binding in resolvers)
                 host.AddSource(binding.Value);
         host.Storage.Limit = _storageLimit;
+        host.Storage.ConflictTextLimit = _conflictTextLimit;
         if (_changeRoutes is { } routes)
             foreach (var route in routes.Values)
                 host.Storage.AddRoute(route.Type, route.Route);

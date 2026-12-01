@@ -17,7 +17,7 @@ public sealed partial class GameEventScriptHost
     /// </summary>
     /// <param name="types">
     /// The handle type names without <c>@</c>, in section order; <see langword="null"/> prints every type the host owns in
-    /// code-point order of the names.
+    /// code-point order of the names, <c>@Conflict</c> only while it holds parked conflicts.
     /// </param>
     /// <returns>The store document, or an empty text when no type is printed.</returns>
     /// <exception cref="ArgumentException">
@@ -34,7 +34,11 @@ public sealed partial class GameEventScriptHost
         {
             names = [];
             foreach (var store in Storage.Stores)
+            {
+                // `@Conflict` always exists, but is printed by default only while it holds parked conflicts.
+                if (ReferenceEquals(store, Storage.Conflicts) && store.Count == 0) continue;
                 if (PrintedFields(store.Type.Name) is not null) names.Add(store.Type.Name);
+            }
             names.Sort(string.CompareOrdinal);
         }
         else
@@ -67,7 +71,8 @@ public sealed partial class GameEventScriptHost
         if (!HandleResolvers.TryGetValue(name, out var binding) || ReferenceEquals(binding.Type, GesHandleType.Transaction)) return null;
         if (Storage.Store(name) is not { } store) return null;
         var written = new bool[store.FieldCount];
-        if (!binding.Type.IsInternal)
+        // Parked conflicts have no constructor; a document writes all their fields.
+        if (!binding.Type.IsInternal || ReferenceEquals(binding.Type, GesHandleType.Conflict))
         {
             Array.Fill(written, true);
             return written;

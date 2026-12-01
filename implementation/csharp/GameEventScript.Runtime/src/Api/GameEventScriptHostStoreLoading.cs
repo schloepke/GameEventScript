@@ -132,6 +132,13 @@ public sealed partial class GameEventScriptHost
         if (Storage.Store(name) is not { } store) return GesTransactionReason.NotOwned;
         if (store.ReadOnly) return GesTransactionReason.ReadOnly;
         if (!binding.Type.IsInternal) return GesTransactionReason.None;
+        if (ReferenceEquals(binding.Type, GesHandleType.Conflict))
+        {
+            // Parked conflicts are read without a constructor, but through the host's builder like every internal type.
+            constructors ??= new(StringComparer.Ordinal);
+            return GesTransactionReason.None;
+        }
+
         if (StateConstructor(binding.Type) is not { } constructor) return GesTransactionReason.NotOwned;
         (constructors ??= new(StringComparer.Ordinal)).Add(name, constructor);
         return GesTransactionReason.None;
@@ -244,6 +251,7 @@ public sealed partial class GameEventScriptHost
             field = null;
             code = "";
             message = "";
+            if (ReferenceEquals(type, GesHandleType.Conflict)) return BuildConflict(written, out state, out field, out code, out message);
             var (program, constructor) = constructors[type.Name];
             var map = (GesValueMap)written.ObjectValue!;
             var names = new string[constructor.ArgumentNames.Count];
@@ -281,6 +289,48 @@ public sealed partial class GameEventScriptHost
                     return false;
                 }
 
+            return true;
+        }
+
+        // A parked conflict: its author and transaction are integral Numbers, its other fields Texts, each one optional.
+        private static bool BuildConflict(GesValue written, out GesValue state, out string? field, out string code, out string message)
+        {
+            state = default;
+            field = null;
+            code = "";
+            message = "";
+            var map = (GesValueMap)written.ObjectValue!;
+            var names = GesInternalStore.ConflictFields;
+            var values = new GesValue[names.Length];
+            for (var index = 0; index < map.Length; index++)
+            {
+                var name = map.KeyAt(index);
+                var slot = Array.IndexOf(names, name);
+                var value = map.ValueAt(index);
+                if (slot < 0)
+                {
+                    field = name;
+                    code = GesSchemaDocumentCheck.UnknownField;
+                    message = $"A parked conflict has no field {name}.";
+                    return false;
+                }
+
+                var number = name is "author" or "transaction";
+                var fits = number
+                    ? value.ValueKind == GesBytecodeTypeKind.Integer && value.Unit == GesQuantityUnit.UnitNone
+                    : value.ValueKind == GesBytecodeTypeKind.Text;
+                if (!fits)
+                {
+                    field = name;
+                    code = GesSchemaDocumentCheck.FieldType;
+                    message = $"The field {name} of a parked conflict is {(number ? "an integral :Number" : "a :Text")}.";
+                    return false;
+                }
+
+                values[slot] = value;
+            }
+
+            state = GesValue.GesRecord(GesHandleType.ConflictTypeName, names, values);
             return true;
         }
 

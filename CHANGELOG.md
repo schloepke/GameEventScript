@@ -262,6 +262,14 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `#conflict` unless the replay ends at the same value, and on a `without overwrite` type an overwrite request, a
   `RemoveAll` or a `set`, `remove first` or entry `remove` without a base is `#overwriteForbidden`.
   `GesTransactionReason` adds `Conflict` (15) and `OverwriteForbidden` (16) (specs/HostRuntime.md#change-requests).
+- Parked conflicts: an owner rejects a conflicting request on `conflicts keep` types with `#conflict` and parks one
+  entry per conflicting path in the built-in internal store `@Conflict` (author, transaction, entry, path and the printed
+  base, current and proposed values). Scripts read it and only `remove` its entries; prints, loads and snapshots include
+  it while it holds entries. `GesChangeAnswer.Conflicts`, `ReceiveChangeAnswer(..., conflicts)`, `@Transaction.conflicts`
+  and the `conflict` watch report the count; `GesHostBuilder.WithConflictTextLimit` (default 4096 bytes) bounds a printed
+  value, and `#ownerLimit` rejects what exceeds the limits. Store frame `6` adds a conflict count and
+  `AnswerChange(..., conflicts)` sends it (specs/HostRuntime.md#parked-conflicts, specs/Language.md#parked-conflicts,
+  specs/Network.md#store-frames). `transaction` is accepted as an argument label.
 - Deferred sends: `emit on change of @Unit(id) Changed(...)` (and `publish on`, with `creation`, `removal`,
   `success`, `failure` or `result` of a handle, store or transaction) sends the message once the event occurs;
   `every` with `named 'key'` repeats it until `cancel 'key'`, and `as name` binds the affected entry for the message

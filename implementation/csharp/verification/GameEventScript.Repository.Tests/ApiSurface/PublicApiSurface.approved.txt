@@ -13,7 +13,7 @@ sealed class GameEventScript.Api.GameEventScriptHost
   method System.Boolean IsWatched(System.String typeName)
   method System.Boolean Receive(GameEventScript.Api.GameEventScriptMessage message)
   method System.Boolean Receive(GameEventScript.Api.GameEventScriptMessage message, System.Int64 source, System.Int32 route, System.Boolean latestReplaces)
-  method System.Boolean ReceiveChangeAnswer(System.Int64 transactionId, GameEventScript.Api.GesTransactionReason reason, System.String detail)
+  method System.Boolean ReceiveChangeAnswer(System.Int64 transactionId, GameEventScript.Api.GesTransactionReason reason, System.String detail, System.Int32 conflicts)
   method System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> WatchedHandles(System.String typeName)
   method System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStoreSnapshot> SnapshotStores()
   method System.Int32 DiscardHeld(System.Int64 source)
@@ -481,6 +481,7 @@ enum GameEventScript.Api.GesBytecodeTypeKind
 sealed class GameEventScript.Api.GesChangeAnswer
   property GameEventScript.Api.GesChangeStatus Status { get }
   property GameEventScript.Api.GesTransactionReason Reason { get }
+  property System.Int32 Conflicts { get }
   property System.Int64 TransactionId { get }
   property System.String Detail { get }
 sealed class GameEventScript.Api.GesChangeBase
@@ -1004,6 +1005,7 @@ sealed class GameEventScript.Api.GesHostBuilder
   method GameEventScript.Api.GesHostBuilder WithChangeRoute(GameEventScript.Api.GesHandleType type, GameEventScript.Api.IGesChangeRoute route)
   method GameEventScript.Api.GesHostBuilder WithChangeValidator(System.String typeName, GameEventScript.Api.IGesChangeValidator validator)
   method GameEventScript.Api.GesHostBuilder WithClock(GameEventScript.Api.IGesClock clock)
+  method GameEventScript.Api.GesHostBuilder WithConflictTextLimit(System.Int32 bytes)
   method GameEventScript.Api.GesHostBuilder WithExtensionRegistry(GameEventScript.Api.IGesExtensionRegistry registry)
   method GameEventScript.Api.GesHostBuilder WithExternalTypeRegistry(GameEventScript.Api.IGesExternalTypeRegistry registry)
   method GameEventScript.Api.GesHostBuilder WithHandleResolver(GameEventScript.Api.GesHandleType type, GameEventScript.Api.IGesHandleResolver resolver)
@@ -2086,7 +2088,7 @@ sealed class GameEventScript.Network.GesNetworkConnection
   method GameEventScript.Api.GesStore Store(GameEventScript.Api.GesHandleType type)
   method GameEventScript.Api.IGesHandleResolver Resolver(GameEventScript.Api.GesHandleType type)
   method GameEventScript.Network.GesNetworkEvent NextEvent()
-  method GameEventScript.Network.GesNetworkSendStatus AnswerChange(GameEventScript.Api.GesChangeRequest request, GameEventScript.Api.GesTransactionReason reason, System.String detail)
+  method GameEventScript.Network.GesNetworkSendStatus AnswerChange(GameEventScript.Api.GesChangeRequest request, GameEventScript.Api.GesTransactionReason reason, System.String detail, System.Int32 conflicts)
   method GameEventScript.Network.GesNetworkSendStatus EndTick()
   method GameEventScript.Network.GesNetworkSendStatus Fetch(GameEventScript.Api.GesHandleType type, System.String module)
   method GameEventScript.Network.GesNetworkSendStatus Publish(System.Int32 route, System.ReadOnlySpan<System.Byte> payload)
@@ -2140,6 +2142,7 @@ struct GameEventScript.Network.GesNetworkEndEvent
   property GameEventScript.Network.GesNetworkSecurity Security { get }
   property System.Boolean ByPeer { get }
   property System.Int32 Client { get }
+  property System.Int32 Conflicts { get }
   property System.Int32 Route { get }
   property System.Int32 TickNumber { get }
   property System.Int32 TransferId { get }
@@ -2168,6 +2171,7 @@ struct GameEventScript.Network.GesNetworkEvent
   property GameEventScript.Api.GesTransactionReason Reason { get }
   property GameEventScript.Network.GesNetworkEventKind Kind { get }
   property System.Boolean ByPeer { get }
+  property System.Int32 Conflicts { get }
   property System.Int32 Route { get }
   property System.Int32 TickNumber { get }
   property System.Int32 TransferId { get }

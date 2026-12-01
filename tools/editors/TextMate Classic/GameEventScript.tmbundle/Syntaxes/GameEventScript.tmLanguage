@@ -79,13 +79,13 @@
 				</dict>
 				<dict>
 					<key>match</key>
-					<string>\b(?:to|nothing|from|then|after|between|step|ascending|descending|whitespace|integer|fractional|numeric|by|any|all|where|at|pi|e|tau|infinity|abs|ln|exp|sqrt|cbrt|chance|floor|ceil|truncate|rad|deg|wrap|round|sin|cos|tan|asin|acos|atan|atan2|hypot|distance|squared|length|normalize|dot|cross|angle)(?=[ \t]*:(?![A-Za-z:]))</string>
+					<string>\b(?:to|transaction|nothing|from|then|after|between|step|ascending|descending|whitespace|integer|fractional|numeric|by|any|all|where|at|pi|e|tau|infinity|abs|ln|exp|sqrt|cbrt|chance|floor|ceil|truncate|rad|deg|wrap|round|sin|cos|tan|asin|acos|atan|atan2|hypot|distance|squared|length|normalize|dot|cross|angle)(?=[ \t]*:(?![A-Za-z:]))</string>
 					<key>name</key>
 					<string>variable.parameter.label.gameeventscript</string>
 				</dict>
 				<dict>
 					<key>match</key>
-					<string>(?&lt;=[A-Za-z0-9_)\]`]\.)(?:to|nothing|from|then|after|between|step|ascending|descending|whitespace|integer|fractional|numeric|by|any|all|where|at|pi|e|tau|infinity|abs|ln|exp|sqrt|cbrt|chance|floor|ceil|truncate|rad|deg|wrap|round|sin|cos|tan|asin|acos|atan|atan2|hypot|distance|squared|length|normalize|dot|cross|angle)\b</string>
+					<string>(?&lt;=[A-Za-z0-9_)\]`]\.)(?:to|transaction|nothing|from|then|after|between|step|ascending|descending|whitespace|integer|fractional|numeric|by|any|all|where|at|pi|e|tau|infinity|abs|ln|exp|sqrt|cbrt|chance|floor|ceil|truncate|rad|deg|wrap|round|sin|cos|tan|asin|acos|atan|atan2|hypot|distance|squared|length|normalize|dot|cross|angle)\b</string>
 					<key>name</key>
 					<string>variable.other.member.gameeventscript</string>
 				</dict>

@@ -561,7 +561,8 @@ reports whether the request was pending.
 
 `receiveChangeAnswer` gives the host the owner's answer to a request it sent through a route, as `ReceiveChangeAnswer`
 does. Its target is `{ id: 1, decision: accept }`: the host's own transaction id of the sent block and either `accept`
-or `{ reject: reason, detail: tag }` with any [transaction reason](../Language.md#transaction-log). It reports whether
+or `{ reject: reason, detail: tag }` with any [transaction reason](../Language.md#transaction-log); a `conflict` rejection
+may add `conflicts: n`, the positive number of conflicts the owner parked. It reports whether
 the host still waited for that answer. All three actions are allowed in `stepActions` and native-handler actions and
 accept `expectResult`.
 
@@ -761,7 +762,8 @@ Initialization and step expectations may assert `changeAnswers`, `changeProposal
 [change request](../HostRuntime.md#change-requests) answers the adapter's sink received and the proposals its
 participants were asked to decide during that phase, in order. An answer has `id` (the owner's transaction id, 0 for
 a request answered before it got one), `author`, `transaction`, `status` (`applied` or `rejected`) and, exactly when
-rejected, `reason`, a [transaction reason](../Language.md#transaction-log) tag, with an optional `detail` tag. A
+rejected, `reason`, a [transaction reason](../Language.md#transaction-log) tag, with an optional `detail` tag and,
+for a request parked with `conflict`, `conflicts`, the positive number of [parked conflicts](../HostRuntime.md#parked-conflicts). A
 proposal has `id`, `author`, `transaction` and a nonempty `entries` list; each entry has `entry` (a handle's text
 form), `current` and `proposed` (records, or `{ type: ":Nothing" }` for an absent entry, in the
 [portable value shape](#portable-message-and-value-shape)) and `fields`, the distinct field paths the request changes,

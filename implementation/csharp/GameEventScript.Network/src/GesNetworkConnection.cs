@@ -529,13 +529,14 @@ public sealed partial class GesNetworkConnection
             entry.Code,
             entry.Detail,
             entry.ByPeer,
-            entry.Kind == GesNetworkEventKind.Tick ? -1 : entry.TransferId,
+            entry.Kind == GesNetworkEventKind.Tick || answer ? -1 : entry.TransferId,
             answer ? 0 : entry.Bytes,
             answer ? 0 : entry.Total,
             entry.Kind == GesNetworkEventKind.Tick ? entry.TransferId : -1,
             entry.Item as GameEventScript.Api.GesChangeRequest,
             answer ? entry.Bytes : 0,
-            answer ? (GameEventScript.Api.GesTransactionReason)entry.Total : GameEventScript.Api.GesTransactionReason.None);
+            answer ? (GameEventScript.Api.GesTransactionReason)entry.Total : GameEventScript.Api.GesTransactionReason.None,
+            answer ? entry.TransferId : 0);
         // A taken event keeps no request alive.
         if (entry.Item is not null) _events[_eventHead - 1] = default;
         return next;

@@ -72,9 +72,10 @@ internal static class GesDocumentFormatter
         return builder.ToString();
     }
 
-    internal static string Format(in GesValue value, GesDocumentFormat format)
+    // Writes one value's literal text; handles print only where a document reads them back.
+    internal static string Format(in GesValue value, GesDocumentFormat format, bool handles = false)
     {
-        if (!IsPrintable(in value)) throw new ArgumentException("The value has no readable literal text.", nameof(value));
+        if (!IsPrintable(in value, handles)) throw new ArgumentException("The value has no readable literal text.", nameof(value));
         var builder = new StringBuilder();
         WriteValue(builder, value, 0, 0, format, commas: true);
         return builder.ToString();

@@ -179,7 +179,7 @@ internal static class NetworkApiObservations
                         if (!requests.TryGetValue(name, out var kept)) throw new ArgumentException("No change request arrived.");
                         var answer = step.GetProperty("reason").GetString()!;
                         var reason = answer == "applied" ? GesTransactionReason.None : Enum.Parse<GesTransactionReason>(answer, true);
-                        trace.Add($"{name} answer {SendStatus(connection.AnswerChange(kept, reason, step.TryGetProperty("detail", out var detail) ? detail.GetString() : null))}");
+                        trace.Add($"{name} answer {SendStatus(connection.AnswerChange(kept, reason, step.TryGetProperty("detail", out var detail) ? detail.GetString() : null, step.TryGetProperty("conflicts", out var parked) ? parked.GetInt32() : 0))}");
                         break;
                 }
             }
@@ -464,7 +464,7 @@ internal static class NetworkApiObservations
                     break;
                 case GesNetworkEventKind.ChangeAnswered:
                     var detailText = next.Detail.Length == 0 ? "-" : next.Detail;
-                    trace.Add($"{name} changeAnswered {next.Route} {next.Transaction} {(next.Reason == GesTransactionReason.None ? "applied" : Camel(next.Reason.ToString()))} {detailText}");
+                    trace.Add($"{name} changeAnswered {next.Route} {next.Transaction} {(next.Reason == GesTransactionReason.None ? "applied" : Camel(next.Reason.ToString()))} {detailText}{(next.Conflicts > 0 ? " " + next.Conflicts : "")}");
                     break;
             }
         }

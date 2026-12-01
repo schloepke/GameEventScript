@@ -266,8 +266,8 @@ internal static class GesProgramValidator
             name = name[..open];
         }
 
-        // The host's transaction log owns the built-in `@Transaction`, which needs no binding.
-        if (string.Equals(name, GesHandleType.TransactionTypeName, StringComparison.Ordinal)) return true;
+        // The host owns the built-in `@Transaction` and `@Conflict`, which need no binding.
+        if (string.Equals(name, GesHandleType.TransactionTypeName, StringComparison.Ordinal) || string.Equals(name, GesHandleType.ConflictTypeName, StringComparison.Ordinal)) return true;
         return handleTypeNames is not null && handleTypeNames.Contains(name);
     }
 
@@ -376,10 +376,11 @@ internal static class GesProgramValidator
             {
                 if (instruction.StringIndex >= program.StringConstants.Slices.Count) Throw(GesProgramFormatErrorCode.InvalidStringIndex, "Instruction references a missing string.", (ushort)GesSectionType.Code, instructionIndex);
                 // An internal store has a StoreType binding, an external handle type its HandleType binding; the host's
-                // log @Transaction needs none.
+                // log @Transaction and its @Conflict need none.
                 var storeName = program.StringConstants.Resolve(instruction.StringIndex);
                 if (storeTypeNames?.Contains(storeName) != true && handleTypeNames?.Contains(storeName) != true
-                    && !string.Equals(storeName, GesHandleType.TransactionTypeName, StringComparison.Ordinal))
+                    && !string.Equals(storeName, GesHandleType.TransactionTypeName, StringComparison.Ordinal)
+                    && !string.Equals(storeName, GesHandleType.ConflictTypeName, StringComparison.Ordinal))
                     InvalidOperand("A transaction instruction names a store or handle type binding.", instructionIndex);
                 continue;
             }

@@ -46,7 +46,7 @@ public sealed partial class GameEventScriptHost
             // A pending transaction waits for its owner's answer; a settled one fires at once or never.
             if (Storage.Log.Outcome(key.Id.AsInteger()) is { } reason)
             {
-                holds = OutcomeHolds(condition, reason);
+                holds = OutcomeHolds(condition, reason, Storage.Log.Conflicts(key.Id.AsInteger()));
                 if (!holds) return false;
             }
             else if (!Storage.Log.IsPending(key.Id.AsInteger())) return false;
@@ -153,16 +153,18 @@ public sealed partial class GameEventScriptHost
         events.Clear();
     }
 
-    private static bool OutcomeHolds(GesWatchCondition condition, GesTransactionReason reason) => condition switch
+    // A parked transaction is a failure with conflicts (specs/Language.md#parked-conflicts).
+    private static bool OutcomeHolds(GesWatchCondition condition, GesTransactionReason reason, int conflicts) => condition switch
     {
         GesWatchCondition.Success => reason == GesTransactionReason.None,
         GesWatchCondition.Failure => reason != GesTransactionReason.None,
+        GesWatchCondition.Conflict => reason == GesTransactionReason.Conflict && conflicts > 0,
         GesWatchCondition.Result => true,
         _ => false
     };
 
     // Fires or ends the deferred sends that wait for a pending transaction the owner settled, in setup order.
-    private void FireTransactionWatchers(long id, GesTransactionReason reason)
+    private void FireTransactionWatchers(long id, GesTransactionReason reason, int conflicts)
     {
         if (_watchers is not { Count: > 0 } watchers) return;
         var snapshot = _firingWatchers;
@@ -172,7 +174,7 @@ public sealed partial class GameEventScriptHost
         foreach (var watcher in snapshot)
         {
             if (!watcher.Watching) continue;
-            if (OutcomeHolds(watcher.Condition, reason)) Fire(watcher, watcher.Key!, false);
+            if (OutcomeHolds(watcher.Condition, reason, conflicts)) Fire(watcher, watcher.Key!, false);
             else EndWatching(watcher);
         }
 

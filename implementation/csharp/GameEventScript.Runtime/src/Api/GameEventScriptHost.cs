@@ -67,6 +67,7 @@ public sealed partial class GameEventScriptHost
         _clock = clock ?? new GesSystemClock();
         Storage = new GesStorage(_limits.MaxTransactionLog) { PendingLimit = _limits.MaxPendingTransactions };
         HandleResolvers.Add(GesHandleType.TransactionTypeName, new GesHandleBinding(GesHandleType.Transaction, Storage.Log));
+        HandleResolvers.Add(GesHandleType.ConflictTypeName, new GesHandleBinding(GesHandleType.Conflict, Storage.Conflicts));
         _context = new GesContext(this, _random, _limits, _extensionRegistry, _observer);
     }
 

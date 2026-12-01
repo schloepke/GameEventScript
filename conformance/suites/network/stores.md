@@ -26,8 +26,8 @@ followed by `<side> entry <id>[ <part>] <version> <value JSON>` per entry, where
 `<side> changeRequested <index> <author> <transaction> <count>[ overwrite]` followed by
 `<side> operation <verb> <type> <id>[ <part>]|- <field>|- <index> <operand JSON>[ <base>]` per operation for a received
 one, where a base is `absent`, `bytes:<hex>` or `hash:<16 hex digits>`,
-`<side> answer <status>` for an answer and `<side> changeAnswered <index> <transaction> applied|<reason> <detail>|-` for
-a received answer.
+`<side> answer <status>` for an answer and `<side> changeAnswered <index> <transaction> applied|<reason> <detail>|-[ <conflicts>]`
+for a received answer, with the number of parked conflicts when there are any.
 
 ---
 
@@ -1200,6 +1200,50 @@ network:
     - "server operation set Unit fleet.alpha name 0 {\"value\":{\"type\":\"Text\",\"value\":\"bravo\"},\"version\":1}"
     - "server answer queued"
     - "client changeAnswered 1 3 refused busy"
+```
+
+---
+
+## Test: A conflict answer carries the number of parked conflicts
+
+The owner answers `#conflict` with two parked conflicts; the receiver reports both the reason and the count.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: change-answer-parked-conflicts
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Drone of :Composition with id :Number integer between 0 and 99 versioned by revision max 65535\nwire schema :Look as { unit: @Unit, drone: @Drone }\nnetwork :Game as {\n  server sends :Look reliable\n  server owns @Unit accepting changes from client\n  server owns @Drone\n}\n"]
+  network: "Game"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Unit", "party": 2, "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
+    - {"change": {"side": "client", "transaction": 3, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "name", "operand": "\"bravo\""}]}}
+    - {"advance": 1000}
+    - {"advance": 2000}
+    - {"answer": {"side": "server", "reason": "conflict", "conflicts": 2}}
+    - {"advance": 3000}
+    - {"advance": 4000}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "client change sent"
+    - "server changeRequested 1 2 3 1"
+    - "server operation set Unit fleet.alpha name 0 {\"value\":{\"type\":\"Text\",\"value\":\"bravo\"},\"version\":1}"
+    - "server answer queued"
+    - "client changeAnswered 1 3 conflict - 2"
 ```
 
 ---

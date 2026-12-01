@@ -82,7 +82,7 @@ internal static partial class GesCompiler
         {
             foreach (var type in module.HandleTypes.Values)
             {
-                if (!type.IsInternal || ReferenceEquals(type, GesHandleType.Transaction)) continue;
+                if (!type.IsInternal || ReferenceEquals(type, GesHandleType.Transaction) || ReferenceEquals(type, GesHandleType.Conflict)) continue;
                 var root = type.Root;
                 if (root is not null && !root.IsInternal) NameHandleType(root.Name);
                 var id = root is null ? type.Id : null;

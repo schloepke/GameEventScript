@@ -129,6 +129,7 @@ internal static class GesVerbPaths
 
             record = external;
         }
+        else if (ReferenceEquals(type, GesHandleType.Conflict)) record = ConflictRecord;
         else if (!types.TryGetValue(type.StateName, out record))
         {
             error = $"'@{typeName}' stores no record of the program.";
@@ -199,6 +200,18 @@ internal static class GesVerbPaths
             return new GesTypeDefinitionNode(type.StateName, fields);
         });
     }
+
+    // The fields of a parked conflict, which the host writes; scripts only read and remove its entries.
+    private static readonly GesTypeDefinitionNode ConflictRecord = new(GesHandleType.ConflictTypeName,
+    [
+        new("author", "number", null, null, null, null),
+        new("base", "text", null, null, null, null),
+        new("current", "text", null, null, null, null),
+        new("entry", "text", null, null, null, null),
+        new("path", "text", null, null, null, null),
+        new("proposed", "text", null, null, null, null),
+        new("transaction", "number", null, null, null, null),
+    ]);
 
     private static string TypeName(GesResolvedType type) => type.Kind switch
     {

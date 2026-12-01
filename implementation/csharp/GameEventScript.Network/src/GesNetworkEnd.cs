@@ -125,6 +125,7 @@ public readonly ref struct GesNetworkEndEvent
         ChangeRequest = source.ChangeRequest;
         Transaction = source.Transaction;
         Reason = source.Reason;
+        Conflicts = source.Conflicts;
     }
 
     internal GesNetworkEndEvent(GesNetworkEndEventKind kind, int client, GesNetworkSecurity security)
@@ -184,6 +185,12 @@ public readonly ref struct GesNetworkEndEvent
     /// when the owner applied the request; <see cref="GesTransactionReason.None"/> for other events.
     /// </summary>
     public GesTransactionReason Reason { get; }
+
+    /// <summary>
+    /// Gets the number of conflicts the owner parked a <see cref="GesNetworkEndEventKind.ChangeAnswered"/> event's request
+    /// with, whose reason is then <see cref="GesTransactionReason.Conflict"/>; 0 for other answers and events.
+    /// </summary>
+    public int Conflicts { get; }
 }
 
 /// <summary>Receives the events of an end during its poll.</summary>

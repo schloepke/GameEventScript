@@ -33,13 +33,18 @@ def base(raw, verb, label):
         raise InvalidDocument(label + ' has a base only with set, removeFirst or remove')
 
 
-def decision(raw, plain, label):
-    """One scripted decision: one of the plain words or `{ reject: reason, detail: tag }`."""
+def decision(raw, plain, label, conflicts=False):
+    """One scripted decision: one of the plain words or `{ reject: reason, detail: tag }`; a received answer may add the
+    conflicts the owner parked, `{ reject: conflict, conflicts: n }`."""
     if isinstance(raw, str):
         if raw not in plain:
             raise InvalidDocument(label + ' decides ' + ', '.join(plain) + ' or a rejection')
         return raw
-    closed(raw, {'reject', 'detail'}, label)
+    closed(raw, {'reject', 'detail', 'conflicts'} if conflicts else {'reject', 'detail'}, label)
+    if 'conflicts' in raw:
+        integer(raw['conflicts'], label + ' conflicts', 1)
+        if raw.get('reject') != 'conflict':
+            raise InvalidDocument(label + ' counts conflicts only with the reason conflict')
     if raw.get('reject') not in REASONS:
         raise InvalidDocument(label + ' rejects with a transaction reason')
     if 'detail' in raw and (not isinstance(raw['detail'], str) or not TAG.fullmatch(raw['detail'])):
@@ -110,7 +115,7 @@ def receive_action(raw):
     """The owner's answer to a sent request: the writer's transaction id and `accept` or a rejection with any reason."""
     closed(raw, {'id', 'decision'}, 'received change answer')
     integer(raw.get('id'), 'A received change answer id', 0)
-    return decision(raw.get('decision'), ('accept',), 'A received change answer')
+    return decision(raw.get('decision'), ('accept',), 'A received change answer', True)
 
 
 def sends(raw, value):
@@ -145,7 +150,7 @@ def answers(raw, expectation):
     if not isinstance(raw, list):
         raise InvalidDocument('Expected a change answer sequence')
     for item in raw:
-        closed(item, {'id', 'author', 'transaction', 'status', 'reason', 'detail'}, 'change answer')
+        closed(item, {'id', 'author', 'transaction', 'status', 'reason', 'detail', 'conflicts'}, 'change answer')
         for key, minimum in (('id', 0), ('author', 1), ('transaction', 1)):
             integer(item.get(key), 'A change answer ' + key, minimum)
         if item.get('status') not in ('applied', 'rejected'):
@@ -154,6 +159,11 @@ def answers(raw, expectation):
             raise InvalidDocument('A rejected change answer, and only it, has a reason')
         if 'detail' in item and (item['status'] != 'rejected' or not isinstance(item['detail'], str) or not TAG.fullmatch(item['detail'])):
             raise InvalidDocument('Only a rejected change answer has a detail tag')
+        if 'conflicts' in item:
+            # The conflicts the owner parked the request with (specs/HostRuntime.md#parked-conflicts).
+            integer(item['conflicts'], 'A change answer conflicts', 1)
+            if item.get('reason') != 'conflict':
+                raise InvalidDocument('Only a change answer rejected with conflict counts conflicts')
     return raw
 
 

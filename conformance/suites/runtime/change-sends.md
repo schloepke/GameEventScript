@@ -207,6 +207,94 @@ steps:
 
 ---
 
+## Test: a parked request fires the conflict watcher
+
+An owner that parks a sent request answers `#conflict` with the number of its
+[parked conflicts](../../../specs/HostRuntime.md#parked-conflicts): the transaction is `#rejected` with that count in
+`conflicts`, and both the conflict and the failure watcher fire. A plain `#conflict` rejection counts no conflicts, so a
+conflict watcher set up after it yields false while a failure watcher fires at once.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: parked-send-fires-conflict
+sources:
+  - name: parked-send-fires-conflict.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535 conflicts keep\n"]
+  access: { Target: acceptsChanges }
+  routes: { Target: owner }
+stepActions:
+  answer:
+    - receiveChangeAnswer: { id: 1, decision: { reject: conflict, conflicts: 2 } }
+      expectResult: true
+    - receiveChangeAnswer: { id: 2, decision: { reject: conflict } }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on Write(target as @Target) {
+  let t be transaction { set target.strength to 7 }
+  emit on conflict of t Parked(t: t)
+  emit on failure of t Failed(t: t)
+  let u be transaction { set target.label to 'B' }
+  emit Later(t: u)
+}
+on Parked(t) { emit Settled(status: t.status, reason: t.reason, conflicts: t.conflicts) }
+on Failed(t) {}
+on Later(t) {}
+on Check(t) {
+  let parked be emit on conflict of t Never()
+  let failed be emit on failure of t Failed(t: t)
+  emit Watching(parked: parked, failed: failed, conflicts: t.conflicts)
+}
+on Never {}
+on Watching(parked, failed, conflicts) {}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| write | Write | completion | |
+| answer | Check | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  write:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local:
+      - { name: Later, args: [{ name: t, value: { type: ":Handle", value: "@Transaction:2" } }] }
+  answer:
+    input:
+      args: [{ name: t, value: { type: ":Handle", value: "@Transaction:2" } }]
+    local:
+      - { name: Parked, args: [{ name: t, value: { type: ":Handle", value: "@Transaction:1" } }] }
+      - { name: Failed, args: [{ name: t, value: { type: ":Handle", value: "@Transaction:1" } }] }
+      - name: Settled
+        args:
+          - { name: status, value: { type: ":Tag", value: "rejected" } }
+          - { name: reason, value: { type: ":Tag", value: "conflict" } }
+          - { name: conflicts, value: { type: ":Number.int64", value: "2" } }
+      - { name: Failed, args: [{ name: t, value: { type: ":Handle", value: "@Transaction:2" } }] }
+      - name: Watching
+        args:
+          - { name: parked, value: { type: ":Boolean", value: false } }
+          - { name: failed, value: { type: ":Boolean", value: true } }
+          - { name: conflicts, value: { type: ":Number.int64", value: "0" } }
+```
+
+---
+
 ## Test: a failing route settles the request unreachable
 
 A route that throws during the send settles the transaction at once as `#unreachable`, before the block's result is

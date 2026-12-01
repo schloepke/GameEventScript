@@ -1195,6 +1195,34 @@ public static class GesSchemaValues
         }
     }
 
+    // The value a byte base encodes, as ChangeBase wrote it through the state schema: the entry, a field or one list
+    // element. Nothing for a hashed or absent base, a type without a parameterless schema or bytes that do not decode.
+    internal static GesValue BaseValue(GesHandleType type, GesChangeBase? @base, string? field, int index)
+    {
+        if (@base is not { Kind: GesChangeBaseKind.Bytes } || type.BaseSchema is not { } schema) return default;
+        try
+        {
+            var bytes = @base.Bytes;
+            if (field is null) return Decode(schema, bytes).Value;
+            var node = -1;
+            for (var candidate = 0; candidate < schema.Nodes.Length; candidate = schema.Nodes[candidate].Next)
+                if (schema.Nodes[candidate].Name == field)
+                {
+                    node = candidate;
+                    break;
+                }
+
+            if (node < 0) return default;
+            if (index > 0) node++;
+            var reader = new GesSchemaReader(schema, bytes, node);
+            return DecodeNode(ref reader, schema, node);
+        }
+        catch (Exception exception) when (exception is GesWireException or GesMessageFormatException)
+        {
+            return default;
+        }
+    }
+
     private static GesChangeBase? WireBase(GesBoundSchema schema, GesValue state, string? field, int index)
     {
         var node = -1;

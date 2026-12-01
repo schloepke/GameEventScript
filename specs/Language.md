@@ -232,7 +232,7 @@ Names are intentionally narrow:
   extension namespace/function components start with a lowercase ASCII letter
   and continue with ASCII letters or digits. They never contain `_`.
 - An argument label is such a name or one of the keyword-like words `to`,
-  `nothing`, `pi`, `e`, `tau`, `infinity` and the prefix intrinsic names (`abs`,
+  `transaction` (*Since: Unreleased*), `nothing`, `pi`, `e`, `tau`, `infinity` and the prefix intrinsic names (`abs`,
   `ln`, `exp`, `sqrt`, `cbrt`, `chance`, `floor`, `ceil`, `truncate`, `rad`,
   `deg`, `wrap`, `round`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`,
   `hypot`, `distance`, `squared`, `length`, `normalize`, `dot`, `cross`,
@@ -700,7 +700,8 @@ store).
   whichever it is. A local transaction's outcome is known when its block ends, so these conditions hold at once; a
   pending [change request](#ownership) fires them when the owner's answer arrives, and a condition its answer does not
   satisfy ends the watch.
-  **conflict** is reserved for outcomes of transactions on other hosts; locally it never holds and the send yields false.
+  **conflict** holds when the owner rejected a change request with `#conflict` and [parked](#parked-conflicts) its
+  conflicts, so the entry's `conflicts` is at least 1; such an outcome is also a failure. A local block never parks.
 - **Once or every.** Without `every` the send fires at the first event and is done. `every` repeats it after each event
   until it is cancelled and requires `named`, otherwise the send is `parse.syntax`; only `change`, `creation` and
   `removal` repeat. Watching a single entry, `every change` ends with the entry's removal and `every removal` ends after
@@ -720,7 +721,7 @@ store).
 
 The send yields true if the host set it up or queued its firing, otherwise false without effect. A watched operand
 that is nothing or of the wrong kind at run time (a Text, a non-transaction handle for an outcome, an `@Transaction`
-for `change`), a type its host does not own, an outcome condition that does not hold, `conflict`, and an
+for `change`), a type its host does not own, an outcome condition that does not hold, and an
 `@Transaction` that has left the [transaction log](HostRuntime.md#transaction-log) all yield false. A watch reports
 true only where it can fire.
 
@@ -1007,10 +1008,32 @@ evaluated first, and an expression that would be `NaN` is already `nothing` ([Nu
 `set P to 0 / 0` resets the field to its default like `set P to nothing`, without counting a dropped write, while a
 value the cast to the field's type turns into `nothing` rejects the block with `#typeMismatch`. The `@Transaction` entry reads
 `status` (`#applied`, `#rejected`, or `#pending` while a change request waits for its owner or its participant), `reason`
-(`nothing` unless rejected), `detail` (the tag a change request was rejected with, else `nothing`) and `conflicts` (0 on
-one host), and its `.@id` is the transaction's number from 1. The change request reasons apply only to change requests,
+(`nothing` unless rejected), `detail` (the tag a change request was rejected with, else `nothing`) and `conflicts` (the number of
+conflicts the owner [parked](#parked-conflicts), else 0), and its `.@id` is the transaction's number from 1. The change request reasons apply only to change requests,
 of other parties to this host or of this host's blocks to an owner elsewhere
 ([Host runtime](HostRuntime.md#change-requests)).
+
+#### Parked conflicts
+
+> **Since: Unreleased**
+
+An owner that rejects a change request with `#conflict` on types declared `conflicts keep` ([Schemas](Schemas.md#handles))
+parks the conflicts in the host's built-in store `@Conflict`, one entry per conflicting path
+([Host runtime](HostRuntime.md#parked-conflicts)), so that a script can resolve them later. An entry's key is the
+owner's transaction id with a Text part naming the entry and path, for example `@Conflict:7/'Target:3/strength'`, and
+its fields are `author` and `transaction` (the writer's party and transaction id, Numbers), `entry` and `path` (Texts),
+and `base`, `current` and `proposed`, the values printed as Text, each absent when there is none.
+
+```ges
+on Review(c as @Conflict) {
+  emit Ask(path: c.path, mine: c.current, theirs: c.proposed)
+  transaction { remove c }
+}
+```
+
+A script reads `@Conflict` like any internal store, `[:count]` and `[:keys]` included, and changes it only with
+`remove`: of an entry, of every part of one transaction id, or of the whole store. Any other verb on it is
+`validate.invalidVerb`.
 
 ## Expressions and Operators
 
@@ -2434,6 +2457,8 @@ handle @Part of :Part keyed by @Unit with part :Number integer between 0 and 7
   ([Host runtime](HostRuntime.md#internal-stores)). Send its id instead.
 - **Transaction log.** The built-in internal type `@Transaction` needs no declaration; its entries are the latest
   transactions ([Transactions](#transactions)), and `@Transaction(id)` names the entry of a transaction id.
+- **Parked conflicts.** The built-in internal type `@Conflict` needs no declaration either; its entries are the
+  [parked conflicts](#parked-conflicts) of the host. *(Since: Unreleased)*
 
 An invalid declaration is `validate.invalidHandleDeclaration`: a handle type declared twice, a record that the Program
 does not declare, a field without a bounded size, an unlabeled field, an empty or too large key range, a root that has a part, and a root

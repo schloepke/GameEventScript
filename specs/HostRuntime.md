@@ -653,7 +653,9 @@ does not name is `store.typeNotInHeader` at the header, before anything is read.
 The document is read as one root, as [reading a store](Documents.md#reading-a-store)
 describes, with the document as the root file and no file it may import; reading errors
 throw `GesStoreException` (Swift `GesStoreError`) and load nothing. An internal type is
-read against the record constructor of a loaded Program that declares it:
+read against the record constructor of a loaded Program that declares it; `@Conflict`,
+which no Program declares, is read against its fixed fields, all of which a document must
+write as the [print](#printing-stores) does:
 
 - an id outside the declared key range is `store.invalidId`;
 - a written field the constructor does not take, a computed field included, is
@@ -685,7 +687,8 @@ one.
 `PrintStores(types)` (Swift `printStores(_:)`) prints the entries of handle types the
 host owns as one [store document](Documents.md#stores) that `LoadStores` reads back to
 the same entries. `types` names the types without `@`, in the order of the header and
-the sections; without it, every owned type is printed in code-point order of the names.
+the sections; without it, every owned type is printed in code-point order of the names,
+`@Conflict` only while it holds [parked conflicts](#parked-conflicts).
 The result is an empty Text when no type is printed. A name given twice, and a type the
 host does not own, is an argument error (`ArgumentException`, Swift
 `GesApiError.invalidArgument`): an unknown type, a cache, `@Transaction`, and an
@@ -715,7 +718,7 @@ resolves with revision 0 and a Record of type `Transaction` with the fields
 
 | Field | Value |
 | --- | --- |
-| `conflicts` | 0 |
+| `conflicts` | the number of [parked conflicts](#parked-conflicts) of a change request rejected with `#conflict`, 0 otherwise (*Since: Unreleased*) |
 | `detail` | the detail tag a [change request](#change-requests) was rejected with, absent otherwise (*Since: Unreleased*) |
 | `reason` | the reason tag of a rejected block or change request ([Language](Language.md#transactions)), absent for a committed or pending one |
 | `status` | `#applied`, `#rejected`, or `#pending` while a change request waits for its participant (*Since: Unreleased*) |
@@ -733,8 +736,8 @@ in id order.
 A host that owns a handle type takes *change requests* for it: the transaction of another party, as a list of the
 verbs of a [transaction block](Language.md#transactions) in block order. An embedding or the network layer submits one
 with `SubmitChangeRequest(request, sink)` (Swift `submitChangeRequest(_:sink:)`); the host answers the sink exactly once
-with `ChangeAnswered(request, answer)`, the answer holding the host's transaction id, the reason (`None` when applied)
-and an optional detail tag.
+with `ChangeAnswered(request, answer)`, the answer holding the host's transaction id, the reason (`None` when applied),
+an optional detail tag and the number of [parked conflicts](#parked-conflicts) (`Conflicts`, 0 unless parked).
 
 A `GesChangeRequest` holds the `Author` party, the author's own `Transaction` id and the `Operations`. Each
 `GesChangeOperation` has a `Verb` (`Set`, `Add`, `Subtract`, `Scale`, `Raise`, `Lower`, `Append`, `RemoveFirst`,
@@ -768,7 +771,9 @@ queued requests in submission order between messages, before the next queued mes
    replay, below.
 5. *Bases.* A mismatched path whose staged value gives the same base as the committed one is *merged away*: the request
    makes the change that already happened. Any other mismatched path, and a replay that failed while a base mismatched,
-   is `#conflict`, which then replaces the replay's own reason.
+   is `#conflict`, which then replaces the replay's own reason. When every remaining conflict is on a type declared
+   `conflicts keep` whose source is not read-only, and the replay succeeded, the host [parks](#parked-conflicts) them
+   instead, and the later checks do not run.
 6. *Record rules.* The staged entries must belong to one source (`#severalSources`) and pass the state schema
    (`#fieldRule`).
 7. *Handlers.* The [change request handlers](Language.md#change-requests) of the loaded Programs, per type in
@@ -811,8 +816,9 @@ and the index of a list element, `remove` records `Remove` and `remove all` `Rem
 values, checked only for an index that is a positive integer (`#typeMismatch`, `#indexOutOfBounds`) and a value
 where the verb needs one (`#typeMismatch`). The owner's checks decide the rest.
 
-The embedding passes the owner's answer to `ReceiveChangeAnswer(id, reason, detail)` (Swift
-`receiveChangeAnswer(_:reason:detail:)`), `None` when applied; it returns whether the transaction was still pending,
+The embedding passes the owner's answer to `ReceiveChangeAnswer(id, reason, detail, conflicts)` (Swift
+`receiveChangeAnswer(_:reason:detail:conflicts:)`), `None` when applied, with the number of conflicts the owner parked,
+which the log shows as the transaction's `conflicts` and only a `Conflict` answer may carry; it returns whether the transaction was still pending,
 and the route may call it during `Send`. A route that throws settles the transaction as `#unreachable`. The timeout and
 `Reset` apply as to a participant's request, and the owner's changes arrive through the type's cache like any other
 change.
@@ -851,6 +857,41 @@ hash of the UTF-8 [value JSON](MessageFormat.md), its numbers written by the
 [number writing rule](MessageFormat.md#number-writing), of the state normalized as for comparison (defaults applied, absent
 optional and computed fields left out), of the field's value or of the element. A value that cannot be encoded, a field
 the schema lacks and an element beyond the List carry no base.
+
+### Parked conflicts
+
+> **Since: Unreleased**
+
+A host *parks* the conflicts of a change request instead of only rejecting it when every conflict the
+[bases](#change-requests) leave is on a type declared `conflicts keep` ([Schemas](Schemas.md#handles)) whose source is
+not read-only. The request is still rejected with `#conflict` and changes no entry of its types; its transaction instead
+writes one entry per conflicting path into the built-in internal store `@Conflict`, and the answer and the log carry
+the number of entries. A request with a conflict on any other type, and one whose replay failed, is rejected with
+`#conflict` and parks nothing.
+
+An entry is keyed by the owner's transaction id of the request with the part `'<Type>:<id>[/<part>]/<path>'`, the entry
+handle without `@` and the path, so `@Conflict:7/'Target:3/strength'`; paths take the form `field`, `field[index]`, or
+are empty for the whole entry. Two operations on one path park one entry. Its state is a Record of type `Conflict`:
+
+| Field | Value |
+| --- | --- |
+| `author` | the request's author party |
+| `base` | the value the writer based the operation on, printed; absent when the base is `Absent`, a hash, or decodes to no value |
+| `current` | the owner's committed value of the path, printed; absent for a missing one |
+| `entry` | the entry handle as Text, for example `@Target:3` |
+| `path` | the path |
+| `proposed` | the value the request would have given the path, printed; absent for a removal |
+| `transaction` | the author's own transaction id |
+
+Printed values use the [document](Documents.md) form of the value on one line. The request is rejected with
+`#ownerLimit` and parks nothing when a part exceeds 65535 UTF-8 bytes, when a printed value exceeds the host's
+`WithConflictTextLimit(bytes)` (Swift `withConflictTextLimit(_:)`), 4096 bytes by default, or when a type would then hold
+more parked entries than the `max` of its `conflicts keep`, those of earlier requests included.
+
+`@Conflict` belongs to the host, not to a Program: no Program declares it and no source can be registered for it. It
+keeps its entries until a [transaction](Language.md#parked-conflicts) removes them, which is the only verb a script may
+apply to it, and counts toward the storage limit: a park beyond it rejects the request with `#storageLimit`. `Reset(keepStorage)` keeps or clears it with the other stores;
+`PrintStores` and `LoadStores` handle it like an internal type, and `SnapshotStores` lists it while it holds entries.
 
 ## Message Semantics
 

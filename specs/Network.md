@@ -546,13 +546,14 @@ The owner answers a request at once, without an event, when a store the request 
 (`#noRight`) or the first store has no registered resolver (`#notOwned`). Otherwise it reports `changeRequested` with the
 store index and the request, whose author is the party the store's resolver was registered with; a store that accepts
 changes needs a party of at least 1. The host submits the request with `SubmitChangeRequest` and the connection's
-`ChangeAnswers` sink (Swift `changeAnswers`), or answers it with `AnswerChange(request, reason, detail)`. Both queue the
+`ChangeAnswers` sink (Swift `changeAnswers`), or answers it with `AnswerChange(request, reason, detail, conflicts)`, where `conflicts` counts the conflicts it
+parked and requires `#conflict`. Both queue the
 answer on the request's channel regardless of the send queue's byte limit; an answer that finds the connection no longer
 connected is dropped. When the queue holds its largest number of messages, `AnswerChange` reports `queueFull`, and an
 automatic answer or one through the sink closes the connection with `network.queueFull`.
 
 The receiver reports the answer as `changeAnswered` with the store index, the transaction id of the request, the reason
-(`None` when applied) and the detail; its host passes them to `ReceiveChangeAnswer`. The connection keeps no state of a
+(`None` when applied), the detail and the number of parked conflicts; its host passes them to `ReceiveChangeAnswer`. The connection keeps no state of a
 request: a request whose answer never arrives, for example because the connection closed, is settled by the host's
 [timeout](HostRuntime.md#change-requests) or `Reset`.
 
@@ -862,7 +863,7 @@ connection ignores received data and sends nothing beyond its `close` packet.
 | `transferCancelled` | route index, transfer id, code and whether the peer cancelled it |
 | `storeUpdated` | store index; a receiver cache changed *(Since: Unreleased)* |
 | `changeRequested` | store index and the [change request](#change-requests); owner only *(Since: Unreleased)* |
-| `changeAnswered` | store index, transaction id, reason and detail of an answer; receiver only *(Since: Unreleased)* |
+| `changeAnswered` | store index, transaction id, reason, detail and parked conflicts of an answer; receiver only *(Since: Unreleased)* |
 
 A connection reports events in the order they arise. A `message` event's payload is valid
 until the next event is taken.
@@ -1054,7 +1055,7 @@ byte:
 | `3` entries | owner | varint count; per object an [entry](Schemas.md#entry-deltas) |
 | `4` forget | receiver | varint count, at least 1; per object its identity |
 | `5` change request | receiver | varint transaction id, at least 1; a flags byte (bit `1` for an overwrite block); varint count, at least 1; per operation the varint store index, the verb byte (`0` `set` to `9` `removeAll` in the order of `GesChangeVerb`), an entry byte (`0` none, `1` an identity of the store's type, `2` an identity of its root, for `removeAll` only) followed by the identity, the field text (empty for none), the varint index, the operand as [value JSON](MessageFormat.md) text and the [base](HostRuntime.md#change-bases) form byte (`0` none, `1` absent, `2` bytes followed by a varint count of at most 8 and the bytes, `3` hash followed by its 8 bytes Little Endian) |
-| `6` change answer | owner | varint transaction id; the reason tag without `#`, empty when applied; the detail tag without `#`, empty for none |
+| `6` change answer | owner | varint transaction id; the reason tag without `#`, empty when applied; the detail tag without `#`, empty for none; varint number of [parked conflicts](HostRuntime.md#parked-conflicts), 0 unless the reason is `conflict` |
 
 A page fills a frame up to the store frame limit. The receiver closes with `network.malformed` when a kind is unknown or
 sent by the wrong side, an index answer names another module than the oldest unanswered index request or lists an

@@ -95,6 +95,15 @@ public sealed class GesHandleType
     // The built-in `@Transaction`: its id is the host's transaction id, its state the log entry.
     internal static GesHandleType Transaction { get; } = new(TransactionTypeName, TransactionTypeName, new GesHandleKey(false, 1, long.MaxValue, 0), null, false);
 
+    // The name of the built-in internal type of parked conflicts (specs/Language.md#parked-conflicts).
+    internal const string ConflictTypeName = "Conflict";
+
+    // The most UTF-8 bytes of a `@Conflict` part: the handle text without `@`, `/` and the path.
+    internal const int ConflictPartLength = 65535;
+
+    // The built-in `@Conflict`: keyed by the owner's transaction id, with the conflicting entry and path as its Text part.
+    internal static GesHandleType Conflict { get; } = new(ConflictTypeName, ConflictTypeName, new GesHandleKey(true, 0, 0, ConflictPartLength), Transaction, true);
+
     // Creates a key of an internal type.
     internal static GesHandleKey InternalKey(bool isText, long minimum, long maximum, long maxLength) => new(isText, minimum, maximum, maxLength);
 

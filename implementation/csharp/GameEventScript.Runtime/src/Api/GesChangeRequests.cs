@@ -336,11 +336,12 @@ public sealed class GesChangeDecision
 /// <summary>The owner's final answer to a change request.</summary>
 public sealed class GesChangeAnswer
 {
-    internal GesChangeAnswer(long transactionId, GesTransactionReason reason, string? detail)
+    internal GesChangeAnswer(long transactionId, GesTransactionReason reason, string? detail, int conflicts = 0)
     {
         TransactionId = transactionId;
         Reason = reason;
         Detail = detail;
+        Conflicts = conflicts;
     }
 
     /// <summary>Gets the owner's own transaction id of the request; 0 when the owner could not take it.</summary>
@@ -354,6 +355,12 @@ public sealed class GesChangeAnswer
 
     /// <summary>Gets the detail tag name of a rejection, or <see langword="null"/>.</summary>
     public string? Detail { get; }
+
+    /// <summary>
+    /// Gets the conflicts the owner parked in its <c>@Conflict</c> store for a rejection with
+    /// <see cref="GesTransactionReason.Conflict"/> (specs/HostRuntime.md#parked-conflicts); 0 when it parked none.
+    /// </summary>
+    public int Conflicts { get; }
 }
 
 /// <summary>

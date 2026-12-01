@@ -200,8 +200,10 @@ public readonly ref struct GesNetworkEvent
         int tickNumber = -1,
         GesChangeRequest? changeRequest = null,
         long transaction = 0,
-        GesTransactionReason reason = GesTransactionReason.None)
+        GesTransactionReason reason = GesTransactionReason.None,
+        int conflicts = 0)
     {
+        Conflicts = conflicts;
         TickNumber = tickNumber;
         ChangeRequest = changeRequest;
         Transaction = transaction;
@@ -262,6 +264,12 @@ public readonly ref struct GesNetworkEvent
     /// for other events.
     /// </summary>
     public GesTransactionReason Reason { get; }
+
+    /// <summary>
+    /// Gets the number of conflicts the owner parked a <see cref="GesNetworkEventKind.ChangeAnswered"/> event's request with,
+    /// whose reason is then <see cref="GesTransactionReason.Conflict"/>; 0 for other answers and events.
+    /// </summary>
+    public int Conflicts { get; }
 }
 
 /// <summary>The limits and transport of one connection. Values are checked when a connection is created.</summary>

@@ -399,6 +399,10 @@ public ref struct GesSchemaReader
         _present = false;
     }
 
+    // Starts reading one field's encoding at a node, as the matching writer constructor writes it.
+    internal GesSchemaReader(GesBoundSchema schema, ReadOnlySpan<byte> data, int start)
+        : this(schema, data) => _cursor = start;
+
     /// <summary>Reads which member of a message set follows, and selects it.</summary>
     /// <returns>The member's index in declared order.</returns>
     public int ReadMember()

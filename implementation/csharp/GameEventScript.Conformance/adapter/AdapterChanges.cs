@@ -77,6 +77,7 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink
         };
         if (answer.Status == GesChangeStatus.Rejected) item["reason"] = Tag(answer.Reason);
         if (answer.Detail is { } detail) item["detail"] = detail;
+        if (answer.Conflicts > 0) item["conflicts"] = answer.Conflicts;
         _answers.Add(item);
     }
 
@@ -101,25 +102,26 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink
     // Gives the host the owner's answer to a sent request and reports whether the host still waited for it.
     internal static bool Receive(GameEventScriptHost host, JsonElement target)
     {
-        var (id, reason, detail) = Received(target);
-        return host.ReceiveChangeAnswer(id, reason, detail);
+        var (id, reason, detail, conflicts) = Received(target);
+        return host.ReceiveChangeAnswer(id, reason, detail, conflicts);
     }
 
     internal static void ValidateReceive(JsonElement target) => _ = Received(target);
 
-    private static (long Id, GesTransactionReason Reason, string? Detail) Received(JsonElement target)
+    private static (long Id, GesTransactionReason Reason, string? Detail, int Conflicts) Received(JsonElement target)
     {
         RuntimeValues.Fields(target, "id", "decision");
         var id = target.GetProperty("id").GetInt64();
         if (id < 0) throw new ArgumentException("Invalid received change answer.");
         var decision = target.GetProperty("decision");
         if (decision.ValueKind == JsonValueKind.String)
-            return decision.GetString() == "accept" ? (id, GesTransactionReason.None, null) : throw new ArgumentException("Invalid received change answer.");
-        if (decision.ValueKind != JsonValueKind.Object || decision.EnumerateObject().Any(p => p.Name is not ("reject" or "detail")))
+            return decision.GetString() == "accept" ? (id, GesTransactionReason.None, null, 0) : throw new ArgumentException("Invalid received change answer.");
+        if (decision.ValueKind != JsonValueKind.Object || decision.EnumerateObject().Any(p => p.Name is not ("reject" or "detail" or "conflicts")))
             throw new ArgumentException("Invalid received change answer.");
         var reason = Enum.Parse<GesTransactionReason>(decision.GetProperty("reject").GetString()!, ignoreCase: true);
         if (reason == GesTransactionReason.None) throw new ArgumentException("A rejection has a reason.");
-        return (id, reason, decision.TryGetProperty("detail", out var detail) ? detail.GetString() : null);
+        var conflicts = decision.TryGetProperty("conflicts", out var count) ? count.GetInt32() : 0;
+        return (id, reason, decision.TryGetProperty("detail", out var detail) ? detail.GetString() : null, conflicts);
     }
 
     internal static void ValidateSubmit(JsonElement target) => _ = Request(target);

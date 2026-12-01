@@ -877,10 +877,10 @@ steps:
 
 ## Test: bases decide conflicts
 
-On a writable source of a `conflicts keep` type, a [base](../../../specs/HostRuntime.md#change-bases) that matches the
-owner's committed value applies, a hashed base included. A mismatched base is merged away when the replayed value equals
-the committed one; otherwise, or when the replay fails, the request is rejected with `#conflict` and changes nothing. A
-base `absent` mismatches an existing entry.
+On a writable source, a [base](../../../specs/HostRuntime.md#change-bases) that matches the owner's committed value
+applies, a hashed base included. A mismatched base is merged away when the replayed value equals the committed one;
+otherwise, or when the replay fails, the type's default `conflicts reject` rejects the request with `#conflict` and
+changes nothing. A base `absent` mismatches an existing entry.
 
 ### Case description
 
@@ -891,7 +891,7 @@ sources:
   - name: bases-decide-conflicts.ges
     program: main
 handles:
-  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100, tags: :List(:Text max 8) max 4 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535 conflicts keep\n"]
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100, tags: :List(:Text max 8) max 4 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
   resolvers: []
   sources: [Target]
   access: { Target: writable }
@@ -976,6 +976,317 @@ steps:
       - { id: 5, author: 2, transaction: 5, status: rejected, reason: conflict }
       - { id: 6, author: 2, transaction: 6, status: rejected, reason: conflict }
       - { id: 7, author: 2, transaction: 7, status: applied }
+```
+
+---
+
+## Test: a conflicts keep type parks conflicting requests
+
+On a `conflicts keep` type the owner [parks](../../../specs/HostRuntime.md#parked-conflicts) a request whose conflicts
+all fall on such types: nothing of it applies, its answer is `#conflict` with the number of conflicts, and each
+conflicting path becomes one `@Conflict` entry keyed by the owner's transaction id and `Type:id/path`, with the printed
+base, current and proposed values; a base that does not decode reads as `nothing`. A request whose replay fails parks
+nothing. Scripts read the entries and only remove them.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: keep-parks-conflicts
+sources:
+  - name: keep-parks-conflicts.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100, tags: :List(:Text max 8) max 4 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535 conflicts keep\n"]
+  resolvers: []
+  sources: [Target]
+  access: { Target: writable }
+  answers:
+    - { handle: "@Target:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\ntags: ['a', 'bc']\n" }
+stepActions:
+  park:
+    - submitChangeRequest:
+        author: 2
+        transaction: 1
+        operations: [{ verb: set, type: Target, entry: "@Target:3", field: strength, value: "9", base: "bytes:07" }]
+      expectResult: true
+    - submitChangeRequest:
+        author: 5
+        transaction: 2
+        operations:
+          - { verb: set, type: Target, entry: "@Target:3", field: label, value: "'B'", base: absent }
+          - { verb: set, type: Target, entry: "@Target:3", field: tags, index: 2, value: "'x'", base: "bytes:2378" }
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 3
+        operations: [{ verb: set, type: Target, entry: "@Target:3", field: tags, index: 4, value: "'q'", base: "bytes:00" }]
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on Read(target as @Target) { emit Out(strength: target.strength, count: @Conflict[:count], keys: @Conflict[:keys]) }
+on Show(c as @Conflict) {
+  emit Conflict(author: c.author, transaction: c.transaction, entry: c.entry, path: c.path, base: c.base, current: c.current, proposed: c.proposed)
+}
+on Clear(c as @Conflict) {
+  let t be transaction { remove c }
+  emit Out(status: t.status, count: @Conflict[:count])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| park | Read | completion | |
+| show | Show | completion | |
+| clear | Clear | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  park:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local:
+      - name: Out
+        args:
+          - { name: strength, value: { type: ":Number.int64", value: "42" } }
+          - { name: count, value: { type: ":Number.int64", value: "3" } }
+          - name: keys
+            value:
+              type: ":List"
+              items:
+                - { type: ":Handle", value: "@Conflict:1/'Target:3/strength'" }
+                - { type: ":Handle", value: "@Conflict:2/'Target:3/label'" }
+                - { type: ":Handle", value: "@Conflict:2/'Target:3/tags[2]'" }
+    changeAnswers:
+      - { id: 1, author: 2, transaction: 1, status: rejected, reason: conflict, conflicts: 1 }
+      - { id: 2, author: 5, transaction: 2, status: rejected, reason: conflict, conflicts: 2 }
+      - { id: 3, author: 2, transaction: 3, status: rejected, reason: conflict }
+  show:
+    input:
+      args: [{ name: c, value: { type: ":Handle", value: "@Conflict:1/'Target:3/strength'" } }]
+    local:
+      - name: Conflict
+        args:
+          - { name: author, value: { type: ":Number.int64", value: "2" } }
+          - { name: transaction, value: { type: ":Number.int64", value: "1" } }
+          - { name: entry, value: { type: ":Text", value: "@Target:3" } }
+          - { name: path, value: { type: ":Text", value: "strength" } }
+          - { name: base, value: { type: ":Text", value: "7" } }
+          - { name: current, value: { type: ":Text", value: "42" } }
+          - { name: proposed, value: { type: ":Text", value: "9" } }
+  clear:
+    input:
+      args: [{ name: c, value: { type: ":Handle", value: "@Conflict:2/'Target:3/tags[2]'" } }]
+    local:
+      - name: Out
+        args:
+          - { name: status, value: { type: ":Tag", value: "applied" } }
+          - { name: count, value: { type: ":Number.int64", value: "2" } }
+```
+
+---
+
+## Test: parking stops at the conflict limit and at a rejecting type
+
+A type keeps at most its `max` of parked conflicts, those of earlier requests included; a request that would exceed it
+is rejected with `#ownerLimit` and parks nothing. A request with conflicts on a `conflicts keep` and on a
+`conflicts reject` type is rejected whole with `#conflict`. Removing every entry frees the limit again.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: parking-limits
+sources:
+  - name: parking-limits.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535 conflicts keep max 1\nhandle @Other of :Contact with id :Number integer between 0 and 65535\n"]
+  resolvers: []
+  sources: [Target, Other]
+  access: { Target: writable, Other: writable }
+  answers:
+    - { handle: "@Target:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\n" }
+    - { handle: "@Other:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\n" }
+stepActions:
+  park:
+    - submitChangeRequest:
+        author: 2
+        transaction: 1
+        operations: [{ verb: set, type: Target, entry: "@Target:3", field: strength, value: "9", base: "bytes:07" }]
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 2
+        operations: [{ verb: set, type: Target, entry: "@Target:3", field: strength, value: "8", base: "bytes:07" }]
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 3
+        operations:
+          - { verb: set, type: Target, entry: "@Target:3", field: label, value: "'B'", base: absent }
+          - { verb: set, type: Other, entry: "@Other:3", field: strength, value: "8", base: "bytes:07" }
+      expectResult: true
+  again:
+    - submitChangeRequest:
+        author: 2
+        transaction: 4
+        operations: [{ verb: set, type: Target, entry: "@Target:3", field: strength, value: "8", base: "bytes:07" }]
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on Read(target as @Target) { emit Out(strength: target.strength, count: @Conflict[:count]) }
+on Clear(target as @Target) {
+  transaction { remove @Conflict }
+  emit Out(strength: target.strength, count: @Conflict[:count])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| park | Read | completion | |
+| clear | Clear | completion | |
+| again | Read | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  park:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local:
+      - name: Out
+        args:
+          - { name: strength, value: { type: ":Number.int64", value: "42" } }
+          - { name: count, value: { type: ":Number.int64", value: "1" } }
+    changeAnswers:
+      - { id: 1, author: 2, transaction: 1, status: rejected, reason: conflict, conflicts: 1 }
+      - { id: 2, author: 2, transaction: 2, status: rejected, reason: ownerLimit }
+      - { id: 3, author: 2, transaction: 3, status: rejected, reason: conflict }
+  clear:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local:
+      - name: Out
+        args:
+          - { name: strength, value: { type: ":Number.int64", value: "42" } }
+          - { name: count, value: { type: ":Number.int64", value: "0" } }
+  again:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local:
+      - name: Out
+        args:
+          - { name: strength, value: { type: ":Number.int64", value: "42" } }
+          - { name: count, value: { type: ":Number.int64", value: "1" } }
+    changeAnswers:
+      - { id: 5, author: 2, transaction: 4, status: rejected, reason: conflict, conflicts: 1 }
+```
+
+---
+
+## Test: parked conflicts print and load back
+
+The host owns `@Conflict` for its prints: after a reset empties the stores, loading the printed text restores every
+parked entry with its fields. A loaded entry whose field has the wrong type is refused.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: parked-conflicts-print-load
+sources:
+  - name: parked-conflicts-print-load.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535 conflicts keep\n"]
+  resolvers: []
+  sources: [Target]
+  access: { Target: writable }
+  answers:
+    - { handle: "@Target:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\n" }
+stepActions:
+  park:
+    - submitChangeRequest:
+        author: 4
+        transaction: 6
+        operations: [{ verb: set, type: Target, entry: "@Target:3", field: label, value: "'It''s'", base: "bytes:00" }]
+      expectResult: true
+  reload:
+    - printStores: { types: [Conflict] }
+      expectResult: true
+    - resetHost: host
+      expectResult: true
+    - startHost: host
+      expectResult: true
+    - loadStores: { printed: true }
+      expectResult: true
+    - loadStores: { document: ":Store(@Conflict)\n1/'Target:3/x': [author: 'four']\n" }
+      expectError: { phase: store, code: document.fieldType }
+```
+
+### Source code under test
+
+```ges
+module main
+on Show(c as @Conflict) {
+  emit Conflict(count: @Conflict[:count], author: c.author, transaction: c.transaction, path: c.path, current: c.current, proposed: c.proposed)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| park | Show | completion | |
+| reload | Show | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  park:
+    input:
+      args: [{ name: c, value: { type: ":Handle", value: "@Conflict:1/'Target:3/label'" } }]
+    local:
+      - name: Conflict
+        args:
+          - { name: count, value: { type: ":Number.int64", value: "1" } }
+          - { name: author, value: { type: ":Number.int64", value: "4" } }
+          - { name: transaction, value: { type: ":Number.int64", value: "6" } }
+          - { name: path, value: { type: ":Text", value: "label" } }
+          - { name: current, value: { type: ":Text", value: "\"Alpha\"" } }
+          - { name: proposed, value: { type: ":Text", value: "\"It's\"" } }
+  reload:
+    input:
+      args: [{ name: c, value: { type: ":Handle", value: "@Conflict:1/'Target:3/label'" } }]
+    local:
+      - name: Conflict
+        args:
+          - { name: count, value: { type: ":Number.int64", value: "1" } }
+          - { name: author, value: { type: ":Number.int64", value: "4" } }
+          - { name: transaction, value: { type: ":Number.int64", value: "6" } }
+          - { name: path, value: { type: ":Text", value: "label" } }
+          - { name: current, value: { type: ":Text", value: "\"Alpha\"" } }
+          - { name: proposed, value: { type: ":Text", value: "\"It's\"" } }
 ```
 
 ---

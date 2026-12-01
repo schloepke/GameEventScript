@@ -1350,7 +1350,7 @@ internal sealed partial class GesSyntaxParser
 
     // The token kinds an argument label may have; the Compiler binder reads labels by the same rule.
     internal static bool IsArgumentLabelKind(GesTokenKind kind)
-        => kind is Identifier or To or Nothing or MathConstantPi or MathConstantE or MathConstantTau or MathConstantInfinity or
+        => kind is Identifier or To or Transaction or Nothing or MathConstantPi or MathConstantE or MathConstantTau or MathConstantInfinity or
             IntrinsicAbs or IntrinsicLn or IntrinsicExp or IntrinsicSqrt or IntrinsicCbrt or IntrinsicChance or
             IntrinsicFloor or IntrinsicCeil or IntrinsicTruncate or IntrinsicRad or IntrinsicDeg or IntrinsicWrap or IntrinsicRound or
             IntrinsicSin or IntrinsicCos or IntrinsicTan or IntrinsicAsin or IntrinsicAcos or IntrinsicAtan or IntrinsicAtan2 or

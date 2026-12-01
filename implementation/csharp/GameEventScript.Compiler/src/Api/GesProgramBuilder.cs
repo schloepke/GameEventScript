@@ -386,6 +386,7 @@ public sealed class GesProgramBuilder
     {
         var result = new Dictionary<string, GesHandleType>(_handleTypes, StringComparer.Ordinal);
         result.TryAdd(GesHandleType.TransactionTypeName, GesHandleType.Transaction);
+        result.TryAdd(GesHandleType.ConflictTypeName, GesHandleType.Conflict);
         List<(GesParsedScript Module, GesHandleDefinitionNode Node)>? pending = null;
         var declared = new HashSet<string>(StringComparer.Ordinal);
         foreach (var module in modules)

@@ -37,6 +37,22 @@ internal sealed class GesInternalStore : IGesHandleResolver
         MaxEntryBytes = entryBytes;
     }
 
+    // The fields of `@Conflict` in canonical order (specs/Language.md#parked-conflicts).
+    internal static readonly string[] ConflictFields = ["author", "base", "current", "entry", "path", "proposed", "transaction"];
+
+    // The host's built-in `@Conflict` store, whose fields are fixed and default to nothing.
+    internal static GesInternalStore Conflicts()
+    {
+        var store = new GesInternalStore(GesHandleType.Conflict, 0, 0);
+        store._fieldNames = ConflictFields;
+        store._defaults = new GesValue[ConflictFields.Length];
+        store._listBounds = new long[ConflictFields.Length];
+        store._columns = new GesValue[ConflictFields.Length][];
+        for (var field = 0; field < store._columns.Length; field++) store._columns[field] = [];
+        store.HasDefaults = true;
+        return store;
+    }
+
     // The store of an external type (specs/HostRuntime.md#sources): the host's own storage when the source is null, else
     // the shadow of a native source, which holds only the entries a running block touches. Its fields are the state
     // schema's fields in canonical order, with their literal defaults.

@@ -233,7 +233,7 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(72, len(cases))
         request = requests(cases)
         observed = execute(self.command, request)
-        self.assertEqual(71, verify(cases, observed)['summary']['passed'])
+        self.assertEqual(72, verify(cases, observed)['summary']['passed'])
         for case in cases:
             expected = case.expected['message']
             if 'json' in expected:
@@ -241,7 +241,7 @@ class AdapterTests(unittest.TestCase):
             else:
                 expected['error'] = 'message.resourceLimit' if expected['error'] != 'message.resourceLimit' else 'message.invalidJson'
         self.assertEqual(request, requests(cases))
-        self.assertEqual(71, verify(cases, observed)['summary']['failed'])
+        self.assertEqual(72, verify(cases, observed)['summary']['failed'])
         for mutate in (lambda api: api.update(json={}), lambda api: api.update(roundTripJson=1)):
             broken = requests([cases[0]])
             mutate(broken['cases'][0]['api'])

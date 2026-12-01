@@ -754,19 +754,28 @@ queued requests in submission order between messages, before the next queued mes
 2. *Validators.* The native validator of each type, once per type in first-named order (`WithChangeValidator`, Swift
    `withChangeValidator(_:_:)`), decides `Accept` or `Reject(reason, detail)`, usually `#noRight` or `#refused`. No
    decision (C# null, Swift nil) and a throwing validator are `#undecided`.
-3. *Replay.* The host stages the operations as the verbs of a block do, on the current state, with a native source's
+3. *Overwrite.* On a type declared `without overwrite` ([Schemas](Schemas.md#handles)), an operation that can undo
+   another writer's change without carrying a [base](#change-bases) is `#overwriteForbidden`: every operation of a
+   request with the `Overwrite` flag, a `RemoveAll`, and a `Set`, `Remove` or `RemoveFirst` without a base. The other
+   verbs combine with any concurrent change and need none.
+4. *Replay.* The host stages the operations as the verbs of a block do, on the current state, with a native source's
    entries loaded as a block loads them (`#sourceFailed` when it fails or hides one). Operands are not cast as a
    script's values are: a field the record lacks, a value of another kind and a value outside the field's rule are
    `#fieldRule`; arithmetic on a non-number and a List verb on a field that is no List are `#typeMismatch`; an index beyond
    the List, `Append` beyond `max` and `RemoveFirst` on an empty List are `#indexOutOfBounds`. A result that is not a
-   number is a dropped write, as in a block.
-4. *Record rules.* The staged entries must belong to one source (`#severalSources`) and pass the state schema
+   number is a dropped write, as in a block. Before it stages an operation with a base, the host compares the base with
+   the one its committed value of the same path gives (`Absent` for a missing entry); a mismatch is decided after the
+   replay, below.
+5. *Bases.* A mismatched path whose staged value gives the same base as the committed one is *merged away*: the request
+   makes the change that already happened. Any other mismatched path, and a replay that failed while a base mismatched,
+   is `#conflict`, which then replaces the replay's own reason.
+6. *Record rules.* The staged entries must belong to one source (`#severalSources`) and pass the state schema
    (`#fieldRule`).
-5. *Handlers.* The [change request handlers](Language.md#change-requests) of the loaded Programs, per type in
+7. *Handlers.* The [change request handlers](Language.md#change-requests) of the loaded Programs, per type in
    first-named order and for each type the Programs in load order, each with a `request` of the changes to its type
    (with `key` Nothing). `accept` continues, `reject` is `#refused` with the tag as detail, and a handler that faults,
    reaches a limit or pauses is `#undecided`. A handler runs to its end at once, between messages.
-6. *Decision.* A request of a read-only type goes to that type's participant (`WithChangeParticipant`, Swift
+8. *Decision.* A request of a read-only type goes to that type's participant (`WithChangeParticipant`, Swift
    `withChangeParticipant(_:_:)`); every other request commits as one transaction with the storage limit, `Commit` and
    watchers of a block.
 
@@ -814,8 +823,9 @@ change.
 
 A routed operation may carry a *base*, the value its writer read before it changed the entry, field or list element, so
 that the owner can find a concurrent change by another writer. Only `Set`, `RemoveFirst` and `Remove` carry one, and only
-on a type declared `conflicts keep` ([Schemas](Schemas.md#handles)); operations on every other type, every
-operation of a `transaction overwrite` block and every other verb carry none. The request's `Overwrite` flag marks an
+on a type declared `conflicts keep` or `without overwrite` ([Schemas](Schemas.md#handles)); operations on every other
+type, every operation of a `transaction overwrite` block and every other verb carry none. The owner checks every base it
+receives, whatever its type declares ([change requests](#change-requests)). The request's `Overwrite` flag marks an
 overwrite block.
 
 The base comes from the entry state the running handler invocation read: the entry for a whole-record `Set` and a

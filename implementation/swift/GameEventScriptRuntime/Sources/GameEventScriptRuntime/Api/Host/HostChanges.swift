@@ -104,13 +104,16 @@ extension GameEventScriptHost {
     func processNextChange() throws {
         let (request, sink) = changeWork.removeFirst()
         storage.begin()
+        changeMismatches.removeAll(keepingCapacity: true)
         route(request)
         if !storage.rejected { try validate(request) }
+        if !storage.rejected { checkOverwrite(request) }
         if !storage.rejected {
             for operation in request.operations {
                 try replay(operation)
                 if storage.rejected { break }
             }
+            if !changeMismatches.isEmpty { try checkConflicts() }
         }
 
         if !storage.rejected && storage.checkProposal() {
@@ -147,6 +150,46 @@ extension GameEventScriptHost {
                 return
             }
         }
+    }
+
+    // Rejects a request that may undo another writer's change of a type declared `without overwrite` without carrying a base
+    // (specs/HostRuntime.md#change-requests): an overwrite request, a removeAll, or a set, remove or removeFirst without base.
+    private func checkOverwrite(_ request: GesChangeRequest) {
+        for operation in request.operations where storage.store(operation.typeName)!.type.forbidsOverwrite {
+            let unbased = operation.base == nil && (operation.verb == .set || operation.verb == .remove || operation.verb == .removeFirst)
+            if request.overwrite || operation.verb == .removeAll || unbased {
+                storage.reject(.overwriteForbidden)
+                return
+            }
+        }
+    }
+
+    // Compares an operation's base with the owner's committed value of its path; a mismatch waits for the replay's result.
+    private func checkBase(_ store: GesInternalStore, _ operation: GesChangeOperation) throws {
+        guard let written = operation.base else { return }
+        let slot = store.find(operation.entry!)
+        let current = try Self.pathBase(store, slot >= 0 ? store.record(slot) : .nothing, operation)
+        if written == current { return }
+        changeMismatches.append((operation, current))
+    }
+
+    // Decides the mismatched bases after the replay (specs/HostRuntime.md#change-bases): a path whose replayed value equals
+    // the owner's committed one is merged away; any other, or a replay that failed, rejects the request with #conflict.
+    private func checkConflicts() throws {
+        var conflict = storage.rejected
+        for (operation, current) in changeMismatches {
+            if conflict { break }
+            let store = storage.store(operation.typeName)!
+            let replayed = try Self.pathBase(store, storage.stagedState(store, operation.entry!), operation)
+            conflict = current == nil || replayed == nil || current != replayed
+        }
+        changeMismatches.removeAll(keepingCapacity: true)
+        if conflict { storage.override(.conflict) }
+    }
+
+    // The base of an operation's path in an entry state; absent for a missing entry, nil when the value cannot be encoded.
+    private static func pathBase(_ store: GesInternalStore, _ state: GesValue, _ operation: GesChangeOperation) throws -> GesChangeBase? {
+        state.isNothing ? .absent : try GesSchemaValues.changeBase(store.type, state, operation.field, operation.index)
     }
 
     // The native validators of the types the request changes, once per type in first-named order; the first rejection
@@ -235,6 +278,7 @@ extension GameEventScriptHost {
             return
         case .remove:
             if try !shadowForChange(store, operation.entry!) { return }
+            try checkBase(store, operation)
             storage.remove(store, operation.entry!)
             return
         default:
@@ -243,6 +287,7 @@ extension GameEventScriptHost {
 
         let key = operation.entry!
         if try !shadowForChange(store, key) { return }
+        try checkBase(store, operation)
         let row = storage.upsert(store, key)
         let operand = operation.operand
         guard let name = operation.field else {

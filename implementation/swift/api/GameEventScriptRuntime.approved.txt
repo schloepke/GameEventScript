@@ -520,6 +520,7 @@ symbol {"access":"public","declaration":"case client","kind":"swift.enum.case","
 symbol {"access":"public","declaration":"case code","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesSectionType.code"}
 symbol {"access":"public","declaration":"case compile","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesDiagnosticPhase.compile"}
 symbol {"access":"public","declaration":"case completed","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesExecutionState.completed"}
+symbol {"access":"public","declaration":"case conflict","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesTransactionReason.conflict"}
 symbol {"access":"public","declaration":"case constructData","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.constructData"}
 symbol {"access":"public","declaration":"case contains","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.contains"}
 symbol {"access":"public","declaration":"case containsAll","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.containsAll"}
@@ -744,6 +745,7 @@ symbol {"access":"public","declaration":"case orderBuilderCreate","kind":"swift.
 symbol {"access":"public","declaration":"case orderBuilderFinishAscending","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.orderBuilderFinishAscending"}
 symbol {"access":"public","declaration":"case orderBuilderFinishDescending","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.orderBuilderFinishDescending"}
 symbol {"access":"public","declaration":"case outboundMessage","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBinaryBindKind.outboundMessage"}
+symbol {"access":"public","declaration":"case overwriteForbidden","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesTransactionReason.overwriteForbidden"}
 symbol {"access":"public","declaration":"case ownerLimit","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesTransactionReason.ownerLimit"}
 symbol {"access":"public","declaration":"case parameter","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesDebugSymbolKind.parameter"}
 symbol {"access":"public","declaration":"case parse","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesDiagnosticPhase.parse"}

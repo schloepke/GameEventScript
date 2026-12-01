@@ -168,6 +168,23 @@ final class GesStorage {
         self.detail = detail
     }
 
+    // Replaces the running block's reason, as a conflict outranks the replay's own failure.
+    func override(_ reason: GesTransactionReason) {
+        self.reason = reason
+        detail = nil
+    }
+
+    // The state of an entry as the running block leaves it; Nothing for a missing or removed entry.
+    func stagedState(_ store: GesInternalStore, _ key: GesHandle) -> GesValue {
+        let found = findRow(store, key)
+        if found >= 0 {
+            let row = rows[found]
+            return row.exists ? store.stateRecord(row.fields[0..<store.fieldCount]) : .nothing
+        }
+        let slot = store.find(key)
+        return slot >= 0 ? store.record(slot) : .nothing
+    }
+
     // The pending row of an entry, made from its committed fields or from the defaults when it is missing or removed.
     func upsert(_ store: GesInternalStore, _ key: GesHandle) -> Int {
         let found = findRow(store, key)
@@ -618,6 +635,8 @@ final class GesTransactionLog: GesHandleResolver {
         case .ownerLimit: "ownerLimit"
         case .unreachable: "unreachable"
         case .pendingLimit: "pendingLimit"
+        case .conflict: "conflict"
+        case .overwriteForbidden: "overwriteForbidden"
         default: "notOwned"
         }
     }

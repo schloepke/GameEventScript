@@ -183,6 +183,22 @@ internal sealed class GesStorage
         _detail = detail;
     }
 
+    // Rejects the running block with a reason that replaces an earlier one, as a conflict replaces the replay's failure.
+    internal void Override(GesTransactionReason reason)
+    {
+        _reason = reason;
+        _detail = null;
+    }
+
+    // The state of an entry as the running block leaves it; Nothing for a missing or removed entry.
+    internal GesValue StagedState(GesInternalStore store, GesHandle key)
+    {
+        var row = FindRow(store, key);
+        if (row >= 0) return _rows[row].Exists ? store.StateRecord(_rows[row].Fields.AsSpan(0, store.FieldCount)) : default;
+        var slot = store.Find(key);
+        return slot >= 0 ? store.Record(slot) : default;
+    }
+
     // The pending row of an entry, made from its committed fields or from the defaults when it is missing or removed.
     internal int Upsert(GesInternalStore store, GesHandle key)
     {
@@ -737,6 +753,8 @@ internal sealed class GesTransactionLog : IGesHandleResolver
         GesTransactionReason.OwnerLimit => "ownerLimit",
         GesTransactionReason.Unreachable => "unreachable",
         GesTransactionReason.PendingLimit => "pendingLimit",
+        GesTransactionReason.Conflict => "conflict",
+        GesTransactionReason.OverwriteForbidden => "overwriteForbidden",
         _ => "notOwned",
     };
 }

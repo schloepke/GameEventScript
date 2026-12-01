@@ -465,11 +465,11 @@ extension GesVirtualMachine {
         storage.record(routed, GesChangeOperation(recorded: .removeFirst, name, entry, routed.fieldNames[field], 0, .nothing, try routedBase(storage, routed, entry, routed.fieldNames[field], 0)))
     }
 
-    // The base an operation on a `conflicts keep` type carries (specs/HostRuntime.md#change-bases): the value the running
+    // The base an operation on a `conflicts keep` or `without overwrite` type carries (specs/HostRuntime.md#change-bases): the value the running
     // invocation read of the entry, field or element, or absent when it read the entry as missing. None in an overwrite
     // block, for a path an earlier operation of the block touched, or without a visible read of the entry.
     private func routedBase(_ storage: GesStorage, _ routed: GesRoutedType, _ entry: GesHandle, _ field: String?, _ index: Int) throws -> GesChangeBase? {
-        if routed.type.conflicts != .keep || storage.overwrite || storage.touched(routed.type.name, entry, field, index) { return nil }
+        if (routed.type.conflicts != .keep && !routed.type.forbidsOverwrite) || storage.overwrite || storage.touched(routed.type.name, entry, field, index) { return nil }
         guard let read = handleStates[GesHandleStateComparer(entry)], !read.notVisible else { return nil }
         return read.state.isNothing ? .absent : try GesSchemaValues.changeBase(routed.type, read.state, field, index)
     }

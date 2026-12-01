@@ -253,11 +253,15 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `conflicts keep [max n]` and `without overwrite`. The clauses are owner policy, not part of the canonical form or
   hash; `GesHandleType` reports them as `Conflicts` (`GesConflictPolicy`), `MaxConflicts` and `ForbidsOverwrite`
   (specs/Schemas.md#handles).
-- Routed blocks send change bases: on a `conflicts keep` type each `set`, `remove first` and entry `remove` carries the
+- Routed blocks send change bases: on a `conflicts keep` or `without overwrite` type each `set`, `remove first` and entry `remove` carries the
   value the handler read as a `GesChangeBase` (`Absent`, up to 8 canonical wire bytes, or their FNV-1a 64 hash), and a
   `transaction overwrite` block sends `Overwrite` and no bases. `GesChangeOperation` adds `Base`, `GesChangeRequest`
   adds `Overwrite` and `IGesChangeRoute.Send` (Swift `send(_:operations:overwrite:)`) takes the flag. Store frame `5`
   adds a flags byte and a base per operation (specs/HostRuntime.md#change-bases, specs/Network.md#store-frames).
+- Owners check change bases: a base that no longer matches the owner's committed value rejects the request with
+  `#conflict` unless the replay ends at the same value, and on a `without overwrite` type an overwrite request, a
+  `RemoveAll` or a `set`, `remove first` or entry `remove` without a base is `#overwriteForbidden`.
+  `GesTransactionReason` adds `Conflict` (15) and `OverwriteForbidden` (16) (specs/HostRuntime.md#change-requests).
 - Deferred sends: `emit on change of @Unit(id) Changed(...)` (and `publish on`, with `creation`, `removal`,
   `success`, `failure` or `result` of a handle, store or transaction) sends the message once the event occurs;
   `every` with `named 'key'` repeats it until `cancel 'key'`, and `as name` binds the affected entry for the message

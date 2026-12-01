@@ -558,12 +558,12 @@ internal partial class GesVirtualMachine
             RoutedBase(storage, routed, entry, routed.FieldNames[field], 0)));
     }
 
-    // The base an operation on a `conflicts keep` type carries (specs/HostRuntime.md#change-bases): the value the running
+    // The base an operation on a `conflicts keep` or `without overwrite` type carries (specs/HostRuntime.md#change-bases): the value the running
     // invocation read of the entry, field or element, or absent when it read the entry as missing. None in an overwrite
     // block, for a path an earlier operation of the block touched, or without a visible read of the entry.
     private GesChangeBase? RoutedBase(GesStorage storage, GesRoutedType routed, GesHandle entry, string? field, int index)
     {
-        if (routed.Type.Conflicts != GesConflictPolicy.Keep || storage.Overwrite || storage.Touched(routed.Type.Name, entry, field, index)) return null;
+        if ((routed.Type.Conflicts != GesConflictPolicy.Keep && !routed.Type.ForbidsOverwrite) || storage.Overwrite || storage.Touched(routed.Type.Name, entry, field, index)) return null;
         if (_handleStates is null || !_handleStates.TryGetValue(entry, out var read) || read.NotVisible) return null;
         return read.State.IsNothing ? GesChangeBase.Absent : GesSchemaValues.ChangeBase(routed.Type, read.State, field, index);
     }

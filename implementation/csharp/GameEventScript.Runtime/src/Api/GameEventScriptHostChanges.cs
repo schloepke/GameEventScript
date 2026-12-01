@@ -107,7 +107,7 @@ public sealed partial class GameEventScriptHost
     /// </exception>
     public bool ReceiveChangeAnswer(long transactionId, GesTransactionReason reason, string? detail = null)
     {
-        if (reason is < GesTransactionReason.None or > GesTransactionReason.PendingLimit) throw new ArgumentException($"The reason {reason} is not defined.", nameof(reason));
+        if (reason is < GesTransactionReason.None or > GesTransactionReason.OverwriteForbidden) throw new ArgumentException($"The reason {reason} is not defined.", nameof(reason));
         if (detail is not null && (reason == GesTransactionReason.None || !GesText.IsTagName(detail)))
             throw new ArgumentException($"'{detail}' is no detail of this answer.", nameof(detail));
         if (_pendingChanges is not { } pending) return false;
@@ -153,14 +153,20 @@ public sealed partial class GameEventScriptHost
         var (request, sink) = _changeWork!.Dequeue();
         var storage = Storage;
         storage.Begin();
+        _changeMismatches?.Clear();
         Route(request);
         if (!storage.Rejected) Validate(request);
+        if (!storage.Rejected) CheckOverwrite(request);
         if (!storage.Rejected)
+        {
             foreach (var operation in request.Operations)
             {
                 Replay(operation);
                 if (storage.Rejected) break;
             }
+
+            if (_changeMismatches is { Count: > 0 } mismatches) CheckConflicts(mismatches);
+        }
 
         if (!storage.Rejected && storage.CheckProposal())
         {
@@ -213,6 +219,56 @@ public sealed partial class GameEventScriptHost
             }
         }
     }
+
+    // Rejects a request that may undo another writer's change of a type declared `without overwrite` without carrying a base
+    // (specs/HostRuntime.md#change-requests): an overwrite request, a RemoveAll, or a Set, Remove or RemoveFirst without base.
+    private void CheckOverwrite(GesChangeRequest request)
+    {
+        foreach (var operation in request.Operations)
+        {
+            if (!Storage.Store(operation.TypeName)!.Type.ForbidsOverwrite) continue;
+            if (request.Overwrite || operation.Verb == GesChangeVerb.RemoveAll ||
+                (operation.Base is null && operation.Verb is GesChangeVerb.Set or GesChangeVerb.Remove or GesChangeVerb.RemoveFirst))
+            {
+                Storage.Reject(GesTransactionReason.OverwriteForbidden);
+                return;
+            }
+        }
+    }
+
+    // Compares an operation's base with the owner's committed value of its path; a mismatch waits for the replay's result.
+    private void CheckBase(GesInternalStore store, GesChangeOperation operation)
+    {
+        if (operation.Base is not { } written) return;
+        var slot = store.Find(operation.Entry!);
+        var current = PathBase(store, slot >= 0 ? store.Record(slot) : default, operation);
+        if (written.Equals(current)) return;
+        (_changeMismatches ??= []).Add((operation, current));
+    }
+
+    // Decides the mismatched bases after the replay (specs/HostRuntime.md#change-bases): a path whose replayed value equals
+    // the owner's committed one is merged away; any other, or a replay that failed, rejects the request with #conflict.
+    private void CheckConflicts(List<(GesChangeOperation Operation, GesChangeBase? Current)> mismatches)
+    {
+        var storage = Storage;
+        var conflict = storage.Rejected;
+        foreach (var (operation, current) in mismatches)
+        {
+            if (conflict) break;
+            var store = storage.Store(operation.TypeName)!;
+            var replayed = PathBase(store, storage.StagedState(store, operation.Entry!), operation);
+            conflict = current is null || replayed is null || !current.Equals(replayed);
+        }
+
+        mismatches.Clear();
+        if (conflict) storage.Override(GesTransactionReason.Conflict);
+    }
+
+    // The base of an operation's path in an entry state; absent for a missing entry, null when the value cannot be encoded.
+    private static GesChangeBase? PathBase(GesInternalStore store, GesValue state, GesChangeOperation operation) =>
+        state.IsNothing ? GesChangeBase.Absent : GesSchemaValues.ChangeBase(store.Type, state, operation.Field, operation.Index);
+
+    private List<(GesChangeOperation Operation, GesChangeBase? Current)>? _changeMismatches;
 
     // The native validators of the types the request changes, once per type in first-named order; the first rejection decides.
     private void Validate(GesChangeRequest request)
@@ -338,12 +394,14 @@ public sealed partial class GameEventScriptHost
                 return;
             case GesChangeVerb.Remove:
                 if (!ShadowForChange(store, operation.Entry!)) return;
+                CheckBase(store, operation);
                 storage.Remove(store, operation.Entry!);
                 return;
         }
 
         var key = operation.Entry!;
         if (!ShadowForChange(store, key)) return;
+        CheckBase(store, operation);
         var row = storage.Upsert(store, key);
         var operand = operation.Operand;
         if (operation.Field is not { } name)

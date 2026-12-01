@@ -741,3 +741,69 @@ steps:
         operations:
           - { verb: set, type: Plain, entry: "@Plain:3", field: strength, value: { type: ":Number.int64", value: "43" } }
 ```
+
+---
+
+## Test: a type without overwrite sends the bases a block read
+
+A block on a type declared `without overwrite` carries the [bases](../../../specs/HostRuntime.md#change-bases) its
+handler read even though the type rejects conflicts, so that its owner accepts the `set` and the entry `remove`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: without-overwrite-send-carries-bases
+sources:
+  - name: without-overwrite-send-carries-bases.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535 without overwrite\n"]
+  resolvers: [Target]
+  caches: [Target]
+  access: { Target: acceptsChanges }
+  routes: { Target: owner }
+  answers:
+    - { handle: "@Target:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\n" }
+    - { handle: "@Target:4", missing: true }
+```
+
+### Source code under test
+
+```ges
+module main
+on Write(target as @Target, gone as @Target) {
+  let before be [target.strength, gone.strength]
+  transaction {
+    set target.strength to 7
+    add 1 to target.strength
+    remove gone
+  }
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| write | Write | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  write:
+    input:
+      args:
+        - { name: target, value: { type: ":Handle", value: "@Target:3" } }
+        - { name: gone, value: { type: ":Handle", value: "@Target:4" } }
+    local: []
+    changeSends:
+      - id: 1
+        route: owner
+        operations:
+          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "7" }, base: "bytes:2a" }
+          - { verb: add, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "1" } }
+          - { verb: remove, type: Target, entry: "@Target:4", base: absent }
+```

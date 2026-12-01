@@ -64,6 +64,7 @@ public final class GameEventScriptHost {
     // The owner side of change requests (HostChanges.swift).
     var changeWork: [(request: GesChangeRequest, sink: any GesChangeAnswerSink)] = []
     var pendingChanges: [PendingChange] = []
+    var changeMismatches: [(operation: GesChangeOperation, current: GesChangeBase?)] = []
     var changeValidators: [String: any GesChangeValidator] = [:]
     var changeParticipants: [String: any GesChangeParticipant] = [:]
     var changeTimeout: Int64 = 0

@@ -63,7 +63,7 @@ public sealed partial class GesNetworkConnection
     {
         if (request is null) throw new ArgumentNullException(nameof(request));
         var index = StoreIndex(request.Operations[0].TypeName, true);
-        if (reason is < GesTransactionReason.None or > GesTransactionReason.PendingLimit) throw new ArgumentException($"The reason {reason} is not defined.", nameof(reason));
+        if (reason is < GesTransactionReason.None or > GesTransactionReason.OverwriteForbidden) throw new ArgumentException($"The reason {reason} is not defined.", nameof(reason));
         if (detail is not null && (reason == GesTransactionReason.None || !IsDetail(detail)))
             throw new ArgumentException($"'{detail}' is no detail of this answer.", nameof(detail));
         if (State != GesNetworkState.Connected) return GesNetworkSendStatus.NotConnected;
@@ -240,7 +240,7 @@ public sealed partial class GesNetworkConnection
     // The reason of a rejection tag, such as noRight.
     private static bool TryReason(string tag, out GesTransactionReason reason)
     {
-        for (var candidate = GesTransactionReason.StorageLimit; candidate <= GesTransactionReason.PendingLimit; candidate++)
+        for (var candidate = GesTransactionReason.StorageLimit; candidate <= GesTransactionReason.OverwriteForbidden; candidate++)
         {
             if (!string.Equals(GesTransactionLog.ReasonTag(candidate), tag, StringComparison.Ordinal)) continue;
             reason = candidate;

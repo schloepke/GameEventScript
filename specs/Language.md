@@ -998,6 +998,8 @@ None of these is a script fault:
 | `#ownerLimit` | the owner could not take the change request: its queue is full |
 | `#unreachable` | no answer to the change request arrived in time, or the owner was reset |
 | `#pendingLimit` | the host already waits for as many change request answers as it allows |
+| `#conflict` | another writer changed what the change request read since the read ([bases](HostRuntime.md#change-bases)) |
+| `#overwriteForbidden` | the change request may undo another writer's change of a type declared `without overwrite` |
 
 An arithmetic result that is not a number keeps the old value without rejecting and counts as a dropped write
 ([storage](HostRuntime.md#storage)). Only an arithmetic verb computes such a result: the value a `set` writes is
@@ -2467,7 +2469,8 @@ current; whether a block commits depends also on whether that source takes write
   stay as before; the owner's changes reach this host through the type's cache like any other change. A block that
   writes a routed type beside a type of another source, or of a second route, is rejected with `#severalSources`; a
   host that already waits for as many answers as it allows rejects with `#pendingLimit`. The owner's rejection reason
-  becomes the transaction's reason, and no answer in time is `#unreachable`.
+  becomes the transaction's reason, and no answer in time is `#unreachable`. The verbs carry the values the handler read
+  as [bases](HostRuntime.md#change-bases), so that the owner rejects a change another writer overtook with `#conflict`.
 - **Reads.** An external entry reads like any handle. On a writable source a committed block is visible at once; a
   native source reads as it last [reported](HostRuntime.md#sources) its changes, unchanged between reports within and
   across handlers.

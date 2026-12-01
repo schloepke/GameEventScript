@@ -200,6 +200,10 @@ public enum GesTransactionReason : ushort
     Unreachable = 13,
     /// <summary>The owner already waits for as many answers of its participants as it allows.</summary>
     PendingLimit = 14,
+    /// <summary>A base of the request no longer matched the owner's state, and the change did not converge.</summary>
+    Conflict = 15,
+    /// <summary>The request may overwrite another writer's change of a type declared <c>without overwrite</c>.</summary>
+    OverwriteForbidden = 16,
 }
 
 /// <summary>

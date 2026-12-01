@@ -1116,7 +1116,8 @@ true exactly when the reason is `None`.
 `GesTransactionReason` names why a block was rejected: `None` (0), `StorageLimit` (1),
 `IndexOutOfBounds` (2), `TypeMismatch` (3), `FieldRule` (4), `NotOwned` (5), `ReadOnly` (6),
 `SourceFailed` (7), `SeveralSources` (8) and the [change request](#change-requests) reasons `NoRight` (9),
-`Refused` (10), `Undecided` (11), `OwnerLimit` (12), `Unreachable` (13) and `PendingLimit` (14); scripts
+`Refused` (10), `Undecided` (11), `OwnerLimit` (12), `Unreachable` (13), `PendingLimit` (14), `Conflict` (15) and
+`OverwriteForbidden` (16); scripts
 read the same reasons as camel-case tags ([Language](Language.md#transactions)).
 
 Swift spells these `storageLimit`, `storageBytes`, `storageBytes(of:)`, `entryBytes(of:)`, `droppedWrites`,
@@ -1125,7 +1126,7 @@ Swift spells these `storageLimit`, `storageBytes`, `storageBytes(of:)`, `entryBy
 the snapshot's members are `typeName`, `bytes`, `fieldNames`, `count`, `handle(at:)` and
 `record(at:)`, and the reasons are the cases `none`, `storageLimit`, `indexOutOfBounds`,
 `typeMismatch`, `fieldRule`, `notOwned`, `readOnly`, `sourceFailed`, `severalSources`, `noRight`, `refused`,
-`undecided`, `ownerLimit`, `unreachable` and `pendingLimit` of `GesTransactionReason`.
+`undecided`, `ownerLimit`, `unreachable`, `pendingLimit`, `conflict` and `overwriteForbidden` of `GesTransactionReason`.
 
 
 ## Context, messaging, and execution results
@@ -1586,8 +1587,8 @@ receives the declarations, the host one resolver per type that reads state. Cont
 - `Reject` accepts only `NoRight` and `Refused` and a detail that is a tag name without `#`. A null (Swift nil)
   decision of a validator, a throwing validator and a throwing participant reject with `Undecided`; a null decision of a
   participant leaves the request pending.
-- `GesTransactionReason` adds `NoRight` (9), `Refused` (10), `Undecided` (11), `OwnerLimit` (12), `Unreachable` (13) and
-  `PendingLimit` (14).
+- `GesTransactionReason` adds `NoRight` (9), `Refused` (10), `Undecided` (11), `OwnerLimit` (12), `Unreachable` (13),
+  `PendingLimit` (14), `Conflict` (15) and `OverwriteForbidden` (16).
 
 ## Diagnostics and failure transport
 

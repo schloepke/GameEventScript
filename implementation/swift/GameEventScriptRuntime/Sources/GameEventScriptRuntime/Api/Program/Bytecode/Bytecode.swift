@@ -652,6 +652,10 @@ public enum GesTransactionReason: UInt16, Sendable, CaseIterable {
     case unreachable = 13
     /// The owner already waits for as many answers of its participants as it allows.
     case pendingLimit = 14
+    /// A base of the request no longer matched the owner's state, and the change did not converge.
+    case conflict = 15
+    /// The request may overwrite another writer's change of a type declared `without overwrite`.
+    case overwriteForbidden = 16
 }
 
 /// Portable value and VM-internal storage identifiers used as bytecode operands.

@@ -872,3 +872,216 @@ steps:
       - { name: Out, args: [{ name: strength, value: { type: ":Number.int64", value: "42" } }] }
     changeAnswers: []
 ```
+
+---
+
+## Test: bases decide conflicts
+
+On a writable source of a `conflicts keep` type, a [base](../../../specs/HostRuntime.md#change-bases) that matches the
+owner's committed value applies, a hashed base included. A mismatched base is merged away when the replayed value equals
+the committed one; otherwise, or when the replay fails, the request is rejected with `#conflict` and changes nothing. A
+base `absent` mismatches an existing entry.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: bases-decide-conflicts
+sources:
+  - name: bases-decide-conflicts.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100, tags: :List(:Text max 8) max 4 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535 conflicts keep\n"]
+  resolvers: []
+  sources: [Target]
+  access: { Target: writable }
+  answers:
+    - { handle: "@Target:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\ntags: ['a', 'bc']\n" }
+    - { handle: "@Target:4", document: ":Schema(:Contact)\nlabel: 'A long label'\nstrength: 1\ntags: []\n" }
+stepActions:
+  write:
+    - submitChangeRequest:
+        author: 2
+        transaction: 1
+        operations: [{ verb: set, type: Target, entry: "@Target:3", field: strength, value: "7", base: "bytes:2a" }]
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 2
+        operations: [{ verb: set, type: Target, entry: "@Target:3", field: strength, value: "9", base: "bytes:2a" }]
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 3
+        operations:
+          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: "7", base: "bytes:2a" }
+          - { verb: set, type: Target, entry: "@Target:3", field: tags, index: 2, value: "'x'", base: "bytes:223606" }
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 4
+        operations: [{ verb: set, type: Target, entry: "@Target:3", field: label, value: "'B'", base: absent }]
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 5
+        operations:
+          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: "8", base: "bytes:07" }
+          - { verb: set, type: Target, entry: "@Target:3", field: tags, index: 4, value: "'q'", base: "bytes:00" }
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 6
+        operations: [{ verb: remove, type: Target, entry: "@Target:3", base: "hash:0000000000000000" }]
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 7
+        operations: [{ verb: remove, type: Target, entry: "@Target:4", base: "hash:c78c9e1549f60040" }]
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on Read(target as @Target) { emit Out(strength: target.strength, tags: target.tags) }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| write | Read | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  write:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local:
+      - name: Out
+        args:
+          - { name: strength, value: { type: ":Number.int64", value: "7" } }
+          - name: tags
+            value: { type: ":List", items: [{ type: ":Text", value: "a" }, { type: ":Text", value: "x" }] }
+    changeAnswers:
+      - { id: 1, author: 2, transaction: 1, status: applied }
+      - { id: 2, author: 2, transaction: 2, status: rejected, reason: conflict }
+      - { id: 3, author: 2, transaction: 3, status: applied }
+      - { id: 4, author: 2, transaction: 4, status: rejected, reason: conflict }
+      - { id: 5, author: 2, transaction: 5, status: rejected, reason: conflict }
+      - { id: 6, author: 2, transaction: 6, status: rejected, reason: conflict }
+      - { id: 7, author: 2, transaction: 7, status: applied }
+```
+
+---
+
+## Test: a type without overwrite refuses requests without bases
+
+On a type declared `without overwrite`, an overwrite request, a `RemoveAll` and a `set`, `remove first` or entry `remove`
+without a base are rejected with `#overwriteForbidden`; `add` and `append` need no base. The type rejects conflicts, yet
+the owner checks every base it receives.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: without-overwrite-refuses-requests
+sources:
+  - name: without-overwrite-refuses-requests.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100, tags: :List(:Text max 8) max 4 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535 without overwrite\n"]
+  resolvers: []
+  sources: [Target]
+  access: { Target: writable }
+  answers:
+    - { handle: "@Target:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\ntags: ['a']\n" }
+stepActions:
+  write:
+    - submitChangeRequest:
+        author: 2
+        transaction: 1
+        overwrite: true
+        operations: [{ verb: add, type: Target, entry: "@Target:3", field: strength, value: "1" }]
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 2
+        operations: [{ verb: removeAll, type: Target }]
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 3
+        operations: [{ verb: set, type: Target, entry: "@Target:3", field: strength, value: "5" }]
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 4
+        operations: [{ verb: removeFirst, type: Target, entry: "@Target:3", field: tags }]
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 5
+        operations: [{ verb: remove, type: Target, entry: "@Target:3" }]
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 6
+        operations:
+          - { verb: add, type: Target, entry: "@Target:3", field: strength, value: "3" }
+          - { verb: append, type: Target, entry: "@Target:3", field: tags, value: "'q'" }
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 7
+        operations: [{ verb: set, type: Target, entry: "@Target:3", field: strength, value: "6", base: "bytes:2a" }]
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 8
+        operations: [{ verb: set, type: Target, entry: "@Target:3", field: strength, value: "5", base: "bytes:2d" }]
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on Read(target as @Target) { emit Out(strength: target.strength, tags: target.tags) }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| write | Read | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  write:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local:
+      - name: Out
+        args:
+          - { name: strength, value: { type: ":Number.int64", value: "5" } }
+          - name: tags
+            value: { type: ":List", items: [{ type: ":Text", value: "a" }, { type: ":Text", value: "q" }] }
+    changeAnswers:
+      - { id: 1, author: 2, transaction: 1, status: rejected, reason: overwriteForbidden }
+      - { id: 2, author: 2, transaction: 2, status: rejected, reason: overwriteForbidden }
+      - { id: 3, author: 2, transaction: 3, status: rejected, reason: overwriteForbidden }
+      - { id: 4, author: 2, transaction: 4, status: rejected, reason: overwriteForbidden }
+      - { id: 5, author: 2, transaction: 5, status: rejected, reason: overwriteForbidden }
+      - { id: 6, author: 2, transaction: 6, status: applied }
+      - { id: 7, author: 2, transaction: 7, status: rejected, reason: conflict }
+      - { id: 8, author: 2, transaction: 8, status: applied }
+```

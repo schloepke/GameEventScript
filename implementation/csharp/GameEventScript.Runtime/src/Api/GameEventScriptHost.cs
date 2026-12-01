@@ -68,6 +68,7 @@ public sealed partial class GameEventScriptHost
         Storage = new GesStorage(_limits.MaxTransactionLog, _clock) { PendingLimit = _limits.MaxPendingTransactions };
         Storage.Keys.MaxKeys = _limits.MaxIdempotencyKeys;
         Storage.Keys.MaxKeysPerParty = _limits.MaxIdempotencyKeysPerParty;
+        _compensationImages.MaxImages = _limits.MaxCompensationImages;
         HandleResolvers.Add(GesHandleType.TransactionTypeName, new GesHandleBinding(GesHandleType.Transaction, Storage.Log));
         HandleResolvers.Add(GesHandleType.ConflictTypeName, new GesHandleBinding(GesHandleType.Conflict, Storage.Conflicts));
         _context = new GesContext(this, _random, _limits, _extensionRegistry, _observer);

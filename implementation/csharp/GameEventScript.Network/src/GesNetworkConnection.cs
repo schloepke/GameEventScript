@@ -521,7 +521,7 @@ public sealed partial class GesNetworkConnection
         ref readonly var entry = ref _events[_eventHead++];
         if (entry.Counter == Counter.Pending) _pending -= entry.Length;
         else if (entry.Counter == Counter.Bulk) _pendingBulk -= entry.Length;
-        var answer = entry.Kind == GesNetworkEventKind.ChangeAnswered;
+        var answer = entry.Kind is GesNetworkEventKind.ChangeAnswered or GesNetworkEventKind.CompensationAnswered;
         var next = new GesNetworkEvent(
             entry.Kind,
             entry.Route,
@@ -536,7 +536,8 @@ public sealed partial class GesNetworkConnection
             entry.Item as GameEventScript.Api.GesChangeRequest,
             answer ? entry.Bytes : 0,
             answer ? (GameEventScript.Api.GesTransactionReason)entry.Total : GameEventScript.Api.GesTransactionReason.None,
-            answer ? entry.TransferId : 0);
+            entry.Kind == GesNetworkEventKind.ChangeAnswered ? entry.TransferId : 0,
+            entry.Item as GameEventScript.Api.GesCompensationRequest);
         // A taken event keeps no request alive.
         if (entry.Item is not null) _events[_eventHead - 1] = default;
         return next;

@@ -184,7 +184,7 @@ public sealed partial class GesNetworkConnection
             }
         }
 
-        if (kind is Link.ChangeRequest or Link.ChangeAnswer) return ReceiveChangeFrame(index, link, message);
+        if (kind is Link.ChangeRequest or Link.ChangeAnswer or Link.Compensate or Link.CompensationAnswer) return ReceiveChangeFrame(index, link, message);
         var request = kind is Link.IndexRequest or Link.ResolveRequest;
         var answer = kind is Link.IndexAnswer or Link.Entries;
         if (!(request && link.Owner) && !(answer && !link.Owner)) return Fail(GesNetworkCodes.Malformed);

@@ -28,7 +28,7 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
         foreach (var action in actions.EnumerateArray())
         {
             var operation = action.GetProperty("operation").GetString();
-            var target = operation is "reportChanges" or "loadStores" or "printStores" or "submitChangeRequest" or "answerChangeRequest" or "receiveChangeAnswer" ? "" : action.GetProperty("target").GetString()!;
+            var target = operation is "reportChanges" or "loadStores" or "printStores" or "submitChangeRequest" or "answerChangeRequest" or "receiveChangeAnswer" or "compensateChangeRequest" or "receiveCompensationAnswer" ? "" : action.GetProperty("target").GetString()!;
             try
             {
                 var result = operation switch
@@ -47,6 +47,8 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
                     "submitChangeRequest" => changes.Submit(host, action.GetProperty("target")),
                     "answerChangeRequest" => changes.Answer(host, action.GetProperty("target")),
                     "receiveChangeAnswer" => AdapterChanges.Receive(host, action.GetProperty("target")),
+                    "compensateChangeRequest" => changes.Compensate(host, action.GetProperty("target")),
+                    "receiveCompensationAnswer" => AdapterChanges.ReceiveCompensation(host, action.GetProperty("target")),
                     _ => throw new ArgumentException("Unknown host action.")
                 };
                 results.Add(new { result = (bool?)result, errors = Array.Empty<object>() });
@@ -225,6 +227,18 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
                 if (operation == "receiveChangeAnswer")
                 {
                     AdapterChanges.ValidateReceive(action.GetProperty("target"));
+                    continue;
+                }
+
+                if (operation == "compensateChangeRequest")
+                {
+                    AdapterChanges.ValidateCompensate(action.GetProperty("target"));
+                    continue;
+                }
+
+                if (operation == "receiveCompensationAnswer")
+                {
+                    AdapterChanges.ValidateReceiveCompensation(action.GetProperty("target"));
                     continue;
                 }
 

@@ -565,7 +565,15 @@ reports whether the request was pending.
 does. Its target is `{ id: 1, decision: accept }`: the host's own transaction id of the sent block and either `accept`
 or `{ reject: reason, detail: tag }` with any [transaction reason](../Language.md#transaction-log); a `conflict` rejection
 may add `conflicts: n`, the positive number of conflicts the owner parked. It reports whether
-the host still waited for that answer. All three actions are allowed in `stepActions` and native-handler actions and
+the host still waited for that answer.
+
+`compensateChangeRequest` asks the host as owner to [compensate](../HostRuntime.md#compensation) a request it applied,
+as `CompensateChangeRequest` does, with the adapter's recording compensation sink. Its target is
+`{ author: 2, transaction: 11, type: Unit }`: the author's party, the author's transaction id and the type of the
+request's first operation without `@`. It reports true. `receiveCompensationAnswer` gives the host the owner's answer to
+a compensation it sent through a route, as `ReceiveCompensationAnswer` does. Its target is `{ id: 1 }` for a compensated
+request or `{ id: 1, reason: conflict }` with `conflict`, `expired`, `notFound`, `notCompensable`, `unreachable` or
+`ownerLimit`; it reports whether the host awaited that answer. All five actions are allowed in `stepActions` and native-handler actions and
 accept `expectResult`.
 
 ## Ordered steps
@@ -774,7 +782,11 @@ form), `current` and `proposed` (records, or `{ type: ":Nothing" }` for an absen
 `verb`, `type` and the optional `entry`, `field` and `index` of a submitted operation, and `value`, the operand in the
 portable value shape, exactly for `set`, `add`, `subtract`, `scale`, `raise`, `lower` and `append`, and `base` in the
 text form of `submitChangeRequest` exactly when the operation carries one; `overwrite: true` appears exactly for an
-overwrite block. Omission makes no assertion.
+overwrite block. They may also assert `compensations`, the
+[compensation](../HostRuntime.md#compensation) events of the phase in order: `{ event: compensate, id, route, type }`
+for a compensation the host sent through a route, `{ event: answered, author, transaction }` with an optional `reason`
+for an answer its compensation sink received, and `{ event: failed, id, reason }` for an observer's
+`CompensationFailed`; a reason is one of those of `receiveCompensationAnswer`. Omission makes no assertion.
 
 ### Handle setup
 
@@ -815,6 +827,7 @@ handles:
 | `validators` | mapping of type names without `@` to decisions | no | native [change validators](../HostRuntime.md#change-requests): `accept`, `undecided` (no decision), `fail` (throws) or `{ reject, detail }`; only `scriptApi` cases |
 | `participants` | mapping of type names without `@` to decisions | no | native change participants of read-only types: `accept`, `later` (leaves the request pending), `fail` or `{ reject, detail }`; only `scriptApi` cases |
 | `changeTimeoutMicroseconds` | canonical nonnegative Int64 decimal string | no | how long a request stays pending; default `"0"`, no timeout; only `scriptApi` cases |
+| `compensationWindowMicroseconds` | canonical nonnegative Int64 decimal string | no | the host's [compensation window](../HostRuntime.md#compensation); default `"0"`, keeps nothing; only `scriptApi` cases |
 | `routes` | mapping of type names without `@` to route names | no | change routes of types another host owns: the adapter's route records each send under its name, and a route named `fail` throws; a routed type keeps a resolver only as a cache (`caches`) and has no source, validator or participant; only `scriptApi` cases |
 
 Each answer names one object by the handle's text form and has exactly one of `document` (GES document text, read
@@ -1189,7 +1202,11 @@ transmitted `packet` at an [address validation gate](../Network.md#address-valid
 `own` gives the side the `objects` it owns (each an `id`, an optional `part`, a `state` literal and an optional `revision`
 or `visible: false`), `fetch` asks for one `module`'s index, `resolve` asks for the `handles` (each a `type`, an `id` and
 an optional `part`; the id is the root's for a type with a root), `read` reads the side's cache and `list` lists its
-handles, of one `root` handle when given. A payload is lowercase hexadecimal or a mapping of `length`
+handles, of one `root` handle when given. *Since: Unreleased:* `compensate` sends the
+[compensation](../HostRuntime.md#compensation) of the side's `transaction` on the channel of the store of `type`, and
+`compensationAnswer` answers the last compensation the side received with `reason`, `compensated` or a compensation
+reason; they trace `<side> compensationRequested <route> <author> <transaction> <type>` and `<side>
+compensationAnswered <route> <transaction> compensated|<reason>`. A payload is lowercase hexadecimal or a mapping of `length`
 and `seed` whose byte *i* is (*i* + `seed`) mod 251.
 
 The adapter records a trace: `<side> send <status>` and `<side> publish <status>` for each send,

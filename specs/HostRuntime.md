@@ -718,6 +718,7 @@ resolves with revision 0 and a Record of type `Transaction` with the fields
 
 | Field | Value |
 | --- | --- |
+| `compensated` | true once the owner confirmed the [compensation](#compensation) of a change request this host settled `#unreachable`, false otherwise (*Since: Unreleased*) |
 | `conflicts` | the number of [parked conflicts](#parked-conflicts) of a change request rejected with `#conflict`, 0 otherwise (*Since: Unreleased*) |
 | `detail` | the detail tag a [change request](#change-requests) was rejected with, absent otherwise (*Since: Unreleased*) |
 | `reason` | the reason tag of a rejected block or change request ([Language](Language.md#transactions)), absent for a committed or pending one |
@@ -931,6 +932,54 @@ more parked entries than the `max` of its `conflicts keep`, those of earlier req
 keeps its entries until a [transaction](Language.md#parked-conflicts) removes them, which is the only verb a script may
 apply to it, and counts toward the storage limit: a park beyond it rejects the request with `#storageLimit`. `Reset(keepStorage)` keeps or clears it with the other stores;
 `PrintStores` and `LoadStores` handle it like an internal type, and `SnapshotStores` lists it while it holds entries.
+
+### Compensation
+
+> **Since: Unreleased**
+
+A writer's host that settled a routed [change request](#change-requests) `#unreachable` may learn later that the owner
+applied it after all. *Compensation* undoes such a request at the owner, so that both sides agree it did not happen.
+
+**Window.** `WithCompensationWindow(microseconds)` (Swift `withCompensationWindow(_:)`), 0 by default, bounds both sides
+on the host's clock. An owner keeps the before-images of each change request it decides for that long after the
+decision; a writer remembers each request its timeout settled for that long after the timeout. Window 0 keeps nothing,
+so no request is compensated.
+
+**Writer.** When `ReceiveChangeAnswer` reports an application of a request the timeout settled, within the window, the
+host calls `Compensate(id, type)` on the request's route once, with its own transaction id and the type of the request's
+first operation; a rejection, or an answer after the window, needs nothing. The transaction stays `#unreachable`. The
+owner's answer goes to `ReceiveCompensationAnswer(id, reason)` (Swift `receiveCompensationAnswer(_:reason:)`), which
+returns whether the host awaited it: `None` sets the transaction's `compensated` field in the [log](#transaction-log),
+and another reason reaches the observer's `CompensationFailed(id, 0, reason)`. A route that throws, or no answer within
+the [change request timeout](#change-requests), fails the compensation `#unreachable`; the host does not send it again,
+also not after a lost connection. Waiting late requests keep the host from being idle only while a compensation is
+awaited with a timeout. `Reset` forgets them and fails an awaited compensation `#unreachable`.
+
+**Owner.** An embedding or the [network](Network.md#change-requests) submits a compensation with
+`CompensateChangeRequest(request, sink)` (Swift `compensateChangeRequest(_:sink:)`), a `GesCompensationRequest` of the
+author party, the author's transaction id and the type. It counts as a queued message for `MaxQueuedMessages`; when the
+queue is full the sink receives `#ownerLimit` at once. Otherwise the next frame takes it with the queued change requests,
+in submission order, and answers the sink exactly once with `CompensationAnswered(request, reason)`:
+
+| Answer | When |
+| --- | --- |
+| `None` | the host restored every entry the request wrote |
+| `#conflict` | an entry changed since the request; the other entries are still restored |
+| `#expired` | the host keeps no before-images of the request: the window is 0 or passed, the bound dropped them, or the request is unknown |
+| `#notFound` | the host rejected or parked the request, so it applied nothing |
+| `#notCompensable` | the type's participant applied the request, which the host cannot undo |
+| `#ownerLimit` | the queue was full |
+| `#unreachable` | the host was reset before it took the compensation |
+
+The first answer of a request is kept, and a repeat answers it again; a keyed repeat answers that of the first request.
+Per entry the host applies the inverse when every operation of the request on it is an exact Int64 `Add` or `Subtract`
+of a whole field: the entry must still hold Int64 values of the same unit, else it is a conflict. Every other entry gets
+its before-image back when it is still as the request left it: at the same revision in the host's own storage, with the
+same state in a native source; a removed entry is created again and a created one removed. The restored entries commit as
+one new transaction with watchers and log entry, exempt from the storage limit; a commit the source refuses answers
+`#conflict`. The host keeps at most `GesRuntimeLimits.MaxCompensationImages` images, 4096 by default (a nonpositive
+value disables the bound), at least one per applied request, and drops the oldest requests' images beyond it. `Reset`
+clears them and answers queued compensations with `#unreachable`.
 
 ## Message Semantics
 

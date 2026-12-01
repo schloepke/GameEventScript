@@ -176,7 +176,23 @@ public enum GesNetworkEventKind
     /// are the arguments of <see cref="GameEventScript.Api.GameEventScriptHost.ReceiveChangeAnswer"/>.
     /// <see cref="GesNetworkEvent.Route"/> tells the store index of the request's first operation.
     /// </summary>
-    ChangeAnswered
+    ChangeAnswered,
+
+    /// <summary>
+    /// The other side asked this owner to compensate a change request it sent: <see cref="GesNetworkEvent.CompensationRequest"/>
+    /// holds it, for <see cref="GameEventScript.Api.GameEventScriptHost.CompensateChangeRequest"/> with
+    /// <see cref="GesNetworkConnection.CompensationAnswers"/>. <see cref="GesNetworkEvent.Route"/> tells the store index of the
+    /// request's first operation.
+    /// </summary>
+    CompensationRequested,
+
+    /// <summary>
+    /// The owner answered a compensation this side sent through <see cref="GesNetworkConnection.ChangeRoute"/>:
+    /// <see cref="GesNetworkEvent.Transaction"/> and <see cref="GesNetworkEvent.Reason"/> are the arguments of
+    /// <see cref="GameEventScript.Api.GameEventScriptHost.ReceiveCompensationAnswer"/>. <see cref="GesNetworkEvent.Route"/>
+    /// tells the store index of the request's first operation.
+    /// </summary>
+    CompensationAnswered
 }
 
 /// <summary>
@@ -201,9 +217,11 @@ public readonly ref struct GesNetworkEvent
         GesChangeRequest? changeRequest = null,
         long transaction = 0,
         GesTransactionReason reason = GesTransactionReason.None,
-        int conflicts = 0)
+        int conflicts = 0,
+        GesCompensationRequest? compensationRequest = null)
     {
         Conflicts = conflicts;
+        CompensationRequest = compensationRequest;
         TickNumber = tickNumber;
         ChangeRequest = changeRequest;
         Transaction = transaction;
@@ -255,13 +273,20 @@ public readonly ref struct GesNetworkEvent
     /// <summary>Gets the request of a <see cref="GesNetworkEventKind.ChangeRequested"/> event; <see langword="null"/> for other events.</summary>
     public GesChangeRequest? ChangeRequest { get; }
 
-    /// <summary>Gets this side's transaction id that a <see cref="GesNetworkEventKind.ChangeAnswered"/> event answers; 0 for other events.</summary>
+    /// <summary>Gets the request of a <see cref="GesNetworkEventKind.CompensationRequested"/> event; <see langword="null"/> for other events.</summary>
+    public GesCompensationRequest? CompensationRequest { get; }
+
+    /// <summary>
+    /// Gets this side's transaction id that a <see cref="GesNetworkEventKind.ChangeAnswered"/> or
+    /// <see cref="GesNetworkEventKind.CompensationAnswered"/> event answers; 0 for other events.
+    /// </summary>
     public long Transaction { get; }
 
     /// <summary>
     /// Gets the reason of a <see cref="GesNetworkEventKind.ChangeAnswered"/> event: <see cref="GesTransactionReason.None"/>
-    /// when the owner applied the request, otherwise the reason it rejected it with; <see cref="GesTransactionReason.None"/>
-    /// for other events.
+    /// when the owner applied the request, otherwise the reason it rejected it with; of a
+    /// <see cref="GesNetworkEventKind.CompensationAnswered"/> event: <see cref="GesTransactionReason.None"/> when the owner
+    /// compensated it, otherwise why not; <see cref="GesTransactionReason.None"/> for other events.
     /// </summary>
     public GesTransactionReason Reason { get; }
 

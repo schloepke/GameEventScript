@@ -209,6 +209,22 @@ public enum GesTransactionReason : ushort
     Conflict = 15,
     /// <summary>The request may overwrite another writer's change of a type declared <c>without overwrite</c>.</summary>
     OverwriteForbidden = 16,
+    /// <summary>
+    /// The owner no longer holds the before-images of the transaction to compensate: its compensation window passed, the
+    /// window is 0, or the bound of images dropped them (specs/HostRuntime.md#compensation). Only compensation answers
+    /// and <see cref="IGesRuntimeObserver.CompensationFailed"/> carry it.
+    /// </summary>
+    Expired = 17,
+    /// <summary>
+    /// The owner never applied the transaction to compensate: it rejected, parked or never received it. Only compensation
+    /// answers and <see cref="IGesRuntimeObserver.CompensationFailed"/> carry it.
+    /// </summary>
+    NotFound = 18,
+    /// <summary>
+    /// The transaction to compensate was applied by a participant, which cannot be compensated. Only compensation answers
+    /// and <see cref="IGesRuntimeObserver.CompensationFailed"/> carry it.
+    /// </summary>
+    NotCompensable = 19,
 }
 
 /// <summary>

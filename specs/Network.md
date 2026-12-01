@@ -559,6 +559,17 @@ The receiver reports the answer as `changeAnswered` with the store index, the tr
 request: a request whose answer never arrives, for example because the connection closed, is settled by the host's
 [timeout](HostRuntime.md#change-requests) or `Reset`.
 
+A receiver whose host applied a request after its timeout [compensates](HostRuntime.md#compensation) it through the same
+route: `Compensate(id, type)` queues a compensation frame on the channel of the type's store and throws as a send does.
+The owner answers a compensation at once with `#notFound`, without an event, when the store does not accept changes or
+has no registered resolver, since it applied no request there. Otherwise it reports `compensationRequested` with the
+store index and a `GesCompensationRequest` of the resolver's party, the transaction id and the type; the host passes it
+to `CompensateChangeRequest` with the connection's `CompensationAnswers` sink (Swift `compensationAnswers`), which queues
+the answer as a change answer is queued. The receiver reports it as `compensationAnswered` with the store index, the
+transaction id and the reason (`None` when compensated); its host passes them to `ReceiveCompensationAnswer`. A
+compensation is sent once: the connection does not repeat it after a lost connection, and an unanswered one is settled
+by the host.
+
 ### Sending state
 
 > **Since: Unreleased**
@@ -1058,6 +1069,8 @@ byte:
 | `4` forget | receiver | varint count, at least 1; per object its identity |
 | `5` change request | receiver | varint transaction id, at least 1; a flags byte (bit `1` for an overwrite block, bit `2` for a key); with bit `2` the key, a kind byte (`0` Text, `1` Number) and a varint length followed by the UTF-8 bytes of a Text of 1 to 128 bytes or the 8 bytes Little Endian of an Int64; varint count, at least 1; per operation the varint store index, the verb byte (`0` `set` to `9` `removeAll` in the order of `GesChangeVerb`), an entry byte (`0` none, `1` an identity of the store's type, `2` an identity of its root, for `removeAll` only) followed by the identity, the field text (empty for none), the varint index, the operand as [value JSON](MessageFormat.md) text and the [base](HostRuntime.md#change-bases) form byte (`0` none, `1` absent, `2` bytes followed by a varint count of at most 8 and the bytes, `3` hash followed by its 8 bytes Little Endian) |
 | `6` change answer | owner | varint transaction id; the reason tag without `#`, empty when applied; the detail tag without `#`, empty for none; varint number of [parked conflicts](HostRuntime.md#parked-conflicts), 0 unless the reason is `conflict` |
+| `7` compensation | receiver | varint transaction id of the request to compensate, at least 1 |
+| `8` compensation answer | owner | varint transaction id; the reason tag without `#`, empty when compensated: `conflict`, `expired`, `notFound`, `notCompensable`, `ownerLimit` or `unreachable` |
 
 A page fills a frame up to the store frame limit. The receiver closes with `network.malformed` when a kind is unknown or
 sent by the wrong side, an index answer names another module than the oldest unanswered index request or lists an
@@ -1070,8 +1083,10 @@ verb or entry byte, a flags byte with a bit other than `1` and `2`, a key of an 
 bytes, a Number key whose length is not 8, an unknown base form, a base on a verb that carries none or of more
 than 8 bytes, a root identity on another verb or on a type without a root, an operand that is no value, a
 transaction id of 0 or no operation closes the owner with `network.malformed`; so does an answer with an unknown reason,
-a transaction id of 0, or a detail that is no tag name or comes with an application at the receiver. A change request
-frame sent by the owner or an answer sent by the receiver is a kind sent by the wrong side.
+a transaction id of 0, or a detail that is no tag name or comes with an application at the receiver. A compensation with
+a transaction id of 0 or bytes left over closes the owner with `network.malformed`, and a compensation answer with a
+transaction id of 0, a reason no compensation answers with or bytes left over closes the receiver. A change request or
+compensation frame sent by the owner or an answer sent by the receiver is a kind sent by the wrong side.
 
 ### Transports
 

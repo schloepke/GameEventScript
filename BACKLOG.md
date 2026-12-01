@@ -130,6 +130,20 @@ here.
 - A portable per-value size limit (Text scalars and List, Dice and Bytes items) checked by concatenation and
   conversion to Text, so that a host can run untrusted Programs without an outside memory bound. Runtime limits
   bound work and nesting today, not memory (specs/HostRuntime.md#memory).
+- Sagas: transaction blocks across several owners (step 5 phase D2–D4, drafted in phase D; D1, the compensation of
+  single change requests, is done). Until then such a block stays `#severalSources`, and a block on a read-only source
+  with a participant stays `#readOnly`. Agreed answers: a part for the host's own native participant counts as a
+  remote part (Q1, D3, Doctrine's model); compensation inverts only exact Int64 `add`/`subtract` of a whole field and
+  restores the before-image after a revision check otherwise, no `scale` inverse (Q2); a saga settles at its first
+  failure, `on failure of`/`on result of` fire once then, and `compensated` (false until every applied part
+  confirmed, false for good if one failed) with `CompensationFailed(id, part, reason)` reports the rest (Q3); the host
+  orders a non-compensable part last and more than one is `#severalSources` (Q4); compensation is always exempt from the
+  storage limit (Q5); a compensation is sent once and its silence or a lost connection reported `#unreachable`, never
+  retried (Q6); no `parts` field on `@Transaction` (Q7); the conservative warning `validate.sagaKeepType` for a block
+  that writes a `conflicts keep` type together with another type (Q8). Scope: parts, their order and settlement, keys
+  sent with every part, the own part's compensation (its before-images kept until the saga settles), participant parts
+  and `IGesCompensatingParticipant` (a participant without it cannot be compensated), participant late acceptance, the
+  warning, and cross-port frame and after-load cases.
 
 ## Language ports and distribution
 

@@ -991,3 +991,502 @@ steps:
         operations:
           - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "7" } }
 ```
+
+
+---
+
+## Test: a late acceptance is compensated
+
+A request the timeout settled `#unreachable` that the owner applies within the compensation window is compensated: the
+host sends the compensation through the request's route once, and the owner's confirmation sets the transaction's
+`compensated` field. The transaction stays `#unreachable`; a second confirmation is not taken.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: late-acceptance-compensated
+sources:
+  - name: late-acceptance-compensated.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  access: { Target: acceptsChanges }
+  routes: { Target: owner }
+  changeTimeoutMicroseconds: "1000"
+  compensationWindowMicroseconds: "5000"
+stepActions:
+  expire:
+    - advanceMicroseconds: "1000"
+  late:
+    - receiveChangeAnswer: { id: 1, decision: accept }
+      expectResult: false
+  confirm:
+    - receiveCompensationAnswer: { id: 1 }
+      expectResult: true
+    - receiveCompensationAnswer: { id: 1 }
+      expectResult: false
+```
+
+### Source code under test
+
+```ges
+module main
+on Write(target as @Target) {
+  let t be transaction { set target.strength to 7 }
+  emit on failure of t Failed(t: t)
+}
+on Failed(t) {}
+on Check(t) { emit Compensated(status: t.status, reason: t.reason, compensated: t.compensated) }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| write | Write | completion | |
+| expire | Check | completion | |
+| late | Check | completion | |
+| confirm | Check | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  write:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local: []
+    changeSends:
+      - id: 1
+        route: owner
+        operations:
+          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "7" } }
+    compensations: []
+  expire:
+    input:
+      args: [{ name: t, value: { type: ":Handle", value: "@Transaction:1" } }]
+    local:
+      - { name: Failed, args: [{ name: t, value: { type: ":Handle", value: "@Transaction:1" } }] }
+      - name: Compensated
+        args:
+          - { name: status, value: { type: ":Tag", value: "rejected" } }
+          - { name: reason, value: { type: ":Tag", value: "unreachable" } }
+          - { name: compensated, value: { type: ":Boolean", value: false } }
+    compensations: []
+  late:
+    input:
+      args: [{ name: t, value: { type: ":Handle", value: "@Transaction:1" } }]
+    local:
+      - name: Compensated
+        args:
+          - { name: status, value: { type: ":Tag", value: "rejected" } }
+          - { name: reason, value: { type: ":Tag", value: "unreachable" } }
+          - { name: compensated, value: { type: ":Boolean", value: false } }
+    compensations:
+      - { event: compensate, id: 1, route: owner, type: Target }
+  confirm:
+    input:
+      args: [{ name: t, value: { type: ":Handle", value: "@Transaction:1" } }]
+    local:
+      - name: Compensated
+        args:
+          - { name: status, value: { type: ":Tag", value: "rejected" } }
+          - { name: reason, value: { type: ":Tag", value: "unreachable" } }
+          - { name: compensated, value: { type: ":Boolean", value: true } }
+    compensations: []
+```
+
+---
+
+## Test: a failed compensation is reported
+
+An owner that cannot compensate answers with its reason; the host reports the failure to its observer, leaves
+`compensated` false and takes no further late answer for the request.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: late-compensation-fails
+sources:
+  - name: late-compensation-fails.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  access: { Target: acceptsChanges }
+  routes: { Target: owner }
+  changeTimeoutMicroseconds: "1000"
+  compensationWindowMicroseconds: "5000"
+stepActions:
+  expire:
+    - advanceMicroseconds: "1000"
+  late:
+    - receiveChangeAnswer: { id: 1, decision: accept }
+      expectResult: false
+    - receiveCompensationAnswer: { id: 1, reason: conflict }
+      expectResult: true
+  again:
+    - receiveChangeAnswer: { id: 1, decision: accept }
+      expectResult: false
+```
+
+### Source code under test
+
+```ges
+module main
+on Write(target as @Target) {
+  let t be transaction { set target.strength to 7 }
+  emit on failure of t Failed(t: t)
+}
+on Failed(t) {}
+on Check(t) { emit Compensated(status: t.status, reason: t.reason, compensated: t.compensated) }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| write | Write | completion | |
+| expire | Check | completion | |
+| late | Check | completion | |
+| again | Check | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  write:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local: []
+    changeSends:
+      - id: 1
+        route: owner
+        operations:
+          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "7" } }
+    compensations: []
+  expire:
+    input:
+      args: [{ name: t, value: { type: ":Handle", value: "@Transaction:1" } }]
+    local:
+      - { name: Failed, args: [{ name: t, value: { type: ":Handle", value: "@Transaction:1" } }] }
+      - name: Compensated
+        args:
+          - { name: status, value: { type: ":Tag", value: "rejected" } }
+          - { name: reason, value: { type: ":Tag", value: "unreachable" } }
+          - { name: compensated, value: { type: ":Boolean", value: false } }
+    compensations: []
+  late:
+    input:
+      args: [{ name: t, value: { type: ":Handle", value: "@Transaction:1" } }]
+    local:
+      - name: Compensated
+        args:
+          - { name: status, value: { type: ":Tag", value: "rejected" } }
+          - { name: reason, value: { type: ":Tag", value: "unreachable" } }
+          - { name: compensated, value: { type: ":Boolean", value: false } }
+    compensations:
+      - { event: compensate, id: 1, route: owner, type: Target }
+      - { event: failed, id: 1, reason: conflict }
+  again:
+    input:
+      args: [{ name: t, value: { type: ":Handle", value: "@Transaction:1" } }]
+    local:
+      - name: Compensated
+        args:
+          - { name: status, value: { type: ":Tag", value: "rejected" } }
+          - { name: reason, value: { type: ":Tag", value: "unreachable" } }
+          - { name: compensated, value: { type: ":Boolean", value: false } }
+    compensations: []
+```
+
+---
+
+## Test: an unanswered compensation fails unreachable
+
+A compensation the owner does not answer within the change request timeout fails `#unreachable`; the host does not
+send it again.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: late-compensation-unanswered
+sources:
+  - name: late-compensation-unanswered.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  access: { Target: acceptsChanges }
+  routes: { Target: owner }
+  changeTimeoutMicroseconds: "1000"
+  compensationWindowMicroseconds: "5000"
+stepActions:
+  expire:
+    - advanceMicroseconds: "1000"
+  late:
+    - receiveChangeAnswer: { id: 1, decision: accept }
+      expectResult: false
+  early:
+    - advanceMicroseconds: "999"
+  silent:
+    - advanceMicroseconds: "1"
+```
+
+### Source code under test
+
+```ges
+module main
+on Write(target as @Target) {
+  let t be transaction { set target.strength to 7 }
+  emit on failure of t Failed(t: t)
+}
+on Failed(t) {}
+on Check(t) { emit Compensated(status: t.status, reason: t.reason, compensated: t.compensated) }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| write | Write | completion | |
+| expire | Check | completion | |
+| late | Check | completion | |
+| early | Check | completion | |
+| silent | Check | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  write:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local: []
+    changeSends:
+      - id: 1
+        route: owner
+        operations:
+          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "7" } }
+    compensations: []
+  expire:
+    input:
+      args: [{ name: t, value: { type: ":Handle", value: "@Transaction:1" } }]
+    local:
+      - { name: Failed, args: [{ name: t, value: { type: ":Handle", value: "@Transaction:1" } }] }
+      - name: Compensated
+        args:
+          - { name: status, value: { type: ":Tag", value: "rejected" } }
+          - { name: reason, value: { type: ":Tag", value: "unreachable" } }
+          - { name: compensated, value: { type: ":Boolean", value: false } }
+    compensations: []
+  late:
+    input:
+      args: [{ name: t, value: { type: ":Handle", value: "@Transaction:1" } }]
+    local:
+      - name: Compensated
+        args:
+          - { name: status, value: { type: ":Tag", value: "rejected" } }
+          - { name: reason, value: { type: ":Tag", value: "unreachable" } }
+          - { name: compensated, value: { type: ":Boolean", value: false } }
+    compensations:
+      - { event: compensate, id: 1, route: owner, type: Target }
+  early:
+    input:
+      args: [{ name: t, value: { type: ":Handle", value: "@Transaction:1" } }]
+    local:
+      - name: Compensated
+        args:
+          - { name: status, value: { type: ":Tag", value: "rejected" } }
+          - { name: reason, value: { type: ":Tag", value: "unreachable" } }
+          - { name: compensated, value: { type: ":Boolean", value: false } }
+    compensations: []
+  silent:
+    input:
+      args: [{ name: t, value: { type: ":Handle", value: "@Transaction:1" } }]
+    local:
+      - name: Compensated
+        args:
+          - { name: status, value: { type: ":Tag", value: "rejected" } }
+          - { name: reason, value: { type: ":Tag", value: "unreachable" } }
+          - { name: compensated, value: { type: ":Boolean", value: false } }
+    compensations:
+      - { event: failed, id: 1, reason: unreachable }
+```
+
+---
+
+## Test: a late acceptance after the window is not compensated
+
+Once the compensation window has passed, the host has forgotten the request, and a late acceptance sends nothing.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: late-acceptance-after-window
+sources:
+  - name: late-acceptance-after-window.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  access: { Target: acceptsChanges }
+  routes: { Target: owner }
+  changeTimeoutMicroseconds: "1000"
+  compensationWindowMicroseconds: "1000"
+stepActions:
+  expire:
+    - advanceMicroseconds: "1000"
+  late:
+    - advanceMicroseconds: "1000"
+    - receiveChangeAnswer: { id: 1, decision: accept }
+      expectResult: false
+```
+
+### Source code under test
+
+```ges
+module main
+on Write(target as @Target) {
+  let t be transaction { set target.strength to 7 }
+  emit on failure of t Failed(t: t)
+}
+on Failed(t) {}
+on Check(t) { emit Compensated(status: t.status, reason: t.reason, compensated: t.compensated) }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| write | Write | completion | |
+| expire | Check | completion | |
+| late | Check | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  write:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local: []
+    changeSends:
+      - id: 1
+        route: owner
+        operations:
+          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "7" } }
+    compensations: []
+  expire:
+    input:
+      args: [{ name: t, value: { type: ":Handle", value: "@Transaction:1" } }]
+    local:
+      - { name: Failed, args: [{ name: t, value: { type: ":Handle", value: "@Transaction:1" } }] }
+      - name: Compensated
+        args:
+          - { name: status, value: { type: ":Tag", value: "rejected" } }
+          - { name: reason, value: { type: ":Tag", value: "unreachable" } }
+          - { name: compensated, value: { type: ":Boolean", value: false } }
+    compensations: []
+  late:
+    input:
+      args: [{ name: t, value: { type: ":Handle", value: "@Transaction:1" } }]
+    local:
+      - name: Compensated
+        args:
+          - { name: status, value: { type: ":Tag", value: "rejected" } }
+          - { name: reason, value: { type: ":Tag", value: "unreachable" } }
+          - { name: compensated, value: { type: ":Boolean", value: false } }
+    compensations: []
+```
+
+---
+
+## Test: without a window a late acceptance is not compensated
+
+With the default compensation window of zero the host remembers no request the timeout settled.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: late-acceptance-without-window
+sources:
+  - name: late-acceptance-without-window.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  access: { Target: acceptsChanges }
+  routes: { Target: owner }
+  changeTimeoutMicroseconds: "1000"
+  compensationWindowMicroseconds: "0"
+stepActions:
+  expire:
+    - advanceMicroseconds: "1000"
+  late:
+    - receiveChangeAnswer: { id: 1, decision: accept }
+      expectResult: false
+```
+
+### Source code under test
+
+```ges
+module main
+on Write(target as @Target) {
+  let t be transaction { set target.strength to 7 }
+  emit on failure of t Failed(t: t)
+}
+on Failed(t) {}
+on Check(t) { emit Compensated(status: t.status, reason: t.reason, compensated: t.compensated) }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| write | Write | completion | |
+| expire | Check | completion | |
+| late | Check | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  write:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local: []
+    changeSends:
+      - id: 1
+        route: owner
+        operations:
+          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "7" } }
+    compensations: []
+  expire:
+    input:
+      args: [{ name: t, value: { type: ":Handle", value: "@Transaction:1" } }]
+    local:
+      - { name: Failed, args: [{ name: t, value: { type: ":Handle", value: "@Transaction:1" } }] }
+      - name: Compensated
+        args:
+          - { name: status, value: { type: ":Tag", value: "rejected" } }
+          - { name: reason, value: { type: ":Tag", value: "unreachable" } }
+          - { name: compensated, value: { type: ":Boolean", value: false } }
+    compensations: []
+  late:
+    input:
+      args: [{ name: t, value: { type: ":Handle", value: "@Transaction:1" } }]
+    local:
+      - name: Compensated
+        args:
+          - { name: status, value: { type: ":Tag", value: "rejected" } }
+          - { name: reason, value: { type: ":Tag", value: "unreachable" } }
+          - { name: compensated, value: { type: ":Boolean", value: false } }
+    compensations: []
+```

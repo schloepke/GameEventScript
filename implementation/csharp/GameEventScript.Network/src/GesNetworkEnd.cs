@@ -98,6 +98,18 @@ public enum GesNetworkEndEventKind
     /// </summary>
     ChangeAnswered,
 
+    /// <summary>
+    /// The other side asked this owner to compensate a change request; <see cref="GesNetworkEndEvent.CompensationRequest"/>
+    /// holds it and <see cref="GesNetworkEndEvent.Route"/> tells the store index of the request's first operation.
+    /// </summary>
+    CompensationRequested,
+
+    /// <summary>
+    /// The owner answered a compensation this side sent: <see cref="GesNetworkEndEvent.Transaction"/> and
+    /// <see cref="GesNetworkEndEvent.Reason"/> tell the answer.
+    /// </summary>
+    CompensationAnswered,
+
     /// <summary>The last event of a poll that reported at least one message or tick.</summary>
     Received
 }
@@ -123,6 +135,7 @@ public readonly ref struct GesNetworkEndEvent
         Bytes = source.Bytes;
         Total = source.Total;
         ChangeRequest = source.ChangeRequest;
+        CompensationRequest = source.CompensationRequest;
         Transaction = source.Transaction;
         Reason = source.Reason;
         Conflicts = source.Conflicts;
@@ -177,12 +190,19 @@ public readonly ref struct GesNetworkEndEvent
     /// <summary>Gets the request of a <see cref="GesNetworkEndEventKind.ChangeRequested"/> event; <see langword="null"/> for other events.</summary>
     public GesChangeRequest? ChangeRequest { get; }
 
-    /// <summary>Gets this side's transaction id that a <see cref="GesNetworkEndEventKind.ChangeAnswered"/> event answers; 0 for other events.</summary>
+    /// <summary>Gets the request of a <see cref="GesNetworkEndEventKind.CompensationRequested"/> event; <see langword="null"/> for other events.</summary>
+    public GesCompensationRequest? CompensationRequest { get; }
+
+    /// <summary>
+    /// Gets this side's transaction id that a <see cref="GesNetworkEndEventKind.ChangeAnswered"/> or
+    /// <see cref="GesNetworkEndEventKind.CompensationAnswered"/> event answers; 0 for other events.
+    /// </summary>
     public long Transaction { get; }
 
     /// <summary>
     /// Gets the reason of a <see cref="GesNetworkEndEventKind.ChangeAnswered"/> event: <see cref="GesTransactionReason.None"/>
-    /// when the owner applied the request; <see cref="GesTransactionReason.None"/> for other events.
+    /// when the owner applied the request; of a <see cref="GesNetworkEndEventKind.CompensationAnswered"/> event:
+    /// <see cref="GesTransactionReason.None"/> when the owner compensated it; <see cref="GesTransactionReason.None"/> for other events.
     /// </summary>
     public GesTransactionReason Reason { get; }
 
@@ -215,6 +235,8 @@ internal static class GesNetworkEnds
         GesNetworkEventKind.StoreUpdated => GesNetworkEndEventKind.StoreUpdated,
         GesNetworkEventKind.ChangeRequested => GesNetworkEndEventKind.ChangeRequested,
         GesNetworkEventKind.ChangeAnswered => GesNetworkEndEventKind.ChangeAnswered,
+        GesNetworkEventKind.CompensationRequested => GesNetworkEndEventKind.CompensationRequested,
+        GesNetworkEventKind.CompensationAnswered => GesNetworkEndEventKind.CompensationAnswered,
         _ => GesNetworkEndEventKind.TransferCancelled,
     };
 

@@ -282,6 +282,16 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   frame 5 carries it with flags bit `2`. The owner answers a repeat of the same party and key with the first result, a
   pending one when it settles; `request.key` in `on changeRequest` reads it (specs/HostRuntime.md#change-requests,
   specs/Network.md#change-requests).
+- Compensation of change requests: an owner with `GesHostBuilder.WithCompensationWindow` keeps the before-images of
+  the requests it applies (bounded by `GesRuntimeLimits.MaxCompensationImages`, 4096) and
+  `CompensateChangeRequest` undoes one as a new transaction, exempt from the storage limit: an exact Int64
+  `add`/`subtract` is inverted, any other entry gets its before-image back when it has not moved since, else the answer
+  is `#conflict`; `#expired`, `#notFound` and `#notCompensable` answer only a compensation. A writer within its window
+  compensates a request the owner accepts after the writer reported it `#unreachable`
+  (`IGesChangeRoute.Compensate`, `ReceiveCompensationAnswer`); the transaction keeps `#unreachable`, the new
+  `@Transaction` field `compensated` turns true on the owner's confirmation and a failure reaches
+  `IGesRuntimeObserver.CompensationFailed`. Network store frames `7` and `8` carry the compensation and its answer
+  (specs/HostRuntime.md#compensation, specs/Network.md#change-requests).
 - Deferred sends: `emit on change of @Unit(id) Changed(...)` (and `publish on`, with `creation`, `removal`,
   `success`, `failure` or `result` of a handle, store or transaction) sends the message once the event occurs;
   `every` with `named 'key'` repeats it until `cancel 'key'`, and `as name` binds the affected entry for the message

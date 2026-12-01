@@ -49,6 +49,14 @@ public sealed partial class GesNetworkConnection
     public IGesChangeAnswerSink ChangeAnswers => _changeEnd ??= new ChangeEnd(this);
 
     /// <summary>
+    /// Gets the sink an owner host passes to <see cref="GameEventScriptHost.CompensateChangeRequest"/> with the request of a
+    /// <see cref="GesNetworkEventKind.CompensationRequested"/> event; it sends the answer to the other side, which reports it
+    /// as a <see cref="GesNetworkEventKind.CompensationAnswered"/> event. An answer the send queue cannot take closes the
+    /// connection with <c>network.queueFull</c>; on a connection that is no longer connected it is dropped.
+    /// </summary>
+    public IGesCompensationSink CompensationAnswers => _changeEnd ??= new ChangeEnd(this);
+
+    /// <summary>
     /// Sends the answer to a change request this side received to the other side, which reports it as a
     /// <see cref="GesNetworkEventKind.ChangeAnswered"/> event. An answer waits in the send queue regardless of its byte
     /// limit. Never throws for the connection's state.
@@ -88,6 +96,32 @@ public sealed partial class GesNetworkConnection
         if (!HasStoreRoom(_storeFrame.Length, false)) return GesNetworkSendStatus.QueueFull;
         EnqueueStoreFrame(index, _storeFrame.Span);
         return GesNetworkSendStatus.Queued;
+    }
+
+    // Owner: queues a compensation answer on a store's channel, regardless of the byte limit; the reason's tag, empty when
+    // the owner compensated the request.
+    private GesNetworkSendStatus SendCompensationAnswer(int index, long transaction, GesTransactionReason reason)
+    {
+        _storeFrame.Clear();
+        _storeFrame.WriteByte(Link.CompensationAnswer);
+        _storeFrame.WriteVarint((ulong)transaction);
+        _storeFrame.WriteText(reason == GesTransactionReason.None ? string.Empty : GesTransactionLog.ReasonTag(reason));
+        if (!HasStoreRoom(_storeFrame.Length, false)) return GesNetworkSendStatus.QueueFull;
+        EnqueueStoreFrame(index, _storeFrame.Span);
+        return GesNetworkSendStatus.Queued;
+    }
+
+    // Writer: queues the compensation of a request on the channel of the store its first operation named; sent once.
+    private void SendCompensation(long transactionId, string typeName)
+    {
+        if (transactionId < 1) throw new ArgumentException("A compensation names a transaction id.", nameof(transactionId));
+        if (State != GesNetworkState.Connected) throw new InvalidOperationException("The connection is not connected.");
+        var index = StoreIndex(typeName, false);
+        _storeFrame.Clear();
+        _storeFrame.WriteByte(Link.Compensate);
+        _storeFrame.WriteVarint((ulong)transactionId);
+        if (!HasStoreRoom(_storeFrame.Length, true)) throw new InvalidOperationException("The send queue is full.");
+        EnqueueStoreFrame(index, _storeFrame.Span);
     }
 
     // Writer: queues the operations of a block as one change request on the channel of its first operation's store.
@@ -199,14 +233,22 @@ public sealed partial class GesNetworkConnection
         _ => throw new GesWireException(GesWireException.TypeMismatch, "base"),
     };
 
-    // Handles a change request at the owner or an answer at the receiver. False when it closed the connection.
+    // Handles a change request or a compensation at the owner, or an answer to one at the receiver. False when it closed the
+    // connection.
     private bool ReceiveChangeFrame(int index, Link link, ReadOnlySpan<byte> message)
     {
-        var request = message[0] == Link.ChangeRequest;
+        var kind = message[0];
+        var request = kind is Link.ChangeRequest or Link.Compensate;
         if (request != link.Owner) return Fail(GesNetworkCodes.Malformed);
         try
         {
-            return request ? ReceiveChangeRequest(index, message) : ReceiveChangeAnswer(index, message);
+            return kind switch
+            {
+                Link.ChangeRequest => ReceiveChangeRequest(index, message),
+                Link.ChangeAnswer => ReceiveChangeAnswer(index, message),
+                Link.Compensate => ReceiveCompensation(index, message),
+                _ => ReceiveCompensationAnswer(index, message),
+            };
         }
         catch (GesWireException exception)
         {
@@ -276,7 +318,7 @@ public sealed partial class GesNetworkConnection
         var conflicts = cursor.ReadVarint();
         if (!cursor.AtEnd || transaction < 1 || conflicts > int.MaxValue) return Fail(GesNetworkCodes.Malformed);
         var reason = GesTransactionReason.None;
-        if (tag.Length > 0 && !TryReason(tag, out reason)) return Fail(GesNetworkCodes.Malformed);
+        if (tag.Length > 0 && (!TryReason(tag, out reason) || reason > GesTransactionReason.OverwriteForbidden)) return Fail(GesNetworkCodes.Malformed);
         if (detail.Length > 0 && (reason == GesTransactionReason.None || !IsDetail(detail))) return Fail(GesNetworkCodes.Malformed);
         if (conflicts > 0 && reason != GesTransactionReason.Conflict) return Fail(GesNetworkCodes.Malformed);
         // An answer event carries its conflicts in the transfer id slot, which it does not use otherwise.
@@ -284,10 +326,42 @@ public sealed partial class GesNetworkConnection
             || Fail(GesNetworkCodes.QueueFull);
     }
 
-    // The reason of a rejection tag, such as noRight.
+    // Owner: reads a compensation. A store that does not accept changes, or one this side does not bind, never applied a
+    // request, so it answers #notFound at once; otherwise the host compensates it.
+    private bool ReceiveCompensation(int index, ReadOnlySpan<byte> message)
+    {
+        var cursor = new GesWireCursor(message.Slice(1));
+        var transaction = checked((long)cursor.ReadVarint());
+        if (!cursor.AtEnd || transaction < 1) return Fail(GesNetworkCodes.Malformed);
+        var link = _storeLinks[index];
+        if (!link.Store.AcceptsChanges || link.Binding is null) return Answered(SendCompensationAnswer(index, transaction, GesTransactionReason.NotFound));
+        var received = new GesCompensationRequest(link.Party, transaction, link.Type.Name);
+        return ReserveEvent(GesNetworkEventKind.CompensationRequested, index, 0, Counter.None, string.Empty, string.Empty, false, -1, 0, 0, out _, received)
+            || Fail(GesNetworkCodes.QueueFull);
+    }
+
+    // Receiver: reads a compensation answer and reports it.
+    private bool ReceiveCompensationAnswer(int index, ReadOnlySpan<byte> message)
+    {
+        var cursor = new GesWireCursor(message.Slice(1));
+        var transaction = checked((long)cursor.ReadVarint());
+        var tag = cursor.ReadText(Link.MaxModuleBytes);
+        if (!cursor.AtEnd || transaction < 1) return Fail(GesNetworkCodes.Malformed);
+        var reason = GesTransactionReason.None;
+        if (tag.Length > 0 && (!TryReason(tag, out reason) || !IsCompensationReason(reason))) return Fail(GesNetworkCodes.Malformed);
+        return ReserveEvent(GesNetworkEventKind.CompensationAnswered, index, 0, Counter.None, string.Empty, string.Empty, false, 0, transaction, (long)reason, out _)
+            || Fail(GesNetworkCodes.QueueFull);
+    }
+
+    // The reasons an owner answers a compensation with.
+    private static bool IsCompensationReason(GesTransactionReason reason)
+        => reason is GesTransactionReason.None or GesTransactionReason.Conflict or GesTransactionReason.Expired or GesTransactionReason.NotFound
+            or GesTransactionReason.NotCompensable or GesTransactionReason.OwnerLimit or GesTransactionReason.Unreachable;
+
+    // The reason of a rejection or compensation tag, such as noRight or expired.
     private static bool TryReason(string tag, out GesTransactionReason reason)
     {
-        for (var candidate = GesTransactionReason.StorageLimit; candidate <= GesTransactionReason.OverwriteForbidden; candidate++)
+        for (var candidate = GesTransactionReason.StorageLimit; candidate <= GesTransactionReason.NotCompensable; candidate++)
         {
             if (!string.Equals(GesTransactionLog.ReasonTag(candidate), tag, StringComparison.Ordinal)) continue;
             reason = candidate;
@@ -313,10 +387,22 @@ public sealed partial class GesNetworkConnection
     }
 
     // The route and the answer sink of a connection.
-    private sealed class ChangeEnd(GesNetworkConnection connection) : IGesChangeRoute, IGesChangeAnswerSink
+    private sealed class ChangeEnd(GesNetworkConnection connection) : IGesChangeRoute, IGesChangeAnswerSink, IGesCompensationSink
     {
         public void Send(long transactionId, GesValue key, IReadOnlyList<GesChangeOperation> operations, bool overwrite)
             => connection.SendChangeRequest(transactionId, key, operations, overwrite);
+
+        public void Compensate(long transactionId, string typeName) => connection.SendCompensation(transactionId, typeName);
+
+        public void CompensationAnswered(GesCompensationRequest request, GesTransactionReason reason)
+        {
+            if (request is null) throw new ArgumentNullException(nameof(request));
+            if (!IsCompensationReason(reason)) throw new ArgumentException($"The reason {reason} answers no compensation.", nameof(reason));
+            // As a change answer: one the queue cannot take would leave the writer waiting, so it closes the connection.
+            if (connection.State == GesNetworkState.Connected && connection.Network.FindStore(request.TypeName) is { } store && connection._storeLinks[store.Index].Owner
+                && connection.SendCompensationAnswer(store.Index, request.Transaction, reason) != GesNetworkSendStatus.Queued)
+                connection.Fail(GesNetworkCodes.QueueFull);
+        }
 
         public void ChangeAnswered(GesChangeRequest request, GesChangeAnswer answer)
         {

@@ -936,7 +936,7 @@ The optional Sockets package (C# `GameEventScript.Network.Sockets`, .NET 8; Swif
 | encryption | `sealed class GesNetworkKey` with `Generate()`, `FromPrivateKey(privateKey)`, `PublicKey` (span), `CopyPrivateKey(destination)`; `enum GesNetworkSecurity` with `None`, `Encrypted`, `Verified` | `struct GesNetworkKey` with `generate()`, `init(privateKey:)` (throwing), `publicKey`, `copyPrivateKey(into:)` (throwing); `enum GesNetworkSecurity` with `none`, `encrypted`, `verified` |
 | codes | `static class GesNetworkCodes` with `const string` members | `enum GesNetworkCodes` with `static let` members |
 | stores *(Since: Unreleased)* | owner `Own(type, resolver, party)` with optional party; receiver `Fetch(type, module)` and `Resolve(handles)` returning `GesNetworkSendStatus`, `Store(type)` returning the cache `GesStore`, `Resolver(type)` reading it; event kind `StoreUpdated` with the store index in `Route`; option `MaxStoreBytes`; code `StoreFailed` ([stores](Network.md#stores)) | `own(_:resolver:party:)`, `fetch(_:module:)`, `resolve(_:)`, `store(_:)`, `resolver(_:)`, all throwing; event kind `storeUpdated`; option `maxStoreBytes`; code `storeFailed` |
-| change requests *(Since: Unreleased)* | `ChangeRoute` (`IGesChangeRoute`) for a writer host's `WithChangeRoute`, `ChangeAnswers` (`IGesChangeAnswerSink`) for the owner's `SubmitChangeRequest`, `AnswerChange(request, reason, detail, conflicts)` with optional detail and [parked conflicts](HostRuntime.md#parked-conflicts) returning `GesNetworkSendStatus`; event kinds `ChangeRequested` with `ChangeRequest` and `ChangeAnswered` with `Transaction`, `Reason`, `Detail` and `Conflicts`, both with the store index in `Route`; `Own` requires a party of at least 1 on a store that accepts changes ([change requests](Network.md#change-requests)) | `changeRoute` (`GesChangeRoute`), `changeAnswers` (`GesChangeAnswerSink`), `answerChange(_:reason:detail:conflicts:)` (throwing) with defaulted detail and conflicts; event kinds `changeRequested` with `changeRequest` and `changeAnswered` with `transaction`, `reason`, `detail` and `conflicts` |
+| change requests *(Since: Unreleased)* | `ChangeRoute` (`IGesChangeRoute`) for a writer host's `WithChangeRoute`, `ChangeAnswers` (`IGesChangeAnswerSink`) for the owner's `SubmitChangeRequest`, `AnswerChange(request, reason, detail, conflicts)` with optional detail and [parked conflicts](HostRuntime.md#parked-conflicts) returning `GesNetworkSendStatus`; event kinds `ChangeRequested` with `ChangeRequest` and `ChangeAnswered` with `Transaction`, `Reason`, `Detail` and `Conflicts`, both with the store index in `Route`; `CompensationAnswers` (`IGesCompensationSink`) for the owner's `CompensateChangeRequest`, event kinds `CompensationRequested` with `CompensationRequest` and `CompensationAnswered` with `Transaction` and `Reason`; `Own` requires a party of at least 1 on a store that accepts changes ([change requests](Network.md#change-requests)) | `changeRoute` (`GesChangeRoute`), `changeAnswers` (`GesChangeAnswerSink`), `answerChange(_:reason:detail:conflicts:)` (throwing) with defaulted detail and conflicts; event kinds `changeRequested` with `changeRequest` and `changeAnswered` with `transaction`, `reason`, `detail` and `conflicts`; `compensationAnswers` (`GesCompensationSink`), event kinds `compensationRequested` with `compensationRequest` and `compensationAnswered` with `transaction` and `reason` |
 | ticks | `BeginTick()`, `Include(route)`, `EndTick()` returning `GesNetworkSendStatus`; event kind `Tick` with `TickNumber` | `beginTick()`, `include(route:)`, `endTick()`, all throwing; event kind `tick` with `tickNumber` |
 | simulated network | `GesNetworkSimulator(client, server, seed, latencyMicroseconds, jitterMicroseconds, lossPerMille, duplicatePerMille, reorder)` with optional last three and `Advance(now)` | `GesNetworkSimulator(client:server:seed:latencyMicroseconds:jitterMicroseconds:lossPerMille:duplicatePerMille:reorder:)` (throwing) with defaulted last three and `advance(_:)` |
 | transport plug-ins | interfaces `IGesNetworkLink` (`Connection`, `Receive(now)`, `Transmit()`), `IGesNetworkConnector` (`Transport`, `Connect(connection)`), `IGesNetworkAcceptor` (`Accept(now)`) | protocols `GesNetworkLink` (`connection`, `receive(now:)`, `transmit()`, `close()`), `GesNetworkConnector` (`transport`, `connect(_:)`), `GesNetworkAcceptor` (`accept(now:)` returning its `Accepted` link type, `close()`), throwing where they do I/O |
@@ -1013,9 +1013,10 @@ nesting depth, dice count, dice sides, named timers, the transaction log, pendin
 | `MaxPendingTransactions` | 64 |
 | `MaxIdempotencyKeys` | 1,024 |
 | `MaxIdempotencyKeysPerParty` | 256 |
+| `MaxCompensationImages` | 4,096 |
 
 A nonpositive value disables the processed-event, queue, execution-step, loop,
-range, generated-item, value-depth, dice-count, dice-side, named-timer, pending-transaction or idempotency-key limit. A nonpositive register
+range, generated-item, value-depth, dice-count, dice-side, named-timer, pending-transaction, idempotency-key or compensation-image limit. A nonpositive register
 limit selects the portable default capacity of 512, and a nonpositive
 `MaxTransactionLog` the default of 64 logged transactions ([Host runtime](HostRuntime.md#transaction-log); *Since: Unreleased*). Call depth is clamped to the
 encoded `u16` range for linking; zero permits only root handlers. Random scope
@@ -1571,6 +1572,13 @@ receives the declarations, the host one resolver per type that reads state. Cont
 | pending limit | `GesRuntimeLimits.MaxPendingTransactions`, 64 by default | `maxPendingTransactions` |
 | route | `GesHostBuilder.WithChangeRoute(type, route)` with `interface IGesChangeRoute { void Send(transactionId, key, operations, overwrite) }` (key Nothing for none) | `withChangeRoute(_:for:) throws` with `protocol GesChangeRoute` and `send(_:key:operations:overwrite:) throws` (key nil for none) |
 | owner's answer | `GameEventScriptHost.ReceiveChangeAnswer(transactionId, reason, detail = null, conflicts = 0)` returning `bool` | `receiveChangeAnswer(_:reason:detail:conflicts:) throws -> Bool` |
+| compensation window | `GesHostBuilder.WithCompensationWindow(microseconds)` (0 or less, the default, keeps nothing) | `withCompensationWindow(_:)` |
+| compensation images | `GesRuntimeLimits.MaxCompensationImages`, 4096 by default | `maxCompensationImages` |
+| compensation request | `sealed class GesCompensationRequest(author, transaction, typeName)` with `Author`, `Transaction`, `TypeName` | `struct GesCompensationRequest` with `init(author:transaction:typeName:) throws`, `author`, `transaction`, `typeName` |
+| compensate | `GameEventScriptHost.CompensateChangeRequest(request, sink)` with `interface IGesCompensationSink { CompensationAnswered(request, reason) }` | `compensateChangeRequest(_:sink:)` with `protocol GesCompensationSink` and `compensationAnswered(_:reason:)` |
+| send compensation | `IGesChangeRoute.Compensate(transactionId, typeName)` | `GesChangeRoute.compensate(_:typeName:) throws` |
+| owner's compensation answer | `GameEventScriptHost.ReceiveCompensationAnswer(transactionId, reason)` returning `bool` | `receiveCompensationAnswer(_:reason:) throws -> Bool` |
+| failed compensation | `IGesRuntimeObserver.CompensationFailed(id, part, reason)` (part 0 in this version) | `compensationFailed(_:part:reason:)` |
 
 - An operation's constructor throws `ArgumentException` (Swift `GesApiError.invalidArgument`) for an entry, field or
   index that does not fit the verb: every verb but `RemoveAll` names an entry of the type, `RemoveAll` none or a root
@@ -1592,7 +1600,13 @@ receives the declarations, the host one resolver per type that reads state. Cont
   decision of a validator, a throwing validator and a throwing participant reject with `Undecided`; a null decision of a
   participant leaves the request pending.
 - `GesTransactionReason` adds `NoRight` (9), `Refused` (10), `Undecided` (11), `OwnerLimit` (12), `Unreachable` (13),
-  `PendingLimit` (14), `Conflict` (15) and `OverwriteForbidden` (16).
+  `PendingLimit` (14), `Conflict` (15), `OverwriteForbidden` (16), and for [compensation](HostRuntime.md#compensation)
+  answers only `Expired` (17), `NotFound` (18) and `NotCompensable` (19).
+- `CompensateChangeRequest` answers `OwnerLimit` before it returns when the queue is full; otherwise the sink receives
+  the answer once during `ExecuteFrame`, and a repeat answers the first result. `ReceiveCompensationAnswer` throws
+  `ArgumentException` (Swift `GesApiError.invalidArgument`) for an undefined reason and returns false for an id whose
+  compensation the host does not await. A route's `Compensate` is called once; a throwing call fails the compensation
+  with `Unreachable`.
 
 ## Diagnostics and failure transport
 

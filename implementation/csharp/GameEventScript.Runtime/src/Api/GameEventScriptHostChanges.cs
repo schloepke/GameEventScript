@@ -16,17 +16,26 @@ public sealed partial class GameEventScriptHost
     // Change requests (specs/HostRuntime.md#change-requests). The owner side: the requests waiting for the next message
     // boundary, the native checks by type and the requests a participant has yet to answer. The writer side shares the
     // pending list: a block sent through a route waits there, without request or sink, for the owner's answer.
-    private Queue<(GesChangeRequest Request, IGesChangeAnswerSink Sink)>? _changeWork;
+    private Queue<ChangeWork>? _changeWork;
     private List<PendingChange>? _pendingChanges;
     private Dictionary<string, IGesChangeValidator>? _changeValidators;
     private Dictionary<string, IGesChangeParticipant>? _changeParticipants;
     private long _changeTimeout;
     private List<(GesHandle Entry, GesValue Current, GesValue Proposed)>? _changeScratch;
 
+    // Compensation (specs/HostRuntime.md#compensation). The owner keeps the before-images of the requests it committed for
+    // the window; the writer remembers the routed requests the timeout settled for the window, and the late-accepted ones
+    // whose compensation it awaits.
+    private readonly GesCompensationImages _compensationImages = new();
+    private List<LateChange>? _lateChanges;
+    private int _compensationDeadlines;
+
     private int ChangeWorkCount => _changeWork?.Count ?? 0;
 
-    // Whether a pending request expires at a deadline, which keeps the host from being idle.
-    private bool HasChangeDeadline => _changeTimeout > 0 && _pendingChanges is { Count: > 0 };
+    private bool HasPendingDeadline => _changeTimeout > 0 && _pendingChanges is { Count: > 0 };
+
+    // Whether a pending request or an awaited compensation expires at a deadline, which keeps the host from being idle.
+    private bool HasChangeDeadline => HasPendingDeadline || _compensationDeadlines > 0;
 
     private long? NextChangeDeadline
     {
@@ -34,7 +43,11 @@ public sealed partial class GameEventScriptHost
         {
             if (!HasChangeDeadline) return null;
             var first = long.MaxValue;
-            foreach (var change in _pendingChanges!) first = Math.Min(first, change.Deadline);
+            if (HasPendingDeadline)
+                foreach (var change in _pendingChanges!) first = Math.Min(first, change.Deadline);
+            if (_compensationDeadlines > 0)
+                foreach (var late in _lateChanges!)
+                    if (late.Compensating) first = Math.Min(first, late.Deadline);
             return first;
         }
     }
@@ -63,7 +76,63 @@ public sealed partial class GameEventScriptHost
             return;
         }
 
-        (_changeWork ??= new()).Enqueue((request, sink));
+        (_changeWork ??= new()).Enqueue(new ChangeWork(request, sink, null, null));
+    }
+
+    /// <summary>
+    /// Asks this host, as the owner, to compensate a change request it committed (specs/HostRuntime.md#compensation): the
+    /// next <see cref="ExecuteFrame"/> undoes the request's changes as one new transaction, between messages, and answers the
+    /// sink once.
+    /// </summary>
+    /// <param name="request">The author and the author's transaction id of the change request.</param>
+    /// <param name="sink">The receiver of the answer.</param>
+    /// <remarks>
+    /// The answer is <see cref="GesTransactionReason.None"/> when every changed entry was restored,
+    /// <see cref="GesTransactionReason.Conflict"/> when an entry changed since, <see cref="GesTransactionReason.Expired"/> when
+    /// the host keeps no before-images of the request (compensation window 0, or passed, or dropped at
+    /// <see cref="GesRuntimeLimits.MaxCompensationImages"/>), <see cref="GesTransactionReason.NotFound"/> for a request it
+    /// rejected, and <see cref="GesTransactionReason.NotCompensable"/> for one a participant applied. A repeat answers the
+    /// first result. The request counts as a queued message for <see cref="GesRuntimeLimits.MaxQueuedMessages"/>; when the
+    /// queue is full, the sink receives <see cref="GesTransactionReason.OwnerLimit"/> before this method returns.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="request"/> or <paramref name="sink"/> is <see langword="null"/>.</exception>
+    public void CompensateChangeRequest(GesCompensationRequest request, IGesCompensationSink sink)
+    {
+        if (request is null) throw new ArgumentNullException(nameof(request));
+        if (sink is null) throw new ArgumentNullException(nameof(sink));
+        if (IsMessageQueueFull)
+        {
+            sink.CompensationAnswered(request, GesTransactionReason.OwnerLimit);
+            return;
+        }
+
+        (_changeWork ??= new()).Enqueue(new ChangeWork(null, null, request, sink));
+    }
+
+    /// <summary>
+    /// Reports the owner's answer to a compensation this host sent through <see cref="IGesChangeRoute.Compensate"/>
+    /// (specs/HostRuntime.md#compensation). <see cref="GesTransactionReason.None"/> marks the transaction compensated;
+    /// another reason reaches <see cref="IGesRuntimeObserver.CompensationFailed"/>.
+    /// </summary>
+    /// <param name="transactionId">This host's transaction id, as <see cref="IGesChangeRoute.Compensate"/> named it.</param>
+    /// <param name="reason">The owner's answer.</param>
+    /// <returns>Whether the host awaited the compensation; a late, repeated or unknown answer is not.</returns>
+    /// <exception cref="ArgumentException"><paramref name="reason"/> is undefined.</exception>
+    public bool ReceiveCompensationAnswer(long transactionId, GesTransactionReason reason)
+    {
+        if (reason is < GesTransactionReason.None or > GesTransactionReason.NotCompensable) throw new ArgumentException($"The reason {reason} is not defined.", nameof(reason));
+        if (_lateChanges is not { } late) return false;
+        for (var index = 0; index < late.Count; index++)
+        {
+            var change = late[index];
+            if (change.Id != transactionId || !change.Compensating) continue;
+            RemoveLate(index);
+            if (reason == GesTransactionReason.None) Storage.Log.SetCompensated(transactionId);
+            else _observer?.CompensationFailed(transactionId, 0, reason);
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -127,7 +196,48 @@ public sealed partial class GameEventScriptHost
             return true;
         }
 
+        ReceiveLateAnswer(transactionId, reason);
         return false;
+    }
+
+    // An answer to a routed request the timeout settled as unreachable: an applied one is compensated, now that the owner
+    // applied it after all (specs/HostRuntime.md#compensation); a rejected one needs nothing. The transaction stays unreachable.
+    private void ReceiveLateAnswer(long transactionId, GesTransactionReason reason)
+    {
+        if (_lateChanges is not { } late) return;
+        var now = _clock.ElapsedMicroseconds;
+        for (var index = 0; index < late.Count; index++)
+        {
+            var change = late[index];
+            if (change.Id != transactionId || change.Compensating) continue;
+            if (reason != GesTransactionReason.None || change.Deadline <= now)
+            {
+                RemoveLate(index);
+                return;
+            }
+
+            change.Compensating = true;
+            change.Deadline = _changeTimeout > 0 ? SaturatingAdd(now, _changeTimeout) : long.MaxValue;
+            if (_changeTimeout > 0) _compensationDeadlines++;
+            try { change.Route.Compensate(transactionId, change.TypeName); }
+            catch (GesFatalRuntimeException) { throw; }
+            catch (Exception)
+            {
+                var at = late.IndexOf(change);
+                if (at < 0) return;
+                RemoveLate(at);
+                _observer?.CompensationFailed(transactionId, 0, GesTransactionReason.Unreachable);
+            }
+
+            return;
+        }
+    }
+
+    private void RemoveLate(int index)
+    {
+        var change = _lateChanges![index];
+        _lateChanges.RemoveAt(index);
+        if (change.Compensating && change.Deadline != long.MaxValue) _compensationDeadlines--;
     }
 
     // Sends the block the last commit left pending through its route, and tracks it until the owner answers; a route that
@@ -136,7 +246,11 @@ public sealed partial class GameEventScriptHost
     {
         var storage = Storage;
         var (id, routed, key) = storage.PendingSend!.Value;
-        var change = new PendingChange(id, null, null, _changeTimeout > 0 ? SaturatingAdd(_clock.ElapsedMicroseconds, _changeTimeout) : long.MaxValue);
+        var change = new PendingChange(id, null, null, _changeTimeout > 0 ? SaturatingAdd(_clock.ElapsedMicroseconds, _changeTimeout) : long.MaxValue)
+        {
+            Route = routed.Route,
+            TypeName = routed.Type.Name,
+        };
         (_pendingChanges ??= []).Add(change);
         try { routed.Route.Send(id, key, storage.Operations, storage.Overwrite); }
         catch (GesFatalRuntimeException) { throw; }
@@ -147,17 +261,35 @@ public sealed partial class GameEventScriptHost
         finally { storage.ClearRoutedSend(); }
     }
 
-    internal void SetChangeHandling(Dictionary<string, IGesChangeValidator>? validators, Dictionary<string, IGesChangeParticipant>? participants, long timeout)
+    internal void SetChangeHandling(Dictionary<string, IGesChangeValidator>? validators, Dictionary<string, IGesChangeParticipant>? participants, long timeout, long compensationWindow)
     {
         _changeValidators = validators;
         _changeParticipants = participants;
         _changeTimeout = timeout;
+        _compensationImages.Window = compensationWindow;
+        _compensationImages.MaxImages = _limits.MaxCompensationImages;
     }
 
-    // Checks and decides the oldest submitted request.
+    // Decides the oldest submitted request or compensation.
     private void ProcessNextChange()
     {
-        var (request, sink) = _changeWork!.Dequeue();
+        var work = _changeWork!.Dequeue();
+        if (work.Compensation is { } compensation)
+        {
+            var answer = Compensate(compensation);
+            work.CompensationSink!.CompensationAnswered(compensation, answer);
+            return;
+        }
+
+        ProcessChangeRequest(work.Request!, work.Sink!);
+    }
+
+    // Whether the owner keeps the before-images of a request: a party's request, with a compensation window.
+    private bool KeepsImages(GesChangeRequest request) => request.Author != 0 && _compensationImages.Enabled;
+
+    // Checks and decides one submitted request.
+    private void ProcessChangeRequest(GesChangeRequest request, IGesChangeAnswerSink sink)
+    {
         var storage = Storage;
         if (request.IdempotencyKey is { } key)
         {
@@ -165,6 +297,7 @@ public sealed partial class GameEventScriptHost
             var first = storage.Begin(false, key);
             if (first != 0)
             {
+                if (KeepsImages(request)) _compensationImages.Alias(request.Author, request.Transaction, first);
                 AnswerRepeat(request, sink, first);
                 return;
             }
@@ -190,6 +323,7 @@ public sealed partial class GameEventScriptHost
         }
 
         // A parked request runs no handler: its commit writes only its `@Conflict` entries.
+        GesCompensationImages.Image[]? images = null;
         if (!storage.Rejected && storage.Parked == 0 && storage.CheckProposal())
         {
             var changes = _changeScratch ??= [];
@@ -211,12 +345,20 @@ public sealed partial class GameEventScriptHost
                 }
             }
 
+            if (!storage.Rejected && KeepsImages(request)) images = CaptureImages(request, changes);
             changes.Clear();
         }
 
         var id = storage.Commit(_observer, _vm);
         if (storage.Events.Count > 0) FireStoreWatchers();
         var reason = storage.Log.Outcome(id) ?? GesTransactionReason.None;
+        if (KeepsImages(request))
+        {
+            if (reason == GesTransactionReason.None) StampRevisions(images ??= []);
+            _compensationImages.Add(request.Author, request.Transaction, id, reason == GesTransactionReason.None ? GesTransactionReason.None : GesTransactionReason.NotFound,
+                reason == GesTransactionReason.None ? images! : [], _clock.ElapsedMicroseconds);
+        }
+
         sink.ChangeAnswered(request, new GesChangeAnswer(id, reason, storage.Log.Detail(id), storage.Log.Conflicts(id)));
     }
 
@@ -746,6 +888,8 @@ public sealed partial class GameEventScriptHost
         Storage.Discard();
         var id = Storage.Log.AddPending();
         Storage.RecordPendingKey(id);
+        // The participant applies the request itself, so the owner keeps no before-images of it.
+        if (KeepsImages(request)) _compensationImages.Add(request.Author, request.Transaction, id, GesTransactionReason.NotCompensable, [], _clock.ElapsedMicroseconds);
         var change = new PendingChange(id, request, sink, _changeTimeout > 0 ? SaturatingAdd(_clock.ElapsedMicroseconds, _changeTimeout) : long.MaxValue);
         (_pendingChanges ??= []).Add(change);
         GesChangeDecision? decision;
@@ -778,6 +922,7 @@ public sealed partial class GameEventScriptHost
     private void SettleChange(PendingChange change, GesTransactionReason reason, string? detail, int conflicts = 0)
     {
         Storage.Settle(change.Id, reason, detail, conflicts);
+        if (change.Sink is not null && reason != GesTransactionReason.None && _compensationImages.FindOwner(change.Id) is { } record) record.Kind = GesTransactionReason.NotFound;
         if (reason == GesTransactionReason.None) _observer?.TransactionCommitted(change.Id, 0);
         else _observer?.TransactionRejected(change.Id, reason);
         change.Sink?.ChangeAnswered(change.Request!, new GesChangeAnswer(change.Id, reason, detail, conflicts));
@@ -809,7 +954,8 @@ public sealed partial class GameEventScriptHost
     // Answers the pending requests whose deadline passed with Unreachable.
     private void ExpireChanges()
     {
-        if (!HasChangeDeadline) return;
+        if (_lateChanges is { Count: > 0 }) ExpireLateChanges();
+        if (!HasPendingDeadline) return;
         var now = _clock.ElapsedMicroseconds;
         var pending = _pendingChanges!;
         for (var index = 0; index < pending.Count;)
@@ -822,7 +968,29 @@ public sealed partial class GameEventScriptHost
             }
 
             pending.RemoveAt(index);
+            // A routed request the owner may still apply is remembered for the compensation window.
+            if (change.Route is not null && _compensationImages.Window > 0)
+                (_lateChanges ??= []).Add(new LateChange(change.Id, change.Route, change.TypeName!, SaturatingAdd(now, _compensationImages.Window)));
             SettleChange(change, GesTransactionReason.Unreachable, null);
+        }
+    }
+
+    // Forgets the late requests whose window passed, and reports the compensations the owner did not answer in time.
+    private void ExpireLateChanges()
+    {
+        var now = _clock.ElapsedMicroseconds;
+        var late = _lateChanges!;
+        for (var index = 0; index < late.Count;)
+        {
+            var change = late[index];
+            if (change.Deadline > now)
+            {
+                index++;
+                continue;
+            }
+
+            RemoveLate(index);
+            if (change.Compensating) _observer?.CompensationFailed(change.Id, 0, GesTransactionReason.Unreachable);
         }
     }
 
@@ -831,9 +999,23 @@ public sealed partial class GameEventScriptHost
     {
         if (_changeWork is { Count: > 0 } work)
         {
-            var requests = work.ToArray();
+            var items = work.ToArray();
             work.Clear();
-            foreach (var (request, sink) in requests) sink.ChangeAnswered(request, new GesChangeAnswer(0, GesTransactionReason.Unreachable, null));
+            foreach (var item in items)
+            {
+                if (item.Compensation is { } compensation) item.CompensationSink!.CompensationAnswered(compensation, GesTransactionReason.Unreachable);
+                else item.Sink!.ChangeAnswered(item.Request!, new GesChangeAnswer(0, GesTransactionReason.Unreachable, null));
+            }
+        }
+
+        _compensationImages.Clear();
+        if (_lateChanges is { Count: > 0 } late)
+        {
+            var changes = late.ToArray();
+            late.Clear();
+            _compensationDeadlines = 0;
+            foreach (var change in changes)
+                if (change.Compensating) _observer?.CompensationFailed(change.Id, 0, GesTransactionReason.Unreachable);
         }
 
         if (_pendingChanges is { Count: > 0 } pending)
@@ -851,7 +1033,25 @@ public sealed partial class GameEventScriptHost
         internal IGesChangeAnswerSink? Sink { get; } = sink;
         internal long Deadline { get; } = deadline;
 
+        // The route and type of a request this host sent, which a late acceptance compensates through.
+        internal IGesChangeRoute? Route { get; init; }
+        internal string? TypeName { get; init; }
+
         // The repeated keyed requests that wait for this one's answer.
         internal List<(GesChangeRequest Request, IGesChangeAnswerSink Sink)>? Repeats { get; set; }
+    }
+
+    // One queued owner work item: a change request or a compensation.
+    private readonly record struct ChangeWork(GesChangeRequest? Request, IGesChangeAnswerSink? Sink, GesCompensationRequest? Compensation, IGesCompensationSink? CompensationSink);
+
+    // A routed request settled as unreachable, remembered for the compensation window; Compensating once its late acceptance
+    // was compensated and the owner's answer is awaited until Deadline.
+    private sealed class LateChange(long id, IGesChangeRoute route, string typeName, long deadline)
+    {
+        internal long Id { get; } = id;
+        internal IGesChangeRoute Route { get; } = route;
+        internal string TypeName { get; } = typeName;
+        internal long Deadline { get; set; } = deadline;
+        internal bool Compensating { get; set; }
     }
 }

@@ -1,0 +1,541 @@
+---
+formatVersion: 1
+suiteId: runtime.compensation
+title: Compensation of applied change requests
+kind: scriptApi
+level: scenario
+categories: [conformance]
+tags: [stores, transactions, host, ownership, change-requests, compensation]
+---
+
+# Compensation of applied change requests
+
+> [!CAUTION]
+> **Executable Conformance Test Markdown**
+>
+> - This file controls executable conformance tests; it is not free-form documentation.
+> - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
+> - Validate every edit with a conforming parser and runner.
+
+> **Since: Unreleased**
+
+These cases verify how an owner host [compensates](../../../specs/HostRuntime.md#compensation) a change request it
+applied: within the compensation window it undoes each entry the request wrote as a new transaction, by the inverse of
+exact Int64 `add` and `subtract` operations or else by the before-image when the entry is still as the request left it,
+and answers once; a repeat receives the first answer. An entry that moved is a conflict while the others are still
+compensated; a request outside the window or unknown is `#expired`, a rejected one `#notFound` and one a participant
+applied `#notCompensable`. A reset answers queued compensations `#unreachable`.
+
+---
+
+## Test: a compensation restores before-images and inverts additions
+
+The owner undoes an applied request as one new transaction: the `add` by its inverse, the `set` and the removal by the
+entries' before-images. A repeat of the compensation receives the first answer and changes nothing.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: compensation-restores-request
+sources:
+  - name: compensation-restores-request.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  sources: [Target]
+  access: { Target: writable }
+  compensationWindowMicroseconds: "1000000"
+  answers:
+    - { handle: "@Target:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\n" }
+    - { handle: "@Target:4", document: ":Schema(:Contact)\nlabel: 'Beta'\nstrength: 5\n" }
+    - { handle: "@Target:5", document: ":Schema(:Contact)\nlabel: 'Gamma'\nstrength: 9\n" }
+stepActions:
+  apply:
+    - submitChangeRequest:
+        author: 2
+        transaction: 11
+        operations:
+          - { verb: add, type: Target, entry: "@Target:3", field: strength, value: "3" }
+          - { verb: set, type: Target, entry: "@Target:4", field: label, value: "'Delta'" }
+          - { verb: remove, type: Target, entry: "@Target:5" }
+      expectResult: true
+  undo:
+    - compensateChangeRequest: { author: 2, transaction: 11, type: Target }
+      expectResult: true
+    - compensateChangeRequest: { author: 2, transaction: 11, type: Target }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on Read(target as @Target, peer as @Target) { emit Out(strength: target.strength, label: peer.label) }
+on ReadAll(target as @Target, peer as @Target, gone as @Target) {
+  emit Out(strength: target.strength, label: peer.label)
+  emit Back(label: gone.label)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| apply | Read | completion | |
+| undo | ReadAll | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  apply:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }, { name: peer, value: { type: ":Handle", value: "@Target:4" } }]
+    local:
+      - { name: Out, args: [{ name: strength, value: { type: ":Number.int64", value: "45" } }, { name: label, value: { type: ":Text", value: "Delta" } }] }
+    changeAnswers:
+      - { id: 1, author: 2, transaction: 11, status: applied }
+    compensations: []
+  undo:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }, { name: peer, value: { type: ":Handle", value: "@Target:4" } }, { name: gone, value: { type: ":Handle", value: "@Target:5" } }]
+    local:
+      - { name: Out, args: [{ name: strength, value: { type: ":Number.int64", value: "42" } }, { name: label, value: { type: ":Text", value: "Beta" } }] }
+      - { name: Back, args: [{ name: label, value: { type: ":Text", value: "Gamma" } }] }
+    changeAnswers: []
+    compensations:
+      - { event: answered, author: 2, transaction: 11 }
+      - { event: answered, author: 2, transaction: 11 }
+```
+
+---
+
+## Test: an inverse applies over later changes, a moved before-image conflicts
+
+The inverse of an `add` subtracts the amount from the entry's current value, so a later change survives. A `set` whose
+entry moved since the request is a conflict: the compensation answers `#conflict`, and the other entries are still
+compensated.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: compensation-conflict-keeps-rest
+sources:
+  - name: compensation-conflict-keeps-rest.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  sources: [Target]
+  access: { Target: writable }
+  compensationWindowMicroseconds: "1000000"
+  answers:
+    - { handle: "@Target:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\n" }
+    - { handle: "@Target:4", document: ":Schema(:Contact)\nlabel: 'Beta'\nstrength: 5\n" }
+stepActions:
+  apply:
+    - submitChangeRequest:
+        author: 2
+        transaction: 11
+        operations:
+          - { verb: add, type: Target, entry: "@Target:3", field: strength, value: "3" }
+          - { verb: set, type: Target, entry: "@Target:4", field: strength, value: "8" }
+      expectResult: true
+  undo:
+    - reportChanges:
+        - { handle: "@Target:3", kind: changed, record: ":Record('Contact', [label: 'Alpha', strength: 50])" }
+        - { handle: "@Target:4", kind: changed, record: ":Record('Contact', [label: 'Beta', strength: 9])" }
+      expectResult: true
+    - compensateChangeRequest: { author: 2, transaction: 11, type: Target }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on Read(target as @Target, peer as @Target) { emit Out(target: target.strength, peer: peer.strength) }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| apply | Read | completion | |
+| undo | Read | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  apply:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }, { name: peer, value: { type: ":Handle", value: "@Target:4" } }]
+    local:
+      - { name: Out, args: [{ name: target, value: { type: ":Number.int64", value: "45" } }, { name: peer, value: { type: ":Number.int64", value: "8" } }] }
+    compensations: []
+  undo:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }, { name: peer, value: { type: ":Handle", value: "@Target:4" } }]
+    local:
+      - { name: Out, args: [{ name: target, value: { type: ":Number.int64", value: "47" } }, { name: peer, value: { type: ":Number.int64", value: "9" } }] }
+    compensations:
+      - { event: answered, author: 2, transaction: 11, reason: conflict }
+```
+
+---
+
+## Test: unknown, rejected and expired requests are not compensated
+
+A rejected request answers `#notFound`; an unknown request and an applied one whose window has passed answer
+`#expired`, and the entry keeps the applied state.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: compensation-not-found-and-expired
+sources:
+  - name: compensation-not-found-and-expired.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  sources: [Target]
+  access: { Target: writable }
+  compensationWindowMicroseconds: "1000"
+  answers:
+    - { handle: "@Target:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\n" }
+stepActions:
+  apply:
+    - submitChangeRequest:
+        author: 2
+        transaction: 1
+        operations: [{ verb: set, type: Unit, entry: "@Unit:1", field: hp, value: "10" }]
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 2
+        operations: [{ verb: set, type: Target, entry: "@Target:3", field: strength, value: "7" }]
+      expectResult: true
+    - compensateChangeRequest: { author: 2, transaction: 1, type: Unit }
+      expectResult: true
+    - compensateChangeRequest: { author: 2, transaction: 99, type: Target }
+      expectResult: true
+  late:
+    - advanceMicroseconds: "1000"
+    - compensateChangeRequest: { author: 2, transaction: 2, type: Target }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on Read(target as @Target) { emit Out(strength: target.strength) }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| apply | Read | completion | |
+| late | Read | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  apply:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local:
+      - { name: Out, args: [{ name: strength, value: { type: ":Number.int64", value: "7" } }] }
+    changeAnswers:
+      - { id: 1, author: 2, transaction: 1, status: rejected, reason: notOwned }
+      - { id: 2, author: 2, transaction: 2, status: applied }
+    compensations:
+      - { event: answered, author: 2, transaction: 1, reason: notFound }
+      - { event: answered, author: 2, transaction: 99, reason: expired }
+  late:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local:
+      - { name: Out, args: [{ name: strength, value: { type: ":Number.int64", value: "7" } }] }
+    compensations:
+      - { event: answered, author: 2, transaction: 2, reason: expired }
+```
+
+---
+
+## Test: without a window the owner keeps no before-images
+
+With the default compensation window of zero the owner keeps nothing, so every compensation answers `#expired`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: compensation-without-window
+sources:
+  - name: compensation-without-window.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  sources: [Target]
+  access: { Target: writable }
+  answers:
+    - { handle: "@Target:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\n" }
+stepActions:
+  apply:
+    - submitChangeRequest:
+        author: 2
+        transaction: 1
+        operations: [{ verb: add, type: Target, entry: "@Target:3", field: strength, value: "1" }]
+      expectResult: true
+    - compensateChangeRequest: { author: 2, transaction: 1, type: Target }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on Read(target as @Target) { emit Out(strength: target.strength) }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| apply | Read | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  apply:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local:
+      - { name: Out, args: [{ name: strength, value: { type: ":Number.int64", value: "43" } }] }
+    compensations:
+      - { event: answered, author: 2, transaction: 1, reason: expired }
+```
+
+---
+
+## Test: a request a participant applied is not compensable
+
+The participant of a read-only type writes an accepted request itself, so the owner holds no before-image of it and
+answers `#notCompensable`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: compensation-participant-not-compensable
+sources:
+  - name: compensation-participant-not-compensable.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  resolvers: [Target]
+  access: { Target: readOnly }
+  participants:
+    Target: accept
+  compensationWindowMicroseconds: "1000000"
+  answers:
+    - { handle: "@Target:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\n" }
+stepActions:
+  apply:
+    - submitChangeRequest:
+        author: 4
+        transaction: 9
+        operations: [{ verb: add, type: Target, entry: "@Target:3", field: strength, value: "8" }]
+      expectResult: true
+    - compensateChangeRequest: { author: 4, transaction: 9, type: Target }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on Read(target as @Target) { emit Out(strength: target.strength) }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| apply | Read | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  apply:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local:
+      - { name: Out, args: [{ name: strength, value: { type: ":Number.int64", value: "50" } }] }
+    changeAnswers:
+      - { id: 1, author: 4, transaction: 9, status: applied }
+    compensations:
+      - { event: answered, author: 4, transaction: 9, reason: notCompensable }
+```
+
+---
+
+## Test: a reset answers a queued compensation unreachable
+
+A reset forgets the before-images and answers a compensation still queued with `#unreachable`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: compensation-reset-unreachable
+sources:
+  - name: compensation-reset-unreachable.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  sources: [Target]
+  access: { Target: writable }
+  compensationWindowMicroseconds: "1000000"
+  answers:
+    - { handle: "@Target:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\n" }
+stepActions:
+  apply:
+    - submitChangeRequest:
+        author: 2
+        transaction: 1
+        operations: [{ verb: add, type: Target, entry: "@Target:3", field: strength, value: "1" }]
+      expectResult: true
+  undo:
+    - compensateChangeRequest: { author: 2, transaction: 1, type: Target }
+      expectResult: true
+    - resetHost: host
+      expectResult: true
+    - startHost: host
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on Read(target as @Target) { emit Out(strength: target.strength) }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| apply | Read | completion | |
+| undo | Read | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  apply:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local:
+      - { name: Out, args: [{ name: strength, value: { type: ":Number.int64", value: "43" } }] }
+    compensations: []
+  undo:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local:
+      - { name: Out, args: [{ name: strength, value: { type: ":Number.int64", value: "43" } }] }
+    compensations:
+      - { event: answered, author: 2, transaction: 1, reason: unreachable }
+```
+
+---
+
+## Test: a keyed repeat shares the first request's compensation
+
+A repeat of a keyed request names its own transaction id but is the first request: compensating either compensates the
+first request once, and the other receives the same answer.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: compensation-keyed-repeat
+sources:
+  - name: compensation-keyed-repeat.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  sources: [Target]
+  access: { Target: writable }
+  compensationWindowMicroseconds: "1000000"
+  answers:
+    - { handle: "@Target:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\n" }
+stepActions:
+  apply:
+    - submitChangeRequest:
+        author: 2
+        transaction: 11
+        key: "'order-1'"
+        operations: [{ verb: add, type: Target, entry: "@Target:3", field: strength, value: "3" }]
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 12
+        key: "'order-1'"
+        operations: [{ verb: add, type: Target, entry: "@Target:3", field: strength, value: "3" }]
+      expectResult: true
+  undo:
+    - compensateChangeRequest: { author: 2, transaction: 12, type: Target }
+      expectResult: true
+    - compensateChangeRequest: { author: 2, transaction: 11, type: Target }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on Read(target as @Target) { emit Out(strength: target.strength) }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| apply | Read | completion | |
+| undo | Read | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  apply:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local:
+      - { name: Out, args: [{ name: strength, value: { type: ":Number.int64", value: "45" } }] }
+    compensations: []
+  undo:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local:
+      - { name: Out, args: [{ name: strength, value: { type: ":Number.int64", value: "42" } }] }
+    compensations:
+      - { event: answered, author: 2, transaction: 12 }
+      - { event: answered, author: 2, transaction: 11 }
+```

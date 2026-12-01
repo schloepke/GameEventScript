@@ -11,7 +11,7 @@ using GameEventScript.Runtime.Vm;
 // Runs scripted steps over a client and a server connection and records their events and packets as trace lines.
 internal static class NetworkApiObservations
 {
-    private static readonly string[] Steps = ["advance", "accept", "refuse", "close", "send", "publish", "subscribe", "unsubscribe", "receive", "transmit", "transportClosed", "budget", "deliver", "cookie", "cancel", "beginTick", "include", "endTick", "own", "fetch", "resolve", "read", "list", "change", "answer"];
+    private static readonly string[] Steps = ["advance", "accept", "refuse", "close", "send", "publish", "subscribe", "unsubscribe", "receive", "transmit", "transportClosed", "budget", "deliver", "cookie", "cancel", "beginTick", "include", "endTick", "own", "fetch", "resolve", "read", "list", "change", "answer", "compensate", "compensationAnswer"];
 
     internal static void Validate(JsonElement input)
     {
@@ -57,6 +57,7 @@ internal static class NetworkApiObservations
         var sent = new Dictionary<GesNetworkConnection, List<byte[]>> { [client] = [], [server] = [] };
         var now = 0L;
         var requests = new Dictionary<string, GesChangeRequest>(StringComparer.Ordinal);
+        var compensations = new Dictionary<string, GesCompensationRequest>(StringComparer.Ordinal);
         foreach (var step in input.GetProperty("steps").EnumerateArray())
         {
             var action = step.GetProperty("action").GetString()!;
@@ -184,6 +185,17 @@ internal static class NetworkApiObservations
                         var reason = answer == "applied" ? GesTransactionReason.None : Enum.Parse<GesTransactionReason>(answer, true);
                         trace.Add($"{name} answer {SendStatus(connection.AnswerChange(kept, reason, step.TryGetProperty("detail", out var detail) ? detail.GetString() : null, step.TryGetProperty("conflicts", out var parked) ? parked.GetInt32() : 0))}");
                         break;
+                    case "compensate":
+                        connection.ChangeRoute.Compensate(step.GetProperty("transaction").GetInt64(), step.GetProperty("type").GetString()!);
+                        trace.Add($"{name} compensation sent");
+                        break;
+                    case "compensationAnswer":
+                        if (!compensations.TryGetValue(name, out var compensation)) throw new ArgumentException("No compensation arrived.");
+                        var compensationText = step.GetProperty("reason").GetString()!;
+                        connection.CompensationAnswers.CompensationAnswered(compensation,
+                            compensationText == "compensated" ? GesTransactionReason.None : Enum.Parse<GesTransactionReason>(compensationText, true));
+                        trace.Add($"{name} compensation answered");
+                        break;
                 }
             }
             catch (InvalidOperationException)
@@ -195,8 +207,8 @@ internal static class NetworkApiObservations
                 trace.Add($"{name} error invalidArgument");
             }
 
-            Drain(client, "client", trace, requests);
-            Drain(server, "server", trace, requests);
+            Drain(client, "client", trace, requests, compensations);
+            Drain(server, "server", trace, requests, compensations);
         }
 
         return new { status = "ok", network = new { trace, client = Describe(client), server = Describe(server) } };
@@ -424,7 +436,8 @@ internal static class NetworkApiObservations
 
     private static string Camel(string name) => char.ToLowerInvariant(name[0]) + name[1..];
 
-    private static void Drain(GesNetworkConnection connection, string name, List<string> trace, Dictionary<string, GesChangeRequest> requests)
+    private static void Drain(GesNetworkConnection connection, string name, List<string> trace, Dictionary<string, GesChangeRequest> requests,
+        Dictionary<string, GesCompensationRequest> compensations)
     {
         while (true)
         {
@@ -471,6 +484,14 @@ internal static class NetworkApiObservations
                 case GesNetworkEventKind.ChangeAnswered:
                     var detailText = next.Detail.Length == 0 ? "-" : next.Detail;
                     trace.Add($"{name} changeAnswered {next.Route} {next.Transaction} {(next.Reason == GesTransactionReason.None ? "applied" : Camel(next.Reason.ToString()))} {detailText}{(next.Conflicts > 0 ? " " + next.Conflicts : "")}");
+                    break;
+                case GesNetworkEventKind.CompensationRequested:
+                    var compensation = next.CompensationRequest!;
+                    compensations[name] = compensation;
+                    trace.Add($"{name} compensationRequested {next.Route} {compensation.Author} {compensation.Transaction} {compensation.TypeName}");
+                    break;
+                case GesNetworkEventKind.CompensationAnswered:
+                    trace.Add($"{name} compensationAnswered {next.Route} {next.Transaction} {(next.Reason == GesTransactionReason.None ? "compensated" : Camel(next.Reason.ToString()))}");
                     break;
             }
         }

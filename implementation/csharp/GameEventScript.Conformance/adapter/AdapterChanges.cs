@@ -8,8 +8,10 @@ using GameEventScript.Runtime.Values;
 
 // Change requests to the host as owner (specs/Conformance/MarkdownFormat.md#change-requests): the scripted native decisions
 // of the handle setup, the submit and answer actions and the proposals and answers of one phase.
-internal sealed class AdapterChanges : IGesChangeAnswerSink
+internal sealed class AdapterChanges : IGesChangeAnswerSink, IGesCompensationSink
 {
+    // The compensations of one phase: sends on a route, answers to the owner's sink and failures of the observer.
+    private readonly List<object> _compensations = new();
     private readonly List<object> _answers = new();
     private readonly List<object> _proposals = new();
     private readonly List<object> _sends = new();
@@ -31,6 +33,8 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink
         }
 
         if (!VirtualClock.ValidDuration(store.GetProperty("changeTimeoutMicroseconds").GetString())) throw new ArgumentException("Invalid change timeout.");
+        if (store.TryGetProperty("compensationWindowMicroseconds", out var window) && !VirtualClock.ValidDuration(window.GetString()))
+            throw new ArgumentException("Invalid compensation window.");
         if (store.GetProperty("routes").ValueKind != JsonValueKind.Object || store.GetProperty("routes").EnumerateObject().Any(route => route.Value.ValueKind != JsonValueKind.String))
             throw new ArgumentException("Invalid change routes.");
     }
@@ -50,6 +54,8 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink
         foreach (var item in store.GetProperty("participants").EnumerateObject())
             builder.WithChangeParticipant(item.Name, new ScriptedParticipant(this, item.Value));
         builder.WithChangeRequestTimeout(long.Parse(store.GetProperty("changeTimeoutMicroseconds").GetString()!, NumberStyles.None, CultureInfo.InvariantCulture));
+        if (store.TryGetProperty("compensationWindowMicroseconds", out var window))
+            builder.WithCompensationWindow(long.Parse(window.GetString()!, NumberStyles.None, CultureInfo.InvariantCulture));
     }
 
     internal void Clear()
@@ -57,6 +63,7 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink
         _answers.Clear();
         _proposals.Clear();
         _sends.Clear();
+        _compensations.Clear();
     }
 
     internal void Capture(Dictionary<string, object> observation)
@@ -64,6 +71,54 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink
         observation["changeAnswers"] = _answers.ToArray();
         observation["changeProposals"] = _proposals.ToArray();
         observation["changeSends"] = _sends.ToArray();
+        observation["compensations"] = _compensations.ToArray();
+    }
+
+    void IGesCompensationSink.CompensationAnswered(GesCompensationRequest request, GesTransactionReason reason)
+    {
+        var item = new Dictionary<string, object> { ["event"] = "answered", ["author"] = request.Author, ["transaction"] = request.Transaction };
+        if (reason != GesTransactionReason.None) item["reason"] = Tag(reason);
+        _compensations.Add(item);
+    }
+
+    // The observer's report of a compensation that failed.
+    internal void Failed(long id, GesTransactionReason reason)
+        => _compensations.Add(new Dictionary<string, object> { ["event"] = "failed", ["id"] = id, ["reason"] = Tag(reason) });
+
+    // Asks the host as owner to compensate a request; it answers the sink at its next pump, or at once with a full queue.
+    internal bool Compensate(GameEventScriptHost host, JsonElement target)
+    {
+        host.CompensateChangeRequest(CompensationRequest(target), this);
+        return true;
+    }
+
+    internal static void ValidateCompensate(JsonElement target) => _ = CompensationRequest(target);
+
+    private static GesCompensationRequest CompensationRequest(JsonElement target)
+    {
+        RuntimeValues.Fields(target, "author", "transaction", "type");
+        return new GesCompensationRequest(target.GetProperty("author").GetInt32(), target.GetProperty("transaction").GetInt64(), target.GetProperty("type").GetString()!);
+    }
+
+    // Gives the host the owner's answer to a sent compensation and reports whether the host still waited for it.
+    internal static bool ReceiveCompensation(GameEventScriptHost host, JsonElement target)
+    {
+        var (id, reason) = CompensationAnswer(target);
+        return host.ReceiveCompensationAnswer(id, reason);
+    }
+
+    internal static void ValidateReceiveCompensation(JsonElement target) => _ = CompensationAnswer(target);
+
+    private static (long Id, GesTransactionReason Reason) CompensationAnswer(JsonElement target)
+    {
+        if (target.ValueKind != JsonValueKind.Object || target.EnumerateObject().Any(p => p.Name is not ("id" or "reason")))
+            throw new ArgumentException("Invalid received compensation answer.");
+        var id = target.GetProperty("id").GetInt64();
+        if (id < 0) throw new ArgumentException("Invalid received compensation answer.");
+        if (!target.TryGetProperty("reason", out var raw)) return (id, GesTransactionReason.None);
+        var reason = Enum.Parse<GesTransactionReason>(raw.GetString()!, ignoreCase: true);
+        if (reason == GesTransactionReason.None) throw new ArgumentException("A failed compensation has a reason.");
+        return (id, reason);
     }
 
     void IGesChangeAnswerSink.ChangeAnswered(GesChangeRequest request, GesChangeAnswer answer)
@@ -229,6 +284,12 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink
             if (overwrite) sent["overwrite"] = true;
             if (!key.IsNothing) sent["key"] = RuntimeValues.Encode(key);
             owner._sends.Add(sent);
+            if (name == "fail") throw new InvalidOperationException("The scripted route fails.");
+        }
+
+        public void Compensate(long transactionId, string typeName)
+        {
+            owner._compensations.Add(new Dictionary<string, object> { ["event"] = "compensate", ["id"] = transactionId, ["route"] = name, ["type"] = typeName });
             if (name == "fail") throw new InvalidOperationException("The scripted route fails.");
         }
 

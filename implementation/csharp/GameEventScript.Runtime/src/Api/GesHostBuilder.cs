@@ -310,6 +310,21 @@ public sealed class GesHostBuilder
         return this;
     }
 
+    private long _compensationWindow;
+
+    /// <summary>
+    /// Configures how long subsequently built hosts keep the before-images of the change requests they apply as owner, so
+    /// that a writer can have them compensated (specs/HostRuntime.md#compensation), and how long a writer remembers a
+    /// request it settled as unreachable, so that a late acceptance is compensated.
+    /// </summary>
+    /// <param name="microseconds">The window in microseconds of the host's clock; 0 or less, the default, keeps nothing.</param>
+    /// <returns>This builder.</returns>
+    public GesHostBuilder WithCompensationWindow(long microseconds)
+    {
+        _compensationWindow = Math.Max(0, microseconds);
+        return this;
+    }
+
     private long _idempotencyWindow = GesIdempotencyKeys.DefaultWindow;
 
     /// <summary>
@@ -394,7 +409,8 @@ public sealed class GesHostBuilder
         host.SetChangeHandling(
             _changeValidators is null ? null : new(_changeValidators, StringComparer.Ordinal),
             _changeParticipants is null ? null : new(_changeParticipants, StringComparer.Ordinal),
-            _changeTimeout);
+            _changeTimeout,
+            _compensationWindow);
         return host;
     }
 }

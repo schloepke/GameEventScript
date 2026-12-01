@@ -84,6 +84,17 @@ public sealed class GesRuntimeLimits
     public int MaxIdempotencyKeysPerParty { get; init; } = 256;
 
     /// <summary>
+    /// Specifies how many before-images an owner keeps for compensations within its compensation window
+    /// (specs/HostRuntime.md#compensation).
+    /// </summary>
+    /// <remarks>
+    /// The default is 4096; a nonpositive value disables the limit. Each applied change request holds one image per entry
+    /// it wrote, and at least one. At the limit the oldest requests drop their images, and a compensation of them is answered
+    /// with <see cref="GesTransactionReason.Expired"/>. The images do not count against the storage limit.
+    /// </remarks>
+    public int MaxCompensationImages { get; init; } = 4096;
+
+    /// <summary>
     /// Specifies the maximum number of opcodes one script handler may execute.
     /// </summary>
     /// <remarks>

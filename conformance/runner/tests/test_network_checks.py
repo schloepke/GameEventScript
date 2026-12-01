@@ -131,13 +131,20 @@ class NetworkInputTests(unittest.TestCase):
             {'answer': {'side': 'server', 'reason': 'refused', 'detail': 'busy'}}]))['steps']
         self.assertEqual({'action': 'change', 'side': 'client', 'transaction': 1, 'operations': [operation]}, steps[0])
         self.assertEqual({'action': 'answer', 'side': 'server', 'reason': 'refused', 'detail': 'busy'}, steps[1])
+        steps = prepare(self.case('handshake-loopback', steps=[
+            {'compensate': {'side': 'client', 'transaction': 1, 'type': 'Unit'}},
+            {'compensationAnswer': {'side': 'server', 'reason': 'conflict'}}]))['steps']
+        self.assertEqual({'action': 'compensate', 'side': 'client', 'transaction': 1, 'type': 'Unit'}, steps[0])
+        self.assertEqual({'action': 'compensationAnswer', 'side': 'server', 'reason': 'conflict'}, steps[1])
         for step in ({'change': {'side': 'client', 'transaction': 1}},
                      {'change': {'side': 'client', 'transaction': 1, 'operations': [{'verb': 'set'}]}},
                      {'change': {'side': 'client', 'transaction': 1, 'operations': [{'verb': 'set', 'type': 'Unit', 'operand': 2}]}},
                      {'change': {'side': 'client', 'transaction': 1, 'operations': [{'verb': 'set', 'type': 'Unit', 'index': -1}]}},
                      {'change': {'side': 'client', 'transaction': 1, 'operations': [{'verb': 'set', 'type': 'Unit', 'entry': {'id': 1}}]}},
                      {'change': {'side': 'client', 'transaction': 1.5, 'operations': []}},
-                     {'answer': {'side': 'server'}}, {'answer': {'side': 'server', 'reason': 'refused', 'detail': 1}}):
+                     {'answer': {'side': 'server'}}, {'answer': {'side': 'server', 'reason': 'refused', 'detail': 1}},
+                     {'compensate': {'side': 'client', 'transaction': 1}}, {'compensate': {'side': 'client', 'type': 'Unit', 'transaction': 'x'}},
+                     {'compensationAnswer': {'side': 'server'}}, {'compensationAnswer': {'side': 'server', 'reason': 'x', 'detail': 'y'}}):
             with self.assertRaises(InvalidDocument, msg=step):
                 prepare(self.case('handshake-loopback', steps=[step]))
 

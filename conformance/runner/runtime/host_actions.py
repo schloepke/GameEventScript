@@ -8,7 +8,7 @@ from checks.compiler_checks import LINK_NULLABLE, diagnostic
 from checks.lifecycle_checks import duration
 from checks import change_checks
 
-OPERATIONS = {'loadProgram', 'detachProgram', 'subscribeHandler', 'unsubscribeHandler', 'advanceMicroseconds', 'resetHost', 'startHost', 'setStorageLimit', 'reportChanges', 'loadStores', 'printStores', 'submitChangeRequest', 'answerChangeRequest', 'receiveChangeAnswer'}
+OPERATIONS = {'loadProgram', 'detachProgram', 'subscribeHandler', 'unsubscribeHandler', 'advanceMicroseconds', 'resetHost', 'startHost', 'setStorageLimit', 'reportChanges', 'loadStores', 'printStores', 'submitChangeRequest', 'answerChangeRequest', 'receiveChangeAnswer', 'compensateChangeRequest', 'receiveCompensationAnswer'}
 CHANGE_KINDS = ('created', 'changed', 'removed')
 # A Program load fails while linking; a store load fails while reading its document.
 ERROR_PHASES = {'loadProgram': ('link',), 'loadStores': ('store',)}
@@ -42,6 +42,10 @@ def actions(raw, programs, deferred, handlers):
             change_checks.answer_action(target)
         elif operation == 'receiveChangeAnswer':
             change_checks.receive_action(target)
+        elif operation == 'compensateChangeRequest':
+            change_checks.compensate_action(target)
+        elif operation == 'receiveCompensationAnswer':
+            change_checks.compensation_answer_action(target)
         elif operation in ('resetHost', 'startHost'):
             # The host itself is the only target; the result reports whether the host accepted the call.
             if target != 'host':

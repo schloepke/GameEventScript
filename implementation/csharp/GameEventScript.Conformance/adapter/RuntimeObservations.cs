@@ -13,6 +13,8 @@ internal sealed class RuntimeObservations(string publishSink) : IGesRuntimeObser
     private readonly List<object> _limits = new();
     private readonly List<object> _diagnostics = new();
     private readonly List<Dictionary<string, object>> _trace = new();
+    // Receives the compensations that failed.
+    private AdapterChanges? _changes;
 
     internal static object Run(GameEventScriptProgram program, JsonElement request) => Run(new Dictionary<string, GameEventScriptProgram> { ["main"] = program }, request);
 
@@ -34,6 +36,7 @@ internal sealed class RuntimeObservations(string publishSink) : IGesRuntimeObser
         if (request.GetProperty("limits").TryGetProperty("idempotencyWindowMicroseconds", out var window)) builder.WithIdempotencyWindow(window.GetInt64());
         handles?.Register(builder);
         var changes = new AdapterChanges(handles);
+        observer._changes = changes;
         handles?.RegisterChanges(builder, changes);
         RuntimeRandom.Configure(builder, request.GetProperty("random"));
         var host = builder.Build();
@@ -188,6 +191,9 @@ internal sealed class RuntimeObservations(string publishSink) : IGesRuntimeObser
     /// <summary>Records dispatch entry without serializing message values inside the callback.</summary>
     public void DispatchStarted(GameEventScriptMessage message, long id, string dispatchSignatureId)
         => _trace.Add(new() { ["event"] = "dispatchStarted", ["message"] = message, ["id"] = Id(id), ["signatureId"] = dispatchSignatureId });
+
+    /// <summary>Records a compensation that failed in the changes observation.</summary>
+    public void CompensationFailed(long id, int part, GesTransactionReason reason) => _changes?.Failed(id, reason);
 
     /// <summary>Records dispatch completion in callback order.</summary>
     public void DispatchCompleted(GameEventScriptMessage message, long id, string dispatchSignatureId)

@@ -17,7 +17,9 @@ TAG = re.compile(r'[a-z][A-Za-z0-9]*\Z')
 VALIDATOR_DECISIONS = ('accept', 'undecided', 'fail')
 PARTICIPANT_DECISIONS = ('accept', 'later', 'fail')
 # The observation fields of one runtime phase.
-FIELDS = ('changeAnswers', 'changeProposals', 'changeSends')
+FIELDS = ('changeAnswers', 'changeProposals', 'changeSends', 'compensations')
+# The reasons a compensation fails with (specs/HostRuntime.md#compensation); `none` is a compensated request.
+COMPENSATION_REASONS = ('conflict', 'expired', 'notFound', 'notCompensable', 'unreachable', 'ownerLimit')
 # Verbs whose operation carries an operand.
 OPERAND_VERBS = ('set', 'add', 'subtract', 'scale', 'raise', 'lower', 'append')
 # Verbs whose operation may carry a base (specs/HostRuntime.md#change-bases).
@@ -120,6 +122,54 @@ def receive_action(raw):
     return decision(raw.get('decision'), ('accept',), 'A received change answer', True)
 
 
+def compensate_action(raw):
+    """An owner compensates a request it applied: the author's party, the author's transaction id and the handle type
+    without @ of its first operation."""
+    closed(raw, {'author', 'transaction', 'type'}, 'compensation request')
+    integer(raw.get('author'), 'A compensation request author', 1)
+    integer(raw.get('transaction'), 'A compensation request transaction', 1)
+    if not isinstance(raw.get('type'), str) or not TYPE_NAME.fullmatch(raw['type']):
+        raise InvalidDocument('A compensation request names a handle type without @')
+
+
+def compensation_answer_action(raw):
+    """The owner's answer to a sent compensation: the writer's transaction id and, unless it compensated, the reason."""
+    closed(raw, {'id', 'reason'}, 'received compensation answer')
+    integer(raw.get('id'), 'A received compensation answer id', 0)
+    if 'reason' in raw and raw['reason'] not in COMPENSATION_REASONS:
+        raise InvalidDocument('A received compensation answer has a compensation reason')
+
+
+def compensations(raw):
+    """The compensations of one phase in order: `compensate` sends on a route, `answered` answers of the owner and
+    `failed` reports of the observer."""
+    if not isinstance(raw, list):
+        raise InvalidDocument('Expected a compensation sequence')
+    for item in raw:
+        event = item.get('event') if isinstance(item, dict) else None
+        if event == 'compensate':
+            closed(item, {'event', 'id', 'route', 'type'}, 'compensation send')
+            integer(item.get('id'), 'A compensation send id', 1)
+            if not isinstance(item.get('route'), str) or not TAG.fullmatch(item['route']):
+                raise InvalidDocument('A compensation send names its route')
+            if not isinstance(item.get('type'), str) or not TYPE_NAME.fullmatch(item['type']):
+                raise InvalidDocument('A compensation send names a handle type without @')
+        elif event == 'answered':
+            closed(item, {'event', 'author', 'transaction', 'reason'}, 'compensation answer')
+            integer(item.get('author'), 'A compensation answer author', 1)
+            integer(item.get('transaction'), 'A compensation answer transaction', 1)
+            if 'reason' in item and item['reason'] not in COMPENSATION_REASONS:
+                raise InvalidDocument('A compensation answer has a compensation reason')
+        elif event == 'failed':
+            closed(item, {'event', 'id', 'reason'}, 'compensation failure')
+            integer(item.get('id'), 'A compensation failure id', 1)
+            if item.get('reason') not in COMPENSATION_REASONS:
+                raise InvalidDocument('A compensation failure has a compensation reason')
+        else:
+            raise InvalidDocument('A compensation is a compensate, answered or failed event')
+    return raw
+
+
 def sends(raw, value):
     if not isinstance(raw, list):
         raise InvalidDocument('Expected a change send sequence')
@@ -204,17 +254,22 @@ def validate(exp, value):
         proposals(exp['changeProposals'], value)
     if 'changeSends' in exp:
         sends(exp['changeSends'], value)
+    if 'compensations' in exp:
+        compensations(exp['compensations'])
 
 
 def compare(exp, obs, value, check):
-    """The answers, proposals and sends of one phase, in the order the host gave them; an expectation without them checks
+    """The answers, proposals, sends and compensations of one phase, in the order the host gave them; an expectation without them checks
     none."""
     observed_answers = answers(obs.get('changeAnswers'), False)
     observed_proposals = proposals(obs.get('changeProposals'), value)
     observed_sends = sends(obs.get('changeSends'), value)
+    observed_compensations = compensations(obs.get('compensations'))
     if 'changeAnswers' in exp:
         check('/changeAnswers', exp['changeAnswers'], observed_answers)
     if 'changeProposals' in exp:
         check('/changeProposals', proposals(exp['changeProposals'], value), observed_proposals)
     if 'changeSends' in exp:
         check('/changeSends', sends(exp['changeSends'], value), observed_sends)
+    if 'compensations' in exp:
+        check('/compensations', exp['compensations'], observed_compensations)

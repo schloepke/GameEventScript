@@ -112,13 +112,32 @@ class ChangeCheckTests(unittest.TestCase):
 
     def test_compare_checks_only_expected_channels(self):
         seen = []
-        observation = {'changeAnswers': [{'id': 1, 'author': 2, 'transaction': 1, 'status': 'applied'}], 'changeProposals': [], 'changeSends': []}
+        observation = {'changeAnswers': [{'id': 1, 'author': 2, 'transaction': 1, 'status': 'applied'}], 'changeProposals': [], 'changeSends': [], 'compensations': []}
         change_checks.compare({}, observation, identity, lambda *args: seen.append(args))
         self.assertEqual([], seen)
         change_checks.compare({'changeAnswers': []}, observation, identity, lambda *args: seen.append(args))
         self.assertEqual([('/changeAnswers', [], observation['changeAnswers'])], seen)
         with self.assertRaises(InvalidDocument):
-            change_checks.compare({}, {'changeAnswers': None, 'changeProposals': [], 'changeSends': []}, identity, lambda *args: None)
+            change_checks.compare({}, {'changeAnswers': None, 'changeProposals': [], 'changeSends': [], 'compensations': []}, identity, lambda *args: None)
+
+
+    def test_compensations_and_actions(self):
+        items = [{'event': 'compensate', 'id': 3, 'route': 'owner', 'type': 'Unit'},
+                 {'event': 'answered', 'author': 2, 'transaction': 7},
+                 {'event': 'answered', 'author': 2, 'transaction': 8, 'reason': 'expired'},
+                 {'event': 'failed', 'id': 3, 'reason': 'conflict'}]
+        self.assertEqual(items, change_checks.compensations(items))
+        for broken in ({'event': 'failed', 'id': 3}, {'event': 'failed', 'id': 3, 'reason': 'refused'},
+                       {'event': 'answered', 'author': 2, 'transaction': 7, 'status': 'applied'}, {'event': 'other'}):
+            with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
+                change_checks.compensations([broken])
+        change_checks.compensate_action({'author': 2, 'transaction': 7, 'type': 'Unit'})
+        change_checks.compensation_answer_action({'id': 3})
+        change_checks.compensation_answer_action({'id': 3, 'reason': 'notFound'})
+        with self.assertRaises(InvalidDocument):
+            change_checks.compensate_action({'author': 2, 'transaction': 7, 'type': '@Unit'})
+        with self.assertRaises(InvalidDocument):
+            change_checks.compensation_answer_action({'id': 3, 'reason': 'none'})
 
 
 if __name__ == '__main__':

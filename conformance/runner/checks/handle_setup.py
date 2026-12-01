@@ -102,7 +102,7 @@ def prepare(case):
     if case.kind not in KINDS:
         raise InvalidDocument('A handle setup belongs to compiler, loading and script cases')
     closed(raw, {'schemas', 'hostSchemas', 'resolvers', 'answers', 'resolveRefs', 'stores', 'lists', 'enumerable', 'caches', 'held', 'access', 'sources',
-                 'validators', 'participants', 'changeTimeoutMicroseconds', 'routes'}, 'handle setup')
+                 'validators', 'participants', 'changeTimeoutMicroseconds', 'compensationWindowMicroseconds', 'routes'}, 'handle setup')
     schemas = texts(raw.get('schemas'), 'schemas')
     host = texts(raw['hostSchemas'], 'hostSchemas') if 'hostSchemas' in raw else schemas
     resolvers = raw.get('resolvers')
@@ -142,11 +142,13 @@ def prepare(case):
     participants = change_checks.decisions(raw.get('participants', {}), change_checks.PARTICIPANT_DECISIONS, 'participants')
     timeout = raw.get('changeTimeoutMicroseconds', '0')
     duration(timeout)
+    window = raw.get('compensationWindowMicroseconds', '0')
+    duration(window)
     routes = change_checks.routes(raw.get('routes', {}))
     if set(routes) & (set(sources) | set(validators) | set(participants)):
         raise InvalidDocument('A routed type is owned by another host')
     if (case.kind != 'scriptApi') and (answers or refs or lists or stores is not None or caches or held or sources or validators or participants or routes
-                                       or 'changeTimeoutMicroseconds' in raw):
+                                       or 'changeTimeoutMicroseconds' in raw or 'compensationWindowMicroseconds' in raw):
         raise InvalidDocument('Only script cases answer state reads, list handles, read stores, resolve refs, declare caches or sources and decide or route change requests')
     expected = (case.expected or {}).get('resolvedRefs')
     if refs:
@@ -158,7 +160,7 @@ def prepare(case):
             'refAnswers': [ref_answer(item) for item in answers if 'ref' in item], 'resolveRefs': list(refs),
             'stores': stores, 'lists': lists, 'enumerable': enumerable, 'caches': caches, 'held': list(held),
             'access': dict(access), 'sources': sources, 'validators': validators, 'participants': participants,
-            'changeTimeoutMicroseconds': timeout, 'routes': routes}
+            'changeTimeoutMicroseconds': timeout, 'compensationWindowMicroseconds': window, 'routes': routes}
 
 
 def outcome(raw, refs, index, expectation):

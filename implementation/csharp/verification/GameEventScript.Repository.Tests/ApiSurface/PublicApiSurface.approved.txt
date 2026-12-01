@@ -14,12 +14,14 @@ sealed class GameEventScript.Api.GameEventScriptHost
   method System.Boolean Receive(GameEventScript.Api.GameEventScriptMessage message)
   method System.Boolean Receive(GameEventScript.Api.GameEventScriptMessage message, System.Int64 source, System.Int32 route, System.Boolean latestReplaces)
   method System.Boolean ReceiveChangeAnswer(System.Int64 transactionId, GameEventScript.Api.GesTransactionReason reason, System.String detail, System.Int32 conflicts)
+  method System.Boolean ReceiveCompensationAnswer(System.Int64 transactionId, GameEventScript.Api.GesTransactionReason reason)
   method System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> WatchedHandles(System.String typeName)
   method System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStoreSnapshot> SnapshotStores()
   method System.Int32 DiscardHeld(System.Int64 source)
   method System.Int64 EntryBytesOf(System.String typeName)
   method System.Int64 StorageBytesOf(System.String typeName)
   method System.String PrintStores(System.Collections.Generic.IReadOnlyList<System.String> types)
+  method System.Void CompensateChangeRequest(GameEventScript.Api.GesCompensationRequest request, GameEventScript.Api.IGesCompensationSink sink)
   method System.Void ReportChanges(System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandleChange> changes)
   method System.Void Reset(System.Boolean keepStorage)
   method System.Void SubmitChangeRequest(GameEventScript.Api.GesChangeRequest request, GameEventScript.Api.IGesChangeAnswerSink sink)
@@ -551,6 +553,11 @@ struct GameEventScript.Api.GesCodeSegment
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesBytecodeInstruction> Instructions { get }
   property System.Int32 Count { get }
   property System.Int32 Length { get }
+sealed class GameEventScript.Api.GesCompensationRequest
+  ctor GesCompensationRequest(System.Int32 author, System.Int64 transaction, System.String typeName)
+  property System.Int32 Author { get }
+  property System.Int64 Transaction { get }
+  property System.String TypeName { get }
 class GameEventScript.Api.GesCompileException
   ctor GesCompileException(GameEventScript.Api.GesDiagnostic diagnostic)
   ctor GesCompileException(System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesDiagnostic> diagnostics)
@@ -1008,6 +1015,7 @@ sealed class GameEventScript.Api.GesHostBuilder
   method GameEventScript.Api.GesHostBuilder WithChangeRoute(GameEventScript.Api.GesHandleType type, GameEventScript.Api.IGesChangeRoute route)
   method GameEventScript.Api.GesHostBuilder WithChangeValidator(System.String typeName, GameEventScript.Api.IGesChangeValidator validator)
   method GameEventScript.Api.GesHostBuilder WithClock(GameEventScript.Api.IGesClock clock)
+  method GameEventScript.Api.GesHostBuilder WithCompensationWindow(System.Int64 microseconds)
   method GameEventScript.Api.GesHostBuilder WithConflictTextLimit(System.Int32 bytes)
   method GameEventScript.Api.GesHostBuilder WithExtensionRegistry(GameEventScript.Api.IGesExtensionRegistry registry)
   method GameEventScript.Api.GesHostBuilder WithExternalTypeRegistry(GameEventScript.Api.IGesExternalTypeRegistry registry)
@@ -1334,6 +1342,7 @@ sealed class GameEventScript.Api.GesRuntimeLimits
   ctor GesRuntimeLimits()
   property GameEventScript.Api.GesRuntimeLimits Default { get }
   property System.Int32 MaxCallDepth { get set }
+  property System.Int32 MaxCompensationImages { get set }
   property System.Int32 MaxDiceCount { get set }
   property System.Int32 MaxDiceSides { get set }
   property System.Int32 MaxExecutionSteps { get set }
@@ -1765,6 +1774,9 @@ enum GameEventScript.Api.GesTransactionReason
   enum-field PendingLimit = 14
   enum-field Conflict = 15
   enum-field OverwriteForbidden = 16
+  enum-field Expired = 17
+  enum-field NotFound = 18
+  enum-field NotCompensable = 19
 struct GameEventScript.Api.GesUInt16IndexList
   property System.Int32 Length { get }
   property System.Int32 Start { get }
@@ -1853,11 +1865,14 @@ interface GameEventScript.Api.IGesChangeAnswerSink
 interface GameEventScript.Api.IGesChangeParticipant
   method GameEventScript.Api.GesChangeDecision Decide(GameEventScript.Api.GesChangeProposal proposal)
 interface GameEventScript.Api.IGesChangeRoute
+  method System.Void Compensate(System.Int64 transactionId, System.String typeName)
   method System.Void Send(System.Int64 transactionId, GameEventScript.Runtime.Values.GesValue key, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesChangeOperation> operations, System.Boolean overwrite)
 interface GameEventScript.Api.IGesChangeValidator
   method GameEventScript.Api.GesChangeDecision Validate(System.String typeName, GameEventScript.Api.GesChangeRequest request)
 interface GameEventScript.Api.IGesClock
   property System.Int64 ElapsedMicroseconds { get }
+interface GameEventScript.Api.IGesCompensationSink
+  method System.Void CompensationAnswered(GameEventScript.Api.GesCompensationRequest request, GameEventScript.Api.GesTransactionReason reason)
 interface GameEventScript.Api.IGesExtensionFunction
   method System.Void Invoke(GameEventScript.Api.GesExtensionCall call)
 interface GameEventScript.Api.IGesExtensionRegistry
@@ -1897,6 +1912,7 @@ interface GameEventScript.Api.IGesProgramProfiler
 interface GameEventScript.Api.IGesPublishSink
   method System.Boolean Publish(GameEventScript.Api.GameEventScriptMessage message)
 interface GameEventScript.Api.IGesRuntimeObserver
+  method System.Void CompensationFailed(System.Int64 id, System.Int32 part, GameEventScript.Api.GesTransactionReason reason)
   method System.Void DispatchCompleted(GameEventScript.Api.GameEventScriptMessage message, System.Int64 id, System.String dispatchSignatureId)
   method System.Void DispatchSkipped(GameEventScript.Api.GameEventScriptMessage message, System.Int64 id, System.String dispatchSignatureId, System.Int32 argument)
   method System.Void DispatchStarted(GameEventScript.Api.GameEventScriptMessage message, System.Int64 id, System.String dispatchSignatureId)
@@ -2118,6 +2134,7 @@ sealed class GameEventScript.Network.GesNetworkConnection
   property GameEventScript.Api.GesBoundNetwork Network { get }
   property GameEventScript.Api.IGesChangeAnswerSink ChangeAnswers { get }
   property GameEventScript.Api.IGesChangeRoute ChangeRoute { get }
+  property GameEventScript.Api.IGesCompensationSink CompensationAnswers { get }
   property GameEventScript.Network.GesNetworkSecurity Security { get }
   property GameEventScript.Network.GesNetworkState State { get }
   property GameEventScript.Network.GesNetworkTransport Transport { get }
@@ -2143,6 +2160,7 @@ sealed class GameEventScript.Network.GesNetworkCookies
   method System.Void Dispose()
 struct GameEventScript.Network.GesNetworkEndEvent
   property GameEventScript.Api.GesChangeRequest ChangeRequest { get }
+  property GameEventScript.Api.GesCompensationRequest CompensationRequest { get }
   property GameEventScript.Api.GesTransactionReason Reason { get }
   property GameEventScript.Network.GesNetworkEndEventKind Kind { get }
   property GameEventScript.Network.GesNetworkSecurity Security { get }
@@ -2171,9 +2189,12 @@ enum GameEventScript.Network.GesNetworkEndEventKind
   enum-field StoreUpdated = 9
   enum-field ChangeRequested = 10
   enum-field ChangeAnswered = 11
-  enum-field Received = 12
+  enum-field CompensationRequested = 12
+  enum-field CompensationAnswered = 13
+  enum-field Received = 14
 struct GameEventScript.Network.GesNetworkEvent
   property GameEventScript.Api.GesChangeRequest ChangeRequest { get }
+  property GameEventScript.Api.GesCompensationRequest CompensationRequest { get }
   property GameEventScript.Api.GesTransactionReason Reason { get }
   property GameEventScript.Network.GesNetworkEventKind Kind { get }
   property System.Boolean ByPeer { get }
@@ -2199,6 +2220,8 @@ enum GameEventScript.Network.GesNetworkEventKind
   enum-field StoreUpdated = 8
   enum-field ChangeRequested = 9
   enum-field ChangeAnswered = 10
+  enum-field CompensationRequested = 11
+  enum-field CompensationAnswered = 12
 sealed class GameEventScript.Network.GesNetworkKey
   method System.Void CopyPrivateKey(System.Span<System.Byte> destination)
   method static GameEventScript.Network.GesNetworkKey FromPrivateKey(System.ReadOnlySpan<System.Byte> privateKey)

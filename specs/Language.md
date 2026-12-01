@@ -1002,6 +1002,9 @@ None of these is a script fault:
 | `#conflict` | another writer changed what the change request read since the read ([bases](HostRuntime.md#change-bases)) |
 | `#overwriteForbidden` | the change request may undo another writer's change of a type declared `without overwrite` |
 
+The tags `#expired`, `#notFound` and `#notCompensable` answer only a [compensation](HostRuntime.md#compensation) and
+never become a transaction's reason.
+
 An arithmetic result that is not a number keeps the old value without rejecting and counts as a dropped write
 ([storage](HostRuntime.md#storage)). Only an arithmetic verb computes such a result: the value a `set` writes is
 evaluated first, and an expression that would be `NaN` is already `nothing` ([Numbers](Semantics/Numbers.md)), so
@@ -1009,7 +1012,8 @@ evaluated first, and an expression that would be `NaN` is already `nothing` ([Nu
 value the cast to the field's type turns into `nothing` rejects the block with `#typeMismatch`. The `@Transaction` entry reads
 `status` (`#applied`, `#rejected`, or `#pending` while a change request waits for its owner or its participant), `reason`
 (`nothing` unless rejected), `detail` (the tag a change request was rejected with, else `nothing`) and `conflicts` (the number of
-conflicts the owner [parked](#parked-conflicts), else 0), and its `.@id` is the transaction's number from 1. The change request reasons apply only to change requests,
+conflicts the owner [parked](#parked-conflicts), else 0) and `compensated` (true once the owner undid a change request
+this host settled `#unreachable` but the owner applied late, [compensation](HostRuntime.md#compensation)), and its `.@id` is the transaction's number from 1. The change request reasons apply only to change requests,
 of other parties to this host or of this host's blocks to an owner elsewhere
 ([Host runtime](HostRuntime.md#change-requests)).
 

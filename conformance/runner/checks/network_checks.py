@@ -18,7 +18,7 @@ CLIENT_SECURITY = ('none', 'development', 'pinned')
 SERVER_SECURITY = ('none', 'key')
 STEPS = {'advance', 'accept', 'refuse', 'close', 'send', 'receive', 'transmit', 'transportClosed', 'budget',
          'publish', 'subscribe', 'unsubscribe', 'deliver', 'cookie', 'cancel', 'beginTick', 'include', 'endTick',
-         'own', 'fetch', 'resolve', 'read', 'list', 'change', 'answer'}
+         'own', 'fetch', 'resolve', 'read', 'list', 'change', 'answer', 'compensate', 'compensationAnswer'}
 TRANSPORTS = ('message', 'stream', 'datagram')
 LINK_FIELDS = {'seed', 'latencyMicroseconds', 'jitterMicroseconds', 'lossPerMille', 'duplicatePerMille', 'reorder'}
 SIDE_FIELDS = {'state', 'security', 'roundTripMicroseconds', 'queuedSendBytes', 'pendingReceiveBytes'}
@@ -230,6 +230,15 @@ def step(raw):
         if 'conflicts' in value:
             result['conflicts'] = integer(value['conflicts'], 'answer conflicts', 0, 2**31 - 1)
         return result
+    if name == 'compensate':
+        # Sends the compensation of a request the side sent, on the channel of the named store.
+        closed(value, {'side', 'transaction', 'type'}, 'compensate step')
+        return {'action': name, 'side': side(value.get('side')), 'transaction': integer(value.get('transaction'), 'transaction', -2**63, 2**63 - 1),
+                'type': text(value.get('type'), 'handle type')}
+    if name == 'compensationAnswer':
+        # Answers the last compensation the side received: compensated or a reason.
+        closed(value, {'side', 'reason'}, 'compensation answer step')
+        return {'action': name, 'side': side(value.get('side')), 'reason': text(value.get('reason'), 'compensation reason')}
     closed(value, {'side', 'detail', 'route', 'payload', 'count', 'bytes', 'bytesPerSecond'}, name + ' step')
     result = {'action': name, 'side': side(value.get('side'))}
     if name == 'close':

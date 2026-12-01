@@ -138,4 +138,19 @@ public interface IGesRuntimeObserver
     void TransactionRejected(long id, GesTransactionReason reason)
     {
     }
+
+    /// <summary>
+    /// Observes a compensation that did not undo a transaction of this host (specs/HostRuntime.md#compensation): the owner
+    /// answered it with a reason, or no answer arrived within the change request timeout.
+    /// </summary>
+    /// <param name="id">This host's transaction id of the compensated block.</param>
+    /// <param name="part">The part of the transaction; 0 for a single change request.</param>
+    /// <param name="reason">
+    /// <see cref="GesTransactionReason.Conflict"/>, <see cref="GesTransactionReason.Expired"/>,
+    /// <see cref="GesTransactionReason.NotFound"/>, <see cref="GesTransactionReason.NotCompensable"/>,
+    /// <see cref="GesTransactionReason.OwnerLimit"/> or <see cref="GesTransactionReason.Unreachable"/>.
+    /// </param>
+    void CompensationFailed(long id, int part, GesTransactionReason reason)
+    {
+    }
 }

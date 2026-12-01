@@ -28,6 +28,10 @@ followed by `<side> entry <id>[ <part>] <version> <value JSON>` per entry, where
 one, where a base is `absent`, `bytes:<hex>` or `hash:<16 hex digits>`,
 `<side> answer <status>` for an answer and `<side> changeAnswered <index> <transaction> applied|<reason> <detail>|-[ <conflicts>]`
 for a received answer, with the number of parked conflicts when there are any.
+[Compensations](../../../specs/Network.md#compensation) add `<side> compensation sent` for a sent compensation,
+`<side> compensationRequested <index> <author> <transaction> <type>` for a received one,
+`<side> compensation answered` for an answer and `<side> compensationAnswered <index> <transaction> compensated|<reason>`
+for a received answer.
 
 ---
 
@@ -1418,6 +1422,112 @@ network:
     - "client connected"
     - "client change sent"
     - "client changeAnswered 1 2 notOwned -"
+```
+
+---
+
+## Test: A compensation reaches the owner and its answer returns
+
+The writer compensates request 3 on the channel of `@Unit`; the owner reports the author, the transaction and the type,
+and its answers return to the writer: compensated, then `#conflict` for a second compensation.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: compensation-roundtrip
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Drone of :Composition with id :Number integer between 0 and 99 versioned by revision max 65535\nwire schema :Look as { unit: @Unit, drone: @Drone }\nnetwork :Game as {\n  server sends :Look reliable\n  server owns @Unit accepting changes from client\n  server owns @Drone\n}\n"]
+  network: "Game"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Unit", "party": 2, "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
+    - {"change": {"side": "client", "transaction": 3, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "name", "operand": "\"bravo\""}]}}
+    - {"advance": 1000}
+    - {"advance": 2000}
+    - {"answer": {"side": "server", "reason": "applied"}}
+    - {"advance": 3000}
+    - {"advance": 4000}
+    - {"compensate": {"side": "client", "transaction": 3, "type": "Unit"}}
+    - {"advance": 5000}
+    - {"advance": 6000}
+    - {"compensationAnswer": {"side": "server", "reason": "compensated"}}
+    - {"advance": 7000}
+    - {"advance": 8000}
+    - {"compensate": {"side": "client", "transaction": 3, "type": "Unit"}}
+    - {"advance": 9000}
+    - {"advance": 10000}
+    - {"compensationAnswer": {"side": "server", "reason": "conflict"}}
+    - {"advance": 11000}
+    - {"advance": 12000}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "client change sent"
+    - "server changeRequested 1 2 3 1"
+    - "server operation set Unit fleet.alpha name 0 {\"value\":{\"type\":\"Text\",\"value\":\"bravo\"},\"version\":1}"
+    - "server answer queued"
+    - "client changeAnswered 1 3 applied -"
+    - "client compensation sent"
+    - "server compensationRequested 1 2 3 Unit"
+    - "server compensation answered"
+    - "client compensationAnswered 1 3 compensated"
+    - "client compensation sent"
+    - "server compensationRequested 1 2 3 Unit"
+    - "server compensation answered"
+    - "client compensationAnswered 1 3 conflict"
+```
+
+---
+
+## Test: A store that applied no request answers notFound at once
+
+`@Drone` does not accept changes and the server binds no `@Unit`: neither store applied a request, so the owner
+answers both compensations `#notFound` without reporting them.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: compensation-not-found
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Drone of :Composition with id :Number integer between 0 and 99 versioned by revision max 65535\nwire schema :Look as { unit: @Unit, drone: @Drone }\nnetwork :Game as {\n  server sends :Look reliable\n  server owns @Unit accepting changes from client\n  server owns @Drone\n}\n"]
+  network: "Game"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"compensate": {"side": "client", "transaction": 5, "type": "Drone"}}
+    - {"compensate": {"side": "client", "transaction": 6, "type": "Unit"}}
+    - {"advance": 1000}
+    - {"advance": 2000}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "client compensation sent"
+    - "client compensation sent"
+    - "client compensationAnswered 0 5 notFound"
+    - "client compensationAnswered 1 6 notFound"
 ```
 
 ---

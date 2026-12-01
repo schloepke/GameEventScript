@@ -187,6 +187,7 @@ internal sealed class GesStorage
         InBlock = true;
         Overwrite = overwrite;
         Parked = 0;
+        LimitExempt = false;
         _key = null;
         _reason = GesTransactionReason.None;
         _detail = null;
@@ -217,6 +218,9 @@ internal sealed class GesStorage
     }
 
     internal bool Rejected => _reason != GesTransactionReason.None;
+
+    // Whether the running block is a compensation, which the storage limit never refuses (specs/HostRuntime.md#compensation).
+    internal bool LimitExempt { get; set; }
 
     // Whether the running or last block is a `transaction overwrite` block, whose routed operations carry no base.
     internal bool Overwrite { get; private set; }
@@ -358,7 +362,7 @@ internal sealed class GesStorage
                 delta += row.NewBytes - (slot >= 0 ? row.Store.EntryBytes(slot) : 0);
             }
 
-            if (Limit > 0 && delta > 0 && Bytes + delta > Limit) _reason = GesTransactionReason.StorageLimit;
+            if (Limit > 0 && !LimitExempt && delta > 0 && Bytes + delta > Limit) _reason = GesTransactionReason.StorageLimit;
         }
 
         if (_reason == GesTransactionReason.None && _writable.Count > 0) CommitSources();
@@ -711,12 +715,14 @@ internal sealed class GesRoutedType(GesHandleType type, IGesChangeRoute route, s
 internal sealed class GesTransactionLog : IGesHandleResolver
 {
     internal const int DefaultCapacity = 64;
-    private static readonly string[] FieldNames = ["conflicts", "detail", "reason", "status"];
+    private static readonly string[] FieldNames = ["compensated", "conflicts", "detail", "reason", "status"];
 
     private readonly GesTransactionReason[] _reasons;
     private readonly string?[] _details;
     // The conflicts the owner parked for a request it rejected with `#conflict`.
     private readonly int[] _conflicts;
+    // Whether the owner confirmed the compensation of a transaction (specs/HostRuntime.md#compensation).
+    private readonly bool[] _compensated;
     private readonly SortedSet<long> _pending = [];
     // Keyed transactions keep their result readable while their key lives, beyond the ring.
     private readonly GesIdempotencyKeys _keys;
@@ -727,6 +733,7 @@ internal sealed class GesTransactionLog : IGesHandleResolver
         _reasons = new GesTransactionReason[capacity > 0 ? capacity : DefaultCapacity];
         _details = new string?[_reasons.Length];
         _conflicts = new int[_reasons.Length];
+        _compensated = new bool[_reasons.Length];
     }
 
     // The id of the latest transaction; ids start at 1.
@@ -745,6 +752,7 @@ internal sealed class GesTransactionLog : IGesHandleResolver
         _reasons[slot] = reason;
         _details[slot] = detail;
         _conflicts[slot] = conflicts;
+        _compensated[slot] = false;
         return LastId;
     }
 
@@ -765,6 +773,14 @@ internal sealed class GesTransactionLog : IGesHandleResolver
         _details[slot] = detail;
         _conflicts[slot] = conflicts;
     }
+
+    // Marks a settled transaction the ring still holds as compensated.
+    internal void SetCompensated(long id)
+    {
+        if (InRing(id) && !_pending.Contains(id)) _compensated[(int)(id % _reasons.Length)] = true;
+    }
+
+    internal bool IsCompensated(long id) => InRing(id) && _compensated[(int)(id % _reasons.Length)];
 
     internal void Clear()
     {
@@ -819,11 +835,12 @@ internal sealed class GesTransactionLog : IGesHandleResolver
         }
 
         var pending = !Settled(id.AsInteger(), out var reason, out var detail, out var conflicts);
-        var values = new GesValue[4];
-        values[0] = GesValue.GesInteger(reason == GesTransactionReason.Conflict ? conflicts : 0);
-        if (reason != GesTransactionReason.None && detail is not null) values[1] = GesValue.GesTag(detail);
-        if (reason != GesTransactionReason.None) values[2] = GesValue.GesTag(ReasonTag(reason));
-        values[3] = GesValue.GesTag(pending ? "pending" : reason == GesTransactionReason.None ? "applied" : "rejected");
+        var values = new GesValue[5];
+        values[0] = GesValue.GesBoolean(!pending && IsCompensated(id.AsInteger()));
+        values[1] = GesValue.GesInteger(reason == GesTransactionReason.Conflict ? conflicts : 0);
+        if (reason != GesTransactionReason.None && detail is not null) values[2] = GesValue.GesTag(detail);
+        if (reason != GesTransactionReason.None) values[3] = GesValue.GesTag(ReasonTag(reason));
+        values[4] = GesValue.GesTag(pending ? "pending" : reason == GesTransactionReason.None ? "applied" : "rejected");
         var record = new GesValue();
         record.SetRecord(GesHandleType.TransactionTypeName, new GesValueMap(FieldNames, values));
         call.SetState(record, GesValue.GesInteger(0));
@@ -863,6 +880,9 @@ internal sealed class GesTransactionLog : IGesHandleResolver
         GesTransactionReason.PendingLimit => "pendingLimit",
         GesTransactionReason.Conflict => "conflict",
         GesTransactionReason.OverwriteForbidden => "overwriteForbidden",
+        GesTransactionReason.Expired => "expired",
+        GesTransactionReason.NotFound => "notFound",
+        GesTransactionReason.NotCompensable => "notCompensable",
         _ => "notOwned",
     };
 }

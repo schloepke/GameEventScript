@@ -438,4 +438,65 @@ public interface IGesChangeRoute
     /// <see cref="GesTransactionReason.Unreachable"/>. The route may answer at once, during this call.
     /// </remarks>
     void Send(long transactionId, GesValue key, IReadOnlyList<GesChangeOperation> operations, bool overwrite);
+
+    /// <summary>
+    /// Asks the owner to compensate a request it applied after the writer had already settled the block as unreachable
+    /// (specs/HostRuntime.md#compensation); called during <see cref="GameEventScriptHost.ReceiveChangeAnswer"/>.
+    /// </summary>
+    /// <param name="transactionId">The writer's own transaction id of the block, as <see cref="Send"/> named it.</param>
+    /// <param name="typeName">The type of the request's first operation, whose way to the owner carries the compensation.</param>
+    /// <remarks>
+    /// The owner's answer goes to <see cref="GameEventScriptHost.ReceiveCompensationAnswer"/>; the compensation is sent once
+    /// and not repeated. An exception other than <see cref="GesFatalRuntimeException"/> reports the compensation as failed
+    /// with <see cref="GesTransactionReason.Unreachable"/>.
+    /// </remarks>
+    void Compensate(long transactionId, string typeName);
+}
+
+/// <summary>
+/// A writer's request that the owner undo a change request it applied (specs/HostRuntime.md#compensation), named by the
+/// writer's party and its own transaction id.
+/// </summary>
+public sealed class GesCompensationRequest
+{
+    /// <summary>Creates a compensation request.</summary>
+    /// <param name="author">The host-local party number of the writer; at least 1.</param>
+    /// <param name="transaction">The writer's own transaction id of the request to compensate; at least 1.</param>
+    /// <param name="typeName">The type of the request's first operation, which routes the answer back to the writer.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="typeName"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="author"/> or <paramref name="transaction"/> is less than 1.</exception>
+    public GesCompensationRequest(int author, long transaction, string typeName)
+    {
+        if (author < 1) throw new ArgumentOutOfRangeException(nameof(author), "The author of a compensation is a party number of at least 1.");
+        if (transaction < 1) throw new ArgumentOutOfRangeException(nameof(transaction), "A transaction id is at least 1.");
+        Author = author;
+        Transaction = transaction;
+        TypeName = typeName ?? throw new ArgumentNullException(nameof(typeName));
+    }
+
+    /// <summary>Gets the host-local party number of the writer.</summary>
+    public int Author { get; }
+
+    /// <summary>Gets the writer's own transaction id of the request to compensate.</summary>
+    public long Transaction { get; }
+
+    /// <summary>Gets the type of the request's first operation.</summary>
+    public string TypeName { get; }
+}
+
+/// <summary>Receives the owner's answer to a compensation request.</summary>
+public interface IGesCompensationSink
+{
+    /// <summary>
+    /// Called once with the answer, during <see cref="GameEventScriptHost.ExecuteFrame"/> or, when the owner cannot take the
+    /// request, <see cref="GameEventScriptHost.CompensateChangeRequest"/>.
+    /// </summary>
+    /// <param name="request">The compensation request.</param>
+    /// <param name="reason">
+    /// <see cref="GesTransactionReason.None"/> when the owner compensated every entry; otherwise
+    /// <see cref="GesTransactionReason.Conflict"/>, <see cref="GesTransactionReason.Expired"/>,
+    /// <see cref="GesTransactionReason.NotFound"/>, <see cref="GesTransactionReason.NotCompensable"/>,
+    /// <see cref="GesTransactionReason.OwnerLimit"/> or <see cref="GesTransactionReason.Unreachable"/>.
+    /// </param>
+    void CompensationAnswered(GesCompensationRequest request, GesTransactionReason reason);
 }

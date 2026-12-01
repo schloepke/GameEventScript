@@ -162,6 +162,9 @@ struct GesIdempotencyKey: Hashable {
     let text: String?
     let number: Int64
 
+    // The key as a GES value: the Text or an Int64 Number.
+    var value: GesValue { text.map { .text($0) } ?? .integer(number) }
+
     static func == (left: Self, right: Self) -> Bool {
         guard left.author == right.author, left.number == right.number else { return false }
         switch (left.text, right.text) {

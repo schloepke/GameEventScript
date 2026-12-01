@@ -167,6 +167,11 @@ public struct GesChangeRequest {
     public let operations: [GesChangeOperation]
     /// Whether the block was a `transaction overwrite` block, whose operations carry no base.
     public let overwrite: Bool
+    /// The idempotency key of a `keyed by` block, a Text or an Int64 Number; nil without a key. The owner answers a repeat
+    /// of the same author and key with the first result (specs/HostRuntime.md#idempotency-keys).
+    public let key: GesValue?
+    // The key with its author, which the owner's key table holds; nil without a key.
+    let idempotencyKey: GesIdempotencyKey?
 
     /// Creates a change request.
     ///
@@ -175,9 +180,12 @@ public struct GesChangeRequest {
     ///   - transaction: The writer's own transaction id of the block; at least 1.
     ///   - operations: The operations in block order.
     ///   - overwrite: Whether the block was a `transaction overwrite` block, whose operations carry no base.
-    /// - Throws: ``GesApiError/invalidArgument(_:)`` when the author or transaction is less than 1 or there is no
-    ///   operation.
-    public init(author: Int, transaction: Int64, operations: [GesChangeOperation], overwrite: Bool = false) throws(GesApiError) {
+    ///   - key: The idempotency key of a `keyed by` block (specs/HostRuntime.md#idempotency-keys): a Text of 1 to 128 UTF-8
+    ///     bytes or an integral unitless Number in Int64; nil, the default, for none. An integral binary64 key becomes an
+    ///     Int64.
+    /// - Throws: ``GesApiError/invalidArgument(_:)`` when the author or transaction is less than 1, there is no operation
+    ///   or the key is no idempotency key.
+    public init(author: Int, transaction: Int64, operations: [GesChangeOperation], overwrite: Bool = false, key: GesValue? = nil) throws(GesApiError) {
         if author < 1 { throw .invalidArgument("The author of a change request is a party number of at least 1.") }
         if transaction < 1 { throw .invalidArgument("A transaction id is at least 1.") }
         if operations.isEmpty { throw .invalidArgument("A change request has at least one operation.") }
@@ -185,6 +193,16 @@ public struct GesChangeRequest {
         self.transaction = transaction
         self.operations = operations
         self.overwrite = overwrite
+        guard let key, key.kind != .nothing else {
+            self.key = nil
+            self.idempotencyKey = nil
+            return
+        }
+        guard let idempotencyKey = GesIdempotencyKeys.keyOf(Int64(author), key) else {
+            throw .invalidArgument("An idempotency key is a Text of 1 to 128 UTF-8 bytes or an integral unitless Number in Int64.")
+        }
+        self.key = idempotencyKey.value
+        self.idempotencyKey = idempotencyKey
     }
 }
 
@@ -330,9 +348,11 @@ public protocol GesChangeRoute: AnyObject {
     ///
     /// - Parameters:
     ///   - transactionId: The writer's own transaction id of the block, which the answer names.
+    ///   - key: The idempotency key of a `keyed by` block, a Text or an Int64 Number, which the request carries to the owner;
+    ///     nil without a key.
     ///   - operations: The operations in block order.
     ///   - overwrite: Whether the block was a `transaction overwrite` block, whose operations carry no base.
     /// - Throws: Any error, which settles the transaction at once as rejected with `GesTransactionReason.unreachable`; a
     ///   `GesFatalRuntimeError` ends the frame.
-    func send(_ transactionId: Int64, operations: [GesChangeOperation], overwrite: Bool) throws
+    func send(_ transactionId: Int64, key: GesValue?, operations: [GesChangeOperation], overwrite: Bool) throws
 }

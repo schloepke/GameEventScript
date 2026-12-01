@@ -14,6 +14,10 @@ extension GesNetworkConnection {
     private static let rootEntry: UInt8 = 2
     // The flags of a request and the base forms of an operation on the wire.
     private static let overwriteFlag: UInt8 = 1
+    private static let keyFlag: UInt8 = 2
+    // The kinds of a request's key on the wire.
+    private static let textKey: UInt8 = 0
+    private static let numberKey: UInt8 = 1
     private static let noBase: UInt8 = 0
     private static let absentBase: UInt8 = 1
     private static let bytesBase: UInt8 = 2
@@ -74,13 +78,15 @@ extension GesNetworkConnection {
     }
 
     // Writer: queues the operations of a block as one change request on the channel of its first operation's store.
-    func sendChangeRequest(_ transactionId: Int64, _ operations: [GesChangeOperation], _ overwrite: Bool) throws {
+    func sendChangeRequest(_ transactionId: Int64, _ key: GesValue?, _ operations: [GesChangeOperation], _ overwrite: Bool) throws {
         if operations.isEmpty || transactionId < 1 { throw GesApiError.invalidArgument("A change request has a transaction id and at least one operation.") }
         if state != .connected { throw GesApiError.invalidOperation("The connection is not connected.") }
         storeFrame.clear()
         storeFrame.writeByte(Link.changeRequest)
         storeFrame.writeVarint(UInt64(transactionId))
-        storeFrame.writeByte(overwrite ? Self.overwriteFlag : 0)
+        let keyed = key.map { !$0.isNothing } ?? false
+        storeFrame.writeByte((overwrite ? Self.overwriteFlag : 0) | (keyed ? Self.keyFlag : 0))
+        if keyed { try writeKey(key!) }
         storeFrame.writeVarint(UInt64(operations.count))
         var first = -1
         for operation in operations {
@@ -152,13 +158,44 @@ extension GesNetworkConnection {
         }
     }
 
+    // The key of a request: a kind byte, then the length and the UTF-8 bytes of a Text or the 8 Little Endian bytes of an Int64.
+    private func writeKey(_ key: GesValue) throws {
+        if let text = key.textValue, key.valueKind == .text, (1...128).contains(text.utf8.count) {
+            storeFrame.writeByte(Self.textKey)
+            storeFrame.writeText(text)
+            return
+        }
+        guard let number = key.integerValue, key.unit == .none else { throw GesApiError.invalidArgument("The key is no idempotency key.") }
+        storeFrame.writeByte(Self.numberKey)
+        storeFrame.writeVarint(8)
+        storeFrame.writeBytes((0..<8).map { UInt8(truncatingIfNeeded: UInt64(bitPattern: number) >> (8 * UInt64($0))) })
+    }
+
+    private static func readKey(_ cursor: inout GesWireCursor) throws(GesWireError) -> GesValue {
+        switch try cursor.readByte() {
+        case textKey:
+            let text = try cursor.readText(128)
+            if text.isEmpty { throw GesWireError(code: GesWireError.typeMismatch, path: "key") }
+            return .text(text)
+        case numberKey:
+            if try cursor.readVarint() != 8 { throw GesWireError(code: GesWireError.typeMismatch, path: "key") }
+            let bytes = try cursor.readBytes(8)
+            var bits: UInt64 = 0
+            for (shift, byte) in bytes.enumerated() { bits |= UInt64(byte) << (8 * UInt64(shift)) }
+            return .integer(Int64(bitPattern: bits))
+        default:
+            throw GesWireError(code: GesWireError.typeMismatch, path: "key")
+        }
+    }
+
     // Owner: reads a request. Stores that do not accept changes answer #noRight and an unowned one #notOwned at once;
     // otherwise the host decides it.
     private func receiveChangeRequest(_ index: Int, _ message: [UInt8]) throws -> Bool {
         var cursor = GesWireCursor(Array(message[1...]))
         guard let transaction = Int64(exactly: try cursor.readVarint()) else { return fail(GesNetworkCodes.malformed) }
         let flags = try cursor.readByte()
-        if flags & ~Self.overwriteFlag != 0 { return fail(GesNetworkCodes.malformed) }
+        if flags & ~(Self.overwriteFlag | Self.keyFlag) != 0 { return fail(GesNetworkCodes.malformed) }
+        let key = flags & Self.keyFlag != 0 ? try Self.readKey(&cursor) : nil
         let count = try cursor.readCount(Int64(message.count))
         if count == 0 { return fail(GesNetworkCodes.malformed) }
         var operations: [GesChangeOperation] = []
@@ -195,7 +232,7 @@ extension GesNetworkConnection {
         let first = storeLinks[index]
         if !accepts { return answered(sendChangeAnswer(index, transaction, .noRight, nil, 0)) }
         if first.binding == nil { return answered(sendChangeAnswer(index, transaction, .notOwned, nil, 0)) }
-        let received = try GesChangeRequest(author: first.party, transaction: transaction, operations: operations, overwrite: flags == Self.overwriteFlag)
+        let received = try GesChangeRequest(author: first.party, transaction: transaction, operations: operations, overwrite: flags & Self.overwriteFlag != 0, key: key)
         return reserveEvent(.changeRequested, index, 0, .none, "", "", false, -1, 0, 0, received) != nil || fail(GesNetworkCodes.queueFull)
     }
 
@@ -233,7 +270,9 @@ extension GesNetworkConnection {
 
         init(_ connection: GesNetworkConnection) { self.connection = connection }
 
-        func send(_ transactionId: Int64, operations: [GesChangeOperation], overwrite: Bool) throws { try connection.sendChangeRequest(transactionId, operations, overwrite) }
+        func send(_ transactionId: Int64, key: GesValue?, operations: [GesChangeOperation], overwrite: Bool) throws {
+            try connection.sendChangeRequest(transactionId, key, operations, overwrite)
+        }
 
         func changeAnswered(_ request: GesChangeRequest, answer: GesChangeAnswer) {
             guard connection.state == .connected, let store = connection.network.findStore(request.operations[0].typeName), connection.storeLinks[store.index].owner else { return }

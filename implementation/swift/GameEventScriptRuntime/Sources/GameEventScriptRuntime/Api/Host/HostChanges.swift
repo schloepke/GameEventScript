@@ -13,6 +13,8 @@ extension GameEventScriptHost {
         let request: GesChangeRequest?
         let sink: (any GesChangeAnswerSink)?
         let deadline: Int64
+        // The repeated keyed requests that wait for this one's answer.
+        var repeats: [(request: GesChangeRequest, sink: any GesChangeAnswerSink)] = []
 
         init(_ id: Int64, _ request: GesChangeRequest?, _ sink: (any GesChangeAnswerSink)?, _ deadline: Int64) {
             self.id = id
@@ -71,7 +73,7 @@ extension GameEventScriptHost {
     /// transaction fire now; the route may also answer during its send.
     ///
     /// - Parameters:
-    ///   - transactionId: This host's transaction id of the block, as `GesChangeRoute.send(_:operations:)` named it.
+    ///   - transactionId: This host's transaction id of the block, as `GesChangeRoute.send(_:key:operations:overwrite:)` named it.
     ///   - reason: `GesTransactionReason.none` when the owner applied the request, otherwise the reason it rejected it with.
     ///   - detail: The detail tag name of a rejection, without `#`, or `nil`.
     ///   - conflicts: The conflicts the owner parked for a rejection with `GesTransactionReason.conflict`, from
@@ -92,11 +94,11 @@ extension GameEventScriptHost {
     // Sends the block the last commit left pending through its route, and tracks it until the owner answers; a route that
     // fails settles it as unreachable.
     func sendChangeFromContext() throws {
-        let (id, routed) = storage.pendingSend!
+        let (id, routed, key) = storage.pendingSend!
         defer { storage.clearRoutedSend() }
         let change = PendingChange(id, nil, nil, changeTimeout > 0 ? Self.saturatingAdd(elapsedMicroseconds, changeTimeout) : Int64.max)
         pendingChanges.append(change)
-        do { try routed.route.send(id, operations: storage.operations, overwrite: storage.overwrite) } catch let fault as any GesFatalRuntimeError { throw fault } catch {
+        do { try routed.route.send(id, key: key, operations: storage.operations, overwrite: storage.overwrite) } catch let fault as any GesFatalRuntimeError { throw fault } catch {
             if let index = pendingChanges.firstIndex(where: { $0 === change }) {
                 pendingChanges.remove(at: index)
                 settleChange(change, .unreachable, nil)
@@ -107,7 +109,16 @@ extension GameEventScriptHost {
     // Checks and decides the oldest submitted request.
     func processNextChange() throws {
         let (request, sink) = changeWork.removeFirst()
-        storage.begin()
+        if let key = request.idempotencyKey {
+            // A repeat of the author's key runs no check: it receives the first answer, now or when the first one settles.
+            let first = storage.begin(overwrite: false, key: key)
+            if first != 0 {
+                answerRepeat(request, sink, first)
+                return
+            }
+        } else {
+            storage.begin()
+        }
         changeMismatches.removeAll(keepingCapacity: true)
         route(request)
         if !storage.rejected { try validate(request) }
@@ -352,7 +363,7 @@ extension GameEventScriptHost {
         return .record(
             typeName: "ChangeRequest",
             keys: ["author", "transaction", "key", "changes"],
-            values: [.integer(Int64(request.author)), .integer(request.transaction), .nothing, .list(items)]
+            values: [.integer(Int64(request.author)), .integer(request.transaction), request.key ?? .nothing, .list(items)]
         )
     }
 
@@ -531,6 +542,7 @@ extension GameEventScriptHost {
         let entries = staged.map { GesChangeEntry(entry: $0.entry, current: $0.current, proposed: $0.proposed, fields: Self.changedFields(request, $0.entry)) }
         storage.discard()
         let id = storage.log.addPending()
+        storage.recordPendingKey(id)
         let deadline = changeTimeout > 0 ? Self.saturatingAdd(elapsedMicroseconds, changeTimeout) : Int64.max
         let change = PendingChange(id, request, sink, deadline)
         pendingChanges.append(change)
@@ -563,7 +575,22 @@ extension GameEventScriptHost {
         storage.settle(change.id, reason, detail, conflicts: conflicts)
         if reason == .none { observer?.transactionCommitted(id: change.id, delta: 0) } else { observer?.transactionRejected(id: change.id, reason: reason) }
         change.sink?.changeAnswered(change.request!, answer: GesChangeAnswer(transactionId: change.id, reason: reason, detail: detail, conflicts: conflicts))
+        for (request, sink) in change.repeats { sink.changeAnswered(request, answer: GesChangeAnswer(transactionId: change.id, reason: reason, detail: detail, conflicts: conflicts)) }
         fireTransactionWatchers(change.id, reason, conflicts)
+    }
+
+    // Answers a repeated keyed request with its first result, or holds it until the pending first request settles.
+    private func answerRepeat(_ request: GesChangeRequest, _ sink: any GesChangeAnswerSink, _ first: Int64) {
+        if let kept = storage.keys.kept(first) {
+            sink.changeAnswered(request, answer: GesChangeAnswer(transactionId: first, reason: kept.reason, detail: kept.detail, conflicts: kept.conflicts))
+            return
+        }
+        if let change = pendingChanges.first(where: { $0.id == first }) {
+            change.repeats.append((request, sink))
+            return
+        }
+        // Unreachable: a pending owner key belongs to a proposed request.
+        sink.changeAnswered(request, answer: GesChangeAnswer(transactionId: 0, reason: .unreachable, detail: nil))
     }
 
     // Answers the pending requests whose deadline passed with Unreachable.

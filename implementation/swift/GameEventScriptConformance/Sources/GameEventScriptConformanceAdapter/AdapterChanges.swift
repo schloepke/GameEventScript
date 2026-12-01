@@ -118,10 +118,15 @@ final class AdapterChanges: GesChangeAnswerSink {
     }
 
     private static func request(_ target: Input) throws -> GesChangeRequest {
-        try Validation.fields(target, ["author", "transaction", "operations"], optional: ["overwrite"])
+        try Validation.fields(target, ["author", "transaction", "operations"], optional: ["key", "overwrite"])
         let operations = try Validation.array(target.required("operations")).map(operation)
         guard let author = target["author"]?.integerValue, let transaction = target["transaction"]?.integerValue else { throw ConformanceExecutionError.invalidInput("Invalid change request.") }
-        return try GesChangeRequest(author: author, transaction: Int64(transaction), operations: operations, overwrite: target["overwrite"]?.boolValue == true)
+        var key: GesValue?
+        if target["key"] != nil {
+            guard let parsed = try GesValue(strictLiteral: target.text("key")) else { throw ConformanceExecutionError.invalidInput("The change key is no data literal.") }
+            key = parsed
+        }
+        return try GesChangeRequest(author: author, transaction: Int64(transaction), operations: operations, overwrite: target["overwrite"]?.boolValue == true, key: key)
     }
 
     private static func operation(_ item: Input) throws -> GesChangeOperation {
@@ -226,9 +231,10 @@ private final class ScriptedRoute: GesChangeRoute {
         self.name = name
     }
 
-    func send(_ transactionId: Int64, operations: [GesChangeOperation], overwrite: Bool) throws {
+    func send(_ transactionId: Int64, key: GesValue?, operations: [GesChangeOperation], overwrite: Bool) throws {
         var sent: [String: Any] = ["id": transactionId, "route": name, "operations": try operations.map(Self.sent)]
         if overwrite { sent["overwrite"] = true }
+        if let key { sent["key"] = try RuntimeValues.encode(key) }
         owner.sends.append(sent)
         if name == "fail" { throw ScriptedChangeError(description: "The scripted route fails.") }
     }

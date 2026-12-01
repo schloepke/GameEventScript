@@ -35,8 +35,8 @@ final class GesStorage {
     private var route: GesRoutedType?
     // The limit of pending transactions; 0 or less is no limit.
     var pendingLimit = 0
-    // The routed block the last commit left pending, which the host sends with `operations`.
-    private(set) var pendingSend: (id: Int64, route: GesRoutedType)?
+    // The routed block the last commit left pending, with its key or nil, which the host sends with `operations`.
+    private(set) var pendingSend: (id: Int64, route: GesRoutedType, key: GesValue?)?
 
     let log: GesTransactionLog
     // The idempotency keys of keyed blocks and requests (specs/HostRuntime.md#idempotency-keys).
@@ -373,10 +373,14 @@ final class GesStorage {
             return rejected
         }
         let id = log.addPending()
+        let sent = key?.value
         recordKey(id, .none, nil, 0, pending: true)
-        pendingSend = (id, route!)
+        pendingSend = (id, route!, sent)
         return id
     }
+
+    // Records the key of a change request the owner proposes to a participant as pending.
+    func recordPendingKey(_ id: Int64) { recordKey(id, .none, nil, 0, pending: true) }
 
     private func recordKey(_ id: Int64, _ reason: GesTransactionReason, _ detail: String?, _ conflicts: Int, pending: Bool) {
         guard let key else { return }

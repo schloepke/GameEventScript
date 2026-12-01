@@ -172,7 +172,10 @@ internal static class NetworkApiObservations
                     case "change":
                         var changeSet = connection == client ? clientSet : serverSet;
                         var operations = step.GetProperty("operations").EnumerateArray().Select(raw => Operation(changeSet, raw)).ToArray();
-                        connection.ChangeRoute.Send(step.GetProperty("transaction").GetInt64(), operations, step.TryGetProperty("overwrite", out var overwrite) && overwrite.GetBoolean());
+                        var changeKey = step.TryGetProperty("key", out var keyText)
+                            ? GesValue.ParseLiteralStrict(keyText.GetString()!) ?? throw new ArgumentException("The change key is no data literal.")
+                            : default;
+                        connection.ChangeRoute.Send(step.GetProperty("transaction").GetInt64(), changeKey, operations, step.TryGetProperty("overwrite", out var overwrite) && overwrite.GetBoolean());
                         trace.Add($"{name} change sent");
                         break;
                     case "answer":
@@ -261,6 +264,9 @@ internal static class NetworkApiObservations
     }
 
     private static GesValue KeyValue(JsonElement raw) => raw.ValueKind == JsonValueKind.Number ? GesValue.GesInteger(raw.GetInt64()) : GesValue.GesText(raw.GetString()!);
+
+    // An idempotency key in a trace line: ` key` and its integer or text, or nothing without one.
+    private static string KeyText(GesValue key) => key.ValueKind == GesBytecodeTypeKind.Nothing ? "" : " key " + Key(key);
 
     private static string Key(GesValue key) => key.ValueKind == GesBytecodeTypeKind.Integer ? key.AsInteger().ToString(System.Globalization.CultureInfo.InvariantCulture) : key.AsText();
 
@@ -454,7 +460,7 @@ internal static class NetworkApiObservations
                 case GesNetworkEventKind.ChangeRequested:
                     var request = next.ChangeRequest!;
                     requests[name] = request;
-                    trace.Add($"{name} changeRequested {next.Route} {request.Author} {request.Transaction} {request.Operations.Count}{(request.Overwrite ? " overwrite" : "")}");
+                    trace.Add($"{name} changeRequested {next.Route} {request.Author} {request.Transaction} {request.Operations.Count}{(request.Overwrite ? " overwrite" : "")}{KeyText(request.Key)}");
                     foreach (var operation in request.Operations)
                     {
                         var entry = operation.Entry is { } handle ? Key(handle.Id) + (handle.HasPart ? " " + Key(handle.Part) : "") : "-";

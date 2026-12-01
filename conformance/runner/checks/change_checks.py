@@ -82,8 +82,10 @@ def operation(raw):
 
 
 def request(raw):
-    """A submitted request: the author's party, its transaction id, whether it overwrites and the operations in block order."""
-    closed(raw, {'author', 'transaction', 'overwrite', 'operations'}, 'change request')
+    """A submitted request: the author's party, its transaction id, an optional idempotency key as a strict literal text, whether it overwrites and the operations in block order."""
+    closed(raw, {'author', 'transaction', 'key', 'overwrite', 'operations'}, 'change request')
+    if 'key' in raw and (not isinstance(raw['key'], str) or not raw['key']):
+        raise InvalidDocument('A change request key is a strict literal text')
     if 'overwrite' in raw and raw['overwrite'] is not True:
         raise InvalidDocument('A change request overwrite is true when given')
     integer(raw.get('author'), 'A change request author', 1)
@@ -123,7 +125,7 @@ def sends(raw, value):
         raise InvalidDocument('Expected a change send sequence')
     result = []
     for item in raw:
-        closed(item, {'id', 'route', 'overwrite', 'operations'}, 'change send')
+        closed(item, {'id', 'route', 'key', 'overwrite', 'operations'}, 'change send')
         if 'overwrite' in item and item['overwrite'] is not True:
             raise InvalidDocument('A change send overwrite is true when given')
         integer(item.get('id'), 'A change send id', 1)
@@ -140,6 +142,8 @@ def sends(raw, value):
                 raise InvalidDocument('A sent operation has a value exactly when its verb takes an operand')
             normalized.append({key: value(item) if key == 'value' else item for key, item in raw_operation.items()})
         sent = {'id': item['id'], 'route': item['route'], 'operations': normalized}
+        if 'key' in item:
+            sent['key'] = value(item['key'])
         if item.get('overwrite'):
             sent['overwrite'] = True
         result.append(sent)

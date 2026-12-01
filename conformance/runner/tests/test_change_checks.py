@@ -101,6 +101,15 @@ class ChangeCheckTests(unittest.TestCase):
         with self.assertRaises(InvalidDocument):
             change_checks.validate({'changeSends': [dict(sent, overwrite=False)]}, identity)
 
+    def test_keys(self):
+        change_checks.request({'author': 2, 'transaction': 1, 'key': "'order-1'", 'operations': [{'verb': 'remove', 'type': 'Target'}]})
+        for broken in ('', 7, None):
+            with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
+                change_checks.request({'author': 2, 'transaction': 1, 'key': broken, 'operations': [{'verb': 'remove', 'type': 'Target'}]})
+        sent = {'id': 2, 'route': 'north', 'key': {'type': ':Text', 'value': 'order-1'},
+                'operations': [{'verb': 'remove', 'type': 'Target', 'entry': '@Target:4'}]}
+        self.assertEqual([sent], change_checks.sends([sent], identity))
+
     def test_compare_checks_only_expected_channels(self):
         seen = []
         observation = {'changeAnswers': [{'id': 1, 'author': 2, 'transaction': 1, 'status': 'applied'}], 'changeProposals': [], 'changeSends': []}

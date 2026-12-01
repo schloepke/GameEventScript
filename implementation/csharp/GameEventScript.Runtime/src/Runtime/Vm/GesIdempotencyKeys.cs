@@ -180,4 +180,8 @@ internal sealed class GesIdempotencyKeys(IGesClock clock)
 }
 
 // One idempotency key of an author: the party number, 0 for the host's own blocks, and a Text or an Int64.
-internal readonly record struct GesIdempotencyKey(long Author, string? Text, long Number);
+internal readonly record struct GesIdempotencyKey(long Author, string? Text, long Number)
+{
+    // The key as a GES value: the Text or an Int64 Number.
+    internal GesValue Value => Text is { } text ? GesValue.GesText(text) : GesValue.GesInteger(Number);
+}

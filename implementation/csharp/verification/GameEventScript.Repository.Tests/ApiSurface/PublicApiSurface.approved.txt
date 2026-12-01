@@ -526,7 +526,8 @@ sealed class GameEventScript.Api.GesChangeProposal
   property System.Int64 Transaction { get }
   property System.Int64 TransactionId { get }
 sealed class GameEventScript.Api.GesChangeRequest
-  ctor GesChangeRequest(System.Int32 author, System.Int64 transaction, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesChangeOperation> operations, System.Boolean overwrite)
+  ctor GesChangeRequest(System.Int32 author, System.Int64 transaction, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesChangeOperation> operations, System.Boolean overwrite, GameEventScript.Runtime.Values.GesValue key)
+  property GameEventScript.Runtime.Values.GesValue Key { get }
   property System.Boolean Overwrite { get }
   property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesChangeOperation> Operations { get }
   property System.Int32 Author { get }
@@ -1852,7 +1853,7 @@ interface GameEventScript.Api.IGesChangeAnswerSink
 interface GameEventScript.Api.IGesChangeParticipant
   method GameEventScript.Api.GesChangeDecision Decide(GameEventScript.Api.GesChangeProposal proposal)
 interface GameEventScript.Api.IGesChangeRoute
-  method System.Void Send(System.Int64 transactionId, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesChangeOperation> operations, System.Boolean overwrite)
+  method System.Void Send(System.Int64 transactionId, GameEventScript.Runtime.Values.GesValue key, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesChangeOperation> operations, System.Boolean overwrite)
 interface GameEventScript.Api.IGesChangeValidator
   method GameEventScript.Api.GesChangeDecision Validate(System.String typeName, GameEventScript.Api.GesChangeRequest request)
 interface GameEventScript.Api.IGesClock

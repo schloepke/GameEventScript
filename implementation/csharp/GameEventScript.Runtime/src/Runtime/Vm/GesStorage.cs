@@ -407,10 +407,14 @@ internal sealed class GesStorage
         }
 
         var id = Log.AddPending();
+        var key = _key is { } sent ? sent.Value : GesValue.GesNothing();
         RecordKey(id, GesTransactionReason.None, null, 0, pending: true);
-        PendingSend = (id, _route!);
+        PendingSend = (id, _route!, key);
         return id;
     }
+
+    // Records the key of a change request the owner proposes to a participant as pending.
+    internal void RecordPendingKey(long id) => RecordKey(id, GesTransactionReason.None, null, 0, pending: true);
 
     private void RecordKey(long id, GesTransactionReason reason, string? detail, int conflicts, bool pending)
     {
@@ -422,8 +426,8 @@ internal sealed class GesStorage
     // The limit of pending transactions; 0 or less is no limit.
     internal int PendingLimit { get; set; }
 
-    // The routed block the last commit left pending, which the caller sends with TakeOperations.
-    internal (long Id, GesRoutedType Route)? PendingSend { get; set; }
+    // The routed block the last commit left pending, with its key or Nothing, which the caller sends with Operations.
+    internal (long Id, GesRoutedType Route, GesValue Key)? PendingSend { get; set; }
 
     // The recorded operations of the pending send; the list is reused and cleared by ClearRoutedSend.
     internal IReadOnlyList<GesChangeOperation> Operations => _operations;

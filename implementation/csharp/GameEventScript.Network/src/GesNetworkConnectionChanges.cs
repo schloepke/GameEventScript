@@ -22,6 +22,9 @@ public sealed partial class GesNetworkConnection
 
     // The flags of a request and the base forms of an operation on the wire.
     private const byte OverwriteFlag = 1;
+    private const byte KeyFlag = 2;
+    private const byte TextKey = 0;
+    private const byte NumberKey = 1;
     private const byte NoBase = 0;
     private const byte AbsentBase = 1;
     private const byte BytesBase = 2;
@@ -88,7 +91,7 @@ public sealed partial class GesNetworkConnection
     }
 
     // Writer: queues the operations of a block as one change request on the channel of its first operation's store.
-    private void SendChangeRequest(long transactionId, IReadOnlyList<GesChangeOperation> operations, bool overwrite)
+    private void SendChangeRequest(long transactionId, GesValue key, IReadOnlyList<GesChangeOperation> operations, bool overwrite)
     {
         if (operations is null) throw new ArgumentNullException(nameof(operations));
         if (operations.Count == 0 || transactionId < 1) throw new ArgumentException("A change request has a transaction id and at least one operation.");
@@ -96,7 +99,10 @@ public sealed partial class GesNetworkConnection
         _storeFrame.Clear();
         _storeFrame.WriteByte(Link.ChangeRequest);
         _storeFrame.WriteVarint((ulong)transactionId);
-        _storeFrame.WriteByte(overwrite ? OverwriteFlag : (byte)0);
+        var keyed = key.Kind != GesBytecodeTypeKind.Nothing;
+        var sent = keyed ? GesIdempotencyKeys.KeyOf(0, key) ?? throw new ArgumentException("The key is no idempotency key.", nameof(key)) : default;
+        _storeFrame.WriteByte((byte)((overwrite ? OverwriteFlag : 0) | (keyed ? KeyFlag : 0)));
+        if (keyed) WriteKey(sent);
         _storeFrame.WriteVarint((ulong)operations.Count);
         var first = -1;
         foreach (var operation in operations)
@@ -124,6 +130,39 @@ public sealed partial class GesNetworkConnection
         if (_storeFrame.Length > _storeLinks[first].FrameLimit) throw new InvalidOperationException("The change request does not fit a store frame.");
         if (!HasStoreRoom(_storeFrame.Length, true)) throw new InvalidOperationException("The send queue is full.");
         EnqueueStoreFrame(first, _storeFrame.Span);
+    }
+
+    // The key of a request: a kind byte, then the length and the UTF-8 bytes of a Text or the 8 Little Endian bytes of an Int64.
+    private void WriteKey(GesIdempotencyKey key)
+    {
+        if (key.Text is { } text)
+        {
+            _storeFrame.WriteByte(TextKey);
+            _storeFrame.WriteText(text);
+            return;
+        }
+
+        _storeFrame.WriteByte(NumberKey);
+        _storeFrame.WriteVarint(8);
+        Span<byte> number = stackalloc byte[8];
+        BinaryPrimitives.WriteInt64LittleEndian(number, key.Number);
+        _storeFrame.WriteBytes(number);
+    }
+
+    private static GesValue ReadKey(ref GesWireCursor cursor)
+    {
+        switch (cursor.ReadByte())
+        {
+            case TextKey:
+                var text = cursor.ReadText(GesIdempotencyKeys.MaxKeyBytes);
+                return text.Length == 0 ? throw new GesWireException(GesWireException.TypeMismatch, "key") : GesValue.GesText(text);
+            case NumberKey:
+                if (cursor.ReadVarint() != 8) throw new GesWireException(GesWireException.TypeMismatch, "key");
+                // Through the key, so that this assembly references no Syntax type of a default unit parameter.
+                return new GesIdempotencyKey(0, null, BinaryPrimitives.ReadInt64LittleEndian(cursor.ReadBytes(8))).Value;
+            default:
+                throw new GesWireException(GesWireException.TypeMismatch, "key");
+        }
     }
 
     // The base of an operation: a form byte, then up to 8 bytes with their count or the 8-byte hash in Little Endian.
@@ -187,7 +226,8 @@ public sealed partial class GesNetworkConnection
         var cursor = new GesWireCursor(message.Slice(1));
         var transaction = checked((long)cursor.ReadVarint());
         var flags = cursor.ReadByte();
-        if ((flags & ~OverwriteFlag) != 0) return Fail(GesNetworkCodes.Malformed);
+        if ((flags & ~(OverwriteFlag | KeyFlag)) != 0) return Fail(GesNetworkCodes.Malformed);
+        var key = (flags & KeyFlag) != 0 ? ReadKey(ref cursor) : default;
         var count = cursor.ReadCount(message.Length);
         if (count == 0) return Fail(GesNetworkCodes.Malformed);
         _changeOperations.Clear();
@@ -218,7 +258,7 @@ public sealed partial class GesNetworkConnection
         var first = _storeLinks[index];
         if (!accepts) return Answered(SendChangeAnswer(index, transaction, GesTransactionReason.NoRight, null, 0));
         if (first.Binding is null) return Answered(SendChangeAnswer(index, transaction, GesTransactionReason.NotOwned, null, 0));
-        var received = new GesChangeRequest(first.Party, transaction, _changeOperations, flags == OverwriteFlag);
+        var received = new GesChangeRequest(first.Party, transaction, _changeOperations, (flags & OverwriteFlag) != 0, key);
         _changeOperations.Clear();
         return ReserveEvent(GesNetworkEventKind.ChangeRequested, index, 0, Counter.None, string.Empty, string.Empty, false, -1, 0, 0, out _, received)
             || Fail(GesNetworkCodes.QueueFull);
@@ -275,7 +315,8 @@ public sealed partial class GesNetworkConnection
     // The route and the answer sink of a connection.
     private sealed class ChangeEnd(GesNetworkConnection connection) : IGesChangeRoute, IGesChangeAnswerSink
     {
-        public void Send(long transactionId, IReadOnlyList<GesChangeOperation> operations, bool overwrite) => connection.SendChangeRequest(transactionId, operations, overwrite);
+        public void Send(long transactionId, GesValue key, IReadOnlyList<GesChangeOperation> operations, bool overwrite)
+            => connection.SendChangeRequest(transactionId, key, operations, overwrite);
 
         public void ChangeAnswered(GesChangeRequest request, GesChangeAnswer answer)
         {

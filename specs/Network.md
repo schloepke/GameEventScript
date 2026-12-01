@@ -538,14 +538,16 @@ sends handles alone is not part of this version: the choice is one per handle ty
 A receiver sends the [change requests](HostRuntime.md#change-requests) of its host to the owner of a store whose route
 is `accepting changes from` its side. A connection's `ChangeRoute` (Swift `changeRoute`) is the route a host registers
 for each type whose store this side receives. Its send queues the operations of one block as one request frame on the
-channel of the first operation's store, in block order, with the overwrite flag and each operation's base. It throws, which settles the transaction as `#unreachable`,
+channel of the first operation's store, in block order, with the overwrite flag, the block's idempotency key and each operation's base. It throws, which settles the transaction as `#unreachable`,
 when the connection is not connected, an operation names a type without a store this side receives, or the request does
 not fit a store frame or the send queue's byte limit.
 
 The owner answers a request at once, without an event, when a store the request names does not accept changes
 (`#noRight`) or the first store has no registered resolver (`#notOwned`). Otherwise it reports `changeRequested` with the
 store index and the request, whose author is the party the store's resolver was registered with; a store that accepts
-changes needs a party of at least 1. The host submits the request with `SubmitChangeRequest` and the connection's
+changes needs a party of at least 1. That party is the request's author in the owner's [key
+table](HostRuntime.md#idempotency-keys): a host that wants a repeat after a reconnect recognized passes the reconnected
+peer the same party, since GES authenticates no party itself. The host submits the request with `SubmitChangeRequest` and the connection's
 `ChangeAnswers` sink (Swift `changeAnswers`), or answers it with `AnswerChange(request, reason, detail, conflicts)`, where `conflicts` counts the conflicts it
 parked and requires `#conflict`. Both queue the
 answer on the request's channel regardless of the send queue's byte limit; an answer that finds the connection no longer
@@ -1054,7 +1056,7 @@ byte:
 | `2` resolve request | receiver | varint count; per object its identity |
 | `3` entries | owner | varint count; per object an [entry](Schemas.md#entry-deltas) |
 | `4` forget | receiver | varint count, at least 1; per object its identity |
-| `5` change request | receiver | varint transaction id, at least 1; a flags byte (bit `1` for an overwrite block); varint count, at least 1; per operation the varint store index, the verb byte (`0` `set` to `9` `removeAll` in the order of `GesChangeVerb`), an entry byte (`0` none, `1` an identity of the store's type, `2` an identity of its root, for `removeAll` only) followed by the identity, the field text (empty for none), the varint index, the operand as [value JSON](MessageFormat.md) text and the [base](HostRuntime.md#change-bases) form byte (`0` none, `1` absent, `2` bytes followed by a varint count of at most 8 and the bytes, `3` hash followed by its 8 bytes Little Endian) |
+| `5` change request | receiver | varint transaction id, at least 1; a flags byte (bit `1` for an overwrite block, bit `2` for a key); with bit `2` the key, a kind byte (`0` Text, `1` Number) and a varint length followed by the UTF-8 bytes of a Text of 1 to 128 bytes or the 8 bytes Little Endian of an Int64; varint count, at least 1; per operation the varint store index, the verb byte (`0` `set` to `9` `removeAll` in the order of `GesChangeVerb`), an entry byte (`0` none, `1` an identity of the store's type, `2` an identity of its root, for `removeAll` only) followed by the identity, the field text (empty for none), the varint index, the operand as [value JSON](MessageFormat.md) text and the [base](HostRuntime.md#change-bases) form byte (`0` none, `1` absent, `2` bytes followed by a varint count of at most 8 and the bytes, `3` hash followed by its 8 bytes Little Endian) |
 | `6` change answer | owner | varint transaction id; the reason tag without `#`, empty when applied; the detail tag without `#`, empty for none; varint number of [parked conflicts](HostRuntime.md#parked-conflicts), 0 unless the reason is `conflict` |
 
 A page fills a frame up to the store frame limit. The receiver closes with `network.malformed` when a kind is unknown or
@@ -1064,7 +1066,8 @@ differs from the decoded state, or bytes are left over. The owner closes with `n
 has no identity or a malformed one, or bytes are left over; it reads a forget frame at once, even while earlier requests
 wait for room in the send queue.
 A change request on a channel other than its first operation's store, naming a store this side does not own, an unknown
-verb or entry byte, a flags byte with another bit, an unknown base form, a base on a verb that carries none or of more
+verb or entry byte, a flags byte with a bit other than `1` and `2`, a key of an unknown kind, an empty Text key or one of more than 128
+bytes, a Number key whose length is not 8, an unknown base form, a base on a verb that carries none or of more
 than 8 bytes, a root identity on another verb or on a type without a root, an operand that is no value, a
 transaction id of 0 or no operation closes the owner with `network.malformed`; so does an answer with an unknown reason,
 a transaction id of 0, or a detail that is no tag name or comes with an application at the receiver. A change request

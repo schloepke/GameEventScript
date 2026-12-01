@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using GameEventScript.Runtime.Values;
+using GameEventScript.Runtime.Vm;
 using GameEventScript.Syntax;
 
 namespace GameEventScript.Api;
@@ -202,10 +203,14 @@ public sealed class GesChangeRequest
     /// <param name="transaction">The writer's own transaction id of the block; at least 1.</param>
     /// <param name="operations">The operations in block order; the request copies them.</param>
     /// <param name="overwrite">Whether the block was a <c>transaction overwrite</c> block, whose operations carry no base.</param>
+    /// <param name="key">
+    /// The idempotency key of a <c>keyed by</c> block (specs/HostRuntime.md#idempotency-keys): a Text of 1 to 128 UTF-8 bytes
+    /// or an integral unitless Number in Int64; Nothing, the default, for none. An integral binary64 key becomes an Int64.
+    /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="operations"/> or one of them is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="author"/> or <paramref name="transaction"/> is less than 1.</exception>
-    /// <exception cref="ArgumentException"><paramref name="operations"/> is empty.</exception>
-    public GesChangeRequest(int author, long transaction, IReadOnlyList<GesChangeOperation> operations, bool overwrite = false)
+    /// <exception cref="ArgumentException"><paramref name="operations"/> is empty, or <paramref name="key"/> is no idempotency key.</exception>
+    public GesChangeRequest(int author, long transaction, IReadOnlyList<GesChangeOperation> operations, bool overwrite = false, GesValue key = default)
     {
         if (author < 1) throw new ArgumentOutOfRangeException(nameof(author), "The author of a change request is a party number of at least 1.");
         if (transaction < 1) throw new ArgumentOutOfRangeException(nameof(transaction), "A transaction id is at least 1.");
@@ -217,6 +222,9 @@ public sealed class GesChangeRequest
         Transaction = transaction;
         Operations = GesReadOnlyArray<GesChangeOperation>.FromOwnedArray(copy);
         Overwrite = overwrite;
+        if (key.Kind == GesBytecodeTypeKind.Nothing) return;
+        IdempotencyKey = GesIdempotencyKeys.KeyOf(author, key) ?? throw new ArgumentException("An idempotency key is a Text of 1 to 128 UTF-8 bytes or an integral unitless Number in Int64.", nameof(key));
+        Key = IdempotencyKey.Value.Value;
     }
 
     /// <summary>Gets the host-local party number of the writer.</summary>
@@ -230,6 +238,15 @@ public sealed class GesChangeRequest
 
     /// <summary>Gets whether the block was a <c>transaction overwrite</c> block, whose operations carry no base.</summary>
     public bool Overwrite { get; }
+
+    /// <summary>
+    /// Gets the idempotency key of a <c>keyed by</c> block: a Text or an Int64 Number; Nothing without a key. The owner
+    /// answers a repeat of the same author and key with the first result (specs/HostRuntime.md#idempotency-keys).
+    /// </summary>
+    public GesValue Key { get; }
+
+    // The key with its author, which the owner's key table holds; null without a key.
+    internal GesIdempotencyKey? IdempotencyKey { get; }
 }
 
 /// <summary>What a change request does to one entry: the state before it and the state it proposes.</summary>
@@ -410,11 +427,15 @@ public interface IGesChangeRoute
 {
     /// <summary>Sends the operations of one committed block to the owner; called during the block's commit.</summary>
     /// <param name="transactionId">The writer's own transaction id of the block, which the answer names.</param>
+    /// <param name="key">
+    /// The idempotency key of a <c>keyed by</c> block, a Text or an Int64 Number, which the request carries to the owner;
+    /// Nothing without a key.
+    /// </param>
     /// <param name="operations">The operations in block order; the list is valid only during the call.</param>
     /// <param name="overwrite">Whether the block was a <c>transaction overwrite</c> block, whose operations carry no base.</param>
     /// <remarks>
     /// An exception other than <see cref="GesFatalRuntimeException"/> settles the transaction at once as rejected with
     /// <see cref="GesTransactionReason.Unreachable"/>. The route may answer at once, during this call.
     /// </remarks>
-    void Send(long transactionId, IReadOnlyList<GesChangeOperation> operations, bool overwrite);
+    void Send(long transactionId, GesValue key, IReadOnlyList<GesChangeOperation> operations, bool overwrite);
 }

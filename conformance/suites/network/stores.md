@@ -1070,6 +1070,60 @@ network:
 
 ---
 
+## Test: A change request carries its Text or Number key
+
+A keyed request sets flag bit 2 and writes the key after the flags byte: kind 0 with the UTF-8 length and bytes of a
+Text key, kind 1 with the length 8 and the Int64 little endian of a Number key. The owner reads the author's key back.
+*Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: change-request-keys
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nwire schema :Look as { unit: @Unit }\nnetwork :Game as {\n  server sends :Look reliable\n  server owns @Unit accepting changes from client\n}\n"]
+  network: "Game"
+  token: ""
+  link: "none"
+  steps:
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"accept": true}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"own": {"side": "server", "type": "Unit", "party": 2, "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
+    - {"change": {"side": "client", "transaction": 4, "key": "'ab'", "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "mass", "operand": "1"}]}}
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"change": {"side": "client", "transaction": 5, "key": "-2", "overwrite": true, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "mass", "operand": "2"}]}}
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "client packet 014745534e0158c58327d5630d7a0145c807af9068592c8080018080048080802001000000"
+    - "server connecting -"
+    - "server connected"
+    - "server packet 03018080018080048080802001"
+    - "client connected"
+    - "client change sent"
+    - "client packet 05020000020000005e5e0504020002616201000001000b666c6565742e616c70686102046d617373003d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d00"
+    - "server changeRequested 0 2 4 1 key ab"
+    - "server operation set Unit fleet.alpha mass 0 {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"1\"},\"version\":1}"
+    - "client change sent"
+    - "client packet 050201000201000064640505030108feffffffffffffff01000001000b666c6565742e616c70686102046d617373003d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2232227d2c2276657273696f6e223a317d00"
+    - "server changeRequested 0 2 5 1 overwrite key -2"
+    - "server operation set Unit fleet.alpha mass 0 {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"2\"},\"version\":1}"
+```
+
+---
+
 ## Test: An unknown base form is malformed
 
 The client's request with one operation and the base `bytes:2a`, as the client's last packet shows, reaches the owner with the base
@@ -1117,14 +1171,60 @@ network:
 
 ## Test: An unknown change request flag is malformed
 
-The same request reaches the owner with the flags byte 2 instead of 0; only bit 1, overwrite, is defined, so the owner
-closes the connection with `network.malformed`. *Since: Unreleased.*
+The same request reaches the owner with the flags byte 4 instead of 0; only bit 1, overwrite, and bit 2, key, are
+defined, so the owner closes the connection with `network.malformed`. *Since: Unreleased.*
 
 ### Case description
 
 ```yaml
 gesBlock: case
 id: change-request-malformed-flags
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nwire schema :Look as { unit: @Unit }\nnetwork :Game as {\n  server sends :Look reliable\n  server owns @Unit accepting changes from client\n}\n"]
+  network: "Game"
+  token: ""
+  link: "none"
+  steps:
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"accept": true}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"own": {"side": "server", "type": "Unit", "party": 2, "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
+    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "mass", "operand": "1", "base": "bytes:2a"}]}}
+    - {"transmit": "client"}
+    - {"receive": {"side": "server", "bytes": "05020000020000005c5c05040401000001000b666c6565742e616c70686102046d617373003d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d02012a"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "client packet 014745534e0158c58327d5630d7a0145c807af9068592c8080018080048080802001000000"
+    - "server connecting -"
+    - "server connected"
+    - "server packet 03018080018080048080802001"
+    - "client connected"
+    - "client change sent"
+    - "client packet 05020000020000005c5c05040001000001000b666c6565742e616c70686102046d617373003d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d02012a"
+    - "server closed network.malformed local \"\""
+```
+
+---
+
+## Test: A Number key of the wrong length is malformed
+
+The same request reaches the owner with the flags byte 2, a key, instead of 0, so the operation count 1 reads as the
+kind of a Number key and the next byte 0 as its length; a Number key has 8 bytes, so the owner closes the connection with
+`network.malformed`. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: change-request-malformed-key
 networkApi:
   sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nwire schema :Look as { unit: @Unit }\nnetwork :Game as {\n  server sends :Look reliable\n  server owns @Unit accepting changes from client\n}\n"]
   network: "Game"
@@ -1155,7 +1255,7 @@ network:
     - "client connected"
     - "client change sent"
     - "client packet 05020000020000005c5c05040001000001000b666c6565742e616c70686102046d617373003d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d02012a"
-    - "server closed network.malformed local \"\""
+    - "server closed network.malformed local \"wire.typeMismatch at 'key'\""
 ```
 
 ---

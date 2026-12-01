@@ -135,10 +135,10 @@ public sealed partial class GameEventScriptHost
     internal void SendChangeFromContext()
     {
         var storage = Storage;
-        var (id, routed) = storage.PendingSend!.Value;
+        var (id, routed, key) = storage.PendingSend!.Value;
         var change = new PendingChange(id, null, null, _changeTimeout > 0 ? SaturatingAdd(_clock.ElapsedMicroseconds, _changeTimeout) : long.MaxValue);
         (_pendingChanges ??= []).Add(change);
-        try { routed.Route.Send(id, storage.Operations, storage.Overwrite); }
+        try { routed.Route.Send(id, key, storage.Operations, storage.Overwrite); }
         catch (GesFatalRuntimeException) { throw; }
         catch (Exception)
         {
@@ -159,7 +159,21 @@ public sealed partial class GameEventScriptHost
     {
         var (request, sink) = _changeWork!.Dequeue();
         var storage = Storage;
-        storage.Begin();
+        if (request.IdempotencyKey is { } key)
+        {
+            // A repeat of the author's key runs no check: it receives the first answer, now or when the first one settles.
+            var first = storage.Begin(false, key);
+            if (first != 0)
+            {
+                AnswerRepeat(request, sink, first);
+                return;
+            }
+        }
+        else
+        {
+            storage.Begin();
+        }
+
         _changeMismatches?.Clear();
         Route(request);
         if (!storage.Rejected) Validate(request);
@@ -483,7 +497,7 @@ public sealed partial class GameEventScriptHost
         }
 
         return GesValue.GesRecord("ChangeRequest", ChangeRequestFields,
-            [GesValue.GesInteger(request.Author), GesValue.GesInteger(request.Transaction), GesValue.GesNothing(), GesValue.GesList(items)]);
+            [GesValue.GesInteger(request.Author), GesValue.GesInteger(request.Transaction), request.Key, GesValue.GesList(items)]);
     }
 
     // Stages one operation as the transaction block verb of the same name does.
@@ -731,6 +745,7 @@ public sealed partial class GameEventScriptHost
         staged.Clear();
         Storage.Discard();
         var id = Storage.Log.AddPending();
+        Storage.RecordPendingKey(id);
         var change = new PendingChange(id, request, sink, _changeTimeout > 0 ? SaturatingAdd(_clock.ElapsedMicroseconds, _changeTimeout) : long.MaxValue);
         (_pendingChanges ??= []).Add(change);
         GesChangeDecision? decision;
@@ -766,7 +781,29 @@ public sealed partial class GameEventScriptHost
         if (reason == GesTransactionReason.None) _observer?.TransactionCommitted(change.Id, 0);
         else _observer?.TransactionRejected(change.Id, reason);
         change.Sink?.ChangeAnswered(change.Request!, new GesChangeAnswer(change.Id, reason, detail, conflicts));
+        if (change.Repeats is { } repeats)
+            foreach (var (request, sink) in repeats) sink.ChangeAnswered(request, new GesChangeAnswer(change.Id, reason, detail, conflicts));
         FireTransactionWatchers(change.Id, reason, conflicts);
+    }
+
+    // Answers a repeated keyed request with its first result, or holds it until the pending first request settles.
+    private void AnswerRepeat(GesChangeRequest request, IGesChangeAnswerSink sink, long first)
+    {
+        if (Storage.Keys.Kept(first, out var reason, out var detail, out var conflicts))
+        {
+            sink.ChangeAnswered(request, new GesChangeAnswer(first, reason, detail, conflicts));
+            return;
+        }
+
+        foreach (var change in _pendingChanges ?? [])
+        {
+            if (change.Id != first) continue;
+            (change.Repeats ??= []).Add((request, sink));
+            return;
+        }
+
+        // Unreachable: a pending owner key belongs to a proposed request.
+        sink.ChangeAnswered(request, new GesChangeAnswer(0, GesTransactionReason.Unreachable, null));
     }
 
     // Answers the pending requests whose deadline passed with Unreachable.
@@ -813,5 +850,8 @@ public sealed partial class GameEventScriptHost
         internal GesChangeRequest? Request { get; } = request;
         internal IGesChangeAnswerSink? Sink { get; } = sink;
         internal long Deadline { get; } = deadline;
+
+        // The repeated keyed requests that wait for this one's answer.
+        internal List<(GesChangeRequest Request, IGesChangeAnswerSink Sink)>? Repeats { get; set; }
     }
 }

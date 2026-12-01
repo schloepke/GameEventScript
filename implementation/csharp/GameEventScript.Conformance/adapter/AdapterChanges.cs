@@ -134,11 +134,14 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink
 
     private static GesChangeRequest Request(JsonElement target)
     {
-        if (target.ValueKind != JsonValueKind.Object || target.EnumerateObject().Any(p => p.Name is not ("author" or "transaction" or "overwrite" or "operations")))
+        if (target.ValueKind != JsonValueKind.Object || target.EnumerateObject().Any(p => p.Name is not ("author" or "transaction" or "key" or "overwrite" or "operations")))
             throw new ArgumentException("Invalid change request.");
         var operations = target.GetProperty("operations").EnumerateArray().Select(Operation).ToArray();
         var overwrite = target.TryGetProperty("overwrite", out var flag) && flag.GetBoolean();
-        return new GesChangeRequest(target.GetProperty("author").GetInt32(), target.GetProperty("transaction").GetInt64(), operations, overwrite);
+        var key = target.TryGetProperty("key", out var keyText)
+            ? GesValue.ParseLiteralStrict(keyText.GetString()!) ?? throw new ArgumentException("The change key is no data literal.")
+            : default;
+        return new GesChangeRequest(target.GetProperty("author").GetInt32(), target.GetProperty("transaction").GetInt64(), operations, overwrite, key);
     }
 
     private static GesChangeOperation Operation(JsonElement item)
@@ -215,7 +218,7 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink
     // Records each sent request with its operations, copied during the call; a route named `fail` throws.
     private sealed class ScriptedRoute(AdapterChanges owner, string name) : IGesChangeRoute
     {
-        public void Send(long transactionId, IReadOnlyList<GesChangeOperation> operations, bool overwrite)
+        public void Send(long transactionId, GesValue key, IReadOnlyList<GesChangeOperation> operations, bool overwrite)
         {
             var sent = new Dictionary<string, object>
             {
@@ -224,6 +227,7 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink
                 ["operations"] = operations.Select(SentOperation).ToArray(),
             };
             if (overwrite) sent["overwrite"] = true;
+            if (!key.IsNothing) sent["key"] = RuntimeValues.Encode(key);
             owner._sends.Add(sent);
             if (name == "fail") throw new InvalidOperationException("The scripted route fails.");
         }

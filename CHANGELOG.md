@@ -277,6 +277,11 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   (1024) and `MaxIdempotencyKeysPerParty` (256) bound the table with `#ownerLimit`. New codes
   `validate.invalidTransactionKey` and `runtime.invalidTransactionKey`; `TransactionBegin` adds the `Keyed` flag `0x40`
   (specs/Language.md#transaction-keys, specs/HostRuntime.md#idempotency-keys).
+- Routed keys: a keyed block on a routed type sends its key with the change request (`GesChangeRequest.Key`, Swift
+  `key`; `IGesChangeRoute.Send(id, key, operations, overwrite)`, Swift `send(_:key:operations:overwrite:)`), and network
+  frame 5 carries it with flags bit `2`. The owner answers a repeat of the same party and key with the first result, a
+  pending one when it settles; `request.key` in `on changeRequest` reads it (specs/HostRuntime.md#change-requests,
+  specs/Network.md#change-requests).
 - Deferred sends: `emit on change of @Unit(id) Changed(...)` (and `publish on`, with `creation`, `removal`,
   `success`, `failure` or `result` of a handle, store or transaction) sends the message once the event occurs;
   `every` with `named 'key'` repeats it until `cancel 'key'`, and `as name` binds the affected entry for the message

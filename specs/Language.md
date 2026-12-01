@@ -2562,7 +2562,7 @@ be constructed with that name, and no script can send to it.
 | --- | --- |
 | `author` | the party that sent the request: a `:Number`, the host-local party number a [network](Network.md) assigns to the connection, as a resolver's party ([Host runtime](HostRuntime.md#sources)) |
 | `transaction` | the writer's local transaction id, a `:Number`; unique only together with `author` |
-| `key` | `nothing`; reserved for an external idempotency key of the block |
+| `key` | the request's [idempotency key](#transaction-keys), a `:Text` or `:Number`, or `nothing` without one |
 | `changes` | a List with one element per entry of the handler's type that the request changes, in the [key order](#handles) of their handles |
 
 Each element of `changes` is a built-in record:

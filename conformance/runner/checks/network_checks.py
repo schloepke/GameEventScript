@@ -193,7 +193,9 @@ def step(raw):
         return result
     if name == 'change':
         # Sends a change request through the side's change route: operations with a GES literal operand.
-        closed(value, {'side', 'transaction', 'overwrite', 'operations'}, 'change step')
+        closed(value, {'side', 'transaction', 'key', 'overwrite', 'operations'}, 'change step')
+        if 'key' in value:
+            text(value['key'], 'change key')
         if 'overwrite' in value and value['overwrite'] is not True:
             raise InvalidDocument('A change step overwrite is true when given')
         operations = value.get('operations')
@@ -218,7 +220,7 @@ def step(raw):
             if 'base' in item:
                 change_checks.base(item['base'], item['verb'], 'A change operation')
         return {'action': name, 'side': side(value.get('side')), 'transaction': integer(value.get('transaction'), 'transaction', -2**63, 2**63 - 1),
-                'operations': operations, **({'overwrite': True} if value.get('overwrite') else {})}
+                'operations': operations, **({'overwrite': True} if value.get('overwrite') else {}), **({'key': value['key']} if 'key' in value else {})}
     if name == 'answer':
         # Answers the last change request the side received: applied or a rejection reason, with an optional detail tag.
         closed(value, {'side', 'reason', 'detail', 'conflicts'}, 'answer step')

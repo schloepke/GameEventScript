@@ -390,3 +390,89 @@ steps:
     local:
       - { name: Out, args: [{ name: strength, value: { type: ":Number.int64", value: "42" } }] }
 ```
+
+---
+
+## Test: a handler reads the request's key
+
+`request.key` is the request's idempotency key as Text or Number. A repeat with a key the handlers already rejected is
+answered with the kept rejection and its detail without running the handlers again.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handler-reads-key
+sources:
+  - name: handler-reads-key.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  resolvers: []
+  sources: [Target]
+  access: { Target: writable }
+  answers:
+    - { handle: "@Target:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\n" }
+stepActions:
+  write:
+    - submitChangeRequest:
+        author: 2
+        transaction: 1
+        key: "'deny'"
+        operations: [{ verb: set, type: Target, entry: "@Target:3", field: strength, value: "1" }]
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 2
+        key: "7"
+        operations: [{ verb: set, type: Target, entry: "@Target:3", field: strength, value: "2" }]
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 3
+        key: "'ok'"
+        operations: [{ verb: set, type: Target, entry: "@Target:3", field: strength, value: "3" }]
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 4
+        key: "'deny'"
+        operations: [{ verb: set, type: Target, entry: "@Target:3", field: strength, value: "4" }]
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on changeRequest(request) for @Target {
+  if request.key = 'deny' { reject #denied }
+  if request.key = 7 { reject #seven }
+  accept
+}
+on Read(target as @Target) { emit Out(strength: target.strength) }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| write | Read | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  write:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local:
+      - { name: Out, args: [{ name: strength, value: { type: ":Number.int64", value: "3" } }] }
+    changeAnswers:
+      - { id: 1, author: 2, transaction: 1, status: rejected, reason: refused, detail: denied }
+      - { id: 2, author: 2, transaction: 2, status: rejected, reason: refused, detail: seven }
+      - { id: 3, author: 2, transaction: 3, status: applied }
+      - { id: 1, author: 2, transaction: 4, status: rejected, reason: refused, detail: denied }
+    changeProposals: []
+```

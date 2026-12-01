@@ -1557,7 +1557,7 @@ receives the declarations, the host one resolver per type that reads state. Cont
 
 | Concept | C# | Swift |
 | --- | --- | --- |
-| request | `sealed class GesChangeRequest(author, transaction, operations, overwrite = false)` with `Author`, `Transaction`, `Operations`, `Overwrite` | `struct GesChangeRequest` with `init(author:transaction:operations:overwrite:) throws` (overwrite defaults to false), `author`, `transaction`, `operations`, `overwrite` |
+| request | `sealed class GesChangeRequest(author, transaction, operations, overwrite = false, key = default)` with `Author`, `Transaction`, `Operations`, `Overwrite`, `Key` (Nothing for none; an invalid key throws `ArgumentException`) | `struct GesChangeRequest` with `init(author:transaction:operations:overwrite:key:) throws` (overwrite defaults to false, key to nil), `author`, `transaction`, `operations`, `overwrite`, `key` (`GesValue?`) |
 | operation | `sealed class GesChangeOperation(verb, typeName, entry, field, index, operand, base = null)` with the same properties; `enum GesChangeVerb { Set, Add, Subtract, Scale, Raise, Lower, Append, RemoveFirst, Remove, RemoveAll }` | `struct GesChangeOperation` with `init(verb:typeName:entry:field:index:operand:base:) throws` (base defaults to nil); `enum GesChangeVerb` with the lower-camel-case cases |
 | base *(Since: Unreleased)* | `sealed class GesChangeBase : IEquatable<GesChangeBase>` with static `Absent`, `FromBytes(ReadOnlySpan<byte>)` (at most `MaxBytes` = 8, else `ArgumentException`), `FromHash(ulong)`, `Kind` (`GesChangeBaseKind`: `Absent`, `Bytes`, `Hash`), `Bytes` and `Hash` ([change bases](HostRuntime.md#change-bases)) | `struct GesChangeBase: Hashable, Sendable` with static `absent`, `init(bytes:) throws` (at most `maxBytes` = 8), `init(hash:)`, `kind` (`GesChangeBaseKind`: `.absent`, `.bytes`, `.hash`), `bytes` and `hash` |
 | submit | `GameEventScriptHost.SubmitChangeRequest(request, sink)` with `interface IGesChangeAnswerSink { ChangeAnswered(request, answer) }` | `submitChangeRequest(_:sink:)` with `protocol GesChangeAnswerSink` and `changeAnswered(_:answer:)` |
@@ -1569,7 +1569,7 @@ receives the declarations, the host one resolver per type that reads state. Cont
 | later answer | `GameEventScriptHost.AnswerChangeRequest(transactionId, decision)` returning `bool` | `answerChangeRequest(_:decision:) -> Bool` |
 | timeout | `GesHostBuilder.WithChangeRequestTimeout(microseconds)` | `withChangeRequestTimeout(_:)` |
 | pending limit | `GesRuntimeLimits.MaxPendingTransactions`, 64 by default | `maxPendingTransactions` |
-| route | `GesHostBuilder.WithChangeRoute(type, route)` with `interface IGesChangeRoute { void Send(transactionId, operations, overwrite) }` | `withChangeRoute(_:for:) throws` with `protocol GesChangeRoute` and `send(_:operations:overwrite:) throws` |
+| route | `GesHostBuilder.WithChangeRoute(type, route)` with `interface IGesChangeRoute { void Send(transactionId, key, operations, overwrite) }` (key Nothing for none) | `withChangeRoute(_:for:) throws` with `protocol GesChangeRoute` and `send(_:key:operations:overwrite:) throws` (key nil for none) |
 | owner's answer | `GameEventScriptHost.ReceiveChangeAnswer(transactionId, reason, detail = null, conflicts = 0)` returning `bool` | `receiveChangeAnswer(_:reason:detail:conflicts:) throws -> Bool` |
 
 - An operation's constructor throws `ArgumentException` (Swift `GesApiError.invalidArgument`) for an entry, field or

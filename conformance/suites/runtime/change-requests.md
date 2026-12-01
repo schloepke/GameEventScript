@@ -1396,3 +1396,218 @@ steps:
       - { id: 7, author: 2, transaction: 7, status: rejected, reason: conflict }
       - { id: 8, author: 2, transaction: 8, status: applied }
 ```
+
+---
+
+## Test: a keyed request is applied once per party and key
+
+A request with an idempotency key the same party already used is answered at once with the kept result and does not run
+again; another party, the same key spelled as a Number, or no key starts a fresh request.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: keyed-request-applied-once
+sources:
+  - name: keyed-request-applied-once.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  resolvers: []
+  sources: [Target]
+  access: { Target: writable }
+  answers:
+    - { handle: "@Target:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\n" }
+stepActions:
+  write:
+    - submitChangeRequest:
+        author: 2
+        transaction: 11
+        key: "'order-1'"
+        operations: [{ verb: set, type: Target, entry: "@Target:3", field: strength, value: "7" }]
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 12
+        key: "'order-1'"
+        operations: [{ verb: add, type: Target, entry: "@Target:3", field: strength, value: "3" }]
+      expectResult: true
+    - submitChangeRequest:
+        author: 3
+        transaction: 1
+        key: "'order-1'"
+        operations: [{ verb: add, type: Target, entry: "@Target:3", field: strength, value: "1" }]
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 13
+        key: "1"
+        operations: [{ verb: add, type: Target, entry: "@Target:3", field: strength, value: "10" }]
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 14
+        key: "1.0"
+        operations: [{ verb: add, type: Target, entry: "@Target:3", field: strength, value: "10" }]
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on Read(target as @Target) { emit Out(strength: target.strength) }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| write | Read | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  write:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local:
+      - { name: Out, args: [{ name: strength, value: { type: ":Number.int64", value: "18" } }] }
+    changeAnswers:
+      - { id: 1, author: 2, transaction: 11, status: applied }
+      - { id: 1, author: 2, transaction: 12, status: applied }
+      - { id: 2, author: 3, transaction: 1, status: applied }
+      - { id: 3, author: 2, transaction: 13, status: applied }
+      - { id: 3, author: 2, transaction: 14, status: applied }
+    changeProposals: []
+```
+
+---
+
+## Test: a repeat of a pending keyed request is answered when it settles
+
+While a participant holds a keyed request, a repeat with the same key is not proposed again; both are answered when the
+first settles. A transient result such as `#unreachable` leaves the key free, so a later repeat is proposed anew.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: keyed-request-pending-repeat
+sources:
+  - name: keyed-request-pending-repeat.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  resolvers: [Target]
+  access: { Target: readOnly }
+  participants:
+    Target: later
+  changeTimeoutMicroseconds: "1000"
+  answers:
+    - { handle: "@Target:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\n" }
+stepActions:
+  propose:
+    - submitChangeRequest:
+        author: 2
+        transaction: 3
+        key: "'k'"
+        operations: [{ verb: set, type: Target, entry: "@Target:3", field: strength, value: "9" }]
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 4
+        key: "'k'"
+        operations: [{ verb: set, type: Target, entry: "@Target:3", field: strength, value: "9" }]
+      expectResult: true
+  answer:
+    - answerChangeRequest: { id: 1, decision: accept }
+      expectResult: true
+  again:
+    - submitChangeRequest:
+        author: 2
+        transaction: 5
+        key: "'t'"
+        operations: [{ verb: set, type: Target, entry: "@Target:3", field: strength, value: "1" }]
+      expectResult: true
+  expire:
+    - advanceMicroseconds: "1000"
+  retry:
+    - submitChangeRequest:
+        author: 2
+        transaction: 6
+        key: "'t'"
+        operations: [{ verb: set, type: Target, entry: "@Target:3", field: strength, value: "1" }]
+      expectResult: true
+  settle:
+    - answerChangeRequest: { id: 3, decision: accept }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on Read(target as @Target) { emit Out(strength: target.strength) }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| propose | Read | completion | |
+| answer | Read | completion | |
+| again | Read | completion | |
+| expire | Read | completion | |
+| retry | Read | completion | |
+| settle | Read | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  propose:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local:
+      - { name: Out, args: [{ name: strength, value: { type: ":Number.int64", value: "42" } }] }
+    changeAnswers: []
+  answer:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local:
+      - { name: Out, args: [{ name: strength, value: { type: ":Number.int64", value: "9" } }] }
+    changeAnswers:
+      - { id: 1, author: 2, transaction: 3, status: applied }
+      - { id: 1, author: 2, transaction: 4, status: applied }
+  again:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local:
+      - { name: Out, args: [{ name: strength, value: { type: ":Number.int64", value: "9" } }] }
+    changeAnswers: []
+  expire:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local:
+      - { name: Out, args: [{ name: strength, value: { type: ":Number.int64", value: "9" } }] }
+    changeAnswers:
+      - { id: 2, author: 2, transaction: 5, status: rejected, reason: unreachable }
+  retry:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local:
+      - { name: Out, args: [{ name: strength, value: { type: ":Number.int64", value: "9" } }] }
+    changeAnswers: []
+  settle:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local:
+      - { name: Out, args: [{ name: strength, value: { type: ":Number.int64", value: "1" } }] }
+    changeAnswers:
+      - { id: 3, author: 2, transaction: 6, status: applied }
+```

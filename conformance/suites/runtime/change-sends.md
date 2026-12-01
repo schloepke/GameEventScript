@@ -895,3 +895,99 @@ steps:
           - { verb: add, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "1" } }
           - { verb: remove, type: Target, entry: "@Target:4", base: absent }
 ```
+
+---
+
+## Test: a keyed block sends its key once
+
+A keyed block on a routed type sends its key with the operations. A repeat with the same key while the request is
+pending binds the same transaction and is not sent again; once the request settles `#unreachable`, the key is free and a
+repeat is sent as a new request.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: keyed-send-once
+sources:
+  - name: keyed-send-once.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  access: { Target: acceptsChanges }
+  routes: { Target: owner }
+  changeTimeoutMicroseconds: "1000"
+stepActions:
+  expire:
+    - advanceMicroseconds: "1000"
+```
+
+### Source code under test
+
+```ges
+module main
+on Write(target as @Target) {
+  let first be transaction keyed by "order-1" { set target.strength to 7 }
+  let again be transaction keyed by "order-1" { set target.strength to 8 }
+  let number be transaction keyed by 5 { add 1 to target.strength }
+  emit Out(first: first, again: again, number: number, status: again.status)
+}
+on Retry(target as @Target) {
+  let retry be transaction keyed by "order-1" { set target.strength to 7 }
+  emit Out(retry: retry, status: retry.status)
+}
+on Tick {}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| write | Write | completion | |
+| expire | Tick | completion | |
+| retry | Retry | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  write:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local:
+      - name: Out
+        args:
+          - { name: first, value: { type: ":Handle", value: "@Transaction:1" } }
+          - { name: again, value: { type: ":Handle", value: "@Transaction:1" } }
+          - { name: number, value: { type: ":Handle", value: "@Transaction:2" } }
+          - { name: status, value: { type: ":Tag", value: "pending" } }
+    changeSends:
+      - id: 1
+        route: owner
+        key: { type: ":Text", value: "order-1" }
+        operations:
+          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "7" } }
+      - id: 2
+        route: owner
+        key: { type: ":Number.int64", value: "5" }
+        operations:
+          - { verb: add, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "1" } }
+  expire:
+    local: []
+    changeSends: []
+  retry:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local:
+      - name: Out
+        args:
+          - { name: retry, value: { type: ":Handle", value: "@Transaction:3" } }
+          - { name: status, value: { type: ":Tag", value: "pending" } }
+    changeSends:
+      - id: 3
+        route: owner
+        key: { type: ":Text", value: "order-1" }
+        operations:
+          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "7" } }
+```

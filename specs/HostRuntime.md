@@ -765,7 +765,9 @@ with `SubmitChangeRequest(request, sink)` (Swift `submitChangeRequest(_:sink:)`)
 with `ChangeAnswered(request, answer)`, the answer holding the host's transaction id, the reason (`None` when applied),
 an optional detail tag and the number of [parked conflicts](#parked-conflicts) (`Conflicts`, 0 unless parked).
 
-A `GesChangeRequest` holds the `Author` party, the author's own `Transaction` id and the `Operations`. Each
+A `GesChangeRequest` holds the `Author` party, the author's own `Transaction` id, the `Operations` and an optional
+idempotency `Key`, a Text or Number as a [block key](Language.md#transaction-keys) is (C# Nothing, Swift nil, for none;
+the constructor rejects another value and normalizes an integral Float to Int64). Each
 `GesChangeOperation` has a `Verb` (`Set`, `Add`, `Subtract`, `Scale`, `Raise`, `Lower`, `Append`, `RemoveFirst`,
 `Remove`, `RemoveAll`), a `TypeName` without `@`, an optional `Entry` handle, an optional `Field` name, a one-based
 `Index` (0 for none) and the `Operand`. `RemoveAll` without an entry removes every entry of the type, with a root
@@ -804,7 +806,7 @@ queued requests in submission order between messages, before the next queued mes
    (`#fieldRule`).
 7. *Handlers.* The [change request handlers](Language.md#change-requests) of the loaded Programs, per type in
    first-named order and for each type the Programs in load order, each with a `request` of the changes to its type
-   (with `key` Nothing). `accept` continues, `reject` is `#refused` with the tag as detail, and a handler that faults,
+   (with the request's `key`). `accept` continues, `reject` is `#refused` with the tag as detail, and a handler that faults,
    reaches a limit or pauses is `#undecided`. A handler runs to its end at once, between messages.
 8. *Decision.* A request of a read-only type goes to that type's participant (`WithChangeParticipant`, Swift
    `withChangeParticipant(_:_:)`); every other request commits as one transaction with the storage limit, `Commit` and
@@ -812,6 +814,16 @@ queued requests in submission order between messages, before the next queued mes
 
 Every checked request takes the next transaction id, rejected ones included, and enters the
 [log](#transaction-log); a request rejected at once for a full queue takes none.
+
+**Keys.** A keyed request enters the [key table](#idempotency-keys) by its author and key before the checks. While the
+key lives, a repeat takes no id and runs no check: a settled first request answers it at once with the first
+transaction's id, reason, detail and conflicts; a first request still pending at a participant answers it with the same
+answer when it settles. A repeat with other operations is still a repeat. A first result of `#unreachable`,
+`#pendingLimit` or `#ownerLimit` frees the key, so the next submission runs anew, and a new key beyond a bound is
+`#ownerLimit`. The author is the host-local party the embedding or [network](Network.md#change-requests) gives the
+sender; GES authenticates no party, and a repeat across a reconnect is recognized only when the embedding gives the
+reconnected sender the same party. A request delivered after its key's window is a new request; rejecting late
+deliveries is a matter for the type's validator.
 
 **Participants.** A participant receives a `GesChangeProposal` with the transaction id, the request and the `Changes`,
 one `GesChangeEntry` per entry the request writes, in the order of the first operation on it: the `Entry` handle, the `Current` and `Proposed`
@@ -834,8 +846,9 @@ request with id 0 and every pending one with `#unreachable`. The observer receiv
 type with a state that has no owned source on this host, usually one [network connection](Network.md#change-requests)
 for the types of one owner. A
 block that writes only routed types of one route stages no state: its commit records the verbs as `GesChangeOperation`s
-in block order, takes the next transaction id, logs it as `#pending` and calls `Send(id, operations)` on the route
-before the handler continues; the operations are valid only during the call. A block that also writes a type of
+in block order, takes the next transaction id, logs it as `#pending` and calls `Send(id, key, operations, overwrite)`
+on the route before the handler continues, with the block's [key](Language.md#transaction-keys) (Nothing, Swift nil,
+for none) and its `overwrite` flag; a repeat of a keyed block sends nothing; the operations are valid only during the call. A block that also writes a type of
 another source or route is `#severalSources`, and while `MaxPendingTransactions` transactions are pending the block is
 `#pendingLimit`, both without a send. A record write records `Set` without a field, a field write `Set` with the field
 and the index of a list element, `remove` records `Remove` and `remove all` `RemoveAll`; operands are the script's

@@ -230,7 +230,7 @@ class AdapterTests(unittest.TestCase):
 
     def test_product_json_codec_and_exact_oracle(self):
         cases = [copy.deepcopy(c) for c in self.cases if c.kind == 'messageApi' and ('json' in c.metadata['messageApi'] or 'roundTripJson' in c.metadata['messageApi'])]
-        self.assertEqual(71, len(cases))
+        self.assertEqual(72, len(cases))
         request = requests(cases)
         observed = execute(self.command, request)
         self.assertEqual(71, verify(cases, observed)['summary']['passed'])

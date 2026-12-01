@@ -176,7 +176,7 @@ enum Validation {
     static func limits(_ input: Input) throws {
         let allowed = [
             "maxProcessedMessagesPerRun", "maxQueuedMessages", "maxExecutionSteps", "maxRegisterValues", "maxLoopIterations", "maxCallDepth", "maxRandomScopeDepth", "maxRangeItems", "maxGeneratedCollectionItems", "maxValueDepth", "maxDiceCount",
-            "maxDiceSides", "maxNamedTimers", "maxPendingTransactions",
+            "maxDiceSides", "maxNamedTimers", "maxPendingTransactions", "maxTransactionLog", "maxIdempotencyKeys", "maxIdempotencyKeysPerParty", "idempotencyWindowMicroseconds",
         ]
         try fields(input, [], optional: allowed)
         for entry in input.objectValue! {

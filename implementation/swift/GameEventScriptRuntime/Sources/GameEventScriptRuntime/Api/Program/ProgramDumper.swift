@@ -184,7 +184,7 @@ private final class GesProgramDump {
             } else if i.opcode.isTransaction {
                 var flags: [String] = []
                 if i.unitAndFlags & 0x20 != 0 { flags.append(i.opcode == .transactionBegin ? "Overwrite" : i.opcode == .transactionCommit ? "WithHandle" : "Element") }
-                if i.unitAndFlags & 0x40 != 0 { flags.append("CheckedCast") }
+                if i.unitAndFlags & 0x40 != 0 { flags.append(i.opcode == .transactionBegin ? "Keyed" : "CheckedCast") }
                 if !flags.isEmpty { output += " flags=" + flags.joined(separator: ", ") }
             } else {
                 var flags: [String] = []

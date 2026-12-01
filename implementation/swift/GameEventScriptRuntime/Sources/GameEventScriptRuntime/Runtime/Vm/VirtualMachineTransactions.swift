@@ -12,13 +12,30 @@ extension GesVirtualMachine {
     private static let withHandleFlag: UInt8 = 0x20
     private static let checkedCastFlag: UInt8 = 0x40
     private static let overwriteFlag: UInt8 = 0x20
+    private static let keyedFlag: UInt8 = 0x40
 
     private var storage: GesStorage { handleContext!.storage }
 
     func executeTransactionBegin(_ instruction: GesBytecodeInstruction) {
-        storage.begin(overwrite: instruction.unitAndFlags & Self.overwriteFlag != 0)
+        let overwrite = instruction.unitAndFlags & Self.overwriteFlag != 0
         transactionCursor = 0
         transactionRow = -1
+        transactionReplay = 0
+        if instruction.unitAndFlags & Self.keyedFlag == 0 {
+            storage.begin(overwrite: overwrite)
+            return
+        }
+        // The key is checked before the block begins, so a fault leaves no open block behind.
+        guard let key = GesIdempotencyKeys.keyOf(0, value(Int(instruction.word1))) else {
+            raiseError(GesDiagnosticCodes.runtimeInvalidTransactionKey)
+            return
+        }
+        // A repeat of a live key skips the body; its commit binds the first result.
+        let first = storage.begin(overwrite: overwrite, key: key)
+        if first != 0 {
+            transactionReplay = first
+            ip = Int(instruction.word2)
+        }
     }
 
     func executeTransactionStore(_ instruction: GesBytecodeInstruction) throws {
@@ -243,11 +260,17 @@ extension GesVirtualMachine {
     }
 
     func executeTransactionCommit(_ instruction: GesBytecodeInstruction) throws {
-        let id = try storage.commit(handleContext!.runtimeObserver, self)
+        let id: Int64
+        if transactionReplay != 0 {
+            id = transactionReplay
+            transactionReplay = 0
+        } else {
+            id = try storage.commit(handleContext!.runtimeObserver, self)
+            if storage.pendingSend != nil { try handleContext!.sendChange() }
+            if !storage.events.isEmpty { handleContext!.fireStoreWatchers() }
+        }
         transactionCursor = 0
         transactionRow = -1
-        if storage.pendingSend != nil { try handleContext!.sendChange() }
-        if !storage.events.isEmpty { handleContext!.fireStoreWatchers() }
         if instruction.unitAndFlags & Self.withHandleFlag == 0 { return }
         let handle = GesHandle.fromWire(typeName: GesHandleType.transactionTypeName, id: .integer(id), version: .nothing, part: .nothing, isKeyed: false)
         setValue(Int(instruction.word0), .handle(handle))

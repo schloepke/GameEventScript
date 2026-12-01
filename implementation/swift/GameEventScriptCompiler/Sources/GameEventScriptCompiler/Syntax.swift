@@ -252,8 +252,8 @@ struct GesStatement {
         case condition([(binding: String?, value: GesExpression, location: GesSourceLocation)], [GesStatement], [GesStatement])
         case loop([String], GesExpression, Bool, [GesStatement])
         case seeded(GesExpression, [GesStatement])
-        // `transaction [overwrite] { … }`, or `let binding be transaction …` (specs/Language.md#transactions).
-        case transaction(Bool, [GesStatement], String?)
+        // `transaction [overwrite] [keyed by key] { … }`, or `let binding be transaction …` (specs/Language.md#transactions).
+        case transaction(Bool, GesExpression?, [GesStatement], String?)
         // One store verb: its path and, except for `remove` and `remove first`, its value.
         case verb(GesVerbKind, GesExpression, GesExpression?)
         // `accept`, `reject` or `reject #detail` in a change request handler, which ends the handler with its decision.

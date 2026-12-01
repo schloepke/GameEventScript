@@ -21,6 +21,15 @@ public struct GesRuntimeLimits: Sendable {
     /// that would wait beyond the limit is rejected with `GesTransactionReason.pendingLimit`
     /// (specs/HostRuntime.md#change-requests).
     public var maxPendingTransactions = 64
+    /// How many idempotency keys the host keeps at once (specs/HostRuntime.md#idempotency-keys); nonpositive disables the
+    /// bound. A new key beyond the limit rejects its transaction with `GesTransactionReason.ownerLimit` without dropping a
+    /// live key.
+    public var maxIdempotencyKeys = 1024
+    /// How many idempotency keys one party's change requests may hold at once in the host
+    /// (specs/HostRuntime.md#idempotency-keys); nonpositive disables the bound. A new key beyond the limit rejects only that
+    /// party's request with `GesTransactionReason.ownerLimit`. The host's own blocks count only against
+    /// `maxIdempotencyKeys`.
+    public var maxIdempotencyKeysPerParty = 256
     /// Maximum script execution steps per handler; nonpositive disables this bound.
     public var maxExecutionSteps = 100_000
     /// Register limit used while linking and executing; nonpositive selects the runtime fallback capacity.

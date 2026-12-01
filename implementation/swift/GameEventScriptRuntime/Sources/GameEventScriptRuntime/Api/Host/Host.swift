@@ -113,8 +113,10 @@ public final class GameEventScriptHost {
         sink = publishSink
         self.clock = clock.map(GesClockSource.init)
         random = GesRandomGenerator(seed: seed ?? GesRandomGenerator.entropySeed(), sequence: sequence, maxScopeDepth: limits.maxRandomScopeDepth)
-        storage = GesStorage(logCapacity: limits.maxTransactionLog)
+        storage = GesStorage(logCapacity: limits.maxTransactionLog, clock: self.clock)
         storage.pendingLimit = limits.maxPendingTransactions
+        storage.keys.maxKeys = limits.maxIdempotencyKeys
+        storage.keys.maxKeysPerParty = limits.maxIdempotencyKeysPerParty
         handleResolvers[GesHandleType.transactionTypeName] = GesHandleBinding(type: .transaction, resolver: storage.log)
         handleResolvers[GesHandleType.conflictTypeName] = GesHandleBinding(type: .conflict, resolver: storage.conflicts)
     }
@@ -996,7 +998,8 @@ extension GameEventScriptHost {
     /// a following `start()` runs it as the initial group. Send IDs keep counting and the random generator is neither
     /// reseeded nor rewound. A reset is also allowed after a failed start, which has already detached its Programs.
     /// Unless `keepStorage` is set, every internal store is emptied, the transaction log cleared and transaction ids start
-    /// again at 1; the declared store types, the storage limit and the dropped-write count remain.
+    /// again at 1; the declared store types, the storage limit and the dropped-write count remain. The idempotency keys of
+    /// keyed transactions are forgotten either way.
     ///
     /// - Parameter keepStorage: Whether the internal stores and the transaction log keep their contents.
     /// - Throws: An API error while the host is starting or pumping, or from an observer or publish-sink callback of another
@@ -1029,6 +1032,8 @@ extension GameEventScriptHost {
         callbackDepth += 1
         abandonChanges()
         callbackDepth -= 1
+        // Keys live only as long as the work they guard; a reset forgets them with or without the storage.
+        storage.keys.clear()
         if !keepStorage {
             storage.clear()
             storage.log.clear()

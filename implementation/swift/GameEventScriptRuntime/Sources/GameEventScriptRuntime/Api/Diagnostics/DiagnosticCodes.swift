@@ -123,6 +123,9 @@ public enum GesDiagnosticCodes {
     /// own or a read-only type, or applies to a value of the wrong kind.
     public static let validateInvalidVerb = "validate.invalidVerb"
 
+    /// The key of a `transaction keyed by` block is statically known to be neither a Text nor an integral unitless Number.
+    public static let validateInvalidTransactionKey = "validate.invalidTransactionKey"
+
     /// A handle of an internal type is published or sent outbound, where it would leave the host.
     public static let validateInternalHandleOutbound = "validate.internalHandleOutbound"
 
@@ -262,4 +265,8 @@ public enum GesDiagnosticCodes {
     /// A published or outbound scheduled message holds a handle of one of the host's internal types, which never leaves
     /// the host; the send fails and ends the handler.
     public static let runtimeInternalHandleOutbound = "runtime.internalHandleOutbound"
+
+    /// The key of a keyed transaction block is neither a Text of 1 to 128 UTF-8 bytes nor an integral unitless Number in
+    /// the Int64 range; the handler ends before the block begins.
+    public static let runtimeInvalidTransactionKey = "runtime.invalidTransactionKey"
 }

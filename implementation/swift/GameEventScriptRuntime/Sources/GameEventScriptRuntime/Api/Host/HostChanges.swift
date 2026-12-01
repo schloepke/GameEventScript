@@ -560,7 +560,7 @@ extension GameEventScriptHost {
     }
 
     private func settleChange(_ change: PendingChange, _ reason: GesTransactionReason, _ detail: String?, _ conflicts: Int = 0) {
-        storage.log.settle(change.id, reason, detail, conflicts: conflicts)
+        storage.settle(change.id, reason, detail, conflicts: conflicts)
         if reason == .none { observer?.transactionCommitted(id: change.id, delta: 0) } else { observer?.transactionRejected(id: change.id, reason: reason) }
         change.sink?.changeAnswered(change.request!, answer: GesChangeAnswer(transactionId: change.id, reason: reason, detail: detail, conflicts: conflicts))
         fireTransactionWatchers(change.id, reason, conflicts)

@@ -660,7 +660,14 @@ final class GesSyntaxBinder {
         try c.newlines()
         let overwrite = try c.matchWord("overwrite")
         try c.newlines()
-        return .transaction(overwrite, try block(c.takeNode(.block)), binding)
+        var key: GesExpression?
+        if try c.matchWord("keyed") {
+            try c.expectWord("by")
+            try c.newlines()
+            key = try expression(&c)
+            try c.newlines()
+        }
+        return .transaction(overwrite, key, try block(c.takeNode(.block)), binding)
     }
 
     func verbStatement(_ c: inout Cursor) throws -> GesStatement.Kind {

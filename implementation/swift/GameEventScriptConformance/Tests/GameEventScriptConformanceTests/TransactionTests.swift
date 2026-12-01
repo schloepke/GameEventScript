@@ -86,6 +86,49 @@ final class TransactionTests: XCTestCase {
         XCTAssertEqual(host.storageBytes, 0)
     }
 
+    // The idempotency window has no Conformance transport for 0, and Reset has none at all.
+    func testAZeroWindowTurnsKeysOffButStillChecksThem() throws {
+        let host = try start(
+            """
+            \(Self.declarations)
+            on Go(key) {
+              let result be transaction keyed by key { add 1 to @Wave(1).speed }
+              emit Seen(reason: result.@id as :Text)
+            }
+            """,
+            GameEventScriptHost.makeBuilder().withIdempotencyWindow(0)
+        )
+        let seen = try subscribe(host)
+        try send(host, 7)
+        try send(host, 7)
+        XCTAssertEqual(seen.seen, ["1", "2"])
+
+        XCTAssertTrue(try host.receive(.init(name: "Go", arguments: [.init(name: "key", value: .boolean(true))])))
+        _ = try host.runToCompletion()
+        XCTAssertEqual(seen.seen.count, 2)
+        XCTAssertEqual(host.lastTransactionId, 2)
+    }
+
+    func testResetForgetsTheKeysEvenWhenItKeepsTheStores() throws {
+        let host = try start(
+            """
+            \(Self.declarations)
+            on Go(key) {
+              let result be transaction keyed by key { add 1 to @Wave(1).speed }
+              emit Seen(reason: result.@id as :Text)
+            }
+            """
+        )
+        let seen = try subscribe(host)
+        try send(host, 7)
+        try send(host, 7)
+        try host.reset(keepStorage: true)
+        XCTAssertEqual(try host.start().state, .ready)
+        seen.seen.removeAll()
+        try send(host, 7)
+        XCTAssertEqual(seen.seen, ["2"])
+    }
+
     func testEachTypeCountsItsRevisionsAcrossChangesRemovalsAndLoads() throws {
         // Revisions are not script-visible, so their counter is checked on the host's stores.
         let host = try start(

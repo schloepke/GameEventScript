@@ -908,12 +908,18 @@
         }
     }
 
-    // `transaction [overwrite] { … }`: the statements of one transaction (specs/Language.md#transactions).
+    // `transaction [overwrite] [keyed by key] { … }`: the statements of one transaction (specs/Language.md#transactions).
     func transactionBlock() throws {
         try expect(.transaction)
         newlines()
         _ = matchWord("overwrite")
         newlines()
+        if matchWord("keyed") {
+            try expectWord("by")
+            newlines()
+            _ = try expression()
+            newlines()
+        }
         guard currentKind == .leftBrace else { throw failure("Expected '{' but found \(currentKind).") }
         if statementDepth >= 32 { throw failure("Statement nesting limit exceeded.", code: GesSyntaxDiagnostic.sourceNestingExceeded) }
         statementDepth += 1

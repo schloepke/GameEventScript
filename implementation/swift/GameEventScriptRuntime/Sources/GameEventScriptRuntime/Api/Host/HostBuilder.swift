@@ -246,6 +246,19 @@ public final class GesHostBuilder {
         return self
     }
 
+    private var idempotencyWindow = GesIdempotencyKeys.defaultWindow
+
+    /// Sets how long subsequently built hosts keep the first result of a keyed transaction
+    /// (specs/HostRuntime.md#idempotency-keys): a repeat of the key within the window does nothing and reports that result.
+    /// Returns this builder.
+    ///
+    /// - Parameter microseconds: The window in microseconds of the host's clock, 60 seconds by default; 0 or less turns
+    ///   keys off.
+    @discardableResult public func withIdempotencyWindow(_ microseconds: Int64) -> Self {
+        idempotencyWindow = max(0, microseconds)
+        return self
+    }
+
     /// Creates an independent loading host without executing initialization. Load all initial Programs, then call
     /// `start()`.
     ///
@@ -255,6 +268,7 @@ public final class GesHostBuilder {
         for binding in handleSources { host.addSource(binding) }
         host.storage.limit = storageLimit
         host.storage.conflictTextLimit = conflictTextLimit
+        host.storage.keys.window = idempotencyWindow
         for item in changeRoutes { host.storage.addRoute(item.type, item.route) }
         host.changeValidators = changeValidators
         host.changeParticipants = changeParticipants

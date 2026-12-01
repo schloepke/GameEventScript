@@ -45,7 +45,8 @@ final class HostScenario {
             "maxProcessedMessagesPerRun": \.maxProcessedMessagesPerRun, "maxQueuedMessages": \.maxQueuedMessages, "maxExecutionSteps": \.maxExecutionSteps, "maxRegisterValues": \.maxRegisterValues, "maxLoopIterations": \.maxLoopIterations,
             "maxCallDepth": \.maxCallDepth, "maxRandomScopeDepth": \.maxRandomScopeDepth, "maxRangeItems": \.maxRangeItems, "maxGeneratedCollectionItems": \.maxGeneratedCollectionItems, "maxValueDepth": \.maxValueDepth,
             "maxDiceCount": \.maxDiceCount, "maxDiceSides": \.maxDiceSides, "maxNamedTimers": \.maxNamedTimers,
-            "maxPendingTransactions": \.maxPendingTransactions,
+            "maxPendingTransactions": \.maxPendingTransactions, "maxTransactionLog": \.maxTransactionLog, "maxIdempotencyKeys": \.maxIdempotencyKeys,
+            "maxIdempotencyKeysPerParty": \.maxIdempotencyKeysPerParty,
         ]
         for entry in test["limits"]?.objectValue ?? [] { if let key = setters[entry.key], let number = entry.value.integerValue { limits[keyPath: key] = number } }
         let random = test["random"]
@@ -72,6 +73,7 @@ final class HostScenario {
         }
         if let publishSink { builder.withPublishSink(publishSink) }
         if let clock { builder.withClock(clock) }
+        if let window = test["limits"]?["idempotencyWindowMicroseconds"]?.integerValue { builder.withIdempotencyWindow(Int64(window)) }
         try handles?.register(builder)
         if let changes { try handles?.registerChanges(builder, changes) }
         return try builder.build()

@@ -92,9 +92,11 @@ struct GesAstOptimizer {
             let optimizedBody = statements(body)
             guard value != nil || optimizedBody != nil else { return nil }
             kind = .seeded(value ?? seed, optimizedBody ?? body)
-        case .transaction(let overwrite, let body, let binding):
-            guard let optimizedBody = statements(body) else { return nil }
-            kind = .transaction(overwrite, optimizedBody, binding)
+        case .transaction(let overwrite, let key, let body, let binding):
+            let optimizedKey = key.flatMap(changed)
+            let optimizedBody = statements(body)
+            guard optimizedKey != nil || optimizedBody != nil else { return nil }
+            kind = .transaction(overwrite, optimizedKey ?? key, optimizedBody ?? body, binding)
         case .verb(let verb, let path, let value):
             let optimizedPath = changed(path)
             let optimizedValue = value.flatMap(changed)

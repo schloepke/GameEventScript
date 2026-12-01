@@ -409,7 +409,11 @@ final class GesAstValidator {
             validateSeed(seed, scope.types)
             statements(body, scope.child())
         case .expression(let value): expression(value, scope.types)
-        case .transaction(_, let nested, let binding):
+        case .transaction(_, let key, let nested, let binding):
+            if let key {
+                expression(key, scope.types)
+                validateTransactionKey(key, scope.types)
+            }
             statements(nested, scope.child())
             if let binding, !scope.names.contains(binding) {
                 scope.names.insert(binding)

@@ -39,14 +39,19 @@ final class GesStorage {
     private(set) var pendingSend: (id: Int64, route: GesRoutedType)?
 
     let log: GesTransactionLog
+    // The idempotency keys of keyed blocks and requests (specs/HostRuntime.md#idempotency-keys).
+    let keys: GesIdempotencyKeys
+    // The key of the running keyed block, recorded with its result at the commit.
+    private var key: GesIdempotencyKey?
     // The limit in logical bytes; 0 or less is no limit.
     var limit: Int64 = 0
     private(set) var bytes: Int64 = 0
     private(set) var droppedWrites: Int64 = 0
     private(set) var inBlock = false
 
-    init(logCapacity: Int) {
-        log = GesTransactionLog(capacity: logCapacity)
+    init(logCapacity: Int, clock: GesClockSource?) {
+        keys = GesIdempotencyKeys(clock: clock)
+        log = GesTransactionLog(capacity: logCapacity, keys: keys)
         conflicts = GesInternalStore.conflicts()
         stores[GesHandleType.conflictTypeName] = conflicts
     }
@@ -171,8 +176,30 @@ final class GesStorage {
         inBlock = true
         self.overwrite = overwrite
         parked = 0
+        key = nil
         reason = .none
         detail = nil
+    }
+
+    // Begins a keyed block: returns the transaction id of the key's first result, which the block then reports without
+    // running, or 0 for a new key, which the commit records. A new key over the bounds rejects the block with ownerLimit.
+    func begin(overwrite: Bool, key: GesIdempotencyKey) -> Int64 {
+        begin(overwrite: overwrite)
+        if !keys.enabled { return 0 }
+        let first = keys.find(key)
+        if first != 0 {
+            inBlock = false
+            return first
+        }
+        self.key = key
+        if !keys.hasRoom(key.author) { reject(.ownerLimit) }
+        return 0
+    }
+
+    // Settles a pending transaction in the log and its key.
+    func settle(_ id: Int64, _ reason: GesTransactionReason, _ detail: String?, conflicts: Int = 0) {
+        log.settle(id, reason, detail, conflicts: conflicts)
+        keys.settle(id, reason, detail, conflicts)
     }
 
     var rejected: Bool { reason != .none }
@@ -310,6 +337,7 @@ final class GesStorage {
         if reason == .none && !writable.isEmpty { try commitSources() }
         let parkedNow = reason == .none ? parked : 0
         let id = parkedNow > 0 ? log.add(.conflict, nil, conflicts: parkedNow) : log.add(reason, detail)
+        recordKey(id, parkedNow > 0 ? .conflict : reason, parkedNow > 0 ? nil : detail, parkedNow, pending: false)
         if reason != .none {
             clearRows()
             clearShadows()
@@ -340,12 +368,20 @@ final class GesStorage {
         if reason != .none {
             clearOperations()
             let rejected = log.add(reason, detail)
+            recordKey(rejected, reason, detail, 0, pending: false)
             observer?.transactionRejected(id: rejected, reason: reason)
             return rejected
         }
         let id = log.addPending()
+        recordKey(id, .none, nil, 0, pending: true)
         pendingSend = (id, route!)
         return id
+    }
+
+    private func recordKey(_ id: Int64, _ reason: GesTransactionReason, _ detail: String?, _ conflicts: Int, pending: Bool) {
+        guard let key else { return }
+        self.key = nil
+        keys.record(key, id, reason, detail, conflicts, pending: pending)
     }
 
     // Checks a change request's staged rows for a participant, which applies them itself (specs/HostRuntime.md#change-requests):
@@ -557,8 +593,11 @@ final class GesTransactionLog: GesHandleResolver {
     private var parkedConflicts: [Int]
     // The pending transaction ids in ascending order.
     private var pending: [Int64] = []
+    // Keyed transactions keep their result readable while their key lives, beyond the ring.
+    private let keys: GesIdempotencyKeys
 
-    init(capacity: Int) {
+    init(capacity: Int, keys: GesIdempotencyKeys) {
+        self.keys = keys
         reasons = [GesTransactionReason](repeating: .none, count: capacity > 0 ? capacity : Self.defaultCapacity)
         details = [String?](repeating: nil, count: reasons.count)
         parkedConflicts = [Int](repeating: 0, count: reasons.count)
@@ -601,26 +640,39 @@ final class GesTransactionLog: GesHandleResolver {
     func clear() {
         lastId = 0
         pending.removeAll()
+        keys.clear()
         for index in details.indices { details[index] = nil }
     }
 
-    // The outcome of a settled transaction the log still holds, or nil, also while it is pending.
-    func outcome(_ id: Int64) -> GesTransactionReason? { inRing(id) && !isPending(id) ? reasons[Int(id % Int64(reasons.count))] : nil }
+    // The outcome of a settled transaction the log or a live key still holds, or nil, also while it is pending.
+    func outcome(_ id: Int64) -> GesTransactionReason? { settled(id)?.reason }
 
-    // The detail tag of a settled rejection the log still holds.
+    // The detail tag of a settled rejection the log or a live key still holds.
     func detail(_ id: Int64) -> String? {
-        guard let reason = outcome(id), reason != .none else { return nil }
-        return details[Int(id % Int64(reasons.count))]
+        guard let settled = settled(id), settled.reason != .none else { return nil }
+        return settled.detail
     }
 
-    // The conflicts the owner parked for a settled rejection the log still holds; 0 otherwise.
-    func conflicts(_ id: Int64) -> Int { outcome(id) == .conflict ? parkedConflicts[Int(id % Int64(reasons.count))] : 0 }
+    // The conflicts the owner parked for a settled rejection the log or a live key still holds; 0 otherwise.
+    func conflicts(_ id: Int64) -> Int {
+        guard let settled = settled(id), settled.reason == .conflict else { return 0 }
+        return settled.conflicts
+    }
+
+    private func settled(_ id: Int64) -> (reason: GesTransactionReason, detail: String?, conflicts: Int)? {
+        if isPending(id) { return nil }
+        if inRing(id) {
+            let slot = Int(id % Int64(reasons.count))
+            return (reasons[slot], details[slot], parkedConflicts[slot])
+        }
+        return keys.kept(id)
+    }
 
     private func inRing(_ id: Int64) -> Bool { id >= 1 && id <= lastId && lastId - id < Int64(reasons.count) }
 
     func isPending(_ id: Int64) -> Bool { pending.contains(id) }
 
-    private func holds(_ id: Int64) -> Bool { inRing(id) || isPending(id) }
+    private func holds(_ id: Int64) -> Bool { inRing(id) || isPending(id) || keys.kept(id) != nil }
 
     func resolve(_ call: GesHandleResolveCall) throws {
         let id = call.handle.id
@@ -628,12 +680,12 @@ final class GesTransactionLog: GesHandleResolver {
             try call.setMissing()
             return
         }
-        let waiting = isPending(id.asInteger)
-        let slot = Int(id.asInteger % Int64(reasons.count))
-        let reason = waiting ? .none : reasons[slot]
-        let detail = reason == .none ? nil : details[slot]
+        let settled = settled(id.asInteger)
+        let waiting = settled == nil
+        let reason = settled?.reason ?? .none
+        let detail = reason == .none ? nil : settled!.detail
         let values: [GesValue] = [
-            .integer(reason == .conflict ? Int64(parkedConflicts[slot]) : 0),
+            .integer(reason == .conflict ? Int64(settled!.conflicts) : 0),
             detail.map(Self.tag) ?? .nothing,
             reason == .none ? .nothing : Self.tag(Self.reasonTag(reason)),
             Self.tag(waiting ? "pending" : reason == .none ? "applied" : "rejected"),
@@ -643,8 +695,8 @@ final class GesTransactionLog: GesHandleResolver {
 
     func handles(root: GesHandle?) throws -> [GesHandle]? {
         let first = max(1, lastId - Int64(reasons.count) + 1)
-        // Pending transactions older than the ring come first, in id order.
-        var ids = pending.filter { $0 < first }
+        // Pending transactions and kept keyed results older than the ring come first, in id order.
+        var ids = (pending.filter { $0 < first } + keys.keptIds.filter { $0 < first }).sorted()
         if lastId >= first { ids.append(contentsOf: first...lastId) }
         return ids.map { GesHandle.fromWire(typeName: GesHandleType.transactionTypeName, id: .integer($0), version: .nothing, part: .nothing, isKeyed: false) }
     }

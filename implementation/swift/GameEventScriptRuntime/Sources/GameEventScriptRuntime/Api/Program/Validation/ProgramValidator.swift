@@ -257,6 +257,12 @@ enum GesProgramValidator {
         }
         if i.opcode == .cartesian && (i.unitAndFlags != 0 || i.payload != 0) { throw failure(.invalidOperand, 16, index) }
         if i.opcode == .cancelTimers && (i.unitAndFlags != 0 || i.word2 != 0 || i.b != 0 || i.c != 0 || i.d != 0 || i.a > 2 || i.a != 0 && i.word1 != 0) { throw failure(.invalidOperand, 16, index) }
+        // A repeated keyed block continues at its own commit, which lies after the begin.
+        if i.opcode == .transactionBegin && i.unitAndFlags & 0x40 != 0
+            && (Int(i.word2) <= index || Int(i.word2) >= p.code.count || p.code[Int(i.word2)].opcode != .transactionCommit)
+        {
+            throw failure(.invalidOperand, 16, index)
+        }
         if [.createVector, .createPoint].contains(i.opcode) && !(0...3).contains(i.signedWord1) { throw failure(.invalidOperand, 16, index) }
         if [.constructData, .splitText].contains(i.opcode) && (i.unitAndFlags != 0 || i.b != 0 || i.c != 0 || i.d != 0 || i.opcode == .splitText && (i.a > 1 || i.a == 1 && i.word2 != 0)) { throw failure(.invalidOperand, 16, index) }
         for (position, operand) in i.operands.enumerated() {
@@ -359,8 +365,8 @@ enum GesProgramValidator {
     // The flags each transaction opcode accepts.
     private static func transactionFlags(_ opcode: GesBytecodeOpCode) -> UInt8 {
         switch opcode {
-        case .transactionBegin, .transactionArithmetic, .transactionCommit, .makeHandle: 0x20
-        case .transactionStore: 0x60
+        case .transactionArithmetic, .transactionCommit, .makeHandle: 0x20
+        case .transactionBegin, .transactionStore: 0x60
         default: 0
         }
     }
@@ -370,7 +376,8 @@ enum GesProgramValidator {
         let element = i.unitAndFlags & 0x20 != 0
         switch i.opcode {
         case .transactionBegin:
-            return i.word0 == 0 && i.word1 == 0 && i.word2 == 0 && i.payload == 0
+            // A keyed begin reads its key from X and jumps to its commit at Y on a repeat.
+            return i.word0 == 0 && i.payload == 0 && (i.unitAndFlags & 0x40 != 0 || i.word1 == 0 && i.word2 == 0)
         case .transactionArithmetic:
             return i.word0 == 0 && i.c != .max && (element || i.b == 0) && i.d <= GesTransactionOperator.lower.rawValue
         case .transactionStore:
@@ -466,6 +473,7 @@ extension GesBytecodeInstruction {
             case .removeStore: return [.verbKind, .storeName]
             default: return opcode.operands
             }
+        case .transactionBegin: return unitAndFlags & 0x40 != 0 ? [.sourceRegister, .jumpTarget] : []
         case .transactionCommit: return element ? [.targetRegister] : []
         case .makeHandle: return element ? opcode.operands + [.auxARegister] : opcode.operands
         default: return opcode.operands

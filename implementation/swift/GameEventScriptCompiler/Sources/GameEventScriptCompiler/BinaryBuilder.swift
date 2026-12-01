@@ -273,7 +273,7 @@ final class GesBinaryBuilder {
                 guard case .instruction(var instruction, let location) = item else { continue }
                 // Labels and call IDs become code addresses only here.
                 let target: Int? =
-                    Self.isBranch(instruction.opcode) ? offset + labels[Int(instruction.word2)] : instruction.opcode == .call ? addresses[r.calls[Int(instruction.word2)]]! : nil
+                    Self.isBranch(instruction) ? offset + labels[Int(instruction.word2)] : instruction.opcode == .call ? addresses[r.calls[Int(instruction.word2)]]! : nil
                 if let target {
                     instruction = .init(opcode: instruction.opcode, unitAndFlags: instruction.unitAndFlags, word0: instruction.word0, word1: instruction.word1, word2: UInt16(target), payload: instruction.payload)
                 }

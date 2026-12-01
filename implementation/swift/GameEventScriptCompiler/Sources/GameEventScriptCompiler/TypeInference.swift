@@ -127,6 +127,23 @@ extension GesAstValidator {
         return unit == .none ? "number" : "quantity:" + unit.suffix
     }
 
+    // A key is a Text or an integral unitless Number; another statically known type can never be one
+    // (specs/Language.md#transaction-keys). The length and integrality of a computed value are checked at run time.
+    func validateTransactionKey(_ key: GesExpression, _ types: [String: String]) {
+        let valid: Bool
+        if case .literal(let value) = key.kind, !value.hasUnit, value.valueKind == .text {
+            valid = (1...128).contains(value.textValue!.utf8.count)
+        } else if case .literal(let value) = key.kind, !value.hasUnit, value.valueKind == .float {
+            let number = value.asNumber
+            valid = number.isFinite && number.rounded(.towardZero) == number && number >= -9_223_372_036_854_775_808 && number < 9_223_372_036_854_775_808
+        } else {
+            valid = ["unknown", "other", "text", "integer", "number", "float"].contains(infer(key, types))
+        }
+        if !valid {
+            report("validate.invalidTransactionKey", key.location, symbol: "Text", kind: .type, message: "A transaction key must be a Text of 1 to 128 UTF-8 bytes or an integral unitless Number.")
+        }
+    }
+
     func validateSeed(_ expression: GesExpression, _ types: [String: String]) {
         if infer(expression, types) == "integer" { return }
 

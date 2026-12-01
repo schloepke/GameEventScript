@@ -454,7 +454,7 @@ extension GesBinaryBuilder {
         private func canMoveWriteEarlier(_ context: RewriteContext, _ writer: Int, _ move: Int, _ destination: Int) -> Bool {
             for index in (writer + 1)..<move {
                 guard let instruction = context.instruction(at: index) else { return false }
-                if Self.controlFlowBoundaries.contains(instruction.opcode) || context.readsRegister(instruction, destination) || context.destination(instruction) == destination { return false }
+                if Self.controlFlowBoundaries.contains(instruction.opcode) || GesBinaryBuilder.isBranch(instruction) || context.readsRegister(instruction, destination) || context.destination(instruction) == destination { return false }
             }
             return true
         }

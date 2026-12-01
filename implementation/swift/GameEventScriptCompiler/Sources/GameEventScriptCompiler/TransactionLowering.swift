@@ -9,6 +9,8 @@ extension GesCompiler {
     // The field immediate of a TransactionStore that writes a whole entry.
     static let wholeRecordField = 0xFFFF
     private static let overwriteFlag: UInt8 = 0x20
+    // The TransactionBegin flag of a keyed block, whose word1 holds the key and word2 the label of its commit.
+    static let keyedFlag: UInt8 = 0x40
     private static let elementFlag: UInt8 = 0x20
     private static let checkedCastFlag: UInt8 = 0x40
     private static let withHandleFlag: UInt8 = 0x20
@@ -17,15 +19,25 @@ extension GesCompiler {
         UInt64(UInt16(truncatingIfNeeded: a)) | UInt64(UInt16(truncatingIfNeeded: b)) << 16 | UInt64(UInt16(truncatingIfNeeded: c)) << 32 | UInt64(UInt16(truncatingIfNeeded: d)) << 48
     }
 
-    func transactionStatement(_ overwrite: Bool, _ body: [GesStatement], _ binding: String?, _ location: GesSourceLocation, _ r: GesRoutine, _ scope: GesScope) throws {
+    func transactionStatement(_ overwrite: Bool, _ key: GesExpression?, _ body: [GesStatement], _ binding: String?, _ location: GesSourceLocation, _ r: GesRoutine, _ scope: GesScope) throws {
         let outer = transactionWrites
         transactionWrites = []
-        r.emit(.transactionBegin, flags: overwrite ? Self.overwriteFlag : 0)
+        var commit: Int?
+        if let key {
+            // The key is evaluated once, before the block begins, on the state before it.
+            let register = try expression(key, r, scope)
+            r.location = location
+            commit = r.newLabel()
+            r.emit(.transactionBegin, 0, register, commit!, flags: (overwrite ? Self.overwriteFlag : 0) | Self.keyedFlag)
+        } else {
+            r.emit(.transactionBegin, flags: overwrite ? Self.overwriteFlag : 0)
+        }
         try statements(body, r, GesScope(scope))
         r.location = location
         for write in transactionWrites! where write.type.isInternal && Self.needsNormalization(write.record) { transactionNormalization(write, r) }
         transactionWrites = outer
         guard let binding else {
+            if let commit { r.place(commit) }
             r.emit(.transactionCommit)
             return
         }
@@ -33,6 +45,7 @@ extension GesCompiler {
         r.symbols.append((binding, handle, false))
         scope.values[binding] = handle
         scope.types[binding] = "@" + GesHandleType.transactionTypeName
+        if let commit { r.place(commit) }
         r.emit(.transactionCommit, handle, flags: Self.withHandleFlag)
     }
 

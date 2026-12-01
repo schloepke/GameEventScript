@@ -44,6 +44,8 @@ final class GesVirtualMachine {
     // The normalization loop's position among the pending rows and the row transactionNext read last.
     var transactionCursor = 0
     var transactionRow = -1
+    // The first transaction id a repeated keyed block reports instead of committing; 0 outside a repeat.
+    var transactionReplay: Int64 = 0
     lazy var handleResolveCall = GesHandleResolveCall()
     lazy var handleResolveBatch = GesHandleResolveBatch()
     var handleBatchSeen: Set<GesHandleStateComparer> = []

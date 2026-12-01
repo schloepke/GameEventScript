@@ -524,7 +524,8 @@ public enum GesBytecodeOpCode: UInt8, Sendable, CaseIterable {
     /// Cancels the sending instance's timers by name, all named timers, or all named and unnamed delayed sends, and stores
     /// whether anything was removed in the destination register.
     case cancelTimers = 0xE3
-    /// Begins a transaction block; the Overwrite flag marks a block without a base for its sets.
+    /// Begins a transaction block; the Overwrite flag marks a block without a base for its sets, and the Keyed flag reads an
+    /// idempotency key from X and continues at the block's commit at Y on a repeat of a live key.
     case transactionBegin = 0xE4
     /// Stages an arithmetic verb (add, subtract, scale, raise, lower; the operator in DU) on a number field or list element,
     /// or element-wise on a number list, of the internal store named by its StringIndex, against the value the verbs before

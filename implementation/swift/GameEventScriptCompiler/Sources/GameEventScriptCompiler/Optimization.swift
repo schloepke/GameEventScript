@@ -149,7 +149,7 @@ extension GesBinaryBuilder {
         private static func hasVariableShape(_ opcode: GesBytecodeOpCode) -> Bool {
             switch opcode {
             case .iteratorCreate, .iteratorCreateOrJump, .iteratorNext, .splitText, .hasPattern, .takePattern, .emitInstant, .emitAfter, .publishInstant, .publishAfter, .emitNamed, .publishNamed, .emitOn, .publishOn, .cancelTimers,
-                .transactionArithmetic, .transactionStore, .transactionVerb, .transactionCommit, .makeHandle:
+                .transactionBegin, .transactionArithmetic, .transactionStore, .transactionVerb, .transactionCommit, .makeHandle:
                 true
             default: false
             }
@@ -183,7 +183,7 @@ extension GesBinaryBuilder {
                     continue
                 }
                 guard let instruction = context.instruction(at: index) else { continue }
-                if GesBinaryBuilder.isBranch(instruction.opcode) {
+                if GesBinaryBuilder.isBranch(instruction) {
                     let label = Int(instruction.word2)
                     firstReference[label] = min(firstReference[label], index)
                     lastReference[label] = index
@@ -225,6 +225,11 @@ extension GesBinaryBuilder {
 }
 
 extension GesBinaryBuilder {
+    // Whether the instruction's word2 names a label: a branch, or a keyed TransactionBegin, which skips to its commit.
+    static func isBranch(_ instruction: GesBytecodeInstruction) -> Bool {
+        isBranch(instruction.opcode) || instruction.opcode == .transactionBegin && instruction.unitAndFlags & GesCompiler.keyedFlag != 0
+    }
+
     static func isBranch(_ opcode: GesBytecodeOpCode) -> Bool {
         switch opcode {
         case .jump, .jumpIfTrue, .jumpIfFalse, .jumpIfNotTrue, .jumpIfNothing, .iteratorNext, .iteratorCreateOrJump, .transactionNext, .transactionDefaults: true

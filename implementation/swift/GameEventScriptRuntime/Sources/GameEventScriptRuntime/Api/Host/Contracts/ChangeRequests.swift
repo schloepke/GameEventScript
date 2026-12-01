@@ -27,6 +27,60 @@ public enum GesChangeVerb: Sendable {
     case removeAll
 }
 
+/// The form of a `GesChangeBase`.
+public enum GesChangeBaseKind: Sendable {
+    /// The writer read the entry and found it missing.
+    case absent
+    /// The value's canonical encoding of at most 8 bytes.
+    case bytes
+    /// The FNV-1a 64 hash of a longer canonical encoding.
+    case hash
+}
+
+/// The value a writer read before it changed an entry, field or list element (specs/HostRuntime.md#change-bases): the
+/// owner compares it with the current value to find concurrent changes.
+public struct GesChangeBase: Hashable, Sendable {
+    /// The most bytes a `GesChangeBaseKind.bytes` base holds.
+    public static let maxBytes = 8
+
+    /// The base of an entry that the writer read as missing.
+    public static let absent = GesChangeBase(kind: .absent, bytes: [], hash: 0)
+
+    /// The form of the base.
+    public let kind: GesChangeBaseKind
+    /// The encoding of a `GesChangeBaseKind.bytes` base; empty for the other forms.
+    public let bytes: [UInt8]
+    /// The hash of a `GesChangeBaseKind.hash` base; 0 for the other forms.
+    public let hash: UInt64
+
+    private init(kind: GesChangeBaseKind, bytes: [UInt8], hash: UInt64) {
+        self.kind = kind
+        self.bytes = bytes
+        self.hash = hash
+    }
+
+    /// Creates a base from a canonical encoding of at most 8 bytes.
+    ///
+    /// - Parameter bytes: The encoding.
+    /// - Throws: ``GesApiError/invalidArgument(_:)`` when the encoding is longer than 8 bytes.
+    public init(bytes: [UInt8]) throws(GesApiError) {
+        if bytes.count > Self.maxBytes { throw .invalidArgument("A base holds at most \(Self.maxBytes) bytes; a longer encoding is hashed.") }
+        self.init(kind: .bytes, bytes: bytes, hash: 0)
+    }
+
+    /// Creates a base from the FNV-1a 64 hash of a canonical encoding longer than 8 bytes.
+    ///
+    /// - Parameter hash: The hash.
+    public init(hash: UInt64) {
+        self.init(kind: .hash, bytes: [], hash: hash)
+    }
+
+    // A base of encoding bytes already known to fit.
+    init(fitting bytes: [UInt8]) {
+        self.init(kind: .bytes, bytes: bytes, hash: 0)
+    }
+}
+
 /// One operation of a `GesChangeRequest`: a verb on one entry, field or list element of a handle type.
 public struct GesChangeOperation {
     /// The verb.
@@ -41,6 +95,8 @@ public struct GesChangeOperation {
     public let index: Int
     /// The operand; Nothing for verbs without one.
     public let operand: GesValue
+    /// The value the writer read before the operation, or nil when it carries none.
+    public let base: GesChangeBase?
 
     /// Creates an operation.
     ///
@@ -52,9 +108,11 @@ public struct GesChangeOperation {
     ///   - field: The field name; nil for a whole-entry `set`, `remove` and `removeAll`.
     ///   - index: The one-based list element the verb changes; 0 for the field itself.
     ///   - operand: The value the verb writes or combines; Nothing for verbs without one.
-    /// - Throws: ``GesApiError/invalidArgument(_:)`` when the entry, field or index does not fit the verb, or the entry
-    ///   names another type.
-    public init(verb: GesChangeVerb, typeName: String, entry: GesHandle?, field: String?, index: Int = 0, operand: GesValue = .nothing) throws(GesApiError) {
+    ///   - base: The value the writer read before the operation; nil for none. Only `set`, `removeFirst` and `remove`
+    ///     carry one.
+    /// - Throws: ``GesApiError/invalidArgument(_:)`` when the entry, field or index does not fit the verb, the entry
+    ///   names another type, or the verb carries no base.
+    public init(verb: GesChangeVerb, typeName: String, entry: GesHandle?, field: String?, index: Int = 0, operand: GesValue = .nothing, base: GesChangeBase? = nil) throws(GesApiError) {
         if index < 0 { throw .invalidArgument("A list element index is one-based; 0 names the field itself.") }
         let whole = verb == .remove || verb == .removeAll
         if verb != .removeAll {
@@ -67,6 +125,7 @@ public struct GesChangeOperation {
         if index > 0 && (field == nil || verb == .append || verb == .removeFirst) {
             throw .invalidArgument("The verb \(verb) takes no list element index here.")
         }
+        if base != nil && !Self.carriesBase(verb) { throw .invalidArgument("The verb \(verb) carries no base.") }
         self.verb = verb
         self.typeName = typeName
         if let entry, entry.hasVersion || !entry.ref.isNothing || !entry.projection.isEmpty {
@@ -77,16 +136,23 @@ public struct GesChangeOperation {
         self.field = field
         self.index = index
         self.operand = operand
+        self.base = base
+    }
+
+    // The verbs that replace or remove one value, whose writer's read the owner can check (specs/HostRuntime.md#change-bases).
+    static func carriesBase(_ verb: GesChangeVerb) -> Bool {
+        verb == .set || verb == .removeFirst || verb == .remove
     }
 
     // An operation a routed block records, whose entry, field and index already fit the verb.
-    init(recorded verb: GesChangeVerb, _ typeName: String, _ entry: GesHandle?, _ field: String?, _ index: Int, _ operand: GesValue) {
+    init(recorded verb: GesChangeVerb, _ typeName: String, _ entry: GesHandle?, _ field: String?, _ index: Int, _ operand: GesValue, _ base: GesChangeBase? = nil) {
         self.verb = verb
         self.typeName = typeName
         self.entry = entry
         self.field = field
         self.index = index
         self.operand = operand
+        self.base = base
     }
 }
 
@@ -99,6 +165,8 @@ public struct GesChangeRequest {
     public let transaction: Int64
     /// The operations in block order.
     public let operations: [GesChangeOperation]
+    /// Whether the block was a `transaction overwrite` block, whose operations carry no base.
+    public let overwrite: Bool
 
     /// Creates a change request.
     ///
@@ -106,15 +174,17 @@ public struct GesChangeRequest {
     ///   - author: The host-local party number of the writer; at least 1, since 0 is the owner itself.
     ///   - transaction: The writer's own transaction id of the block; at least 1.
     ///   - operations: The operations in block order.
+    ///   - overwrite: Whether the block was a `transaction overwrite` block, whose operations carry no base.
     /// - Throws: ``GesApiError/invalidArgument(_:)`` when the author or transaction is less than 1 or there is no
     ///   operation.
-    public init(author: Int, transaction: Int64, operations: [GesChangeOperation]) throws(GesApiError) {
+    public init(author: Int, transaction: Int64, operations: [GesChangeOperation], overwrite: Bool = false) throws(GesApiError) {
         if author < 1 { throw .invalidArgument("The author of a change request is a party number of at least 1.") }
         if transaction < 1 { throw .invalidArgument("A transaction id is at least 1.") }
         if operations.isEmpty { throw .invalidArgument("A change request has at least one operation.") }
         self.author = author
         self.transaction = transaction
         self.operations = operations
+        self.overwrite = overwrite
     }
 }
 
@@ -251,7 +321,8 @@ public protocol GesChangeRoute: AnyObject {
     /// - Parameters:
     ///   - transactionId: The writer's own transaction id of the block, which the answer names.
     ///   - operations: The operations in block order.
+    ///   - overwrite: Whether the block was a `transaction overwrite` block, whose operations carry no base.
     /// - Throws: Any error, which settles the transaction at once as rejected with `GesTransactionReason.unreachable`; a
     ///   `GesFatalRuntimeError` ends the frame.
-    func send(_ transactionId: Int64, operations: [GesChangeOperation]) throws
+    func send(_ transactionId: Int64, operations: [GesChangeOperation], overwrite: Bool) throws
 }

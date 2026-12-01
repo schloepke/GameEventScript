@@ -3,6 +3,7 @@
 """GES network sessions: scripted steps over two connections and exact traces of events and packets."""
 import re
 from core.corpus import InvalidDocument, closed
+from checks import change_checks
 
 HEX = re.compile(r'(?:[0-9a-f]{2})*')
 SIDES = ('client', 'server')
@@ -192,12 +193,14 @@ def step(raw):
         return result
     if name == 'change':
         # Sends a change request through the side's change route: operations with a GES literal operand.
-        closed(value, {'side', 'transaction', 'operations'}, 'change step')
+        closed(value, {'side', 'transaction', 'overwrite', 'operations'}, 'change step')
+        if 'overwrite' in value and value['overwrite'] is not True:
+            raise InvalidDocument('A change step overwrite is true when given')
         operations = value.get('operations')
         if not isinstance(operations, list):
             raise InvalidDocument('A change step lists operations')
         for item in operations:
-            closed(item, {'verb', 'type', 'entry', 'field', 'index', 'operand'}, 'change operation')
+            closed(item, {'verb', 'type', 'entry', 'field', 'index', 'operand', 'base'}, 'change operation')
             text(item.get('verb'), 'change verb')
             text(item.get('type'), 'handle type')
             if 'entry' in item:
@@ -212,8 +215,10 @@ def step(raw):
                 integer(item['index'], 'change index', 0, 2**31 - 1)
             if 'operand' in item:
                 text(item['operand'], 'change operand')
+            if 'base' in item:
+                change_checks.base(item['base'], item['verb'], 'A change operation')
         return {'action': name, 'side': side(value.get('side')), 'transaction': integer(value.get('transaction'), 'transaction', -2**63, 2**63 - 1),
-                'operations': operations}
+                'operations': operations, **({'overwrite': True} if value.get('overwrite') else {})}
     if name == 'answer':
         # Answers the last change request the side received: applied or a rejection reason, with an optional detail tag.
         closed(value, {'side', 'reason', 'detail'}, 'answer step')

@@ -117,7 +117,7 @@ extension GesVirtualMachine {
                 case .checkCustomType:
                     let type = text(instruction.word2)
                     setBoolean(d, type.utf8.count > 1 && type.utf8.first == UInt8(ascii: "@") ? isHandleType(value(x), type) : value(x).customTypeName == type)
-                case .transactionBegin: executeTransactionBegin()
+                case .transactionBegin: executeTransactionBegin(instruction)
                 case .transactionArithmetic: try executeTransactionArithmetic(instruction)
                 case .transactionStore: try executeTransactionStore(instruction)
                 case .transactionVerb: try executeTransactionVerb(instruction)

@@ -42,6 +42,81 @@ public enum GesChangeVerb
     RemoveAll,
 }
 
+/// <summary>The form of a <see cref="GesChangeBase"/>.</summary>
+public enum GesChangeBaseKind
+{
+    /// <summary>The writer read the entry and found it missing.</summary>
+    Absent,
+
+    /// <summary>The value's canonical encoding of at most 8 bytes.</summary>
+    Bytes,
+
+    /// <summary>The FNV-1a 64 hash of a longer canonical encoding.</summary>
+    Hash,
+}
+
+/// <summary>
+/// The value a writer read before it changed an entry, field or list element (specs/HostRuntime.md#change-bases): the owner
+/// compares it with the current value to find concurrent changes.
+/// </summary>
+public sealed class GesChangeBase : IEquatable<GesChangeBase>
+{
+    private readonly byte[] _bytes;
+
+    private GesChangeBase(GesChangeBaseKind kind, byte[] bytes, ulong hash)
+    {
+        Kind = kind;
+        _bytes = bytes;
+        Hash = hash;
+    }
+
+    /// <summary>Gets the base of an entry that the writer read as missing.</summary>
+    public static GesChangeBase Absent { get; } = new(GesChangeBaseKind.Absent, [], 0);
+
+    /// <summary>Creates a base from a canonical encoding of at most 8 bytes.</summary>
+    /// <param name="bytes">The encoding; the base copies it.</param>
+    /// <returns>The base.</returns>
+    /// <exception cref="ArgumentException">The encoding is longer than 8 bytes.</exception>
+    public static GesChangeBase FromBytes(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.Length > MaxBytes) throw new ArgumentException($"A base holds at most {MaxBytes} bytes; a longer encoding is hashed.", nameof(bytes));
+        return new GesChangeBase(GesChangeBaseKind.Bytes, bytes.ToArray(), 0);
+    }
+
+    /// <summary>Creates a base from the FNV-1a 64 hash of a canonical encoding longer than 8 bytes.</summary>
+    /// <param name="hash">The hash.</param>
+    /// <returns>The base.</returns>
+    public static GesChangeBase FromHash(ulong hash) => new(GesChangeBaseKind.Hash, [], hash);
+
+    /// <summary>The most bytes a <see cref="GesChangeBaseKind.Bytes"/> base holds.</summary>
+    public const int MaxBytes = 8;
+
+    /// <summary>Gets the form of the base.</summary>
+    public GesChangeBaseKind Kind { get; }
+
+    /// <summary>Gets the encoding of a <see cref="GesChangeBaseKind.Bytes"/> base; empty for the other forms.</summary>
+    public ReadOnlySpan<byte> Bytes => _bytes;
+
+    /// <summary>Gets the hash of a <see cref="GesChangeBaseKind.Hash"/> base; 0 for the other forms.</summary>
+    public ulong Hash { get; }
+
+    /// <summary>Compares the form and its bytes or hash.</summary>
+    /// <param name="other">The other base.</param>
+    /// <returns>Whether both are equal.</returns>
+    public bool Equals(GesChangeBase? other) => other is not null && Kind == other.Kind && Hash == other.Hash && _bytes.AsSpan().SequenceEqual(other._bytes);
+
+    /// <inheritdoc/>
+    public override bool Equals(object? obj) => obj is GesChangeBase other && Equals(other);
+
+    /// <inheritdoc/>
+    public override int GetHashCode()
+    {
+        var hash = (int)Kind * 31 + Hash.GetHashCode();
+        foreach (var value in _bytes) hash = hash * 31 + value;
+        return hash;
+    }
+}
+
 /// <summary>One operation of a <see cref="GesChangeRequest"/>: a verb on one entry, field or list element of a handle type.</summary>
 public sealed class GesChangeOperation
 {
@@ -55,11 +130,16 @@ public sealed class GesChangeOperation
     /// <param name="field">The field name; <see langword="null"/> for a whole-entry <see cref="GesChangeVerb.Set"/>, <see cref="GesChangeVerb.Remove"/> and <see cref="GesChangeVerb.RemoveAll"/>.</param>
     /// <param name="index">The one-based list element the verb changes; 0 for the field itself.</param>
     /// <param name="operand">The value the verb writes or combines; Nothing for verbs without one.</param>
+    /// <param name="base">
+    /// The value the writer read before the operation; <see langword="null"/> for none. Only <see cref="GesChangeVerb.Set"/>,
+    /// <see cref="GesChangeVerb.RemoveFirst"/> and <see cref="GesChangeVerb.Remove"/> carry one.
+    /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="typeName"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">
-    /// The verb is undefined, the entry, field or index does not fit the verb, or the entry names another type.
+    /// The verb is undefined, the entry, field or index does not fit the verb, the entry names another type, or the verb
+    /// carries no base.
     /// </exception>
-    public GesChangeOperation(GesChangeVerb verb, string typeName, GesHandle? entry, string? field, int index, GesValue operand)
+    public GesChangeOperation(GesChangeVerb verb, string typeName, GesHandle? entry, string? field, int index, GesValue operand, GesChangeBase? @base = null)
     {
         if (typeName is null) throw new ArgumentNullException(nameof(typeName));
         if (verb is < GesChangeVerb.Set or > GesChangeVerb.RemoveAll) throw new ArgumentException($"The verb {verb} is not defined.", nameof(verb));
@@ -76,13 +156,18 @@ public sealed class GesChangeOperation
             throw new ArgumentException(whole ? $"The verb {verb} takes no field." : $"The verb {verb} needs a field.", nameof(field));
         if (index > 0 && (field is null || verb is GesChangeVerb.Append or GesChangeVerb.RemoveFirst))
             throw new ArgumentException($"The verb {verb} takes no list element index here.", nameof(index));
+        if (@base is not null && !CarriesBase(verb)) throw new ArgumentException($"The verb {verb} carries no base.", nameof(@base));
         Verb = verb;
         TypeName = typeName;
         Entry = entry is not null && (entry.HasVersion || !entry.Ref.IsNothing || entry.Projection.Length > 0) ? entry.WithView(default, "") : entry;
         Field = field;
         Index = index;
         Operand = operand;
+        Base = @base;
     }
+
+    // The verbs that replace or remove one value, whose writer's read the owner can check (specs/HostRuntime.md#change-bases).
+    internal static bool CarriesBase(GesChangeVerb verb) => verb is GesChangeVerb.Set or GesChangeVerb.RemoveFirst or GesChangeVerb.Remove;
 
     /// <summary>Gets the verb.</summary>
     public GesChangeVerb Verb { get; }
@@ -101,6 +186,9 @@ public sealed class GesChangeOperation
 
     /// <summary>Gets the operand; Nothing for verbs without one.</summary>
     public GesValue Operand { get; }
+
+    /// <summary>Gets the value the writer read before the operation, or <see langword="null"/> when it carries none.</summary>
+    public GesChangeBase? Base { get; }
 }
 
 /// <summary>
@@ -113,10 +201,11 @@ public sealed class GesChangeRequest
     /// <param name="author">The host-local party number of the writer; at least 1, since 0 is the owner itself.</param>
     /// <param name="transaction">The writer's own transaction id of the block; at least 1.</param>
     /// <param name="operations">The operations in block order; the request copies them.</param>
+    /// <param name="overwrite">Whether the block was a <c>transaction overwrite</c> block, whose operations carry no base.</param>
     /// <exception cref="ArgumentNullException"><paramref name="operations"/> or one of them is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="author"/> or <paramref name="transaction"/> is less than 1.</exception>
     /// <exception cref="ArgumentException"><paramref name="operations"/> is empty.</exception>
-    public GesChangeRequest(int author, long transaction, IReadOnlyList<GesChangeOperation> operations)
+    public GesChangeRequest(int author, long transaction, IReadOnlyList<GesChangeOperation> operations, bool overwrite = false)
     {
         if (author < 1) throw new ArgumentOutOfRangeException(nameof(author), "The author of a change request is a party number of at least 1.");
         if (transaction < 1) throw new ArgumentOutOfRangeException(nameof(transaction), "A transaction id is at least 1.");
@@ -127,6 +216,7 @@ public sealed class GesChangeRequest
         Author = author;
         Transaction = transaction;
         Operations = GesReadOnlyArray<GesChangeOperation>.FromOwnedArray(copy);
+        Overwrite = overwrite;
     }
 
     /// <summary>Gets the host-local party number of the writer.</summary>
@@ -137,6 +227,9 @@ public sealed class GesChangeRequest
 
     /// <summary>Gets the operations in block order.</summary>
     public IReadOnlyList<GesChangeOperation> Operations { get; }
+
+    /// <summary>Gets whether the block was a <c>transaction overwrite</c> block, whose operations carry no base.</summary>
+    public bool Overwrite { get; }
 }
 
 /// <summary>What a change request does to one entry: the state before it and the state it proposes.</summary>
@@ -311,9 +404,10 @@ public interface IGesChangeRoute
     /// <summary>Sends the operations of one committed block to the owner; called during the block's commit.</summary>
     /// <param name="transactionId">The writer's own transaction id of the block, which the answer names.</param>
     /// <param name="operations">The operations in block order; the list is valid only during the call.</param>
+    /// <param name="overwrite">Whether the block was a <c>transaction overwrite</c> block, whose operations carry no base.</param>
     /// <remarks>
     /// An exception other than <see cref="GesFatalRuntimeException"/> settles the transaction at once as rejected with
     /// <see cref="GesTransactionReason.Unreachable"/>. The route may answer at once, during this call.
     /// </remarks>
-    void Send(long transactionId, IReadOnlyList<GesChangeOperation> operations);
+    void Send(long transactionId, IReadOnlyList<GesChangeOperation> operations, bool overwrite);
 }

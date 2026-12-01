@@ -1552,8 +1552,9 @@ receives the declarations, the host one resolver per type that reads state. Cont
 
 | Concept | C# | Swift |
 | --- | --- | --- |
-| request | `sealed class GesChangeRequest(author, transaction, operations)` with `Author`, `Transaction`, `Operations` | `struct GesChangeRequest` with `init(author:transaction:operations:) throws`, `author`, `transaction`, `operations` |
-| operation | `sealed class GesChangeOperation(verb, typeName, entry, field, index, operand)` with the same properties; `enum GesChangeVerb { Set, Add, Subtract, Scale, Raise, Lower, Append, RemoveFirst, Remove, RemoveAll }` | `struct GesChangeOperation` with `init(verb:typeName:entry:field:index:operand:) throws`; `enum GesChangeVerb` with the lower-camel-case cases |
+| request | `sealed class GesChangeRequest(author, transaction, operations, overwrite = false)` with `Author`, `Transaction`, `Operations`, `Overwrite` | `struct GesChangeRequest` with `init(author:transaction:operations:overwrite:) throws` (overwrite defaults to false), `author`, `transaction`, `operations`, `overwrite` |
+| operation | `sealed class GesChangeOperation(verb, typeName, entry, field, index, operand, base = null)` with the same properties; `enum GesChangeVerb { Set, Add, Subtract, Scale, Raise, Lower, Append, RemoveFirst, Remove, RemoveAll }` | `struct GesChangeOperation` with `init(verb:typeName:entry:field:index:operand:base:) throws` (base defaults to nil); `enum GesChangeVerb` with the lower-camel-case cases |
+| base *(Since: Unreleased)* | `sealed class GesChangeBase : IEquatable<GesChangeBase>` with static `Absent`, `FromBytes(ReadOnlySpan<byte>)` (at most `MaxBytes` = 8, else `ArgumentException`), `FromHash(ulong)`, `Kind` (`GesChangeBaseKind`: `Absent`, `Bytes`, `Hash`), `Bytes` and `Hash` ([change bases](HostRuntime.md#change-bases)) | `struct GesChangeBase: Hashable, Sendable` with static `absent`, `init(bytes:) throws` (at most `maxBytes` = 8), `init(hash:)`, `kind` (`GesChangeBaseKind`: `.absent`, `.bytes`, `.hash`), `bytes` and `hash` |
 | submit | `GameEventScriptHost.SubmitChangeRequest(request, sink)` with `interface IGesChangeAnswerSink { ChangeAnswered(request, answer) }` | `submitChangeRequest(_:sink:)` with `protocol GesChangeAnswerSink` and `changeAnswered(_:answer:)` |
 | answer | `sealed class GesChangeAnswer` with `TransactionId`, `Status`, `Reason`, `Detail`; `enum GesChangeStatus { Applied, Rejected }` | `struct GesChangeAnswer` with `transactionId`, `status`, `reason`, `detail`; `enum GesChangeStatus` with `applied`, `rejected` |
 | decision | `sealed class GesChangeDecision` with `Accept`, `Reject(reason, detail)`, `Accepted`, `Reason`, `Detail` | `struct GesChangeDecision` with `accept`, `reject(_:detail:) throws`, `accepted`, `reason`, `detail` |
@@ -1563,7 +1564,7 @@ receives the declarations, the host one resolver per type that reads state. Cont
 | later answer | `GameEventScriptHost.AnswerChangeRequest(transactionId, decision)` returning `bool` | `answerChangeRequest(_:decision:) -> Bool` |
 | timeout | `GesHostBuilder.WithChangeRequestTimeout(microseconds)` | `withChangeRequestTimeout(_:)` |
 | pending limit | `GesRuntimeLimits.MaxPendingTransactions`, 64 by default | `maxPendingTransactions` |
-| route | `GesHostBuilder.WithChangeRoute(type, route)` with `interface IGesChangeRoute { void Send(transactionId, operations) }` | `withChangeRoute(_:for:) throws` with `protocol GesChangeRoute` and `send(_:operations:) throws` |
+| route | `GesHostBuilder.WithChangeRoute(type, route)` with `interface IGesChangeRoute { void Send(transactionId, operations, overwrite) }` | `withChangeRoute(_:for:) throws` with `protocol GesChangeRoute` and `send(_:operations:overwrite:) throws` |
 | owner's answer | `GameEventScriptHost.ReceiveChangeAnswer(transactionId, reason, detail = null)` returning `bool` | `receiveChangeAnswer(_:reason:detail:) throws -> Bool` |
 
 - An operation's constructor throws `ArgumentException` (Swift `GesApiError.invalidArgument`) for an entry, field or

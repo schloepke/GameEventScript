@@ -177,7 +177,7 @@ internal partial class GesVirtualMachine
                         ExecuteCheckType(instruction.DestinationRegister, Register(instruction.XRegister), instruction.TypeKind);
                         break;
                     case TransactionBegin:
-                        ExecuteTransactionBegin();
+                        ExecuteTransactionBegin(in instruction);
                         break;
                     case TransactionArithmetic:
                         ExecuteTransactionArithmetic(in instruction);

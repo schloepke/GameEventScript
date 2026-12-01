@@ -173,6 +173,28 @@ public sealed class GesHandleType
 
     internal GesResolvedHandle Resolved => _handle;
 
+    // The state schema bound without parameters, which encodes change bases (specs/HostRuntime.md#change-bases); null when
+    // it needs parameters or has no bound, and the bases hash the state's JSON instead. Hosts on other threads may share
+    // the type, so the result is published once as one reference.
+    internal GesBoundSchema? BaseSchema
+    {
+        get
+        {
+            var slot = System.Threading.Volatile.Read(ref _baseSchema);
+            if (slot is null)
+            {
+                try { slot = _handle.State is { } state ? GesSchemaBinder.Bind(state, new GesSchemaParameters()) : NoBaseSchema; }
+                catch (GesSchemaException) { slot = NoBaseSchema; }
+                System.Threading.Volatile.Write(ref _baseSchema, slot);
+            }
+
+            return slot as GesBoundSchema;
+        }
+    }
+
+    private static readonly object NoBaseSchema = new();
+    private object? _baseSchema;
+
     // Called once the state schema has its hash, after every schema of the set is complete.
     // A type without state has its handle hash as its link hash.
     // Each projection of the state adds its name and schema hash, so a Program and a host agree on what it reads.

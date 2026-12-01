@@ -947,8 +947,8 @@ on Hit(unit as @Unit, damage) {
 
 `transaction { … }` is a statement, and `let name be transaction { … }` binds the block's entry in the
 [transaction log](HostRuntime.md#transaction-log) as an `@Transaction` handle. `transaction overwrite { … }` marks a
-block whose sets need no base; this host applies every block on the current state, so the flag does not change the
-result.
+block whose sets need no base; a host applies its own stores' blocks on the current state, where the flag does not
+change the result, and a routed block sends the flag and no [bases](HostRuntime.md#change-bases) to the owner.
 
 **Body.** The body has its own scope like any block, may contain `let`, `if`, `for`, expression statements and verbs,
 and reads every store as it was before the block: a verb's change is visible only after the commit. A body cannot

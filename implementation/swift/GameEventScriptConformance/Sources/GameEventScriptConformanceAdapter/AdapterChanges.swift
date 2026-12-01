@@ -112,14 +112,14 @@ final class AdapterChanges: GesChangeAnswerSink {
     }
 
     private static func request(_ target: Input) throws -> GesChangeRequest {
-        try Validation.fields(target, ["author", "transaction", "operations"])
+        try Validation.fields(target, ["author", "transaction", "operations"], optional: ["overwrite"])
         let operations = try Validation.array(target.required("operations")).map(operation)
         guard let author = target["author"]?.integerValue, let transaction = target["transaction"]?.integerValue else { throw ConformanceExecutionError.invalidInput("Invalid change request.") }
-        return try GesChangeRequest(author: author, transaction: Int64(transaction), operations: operations)
+        return try GesChangeRequest(author: author, transaction: Int64(transaction), operations: operations, overwrite: target["overwrite"]?.boolValue == true)
     }
 
     private static func operation(_ item: Input) throws -> GesChangeOperation {
-        try Validation.fields(item, ["verb", "type"], optional: ["entry", "field", "index", "value"])
+        try Validation.fields(item, ["verb", "type"], optional: ["entry", "field", "index", "value", "base"])
         let verb: GesChangeVerb
         switch try item.text("verb").lowercased() {
         case "set": verb = .set
@@ -149,7 +149,34 @@ final class AdapterChanges: GesChangeAnswerSink {
             guard let value = try GesValue(strictLiteral: item.text("value")) else { throw ConformanceExecutionError.invalidInput("The change operand is no data literal.") }
             operand = value
         }
-        return try GesChangeOperation(verb: verb, typeName: item.text("type"), entry: entry, field: field, index: index, operand: operand)
+        let base = try item["base"].map { try parseBase($0.stringValue ?? "") }
+        return try GesChangeOperation(verb: verb, typeName: item.text("type"), entry: entry, field: field, index: index, operand: operand, base: base)
+    }
+
+    // A base in its text form: `absent`, `bytes:` with lowercase hex or `hash:` with 16 lowercase hex digits.
+    static func parseBase(_ text: String) throws -> GesChangeBase {
+        if text == "absent" { return .absent }
+        if text.hasPrefix("bytes:") {
+            let hex = Array(text.dropFirst(6))
+            guard hex.count % 2 == 0 else { throw ConformanceExecutionError.invalidInput("Invalid change base.") }
+            let bytes = try stride(from: 0, to: hex.count, by: 2).map { offset -> UInt8 in
+                guard let byte = UInt8(String(hex[offset..<offset + 2]), radix: 16) else { throw ConformanceExecutionError.invalidInput("Invalid change base.") }
+                return byte
+            }
+            return try GesChangeBase(bytes: bytes)
+        }
+        if text.hasPrefix("hash:"), text.count == 21, let hash = UInt64(text.dropFirst(5), radix: 16) { return GesChangeBase(hash: hash) }
+        throw ConformanceExecutionError.invalidInput("Invalid change base.")
+    }
+
+    static func baseText(_ base: GesChangeBase) -> String {
+        switch base.kind {
+        case .absent: return "absent"
+        case .bytes: return "bytes:" + base.bytes.map { ($0 < 16 ? "0" : "") + String($0, radix: 16) }.joined()
+        case .hash:
+            let digits = String(base.hash, radix: 16)
+            return "hash:" + String(repeating: "0", count: 16 - digits.count) + digits
+        }
     }
 
     // A scripted decision: `accept`, the word for no decision, or `{ reject, detail }`; a validator or participant that
@@ -193,8 +220,10 @@ private final class ScriptedRoute: GesChangeRoute {
         self.name = name
     }
 
-    func send(_ transactionId: Int64, operations: [GesChangeOperation]) throws {
-        owner.sends.append(["id": transactionId, "route": name, "operations": try operations.map(Self.sent)])
+    func send(_ transactionId: Int64, operations: [GesChangeOperation], overwrite: Bool) throws {
+        var sent: [String: Any] = ["id": transactionId, "route": name, "operations": try operations.map(Self.sent)]
+        if overwrite { sent["overwrite"] = true }
+        owner.sends.append(sent)
         if name == "fail" { throw ScriptedChangeError(description: "The scripted route fails.") }
     }
 
@@ -207,6 +236,7 @@ private final class ScriptedRoute: GesChangeRoute {
         case .removeFirst, .remove, .removeAll: break
         default: item["value"] = try RuntimeValues.encode(operation.operand)
         }
+        if let base = operation.base { item["base"] = AdapterChanges.baseText(base) }
         return item
     }
 }

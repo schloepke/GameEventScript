@@ -483,6 +483,21 @@ sealed class GameEventScript.Api.GesChangeAnswer
   property GameEventScript.Api.GesTransactionReason Reason { get }
   property System.Int64 TransactionId { get }
   property System.String Detail { get }
+sealed class GameEventScript.Api.GesChangeBase
+  field static System.Int32 MaxBytes
+  method System.Boolean Equals(GameEventScript.Api.GesChangeBase other)
+  method System.Boolean Equals(System.Object obj)
+  method System.Int32 GetHashCode()
+  method static GameEventScript.Api.GesChangeBase FromBytes(System.ReadOnlySpan<System.Byte> bytes)
+  method static GameEventScript.Api.GesChangeBase FromHash(System.UInt64 hash)
+  property GameEventScript.Api.GesChangeBase Absent { get }
+  property GameEventScript.Api.GesChangeBaseKind Kind { get }
+  property System.ReadOnlySpan<System.Byte> Bytes { get }
+  property System.UInt64 Hash { get }
+enum GameEventScript.Api.GesChangeBaseKind
+  enum-field Absent = 0
+  enum-field Bytes = 1
+  enum-field Hash = 2
 sealed class GameEventScript.Api.GesChangeDecision
   method static GameEventScript.Api.GesChangeDecision Reject(GameEventScript.Api.GesTransactionReason reason, System.String detail)
   property GameEventScript.Api.GesChangeDecision Accept { get }
@@ -495,7 +510,8 @@ sealed class GameEventScript.Api.GesChangeEntry
   property GameEventScript.Runtime.Values.GesValue Proposed { get }
   property System.Collections.Generic.IReadOnlyList<System.String> Fields { get }
 sealed class GameEventScript.Api.GesChangeOperation
-  ctor GesChangeOperation(GameEventScript.Api.GesChangeVerb verb, System.String typeName, GameEventScript.Api.GesHandle entry, System.String field, System.Int32 index, GameEventScript.Runtime.Values.GesValue operand)
+  ctor GesChangeOperation(GameEventScript.Api.GesChangeVerb verb, System.String typeName, GameEventScript.Api.GesHandle entry, System.String field, System.Int32 index, GameEventScript.Runtime.Values.GesValue operand, GameEventScript.Api.GesChangeBase base)
+  property GameEventScript.Api.GesChangeBase Base { get }
   property GameEventScript.Api.GesChangeVerb Verb { get }
   property GameEventScript.Api.GesHandle Entry { get }
   property GameEventScript.Runtime.Values.GesValue Operand { get }
@@ -509,7 +525,8 @@ sealed class GameEventScript.Api.GesChangeProposal
   property System.Int64 Transaction { get }
   property System.Int64 TransactionId { get }
 sealed class GameEventScript.Api.GesChangeRequest
-  ctor GesChangeRequest(System.Int32 author, System.Int64 transaction, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesChangeOperation> operations)
+  ctor GesChangeRequest(System.Int32 author, System.Int64 transaction, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesChangeOperation> operations, System.Boolean overwrite)
+  property System.Boolean Overwrite { get }
   property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesChangeOperation> Operations { get }
   property System.Int32 Author { get }
   property System.Int64 Transaction { get }
@@ -1826,7 +1843,7 @@ interface GameEventScript.Api.IGesChangeAnswerSink
 interface GameEventScript.Api.IGesChangeParticipant
   method GameEventScript.Api.GesChangeDecision Decide(GameEventScript.Api.GesChangeProposal proposal)
 interface GameEventScript.Api.IGesChangeRoute
-  method System.Void Send(System.Int64 transactionId, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesChangeOperation> operations)
+  method System.Void Send(System.Int64 transactionId, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesChangeOperation> operations, System.Boolean overwrite)
 interface GameEventScript.Api.IGesChangeValidator
   method GameEventScript.Api.GesChangeDecision Validate(System.String typeName, GameEventScript.Api.GesChangeRequest request)
 interface GameEventScript.Api.IGesClock

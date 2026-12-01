@@ -132,15 +132,16 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink
 
     private static GesChangeRequest Request(JsonElement target)
     {
-        if (target.ValueKind != JsonValueKind.Object || target.EnumerateObject().Any(p => p.Name is not ("author" or "transaction" or "operations")))
+        if (target.ValueKind != JsonValueKind.Object || target.EnumerateObject().Any(p => p.Name is not ("author" or "transaction" or "overwrite" or "operations")))
             throw new ArgumentException("Invalid change request.");
         var operations = target.GetProperty("operations").EnumerateArray().Select(Operation).ToArray();
-        return new GesChangeRequest(target.GetProperty("author").GetInt32(), target.GetProperty("transaction").GetInt64(), operations);
+        var overwrite = target.TryGetProperty("overwrite", out var flag) && flag.GetBoolean();
+        return new GesChangeRequest(target.GetProperty("author").GetInt32(), target.GetProperty("transaction").GetInt64(), operations, overwrite);
     }
 
     private static GesChangeOperation Operation(JsonElement item)
     {
-        if (item.ValueKind != JsonValueKind.Object || item.EnumerateObject().Any(p => p.Name is not ("verb" or "type" or "entry" or "field" or "index" or "value")))
+        if (item.ValueKind != JsonValueKind.Object || item.EnumerateObject().Any(p => p.Name is not ("verb" or "type" or "entry" or "field" or "index" or "value" or "base")))
             throw new ArgumentException("Invalid change operation.");
         var verb = Enum.Parse<GesChangeVerb>(item.GetProperty("verb").GetString()!, ignoreCase: true);
         var entry = item.TryGetProperty("entry", out var handle) ? GesHandle.Parse(handle.GetString()!) : null;
@@ -149,8 +150,26 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink
         var operand = item.TryGetProperty("value", out var text)
             ? GesValue.ParseLiteralStrict(text.GetString()!) ?? throw new ArgumentException("The change operand is no data literal.")
             : default;
-        return new GesChangeOperation(verb, item.GetProperty("type").GetString()!, entry, field, index, operand);
+        var @base = item.TryGetProperty("base", out var raw) ? ParseBase(raw.GetString()!) : null;
+        return new GesChangeOperation(verb, item.GetProperty("type").GetString()!, entry, field, index, operand, @base);
     }
+
+    // A base in its text form: `absent`, `bytes:` with lowercase hex or `hash:` with 16 lowercase hex digits.
+    internal static GesChangeBase ParseBase(string text)
+    {
+        if (text == "absent") return GesChangeBase.Absent;
+        if (text.StartsWith("bytes:", StringComparison.Ordinal)) return GesChangeBase.FromBytes(Convert.FromHexString(text["bytes:".Length..]));
+        if (text.StartsWith("hash:", StringComparison.Ordinal) && text.Length == "hash:".Length + 16)
+            return GesChangeBase.FromHash(ulong.Parse(text["hash:".Length..], System.Globalization.NumberStyles.AllowHexSpecifier, System.Globalization.CultureInfo.InvariantCulture));
+        throw new ArgumentException("Invalid change base.");
+    }
+
+    internal static string BaseText(GesChangeBase @base) => @base.Kind switch
+    {
+        GesChangeBaseKind.Absent => "absent",
+        GesChangeBaseKind.Bytes => "bytes:" + Convert.ToHexString(@base.Bytes).ToLowerInvariant(),
+        _ => "hash:" + @base.Hash.ToString("x16", System.Globalization.CultureInfo.InvariantCulture),
+    };
 
     // A scripted decision: `accept`, the word for no decision, or `{ reject, detail }`; a validator or participant that
     // fails throws.
@@ -194,14 +213,16 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink
     // Records each sent request with its operations, copied during the call; a route named `fail` throws.
     private sealed class ScriptedRoute(AdapterChanges owner, string name) : IGesChangeRoute
     {
-        public void Send(long transactionId, IReadOnlyList<GesChangeOperation> operations)
+        public void Send(long transactionId, IReadOnlyList<GesChangeOperation> operations, bool overwrite)
         {
-            owner._sends.Add(new Dictionary<string, object>
+            var sent = new Dictionary<string, object>
             {
                 ["id"] = transactionId,
                 ["route"] = name,
                 ["operations"] = operations.Select(SentOperation).ToArray(),
-            });
+            };
+            if (overwrite) sent["overwrite"] = true;
+            owner._sends.Add(sent);
             if (name == "fail") throw new InvalidOperationException("The scripted route fails.");
         }
 
@@ -213,6 +234,7 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink
             if (operation.Field is { } field) item["field"] = field;
             if (operation.Index != 0) item["index"] = operation.Index;
             if (operation.Verb is not (GesChangeVerb.RemoveFirst or GesChangeVerb.Remove or GesChangeVerb.RemoveAll)) item["value"] = RuntimeValues.Encode(operation.Operand);
+            if (operation.Base is { } @base) item["base"] = BaseText(@base);
             return item;
         }
     }

@@ -808,6 +808,39 @@ and the route may call it during `Send`. A route that throws settles the transac
 `Reset` apply as to a participant's request, and the owner's changes arrive through the type's cache like any other
 change.
 
+### Change bases
+
+> **Since: Unreleased**
+
+A routed operation may carry a *base*, the value its writer read before it changed the entry, field or list element, so
+that the owner can find a concurrent change by another writer. Only `Set`, `RemoveFirst` and `Remove` carry one, and only
+on a type declared `conflicts keep` ([Schemas](Schemas.md#handles)); operations on every other type, every
+operation of a `transaction overwrite` block and every other verb carry none. The request's `Overwrite` flag marks an
+overwrite block.
+
+The base comes from the entry state the running handler invocation read: the entry for a whole-record `Set` and a
+`Remove`, the field for a field `Set` and a `RemoveFirst`, the element for a `Set` with an index. An operation on an entry
+the invocation did not read, or read without seeing it, carries no base; a read that found the entry missing gives the
+form *absent*. Only the first operation of a block on a path carries a base, since later ones build on it: a path is
+touched by an earlier operation on the same type that is a `RemoveAll`, or on the same entry with no field on either side,
+or on the same field with no index on either side or the same index.
+
+A base is a `GesChangeBase` of one of three forms:
+
+| Form | Value |
+| --- | --- |
+| `Absent` | the writer read the entry as missing |
+| `Bytes` | the value's canonical encoding, at most 8 bytes |
+| `Hash` | the FNV-1a 64 hash of a longer canonical encoding |
+
+The canonical encoding of an entry, field or element is its [wire encoding](Schemas.md#wire-format) through the type's
+state schema bound without parameters, of the state alone or of the field's or element's node on its own, starting at
+bit 0 and padded to whole bytes; field rules normalize it, so −0 and 0 or a Quantity in another unit of the same value
+encode alike. A state schema that needs parameters to bind encodes nothing: its bases always take the `Hash` form, the
+hash of the UTF-8 [value JSON](MessageFormat.md) of the state normalized as for comparison (defaults applied, absent
+optional and computed fields left out), of the field's value or of the element. A value that cannot be encoded, a field
+the schema lacks and an element beyond the List carry no base.
+
 ## Message Semantics
 
 - Message arguments are ordered `GesMessageArgument` name/value

@@ -23,8 +23,9 @@ they carry. Traces follow the [session suite](sessions.md); a store adds `<side>
 `<side> fetch <status>` and `<side> resolve <status>` for the calls, and for a read step `<side> cache <type> <count>`
 followed by `<side> entry <id>[ <part>] <version> <value JSON>` per entry, where the version is the native version or `-`.
 [Change requests](../../../specs/Network.md#change-requests) add `<side> change sent` for a sent request,
-`<side> changeRequested <index> <author> <transaction> <count>` followed by
-`<side> operation <verb> <type> <id>[ <part>]|- <field>|- <index> <operand JSON>` per operation for a received one,
+`<side> changeRequested <index> <author> <transaction> <count>[ overwrite]` followed by
+`<side> operation <verb> <type> <id>[ <part>]|- <field>|- <index> <operand JSON>[ <base>]` per operation for a received
+one, where a base is `absent`, `bytes:<hex>` or `hash:<16 hex digits>`,
 `<side> answer <status>` for an answer and `<side> changeAnswered <index> <transaction> applied|<reason> <detail>|-` for
 a received answer.
 
@@ -970,6 +971,140 @@ network:
     - "server operation add Unit fleet.alpha mass 0 {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"3\"},\"version\":1}"
     - "server answer queued"
     - "client changeAnswered 1 7 applied -"
+```
+
+---
+
+## Test: A change request carries its bases and the overwrite flag
+
+Each base form crosses the connection unchanged, an operation without a base stays without one, and the overwrite flag
+of the block reaches the owner. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: change-request-bases
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Drone of :Composition with id :Number integer between 0 and 99 versioned by revision max 65535\nwire schema :Look as { unit: @Unit, drone: @Drone }\nnetwork :Game as {\n  server sends :Look reliable\n  server owns @Unit accepting changes from client\n  server owns @Drone\n}\n"]
+  network: "Game"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Unit", "party": 2, "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
+    - {"change": {"side": "client", "transaction": 9, "overwrite": true, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "name", "operand": "\"bravo\"", "base": "bytes:2a0b"}, {"verb": "add", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "mass", "operand": "3"}, {"verb": "remove", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.beta"}, "base": "hash:c78c9e1549f60040"}, {"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.gamma"}, "field": "mass", "operand": "1", "base": "absent"}, {"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.delta"}, "field": "mass", "operand": "2", "base": "bytes:"}]}}
+    - {"advance": 1000}
+    - {"advance": 2000}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "client change sent"
+    - "server changeRequested 1 2 9 5 overwrite"
+    - "server operation set Unit fleet.alpha name 0 {\"value\":{\"type\":\"Text\",\"value\":\"bravo\"},\"version\":1} bytes:2a0b"
+    - "server operation add Unit fleet.alpha mass 0 {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"3\"},\"version\":1}"
+    - "server operation remove Unit fleet.beta - 0 {\"value\":{\"type\":\"Nothing\"},\"version\":1} hash:c78c9e1549f60040"
+    - "server operation set Unit fleet.gamma mass 0 {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"1\"},\"version\":1} absent"
+    - "server operation set Unit fleet.delta mass 0 {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"2\"},\"version\":1} bytes:"
+```
+
+---
+
+## Test: An unknown base form is malformed
+
+The client's request with one operation and the base `bytes:2a`, as the client's last packet shows, reaches the owner with the base
+form 4 instead of 2; the owner closes the connection with `network.malformed`. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: change-request-malformed-base
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nwire schema :Look as { unit: @Unit }\nnetwork :Game as {\n  server sends :Look reliable\n  server owns @Unit accepting changes from client\n}\n"]
+  network: "Game"
+  token: ""
+  link: "none"
+  steps:
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"accept": true}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"own": {"side": "server", "type": "Unit", "party": 2, "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
+    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "mass", "operand": "1", "base": "bytes:2a"}]}}
+    - {"transmit": "client"}
+    - {"receive": {"side": "server", "bytes": "05020000020000005c5c05040001000001000b666c6565742e616c70686102046d617373003d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d04012a"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "client packet 014745534e0158c58327d5630d7a0145c807af9068592c8080018080048080802001000000"
+    - "server connecting -"
+    - "server connected"
+    - "server packet 03018080018080048080802001"
+    - "client connected"
+    - "client change sent"
+    - "client packet 05020000020000005c5c05040001000001000b666c6565742e616c70686102046d617373003d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d02012a"
+    - "server closed network.malformed local \"wire.typeMismatch at 'base'\""
+```
+
+---
+
+## Test: An unknown change request flag is malformed
+
+The same request reaches the owner with the flags byte 2 instead of 0; only bit 1, overwrite, is defined, so the owner
+closes the connection with `network.malformed`. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: change-request-malformed-flags
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nwire schema :Look as { unit: @Unit }\nnetwork :Game as {\n  server sends :Look reliable\n  server owns @Unit accepting changes from client\n}\n"]
+  network: "Game"
+  token: ""
+  link: "none"
+  steps:
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"accept": true}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"own": {"side": "server", "type": "Unit", "party": 2, "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
+    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "mass", "operand": "1", "base": "bytes:2a"}]}}
+    - {"transmit": "client"}
+    - {"receive": {"side": "server", "bytes": "05020000020000005c5c05040201000001000b666c6565742e616c70686102046d617373003d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d02012a"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "client packet 014745534e0158c58327d5630d7a0145c807af9068592c8080018080048080802001000000"
+    - "server connecting -"
+    - "server connected"
+    - "server packet 03018080018080048080802001"
+    - "client connected"
+    - "client change sent"
+    - "client packet 05020000020000005c5c05040001000001000b666c6565742e616c70686102046d617373003d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d02012a"
+    - "server closed network.malformed local \"\""
 ```
 
 ---

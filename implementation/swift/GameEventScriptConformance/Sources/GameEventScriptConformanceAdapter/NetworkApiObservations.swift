@@ -152,7 +152,7 @@ enum NetworkApiObservations {
                     }
                 case "change":
                     let operations = try step.values("operations").map { try operation(set, $0) }
-                    try connection.changeRoute.send(try integer(step.required("transaction")), operations: operations)
+                    try connection.changeRoute.send(try integer(step.required("transaction")), operations: operations, overwrite: step["overwrite"]?.boolValue == true)
                     trace.append("\(name) change sent")
                 case "answer":
                     guard let kept = requests[name] else { throw GesApiError.invalidArgument("No change request arrived.") }
@@ -350,7 +350,8 @@ enum NetworkApiObservations {
             entry: entry,
             field: raw["field"]?.stringValue,
             index: Int(try raw["index"].map(integer) ?? 0),
-            operand: raw["operand"] == nil ? .nothing : try GesValue(literal: raw.text("operand"))
+            operand: raw["operand"] == nil ? .nothing : try GesValue(literal: raw.text("operand")),
+            base: try raw["base"].map { try AdapterChanges.parseBase($0.stringValue ?? "") }
         )
     }
 
@@ -370,11 +371,11 @@ enum NetworkApiObservations {
             case .changeRequested:
                 guard let request = next.changeRequest else { break }
                 requests[name] = request
-                trace.append("\(name) changeRequested \(next.route) \(request.author) \(request.transaction) \(request.operations.count)")
+                trace.append("\(name) changeRequested \(next.route) \(request.author) \(request.transaction) \(request.operations.count)\(request.overwrite ? " overwrite" : "")")
                 for operation in request.operations {
                     let entry = operation.entry.map { key($0.id) + ($0.hasPart ? " " + key($0.part) : "") } ?? "-"
                     let operand = (try? operation.operand.json()) ?? "?"
-                    trace.append("\(name) operation \(operation.verb) \(operation.typeName) \(entry) \(operation.field ?? "-") \(operation.index) \(operand)")
+                    trace.append("\(name) operation \(operation.verb) \(operation.typeName) \(entry) \(operation.field ?? "-") \(operation.index) \(operand)\(operation.base.map { " " + AdapterChanges.baseText($0) } ?? "")")
                 }
             case .changeAnswered:
                 trace.append("\(name) changeAnswered \(next.route) \(next.transaction) \(next.reason == .none ? "applied" : "\(next.reason)") \(next.detail.isEmpty ? "-" : next.detail)")

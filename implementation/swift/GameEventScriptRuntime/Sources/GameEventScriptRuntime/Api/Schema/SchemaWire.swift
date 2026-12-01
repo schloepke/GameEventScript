@@ -109,6 +109,13 @@ public struct GesSchemaWriter {
         bits = GesBitWriter(into: buffer)
     }
 
+    // Starts at one node of a record schema, to encode that node alone (a change base, specs/HostRuntime.md#change-bases);
+    // finishBits ends it.
+    init(_ schema: GesBoundSchema, into buffer: UnsafeMutableRawBufferPointer, start: Int) {
+        self.init(schema, into: buffer)
+        cursor = start
+    }
+
     /// Selects a member of a message set and writes its index.
     /// - Throws: `GesWireError` when the schema is no message set or a member was already selected.
     public mutating func selectMember(_ member: Int) throws(GesWireError) {

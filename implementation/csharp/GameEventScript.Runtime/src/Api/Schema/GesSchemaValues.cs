@@ -1179,6 +1179,97 @@ public static class GesSchemaValues
         return builder.ToString();
     }
 
+    // The base of an entry's state, of one of its fields or of one list element (specs/HostRuntime.md#change-bases): the
+    // canonical wire bytes through the state schema bound without parameters, hashed with FNV-1a 64 above 8 bytes, or the
+    // hash of the normalized state's JSON when the schema needs parameters. Null when the value cannot be encoded or the
+    // element is beyond the list.
+    internal static GesChangeBase? ChangeBase(GesHandleType type, GesValue state, string? field, int index)
+    {
+        try
+        {
+            return type.BaseSchema is { } schema ? WireBase(schema, state, field, index) : JsonBase(type, state, field, index);
+        }
+        catch (Exception exception) when (exception is GesWireException or GesMessageFormatException)
+        {
+            return null;
+        }
+    }
+
+    private static GesChangeBase? WireBase(GesBoundSchema schema, GesValue state, string? field, int index)
+    {
+        var node = -1;
+        var value = state;
+        if (field is not null)
+        {
+            if (state.MaterializedMap() is not { } fields) return null;
+            for (var candidate = 0; candidate < schema.Nodes.Length; candidate = schema.Nodes[candidate].Next)
+                if (schema.Nodes[candidate].Name == field)
+                {
+                    node = candidate;
+                    break;
+                }
+
+            if (node < 0) return null;
+            if (Held(schema, 0, schema.Nodes.Length, fields, node, out value) >= 0) value = default;
+            if (index > 0)
+            {
+                if (schema.Nodes[node].Kind != GesSchemaNodeKind.List || value.ValueKind != GesBytecodeTypeKind.List) return null;
+                var items = value.AsList();
+                if (index > items.Length) return null;
+                value = items[index - 1];
+                node++;
+            }
+        }
+
+        for (var size = 64L; ; size *= 2)
+        {
+            var buffer = new byte[(int)Math.Min(size, Math.Max(schema.MaxByteCount, 1L))];
+            try
+            {
+                int length;
+                if (node < 0) length = Encode(schema, value, buffer);
+                else
+                {
+                    var writer = new GesSchemaWriter(schema, buffer, node);
+                    EncodeNode(ref writer, schema, node, value, false);
+                    length = writer.FinishBits();
+                }
+
+                return length <= GesChangeBase.MaxBytes ? GesChangeBase.FromBytes(buffer.AsSpan(0, length)) : GesChangeBase.FromHash(Fnv(buffer.AsSpan(0, length)));
+            }
+            catch (GesWireException exception) when (exception.Code == GesWireException.BufferTooSmall && buffer.Length < schema.MaxByteCount)
+            {
+            }
+        }
+    }
+
+    private static GesChangeBase? JsonBase(GesHandleType type, GesValue state, string? field, int index)
+    {
+        if (type.Resolved.State is not { } stateSchema) return null;
+        var value = NormalizeState(stateSchema, state, "", type.Declarations);
+        if (field is not null)
+        {
+            value = value.AsMap()?.Get(field) ?? default;
+            if (index > 0)
+            {
+                if (value.ValueKind != GesBytecodeTypeKind.List) return null;
+                var items = value.AsList();
+                if (index > items.Length) return null;
+                value = items[index - 1];
+            }
+        }
+
+        var json = GameEventScript.Runtime.GesJson.Write(new GameEventScript.Runtime.GesMessageJsonCodec().Encode(value, 0));
+        return GesChangeBase.FromHash(Fnv(Encoding.UTF8.GetBytes(json)));
+    }
+
+    private static ulong Fnv(ReadOnlySpan<byte> bytes)
+    {
+        var hash = GesSchemaCanonical.FnvOffset;
+        foreach (var value in bytes) hash = (hash ^ value) * GesSchemaCanonical.FnvPrime;
+        return hash;
+    }
+
     // The Record of a schema with defaults applied and absent or nothing optional fields, computed fields and undeclared keys left out.
     internal static GesValue NormalizeState(GesResolvedDeclaration schema, GesValue value, string path, IReadOnlyDictionary<string, GesResolvedDeclaration> declarations)
     {

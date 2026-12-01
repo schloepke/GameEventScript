@@ -73,6 +73,18 @@ final class GesStorage {
         operations.append(operation)
     }
 
+    // Whether an earlier operation of the running block touched the path or a path that contains or lies within it; only the
+    // first operation on a path carries a base, later ones build on it (specs/HostRuntime.md#change-bases).
+    func touched(_ typeName: String, _ entry: GesHandle, _ field: String?, _ index: Int) -> Bool {
+        for operation in operations where operation.typeName == typeName {
+            if operation.verb == .removeAll { return true }
+            if entry != operation.entry { continue }
+            guard let other = operation.field, let field else { return true }
+            if other == field && (operation.index == 0 || index == 0 || operation.index == index) { return true }
+        }
+        return false
+    }
+
     func clearRoutedSend() {
         pendingSend = nil
         clearOperations()
@@ -133,12 +145,16 @@ final class GesStorage {
 
     func countDroppedWrite() { droppedWrites += 1 }
 
-    func begin() {
+    // Whether the running or last block is a `transaction overwrite` block, whose routed operations carry no base.
+    private(set) var overwrite = false
+
+    func begin(overwrite: Bool = false) {
         // A block that ended without a commit, for example in a fault, leaves neither rows nor shadows behind.
         if rowCount > 0 { clearRows() }
         if !shadowed.isEmpty { clearShadows() }
         clearOperations()
         inBlock = true
+        self.overwrite = overwrite
         reason = .none
         detail = nil
     }

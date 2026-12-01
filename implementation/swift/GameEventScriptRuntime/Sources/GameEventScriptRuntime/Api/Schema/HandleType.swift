@@ -137,9 +137,15 @@ public final class GesHandleType: @unchecked Sendable {
     // Called once the state schema has its hash, after every schema of the set is complete. A type without state has its
     // handle hash as its link hash.
     // Each projection of the state adds its name and schema hash, so a Program and a host agree on what it reads.
+    private(set) var baseSchema: GesBoundSchema?
+
     func completeLinkHash() {
         if isInternal { return }
         if let state = resolved.state {
+            // The state schema bound without parameters encodes change bases (specs/HostRuntime.md#change-bases); without
+            // one, because it needs parameters, the bases hash the state's JSON instead. Bound here, before the set is
+            // published, so that hosts on other threads share it without synchronization.
+            if conflicts == .keep { baseSchema = try? GesSchemaBinder.bind(state, GesSchemaParameters()) }
             projections = Self.projections(of: state, declarations)
             var text = canonicalForm + "state " + GesSchemaCanonical.hex(state.schema!.hash) + "\n"
             for projection in projections { text += "projection " + projection.name + " " + GesSchemaCanonical.hex(projection.hash) + "\n" }

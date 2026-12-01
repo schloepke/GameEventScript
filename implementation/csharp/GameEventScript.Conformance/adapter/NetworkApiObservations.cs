@@ -172,7 +172,7 @@ internal static class NetworkApiObservations
                     case "change":
                         var changeSet = connection == client ? clientSet : serverSet;
                         var operations = step.GetProperty("operations").EnumerateArray().Select(raw => Operation(changeSet, raw)).ToArray();
-                        connection.ChangeRoute.Send(step.GetProperty("transaction").GetInt64(), operations);
+                        connection.ChangeRoute.Send(step.GetProperty("transaction").GetInt64(), operations, step.TryGetProperty("overwrite", out var overwrite) && overwrite.GetBoolean());
                         trace.Add($"{name} change sent");
                         break;
                     case "answer":
@@ -412,7 +412,8 @@ internal static class NetworkApiObservations
             entry,
             raw.TryGetProperty("field", out var field) ? field.GetString() : null,
             raw.TryGetProperty("index", out var index) ? index.GetInt32() : 0,
-            raw.TryGetProperty("operand", out var operand) ? GesValue.ParseLiteral(operand.GetString()!) : GesValue.GesNothing());
+            raw.TryGetProperty("operand", out var operand) ? GesValue.ParseLiteral(operand.GetString()!) : GesValue.GesNothing(),
+            raw.TryGetProperty("base", out var @base) ? AdapterChanges.ParseBase(@base.GetString()!) : null);
     }
 
     private static string Camel(string name) => char.ToLowerInvariant(name[0]) + name[1..];
@@ -453,11 +454,11 @@ internal static class NetworkApiObservations
                 case GesNetworkEventKind.ChangeRequested:
                     var request = next.ChangeRequest!;
                     requests[name] = request;
-                    trace.Add($"{name} changeRequested {next.Route} {request.Author} {request.Transaction} {request.Operations.Count}");
+                    trace.Add($"{name} changeRequested {next.Route} {request.Author} {request.Transaction} {request.Operations.Count}{(request.Overwrite ? " overwrite" : "")}");
                     foreach (var operation in request.Operations)
                     {
                         var entry = operation.Entry is { } handle ? Key(handle.Id) + (handle.HasPart ? " " + Key(handle.Part) : "") : "-";
-                        trace.Add($"{name} operation {Camel(operation.Verb.ToString())} {operation.TypeName} {entry} {operation.Field ?? "-"} {operation.Index} {operation.Operand.ToJson()}");
+                        trace.Add($"{name} operation {Camel(operation.Verb.ToString())} {operation.TypeName} {entry} {operation.Field ?? "-"} {operation.Index} {operation.Operand.ToJson()}{(operation.Base is { } @base ? " " + AdapterChanges.BaseText(@base) : "")}");
                     }
 
                     break;

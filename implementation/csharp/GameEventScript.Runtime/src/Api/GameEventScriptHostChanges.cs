@@ -131,7 +131,7 @@ public sealed partial class GameEventScriptHost
         var (id, routed) = storage.PendingSend!.Value;
         var change = new PendingChange(id, null, null, _changeTimeout > 0 ? SaturatingAdd(_clock.ElapsedMicroseconds, _changeTimeout) : long.MaxValue);
         (_pendingChanges ??= []).Add(change);
-        try { routed.Route.Send(id, storage.Operations); }
+        try { routed.Route.Send(id, storage.Operations, storage.Overwrite); }
         catch (GesFatalRuntimeException) { throw; }
         catch (Exception)
         {

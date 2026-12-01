@@ -100,6 +100,11 @@ public ref struct GesSchemaWriter
         _cursor = 0;
     }
 
+    // Starts at one node of a record schema, to encode that node alone (a change base, specs/HostRuntime.md#change-bases);
+    // FinishBits ends it.
+    internal GesSchemaWriter(GesBoundSchema schema, Span<byte> buffer, int start)
+        : this(schema, buffer) => _cursor = start;
+
     /// <summary>Selects a member of a message set and writes its index.</summary>
     /// <param name="member">The member's index in declared order.</param>
     /// <exception cref="GesWireException">The schema is no message set, or a member was already selected.</exception>

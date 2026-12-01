@@ -82,6 +82,25 @@ class ChangeCheckTests(unittest.TestCase):
         with self.assertRaises(InvalidDocument):
             change_checks.receive_action({'id': 2, 'decision': 'later'})
 
+    def test_bases_and_overwrite(self):
+        for raw in ('absent', 'bytes:', 'bytes:2a', 'bytes:0102030405060708', 'hash:c78c9e1549f60040'):
+            with self.subTest(raw=raw):
+                change_checks.request({'author': 2, 'transaction': 1, 'operations': [{'verb': 'set', 'type': 'Target', 'base': raw}]})
+        change_checks.request({'author': 2, 'transaction': 1, 'overwrite': True, 'operations': [{'verb': 'remove', 'type': 'Target'}]})
+        for broken in ({'verb': 'set', 'type': 'Target', 'base': 'bytes:010203040506070809'},
+                       {'verb': 'set', 'type': 'Target', 'base': 'bytes:2A'},
+                       {'verb': 'set', 'type': 'Target', 'base': 'hash:c78c'},
+                       {'verb': 'set', 'type': 'Target', 'base': 'none'},
+                       {'verb': 'add', 'type': 'Target', 'base': 'absent'}):
+            with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
+                change_checks.request({'author': 2, 'transaction': 1, 'operations': [broken]})
+        with self.assertRaises(InvalidDocument):
+            change_checks.request({'author': 2, 'transaction': 1, 'overwrite': False, 'operations': [{'verb': 'remove', 'type': 'Target'}]})
+        sent = {'id': 2, 'route': 'north', 'overwrite': True, 'operations': [{'verb': 'remove', 'type': 'Target', 'entry': '@Target:4', 'base': 'absent'}]}
+        change_checks.validate({'changeSends': [sent]}, identity)
+        with self.assertRaises(InvalidDocument):
+            change_checks.validate({'changeSends': [dict(sent, overwrite=False)]}, identity)
+
     def test_compare_checks_only_expected_channels(self):
         seen = []
         observation = {'changeAnswers': [{'id': 1, 'author': 2, 'transaction': 1, 'status': 'applied'}], 'changeProposals': [], 'changeSends': []}

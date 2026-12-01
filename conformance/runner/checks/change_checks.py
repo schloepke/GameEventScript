@@ -20,6 +20,17 @@ PARTICIPANT_DECISIONS = ('accept', 'later', 'fail')
 FIELDS = ('changeAnswers', 'changeProposals', 'changeSends')
 # Verbs whose operation carries an operand.
 OPERAND_VERBS = ('set', 'add', 'subtract', 'scale', 'raise', 'lower', 'append')
+# Verbs whose operation may carry a base (specs/HostRuntime.md#change-bases).
+BASE_VERBS = ('set', 'removeFirst', 'remove')
+# A base: `absent`, up to 8 bytes as `bytes:` and lowercase hex, or the 64-bit hash as `hash:` and 16 lowercase hex digits.
+BASE = re.compile(r'absent\Z|bytes:(?:[0-9a-f]{2}){0,8}\Z|hash:[0-9a-f]{16}\Z')
+
+
+def base(raw, verb, label):
+    if not isinstance(raw, str) or not BASE.fullmatch(raw):
+        raise InvalidDocument(label + ' base is absent, bytes:<hex of at most 8 bytes> or hash:<16 hex digits>')
+    if verb not in BASE_VERBS:
+        raise InvalidDocument(label + ' has a base only with set, removeFirst or remove')
 
 
 def decision(raw, plain, label):
@@ -48,7 +59,7 @@ def integer(raw, label, minimum):
 
 
 def operation(raw):
-    closed(raw, {'verb', 'type', 'entry', 'field', 'index', 'value'}, 'change operation')
+    closed(raw, {'verb', 'type', 'entry', 'field', 'index', 'value', 'base'}, 'change operation')
     if raw.get('verb') not in VERBS:
         raise InvalidDocument('A change operation has a verb of ' + ', '.join(VERBS))
     if not isinstance(raw.get('type'), str) or not TYPE_NAME.fullmatch(raw['type']):
@@ -61,11 +72,15 @@ def operation(raw):
         integer(raw['index'], 'A change operation index', 1)
     if 'value' in raw and not isinstance(raw['value'], str):
         raise InvalidDocument('A change operation value is a strict literal text')
+    if 'base' in raw:
+        base(raw['base'], raw['verb'], 'A change operation')
 
 
 def request(raw):
-    """A submitted request: the author's party, its transaction id and the operations in block order."""
-    closed(raw, {'author', 'transaction', 'operations'}, 'change request')
+    """A submitted request: the author's party, its transaction id, whether it overwrites and the operations in block order."""
+    closed(raw, {'author', 'transaction', 'overwrite', 'operations'}, 'change request')
+    if 'overwrite' in raw and raw['overwrite'] is not True:
+        raise InvalidDocument('A change request overwrite is true when given')
     integer(raw.get('author'), 'A change request author', 1)
     integer(raw.get('transaction'), 'A change request transaction', 1)
     operations = raw.get('operations')
@@ -103,7 +118,9 @@ def sends(raw, value):
         raise InvalidDocument('Expected a change send sequence')
     result = []
     for item in raw:
-        closed(item, {'id', 'route', 'operations'}, 'change send')
+        closed(item, {'id', 'route', 'overwrite', 'operations'}, 'change send')
+        if 'overwrite' in item and item['overwrite'] is not True:
+            raise InvalidDocument('A change send overwrite is true when given')
         integer(item.get('id'), 'A change send id', 1)
         if not isinstance(item.get('route'), str) or not TAG.fullmatch(item['route']):
             raise InvalidDocument('A change send names its route')
@@ -112,12 +129,15 @@ def sends(raw, value):
             raise InvalidDocument('A change send has operations')
         normalized = []
         for raw_operation in operations:
-            closed(raw_operation, {'verb', 'type', 'entry', 'field', 'index', 'value'}, 'sent change operation')
+            closed(raw_operation, {'verb', 'type', 'entry', 'field', 'index', 'value', 'base'}, 'sent change operation')
             operation({key: item for key, item in raw_operation.items() if key != 'value'})
             if ('value' in raw_operation) != (raw_operation['verb'] in OPERAND_VERBS):
                 raise InvalidDocument('A sent operation has a value exactly when its verb takes an operand')
             normalized.append({key: value(item) if key == 'value' else item for key, item in raw_operation.items()})
-        result.append({'id': item['id'], 'route': item['route'], 'operations': normalized})
+        sent = {'id': item['id'], 'route': item['route'], 'operations': normalized}
+        if item.get('overwrite'):
+            sent['overwrite'] = True
+        result.append(sent)
     return result
 
 

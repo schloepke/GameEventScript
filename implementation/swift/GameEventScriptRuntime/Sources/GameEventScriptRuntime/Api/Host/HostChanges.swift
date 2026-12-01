@@ -92,7 +92,7 @@ extension GameEventScriptHost {
         defer { storage.clearRoutedSend() }
         let change = PendingChange(id, nil, nil, changeTimeout > 0 ? Self.saturatingAdd(elapsedMicroseconds, changeTimeout) : Int64.max)
         pendingChanges.append(change)
-        do { try routed.route.send(id, operations: storage.operations) } catch let fault as any GesFatalRuntimeError { throw fault } catch {
+        do { try routed.route.send(id, operations: storage.operations, overwrite: storage.overwrite) } catch let fault as any GesFatalRuntimeError { throw fault } catch {
             if let index = pendingChanges.firstIndex(where: { $0 === change }) {
                 pendingChanges.remove(at: index)
                 settleChange(change, .unreachable, nil)

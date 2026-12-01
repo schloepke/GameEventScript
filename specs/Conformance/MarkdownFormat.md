@@ -549,7 +549,9 @@ embedding's `SubmitChangeRequest` call does, with the adapter's recording answer
 positive transaction id) and a nonempty `operations` list in block order. Each operation has `verb`, one of `set`, `add`,
 `subtract`, `scale`, `raise`, `lower`, `append`, `removeFirst`, `remove` and `removeAll`, and `type`, a handle type name
 without `@`; optionally `entry` (a handle's text form), `field` (a field name), `index` (a one-based list position) and
-`value` (a strict literal of the operand). It reports true; the host answers at its next pump, or at once when its queue
+`value` (a strict literal of the operand) and, on `set`, `removeFirst` and `remove`, `base`, the operation's
+[base](../HostRuntime.md#change-bases) as `absent`, `bytes:<hex>` (at most 8 bytes in lowercase hexadecimal, possibly
+none) or `hash:<16 hex digits>`. The map may add `overwrite: true` for a `transaction overwrite` block. It reports true; the host answers at its next pump, or at once when its queue
 is full.
 
 `answerChangeRequest` answers a request a participant left pending, as `AnswerChangeRequest` does. Its target is
@@ -766,8 +768,9 @@ form), `current` and `proposed` (records, or `{ type: ":Nothing" }` for an absen
 `field` or `field[index]`, empty for a created or removed entry. A send is one request the host sent through a route:
 `id` (the host's transaction id), `route` (the route's name) and a nonempty `operations` list in block order, each with
 `verb`, `type` and the optional `entry`, `field` and `index` of a submitted operation, and `value`, the operand in the
-portable value shape, exactly for `set`, `add`, `subtract`, `scale`, `raise`, `lower` and `append`. Omission makes no
-assertion.
+portable value shape, exactly for `set`, `add`, `subtract`, `scale`, `raise`, `lower` and `append`, and `base` in the
+text form of `submitChangeRequest` exactly when the operation carries one; `overwrite: true` appears exactly for an
+overwrite block. Omission makes no assertion.
 
 ### Handle setup
 

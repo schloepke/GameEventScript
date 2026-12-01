@@ -23,9 +23,9 @@ internal partial class GesVirtualMachine
 
     private GesStorage Storage => _handleContext!.Storage;
 
-    private void ExecuteTransactionBegin()
+    private void ExecuteTransactionBegin(in GesBytecodeInstruction instruction)
     {
-        Storage.Begin();
+        Storage.Begin((instruction.InstructionFlags & GesInstructionFlag.Overwrite) != 0);
         _transactionCursor = 0;
         _transactionRow = -1;
     }
@@ -449,7 +449,7 @@ internal partial class GesVirtualMachine
         if (field == WholeRecord)
         {
             if (value.IsNothing) storage.Reject(GesTransactionReason.TypeMismatch);
-            else storage.Record(routed, new GesChangeOperation(GesChangeVerb.Set, routed.Type.Name, entry, null, 0, value));
+            else storage.Record(routed, new GesChangeOperation(GesChangeVerb.Set, routed.Type.Name, entry, null, 0, value, RoutedBase(storage, routed, entry, null, 0)));
             return;
         }
 
@@ -479,7 +479,8 @@ internal partial class GesVirtualMachine
             return;
         }
 
-        storage.Record(routed, new GesChangeOperation(GesChangeVerb.Set, routed.Type.Name, entry, routed.FieldNames[field], index, written ? default : value));
+        storage.Record(routed, new GesChangeOperation(GesChangeVerb.Set, routed.Type.Name, entry, routed.FieldNames[field], index, written ? default : value,
+            RoutedBase(storage, routed, entry, routed.FieldNames[field], index)));
     }
 
     private void RecordArithmetic(GesStorage storage, GesRoutedType routed, in GesBytecodeInstruction instruction)
@@ -523,7 +524,7 @@ internal partial class GesVirtualMachine
                 return;
             case GesTransactionVerbKind.RemoveEntry:
                 if (RoutedEntry(storage, routed, in Register(instruction.YRegister)) is { } key)
-                    storage.Record(routed, new GesChangeOperation(GesChangeVerb.Remove, name, key, null, 0, default));
+                    storage.Record(routed, new GesChangeOperation(GesChangeVerb.Remove, name, key, null, 0, default, RoutedBase(storage, routed, key, null, 0)));
                 return;
             case GesTransactionVerbKind.RemoveParts:
                 if (Register(instruction.YRegister).ObjectValue is not GesHandle root || root.HasPart || routed.Type.Root is not { } rootType ||
@@ -553,7 +554,18 @@ internal partial class GesVirtualMachine
             return;
         }
 
-        storage.Record(routed, new GesChangeOperation(GesChangeVerb.RemoveFirst, name, entry, routed.FieldNames[field], 0, default));
+        storage.Record(routed, new GesChangeOperation(GesChangeVerb.RemoveFirst, name, entry, routed.FieldNames[field], 0, default,
+            RoutedBase(storage, routed, entry, routed.FieldNames[field], 0)));
+    }
+
+    // The base an operation on a `conflicts keep` type carries (specs/HostRuntime.md#change-bases): the value the running
+    // invocation read of the entry, field or element, or absent when it read the entry as missing. None in an overwrite
+    // block, for a path an earlier operation of the block touched, or without a visible read of the entry.
+    private GesChangeBase? RoutedBase(GesStorage storage, GesRoutedType routed, GesHandle entry, string? field, int index)
+    {
+        if (routed.Type.Conflicts != GesConflictPolicy.Keep || storage.Overwrite || storage.Touched(routed.Type.Name, entry, field, index)) return null;
+        if (_handleStates is null || !_handleStates.TryGetValue(entry, out var read) || read.NotVisible) return null;
+        return read.State.IsNothing ? GesChangeBase.Absent : GesSchemaValues.ChangeBase(routed.Type, read.State, field, index);
     }
 
     // The entry of a routed type from a handle of it, without version, ref or projection; null rejects.

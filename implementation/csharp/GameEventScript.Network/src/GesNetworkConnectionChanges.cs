@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using GameEventScript.Api;
 using GameEventScript.Runtime.Values;
@@ -18,6 +19,13 @@ public sealed partial class GesNetworkConnection
     private const byte NoEntry = 0;
     private const byte StoreEntry = 1;
     private const byte RootEntry = 2;
+
+    // The flags of a request and the base forms of an operation on the wire.
+    private const byte OverwriteFlag = 1;
+    private const byte NoBase = 0;
+    private const byte AbsentBase = 1;
+    private const byte BytesBase = 2;
+    private const byte HashBase = 3;
 
     private ChangeEnd? _changeEnd;
     private readonly List<GesChangeOperation> _changeOperations = [];
@@ -76,7 +84,7 @@ public sealed partial class GesNetworkConnection
     }
 
     // Writer: queues the operations of a block as one change request on the channel of its first operation's store.
-    private void SendChangeRequest(long transactionId, IReadOnlyList<GesChangeOperation> operations)
+    private void SendChangeRequest(long transactionId, IReadOnlyList<GesChangeOperation> operations, bool overwrite)
     {
         if (operations is null) throw new ArgumentNullException(nameof(operations));
         if (operations.Count == 0 || transactionId < 1) throw new ArgumentException("A change request has a transaction id and at least one operation.");
@@ -84,6 +92,7 @@ public sealed partial class GesNetworkConnection
         _storeFrame.Clear();
         _storeFrame.WriteByte(Link.ChangeRequest);
         _storeFrame.WriteVarint((ulong)transactionId);
+        _storeFrame.WriteByte(overwrite ? OverwriteFlag : (byte)0);
         _storeFrame.WriteVarint((ulong)operations.Count);
         var first = -1;
         foreach (var operation in operations)
@@ -105,12 +114,47 @@ public sealed partial class GesNetworkConnection
             _storeFrame.WriteText(operation.Field ?? string.Empty);
             _storeFrame.WriteVarint((ulong)operation.Index);
             _storeFrame.WriteText(operation.Operand.ToJson());
+            WriteBase(operation.Base);
         }
 
         if (_storeFrame.Length > _storeLinks[first].FrameLimit) throw new InvalidOperationException("The change request does not fit a store frame.");
         if (!HasStoreRoom(_storeFrame.Length, true)) throw new InvalidOperationException("The send queue is full.");
         EnqueueStoreFrame(first, _storeFrame.Span);
     }
+
+    // The base of an operation: a form byte, then up to 8 bytes with their count or the 8-byte hash in Little Endian.
+    private void WriteBase(GesChangeBase? @base)
+    {
+        switch (@base?.Kind)
+        {
+            case null:
+                _storeFrame.WriteByte(NoBase);
+                break;
+            case GesChangeBaseKind.Absent:
+                _storeFrame.WriteByte(AbsentBase);
+                break;
+            case GesChangeBaseKind.Bytes:
+                _storeFrame.WriteByte(BytesBase);
+                _storeFrame.WriteVarint((ulong)@base.Bytes.Length);
+                _storeFrame.WriteBytes(@base.Bytes);
+                break;
+            default:
+                _storeFrame.WriteByte(HashBase);
+                Span<byte> hash = stackalloc byte[8];
+                BinaryPrimitives.WriteUInt64LittleEndian(hash, @base.Hash);
+                _storeFrame.WriteBytes(hash);
+                break;
+        }
+    }
+
+    private static GesChangeBase? ReadBase(ref GesWireCursor cursor) => cursor.ReadByte() switch
+    {
+        NoBase => null,
+        AbsentBase => GesChangeBase.Absent,
+        BytesBase => GesChangeBase.FromBytes(cursor.ReadBytes(cursor.ReadCount(GesChangeBase.MaxBytes))),
+        HashBase => GesChangeBase.FromHash(BinaryPrimitives.ReadUInt64LittleEndian(cursor.ReadBytes(8))),
+        _ => throw new GesWireException(GesWireException.TypeMismatch, "base"),
+    };
 
     // Handles a change request at the owner or an answer at the receiver. False when it closed the connection.
     private bool ReceiveChangeFrame(int index, Link link, ReadOnlySpan<byte> message)
@@ -138,6 +182,8 @@ public sealed partial class GesNetworkConnection
     {
         var cursor = new GesWireCursor(message.Slice(1));
         var transaction = checked((long)cursor.ReadVarint());
+        var flags = cursor.ReadByte();
+        if ((flags & ~OverwriteFlag) != 0) return Fail(GesNetworkCodes.Malformed);
         var count = cursor.ReadCount(message.Length);
         if (count == 0) return Fail(GesNetworkCodes.Malformed);
         _changeOperations.Clear();
@@ -160,14 +206,15 @@ public sealed partial class GesNetworkConnection
             var field = cursor.ReadText(link.FrameLimit);
             var element = checked((int)cursor.ReadVarint());
             var operand = GesValue.FromJson(cursor.ReadText(link.FrameLimit));
-            _changeOperations.Add(new GesChangeOperation((GesChangeVerb)verb, link.Type.Name, entry, field.Length == 0 ? null : field, element, operand));
+            var @base = ReadBase(ref cursor);
+            _changeOperations.Add(new GesChangeOperation((GesChangeVerb)verb, link.Type.Name, entry, field.Length == 0 ? null : field, element, operand, @base));
         }
 
         if (!cursor.AtEnd || transaction < 1) return Fail(GesNetworkCodes.Malformed);
         var first = _storeLinks[index];
         if (!accepts) return Answered(SendChangeAnswer(index, transaction, GesTransactionReason.NoRight, null));
         if (first.Binding is null) return Answered(SendChangeAnswer(index, transaction, GesTransactionReason.NotOwned, null));
-        var received = new GesChangeRequest(first.Party, transaction, _changeOperations);
+        var received = new GesChangeRequest(first.Party, transaction, _changeOperations, flags == OverwriteFlag);
         _changeOperations.Clear();
         return ReserveEvent(GesNetworkEventKind.ChangeRequested, index, 0, Counter.None, string.Empty, string.Empty, false, -1, 0, 0, out _, received)
             || Fail(GesNetworkCodes.QueueFull);
@@ -221,7 +268,7 @@ public sealed partial class GesNetworkConnection
     // The route and the answer sink of a connection.
     private sealed class ChangeEnd(GesNetworkConnection connection) : IGesChangeRoute, IGesChangeAnswerSink
     {
-        public void Send(long transactionId, IReadOnlyList<GesChangeOperation> operations) => connection.SendChangeRequest(transactionId, operations);
+        public void Send(long transactionId, IReadOnlyList<GesChangeOperation> operations, bool overwrite) => connection.SendChangeRequest(transactionId, operations, overwrite);
 
         public void ChangeAnswered(GesChangeRequest request, GesChangeAnswer answer)
         {

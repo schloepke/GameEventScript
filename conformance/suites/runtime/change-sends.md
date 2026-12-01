@@ -484,3 +484,179 @@ steps:
         operations:
           - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "7" } }
 ```
+
+---
+
+## Test: a keep type sends the bases a block read
+
+On a `conflicts keep` type, the first `set`, `remove first` or entry `remove` of each path carries the
+[base](../../../specs/HostRuntime.md#change-bases) the handler read: up to 8 wire bytes of the field, element or entry,
+the FNV-1a 64 hash of longer encodings and `absent` for an entry the read found missing. A later operation on the same
+path, the other verbs and an entry the handler did not read carry none. The removal of the first tag follows a set of
+one of them, so it is no longer the first operation on that path.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: keep-send-carries-bases
+sources:
+  - name: keep-send-carries-bases.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100, tags: :List(:Text max 8) max 4 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535 conflicts keep\n"]
+  resolvers: [Target]
+  caches: [Target]
+  access: { Target: acceptsChanges }
+  routes: { Target: owner }
+  answers:
+    - { handle: "@Target:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\ntags: ['a', 'bc']\n" }
+    - { handle: "@Target:4", document: ":Schema(:Contact)\nlabel: 'A long label'\nstrength: 1\ntags: []\n" }
+    - { handle: "@Target:5", missing: true }
+    - { handle: "@Target:7", document: ":Schema(:Contact)\nlabel: 'K'\nstrength: 0\ntags: ['z']\n" }
+```
+
+### Source code under test
+
+```ges
+module main
+on Write(target as @Target, gone as @Target, fresh as @Target, other as @Target, keeper as @Target) {
+  let seen be [target.strength, gone.strength, fresh.strength, keeper.label]
+  transaction {
+    set target.strength to 7
+    add 2 to target.strength
+    set target.strength to 9
+    set target.label to 'B'
+    set target.tags[2] to 'x'
+    remove first from target.tags
+    remove gone
+    set fresh.strength to 1
+    set other.strength to 3
+    remove first from keeper.tags
+  }
+  emit Out(seen: seen)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| write | Write | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  write:
+    input:
+      args:
+        - { name: target, value: { type: ":Handle", value: "@Target:3" } }
+        - { name: gone, value: { type: ":Handle", value: "@Target:4" } }
+        - { name: fresh, value: { type: ":Handle", value: "@Target:5" } }
+        - { name: other, value: { type: ":Handle", value: "@Target:6" } }
+        - { name: keeper, value: { type: ":Handle", value: "@Target:7" } }
+    changeSends:
+      - id: 1
+        route: owner
+        operations:
+          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "7" }, base: "bytes:2a" }
+          - { verb: add, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "2" } }
+          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "9" } }
+          - { verb: set, type: Target, entry: "@Target:3", field: label, value: { type: ":Text", value: "B" }, base: "bytes:25880d0e2d0c" }
+          - { verb: set, type: Target, entry: "@Target:3", field: tags, index: 2, value: { type: ":Text", value: "x" }, base: "bytes:223606" }
+          - { verb: removeFirst, type: Target, entry: "@Target:3", field: tags }
+          - { verb: remove, type: Target, entry: "@Target:4", base: "hash:c78c9e1549f60040" }
+          - { verb: set, type: Target, entry: "@Target:5", field: strength, value: { type: ":Number.int64", value: "1" }, base: absent }
+          - { verb: set, type: Target, entry: "@Target:6", field: strength, value: { type: ":Number.int64", value: "3" } }
+          - { verb: removeFirst, type: Target, entry: "@Target:7", field: tags, base: "bytes:093d" }
+    local:
+      - name: Out
+        args:
+          - name: seen
+            value:
+              type: ":List"
+              items:
+                - { type: ":Number.int64", value: "42" }
+                - { type: ":Number.int64", value: "1" }
+                - { type: ":Nothing" }
+                - { type: ":Text", value: "K" }
+```
+
+---
+
+## Test: an overwrite block and a reject type send no bases
+
+A `transaction overwrite` block on a keep type sends its request with the overwrite flag and without bases; a block on a
+`conflicts reject` type sends no bases even for an entry its handler read.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: overwrite-and-reject-send-no-bases
+sources:
+  - name: overwrite-and-reject-send-no-bases.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535 conflicts keep\nhandle @Plain of :Contact with id :Number integer between 0 and 65535 conflicts reject\n"]
+  resolvers: [Target, Plain]
+  caches: [Target, Plain]
+  access: { Target: acceptsChanges, Plain: acceptsChanges }
+  routes: { Target: owner, Plain: owner }
+  answers:
+    - { handle: "@Target:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\n" }
+    - { handle: "@Plain:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\n" }
+```
+
+### Source code under test
+
+```ges
+module main
+on Write(target as @Target) {
+  let before be target.strength
+  transaction overwrite {
+    set target.strength to before + 1
+    remove target
+  }
+}
+on Plain(plain as @Plain) {
+  let before be plain.strength
+  transaction { set plain.strength to before + 1 }
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| write | Write | completion | |
+| plain | Plain | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  write:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local: []
+    changeSends:
+      - id: 1
+        route: owner
+        overwrite: true
+        operations:
+          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "43" } }
+          - { verb: remove, type: Target, entry: "@Target:3" }
+  plain:
+    input:
+      args: [{ name: plain, value: { type: ":Handle", value: "@Plain:3" } }]
+    local: []
+    changeSends:
+      - id: 2
+        route: owner
+        operations:
+          - { verb: set, type: Plain, entry: "@Plain:3", field: strength, value: { type: ":Number.int64", value: "43" } }
+```

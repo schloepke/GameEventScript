@@ -1369,7 +1369,7 @@ internal sealed partial class GesFileScope
 internal static class GesSchemaCanonical
 {
     internal const ulong FnvOffset = 14695981039346656037;
-    private const ulong FnvPrime = 1099511628211;
+    internal const ulong FnvPrime = 1099511628211;
 
     internal static ulong Hash(string text)
     {

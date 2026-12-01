@@ -897,6 +897,93 @@ public enum GesSchemaValues {
         }
     }
 
+    // The base of an entry's state, of one of its fields or of one list element (specs/HostRuntime.md#change-bases): the
+    // canonical wire bytes through the state schema bound without parameters, hashed with FNV-1a 64 above 8 bytes, or the
+    // hash of the normalized state's JSON when the schema needs parameters. Nil when the value cannot be encoded or the
+    // element is beyond the list.
+    static func changeBase(_ type: GesHandleType, _ state: GesValue, _ field: String?, _ index: Int) throws -> GesChangeBase? {
+        do {
+            if let schema = type.baseSchema { return try wireBase(schema, state, field, index) }
+            return try jsonBase(type, state, field, index)
+        } catch is GesWireError {
+            return nil
+        } catch is GesMessageFormatError {
+            return nil
+        }
+    }
+
+    private static func wireBase(_ schema: GesBoundSchema, _ state: GesValue, _ field: String?, _ index: Int) throws -> GesChangeBase? {
+        var node = -1
+        var value = state
+        if let field {
+            guard let fields = try state.materializedMap() else { return nil }
+            var candidate = 0
+            while candidate < schema.nodes.count {
+                if schema.infos[candidate].name == field {
+                    node = candidate
+                    break
+                }
+                candidate = schema.nodes[candidate].next
+            }
+            if node < 0 { return nil }
+            if try held(schema, 0, schema.nodes.count, fields, node, &value) != nil { value = .nothing }
+            if index > 0 {
+                guard schema.nodes[node].kind == .list, value.valueKind == .list else { return nil }
+                let items = Array(value.asList)
+                if index > items.count { return nil }
+                value = items[index - 1]
+                node += 1
+            }
+        }
+
+        var size = 64
+        while true {
+            let count = min(size, max(schema.maxByteCount, 1))
+            do {
+                return try withScratch(count) { buffer in
+                    let length: Int
+                    if node < 0 {
+                        var writer = GesSchemaWriter(schema, into: buffer)
+                        if let name = value.customTypeName, name != schema.name { throw GesWireError(code: GesWireError.typeMismatch) }
+                        guard let fields = try value.materializedMap() else { throw GesWireError(code: GesWireError.typeMismatch) }
+                        try encodeFields(&writer, schema, 0, schema.nodes.count, fields, strict: false)
+                        length = try writer.finish()
+                    } else {
+                        var writer = GesSchemaWriter(schema, into: buffer, start: node)
+                        try encodeNode(&writer, schema, node, value, strict: false)
+                        length = try writer.finishBits()
+                    }
+                    let bytes = UnsafeRawBufferPointer(rebasing: buffer[0..<length])
+                    return length <= GesChangeBase.maxBytes ? GesChangeBase(fitting: Array(bytes)) : GesChangeBase(hash: fnv(bytes))
+                }
+            } catch let error as GesWireError where error.code == GesWireError.bufferTooSmall && count < schema.maxByteCount {
+                size *= 2
+            }
+        }
+    }
+
+    private static func jsonBase(_ type: GesHandleType, _ state: GesValue, _ field: String?, _ index: Int) throws -> GesChangeBase? {
+        guard let stateSchema = type.resolved.state else { return nil }
+        var value = try normalizeState(stateSchema, state, "", type.declarations)
+        if let field {
+            value = value.asMap?.get(field) ?? .nothing
+            if index > 0 {
+                guard value.valueKind == .list else { return nil }
+                let items = Array(value.asList)
+                if index > items.count { return nil }
+                value = items[index - 1]
+            }
+        }
+        let json = try GesJson.write(try GesMessageJsonCodec().encode(value, 0))
+        return GesChangeBase(hash: fnv(json.utf8))
+    }
+
+    private static func fnv(_ bytes: some Sequence<UInt8>) -> UInt64 {
+        var hash: UInt64 = 14_695_981_039_346_656_037
+        for byte in bytes { hash = (hash ^ UInt64(byte)) &* 1_099_511_628_211 }
+        return hash
+    }
+
     /// Computes the content hash of a handle's state (specs/Schemas.md#content-hash): SHA-256 over its compact product JSON,
     /// normalized against the state schema with defaults applied and absent or `nothing` optional fields, computed fields
     /// and undeclared keys left out. It is the version of a ``GesHandleVersionKind/gesHash`` type and is available for

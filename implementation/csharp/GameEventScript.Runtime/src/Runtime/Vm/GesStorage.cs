@@ -80,6 +80,22 @@ internal sealed class GesStorage
         _operations.Add(operation);
     }
 
+    // Whether an earlier operation of the running block touched the path or a path that contains or lies within it; only the
+    // first operation on a path carries a base, later ones build on it (specs/HostRuntime.md#change-bases).
+    internal bool Touched(string typeName, GesHandle entry, string? field, int index)
+    {
+        foreach (var operation in _operations)
+        {
+            if (!string.Equals(operation.TypeName, typeName, StringComparison.Ordinal)) continue;
+            if (operation.Verb == GesChangeVerb.RemoveAll) return true;
+            if (!entry.Equals(operation.Entry)) continue;
+            if (operation.Field is null || field is null) return true;
+            if (string.Equals(operation.Field, field, StringComparison.Ordinal) && (operation.Index == 0 || index == 0 || operation.Index == index)) return true;
+        }
+
+        return false;
+    }
+
     internal GesInternalStore? Store(string typeName) => _stores.TryGetValue(typeName, out var store) ? store : null;
 
     // Whether a handle type name is one of the host's internal types, the built-in `@Transaction` included.
@@ -142,18 +158,22 @@ internal sealed class GesStorage
 
     internal void CountDroppedWrite() => DroppedWrites++;
 
-    internal void Begin()
+    internal void Begin(bool overwrite = false)
     {
         // A block that ended without its commit, through a fault, a limit or a reset, leaves nothing behind.
         if (_rowCount > 0) ClearRows();
         if (_shadowed.Count > 0) ClearShadows();
         ClearOperations();
         InBlock = true;
+        Overwrite = overwrite;
         _reason = GesTransactionReason.None;
         _detail = null;
     }
 
     internal bool Rejected => _reason != GesTransactionReason.None;
+
+    // Whether the running or last block is a `transaction overwrite` block, whose routed operations carry no base.
+    internal bool Overwrite { get; private set; }
 
     // Rejects the running block; the first reason stays.
     internal void Reject(GesTransactionReason reason, string? detail = null)

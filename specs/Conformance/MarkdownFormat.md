@@ -298,7 +298,9 @@ Enabling it implicitly requires the core capability `program-binary`.
 `maxQueuedMessages`, `maxExecutionSteps`, `maxRegisterValues`,
 `maxLoopIterations`, `maxCallDepth`, `maxRandomScopeDepth`, `maxRangeItems`,
 `maxGeneratedCollectionItems`, `maxValueDepth`, `maxDiceCount`, `maxDiceSides`,
-`maxNamedTimers` and `maxPendingTransactions` (**Since: Unreleased**). Values are positive integers. Omitted fields use Core defaults.
+`maxNamedTimers`, `maxPendingTransactions`, `maxTransactionLog`, `maxIdempotencyKeys`, `maxIdempotencyKeysPerParty` and
+`idempotencyWindowMicroseconds`, the host's idempotency window (**Since: Unreleased**). Values are positive integers.
+Omitted fields use Core defaults.
 
 `comparison` is:
 

@@ -97,7 +97,11 @@ internal sealed class GesAstOptimizer(IReadOnlyDictionary<string, GesExpressionN
             {
                 Expression = OptimizeExpression(expressionStatement.Expression, knownTypeNames)
             },
-            GesTransactionStatementNode transaction => transaction with { Statements = OptimizeStatements(transaction.Statements, knownTypeNames) },
+            GesTransactionStatementNode transaction => transaction with
+            {
+                Key = transaction.Key is null ? null : OptimizeExpression(transaction.Key, knownTypeNames),
+                Statements = OptimizeStatements(transaction.Statements, knownTypeNames)
+            },
             GesVerbStatementNode verb => verb with
             {
                 Path = OptimizeExpression(verb.Path, knownTypeNames),

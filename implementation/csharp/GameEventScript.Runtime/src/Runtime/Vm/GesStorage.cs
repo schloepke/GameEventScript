@@ -34,9 +34,10 @@ internal sealed class GesStorage
     private readonly List<GesChangeOperation> _operations = [];
     private GesRoutedType? _route;
 
-    internal GesStorage(int logCapacity)
+    internal GesStorage(int logCapacity, IGesClock clock)
     {
-        Log = new GesTransactionLog(logCapacity);
+        Keys = new GesIdempotencyKeys(clock);
+        Log = new GesTransactionLog(logCapacity, Keys);
         _changesView = _changes.AsReadOnly();
         Conflicts = GesInternalStore.Conflicts();
         _stores.Add(GesHandleType.ConflictTypeName, Conflicts);
@@ -54,6 +55,12 @@ internal sealed class GesStorage
     internal int Parked { get; private set; }
 
     internal GesTransactionLog Log { get; }
+
+    // The idempotency keys of keyed blocks and requests (specs/HostRuntime.md#idempotency-keys).
+    internal GesIdempotencyKeys Keys { get; }
+
+    // The key of the running keyed block, recorded with its result at the commit.
+    private GesIdempotencyKey? _key;
 
     // The limit in logical bytes; 0 or less is no limit.
     internal long Limit { get; set; }
@@ -180,8 +187,33 @@ internal sealed class GesStorage
         InBlock = true;
         Overwrite = overwrite;
         Parked = 0;
+        _key = null;
         _reason = GesTransactionReason.None;
         _detail = null;
+    }
+
+    // Begins a keyed block: returns the transaction id of the key's first result, which the block then reports without
+    // running, or 0 for a new key, which the commit records. A new key over the bounds rejects the block with OwnerLimit.
+    internal long Begin(bool overwrite, GesIdempotencyKey key)
+    {
+        Begin(overwrite);
+        if (!Keys.Enabled) return 0;
+        if (Keys.Find(key) is var first and not 0)
+        {
+            InBlock = false;
+            return first;
+        }
+
+        _key = key;
+        if (!Keys.HasRoom(key.Author)) Reject(GesTransactionReason.OwnerLimit);
+        return 0;
+    }
+
+    // Settles a pending transaction in the log and its key.
+    internal void Settle(long id, GesTransactionReason reason, string? detail, int conflicts = 0)
+    {
+        Log.Settle(id, reason, detail, conflicts);
+        Keys.Settle(id, reason, detail, conflicts);
     }
 
     internal bool Rejected => _reason != GesTransactionReason.None;
@@ -332,6 +364,7 @@ internal sealed class GesStorage
         if (_reason == GesTransactionReason.None && _writable.Count > 0) CommitSources();
         var parked = _reason == GesTransactionReason.None ? Parked : 0;
         var id = parked > 0 ? Log.Add(GesTransactionReason.Conflict, null, parked) : Log.Add(_reason, _detail);
+        RecordKey(id, parked > 0 ? GesTransactionReason.Conflict : _reason, parked > 0 ? null : _detail, parked, pending: false);
         if (_reason != GesTransactionReason.None)
         {
             ClearRows();
@@ -368,13 +401,22 @@ internal sealed class GesStorage
         {
             ClearOperations();
             var rejected = Log.Add(_reason, _detail);
+            RecordKey(rejected, _reason, _detail, 0, pending: false);
             observer?.TransactionRejected(rejected, _reason);
             return rejected;
         }
 
         var id = Log.AddPending();
+        RecordKey(id, GesTransactionReason.None, null, 0, pending: true);
         PendingSend = (id, _route!);
         return id;
+    }
+
+    private void RecordKey(long id, GesTransactionReason reason, string? detail, int conflicts, bool pending)
+    {
+        if (_key is not { } key) return;
+        _key = null;
+        Keys.Record(key, id, reason, detail, conflicts, pending);
     }
 
     // The limit of pending transactions; 0 or less is no limit.
@@ -672,9 +714,12 @@ internal sealed class GesTransactionLog : IGesHandleResolver
     // The conflicts the owner parked for a request it rejected with `#conflict`.
     private readonly int[] _conflicts;
     private readonly SortedSet<long> _pending = [];
+    // Keyed transactions keep their result readable while their key lives, beyond the ring.
+    private readonly GesIdempotencyKeys _keys;
 
-    internal GesTransactionLog(int capacity)
+    internal GesTransactionLog(int capacity, GesIdempotencyKeys keys)
     {
+        _keys = keys;
         _reasons = new GesTransactionReason[capacity > 0 ? capacity : DefaultCapacity];
         _details = new string?[_reasons.Length];
         _conflicts = new int[_reasons.Length];
@@ -721,21 +766,44 @@ internal sealed class GesTransactionLog : IGesHandleResolver
     {
         LastId = 0;
         _pending.Clear();
+        _keys.Clear();
         Array.Clear(_details, 0, _details.Length);
     }
 
-    // The outcome of a settled transaction the log still holds, or null, also while it is pending.
-    internal GesTransactionReason? Outcome(long id) => InRing(id) && !_pending.Contains(id) ? _reasons[(int)(id % _reasons.Length)] : null;
+    // The outcome of a settled transaction the log or a live key still holds, or null, also while it is pending.
+    internal GesTransactionReason? Outcome(long id) => Settled(id, out var reason, out _, out _) ? reason : null;
 
-    // The detail tag of a settled rejection the log still holds.
-    internal string? Detail(long id) => Outcome(id) is { } reason && reason != GesTransactionReason.None ? _details[(int)(id % _reasons.Length)] : null;
+    // The detail tag of a settled rejection the log or a live key still holds.
+    internal string? Detail(long id) => Settled(id, out var reason, out var detail, out _) && reason != GesTransactionReason.None ? detail : null;
 
-    // The conflicts the owner parked for a settled rejection the log still holds; 0 otherwise.
-    internal int Conflicts(long id) => Outcome(id) is GesTransactionReason.Conflict ? _conflicts[(int)(id % _reasons.Length)] : 0;
+    // The conflicts the owner parked for a settled rejection the log or a live key still holds; 0 otherwise.
+    internal int Conflicts(long id) => Settled(id, out var reason, out _, out var conflicts) && reason == GesTransactionReason.Conflict ? conflicts : 0;
+
+    private bool Settled(long id, out GesTransactionReason reason, out string? detail, out int conflicts)
+    {
+        if (_pending.Contains(id))
+        {
+            reason = GesTransactionReason.None;
+            detail = null;
+            conflicts = 0;
+            return false;
+        }
+
+        if (InRing(id))
+        {
+            var slot = (int)(id % _reasons.Length);
+            reason = _reasons[slot];
+            detail = _details[slot];
+            conflicts = _conflicts[slot];
+            return true;
+        }
+
+        return _keys.Kept(id, out reason, out detail, out conflicts);
+    }
 
     private bool InRing(long id) => id >= 1 && id <= LastId && LastId - id < _reasons.Length;
 
-    private bool Holds(long id) => InRing(id) || _pending.Contains(id);
+    private bool Holds(long id) => InRing(id) || _pending.Contains(id) || _keys.Kept(id, out _, out _, out _);
 
     public void Resolve(GesHandleResolveCall call)
     {
@@ -746,12 +814,10 @@ internal sealed class GesTransactionLog : IGesHandleResolver
             return;
         }
 
-        var pending = _pending.Contains(id.AsInteger());
-        var slot = (int)(id.AsInteger() % _reasons.Length);
-        var reason = pending ? GesTransactionReason.None : _reasons[slot];
+        var pending = !Settled(id.AsInteger(), out var reason, out var detail, out var conflicts);
         var values = new GesValue[4];
-        values[0] = GesValue.GesInteger(reason == GesTransactionReason.Conflict ? _conflicts[slot] : 0);
-        if (reason != GesTransactionReason.None && _details[slot] is { } detail) values[1] = GesValue.GesTag(detail);
+        values[0] = GesValue.GesInteger(reason == GesTransactionReason.Conflict ? conflicts : 0);
+        if (reason != GesTransactionReason.None && detail is not null) values[1] = GesValue.GesTag(detail);
         if (reason != GesTransactionReason.None) values[2] = GesValue.GesTag(ReasonTag(reason));
         values[3] = GesValue.GesTag(pending ? "pending" : reason == GesTransactionReason.None ? "applied" : "rejected");
         var record = new GesValue();
@@ -762,10 +828,14 @@ internal sealed class GesTransactionLog : IGesHandleResolver
     public IReadOnlyList<GesHandle> Handles(GesHandle? root)
     {
         var first = Math.Max(1, LastId - _reasons.Length + 1);
-        var handles = new List<GesHandle>((int)(LastId - first + 1) + _pending.Count);
-        // Pending transactions older than the ring come first, in id order.
+        var older = new SortedSet<long>();
+        // Pending transactions and kept keyed results older than the ring come first, in id order.
         foreach (var id in _pending)
-            if (id < first) handles.Add(GesHandle.Create(GesHandleType.TransactionTypeName, GesValue.GesInteger(id)));
+            if (id < first) older.Add(id);
+        foreach (var id in _keys.KeptIds)
+            if (id < first) older.Add(id);
+        var handles = new List<GesHandle>((int)(LastId - first + 1) + older.Count);
+        foreach (var id in older) handles.Add(GesHandle.Create(GesHandleType.TransactionTypeName, GesValue.GesInteger(id)));
         for (var id = first; id <= LastId; id++) handles.Add(GesHandle.Create(GesHandleType.TransactionTypeName, GesValue.GesInteger(id)));
         return handles;
     }

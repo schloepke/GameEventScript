@@ -138,10 +138,12 @@
       "captures":
         1: "keyword.control.gameeventscript"
     -
-      "match": "\\b(transaction)(?:\\s+(overwrite))?\\b"
+      "match": "\\b(transaction)(?:\\s+(overwrite))?(?:\\s+(keyed)\\s+(by))?\\b"
       "captures":
         1: "keyword.control.gameeventscript"
         2: "keyword.control.gameeventscript"
+        3: "keyword.control.gameeventscript"
+        4: "keyword.control.gameeventscript"
     -
       "match": "^[ \\t]*(set|add|subtract|scale|raise|lower|append|remove)(?=[ \\t]+[-@A-Za-z0-9_\"#:$`])(?:[ \\t]+(first)[ \\t]+(from)\\b)?"
       "captures":

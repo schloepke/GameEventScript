@@ -90,6 +90,11 @@ internal enum GesInstructionFlag : byte
     Indirect = 0x80,
     /// <summary>Marks a transaction block without a base for its sets.</summary>
     Overwrite = 0x20,
+    /// <summary>
+    /// Makes a transaction begin read an idempotency key from the X register; a repeat of a live key jumps to the block's
+    /// commit at the target address, which then reports the first result.
+    /// </summary>
+    Keyed = 0x40,
     /// <summary>Supplies the list element index of a transaction store or arithmetic verb, or the part of a made handle.</summary>
     Element = 0x20,
     /// <summary>Makes a transaction store reject a cast that turned a value into Nothing as a type mismatch.</summary>

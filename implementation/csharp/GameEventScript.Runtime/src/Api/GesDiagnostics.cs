@@ -130,6 +130,8 @@ public static class GesDiagnosticCodes
     /// own or a read-only type, or applies to a value of the wrong kind.
     /// </summary>
     public const string ValidateInvalidVerb = "validate.invalidVerb";
+    /// <summary>The key of a <c>transaction keyed by</c> block is statically known to be neither a Text nor an integral unitless Number.</summary>
+    public const string ValidateInvalidTransactionKey = "validate.invalidTransactionKey";
     /// <summary>A handle of an internal type is published or sent outbound, where it would leave the host.</summary>
     public const string ValidateInternalHandleOutbound = "validate.internalHandleOutbound";
     /// <summary>The compiler cannot lower a construct to bytecode.</summary>
@@ -240,6 +242,11 @@ public static class GesDiagnosticCodes
     /// the host; the send fails and ends the handler.
     /// </summary>
     public const string RuntimeInternalHandleOutbound = "runtime.internalHandleOutbound";
+    /// <summary>
+    /// The key of a keyed transaction block is neither a Text of 1 to 128 UTF-8 bytes nor an integral unitless Number in
+    /// the Int64 range; the handler ends before the block begins.
+    /// </summary>
+    public const string RuntimeInvalidTransactionKey = "runtime.invalidTransactionKey";
 
     /// <summary>
     /// The reserved code prefix for internally raised runtime diagnostics. Codes

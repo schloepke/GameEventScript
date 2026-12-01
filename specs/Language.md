@@ -1013,6 +1013,34 @@ conflicts the owner [parked](#parked-conflicts), else 0), and its `.@id` is the 
 of other parties to this host or of this host's blocks to an owner elsewhere
 ([Host runtime](HostRuntime.md#change-requests)).
 
+#### Transaction keys
+
+> **Since: Unreleased**
+
+`transaction keyed by K { … }`, also with `overwrite` before `keyed` and with `let name be`, makes a block idempotent:
+the host keeps the first result of each key for its [idempotency window](HostRuntime.md#idempotency-keys), and the same
+key within the window does nothing and reports that first result.
+
+```ges
+on Buy(order, item) {
+  let t be transaction keyed by order { append item to @Inventory(1).items }
+  emit Bought(order: order, status: t.status)
+}
+```
+
+`keyed` is a word only in this position. The key expression ends at the block's `{` and is evaluated once, before the
+body, in the scope around the block. A key is a Text of 1 to 128 UTF-8 bytes or an integral unitless Number in the
+Int64 range; the Text `"1"` and the Number `1` are different keys. A key statically known to be another type is
+`validate.invalidTransactionKey`; any other value at run time stops the handler with `runtime.invalidTransactionKey`
+before the block begins.
+
+A repeated key does nothing: the body does not run, no transaction id is taken, nothing is logged, sent or watched,
+and `let name be` binds the `@Transaction` handle of the first transaction, whose `status` stays `#pending` while that
+one waits. A repeat whose body differs from the first is still a repeat: it does nothing and reports the first result.
+A result the host decided without deciding the change, `#unreachable`, `#pendingLimit` or `#ownerLimit`, leaves the
+key free, so a retry with it runs anew. A key beyond the host's [bounds](HostRuntime.md#idempotency-keys) rejects the
+block with `#ownerLimit`.
+
 #### Parked conflicts
 
 > **Since: Unreleased**

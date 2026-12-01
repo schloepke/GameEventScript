@@ -21,7 +21,7 @@ tags: [stores, transactions, validation]
 
 These cases verify the compile-time rules of [transactions](../../../specs/Language.md#transactions) and
 [internal stores](../../../specs/Language.md#internal-stores): `validate.verbOutsideTransaction`,
-`validate.forbiddenInTransaction`, `validate.invalidHandleDeclaration`, `validate.invalidVerb` and
+`validate.forbiddenInTransaction`, `validate.invalidHandleDeclaration`, `validate.invalidVerb`, `validate.invalidTransactionKey` and
 `validate.internalHandleOutbound` ([Diagnostics](../../../specs/Diagnostics.md)).
 
 ---
@@ -475,4 +475,127 @@ error:
   column: 64
   endLine: 3
   endColumn: 73
+```
+
+---
+
+## Test: a transaction key is a Text or an integral Number
+
+A Boolean key is `validate.invalidTransactionKey`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-key-boolean
+sources:
+  - name: transaction-key-boolean.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :Unit as { hp: :Number default 0, name: :Text default "" }
+handle @Unit of :Unit with id :Number integer between 1 and 99
+on Go {
+  transaction keyed by true { add 1 to @Unit(1).hp }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error:
+  phase: validate
+  code: validate.invalidTransactionKey
+  sourceName: transaction-key-boolean.ges
+  line: 5
+  column: 24
+  endLine: 5
+  endColumn: 28
+```
+
+---
+
+## Test: a transaction key Text is not empty
+
+An empty Text key is `validate.invalidTransactionKey`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-key-empty-text
+sources:
+  - name: transaction-key-empty-text.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :Unit as { hp: :Number default 0, name: :Text default "" }
+handle @Unit of :Unit with id :Number integer between 1 and 99
+on Go {
+  transaction keyed by "" { add 1 to @Unit(1).hp }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error:
+  phase: validate
+  code: validate.invalidTransactionKey
+  sourceName: transaction-key-empty-text.ges
+  line: 5
+  column: 24
+  endLine: 5
+  endColumn: 26
+```
+
+---
+
+## Test: a transaction key Number is integral
+
+A fractional key is `validate.invalidTransactionKey`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-key-fraction
+sources:
+  - name: transaction-key-fraction.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :Unit as { hp: :Number default 0, name: :Text default "" }
+handle @Unit of :Unit with id :Number integer between 1 and 99
+on Go {
+  transaction keyed by 1.5 { add 1 to @Unit(1).hp }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error:
+  phase: validate
+  code: validate.invalidTransactionKey
+  sourceName: transaction-key-fraction.ges
+  line: 5
+  column: 24
+  endLine: 5
+  endColumn: 27
 ```

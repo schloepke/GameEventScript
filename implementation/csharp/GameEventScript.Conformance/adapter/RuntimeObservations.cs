@@ -31,6 +31,7 @@ internal sealed class RuntimeObservations(string publishSink) : IGesRuntimeObser
             .WithExternalTypeRegistry(GameEventScript.Tests.Conformance.GameEventScriptConformanceExternalTypes.Registry)
             .WithExtensionRegistry(GesHostLibrary.Extensions(GesGeometryLibrary.Extensions(new RuntimeFixtures()))).WithRuntimeLimits(CreateLimits(request.GetProperty("limits")));
         if (request.GetProperty("publishSink").GetString() != "absent") builder.WithPublishSink(observer);
+        if (request.GetProperty("limits").TryGetProperty("idempotencyWindowMicroseconds", out var window)) builder.WithIdempotencyWindow(window.GetInt64());
         handles?.Register(builder);
         var changes = new AdapterChanges(handles);
         handles?.RegisterChanges(builder, changes);
@@ -127,7 +128,10 @@ internal sealed class RuntimeObservations(string publishSink) : IGesRuntimeObser
             MaxValueDepth = Read("maxValueDepth", defaults.MaxValueDepth),
             MaxDiceCount = Read("maxDiceCount", defaults.MaxDiceCount),
             MaxDiceSides = Read("maxDiceSides", defaults.MaxDiceSides),
-            MaxPendingTransactions = Read("maxPendingTransactions", defaults.MaxPendingTransactions)
+            MaxPendingTransactions = Read("maxPendingTransactions", defaults.MaxPendingTransactions),
+            MaxTransactionLog = Read("maxTransactionLog", defaults.MaxTransactionLog),
+            MaxIdempotencyKeys = Read("maxIdempotencyKeys", defaults.MaxIdempotencyKeys),
+            MaxIdempotencyKeysPerParty = Read("maxIdempotencyKeysPerParty", defaults.MaxIdempotencyKeysPerParty)
         };
     }
 

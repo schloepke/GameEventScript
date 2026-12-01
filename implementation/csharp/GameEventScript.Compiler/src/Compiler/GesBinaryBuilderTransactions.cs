@@ -14,6 +14,11 @@ internal sealed partial class GesBinaryBuilder
     public GesBinaryBuilder TransactionBegin(bool overwrite)
         => AddOpcode(GesBytecodeOpCode.TransactionBegin, flags: overwrite ? GesInstructionFlag.Overwrite : GesInstructionFlag.None);
 
+    // A keyed begin reads the key from a register and, on a repeat of a live key, continues at the block's commit.
+    public GesBinaryBuilder TransactionBegin(bool overwrite, GesRegisterRef key, GesLabelRef commit)
+        => AddOpcode(GesBytecodeOpCode.TransactionBegin, flags: GesInstructionFlag.Keyed | (overwrite ? GesInstructionFlag.Overwrite : GesInstructionFlag.None),
+            x: GesOperand.Register(key), y: GesOperand.Label(commit));
+
     public GesBinaryBuilder TransactionDefaults(string store, GesLabelRef skip)
         => AddOpcode(GesBytecodeOpCode.TransactionDefaults, x: GesOperand.Text(store), y: GesOperand.Label(skip));
 

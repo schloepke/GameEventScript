@@ -836,8 +836,17 @@ internal sealed partial class GesSyntaxBinder
         c.SkipNewLines();
         var overwrite = c.MatchWord("overwrite");
         c.SkipNewLines();
+        GesExpressionNode? key = null;
+        if (c.MatchWord("keyed"))
+        {
+            c.ExpectWord("by");
+            c.SkipNewLines();
+            key = Expression(ref c);
+            c.SkipNewLines();
+        }
+
         var statements = BindBlock(c.TakeNode(NodeKind.Block));
-        return Set(new GesTransactionStatementNode(overwrite, statements, binding), start, c.Previous);
+        return Set(new GesTransactionStatementNode(overwrite, key, statements, binding), start, c.Previous);
     }
 
     private GesVerbStatementNode BindVerb(GesSyntaxNode node)

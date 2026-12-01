@@ -20,14 +20,37 @@ internal partial class GesVirtualMachine
     // The normalization loop's position among the pending rows and the row TransactionNext read last.
     private int _transactionCursor;
     private int _transactionRow = -1;
+    // The first transaction id a repeated keyed block reports instead of committing; 0 outside a repeat.
+    private long _transactionReplay;
 
     private GesStorage Storage => _handleContext!.Storage;
 
     private void ExecuteTransactionBegin(in GesBytecodeInstruction instruction)
     {
-        Storage.Begin((instruction.InstructionFlags & GesInstructionFlag.Overwrite) != 0);
+        var overwrite = (instruction.InstructionFlags & GesInstructionFlag.Overwrite) != 0;
         _transactionCursor = 0;
         _transactionRow = -1;
+        _transactionReplay = 0;
+        if ((instruction.InstructionFlags & GesInstructionFlag.Keyed) == 0)
+        {
+            Storage.Begin(overwrite);
+            return;
+        }
+
+        // The key is checked before the block begins, so a fault leaves no open block behind.
+        if (GesIdempotencyKeys.KeyOf(0, in Register(instruction.XRegister)) is not { } key)
+        {
+            RaiseError(GesDiagnosticCodes.RuntimeInvalidTransactionKey,
+                "A transaction key is a Text of 1 to 128 UTF-8 bytes or an integral unitless Number in the Int64 range.");
+            return;
+        }
+
+        // A repeat of a live key skips the body; its commit binds the first result.
+        if (Storage.Begin(overwrite, key) is var first and not 0)
+        {
+            _transactionReplay = first;
+            JumpAddress(instruction.TargetAddress);
+        }
     }
 
     private void ExecuteTransactionStore(in GesBytecodeInstruction instruction)
@@ -308,11 +331,21 @@ internal partial class GesVirtualMachine
 
     private void ExecuteTransactionCommit(in GesBytecodeInstruction instruction)
     {
-        var id = Storage.Commit(_handleContext!.RuntimeObserver, this);
+        long id;
+        if (_transactionReplay != 0)
+        {
+            id = _transactionReplay;
+            _transactionReplay = 0;
+        }
+        else
+        {
+            id = Storage.Commit(_handleContext!.RuntimeObserver, this);
+            if (Storage.PendingSend is not null) _handleContext.SendChange();
+            if (Storage.Events.Count > 0) _handleContext.FireStoreWatchers();
+        }
+
         _transactionCursor = 0;
         _transactionRow = -1;
-        if (Storage.PendingSend is not null) _handleContext.SendChange();
-        if (Storage.Events.Count > 0) _handleContext.FireStoreWatchers();
         if ((instruction.InstructionFlags & GesInstructionFlag.WithHandle) == 0) return;
         var handle = new GesValue();
         handle.SetHandle(GesHandle.Create(GesHandleType.TransactionTypeName, GesValue.GesInteger(id)));

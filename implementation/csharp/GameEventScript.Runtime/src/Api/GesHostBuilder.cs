@@ -310,6 +310,20 @@ public sealed class GesHostBuilder
         return this;
     }
 
+    private long _idempotencyWindow = GesIdempotencyKeys.DefaultWindow;
+
+    /// <summary>
+    /// Configures how long subsequently built hosts keep the first result of a keyed transaction
+    /// (specs/HostRuntime.md#idempotency-keys): a repeat of the key within the window does nothing and reports that result.
+    /// </summary>
+    /// <param name="microseconds">The window in microseconds of the host's clock, 60 seconds by default; 0 or less turns keys off.</param>
+    /// <returns>This builder.</returns>
+    public GesHostBuilder WithIdempotencyWindow(long microseconds)
+    {
+        _idempotencyWindow = Math.Max(0, microseconds);
+        return this;
+    }
+
     private long _storageLimit;
 
     /// <summary>
@@ -373,6 +387,7 @@ public sealed class GesHostBuilder
                 host.AddSource(binding.Value);
         host.Storage.Limit = _storageLimit;
         host.Storage.ConflictTextLimit = _conflictTextLimit;
+        host.Storage.Keys.Window = _idempotencyWindow;
         if (_changeRoutes is { } routes)
             foreach (var route in routes.Values)
                 host.Storage.AddRoute(route.Type, route.Route);

@@ -575,7 +575,7 @@ internal static class GesProgramDumper
                 separator = ", ";
             }
 
-            if ((transactionFlags & 0x40) != 0) builder.Append(separator).Append("CheckedCast");
+            if ((transactionFlags & 0x40) != 0) builder.Append(separator).Append(instruction.OpCode == GesBytecodeOpCode.TransactionBegin ? "Keyed" : "CheckedCast");
             return;
         }
 

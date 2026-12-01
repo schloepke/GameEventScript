@@ -317,7 +317,8 @@ static void ValidateLimits(JsonElement limits)
     var allowedLimits = new[]
     {
         "maxProcessedMessagesPerRun", "maxQueuedMessages", "maxExecutionSteps", "maxRegisterValues", "maxLoopIterations", "maxCallDepth",
-        "maxRandomScopeDepth", "maxRangeItems", "maxGeneratedCollectionItems", "maxValueDepth", "maxDiceCount", "maxDiceSides", "maxNamedTimers", "maxPendingTransactions"
+        "maxRandomScopeDepth", "maxRangeItems", "maxGeneratedCollectionItems", "maxValueDepth", "maxDiceCount", "maxDiceSides", "maxNamedTimers", "maxPendingTransactions",
+        "maxTransactionLog", "maxIdempotencyKeys", "maxIdempotencyKeysPerParty", "idempotencyWindowMicroseconds"
     };
     foreach (var property in limits.EnumerateObject())
     {

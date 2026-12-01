@@ -724,10 +724,36 @@ resolves with revision 0 and a Record of type `Transaction` with the fields
 | `status` | `#applied`, `#rejected`, or `#pending` while a change request waits for its participant (*Since: Unreleased*) |
 
 An id that was never assigned or that the log has already dropped resolves as missing.
-A pending transaction stays readable beyond the log's capacity until it is answered; a
-settled one the log has already dropped is forgotten. `@Transaction[:keys]` lists the
-pending transactions older than the logged ones first, then the logged transactions, each
-in id order.
+A pending transaction stays readable beyond the log's capacity until it is answered, and
+a keyed one while its [idempotency key](#idempotency-keys) lives; another settled one the
+log has already dropped is forgotten. `@Transaction[:keys]` lists the pending and keyed
+transactions older than the logged ones first, then the logged transactions, each in id
+order.
+
+### Idempotency keys
+
+> **Since: Unreleased**
+
+The host keeps the first result of each [keyed transaction](Language.md#transaction-keys)
+in a key table, by author and key: author 0 for the host's own blocks. An entry lives from
+the first result until the *idempotency window* has passed on the host clock,
+`WithIdempotencyWindow(microseconds)` (Swift `withIdempotencyWindow(_:)`), 60 s by default.
+A pending transaction keeps its key until it settles and then for the window. While the
+entry lives, the same author and key repeat that first result: a repeated block does
+nothing and binds the first transaction's `@Transaction` handle, whose status, reason,
+detail and conflicts stay readable from the key table after the log has dropped it.
+Window 0 turns keys off: a keyed block then runs like an unkeyed one, its key still
+checked. Delivery later than the window is a matter for the embedding's validation, not
+the key table.
+
+The results `#unreachable`, `#pendingLimit` and `#ownerLimit` leave the key free, so a
+retry runs anew. The table holds at most `GesRuntimeLimits.MaxIdempotencyKeys` keys, 1024
+by default, and at most `MaxIdempotencyKeysPerParty` of one party's change requests, 256 by
+default; the host's own blocks count only against the first bound, and a nonpositive value
+disables a bound. A new key beyond a bound rejects its transaction with `#ownerLimit`,
+without dropping a live key. Expired keys are swept lazily. `Reset` empties the table,
+also when it keeps the storage; `PrintStores` and `LoadStores` neither print, load nor
+touch it.
 
 ### Change requests
 

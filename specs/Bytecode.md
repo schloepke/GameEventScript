@@ -1757,7 +1757,7 @@ remain protection limits, not additional optimizer-observable effects.
 | 0xE1 | `EmitNamed` | Repeat / WithTags / Indirect | Boolean result | binding ID or Message register | argument-register list, or zero if indirect | `AU`=tags if flagged, `BU`=duration register, `CU`=timer-name register | Schedules or replaces a named timer; see named-timer instructions below. |
 | 0xE2 | `PublishNamed` | Repeat / WithTags / Indirect | Boolean result | binding ID or Message register | argument-register list, or zero if indirect | `AU`=tags if flagged, `BU`=duration register, `CU`=timer-name register | Schedules or replaces a named timer; see named-timer instructions below. |
 | 0xE3 | `CancelTimers` | zero | Boolean result | timer-name register in mode 0, else zero | zero | `AU`=mode: 0 name, 1 all named, 2 all | Cancels timers of the executing instance; see named-timer instructions below. |
-| 0xE4 | `TransactionBegin` | Overwrite | zero | zero | zero | zero | Begins a transaction block; see transaction instructions below. |
+| 0xE4 | `TransactionBegin` | Overwrite, Keyed | zero | key or zero | commit or zero | zero | Begins a transaction block; see transaction instructions below. |
 | 0xE5 | `TransactionArithmetic` | Element | zero | store type name | handle register | `AU`=value register, `BU`=element index register with Element, `CU`=field, `DU`=operator | Stages an arithmetic verb on a field or list element. |
 | 0xE6 | `TransactionStore` | Element / CheckedCast | zero | store type name | handle register | `AU`=value register, `BU`=element index register with Element, `CU`=field or `0xFFFF` for the entry, `DU`=uncast value register with CheckedCast | Stages a value for an entry, field or list element. |
 | 0xE7 | `TransactionVerb` | zero | zero | store type name, or zero for Reject | handle register, or zero | `AU`=value register, `BU`=List bound, `CU`=field or reason, `DU`=verb kind | Stages a list verb, a removal, the store's defaults or a rejection. |
@@ -1868,7 +1868,7 @@ in `XRegister` as a string index of the type name without `@`; that name must ha
 `StoreType` or, for an external type, a `HandleType` binding
 ([BinaryFormat](BinaryFormat.md#bindings)), otherwise the instruction is
 `InvalidOperand`. Unit bits must be zero. The accepted flags are
-`0x20` for `TransactionBegin` (Overwrite), `TransactionArithmetic` and `MakeHandle`
+`0x20` and `0x40` for `TransactionBegin` (Overwrite and Keyed), `0x20` for `TransactionArithmetic` and `MakeHandle`
 (Element) and `TransactionCommit` (WithHandle), `0x20` and `0x40` for
 `TransactionStore` (Element and CheckedCast), and none for the others. A field operand
 `CU` is the field's position in the state record's canonical (sorted) field order;
@@ -1876,7 +1876,7 @@ in `XRegister` as a string index of the type name without `@`; that name must ha
 
 | Opcode | Operand rules |
 | --- | --- |
-| `TransactionBegin` | Destination, X, Y and payload are zero. Opens a block whose staged rows reads do not see. Overwrite is recorded only and has no runtime effect. |
+| `TransactionBegin` | Destination and payload are zero, and X and Y too without Keyed. Opens a block whose staged rows reads do not see. Overwrite is recorded only and has no runtime effect. With Keyed, `XRegister` holds the [key](Language.md#transaction-keys) and Y is the index of the block's `TransactionCommit`, after this instruction; a value that is no key raises `runtime.invalidTransactionKey` before the block opens, and a key whose first result the host still keeps opens no block and jumps to that commit, which then binds the first transaction instead of committing. |
 | `TransactionArithmetic` | Destination zero; `CU` names a field, not `0xFFFF`; `BU` is zero without Element; `DU` is the operator: 0 Add, 1 Subtract, 2 Scale, 3 Raise, 4 Lower. |
 | `TransactionStore` | Destination zero; with Element `CU` names a field, without it `BU` is zero; `DU` is zero without CheckedCast. With CheckedCast, a `nothing` in the uncast register `DU` resets the field to its default whatever the cast gave (an element rejects it as a type mismatch), and a `nothing` value whose uncast register was not `nothing` is a type mismatch; without it `nothing` resets the field to its default. |
 | `TransactionVerb` | Destination zero; `BU` is zero except for Append. `DU` is the verb kind: 0 Append (`CU` a field, `BU` the nonzero List bound), 1 RemoveFirst (`AU` zero, `CU` a field), 2 RemoveEntry and 3 RemoveParts (`AU` and `CU` zero), 4 RemoveStore (Y, `AU` and `CU` zero), 5 Reject (X, Y and `AU` zero, `CU` the reason 1..5), 6 SetDefaults (`AU` and `CU` zero, Y the default record). |

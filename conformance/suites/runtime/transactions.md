@@ -894,3 +894,382 @@ steps:
           - { name: slots, value: { type: ":Number.int64", value: "2" } }
           - { name: keys, value: { type: ":List", items: [{ type: ":Handle", value: "@Slot:heavy/1" }, { type: ":Handle", value: "@Slot:light/0" }, { type: ":Handle", value: "@Slot:light/2" }] } }
 ```
+
+---
+
+## Test: a repeated transaction key does nothing and binds the first transaction
+
+A keyed block whose key is live does not run its body, even a different one, takes no id and binds the first
+transaction. Text `"1"` and Number `1` are different keys, and an integral Number is the same key as its Int64.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-key-repeat
+sources:
+  - name: transaction-key-repeat.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :Unit as { hp: :Number clamped between 0 and 100 default 50, tags: :List(:Text) max 2 default [] }
+handle @Unit of :Unit with id :Number integer between 1 and 999
+on Go {
+  let first be transaction keyed by "order-1" { add 1 to @Unit(1).hp }
+  let again be transaction keyed by "order-1" { add 1 to @Unit(1).hp }
+  let other be transaction keyed by "order-1" { set @Unit(1).hp to 0 }
+  let number be transaction keyed by 1 { add 2 to @Unit(1).hp }
+  let text be transaction keyed by "1" { add 3 to @Unit(1).hp }
+  let whole be transaction keyed by 2 / 2 { add 4 to @Unit(1).hp }
+  emit Out(first: first, again: again, other: other, number: number, text: text, whole: whole, hp: @Unit(1).hp, logged: @Transaction[:count])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| go | Go | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  go:
+    input:
+      args: []
+    local:
+      - name: Out
+        args:
+          - name: first
+            value: { type: ":Handle", value: "@Transaction:1" }
+          - name: again
+            value: { type: ":Handle", value: "@Transaction:1" }
+          - name: other
+            value: { type: ":Handle", value: "@Transaction:1" }
+          - name: number
+            value: { type: ":Handle", value: "@Transaction:2" }
+          - name: text
+            value: { type: ":Handle", value: "@Transaction:3" }
+          - name: whole
+            value: { type: ":Handle", value: "@Transaction:2" }
+          - name: hp
+            value: { type: ":Number.int64", value: "56" }
+          - name: logged
+            value: { type: ":Number.int64", value: "3" }
+```
+
+---
+
+## Test: a rejected keyed transaction keeps its key and a repeat reports the rejection
+
+A rejection the owner decided is the key's first result; a repeat binds it without running the body.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-key-rejected
+sources:
+  - name: transaction-key-rejected.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :Unit as { hp: :Number clamped between 0 and 100 default 50, tags: :List(:Text) max 2 default [] }
+handle @Unit of :Unit with id :Number integer between 1 and 999
+on Go {
+  let first be transaction keyed by "k" { append "a" to @Unit(1).tags; append "b" to @Unit(1).tags; append "c" to @Unit(1).tags }
+  let again be transaction keyed by "k" { set @Unit(1).hp to 1 }
+  emit Out(first: first.@id, again: again.@id, status: again.status, reason: again.reason, count: @Unit[:count])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| go | Go | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  go:
+    input:
+      args: []
+    local:
+      - name: Out
+        args:
+          - name: first
+            value: { type: ":Number.int64", value: "1" }
+          - name: again
+            value: { type: ":Number.int64", value: "1" }
+          - name: status
+            value: { type: ":Tag", value: "rejected" }
+          - name: reason
+            value: { type: ":Tag", value: "indexOutOfBounds" }
+          - name: count
+            value: { type: ":Number.int64", value: "0" }
+```
+
+---
+
+## Test: a transaction key lives for the idempotency window
+
+The window starts when the first result settles; a key whose window has ended runs its block again.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-key-window
+runtimeLimits:
+  idempotencyWindowMicroseconds: 1000000
+sources:
+  - name: transaction-key-window.ges
+    program: main
+stepActions:
+  inside:
+    - advanceMicroseconds: "999999"
+  after:
+    - advanceMicroseconds: "1"
+```
+
+### Source code under test
+
+```ges
+module main
+record :Unit as { hp: :Number clamped between 0 and 100 default 50, tags: :List(:Text) max 2 default [] }
+handle @Unit of :Unit with id :Number integer between 1 and 999
+on Go {
+  let result be transaction keyed by "k" { add 1 to @Unit(1).hp }
+  emit Out(id: result.@id, hp: @Unit(1).hp)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| first | Go | completion | |
+| inside | Go | completion | |
+| after | Go | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  first:
+    input:
+      args: []
+    local:
+      - name: Out
+        args:
+          - name: id
+            value: { type: ":Number.int64", value: "1" }
+          - name: hp
+            value: { type: ":Number.int64", value: "51" }
+  inside:
+    input:
+      args: []
+    local:
+      - name: Out
+        args:
+          - name: id
+            value: { type: ":Number.int64", value: "1" }
+          - name: hp
+            value: { type: ":Number.int64", value: "51" }
+  after:
+    input:
+      args: []
+    local:
+      - name: Out
+        args:
+          - name: id
+            value: { type: ":Number.int64", value: "2" }
+          - name: hp
+            value: { type: ":Number.int64", value: "52" }
+```
+
+---
+
+## Test: a new key beyond the key limit is rejected with ownerLimit and stays free
+
+`#ownerLimit` is transient: the key stays free, so a retry is a new transaction.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-key-limit
+runtimeLimits:
+  maxIdempotencyKeys: 1
+sources:
+  - name: transaction-key-limit.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :Unit as { hp: :Number clamped between 0 and 100 default 50, tags: :List(:Text) max 2 default [] }
+handle @Unit of :Unit with id :Number integer between 1 and 999
+on Go {
+  transaction keyed by "a" { add 1 to @Unit(1).hp }
+  let full be transaction keyed by "b" { add 1 to @Unit(1).hp }
+  let retry be transaction keyed by "b" { add 1 to @Unit(1).hp }
+  let known be transaction keyed by "a" { add 1 to @Unit(1).hp }
+  emit Out(full: full.@id, reason: full.reason, retry: retry.@id, known: known.@id, hp: @Unit(1).hp)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| go | Go | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  go:
+    input:
+      args: []
+    local:
+      - name: Out
+        args:
+          - name: full
+            value: { type: ":Number.int64", value: "2" }
+          - name: reason
+            value: { type: ":Tag", value: "ownerLimit" }
+          - name: retry
+            value: { type: ":Number.int64", value: "3" }
+          - name: known
+            value: { type: ":Number.int64", value: "1" }
+          - name: hp
+            value: { type: ":Number.int64", value: "51" }
+```
+
+---
+
+## Test: a keyed result stays readable after the log forgets it
+
+While its key lives, a keyed transaction reads its result from the key table; an unkeyed one the log dropped reads as
+nothing.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-key-outlives-log
+runtimeLimits:
+  maxTransactionLog: 1
+sources:
+  - name: transaction-key-outlives-log.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :Unit as { hp: :Number clamped between 0 and 100 default 50, tags: :List(:Text) max 2 default [] }
+handle @Unit of :Unit with id :Number integer between 1 and 999
+on Go {
+  let keyed be transaction keyed by 7 { add 1 to @Unit(1).hp }
+  let plain be transaction { add 1 to @Unit(1).hp }
+  transaction { add 1 to @Unit(1).hp }
+  emit Out(keyed: keyed.status, plain: plain.status)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| go | Go | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  go:
+    input:
+      args: []
+    local:
+      - name: Out
+        args:
+          - name: keyed
+            value: { type: ":Tag", value: "applied" }
+          - name: plain
+            value: { type: ":Nothing" }
+```
+
+---
+
+## Test: a key of another type stops the handler before the block
+
+A key that is not a Text of 1 to 128 UTF-8 bytes or an integral unitless Int64 Number is a runtime error raised before
+the block begins.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-key-invalid
+sources:
+  - name: transaction-key-invalid.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :Unit as { hp: :Number clamped between 0 and 100 default 50, tags: :List(:Text) max 2 default [] }
+handle @Unit of :Unit with id :Number integer between 1 and 999
+on Go {
+  emit Before
+  let key be parse "1.5"
+  transaction keyed by key { add 1 to @Unit(1).hp }
+  emit After
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| go | Go | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  go:
+    input:
+      args: []
+    local:
+      - name: Before
+    diagnostics:
+      - phase: runtime
+        code: runtime.invalidTransactionKey
+        programName: "main"
+        handlerName: "Go()"
+```

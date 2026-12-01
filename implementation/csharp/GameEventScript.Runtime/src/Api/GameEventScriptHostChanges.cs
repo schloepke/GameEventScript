@@ -762,7 +762,7 @@ public sealed partial class GameEventScriptHost
 
     private void SettleChange(PendingChange change, GesTransactionReason reason, string? detail, int conflicts = 0)
     {
-        Storage.Log.Settle(change.Id, reason, detail, conflicts);
+        Storage.Settle(change.Id, reason, detail, conflicts);
         if (reason == GesTransactionReason.None) _observer?.TransactionCommitted(change.Id, 0);
         else _observer?.TransactionRejected(change.Id, reason);
         change.Sink?.ChangeAnswered(change.Request!, new GesChangeAnswer(change.Id, reason, detail, conflicts));

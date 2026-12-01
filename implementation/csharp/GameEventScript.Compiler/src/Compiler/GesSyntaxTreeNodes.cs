@@ -199,7 +199,7 @@ internal sealed record GesExpressionStatementNode(GesExpressionNode Expression) 
 internal sealed record GesDecisionStatementNode(bool Accept, string? Detail) : GesStatementNode;
 
 // `transaction [overwrite] { … }`, or `let Binding be transaction …`: the verbs of one atomic store change (specs/Language.md#transactions).
-internal sealed record GesTransactionStatementNode(bool Overwrite, IReadOnlyList<GesStatementNode> Statements, string? Binding) : GesStatementNode;
+internal sealed record GesTransactionStatementNode(bool Overwrite, GesExpressionNode? Key, IReadOnlyList<GesStatementNode> Statements, string? Binding) : GesStatementNode;
 
 internal enum GesVerbKind
 {

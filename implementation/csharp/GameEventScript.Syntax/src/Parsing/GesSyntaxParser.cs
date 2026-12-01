@@ -753,13 +753,22 @@ internal sealed partial class GesSyntaxParser
         else ParseExpression();
     }
 
-    // `transaction [overwrite] { … }`: the statements of one transaction (specs/Language.md#transactions).
+    // `transaction [overwrite] [keyed by EXPR] { … }`: the statements of one transaction (specs/Language.md#transactions).
+    // The key expression ends at the block's `{`, which no expression form contains.
     private void ParseTransactionBlockCore()
     {
         Expect(Transaction);
         SkipNewLines();
         MatchWord("overwrite");
         SkipNewLines();
+        if (MatchWord("keyed"))
+        {
+            ExpectWord("by");
+            SkipNewLines();
+            ParseExpression();
+            SkipNewLines();
+        }
+
         if (!Is(LeftBrace)) throw new ParseException($"Expected '{{' but found {Current.Kind}", Current);
         if (_statementNesting >= MaximumStatementDepth) ThrowNestingLimitAtCurrent();
         _statementNesting++;

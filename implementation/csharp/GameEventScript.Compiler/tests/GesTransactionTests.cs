@@ -83,6 +83,49 @@ public sealed class GesTransactionTests
         Assert.AreEqual(0, host.StorageBytes);
     }
 
+    // The idempotency window has no Conformance transport for 0, and Reset has none at all.
+    [TestMethod]
+    public void AZeroWindowTurnsKeysOffButStillChecksThem()
+    {
+        const string source = $$"""
+            {{Declarations}}
+            on Go(key) {
+              let result be transaction keyed by key { add 1 to @Wave(1).speed }
+              emit Seen(reason: result.@id as :Text)
+            }
+            """;
+        var host = Start(source, builder => builder.WithIdempotencyWindow(0));
+        var seen = Subscribe(host);
+        Send(host, 7);
+        Send(host, 7);
+        CollectionAssert.AreEqual(new[] { "1", "2" }, seen);
+
+        host.Receive(GameEventScriptMessage.Create("Go", [new("key", GesValue.GesBoolean(true))]));
+        host.RunToCompletion();
+        Assert.HasCount(2, seen);
+        Assert.AreEqual(2, host.LastTransactionId);
+    }
+
+    [TestMethod]
+    public void ResetForgetsTheKeysEvenWhenItKeepsTheStores()
+    {
+        var host = Start($$"""
+            {{Declarations}}
+            on Go(key) {
+              let result be transaction keyed by key { add 1 to @Wave(1).speed }
+              emit Seen(reason: result.@id as :Text)
+            }
+            """);
+        var seen = Subscribe(host);
+        Send(host, 7);
+        Send(host, 7);
+        host.Reset(keepStorage: true);
+        Assert.AreEqual(GesStartState.Ready, host.Start().State);
+        seen.Clear();
+        Send(host, 7);
+        CollectionAssert.AreEqual(new[] { "2" }, seen);
+    }
+
     [TestMethod]
     public void EachTypeCountsItsRevisionsAcrossChangesRemovalsAndLoads()
     {

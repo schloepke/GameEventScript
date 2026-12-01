@@ -303,9 +303,9 @@
 				</dict>
 				<dict>
 					<key>comment</key>
-					<string>A transaction block, optionally overwrite.</string>
+					<string>A transaction block, optionally overwrite and keyed by a key expression.</string>
 					<key>match</key>
-					<string>\b(transaction)(?:\s+(overwrite))?\b</string>
+					<string>\b(transaction)(?:\s+(overwrite))?(?:\s+(keyed)\s+(by))?\b</string>
 					<key>captures</key>
 					<dict>
 						<key>1</key>
@@ -314,6 +314,16 @@
 							<string>keyword.control.gameeventscript</string>
 						</dict>
 						<key>2</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.control.gameeventscript</string>
+						</dict>
+						<key>3</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.control.gameeventscript</string>
+						</dict>
+						<key>4</key>
 						<dict>
 							<key>name</key>
 							<string>keyword.control.gameeventscript</string>

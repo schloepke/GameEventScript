@@ -978,6 +978,7 @@ reentrancy requirements of those callbacks.
 | `WithHandleResolver(type, resolver)` | Registers the resolver of one [handle type](#handle-api); a type named `Transaction`, which the host's transaction log owns, is an invalid argument. *Since: Unreleased.* |
 | `WithStorageLimit(bytes)` | Sets the [storage limit](HostRuntime.md#transactions) of the hosts it builds in logical bytes; 0 or less, the default, means no limit. *Since: Unreleased.* |
 | `WithConflictTextLimit(bytes)` | Sets the most UTF-8 bytes of one printed value of a [parked conflict](HostRuntime.md#parked-conflicts), 4096 by default; less than 1 is an invalid argument. *Since: Unreleased.* |
+| `WithIdempotencyWindow(microseconds)` | Sets how long the host keeps the first result of a [keyed transaction](HostRuntime.md#idempotency-keys), 60,000,000 microseconds (60 s) by default; 0 or less turns keys off. *Since: Unreleased.* |
 | `WithPublishSink(sink)` | Selects the single outbound sink. Not calling it means no sink. |
 | `WithProfiler(profiler)` | Selects optional synchronous opcode instrumentation; omission disables it. See [opcode instrumentation](#opcode-instrumentation). |
 | `WithRuntimeObserver(observer)` | Selects the single observer. Not calling it means no observer. |
@@ -991,7 +992,7 @@ settings: processed events per ordinary pump call (Start completes its whole
 initial group regardless), queued logical
 messages, execution steps per handler, register values, loop iterations, call
 depth, random scope depth, range items, generated collection items, value
-nesting depth, dice count, dice sides, named timers and the transaction log. The exact defaults are part of the public versioned API.
+nesting depth, dice count, dice sides, named timers, the transaction log, pending transactions and idempotency keys. The exact defaults are part of the public versioned API.
 
 | Setting | Default |
 | --- | ---: |
@@ -1010,9 +1011,11 @@ nesting depth, dice count, dice sides, named timers and the transaction log. The
 | `MaxNamedTimers` | 0 (unlimited) |
 | `MaxTransactionLog` | 64 |
 | `MaxPendingTransactions` | 64 |
+| `MaxIdempotencyKeys` | 1,024 |
+| `MaxIdempotencyKeysPerParty` | 256 |
 
 A nonpositive value disables the processed-event, queue, execution-step, loop,
-range, generated-item, value-depth, dice-count, dice-side, named-timer or pending-transaction limit. A nonpositive register
+range, generated-item, value-depth, dice-count, dice-side, named-timer, pending-transaction or idempotency-key limit. A nonpositive register
 limit selects the portable default capacity of 512, and a nonpositive
 `MaxTransactionLog` the default of 64 logged transactions ([Host runtime](HostRuntime.md#transaction-log); *Since: Unreleased*). Call depth is clamped to the
 encoded `u16` range for linking; zero permits only root handlers. Random scope

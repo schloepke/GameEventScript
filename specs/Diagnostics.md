@@ -69,7 +69,9 @@ Validation uses the following semantic codes:
   start at a handle of a known type, that writes a computed field, a store the Program does
   not declare or a read-only type, or that applies to a value of the wrong kind) and
   `validate.internalHandleOutbound` (a handle of an internal type in a `publish` or an outbound
-  send); **Since: Unreleased** — transactions.
+  send); **Since: Unreleased** — transactions. `validate.invalidTransactionKey` (the key of a
+  `transaction keyed by` block is statically known to be neither a Text of 1 to 128 UTF-8 bytes
+  nor an integral unitless Number); **Since: Unreleased** — transaction keys.
 - `validate.invalidWatch` (a [deferred send](Language.md#deferred-sends) whose watched operand
   has a known type of the wrong kind: an outcome condition on a value that is not an
   `@Transaction`, or `change`, `creation` or `removal` on a value that is not a handle or a
@@ -237,6 +239,9 @@ Runtime uses these stable codes:
   message name and the argument's label, or its zero-based index without one, joined by `.` in
   `symbol`;
   **Since: Unreleased** — transactions.
+- `runtime.invalidTransactionKey` (the key of a `transaction keyed by` block is neither a Text
+  of 1 to 128 UTF-8 bytes nor an integral unitless Number in the Int64 range; the handler stops
+  before the block begins); **Since: Unreleased** — transaction keys.
 
 `runtime.randomStackUnderflow` reports an attempted pop across an active runtime
 boundary, while `runtime.randomScopeImbalance` reports scopes left open by a

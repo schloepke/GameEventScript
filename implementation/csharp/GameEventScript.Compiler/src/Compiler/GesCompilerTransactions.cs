@@ -19,7 +19,15 @@ internal static partial class GesCompiler
         {
             var outer = _transactionWrites;
             var writes = _transactionWrites = [];
-            _builder.TransactionBegin(transaction.Overwrite);
+            GesLabelRef? commit = null;
+            if (transaction.Key is { } keyExpression)
+            {
+                // The key is evaluated once, before the block begins, on the state before it.
+                var key = EmitExpressionForRead(keyExpression, context, new ExpressionState(context.RegisterCount));
+                commit = _builder.AddLabel("transaction_commit");
+                _builder.TransactionBegin(transaction.Overwrite, key, commit.Value);
+            }
+            else _builder.TransactionBegin(transaction.Overwrite);
             EmitStatements(transaction.Statements, context.CreateChild());
             foreach (var write in writes)
                 if (write.Type.IsInternal && NeedsNormalization(write.Record)) EmitNormalization(write, context);
@@ -31,6 +39,7 @@ internal static partial class GesCompiler
                 context.DeclareType(binding, "@" + GesHandleType.TransactionTypeName);
             }
 
+            if (commit is { } label) _builder.MarkLabel(label);
             _builder.TransactionCommit(handle);
         }
 

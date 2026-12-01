@@ -260,6 +260,12 @@ internal static class GesAstValidator
 
             case GesTransactionStatementNode transaction:
             {
+                if (transaction.Key is { } key)
+                {
+                    ValidateExpressionReferences(parsedScriptContext, key, callables, typeDefinitions, errors, scope.DeclaredTypes);
+                    ValidateTransactionKey(parsedScriptContext, key, callables, typeDefinitions, errors, scope.DeclaredTypes);
+                }
+
                 var transactionScope = ValidationScope.CreateChild(scope);
                 foreach (var nested in transaction.Statements)
                     ValidateStatementReferences(parsedScriptContext, nested, callables, typeDefinitions, errors, transactionScope);
@@ -717,6 +723,23 @@ internal static class GesAstValidator
         if (expression is GesConstantReferenceExpressionNode constant && constants.TryGetValue(constant.Name, out var value)) return InferImmutableBindingType(value, constants);
 
         return null;
+    }
+
+    // A key is a Text or an integral unitless Number; another statically known type can never be one
+    // (specs/Language.md#transaction-keys). The length and integrality of a computed value are checked at run time.
+    private static void ValidateTransactionKey(GesParsedScript parsedScriptContext, GesExpressionNode key, ValidationCallables callables,
+        IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions, GesValidationErrors errors, IReadOnlyDictionary<string, string> declaredTypes)
+    {
+        var type = ClassifyExpression(key, callables, typeDefinitions, declaredTypes, new CallableResults()).TypeName;
+        var valid = key switch
+        {
+            GesTextLiteralExpressionNode text => System.Text.Encoding.UTF8.GetByteCount(text.Value) is >= 1 and <= 128,
+            GesFloatLiteralExpressionNode floating => GesNumber.CanRepresentAsInteger(floating.Value),
+            _ => type is null or "text" or "integer" or "number" or "float"
+        };
+        if (valid) return;
+        errors.Add(parsedScriptContext, "A transaction key must be a Text of 1 to 128 UTF-8 bytes or an integral unitless Number.", "Text", GesDiagnosticSymbolKind.Type,
+            GesDiagnosticCodes.ValidateInvalidTransactionKey, key);
     }
 
     private static void ValidateSeedExpression(

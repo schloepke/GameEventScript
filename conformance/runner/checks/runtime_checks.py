@@ -15,7 +15,8 @@ from checks import numeric_checks as numeric
 LIMITS = {'maxProcessedMessagesPerRun', 'maxQueuedMessages', 'maxExecutionSteps', 'maxRegisterValues',
           'maxLoopIterations', 'maxCallDepth', 'maxRandomScopeDepth', 'maxRangeItems',
           'maxGeneratedCollectionItems', 'maxValueDepth', 'maxDiceCount', 'maxDiceSides', 'maxNamedTimers',
-          'maxPendingTransactions'}
+          'maxPendingTransactions', 'maxTransactionLog', 'maxIdempotencyKeys', 'maxIdempotencyKeysPerParty',
+          'idempotencyWindowMicroseconds'}
 
 
 def value(raw):

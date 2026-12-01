@@ -64,6 +64,26 @@ public sealed class GesRuntimeLimits
     public int MaxPendingTransactions { get; init; } = 64;
 
     /// <summary>
+    /// Specifies how many idempotency keys the host keeps at once (specs/HostRuntime.md#idempotency-keys).
+    /// </summary>
+    /// <remarks>
+    /// The default is 1024; a nonpositive value disables the limit. A new key beyond the limit rejects its transaction with
+    /// <see cref="GesTransactionReason.OwnerLimit"/> without dropping a live key.
+    /// </remarks>
+    public int MaxIdempotencyKeys { get; init; } = 1024;
+
+    /// <summary>
+    /// Specifies how many idempotency keys one party's change requests may hold at once in the host
+    /// (specs/HostRuntime.md#idempotency-keys).
+    /// </summary>
+    /// <remarks>
+    /// The default is 256; a nonpositive value disables the limit. A new key beyond the limit rejects only that party's
+    /// request with <see cref="GesTransactionReason.OwnerLimit"/>. The host's own blocks count only against
+    /// <see cref="MaxIdempotencyKeys"/>.
+    /// </remarks>
+    public int MaxIdempotencyKeysPerParty { get; init; } = 256;
+
+    /// <summary>
     /// Specifies the maximum number of opcodes one script handler may execute.
     /// </summary>
     /// <remarks>

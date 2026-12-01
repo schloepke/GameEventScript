@@ -270,6 +270,13 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   value, and `#ownerLimit` rejects what exceeds the limits. Store frame `6` adds a conflict count and
   `AnswerChange(..., conflicts)` sends it (specs/HostRuntime.md#parked-conflicts, specs/Language.md#parked-conflicts,
   specs/Network.md#store-frames). `transaction` is accepted as an argument label.
+- Keyed transactions: `transaction keyed by expression { … }` (also with `overwrite` and `let t be`) evaluates a Text of
+  1 to 128 UTF-8 bytes or an integral Number once before the block; a repeat of the key within the window
+  (`GesHostBuilder.WithIdempotencyWindow`, 60 s by default) runs nothing and binds the first transaction's id, which
+  stays readable while the key lives. Transient results leave the key free; `GesRuntimeLimits.MaxIdempotencyKeys`
+  (1024) and `MaxIdempotencyKeysPerParty` (256) bound the table with `#ownerLimit`. New codes
+  `validate.invalidTransactionKey` and `runtime.invalidTransactionKey`; `TransactionBegin` adds the `Keyed` flag `0x40`
+  (specs/Language.md#transaction-keys, specs/HostRuntime.md#idempotency-keys).
 - Deferred sends: `emit on change of @Unit(id) Changed(...)` (and `publish on`, with `creation`, `removal`,
   `success`, `failure` or `result` of a handle, store or transaction) sends the message once the event occurs;
   `every` with `named 'key'` repeats it until `cancel 'key'`, and `as name` binds the affected entry for the message

@@ -167,7 +167,7 @@ internal sealed class GesValidationErrors
                                                           FindNodeInStatements(seededRandom.Body.Statements, symbol),
                 GesTransactionStatementNode transaction => string.Equals(transaction.Binding, symbol, StringComparison.Ordinal)
                     ? transaction
-                    : FindNodeInStatements(transaction.Statements, symbol),
+                    : (transaction.Key is null ? null : FindNodeInExpression(transaction.Key, symbol)) ?? FindNodeInStatements(transaction.Statements, symbol),
                 GesVerbStatementNode verb => FindNodeInExpression(verb.Path, symbol) ?? (verb.Value is null ? null : FindNodeInExpression(verb.Value, symbol)),
                 _ => null
             };

@@ -294,6 +294,11 @@ internal static class GesProgramValidator
             if (!GesProgramEnumValidation.IsDefined(instruction.OpCode))
                 Throw(GesProgramFormatErrorCode.InvalidOpcode, $"Unknown opcode 0x{(byte)instruction.OpCode:X2}.", (ushort)GesSectionType.Code, index);
             ValidateInstructionOperands(program, indexedBindingIds, handleTypeNames, storeTypeNames, instruction, index, lists, checkedNames);
+            // A repeated keyed block continues at its own commit, which lies after the begin.
+            if (instruction.OpCode == GesBytecodeOpCode.TransactionBegin && (instruction.UnitAndFlags & 0x40) != 0
+                && (instruction.TargetAddress <= index || instruction.TargetAddress >= program.Code.Count
+                    || program.Code[instruction.TargetAddress].OpCode != GesBytecodeOpCode.TransactionCommit))
+                InvalidOperand("A keyed transaction begin must target a later transaction commit.", index);
         }
     }
 
@@ -476,8 +481,8 @@ internal static class GesProgramValidator
     private static int TransactionFlags(GesBytecodeOpCode opcode)
         => opcode switch
         {
-            GesBytecodeOpCode.TransactionBegin or GesBytecodeOpCode.TransactionArithmetic or GesBytecodeOpCode.TransactionCommit or GesBytecodeOpCode.MakeHandle => 0x20,
-            GesBytecodeOpCode.TransactionStore => 0x60,
+            GesBytecodeOpCode.TransactionArithmetic or GesBytecodeOpCode.TransactionCommit or GesBytecodeOpCode.MakeHandle => 0x20,
+            GesBytecodeOpCode.TransactionBegin or GesBytecodeOpCode.TransactionStore => 0x60,
             _ => 0,
         };
 
@@ -488,7 +493,9 @@ internal static class GesProgramValidator
         switch (instruction.OpCode)
         {
             case GesBytecodeOpCode.TransactionBegin:
-                return instruction.DestinationRegister == 0 && instruction.XRegister == 0 && instruction.YRegister == 0 && instruction.Payload == 0;
+                // A keyed begin reads its key from X and jumps to its commit at Y on a repeat.
+                return instruction.DestinationRegister == 0 && instruction.Payload == 0
+                    && ((instruction.UnitAndFlags & 0x40) != 0 || instruction.XRegister == 0 && instruction.YRegister == 0);
             case GesBytecodeOpCode.TransactionArithmetic:
                 return instruction.DestinationRegister == 0 && instruction.CU != ushort.MaxValue && (element || instruction.BU == 0)
                     && instruction.DU <= (ushort)GesTransactionOperator.Lower;

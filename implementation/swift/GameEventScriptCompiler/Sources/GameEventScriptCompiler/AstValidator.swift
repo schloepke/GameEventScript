@@ -119,11 +119,12 @@ final class GesAstValidator {
         buildHandleTypes()
     }
 
-    // Adds the built-in `@Transaction` and the internal types the sources declare with `handle`
+    // Adds the built-in `@Transaction` and `@Conflict` and the internal types the sources declare with `handle`
     // (specs/Language.md#internal-stores) to the declared handle types. A root may be a declared type or another internal
     // type; declarations resolve in any order.
     private func buildHandleTypes() {
         if handleTypes[GesHandleType.transactionTypeName] == nil { handleTypes[GesHandleType.transactionTypeName] = GesHandleType.transaction }
+        if handleTypes[GesHandleType.conflictTypeName] == nil { handleTypes[GesHandleType.conflictTypeName] = GesHandleType.conflict }
         var pending: [GesHandleDefinition] = []
         var declared: Set<String> = []
         for module in modules {
@@ -465,6 +466,9 @@ final class GesAstValidator {
     }
 
     private static func verbError(_ verb: GesVerbKind, _ target: GesVerbTarget) -> String? {
+        if target.type === GesHandleType.conflict && (verb != .remove || ![.entry, .parts, .store].contains(target.kind)) {
+            return "'@Conflict' holds the host's parked conflicts; a transaction can only 'remove' its entries."
+        }
         let field = target.field
         if let field, field.computed != nil { return "'\(field.name)' is computed by its record, so no verb sets it." }
         switch verb {

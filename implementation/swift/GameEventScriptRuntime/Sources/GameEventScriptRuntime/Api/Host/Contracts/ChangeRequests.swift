@@ -268,6 +268,16 @@ public struct GesChangeAnswer: Sendable {
     public let reason: GesTransactionReason
     /// The detail tag name of a rejection, or nil.
     public let detail: String?
+    /// The conflicts the owner parked in its `@Conflict` store for a rejection with `GesTransactionReason.conflict`
+    /// (specs/HostRuntime.md#parked-conflicts); 0 when it parked none.
+    public let conflicts: Int
+
+    init(transactionId: Int64, reason: GesTransactionReason, detail: String?, conflicts: Int = 0) {
+        self.transactionId = transactionId
+        self.reason = reason
+        self.detail = detail
+        self.conflicts = conflicts
+    }
 
     /// Whether the owner applied or rejected the request.
     public var status: GesChangeStatus { reason == .none ? .applied : .rejected }

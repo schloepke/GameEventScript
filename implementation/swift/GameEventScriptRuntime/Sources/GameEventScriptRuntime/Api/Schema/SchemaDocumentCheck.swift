@@ -8,7 +8,7 @@
 struct GesSchemaDocumentCheck {
     private static let missingField = "document.missingField"
     static let unknownField = "document.unknownField"
-    private static let fieldType = "document.fieldType"
+    static let fieldType = "document.fieldType"
     static let outOfRange = "document.outOfRange"
     private static let tooDeep = "document.tooDeep"
     private static let unexpectedVersion = "document.unexpectedVersion"

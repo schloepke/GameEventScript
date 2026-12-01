@@ -59,6 +59,7 @@ final class AdapterChanges: GesChangeAnswerSink {
         var item: [String: Any] = ["id": answer.transactionId, "author": request.author, "transaction": request.transaction, "status": answer.status == .applied ? "applied" : "rejected"]
         if answer.status == .rejected { item["reason"] = String(describing: answer.reason) }
         if let detail = answer.detail { item["detail"] = detail }
+        if answer.conflicts > 0 { item["conflicts"] = answer.conflicts }
         answers.append(item)
     }
 
@@ -81,27 +82,32 @@ final class AdapterChanges: GesChangeAnswerSink {
 
     // Gives the host the owner's answer to a sent request and reports whether the host still waited for it.
     static func receive(_ host: GameEventScriptHost, _ target: Input) throws -> Bool {
-        let (id, reason, detail) = try received(target)
-        return try host.receiveChangeAnswer(id, reason: reason, detail: detail)
+        let (id, reason, detail, conflicts) = try received(target)
+        return try host.receiveChangeAnswer(id, reason: reason, detail: detail, conflicts: conflicts)
     }
 
     static func validateReceive(_ target: Input) throws { _ = try received(target) }
 
-    private static func received(_ target: Input) throws -> (Int64, GesTransactionReason, String?) {
+    private static func received(_ target: Input) throws -> (Int64, GesTransactionReason, String?, Int) {
         try Validation.fields(target, ["id", "decision"])
         guard let id = target["id"]?.integerValue, id >= 0 else { throw ConformanceExecutionError.invalidInput("Invalid received change answer.") }
         let raw = try target.required("decision")
         if let word = raw.stringValue {
             guard word == "accept" else { throw ConformanceExecutionError.invalidInput("Invalid received change answer.") }
-            return (Int64(id), .none, nil)
+            return (Int64(id), .none, nil, 0)
         }
-        try Validation.fields(raw, ["reject"], optional: ["detail"])
+        try Validation.fields(raw, ["reject"], optional: ["detail", "conflicts"])
         let name = try raw.text("reject").lowercased()
         guard let reason = GesTransactionReason.allCases.first(where: { String(describing: $0).lowercased() == name }), reason != .none else {
             throw ConformanceExecutionError.invalidInput("A rejection has a reason.")
         }
         if let detail = raw["detail"], detail.stringValue == nil { throw ConformanceExecutionError.invalidInput("Invalid rejection detail.") }
-        return (Int64(id), reason, raw["detail"]?.stringValue)
+        var conflicts = 0
+        if let count = raw["conflicts"] {
+            guard let value = count.integerValue, let fits = Int32(exactly: value) else { throw ConformanceExecutionError.invalidInput("Invalid conflict count.") }
+            conflicts = Int(fits)
+        }
+        return (Int64(id), reason, raw["detail"]?.stringValue, conflicts)
     }
 
     static func validateSubmit(_ target: Input) throws { _ = try request(target) }

@@ -368,6 +368,12 @@ public struct GesSchemaReader {
         bits = GesBitReader(data: data, byteLimit: byteLimit)
     }
 
+    // Starts reading one field's encoding at a node, as the matching writer starts writing it.
+    init(_ schema: GesBoundSchema, data: UnsafeRawBufferPointer, start: Int) {
+        self.init(schema, data: data)
+        cursor = start
+    }
+
     /// Reads which member of a message set follows, and selects it.
     /// - Returns: The member's index in declared order.
     /// - Throws: `GesWireError` when the data is invalid.

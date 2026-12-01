@@ -165,7 +165,7 @@ enum NetworkApiObservations {
                     } else {
                         throw GesApiError.invalidArgument("No such reason.")
                     }
-                    trace.append("\(name) answer \(try connection.answerChange(kept, reason: reason, detail: step["detail"]?.stringValue))")
+                    trace.append("\(name) answer \(try connection.answerChange(kept, reason: reason, detail: step["detail"]?.stringValue, conflicts: step["conflicts"]?.integerValue.map { Int($0) } ?? 0))")
                 default: try connection.setSendBudgetBytesPerSecond(integer(step.required("bytesPerSecond")))
                 }
             } catch GesApiError.invalidOperation {
@@ -378,7 +378,7 @@ enum NetworkApiObservations {
                     trace.append("\(name) operation \(operation.verb) \(operation.typeName) \(entry) \(operation.field ?? "-") \(operation.index) \(operand)\(operation.base.map { " " + AdapterChanges.baseText($0) } ?? "")")
                 }
             case .changeAnswered:
-                trace.append("\(name) changeAnswered \(next.route) \(next.transaction) \(next.reason == .none ? "applied" : "\(next.reason)") \(next.detail.isEmpty ? "-" : next.detail)")
+                trace.append("\(name) changeAnswered \(next.route) \(next.transaction) \(next.reason == .none ? "applied" : "\(next.reason)") \(next.detail.isEmpty ? "-" : next.detail)\(next.conflicts > 0 ? " \(next.conflicts)" : "")")
             }
         }
     }

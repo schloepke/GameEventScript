@@ -912,6 +912,35 @@ public enum GesSchemaValues {
         }
     }
 
+    // The value a byte base encodes, as changeBase wrote it through the state schema: the entry, a field or one list
+    // element. Nothing for a hashed or absent base, a type without a parameterless schema or bytes that do not decode.
+    static func baseValue(_ type: GesHandleType, _ base: GesChangeBase?, _ field: String?, _ index: Int) throws -> GesValue {
+        guard let base, base.kind == .bytes, let schema = type.baseSchema else { return .nothing }
+        do {
+            guard let field else { return try decode(schema, base.bytes).value }
+            var node = -1
+            var candidate = 0
+            while candidate < schema.nodes.count {
+                if schema.infos[candidate].name == field {
+                    node = candidate
+                    break
+                }
+                candidate = schema.nodes[candidate].next
+            }
+            if node < 0 { return .nothing }
+            if index > 0 { node += 1 }
+            let start = node
+            return try base.bytes.withUnsafeBytes { bytes in
+                var reader = GesSchemaReader(schema, data: bytes, start: start)
+                return try decodeNode(&reader, schema, start)
+            }
+        } catch is GesWireError {
+            return .nothing
+        } catch is GesMessageFormatError {
+            return .nothing
+        }
+    }
+
     private static func wireBase(_ schema: GesBoundSchema, _ state: GesValue, _ field: String?, _ index: Int) throws -> GesChangeBase? {
         var node = -1
         var value = state

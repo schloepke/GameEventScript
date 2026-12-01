@@ -125,7 +125,7 @@ public enum GesNetworkEventKind: Sendable, Equatable {
     case changeRequested
     /// The owner answered a change request this side sent through `GesNetworkConnection.changeRoute`:
     /// `GesNetworkEvent.transaction`, `GesNetworkEvent.reason` and `GesNetworkEvent.detail` are the arguments of
-    /// `GameEventScriptHost.receiveChangeAnswer(_:reason:detail:)`. `GesNetworkEvent.route` tells the store index of the
+    /// `GameEventScriptHost.receiveChangeAnswer(_:reason:detail:conflicts:)`. `GesNetworkEvent.route` tells the store index of the
     /// request's first operation.
     case changeAnswered
 }
@@ -161,6 +161,9 @@ public struct GesNetworkEvent {
     /// The reason of a `GesNetworkEventKind.changeAnswered` event: `GesTransactionReason.none` when the owner applied the
     /// request, otherwise the reason it rejected it with; `GesTransactionReason.none` for other events.
     public var reason: GesTransactionReason = .none
+    /// The number of conflicts the owner parked a `GesNetworkEventKind.changeAnswered` event's request with, whose reason
+    /// is then `GesTransactionReason.conflict`; 0 for other answers and events.
+    public var conflicts = 0
 }
 
 /// The limits and timings of a connection. Times are microseconds.

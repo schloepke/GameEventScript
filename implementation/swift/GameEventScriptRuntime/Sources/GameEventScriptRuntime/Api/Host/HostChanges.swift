@@ -74,14 +74,18 @@ extension GameEventScriptHost {
     ///   - transactionId: This host's transaction id of the block, as `GesChangeRoute.send(_:operations:)` named it.
     ///   - reason: `GesTransactionReason.none` when the owner applied the request, otherwise the reason it rejected it with.
     ///   - detail: The detail tag name of a rejection, without `#`, or `nil`.
+    ///   - conflicts: The conflicts the owner parked for a rejection with `GesTransactionReason.conflict`, from
+    ///     `GesChangeAnswer.conflicts` (specs/HostRuntime.md#parked-conflicts); 0 otherwise.
     /// - Returns: Whether the transaction was pending; an expired, settled or unknown one is not.
-    /// - Throws: ``GesApiError/invalidArgument(_:)`` when `detail` is no tag name or comes with an application.
+    /// - Throws: ``GesApiError/invalidArgument(_:)`` when `detail` is no tag name or comes with an application, or
+    ///   `conflicts` is negative or comes with another reason than `GesTransactionReason.conflict`.
     @discardableResult
-    public func receiveChangeAnswer(_ transactionId: Int64, reason: GesTransactionReason, detail: String? = nil) throws(GesApiError) -> Bool {
+    public func receiveChangeAnswer(_ transactionId: Int64, reason: GesTransactionReason, detail: String? = nil, conflicts: Int = 0) throws(GesApiError) -> Bool {
         if let detail, reason == .none || !GesText.isLowerName(detail) { throw .invalidArgument("'\(detail)' is no detail of this answer.") }
+        if conflicts < 0 || (conflicts > 0 && reason != .conflict) { throw .invalidArgument("\(conflicts) conflicts do not fit this answer.") }
         guard let index = pendingChanges.firstIndex(where: { $0.id == transactionId && $0.sink == nil }) else { return false }
         let change = pendingChanges.remove(at: index)
-        settleChange(change, reason, detail)
+        settleChange(change, reason, detail, conflicts)
         return true
     }
 
@@ -113,10 +117,11 @@ extension GameEventScriptHost {
                 try replay(operation)
                 if storage.rejected { break }
             }
-            if !changeMismatches.isEmpty { try checkConflicts() }
+            if !changeMismatches.isEmpty { try checkConflicts(request) }
         }
 
-        if !storage.rejected && storage.checkProposal() {
+        // A parked request runs no handler: its commit writes only its `@Conflict` entries.
+        if !storage.rejected && storage.parked == 0 && storage.checkProposal() {
             var changes: [(entry: GesHandle, current: GesValue, proposed: GesValue)] = []
             storage.collectChanges(&changes)
             if !changes.isEmpty { runChangeRequestHandlers(request, changes) }
@@ -133,7 +138,7 @@ extension GameEventScriptHost {
         let id = try storage.commit(observer, vm)
         if !storage.events.isEmpty { fireStoreWatchers() }
         let reason = storage.log.outcome(id) ?? .none
-        sink.changeAnswered(request, answer: GesChangeAnswer(transactionId: id, reason: reason, detail: storage.log.detail(id)))
+        sink.changeAnswered(request, answer: GesChangeAnswer(transactionId: id, reason: reason, detail: storage.log.detail(id), conflicts: storage.log.conflicts(id)))
     }
 
     // The route of each type the request changes, in first-named order: the host owns it, through its storage or a native
@@ -174,18 +179,105 @@ extension GameEventScriptHost {
     }
 
     // Decides the mismatched bases after the replay (specs/HostRuntime.md#change-bases): a path whose replayed value equals
-    // the owner's committed one is merged away; any other, or a replay that failed, rejects the request with #conflict.
-    private func checkConflicts() throws {
-        var conflict = storage.rejected
-        for (operation, current) in changeMismatches {
-            if conflict { break }
+    // the owner's committed one is merged away. A replay that failed rejects the request with #conflict, and so do the other
+    // conflicts unless every one is on a type declared `conflicts keep` that the host stores itself: those park the request
+    // (specs/HostRuntime.md#parked-conflicts).
+    private func checkConflicts(_ request: GesChangeRequest) throws {
+        defer { changeMismatches.removeAll(keepingCapacity: true) }
+        if storage.rejected {
+            storage.override(.conflict)
+            return
+        }
+        var keep = true
+        var count = 0
+        for index in changeMismatches.indices {
+            let (operation, current) = changeMismatches[index]
             let store = storage.store(operation.typeName)!
             let replayed = try Self.pathBase(store, storage.stagedState(store, operation.entry!), operation)
-            conflict = current == nil || replayed == nil || current != replayed
+            if let current, let replayed, current == replayed { continue }
+            changeMismatches[count] = (operation, current)
+            count += 1
+            if store.type.conflicts != .keep || store.readOnly { keep = false }
         }
-        changeMismatches.removeAll(keepingCapacity: true)
-        if conflict { storage.override(.conflict) }
+        changeMismatches.removeSubrange(count...)
+        if count == 0 { return }
+        if keep { try park(request, changeMismatches) } else { storage.override(.conflict) }
     }
+
+    // Parks a request's conflicts: one `@Conflict` entry per conflicting path, keyed by the owner's transaction id of the
+    // request, which its commit writes instead of the request's changes. A type over its conflict limit or a value that
+    // prints longer than the host's limit rejects the request with #ownerLimit.
+    private func park(_ request: GesChangeRequest, _ conflicts: [(GesChangeOperation, GesChangeBase?)]) throws {
+        let parked = storage.conflicts
+        let root = GesValue.integer(storage.log.lastId + 1)
+        var entries: [(key: GesHandle, fields: [GesValue])] = []
+        entries.reserveCapacity(conflicts.count)
+        for (operation, _) in conflicts {
+            let store = storage.store(operation.typeName)!
+            let entry = operation.entry!
+            let entryText = GesHandle.fromWire(typeName: entry.typeName, id: entry.id, version: .nothing, part: entry.part, isKeyed: entry.isKeyed).description
+            let path = operation.field.map { operation.index > 0 ? "\($0)[\(operation.index)]" : $0 } ?? ""
+            let part = String(entryText.dropFirst()) + "/" + path
+            if part.utf8.count > GesHandleType.conflictPartLength {
+                storage.reject(.ownerLimit)
+                return
+            }
+            let key = GesHandle.fromWire(typeName: GesHandleType.conflictTypeName, id: root, version: .nothing, part: try! .text(part), isKeyed: true)
+            if entries.contains(where: { $0.key == key }) { continue }
+            let slot = store.find(entry)
+            let base = try GesSchemaValues.baseValue(store.type, operation.base, operation.field, operation.index)
+            guard let baseText = try conflictText(base),
+                let currentText = try conflictText(Self.pathValue(slot >= 0 ? store.record(slot) : .nothing, operation)),
+                let proposedText = try conflictText(Self.pathValue(storage.stagedState(store, entry), operation))
+            else {
+                storage.reject(.ownerLimit)
+                return
+            }
+            let fields: [GesValue] = [
+                .integer(Int64(request.author)), baseText, currentText, try! .text(entryText), try! .text(path), proposedText, .integer(request.transaction),
+            ]
+            entries.append((key, fields))
+        }
+
+        // A type keeps at most its limit of parked conflicts, those of earlier requests included.
+        for (operation, _) in conflicts {
+            let type = storage.store(operation.typeName)!.type
+            let prefix = type.name + ":"
+            var held = 0
+            for slot in 0..<parked.count where parked.key(slot).part.asText.hasPrefix(prefix) { held += 1 }
+            for (key, _) in entries where key.part.asText.hasPrefix(prefix) { held += 1 }
+            if held <= type.maxConflicts { continue }
+            storage.reject(.ownerLimit)
+            return
+        }
+
+        storage.park(entries.count)
+        for (key, fields) in entries {
+            let row = storage.upsert(parked, key)
+            for (field, value) in fields.enumerated() { storage.setField(row, field, value) }
+        }
+    }
+
+    // The value of an operation's path in an entry state: the state, a field or one list element; Nothing when it is absent.
+    private static func pathValue(_ state: GesValue, _ operation: GesChangeOperation) -> GesValue {
+        guard !state.isNothing, let field = operation.field else { return state }
+        let value = state.asMap?.get(field) ?? .nothing
+        if operation.index == 0 { return value }
+        guard value.valueKind == .list else { return .nothing }
+        let list = value.asList
+        return operation.index <= list.count ? list[operation.index - 1] : .nothing
+    }
+
+    // The printed text of a parked value, Nothing for an absent one; nil when it prints longer than the host's limit.
+    private func conflictText(_ value: GesValue) throws -> GesValue? {
+        if value.isNothing || !GesDocumentFormatter.isPrintable(value, handles: true) { return .nothing }
+        let printed = try GesDocumentFormatter.format(value, Self.conflictFormat, handles: true)
+        if printed.utf8.count > storage.conflictTextLimit { return nil }
+        return GesValue.text(printed)
+    }
+
+    // One line, so a parked value's text does not depend on a layout.
+    private static let conflictFormat = GesDocumentFormat(lineWidth: .max)
 
     // The base of an operation's path in an entry state; absent for a missing entry, nil when the value cannot be encoded.
     private static func pathBase(_ store: GesInternalStore, _ state: GesValue, _ operation: GesChangeOperation) throws -> GesChangeBase? {
@@ -467,11 +559,11 @@ extension GameEventScriptHost {
         return fields
     }
 
-    private func settleChange(_ change: PendingChange, _ reason: GesTransactionReason, _ detail: String?) {
-        storage.log.settle(change.id, reason, detail)
+    private func settleChange(_ change: PendingChange, _ reason: GesTransactionReason, _ detail: String?, _ conflicts: Int = 0) {
+        storage.log.settle(change.id, reason, detail, conflicts: conflicts)
         if reason == .none { observer?.transactionCommitted(id: change.id, delta: 0) } else { observer?.transactionRejected(id: change.id, reason: reason) }
-        change.sink?.changeAnswered(change.request!, answer: GesChangeAnswer(transactionId: change.id, reason: reason, detail: detail))
-        fireTransactionWatchers(change.id, reason)
+        change.sink?.changeAnswered(change.request!, answer: GesChangeAnswer(transactionId: change.id, reason: reason, detail: detail, conflicts: conflicts))
+        fireTransactionWatchers(change.id, reason, conflicts)
     }
 
     // Answers the pending requests whose deadline passed with Unreachable.

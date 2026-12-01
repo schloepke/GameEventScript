@@ -116,6 +116,7 @@ public final class GameEventScriptHost {
         storage = GesStorage(logCapacity: limits.maxTransactionLog)
         storage.pendingLimit = limits.maxPendingTransactions
         handleResolvers[GesHandleType.transactionTypeName] = GesHandleBinding(type: .transaction, resolver: storage.log)
+        handleResolvers[GesHandleType.conflictTypeName] = GesHandleBinding(type: .conflict, resolver: storage.conflicts)
     }
 
     /// Creates mutable configuration for independent hosts; equivalent to `GesHostBuilder()`.
@@ -1556,7 +1557,7 @@ extension GameEventScriptHost {
             guard key!.id.kind == .integer else { return false }
             // A pending transaction waits for its owner's answer; a settled one fires at once or never.
             if let reason = storage.log.outcome(key!.id.asInteger) {
-                holds = Self.outcomeHolds(condition, reason)
+                holds = Self.outcomeHolds(condition, reason, storage.log.conflicts(key!.id.asInteger))
                 if !holds { return false }
             } else if !storage.log.isPending(key!.id.asInteger) {
                 return false
@@ -1670,24 +1671,26 @@ extension GameEventScriptHost {
         storage.events.removeAll(keepingCapacity: true)
     }
 
-    private static func outcomeHolds(_ condition: GesWatchCondition, _ reason: GesTransactionReason) -> Bool {
+    // A parked transaction is a failure with conflicts (specs/Language.md#parked-conflicts).
+    private static func outcomeHolds(_ condition: GesWatchCondition, _ reason: GesTransactionReason, _ conflicts: Int) -> Bool {
         switch condition {
         case .success: reason == .none
         case .failure: reason != .none
+        case .conflict: reason == .conflict && conflicts > 0
         case .result: true
         default: false
         }
     }
 
     // Fires or ends the deferred sends that wait for a pending transaction the owner settled, in setup order.
-    func fireTransactionWatchers(_ id: Int64, _ reason: GesTransactionReason) {
+    func fireTransactionWatchers(_ id: Int64, _ reason: GesTransactionReason, _ conflicts: Int) {
         if watchers.isEmpty { return }
         firingWatchers.removeAll(keepingCapacity: true)
         for watcher in watchers where watcher.mode == .transaction && watcher.key!.id.asInteger == id { firingWatchers.append(watcher) }
         for position in firingWatchers.indices {
             let watcher = firingWatchers[position]
             if !watcher.watching { continue }
-            if Self.outcomeHolds(watcher.condition, reason) { fire(watcher, watcher.key!, removal: false) } else { endWatching(watcher) }
+            if Self.outcomeHolds(watcher.condition, reason, conflicts) { fire(watcher, watcher.key!, removal: false) } else { endWatching(watcher) }
         }
         firingWatchers.removeAll(keepingCapacity: true)
     }

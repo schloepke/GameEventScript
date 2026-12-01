@@ -40,7 +40,7 @@ extension GesSyntaxParser {
 
     /// The keyword tokens that may spell an argument label besides identifiers, such as `to:`; other keywords are not
     /// labels. The Compiler binder reads labels by the same set.
-    @_spi(Syntax) public static let labelKeywords: Set<GesTokenKind> = intrinsicNames.union([.to, .nothing, .mathConstantPi, .mathConstantE, .mathConstantTau, .mathConstantInfinity])
+    @_spi(Syntax) public static let labelKeywords: Set<GesTokenKind> = intrinsicNames.union([.to, .transaction, .nothing, .mathConstantPi, .mathConstantE, .mathConstantTau, .mathConstantInfinity])
 
     static let combinedSelectors: Set<String> = [":cartesian", ":lockstep", ":zip", ":union", ":intersect", ":difference"]
 

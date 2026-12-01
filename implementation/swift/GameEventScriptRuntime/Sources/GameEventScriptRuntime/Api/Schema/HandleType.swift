@@ -129,6 +129,21 @@ public final class GesHandleType: @unchecked Sendable {
         hasPart: false
     )
 
+    /// The name of the built-in internal type of parked conflicts (specs/Language.md#parked-conflicts).
+    @_spi(Compiler) public static let conflictTypeName = "Conflict"
+
+    /// The most UTF-8 bytes of a `@Conflict` part: the handle text without `@`, `/` and the path.
+    static let conflictPartLength = 65535
+
+    /// The built-in `@Conflict`: keyed by the owner's transaction id, with the conflicting entry and path as its Text part.
+    @_spi(Compiler) public static let conflict = GesHandleType(
+        internal: conflictTypeName,
+        stateName: conflictTypeName,
+        key: GesHandleKey(isText: true, minimum: 0, maximum: 0, maxLength: Int64(conflictPartLength)),
+        root: transaction,
+        hasPart: true
+    )
+
     /// Creates a key of an internal type.
     @_spi(Compiler) public static func internalKey(_ isText: Bool, _ minimum: Int64, _ maximum: Int64, _ maxLength: Int64) -> GesHandleKey {
         GesHandleKey(isText: isText, minimum: minimum, maximum: maximum, maxLength: maxLength)

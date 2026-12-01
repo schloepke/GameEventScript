@@ -7,7 +7,7 @@ extension GameEventScriptHost {
     /// fields.
     ///
     /// - Parameter types: The handle type names without `@`, in section order; nil prints every type the host owns in
-    ///   code-point order of the names.
+    ///   code-point order of the names, `@Conflict` only while it holds parked conflicts.
     /// - Returns: The store document, or an empty text when no type is printed.
     /// - Throws: ``GesApiError/invalidArgument(_:)`` when `types` names a type twice or a type the host does not own: an
     ///   unknown type, a cache, `@Transaction` or an internal type no loaded Program declares;
@@ -22,7 +22,8 @@ extension GameEventScriptHost {
             }
             names = types
         } else {
-            names = storage.allStores.map(\.type.name).filter { printedFields($0) != nil }
+            // `@Conflict` always exists, but is printed by default only while it holds parked conflicts.
+            names = storage.allStores.filter { $0 !== storage.conflicts || $0.count > 0 }.map(\.type.name).filter { printedFields($0) != nil }
             names.sort { $0.unicodeScalars.lexicographicallyPrecedes($1.unicodeScalars) }
         }
 
@@ -39,7 +40,8 @@ extension GameEventScriptHost {
     // constructor's arguments, so never a computed field. Nil when the host does not own the type.
     private func printedFields(_ name: String) -> [Bool]? {
         guard let binding = handleResolvers[name], binding.type !== GesHandleType.transaction, let store = storage.store(name) else { return nil }
-        if !binding.type.isInternal { return [Bool](repeating: true, count: store.fieldCount) }
+        // Parked conflicts have no constructor; a document writes all their fields.
+        if !binding.type.isInternal || binding.type === GesHandleType.conflict { return [Bool](repeating: true, count: store.fieldCount) }
         guard let (program, constructor) = stateConstructor(binding.type) else { return nil }
         let strings = program.program.stringConstants
         let arguments = Set(constructor.argumentNames.map { Array(strings[Int($0)].unicodeScalars) })

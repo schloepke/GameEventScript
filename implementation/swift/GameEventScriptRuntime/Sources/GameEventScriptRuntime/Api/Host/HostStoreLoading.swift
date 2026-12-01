@@ -38,7 +38,9 @@ extension GameEventScriptHost {
             handleTypes.append(handleResolvers[name]!.type)
         }
         if reason != .none { return try commitLoad(nil, reason) }
-        let builder = constructors.isEmpty ? nil : InternalStates(self, constructors)
+        // Parked conflicts are read without a constructor, but through the host's builder like every internal type.
+        let conflicts = handleTypes.contains { $0 === GesHandleType.conflict }
+        let builder = constructors.isEmpty && !conflicts ? nil : InternalStates(self, constructors)
         if let builder {
             // The defaults of an internal store come from its constructor without arguments.
             for type in handleTypes {
@@ -107,7 +109,7 @@ extension GameEventScriptHost {
         if binding.type === GesHandleType.transaction { return .readOnly }
         guard let store = storage.store(name) else { return .notOwned }
         if store.readOnly { return .readOnly }
-        if !binding.type.isInternal { return .none }
+        if !binding.type.isInternal || binding.type === GesHandleType.conflict { return .none }
         guard let constructor = stateConstructor(binding.type) else { return .notOwned }
         constructors[name] = constructor
         return .none
@@ -190,6 +192,7 @@ extension GameEventScriptHost {
         }
 
         func build(_ type: GesHandleType, _ written: GesValue) -> Result<GesValue, GesInternalStateFailure> {
+            if type === GesHandleType.conflict { return Self.buildConflict(written) }
             let (program, constructor) = constructors[type.name]!
             let map = written.asMap!
             let strings = program.program.stringConstants
@@ -214,6 +217,29 @@ extension GameEventScriptHost {
                 return .failure(GesInternalStateFailure(field: names[index], code: GesSchemaDocumentCheck.outOfRange, message: "The field \(names[index]) of :\(type.stateName) breaks its rule."))
             }
             return .success(state)
+        }
+
+        // A parked conflict: its author and transaction are integral Numbers, its other fields Texts, each one optional.
+        private static func buildConflict(_ written: GesValue) -> Result<GesValue, GesInternalStateFailure> {
+            let map = written.asMap!
+            let names = GesInternalStore.conflictFields
+            var values = [GesValue](repeating: .nothing, count: names.count)
+            for index in map.keyStorage.indices {
+                let name = map.keyStorage[index]
+                guard index < map.textCount, let slot = names.firstIndex(where: { GesText.scalarEqual($0, name) }) else {
+                    return .failure(GesInternalStateFailure(field: name, code: GesSchemaDocumentCheck.unknownField, message: "A parked conflict has no field \(name)."))
+                }
+                let value = map.value(at: index)
+                let number = name == "author" || name == "transaction"
+                let fits = number ? value.valueKind == .integer && value.unit == .none : value.valueKind == .text
+                if !fits {
+                    return .failure(
+                        GesInternalStateFailure(field: name, code: GesSchemaDocumentCheck.fieldType, message: "The field \(name) of a parked conflict is \(number ? "an integral :Number" : "a :Text").")
+                    )
+                }
+                values[slot] = value
+            }
+            return .success(.record(typeName: GesHandleType.conflictTypeName, fields: GesValueMap(canonicalKeys: names, values: values)))
         }
 
         private func construct(_ program: GesLinkedProgram, _ constructor: GesBindingSegment.Entry, _ arguments: [GesValue]) -> Result<GesValue, GesRuntimeError> {

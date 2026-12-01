@@ -87,6 +87,8 @@ enum GesVerbPaths {
             }
             guard let external = externalRecord(type, path.location) else { return .failure(.init("'@\(typeName)' has no state, so a transaction cannot change it.")) }
             record = external
+        } else if type === GesHandleType.conflict {
+            record = conflictRecord(path.location)
         } else if let declared = types[type.stateName] {
             record = declared
         } else {
@@ -124,6 +126,18 @@ enum GesVerbPaths {
                     location: location
                 )
             },
+            location: location
+        )
+    }
+
+    // The fields of a parked conflict, which the host writes; scripts only read and remove its entries.
+    private static func conflictRecord(_ location: GesSourceLocation) -> GesRecord {
+        let fields: [(String, String)] = [
+            ("author", "number"), ("base", "text"), ("current", "text"), ("entry", "text"), ("path", "text"), ("proposed", "text"), ("transaction", "number"),
+        ]
+        return GesRecord(
+            name: GesHandleType.conflictTypeName,
+            fields: fields.map { GesField(name: $0.0, type: $0.1, label: nil, minimum: nil, maximum: nil, computed: nil, fallback: nil, location: location) },
             location: location
         )
     }

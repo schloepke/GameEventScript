@@ -174,7 +174,7 @@ extension GesCompiler {
     // host keeps its store; an external root becomes a HandleType binding, which checks its schema hash.
     func addStoreTypes() {
         for type in handleTypes.values {
-            if !type.isInternal || type === GesHandleType.transaction { continue }
+            if !type.isInternal || type === GesHandleType.transaction || type === GesHandleType.conflict { continue }
             let root = type.root
             if let root, !root.isInternal { namedHandleTypes.insert(root.name) }
             let id = StoreKeyBounds(root == nil ? type.id : nil)

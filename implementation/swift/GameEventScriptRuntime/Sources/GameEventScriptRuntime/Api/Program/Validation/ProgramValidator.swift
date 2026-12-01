@@ -204,8 +204,8 @@ enum GesProgramValidator {
             guard start < end, GesText.isUpperName(String(name[start..<end])) else { return false }
             name = name[..<open]
         }
-        // The host's transaction log owns the built-in `@Transaction`, which needs no binding.
-        if name == Substring(GesHandleType.transactionTypeName) { return true }
+        // The host owns the built-in `@Transaction` and `@Conflict`, which need no binding.
+        if name == Substring(GesHandleType.transactionTypeName) || name == Substring(GesHandleType.conflictTypeName) { return true }
         return handleTypeNames.contains(String(name))
     }
 
@@ -267,9 +267,13 @@ enum GesProgramValidator {
             } else if operand == .storeName {
                 if Int(i.word1) >= p.stringConstants.count { throw failure(.invalidStringIndex, 16, index) }
                 // An internal store has a StoreType binding, an external handle type its HandleType binding; the host's
-                // log @Transaction needs none.
+                // log @Transaction and its @Conflict need none.
                 let storeName = p.stringConstants[Int(i.word1)]
-                if !storeTypeNames.contains(storeName) && !handleTypeNames.contains(storeName) && storeName != GesHandleType.transactionTypeName { throw failure(.invalidOperand, 16, index) }
+                if !storeTypeNames.contains(storeName) && !handleTypeNames.contains(storeName) && storeName != GesHandleType.transactionTypeName
+                    && storeName != GesHandleType.conflictTypeName
+                {
+                    throw failure(.invalidOperand, 16, index)
+                }
             } else if operand.isString {
                 let stringIndex = operand == .customTypeName ? i.word2 : i.word1
                 if Int(stringIndex) >= p.stringConstants.count { throw failure(.invalidStringIndex, 16, index) }

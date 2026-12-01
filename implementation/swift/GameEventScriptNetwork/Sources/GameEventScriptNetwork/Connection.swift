@@ -703,13 +703,14 @@ public final class GesNetworkConnection {
             code: entry.code,
             detail: entry.detail,
             byPeer: entry.byPeer,
-            transferId: entry.kind == .tick ? -1 : entry.transferId,
+            transferId: entry.kind == .tick || answer ? -1 : entry.transferId,
             bytes: answer ? 0 : entry.bytes,
             total: answer ? 0 : entry.total,
             tickNumber: entry.kind == .tick ? entry.transferId : -1,
             changeRequest: entry.item,
             transaction: answer ? entry.bytes : 0,
-            reason: answer ? GesTransactionReason(rawValue: UInt16(entry.total)) ?? .none : .none
+            reason: answer ? GesTransactionReason(rawValue: UInt16(entry.total)) ?? .none : .none,
+            conflicts: answer ? entry.transferId : 0
         )
     }
 

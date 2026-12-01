@@ -119,6 +119,9 @@ public struct GesNetworkEndEvent {
     /// The reason of a `GesNetworkEndEventKind.changeAnswered` event: `GesTransactionReason.none` when the owner applied the
     /// request; `GesTransactionReason.none` for other events.
     public let reason: GesTransactionReason
+    /// The number of conflicts the owner parked a `GesNetworkEndEventKind.changeAnswered` event's request with, whose
+    /// reason is then `GesTransactionReason.conflict`; 0 for other answers and events.
+    public let conflicts: Int
 
     init(_ kind: GesNetworkEndEventKind, client: Int, source: GesNetworkEvent, security: GesNetworkSecurity) {
         self.kind = kind
@@ -136,6 +139,7 @@ public struct GesNetworkEndEvent {
         changeRequest = source.changeRequest
         transaction = source.transaction
         reason = source.reason
+        conflicts = source.conflicts
     }
 
     init(_ kind: GesNetworkEndEventKind, client: Int, security: GesNetworkSecurity) {
@@ -154,6 +158,7 @@ public struct GesNetworkEndEvent {
         changeRequest = nil
         transaction = 0
         reason = .none
+        conflicts = 0
     }
 
     // Translates a connection event kind into an end event kind.

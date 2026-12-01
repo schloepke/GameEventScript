@@ -37,7 +37,7 @@ extension GameEventScriptHost {
     public func entryBytes(of typeName: String) -> Int64 { storage.store(typeName)?.maxEntryBytes ?? 0 }
 
     /// Takes a read-only snapshot of the internal stores of this host, one table per handle type in type-name order, for
-    /// tools and consoles.
+    /// tools and consoles; `@Conflict` appears only while it holds parked conflicts.
     ///
     /// - Returns: The stores with their entries in key order; the snapshot does not change with later transactions.
     /// - Throws: ``GesApiError/invalidOperation(_:)`` when the host is executing a callback.
@@ -47,6 +47,8 @@ extension GameEventScriptHost {
         for store in storage.allStores {
             // A native source's entries are its own, not the host's storage.
             if store.source != nil { continue }
+            // `@Conflict` always exists, but appears only while it holds parked conflicts.
+            if store === storage.conflicts && store.count == 0 { continue }
             let fields = (0..<store.fieldCount).map { store.fieldName($0) }
             let handles = (0..<store.count).map { store.key($0) }
             let records = (0..<store.count).map { store.record($0) }

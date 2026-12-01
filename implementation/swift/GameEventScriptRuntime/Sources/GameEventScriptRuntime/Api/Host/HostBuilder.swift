@@ -93,8 +93,8 @@ public final class GesHostBuilder {
     /// - Parameters:
     ///   - resolver: The resolver. It is shared by every host this builder builds afterwards.
     ///   - type: The handle type, from a schema set.
-    /// - Throws: An invalid-argument API error when the type is named `Transaction`, which the host's transaction log
-    ///   owns, or already has a source: a resolver, the host's storage or a native source.
+    /// - Throws: An invalid-argument API error when the type is named `Transaction` or `Conflict`, which the host owns,
+    ///   or already has a source: a resolver, the host's storage or a native source.
     @discardableResult public func withHandleResolver(_ resolver: any GesHandleResolver, for type: GesHandleType) throws -> Self {
         try addSource(GesHandleBinding(type: type, resolver: resolver, kind: .resolver))
     }
@@ -105,7 +105,7 @@ public final class GesHostBuilder {
     ///
     /// - Parameter type: The external handle type, from a schema set.
     /// - Throws: An invalid-argument API error when the type is internal, has no state, uses an external digest as its
-    ///   version, is named `Transaction` or already has a source.
+    ///   version, is named `Transaction` or `Conflict` or already has a source.
     @discardableResult public func withHandleStorage(_ type: GesHandleType) throws -> Self {
         if type.isInternal { throw GesApiError.invalidArgument("An internal handle type is stored by the Programs that declare it.") }
         if !type.hasState { throw GesApiError.invalidArgument("The host stores only handle types with a state.") }
@@ -121,8 +121,8 @@ public final class GesHostBuilder {
     /// - Parameters:
     ///   - source: The source. It is shared by every host this builder builds afterwards.
     ///   - type: The external handle type, from a schema set.
-    /// - Throws: An invalid-argument API error when the type is internal, has no state, is named `Transaction` or already
-    ///   has a source, or when the source is not authoritative.
+    /// - Throws: An invalid-argument API error when the type is internal, has no state, is named `Transaction` or
+    ///   `Conflict` or already has a source, or when the source is not authoritative.
     @discardableResult public func withHandleSource(_ source: any GesHandleSource, for type: GesHandleType) throws -> Self {
         if type.isInternal { throw GesApiError.invalidArgument("An internal handle type is stored by the Programs that declare it.") }
         if !type.hasState { throw GesApiError.invalidArgument("A writable source needs a handle type with a state.") }
@@ -138,6 +138,7 @@ public final class GesHostBuilder {
         if name == GesHandleType.transactionTypeName {
             throw GesApiError.invalidArgument("The handle type Transaction belongs to the host's transaction log.")
         }
+        if name == GesHandleType.conflictTypeName { throw GesApiError.invalidArgument("The handle type Conflict belongs to the host's parked conflicts.") }
         if handleSources.contains(where: { $0.type.name == name }) { throw GesApiError.invalidArgument("The handle type \(name) already has a source.") }
         if changeRoutes.contains(where: { $0.type.name == name }) && Self.owned(binding) {
             throw GesApiError.invalidArgument("The handle type \(name) has a change route, so another host owns it.")
@@ -158,12 +159,13 @@ public final class GesHostBuilder {
     /// - Parameters:
     ///   - route: The route. It is shared by every host this builder builds afterwards.
     ///   - type: The external handle type with a state, from a schema set.
-    /// - Throws: ``GesApiError/invalidArgument(_:)`` when the type is internal, named `Transaction` or has no state, when
+    /// - Throws: ``GesApiError/invalidArgument(_:)`` when the type is internal, named `Transaction` or `Conflict` or has no state, when
     ///   this builder already gave it an owned source (its storage, a writable source or an authoritative resolver; a cache
     ///   resolver may serve it), or when it already has a route.
     @discardableResult public func withChangeRoute(_ route: any GesChangeRoute, for type: GesHandleType) throws(GesApiError) -> Self {
         if type.isInternal { throw .invalidArgument("An internal handle type is stored by the Programs that declare it.") }
         if type.name == GesHandleType.transactionTypeName { throw .invalidArgument("The handle type Transaction belongs to the host's transaction log.") }
+        if type.name == GesHandleType.conflictTypeName { throw .invalidArgument("The handle type Conflict belongs to the host's parked conflicts.") }
         if !type.hasState { throw .invalidArgument("A change route needs a handle type with a state.") }
         if let binding = handleSources.first(where: { $0.type.name == type.name }), Self.owned(binding) {
             throw .invalidArgument("The handle type \(type.name) has an owned source in this builder.")
@@ -230,6 +232,20 @@ public final class GesHostBuilder {
         return self
     }
 
+    private var conflictTextLimit = GesStorage.defaultConflictTextLimit
+
+    /// Sets the most UTF-8 bytes of one printed value of a parked conflict in subsequently built hosts
+    /// (specs/HostRuntime.md#parked-conflicts): a conflict whose current, proposed or base value prints longer rejects its
+    /// change request with `GesTransactionReason.ownerLimit` instead of parking it. Returns this builder.
+    ///
+    /// - Parameter bytes: The limit in UTF-8 bytes; 4096 by default.
+    /// - Throws: ``GesApiError/invalidArgument(_:)`` when `bytes` is less than 1.
+    @discardableResult public func withConflictTextLimit(_ bytes: Int) throws(GesApiError) -> Self {
+        if bytes < 1 { throw .invalidArgument("The conflict text limit is at least 1 byte.") }
+        conflictTextLimit = bytes
+        return self
+    }
+
     /// Creates an independent loading host without executing initialization. Load all initial Programs, then call
     /// `start()`.
     ///
@@ -238,6 +254,7 @@ public final class GesHostBuilder {
         let host = try GameEventScriptHost(seed: seed, sequence: sequence, limits: limits, observer: observer, extensions: extensions, externalTypes: externalTypes, publishSink: sink, clock: clock, profiler: profiler)
         for binding in handleSources { host.addSource(binding) }
         host.storage.limit = storageLimit
+        host.storage.conflictTextLimit = conflictTextLimit
         for item in changeRoutes { host.storage.addRoute(item.type, item.route) }
         host.changeValidators = changeValidators
         host.changeParticipants = changeParticipants

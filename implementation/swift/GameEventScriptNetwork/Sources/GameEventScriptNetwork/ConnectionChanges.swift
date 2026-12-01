@@ -47,23 +47,27 @@ extension GesNetworkConnection {
     ///   - request: The request of a `GesNetworkEventKind.changeRequested` event.
     ///   - reason: `GesTransactionReason.none` when applied, otherwise the reason of the rejection.
     ///   - detail: The detail tag name of a rejection, without `#`, or nil.
+    ///   - conflicts: The number of conflicts the owner parked the request with; only with `GesTransactionReason.conflict`.
     /// - Returns: The send status.
     /// - Throws: `GesApiError.invalidArgument` when the request's first operation names a type without a store this side
-    ///   owns, or the detail is no tag name or comes with an application.
-    public func answerChange(_ request: GesChangeRequest, reason: GesTransactionReason, detail: String? = nil) throws -> GesNetworkSendStatus {
+    ///   owns, the detail is no tag name or comes with an application, or the conflicts are negative or come without
+    ///   `GesTransactionReason.conflict`.
+    public func answerChange(_ request: GesChangeRequest, reason: GesTransactionReason, detail: String? = nil, conflicts: Int = 0) throws -> GesNetworkSendStatus {
         let index = try storeIndex(request.operations[0].typeName, true)
         if let detail, reason == .none || !Self.isDetail(detail) { throw GesApiError.invalidArgument("'\(detail)' is no detail of this answer.") }
+        if conflicts < 0 || (conflicts > 0 && reason != .conflict) { throw GesApiError.invalidArgument("Only a #conflict answer parks conflicts.") }
         if state != .connected { return .notConnected }
-        return sendChangeAnswer(index, request.transaction, reason, detail)
+        return sendChangeAnswer(index, request.transaction, reason, detail, conflicts)
     }
 
     // Queues an answer on a store's channel, regardless of the byte limit.
-    func sendChangeAnswer(_ index: Int, _ transaction: Int64, _ reason: GesTransactionReason, _ detail: String?) -> GesNetworkSendStatus {
+    func sendChangeAnswer(_ index: Int, _ transaction: Int64, _ reason: GesTransactionReason, _ detail: String?, _ conflicts: Int) -> GesNetworkSendStatus {
         storeFrame.clear()
         storeFrame.writeByte(Link.changeAnswer)
         storeFrame.writeVarint(UInt64(transaction))
         storeFrame.writeText(reason == .none ? "" : reason.tagName)
         storeFrame.writeText(detail ?? "")
+        storeFrame.writeVarint(UInt64(conflicts))
         if !hasStoreRoom(storeFrame.length, false) { return .queueFull }
         enqueueStoreFrame(index)
         return .queued
@@ -189,8 +193,8 @@ extension GesNetworkConnection {
         }
         if !cursor.atEnd || transaction < 1 { return fail(GesNetworkCodes.malformed) }
         let first = storeLinks[index]
-        if !accepts { return answered(sendChangeAnswer(index, transaction, .noRight, nil)) }
-        if first.binding == nil { return answered(sendChangeAnswer(index, transaction, .notOwned, nil)) }
+        if !accepts { return answered(sendChangeAnswer(index, transaction, .noRight, nil, 0)) }
+        if first.binding == nil { return answered(sendChangeAnswer(index, transaction, .notOwned, nil, 0)) }
         let received = try GesChangeRequest(author: first.party, transaction: transaction, operations: operations, overwrite: flags == Self.overwriteFlag)
         return reserveEvent(.changeRequested, index, 0, .none, "", "", false, -1, 0, 0, received) != nil || fail(GesNetworkCodes.queueFull)
     }
@@ -203,7 +207,8 @@ extension GesNetworkConnection {
         let transaction = Int64(exactly: try cursor.readVarint()) ?? 0
         let tag = try cursor.readText(Int64(Link.maxModuleBytes))
         let detail = try cursor.readText(Int64(Link.maxModuleBytes))
-        if !cursor.atEnd || transaction < 1 { return fail(GesNetworkCodes.malformed) }
+        let conflicts = try cursor.readVarint()
+        if !cursor.atEnd || transaction < 1 || conflicts > UInt64(Int32.max) { return fail(GesNetworkCodes.malformed) }
         var reason = GesTransactionReason.none
         if !tag.isEmpty {
             guard let found = GesTransactionReason.allCases.first(where: { $0 != .none && $0.tagName == tag }) else {
@@ -212,7 +217,9 @@ extension GesNetworkConnection {
             reason = found
         }
         if !detail.isEmpty && (reason == .none || !Self.isDetail(detail)) { return fail(GesNetworkCodes.malformed) }
-        return reserveEvent(.changeAnswered, index, 0, .none, "", detail, false, -1, transaction, Int64(reason.rawValue)) != nil || fail(GesNetworkCodes.queueFull)
+        if conflicts > 0 && reason != .conflict { return fail(GesNetworkCodes.malformed) }
+        // An answer event carries its conflicts in the transfer id slot, which it does not use otherwise.
+        return reserveEvent(.changeAnswered, index, 0, .none, "", detail, false, Int(conflicts), transaction, Int64(reason.rawValue)) != nil || fail(GesNetworkCodes.queueFull)
     }
 
     // Whether a text is a tag name a rejection may carry as its detail.
@@ -231,7 +238,7 @@ extension GesNetworkConnection {
         func changeAnswered(_ request: GesChangeRequest, answer: GesChangeAnswer) {
             guard connection.state == .connected, let store = connection.network.findStore(request.operations[0].typeName), connection.storeLinks[store.index].owner else { return }
             // An answer the queue cannot take would leave the writer waiting, so it closes the connection as an automatic one does.
-            if connection.sendChangeAnswer(store.index, request.transaction, answer.reason, answer.detail) != .queued { _ = connection.fail(GesNetworkCodes.queueFull) }
+            if connection.sendChangeAnswer(store.index, request.transaction, answer.reason, answer.detail, answer.conflicts) != .queued { _ = connection.fail(GesNetworkCodes.queueFull) }
         }
     }
 }

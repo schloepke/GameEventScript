@@ -41,8 +41,9 @@ enum GesDocumentFormatter {
         return output
     }
 
-    static func format(_ value: GesValue, _ format: GesDocumentFormat) throws -> String {
-        guard isPrintable(value) else { throw GesApiError.invalidArgument("The value has no readable literal text.") }
+    // Writes one value's literal text; handles print only where a document reads them back.
+    static func format(_ value: GesValue, _ format: GesDocumentFormat, handles: Bool = false) throws -> String {
+        guard isPrintable(value, handles: handles) else { throw GesApiError.invalidArgument("The value has no readable literal text.") }
         var output = ""
         write(&output, value, level: 0, column: 0, format, commas: true)
         return output

@@ -45,7 +45,22 @@ final class GesStorage {
     private(set) var droppedWrites: Int64 = 0
     private(set) var inBlock = false
 
-    init(logCapacity: Int) { log = GesTransactionLog(capacity: logCapacity) }
+    init(logCapacity: Int) {
+        log = GesTransactionLog(capacity: logCapacity)
+        conflicts = GesInternalStore.conflicts()
+        stores[GesHandleType.conflictTypeName] = conflicts
+    }
+
+    // The built-in `@Conflict` store of parked conflicts (specs/HostRuntime.md#parked-conflicts).
+    let conflicts: GesInternalStore
+
+    // The most UTF-8 bytes of one printed value of a parked conflict.
+    var conflictTextLimit = defaultConflictTextLimit
+
+    static let defaultConflictTextLimit = 4096
+
+    // The conflicts the running change request parks; its commit then writes only their `@Conflict` entries.
+    private(set) var parked = 0
 
     var allStores: Dictionary<String, GesInternalStore>.Values { stores.values }
 
@@ -155,6 +170,7 @@ final class GesStorage {
         clearOperations()
         inBlock = true
         self.overwrite = overwrite
+        parked = 0
         reason = .none
         detail = nil
     }
@@ -172,6 +188,15 @@ final class GesStorage {
     func override(_ reason: GesTransactionReason) {
         self.reason = reason
         detail = nil
+    }
+
+    // Parks the running change request's conflicts (specs/HostRuntime.md#parked-conflicts): its own changes are dropped, and
+    // the caller stages one `@Conflict` entry per conflict, which the commit writes while it logs the request as rejected.
+    func park(_ conflicts: Int) {
+        clearRows()
+        clearShadows()
+        clearOperations()
+        parked = conflicts
     }
 
     // The state of an entry as the running block leaves it; Nothing for a missing or removed entry.
@@ -283,7 +308,8 @@ final class GesStorage {
         }
 
         if reason == .none && !writable.isEmpty { try commitSources() }
-        let id = log.add(reason, detail)
+        let parkedNow = reason == .none ? parked : 0
+        let id = parkedNow > 0 ? log.add(.conflict, nil, conflicts: parkedNow) : log.add(reason, detail)
         if reason != .none {
             clearRows()
             clearShadows()
@@ -295,7 +321,7 @@ final class GesStorage {
         bytes += delta
         clearRows()
         clearShadows()
-        observer?.transactionCommitted(id: id, delta: delta)
+        if parkedNow > 0 { observer?.transactionRejected(id: id, reason: .conflict) } else { observer?.transactionCommitted(id: id, delta: delta) }
         return id
     }
 
@@ -527,12 +553,15 @@ final class GesTransactionLog: GesHandleResolver {
 
     private var reasons: [GesTransactionReason]
     private var details: [String?]
+    // The conflicts the owner parked for a request it rejected with `#conflict`.
+    private var parkedConflicts: [Int]
     // The pending transaction ids in ascending order.
     private var pending: [Int64] = []
 
     init(capacity: Int) {
         reasons = [GesTransactionReason](repeating: .none, count: capacity > 0 ? capacity : Self.defaultCapacity)
         details = [String?](repeating: nil, count: reasons.count)
+        parkedConflicts = [Int](repeating: 0, count: reasons.count)
     }
 
     // The id of the latest transaction; ids start at 1.
@@ -542,11 +571,12 @@ final class GesTransactionLog: GesHandleResolver {
 
     var pendingCount: Int { pending.count }
 
-    func add(_ reason: GesTransactionReason, _ detail: String? = nil) -> Int64 {
+    func add(_ reason: GesTransactionReason, _ detail: String? = nil, conflicts: Int = 0) -> Int64 {
         lastId += 1
         let slot = Int(lastId % Int64(reasons.count))
         reasons[slot] = reason
         details[slot] = detail
+        parkedConflicts[slot] = conflicts
         return lastId
     }
 
@@ -558,13 +588,14 @@ final class GesTransactionLog: GesHandleResolver {
     }
 
     // Settles a pending transaction; one the ring no longer holds is forgotten.
-    func settle(_ id: Int64, _ reason: GesTransactionReason, _ detail: String?) {
+    func settle(_ id: Int64, _ reason: GesTransactionReason, _ detail: String?, conflicts: Int = 0) {
         guard let index = pending.firstIndex(of: id) else { return }
         pending.remove(at: index)
         if !inRing(id) { return }
         let slot = Int(id % Int64(reasons.count))
         reasons[slot] = reason
         details[slot] = detail
+        parkedConflicts[slot] = conflicts
     }
 
     func clear() {
@@ -581,6 +612,9 @@ final class GesTransactionLog: GesHandleResolver {
         guard let reason = outcome(id), reason != .none else { return nil }
         return details[Int(id % Int64(reasons.count))]
     }
+
+    // The conflicts the owner parked for a settled rejection the log still holds; 0 otherwise.
+    func conflicts(_ id: Int64) -> Int { outcome(id) == .conflict ? parkedConflicts[Int(id % Int64(reasons.count))] : 0 }
 
     private func inRing(_ id: Int64) -> Bool { id >= 1 && id <= lastId && lastId - id < Int64(reasons.count) }
 
@@ -599,7 +633,7 @@ final class GesTransactionLog: GesHandleResolver {
         let reason = waiting ? .none : reasons[slot]
         let detail = reason == .none ? nil : details[slot]
         let values: [GesValue] = [
-            .integer(0),
+            .integer(reason == .conflict ? Int64(parkedConflicts[slot]) : 0),
             detail.map(Self.tag) ?? .nothing,
             reason == .none ? .nothing : Self.tag(Self.reasonTag(reason)),
             Self.tag(waiting ? "pending" : reason == .none ? "applied" : "rejected"),

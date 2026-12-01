@@ -355,4 +355,54 @@ public protocol GesChangeRoute: AnyObject {
     /// - Throws: Any error, which settles the transaction at once as rejected with `GesTransactionReason.unreachable`; a
     ///   `GesFatalRuntimeError` ends the frame.
     func send(_ transactionId: Int64, key: GesValue?, operations: [GesChangeOperation], overwrite: Bool) throws
+
+    /// Asks the owner to compensate a request it applied after the writer had already settled the block as unreachable
+    /// (specs/HostRuntime.md#compensation); called during `GameEventScriptHost.receiveChangeAnswer(_:reason:detail:conflicts:)`.
+    /// The owner's answer goes to `GameEventScriptHost.receiveCompensationAnswer(_:reason:)`; the compensation is sent once
+    /// and not repeated.
+    ///
+    /// - Parameters:
+    ///   - transactionId: The writer's own transaction id of the block, as `send(_:key:operations:overwrite:)` named it.
+    ///   - typeName: The type of the request's first operation, whose way to the owner carries the compensation.
+    /// - Throws: Any error, which reports the compensation as failed with `GesTransactionReason.unreachable`; a
+    ///   `GesFatalRuntimeError` ends the frame.
+    func compensate(_ transactionId: Int64, typeName: String) throws
+}
+
+/// A writer's request that the owner undo a change request it applied (specs/HostRuntime.md#compensation), named by the
+/// writer's party and its own transaction id.
+public struct GesCompensationRequest: Sendable {
+    /// The host-local party number of the writer.
+    public let author: Int
+    /// The writer's own transaction id of the request to compensate.
+    public let transaction: Int64
+    /// The type of the request's first operation, which routes the answer back to the writer.
+    public let typeName: String
+
+    /// Creates a compensation request.
+    ///
+    /// - Parameters:
+    ///   - author: The host-local party number of the writer; at least 1.
+    ///   - transaction: The writer's own transaction id of the request to compensate; at least 1.
+    ///   - typeName: The type of the request's first operation, which routes the answer back to the writer.
+    /// - Throws: ``GesApiError/invalidArgument(_:)`` when the author or transaction is less than 1.
+    public init(author: Int, transaction: Int64, typeName: String) throws(GesApiError) {
+        if author < 1 { throw .invalidArgument("The author of a compensation is a party number of at least 1.") }
+        if transaction < 1 { throw .invalidArgument("A transaction id is at least 1.") }
+        self.author = author
+        self.transaction = transaction
+        self.typeName = typeName
+    }
+}
+
+/// Receives the owner's answer to a compensation request.
+public protocol GesCompensationSink: AnyObject {
+    /// Called once with the answer, during `GameEventScriptHost.executeFrame` or, when the owner cannot take the request,
+    /// `GameEventScriptHost.compensateChangeRequest(_:sink:)`.
+    ///
+    /// - Parameters:
+    ///   - request: The compensation request.
+    ///   - reason: `GesTransactionReason.none` when the owner compensated every entry; otherwise
+    ///     `GesTransactionReason.conflict`, `.expired`, `.notFound`, `.notCompensable`, `.ownerLimit` or `.unreachable`.
+    func compensationAnswered(_ request: GesCompensationRequest, reason: GesTransactionReason)
 }

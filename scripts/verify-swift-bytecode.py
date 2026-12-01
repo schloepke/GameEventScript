@@ -63,6 +63,13 @@ def main():
     if "AU == 0" not in line or found != [["targetRegister", "sourceRegister", "countImmediate"], ["targetRegister", "countImmediate"]]:
         raise RuntimeError("Changed dynamic CancelTimers operands")
     expected["cancelTimers"] = found[1]
+    # TransactionBegin reads a key register and a jump target only when Keyed. Swift's
+    # base operands are empty; its validator adds the keyed form.
+    line = printer.split("GesBytecodeOpCode.TransactionBegin =>", 1)[1].split("\n", 1)[0]
+    found = [[lower(part.strip()) for part in form.split(",") if part.strip()] for form in re.findall(r"\[([^\]]*)\]", line)]
+    if "GesInstructionFlag.Keyed" not in line or found != [["sourceRegister", "jumpTarget"], []]:
+        raise RuntimeError("Changed dynamic TransactionBegin operands")
+    expected["transactionBegin"] = found[1]
     if expected != actual:
         changed = sorted(k for k in expected.keys() | actual.keys() if expected.get(k) != actual.get(k))
         raise RuntimeError(f"Opcode operand drift: {changed}")
@@ -77,6 +84,8 @@ def main():
     validator = (SWIFT / "Api/Program/Validation/ProgramValidator.swift").read_text()
     if re.sub(r"\s+", "", "if opcode == .cancelTimers && a == 0 { return [.targetRegister, .sourceRegister, .countImmediate] }") not in re.sub(r"\s+", "", validator):
         raise RuntimeError("Swift dynamic CancelTimers operands changed")
+    if re.sub(r"\s+", "", "case .transactionBegin: return unitAndFlags & 0x40 != 0 ? [.sourceRegister, .jumpTarget] : []") not in re.sub(r"\s+", "", validator):
+        raise RuntimeError("Swift dynamic TransactionBegin operands changed")
     for required in ("case .hasPattern, .takePattern: [.targetRegister, .iteratorRegister, .patternKind]",):
         if re.sub(r"\s+", "", required) not in re.sub(r"\s+", "", operands):
             raise RuntimeError("Swift pattern base operands changed")

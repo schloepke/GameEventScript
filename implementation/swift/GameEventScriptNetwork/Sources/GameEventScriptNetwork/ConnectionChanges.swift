@@ -37,6 +37,12 @@ extension GesNetworkConnection {
     /// `GesNetworkEventKind.changeRequested` event; it sends the answer as `answerChange(_:reason:detail:)` does.
     public var changeAnswers: any GesChangeAnswerSink { changeEnd }
 
+    /// The sink an owner host passes to `GameEventScriptHost.compensateChangeRequest(_:sink:)` with the request of a
+    /// `GesNetworkEventKind.compensationRequested` event; it sends the answer to the other side, which reports it as a
+    /// `GesNetworkEventKind.compensationAnswered` event. An answer the send queue cannot take closes the connection with
+    /// `network.queueFull`; on a connection that is no longer connected it is dropped.
+    public var compensationAnswers: any GesCompensationSink { changeEnd }
+
     private var changeEnd: ChangeEnd {
         if let end = changeEndStorage { return end }
         let end = ChangeEnd(self)
@@ -75,6 +81,30 @@ extension GesNetworkConnection {
         if !hasStoreRoom(storeFrame.length, false) { return .queueFull }
         enqueueStoreFrame(index)
         return .queued
+    }
+
+    // Owner: queues a compensation answer on a store's channel, regardless of the byte limit; the reason's tag, empty when
+    // the owner compensated the request.
+    func sendCompensationAnswer(_ index: Int, _ transaction: Int64, _ reason: GesTransactionReason) -> GesNetworkSendStatus {
+        storeFrame.clear()
+        storeFrame.writeByte(Link.compensationAnswer)
+        storeFrame.writeVarint(UInt64(transaction))
+        storeFrame.writeText(reason == .none ? "" : reason.tagName)
+        if !hasStoreRoom(storeFrame.length, false) { return .queueFull }
+        enqueueStoreFrame(index)
+        return .queued
+    }
+
+    // Writer: queues the compensation of a request on the channel of the store its first operation named; sent once.
+    func sendCompensation(_ transactionId: Int64, _ typeName: String) throws {
+        if transactionId < 1 { throw GesApiError.invalidArgument("A compensation names a transaction id.") }
+        if state != .connected { throw GesApiError.invalidOperation("The connection is not connected.") }
+        let index = try storeIndex(typeName, false)
+        storeFrame.clear()
+        storeFrame.writeByte(Link.compensate)
+        storeFrame.writeVarint(UInt64(transactionId))
+        if !hasStoreRoom(storeFrame.length, true) { throw GesApiError.invalidOperation("The send queue is full.") }
+        enqueueStoreFrame(index)
     }
 
     // Writer: queues the operations of a block as one change request on the channel of its first operation's store.
@@ -144,12 +174,19 @@ extension GesNetworkConnection {
         }
     }
 
-    // Handles a change request at the owner or an answer at the receiver. False when it closed the connection.
+    // Handles a change request or a compensation at the owner, or an answer to one at the receiver. False when it closed the
+    // connection.
     func receiveChangeFrame(_ index: Int, _ link: GesNetworkStoreLink, _ message: [UInt8]) -> Bool {
-        let request = message[0] == Link.changeRequest
+        let kind = message[0]
+        let request = kind == Link.changeRequest || kind == Link.compensate
         if request != link.owner { return fail(GesNetworkCodes.malformed) }
         do {
-            return request ? try receiveChangeRequest(index, message) : try receiveChangeAnswer(index, message)
+            switch kind {
+            case Link.changeRequest: return try receiveChangeRequest(index, message)
+            case Link.changeAnswer: return try receiveChangeAnswer(index, message)
+            case Link.compensate: return try receiveCompensation(index, message)
+            default: return try receiveCompensationAnswer(index, message)
+            }
         } catch let error as GesWireError {
             return fail(GesNetworkCodes.malformed, error.detail.isEmpty ? "\(error.code) at '\(error.path)'" : "\(error.code) at '\(error.path)': \(error.detail)")
         } catch {
@@ -248,9 +285,7 @@ extension GesNetworkConnection {
         if !cursor.atEnd || transaction < 1 || conflicts > UInt64(Int32.max) { return fail(GesNetworkCodes.malformed) }
         var reason = GesTransactionReason.none
         if !tag.isEmpty {
-            guard let found = GesTransactionReason.allCases.first(where: { $0 != .none && $0.tagName == tag }) else {
-                return fail(GesNetworkCodes.malformed)
-            }
+            guard let found = Self.reason(tag), found.rawValue <= GesTransactionReason.overwriteForbidden.rawValue else { return fail(GesNetworkCodes.malformed) }
             reason = found
         }
         if !detail.isEmpty && (reason == .none || !Self.isDetail(detail)) { return fail(GesNetworkCodes.malformed) }
@@ -259,19 +294,66 @@ extension GesNetworkConnection {
         return reserveEvent(.changeAnswered, index, 0, .none, "", detail, false, Int(conflicts), transaction, Int64(reason.rawValue)) != nil || fail(GesNetworkCodes.queueFull)
     }
 
+    // Owner: reads a compensation. A store that does not accept changes, or one this side does not bind, never applied a
+    // request, so it answers #notFound at once; otherwise the host compensates it.
+    private func receiveCompensation(_ index: Int, _ message: [UInt8]) throws -> Bool {
+        var cursor = GesWireCursor(Array(message[1...]))
+        guard let transaction = Int64(exactly: try cursor.readVarint()) else { return fail(GesNetworkCodes.malformed) }
+        if !cursor.atEnd || transaction < 1 { return fail(GesNetworkCodes.malformed) }
+        let link = storeLinks[index]
+        if !link.store.acceptsChanges || link.binding == nil { return answered(sendCompensationAnswer(index, transaction, .notFound)) }
+        let received = try GesCompensationRequest(author: link.party, transaction: transaction, typeName: link.type.name)
+        return reserveEvent(.compensationRequested, index, 0, .none, "", "", false, -1, 0, 0, nil, received) != nil || fail(GesNetworkCodes.queueFull)
+    }
+
+    // Receiver: reads a compensation answer and reports it.
+    private func receiveCompensationAnswer(_ index: Int, _ message: [UInt8]) throws(GesWireError) -> Bool {
+        var cursor = GesWireCursor(Array(message[1...]))
+        let transaction = Int64(exactly: try cursor.readVarint()) ?? 0
+        let tag = try cursor.readText(Int64(Link.maxModuleBytes))
+        if !cursor.atEnd || transaction < 1 { return fail(GesNetworkCodes.malformed) }
+        var reason = GesTransactionReason.none
+        if !tag.isEmpty {
+            guard let found = Self.reason(tag), Self.isCompensationReason(found) else { return fail(GesNetworkCodes.malformed) }
+            reason = found
+        }
+        return reserveEvent(.compensationAnswered, index, 0, .none, "", "", false, 0, transaction, Int64(reason.rawValue)) != nil || fail(GesNetworkCodes.queueFull)
+    }
+
+    // The reasons an owner answers a compensation with.
+    static func isCompensationReason(_ reason: GesTransactionReason) -> Bool {
+        switch reason {
+        case .none, .conflict, .expired, .notFound, .notCompensable, .ownerLimit, .unreachable: true
+        default: false
+        }
+    }
+
+    // The reason of a rejection or compensation tag, such as noRight or expired.
+    private static func reason(_ tag: String) -> GesTransactionReason? { GesTransactionReason.allCases.first(where: { $0 != .none && $0.tagName == tag }) }
+
     // Whether a text is a tag name a rejection may carry as its detail.
     private static func isDetail(_ detail: String) -> Bool { (try? GesChangeDecision.reject(.refused, detail: detail)) != nil }
 }
 
 // The route and the answer sink of a connection; it holds the connection unowned, since the connection keeps it.
 extension GesNetworkConnection {
-    final class ChangeEnd: GesChangeRoute, GesChangeAnswerSink {
+    final class ChangeEnd: GesChangeRoute, GesChangeAnswerSink, GesCompensationSink {
         private unowned let connection: GesNetworkConnection
 
         init(_ connection: GesNetworkConnection) { self.connection = connection }
 
         func send(_ transactionId: Int64, key: GesValue?, operations: [GesChangeOperation], overwrite: Bool) throws {
             try connection.sendChangeRequest(transactionId, key, operations, overwrite)
+        }
+
+        func compensate(_ transactionId: Int64, typeName: String) throws { try connection.sendCompensation(transactionId, typeName) }
+
+        func compensationAnswered(_ request: GesCompensationRequest, reason: GesTransactionReason) {
+            // An answer to no compensation is a programming error, as a reason the C# port rejects with an exception.
+            precondition(GesNetworkConnection.isCompensationReason(reason), "The reason \(reason) answers no compensation.")
+            // As a change answer: one the queue cannot take would leave the writer waiting, so it closes the connection.
+            guard connection.state == .connected, let store = connection.network.findStore(request.typeName), connection.storeLinks[store.index].owner else { return }
+            if connection.sendCompensationAnswer(store.index, request.transaction, reason) != .queued { _ = connection.fail(GesNetworkCodes.queueFull) }
         }
 
         func changeAnswered(_ request: GesChangeRequest, answer: GesChangeAnswer) {

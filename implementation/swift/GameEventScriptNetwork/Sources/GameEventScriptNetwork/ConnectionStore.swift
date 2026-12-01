@@ -126,7 +126,7 @@ extension GesNetworkConnection {
             }
         }
 
-        if kind == Link.changeRequest || kind == Link.changeAnswer { return receiveChangeFrame(index, link, Array(message)) }
+        if kind == Link.changeRequest || kind == Link.changeAnswer || kind == Link.compensate || kind == Link.compensationAnswer { return receiveChangeFrame(index, link, Array(message)) }
         let request = kind == Link.indexRequest || kind == Link.resolveRequest
         let answer = kind == Link.indexAnswer || kind == Link.entries
         if !(request && link.owner) && !(answer && !link.owner) { return fail(GesNetworkCodes.malformed) }

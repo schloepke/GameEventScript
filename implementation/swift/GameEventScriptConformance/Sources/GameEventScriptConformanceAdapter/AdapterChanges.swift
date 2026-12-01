@@ -5,7 +5,9 @@ import GameEventScriptRuntime
 
 // Change requests to the host as owner (specs/Conformance/MarkdownFormat.md#change-requests): the scripted native decisions
 // of the handle setup, the submit and answer actions and the proposals and answers of one phase.
-final class AdapterChanges: GesChangeAnswerSink {
+final class AdapterChanges: GesChangeAnswerSink, GesCompensationSink {
+    // The compensations of one phase: sends on a route, answers to the owner's sink and failures of the observer.
+    fileprivate var compensations: [[String: Any]] = []
     private var answers: [[String: Any]] = []
     fileprivate var sends: [[String: Any]] = []
     fileprivate var proposals: [[String: Any]] = []
@@ -24,6 +26,11 @@ final class AdapterChanges: GesChangeAnswerSink {
             for item in decisions { _ = try decision(item.value, name == "validators" ? "undecided" : "later") }
         }
         try Validation.require(Int64(try store.text("changeTimeoutMicroseconds")).map { $0 >= 0 } == true)
+        if store["compensationWindowMicroseconds"] != nil {
+            guard Int64(try store.text("compensationWindowMicroseconds")).map({ $0 >= 0 }) == true else {
+                throw ConformanceExecutionError.invalidInput("Invalid compensation window.")
+            }
+        }
         guard let routes = try store.required("routes").objectValue, routes.allSatisfy({ $0.value.stringValue != nil }) else {
             throw ConformanceExecutionError.invalidInput("Invalid change routes.")
         }
@@ -41,18 +48,65 @@ final class AdapterChanges: GesChangeAnswerSink {
         for item in try store.required("validators").objectValue ?? [] { try builder.withChangeValidator(ScriptedValidator(item.value), for: item.key) }
         for item in try store.required("participants").objectValue ?? [] { try builder.withChangeParticipant(ScriptedParticipant(self, item.value), for: item.key) }
         builder.withChangeRequestTimeout(Int64(try store.text("changeTimeoutMicroseconds"))!)
+        if store["compensationWindowMicroseconds"] != nil { builder.withCompensationWindow(Int64(try store.text("compensationWindowMicroseconds"))!) }
     }
 
     func clear() {
         answers.removeAll()
         proposals.removeAll()
         sends.removeAll()
+        compensations.removeAll()
     }
 
     func capture(_ observation: inout [String: Any]) {
         observation["changeAnswers"] = answers
         observation["changeProposals"] = proposals
         observation["changeSends"] = sends
+        observation["compensations"] = compensations
+    }
+
+    func compensationAnswered(_ request: GesCompensationRequest, reason: GesTransactionReason) {
+        var item: [String: Any] = ["event": "answered", "author": request.author, "transaction": request.transaction]
+        if reason != .none { item["reason"] = String(describing: reason) }
+        compensations.append(item)
+    }
+
+    // The observer's report of a compensation that failed.
+    func failed(_ id: Int64, _ reason: GesTransactionReason) { compensations.append(["event": "failed", "id": id, "reason": String(describing: reason)]) }
+
+    // Asks the host as owner to compensate a request; it answers the sink at its next pump, or at once with a full queue.
+    func compensate(_ host: GameEventScriptHost, _ target: Input) throws -> Bool {
+        try host.compensateChangeRequest(Self.compensationRequest(target), sink: self)
+        return true
+    }
+
+    static func validateCompensate(_ target: Input) throws { _ = try compensationRequest(target) }
+
+    private static func compensationRequest(_ target: Input) throws -> GesCompensationRequest {
+        try Validation.fields(target, ["author", "transaction", "type"])
+        guard let author = target["author"]?.integerValue, let transaction = target["transaction"]?.integerValue else {
+            throw ConformanceExecutionError.invalidInput("Invalid compensation request.")
+        }
+        return try GesCompensationRequest(author: author, transaction: Int64(transaction), typeName: target.text("type"))
+    }
+
+    // Gives the host the owner's answer to a sent compensation and reports whether the host still waited for it.
+    static func receiveCompensation(_ host: GameEventScriptHost, _ target: Input) throws -> Bool {
+        let (id, reason) = try compensationAnswer(target)
+        return host.receiveCompensationAnswer(id, reason: reason)
+    }
+
+    static func validateReceiveCompensation(_ target: Input) throws { _ = try compensationAnswer(target) }
+
+    private static func compensationAnswer(_ target: Input) throws -> (Int64, GesTransactionReason) {
+        try Validation.fields(target, ["id"], optional: ["reason"])
+        guard let id = target["id"]?.integerValue, id >= 0 else { throw ConformanceExecutionError.invalidInput("Invalid received compensation answer.") }
+        guard target["reason"] != nil else { return (Int64(id), .none) }
+        let name = try target.text("reason").lowercased()
+        guard let reason = GesTransactionReason.allCases.first(where: { String(describing: $0).lowercased() == name }), reason != .none else {
+            throw ConformanceExecutionError.invalidInput("A failed compensation has a reason.")
+        }
+        return (Int64(id), reason)
     }
 
     func changeAnswered(_ request: GesChangeRequest, answer: GesChangeAnswer) {
@@ -236,6 +290,11 @@ private final class ScriptedRoute: GesChangeRoute {
         if overwrite { sent["overwrite"] = true }
         if let key { sent["key"] = try RuntimeValues.encode(key) }
         owner.sends.append(sent)
+        if name == "fail" { throw ScriptedChangeError(description: "The scripted route fails.") }
+    }
+
+    func compensate(_ transactionId: Int64, typeName: String) throws {
+        owner.compensations.append(["event": "compensate", "id": transactionId, "route": name, "type": typeName])
         if name == "fail" { throw ScriptedChangeError(description: "The scripted route fails.") }
     }
 

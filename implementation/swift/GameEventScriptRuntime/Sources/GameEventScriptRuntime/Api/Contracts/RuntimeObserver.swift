@@ -70,6 +70,17 @@ public protocol GesRuntimeObserver {
     ///   - id: The host-local transaction id, which the block's `@Transaction` carries as `@id`.
     ///   - reason: Why the block was rejected.
     func transactionRejected(id: Int64, reason: GesTransactionReason)
+
+    /// Observes a compensation that did not undo a transaction of this host (specs/HostRuntime.md#compensation): the owner
+    /// answered it with a reason, or no answer arrived within the change request timeout. The default implementation does
+    /// nothing.
+    ///
+    /// - Parameters:
+    ///   - id: This host's transaction id of the compensated block.
+    ///   - part: The part of the transaction; 0 for a single change request.
+    ///   - reason: `GesTransactionReason.conflict`, `.expired`, `.notFound`, `.notCompensable`, `.ownerLimit` or
+    ///     `.unreachable`.
+    func compensationFailed(_ id: Int64, part: Int, reason: GesTransactionReason)
 }
 
 extension GesRuntimeObserver {
@@ -109,4 +120,7 @@ extension GesRuntimeObserver {
 
     /// Observes the rejection of a transaction block; the default implementation does nothing.
     public func transactionRejected(id: Int64, reason: GesTransactionReason) {}
+
+    /// Observes a compensation that did not undo a transaction; the default implementation does nothing.
+    public func compensationFailed(_ id: Int64, part: Int, reason: GesTransactionReason) {}
 }

@@ -693,9 +693,10 @@ public final class GesNetworkConnection {
             pendingBulk -= Int64(entry.length)
         }
         let payload = UnsafeRawBufferPointer(start: entry.length == 0 ? nil : arena! + entry.offset, count: entry.length)
-        let answer = entry.kind == .changeAnswered
+        let answer = entry.kind == .changeAnswered || entry.kind == .compensationAnswered
         // A taken event keeps no request alive.
         if entry.item != nil { events[eventHead - 1].item = nil }
+        if entry.compensation != nil { events[eventHead - 1].compensation = nil }
         return GesNetworkEvent(
             kind: entry.kind,
             route: entry.route,
@@ -710,7 +711,8 @@ public final class GesNetworkConnection {
             changeRequest: entry.item,
             transaction: answer ? entry.bytes : 0,
             reason: answer ? GesTransactionReason(rawValue: UInt16(entry.total)) ?? .none : .none,
-            conflicts: answer ? entry.transferId : 0
+            conflicts: entry.kind == .changeAnswered ? entry.transferId : 0,
+            compensationRequest: entry.compensation
         )
     }
 
@@ -736,7 +738,8 @@ public final class GesNetworkConnection {
                 transferId: entry.transferId,
                 bytes: entry.bytes,
                 total: entry.total,
-                item: entry.item
+                item: entry.item,
+                compensation: entry.compensation
             )
         }
         events.removeLast(eventHead)
@@ -806,7 +809,8 @@ public final class GesNetworkConnection {
         _ transferId: Int,
         _ bytes: Int64,
         _ total: Int64,
-        _ item: GesChangeRequest? = nil
+        _ item: GesChangeRequest? = nil,
+        _ compensation: GesCompensationRequest? = nil
     ) -> UnsafeMutableRawBufferPointer? {
         if events.count - eventHead >= GesNetworkConnection.maxPendingEvents && kind != .closed { return nil }
         if counter == .pending {
@@ -839,7 +843,8 @@ public final class GesNetworkConnection {
                 transferId: transferId,
                 bytes: bytes,
                 total: total,
-                item: item
+                item: item,
+                compensation: compensation
             )
         )
         let reserved = UnsafeMutableRawBufferPointer(start: length == 0 ? nil : arena! + arenaLength, count: length)
@@ -901,5 +906,7 @@ public final class GesNetworkConnection {
         let total: Int64
         // The change request of a change requested event.
         var item: GesChangeRequest? = nil
+        // The compensation request of a compensation requested event.
+        var compensation: GesCompensationRequest? = nil
     }
 }

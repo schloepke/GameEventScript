@@ -59,6 +59,8 @@ final class SocketTests: XCTestCase {
         case .storeUpdated: return "store \(next.route)"
         case .changeRequested: return "changeRequested \(next.route)"
         case .changeAnswered: return "changeAnswered \(next.route)"
+        case .compensationRequested: return "compensationRequested \(next.route)"
+        case .compensationAnswered: return "compensationAnswered \(next.route)"
         }
     }
 

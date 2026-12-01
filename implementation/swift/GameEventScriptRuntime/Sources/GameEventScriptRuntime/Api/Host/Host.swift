@@ -23,7 +23,7 @@ public final class GameEventScriptHost {
     private(set) var instances: [Int64: GesProgramInstance] = [:]
     private var queue = GesMessageQueue()
     private var active: GesPendingMessage?
-    private var activeHandler: GesSubscriptionEntry?
+    private(set) var activeHandler: GesSubscriptionEntry?
     private(set) var scriptActive = false
     private var startupQueue = GesMessageQueue(capacity: 0)
     private var startupResult: GesStartResult?
@@ -62,15 +62,23 @@ public final class GameEventScriptHost {
     // The internal stores of the loaded Programs, the storage limit and the transaction log (specs/HostRuntime.md#storage).
     let storage: GesStorage
     // The owner side of change requests (HostChanges.swift).
-    var changeWork: [(request: GesChangeRequest, sink: any GesChangeAnswerSink)] = []
+    var changeWork: [ChangeWork] = []
     var pendingChanges: [PendingChange] = []
     var changeMismatches: [(operation: GesChangeOperation, current: GesChangeBase?)] = []
     var changeValidators: [String: any GesChangeValidator] = [:]
     var changeParticipants: [String: any GesChangeParticipant] = [:]
     var changeTimeout: Int64 = 0
     lazy var changeResolveCall = GesHandleResolveCall()
+    // Compensation (specs/HostRuntime.md#compensation). The owner keeps the before-images of the requests it committed for
+    // the window; the writer remembers the routed requests the timeout settled for the window, and the late-accepted ones
+    // whose compensation it awaits.
+    let compensationImages = GesCompensationImages()
+    var lateChanges: [LateChange] = []
+    var compensationDeadlines = 0
+    var compensationDeltas: [(field: String, delta: Int64, unit: GesQuantityUnit)] = []
+    var compensationValues: [(field: Int, value: Int64)] = []
     // A fault a native publish raised; the typed-throwing publish API cannot carry it, so it ends the handler afterwards.
-    private var pendingFault: GesRuntimeError?
+    var pendingFault: GesRuntimeError?
     // The batches native sources reported and the next pump applies, in report order (specs/HostRuntime.md#sources).
     private var reports: [[GesHandleChange]] = []
     private var reportCount: Int { reports.count }
@@ -117,6 +125,7 @@ public final class GameEventScriptHost {
         storage.pendingLimit = limits.maxPendingTransactions
         storage.keys.maxKeys = limits.maxIdempotencyKeys
         storage.keys.maxKeysPerParty = limits.maxIdempotencyKeysPerParty
+        compensationImages.maxImages = limits.maxCompensationImages
         handleResolvers[GesHandleType.transactionTypeName] = GesHandleBinding(type: .transaction, resolver: storage.log)
         handleResolvers[GesHandleType.conflictTypeName] = GesHandleBinding(type: .conflict, resolver: storage.conflicts)
     }

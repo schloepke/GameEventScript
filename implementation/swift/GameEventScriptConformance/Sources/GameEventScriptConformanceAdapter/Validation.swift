@@ -245,6 +245,14 @@ enum Validation {
                     try AdapterChanges.validateReceive(action.required("target"))
                     continue
                 }
+                if operation == "compensateChangeRequest" {
+                    try AdapterChanges.validateCompensate(action.required("target"))
+                    continue
+                }
+                if operation == "receiveCompensationAnswer" {
+                    try AdapterChanges.validateReceiveCompensation(action.required("target"))
+                    continue
+                }
                 if operation == "loadStores" || operation == "printStores" {
                     // A store load names its document or the printed text; both store actions may name distinct types.
                     let target = try action.required("target")

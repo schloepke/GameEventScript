@@ -246,6 +246,18 @@ public final class GesHostBuilder {
         return self
     }
 
+    private var compensationWindow: Int64 = 0
+
+    /// Sets how long subsequently built hosts keep the before-images of the change requests they apply as owner, so that a
+    /// writer can have them compensated (specs/HostRuntime.md#compensation), and how long a writer remembers a request it
+    /// settled as unreachable, so that a late acceptance is compensated. Returns this builder.
+    ///
+    /// - Parameter microseconds: The window in microseconds of the host's clock; 0 or less, the default, keeps nothing.
+    @discardableResult public func withCompensationWindow(_ microseconds: Int64) -> Self {
+        compensationWindow = max(0, microseconds)
+        return self
+    }
+
     private var idempotencyWindow = GesIdempotencyKeys.defaultWindow
 
     /// Sets how long subsequently built hosts keep the first result of a keyed transaction
@@ -273,6 +285,7 @@ public final class GesHostBuilder {
         host.changeValidators = changeValidators
         host.changeParticipants = changeParticipants
         host.changeTimeout = changeTimeout
+        host.compensationImages.window = compensationWindow
         return host
     }
 }

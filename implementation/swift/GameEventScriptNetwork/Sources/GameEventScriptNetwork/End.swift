@@ -81,6 +81,12 @@ public enum GesNetworkEndEventKind: Sendable, Equatable {
     /// The owner answered a change request this side sent: `GesNetworkEndEvent.transaction`, `GesNetworkEndEvent.reason`
     /// and `GesNetworkEndEvent.detail` tell the answer.
     case changeAnswered
+    /// The other side asked this owner to compensate a change request; `GesNetworkEndEvent.compensationRequest` holds it
+    /// and `GesNetworkEndEvent.route` tells the store index of the request's first operation.
+    case compensationRequested
+    /// The owner answered a compensation this side sent: `GesNetworkEndEvent.transaction` and `GesNetworkEndEvent.reason`
+    /// tell the answer.
+    case compensationAnswered
     /// The last event of a poll that reported at least one message or tick.
     case received
 }
@@ -114,10 +120,14 @@ public struct GesNetworkEndEvent {
     public let total: Int64
     /// The request of a `GesNetworkEndEventKind.changeRequested` event; nil for other events.
     public let changeRequest: GesChangeRequest?
-    /// This side's transaction id that a `GesNetworkEndEventKind.changeAnswered` event answers; 0 for other events.
+    /// The request of a `GesNetworkEndEventKind.compensationRequested` event; nil for other events.
+    public let compensationRequest: GesCompensationRequest?
+    /// This side's transaction id that a `GesNetworkEndEventKind.changeAnswered` or
+    /// `GesNetworkEndEventKind.compensationAnswered` event answers; 0 for other events.
     public let transaction: Int64
     /// The reason of a `GesNetworkEndEventKind.changeAnswered` event: `GesTransactionReason.none` when the owner applied the
-    /// request; `GesTransactionReason.none` for other events.
+    /// request; of a `GesNetworkEndEventKind.compensationAnswered` event: `GesTransactionReason.none` when the owner
+    /// compensated it; `GesTransactionReason.none` for other events.
     public let reason: GesTransactionReason
     /// The number of conflicts the owner parked a `GesNetworkEndEventKind.changeAnswered` event's request with, whose
     /// reason is then `GesTransactionReason.conflict`; 0 for other answers and events.
@@ -137,6 +147,7 @@ public struct GesNetworkEndEvent {
         bytes = source.bytes
         total = source.total
         changeRequest = source.changeRequest
+        compensationRequest = source.compensationRequest
         transaction = source.transaction
         reason = source.reason
         conflicts = source.conflicts
@@ -156,6 +167,7 @@ public struct GesNetworkEndEvent {
         bytes = 0
         total = 0
         changeRequest = nil
+        compensationRequest = nil
         transaction = 0
         reason = .none
         conflicts = 0
@@ -173,6 +185,8 @@ public struct GesNetworkEndEvent {
         case .storeUpdated: .storeUpdated
         case .changeRequested: .changeRequested
         case .changeAnswered: .changeAnswered
+        case .compensationRequested: .compensationRequested
+        case .compensationAnswered: .compensationAnswered
         case .none, .transferCancelled: .transferCancelled
         }
     }

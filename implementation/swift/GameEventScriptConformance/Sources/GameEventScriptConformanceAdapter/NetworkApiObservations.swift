@@ -8,7 +8,7 @@ import GameEventScriptRuntime
 enum NetworkApiObservations {
     private static let steps: Set<String> = [
         "advance", "accept", "refuse", "close", "send", "publish", "subscribe", "unsubscribe", "receive", "transmit", "transportClosed", "budget", "deliver", "cookie", "cancel", "beginTick", "include", "endTick", "own", "fetch", "resolve", "read",
-        "list", "change", "answer",
+        "list", "change", "answer", "compensate", "compensationAnswer",
     ]
     private static let verbs: [GesChangeVerb] = [.set, .add, .subtract, .scale, .raise, .lower, .append, .removeFirst, .remove, .removeAll]
 
@@ -61,6 +61,7 @@ enum NetworkApiObservations {
         var serverSent: [[UInt8]] = []
         var now: Int64 = 0
         var requests: [String: GesChangeRequest] = [:]
+        var compensations: [String: GesCompensationRequest] = [:]
         for step in input.values("steps") {
             let action = try step.text("action")
             let connection = step["side"]?.stringValue == "client" ? client : server
@@ -171,6 +172,22 @@ enum NetworkApiObservations {
                         throw GesApiError.invalidArgument("No such reason.")
                     }
                     trace.append("\(name) answer \(try connection.answerChange(kept, reason: reason, detail: step["detail"]?.stringValue, conflicts: step["conflicts"]?.integerValue.map { Int($0) } ?? 0))")
+                case "compensate":
+                    try connection.changeRoute.compensate(try integer(step.required("transaction")), typeName: step.text("type"))
+                    trace.append("\(name) compensation sent")
+                case "compensationAnswer":
+                    guard let compensation = compensations[name] else { throw GesApiError.invalidArgument("No compensation arrived.") }
+                    let answer = try step.text("reason")
+                    let reason: GesTransactionReason
+                    if answer == "compensated" {
+                        reason = .none
+                    } else if let found = GesTransactionReason.allCases.first(where: { "\($0)".lowercased() == answer.lowercased() }) {
+                        reason = found
+                    } else {
+                        throw GesApiError.invalidArgument("No such reason.")
+                    }
+                    connection.compensationAnswers.compensationAnswered(compensation, reason: reason)
+                    trace.append("\(name) compensation answered")
                 default: try connection.setSendBudgetBytesPerSecond(integer(step.required("bytesPerSecond")))
                 }
             } catch GesApiError.invalidOperation {
@@ -178,8 +195,8 @@ enum NetworkApiObservations {
             } catch GesApiError.invalidArgument {
                 trace.append("\(name) error invalidArgument")
             }
-            drain(client, "client", &trace, &requests)
-            drain(server, "server", &trace, &requests)
+            drain(client, "client", &trace, &requests, &compensations)
+            drain(server, "server", &trace, &requests, &compensations)
         }
 
         return ["status": "ok", "network": ["trace": trace, "client": describe(client), "server": describe(server)]]
@@ -360,7 +377,13 @@ enum NetworkApiObservations {
         )
     }
 
-    private static func drain(_ connection: GesNetworkConnection, _ name: String, _ trace: inout [String], _ requests: inout [String: GesChangeRequest]) {
+    private static func drain(
+        _ connection: GesNetworkConnection,
+        _ name: String,
+        _ trace: inout [String],
+        _ requests: inout [String: GesChangeRequest],
+        _ compensations: inout [String: GesCompensationRequest]
+    ) {
         while true {
             let next = connection.nextEvent()
             switch next.kind {
@@ -384,6 +407,12 @@ enum NetworkApiObservations {
                 }
             case .changeAnswered:
                 trace.append("\(name) changeAnswered \(next.route) \(next.transaction) \(next.reason == .none ? "applied" : "\(next.reason)") \(next.detail.isEmpty ? "-" : next.detail)\(next.conflicts > 0 ? " \(next.conflicts)" : "")")
+            case .compensationRequested:
+                guard let compensation = next.compensationRequest else { break }
+                compensations[name] = compensation
+                trace.append("\(name) compensationRequested \(next.route) \(compensation.author) \(compensation.transaction) \(compensation.typeName)")
+            case .compensationAnswered:
+                trace.append("\(name) compensationAnswered \(next.route) \(next.transaction) \(next.reason == .none ? "compensated" : "\(next.reason)")")
             }
         }
     }

@@ -13,6 +13,9 @@ extension GameEventScriptHost {
         let request: GesChangeRequest?
         let sink: (any GesChangeAnswerSink)?
         let deadline: Int64
+        // The route and type of a request this host sent, which a late acceptance compensates through.
+        var route: (any GesChangeRoute)?
+        var typeName: String?
         // The repeated keyed requests that wait for this one's answer.
         var repeats: [(request: GesChangeRequest, sink: any GesChangeAnswerSink)] = []
 
@@ -24,13 +27,41 @@ extension GameEventScriptHost {
         }
     }
 
-    // Whether a pending request expires at a deadline, which keeps the host from being idle.
-    var hasChangeDeadline: Bool { changeTimeout > 0 && !pendingChanges.isEmpty }
+    // One queued owner work item: a change request or a compensation.
+    struct ChangeWork {
+        let request: GesChangeRequest?
+        let sink: (any GesChangeAnswerSink)?
+        let compensation: GesCompensationRequest?
+        let compensationSink: (any GesCompensationSink)?
+    }
+
+    // A routed request settled as unreachable, remembered for the compensation window; compensating once its late
+    // acceptance was compensated and the owner's answer is awaited until deadline.
+    final class LateChange {
+        let id: Int64
+        let route: any GesChangeRoute
+        let typeName: String
+        var deadline: Int64
+        var compensating = false
+
+        init(_ id: Int64, _ route: any GesChangeRoute, _ typeName: String, _ deadline: Int64) {
+            self.id = id
+            self.route = route
+            self.typeName = typeName
+            self.deadline = deadline
+        }
+    }
+
+    private var hasPendingDeadline: Bool { changeTimeout > 0 && !pendingChanges.isEmpty }
+
+    // Whether a pending request or an awaited compensation expires at a deadline, which keeps the host from being idle.
+    var hasChangeDeadline: Bool { hasPendingDeadline || compensationDeadlines > 0 }
 
     var nextChangeDeadline: Int64? {
         guard hasChangeDeadline else { return nil }
         var first = Int64.max
-        for change in pendingChanges { first = min(first, change.deadline) }
+        if hasPendingDeadline { for change in pendingChanges { first = min(first, change.deadline) } }
+        if compensationDeadlines > 0 { for late in lateChanges where late.compensating { first = min(first, late.deadline) } }
         return first
     }
 
@@ -50,7 +81,86 @@ extension GameEventScriptHost {
             sink.changeAnswered(request, answer: GesChangeAnswer(transactionId: 0, reason: .ownerLimit, detail: nil))
             return
         }
-        changeWork.append((request, sink))
+        changeWork.append(ChangeWork(request: request, sink: sink, compensation: nil, compensationSink: nil))
+    }
+
+    /// Asks this host, as the owner, to compensate a change request it committed (specs/HostRuntime.md#compensation): the
+    /// next `executeFrame` undoes the request's changes as one new transaction, between messages, and answers the sink once.
+    ///
+    /// The answer is `GesTransactionReason.none` when every changed entry was restored, `GesTransactionReason.conflict` when
+    /// an entry changed since, `GesTransactionReason.expired` when the host keeps no before-images of the request
+    /// (compensation window 0, or passed, or dropped at `GesRuntimeLimits.maxCompensationImages`),
+    /// `GesTransactionReason.notFound` for a request it rejected, and `GesTransactionReason.notCompensable` for one a
+    /// participant applied. A repeat answers the first result. The request counts as a queued message for
+    /// `GesRuntimeLimits.maxQueuedMessages`; when the queue is full, the sink receives `GesTransactionReason.ownerLimit`
+    /// before this method returns.
+    ///
+    /// - Parameters:
+    ///   - request: The author and the author's transaction id of the change request.
+    ///   - sink: The receiver of the answer.
+    public func compensateChangeRequest(_ request: GesCompensationRequest, sink: any GesCompensationSink) {
+        if queueFull {
+            sink.compensationAnswered(request, reason: .ownerLimit)
+            return
+        }
+        changeWork.append(ChangeWork(request: nil, sink: nil, compensation: request, compensationSink: sink))
+    }
+
+    /// Reports the owner's answer to a compensation this host sent through `GesChangeRoute.compensate(_:typeName:)`
+    /// (specs/HostRuntime.md#compensation). `GesTransactionReason.none` marks the transaction compensated; another reason
+    /// reaches `GesRuntimeObserver.compensationFailed(_:part:reason:)`.
+    ///
+    /// - Parameters:
+    ///   - transactionId: This host's transaction id, as `GesChangeRoute.compensate(_:typeName:)` named it.
+    ///   - reason: The owner's answer.
+    /// - Returns: Whether the host awaited the compensation; a late, repeated or unknown answer is not.
+    @discardableResult
+    public func receiveCompensationAnswer(_ transactionId: Int64, reason: GesTransactionReason) -> Bool {
+        for index in lateChanges.indices {
+            let change = lateChanges[index]
+            if change.id != transactionId || !change.compensating { continue }
+            removeLate(index)
+            if reason == .none { storage.log.setCompensated(transactionId) } else { observer?.compensationFailed(transactionId, part: 0, reason: reason) }
+            return true
+        }
+        return false
+    }
+
+    // An answer to a routed request the timeout settled as unreachable: an applied one is compensated, now that the owner
+    // applied it after all (specs/HostRuntime.md#compensation); a rejected one needs nothing. The transaction stays
+    // unreachable. A fatal error of the route ends the running handler, as a native publish's fault does, or reaches the
+    // observer outside one: the typed-throwing answer API cannot carry it.
+    private func receiveLateAnswer(_ transactionId: Int64, _ reason: GesTransactionReason) {
+        let now = elapsedMicroseconds
+        for index in lateChanges.indices {
+            let change = lateChanges[index]
+            if change.id != transactionId || change.compensating { continue }
+            if reason != .none || change.deadline <= now {
+                removeLate(index)
+                return
+            }
+
+            change.compensating = true
+            change.deadline = changeTimeout > 0 ? Self.saturatingAdd(now, changeTimeout) : Int64.max
+            if changeTimeout > 0 { compensationDeadlines += 1 }
+            do { try change.route.compensate(transactionId, typeName: change.typeName) } catch let fault as any GesFatalRuntimeError {
+                if activeHandler != nil {
+                    if pendingFault == nil { pendingFault = GesRuntimeError(diagnostic: fault.diagnostic) }
+                } else {
+                    observer?.runtimeError(fault.diagnostic)
+                }
+            } catch {
+                guard let at = lateChanges.firstIndex(where: { $0 === change }) else { return }
+                removeLate(at)
+                observer?.compensationFailed(transactionId, part: 0, reason: .unreachable)
+            }
+            return
+        }
+    }
+
+    private func removeLate(_ index: Int) {
+        let change = lateChanges.remove(at: index)
+        if change.compensating && change.deadline != Int64.max { compensationDeadlines -= 1 }
     }
 
     /// Answers a change request that the participant of its type left pending (specs/HostRuntime.md#change-requests). An
@@ -85,7 +195,10 @@ extension GameEventScriptHost {
     public func receiveChangeAnswer(_ transactionId: Int64, reason: GesTransactionReason, detail: String? = nil, conflicts: Int = 0) throws(GesApiError) -> Bool {
         if let detail, reason == .none || !GesText.isLowerName(detail) { throw .invalidArgument("'\(detail)' is no detail of this answer.") }
         if conflicts < 0 || (conflicts > 0 && reason != .conflict) { throw .invalidArgument("\(conflicts) conflicts do not fit this answer.") }
-        guard let index = pendingChanges.firstIndex(where: { $0.id == transactionId && $0.sink == nil }) else { return false }
+        guard let index = pendingChanges.firstIndex(where: { $0.id == transactionId && $0.sink == nil }) else {
+            if !lateChanges.isEmpty { receiveLateAnswer(transactionId, reason) }
+            return false
+        }
         let change = pendingChanges.remove(at: index)
         settleChange(change, reason, detail, conflicts)
         return true
@@ -97,6 +210,8 @@ extension GameEventScriptHost {
         let (id, routed, key) = storage.pendingSend!
         defer { storage.clearRoutedSend() }
         let change = PendingChange(id, nil, nil, changeTimeout > 0 ? Self.saturatingAdd(elapsedMicroseconds, changeTimeout) : Int64.max)
+        change.route = routed.route
+        change.typeName = routed.type.name
         pendingChanges.append(change)
         do { try routed.route.send(id, key: key, operations: storage.operations, overwrite: storage.overwrite) } catch let fault as any GesFatalRuntimeError { throw fault } catch {
             if let index = pendingChanges.firstIndex(where: { $0 === change }) {
@@ -106,13 +221,27 @@ extension GameEventScriptHost {
         }
     }
 
-    // Checks and decides the oldest submitted request.
+    // Decides the oldest submitted request or compensation.
     func processNextChange() throws {
-        let (request, sink) = changeWork.removeFirst()
+        let work = changeWork.removeFirst()
+        if let compensation = work.compensation {
+            let answer = try compensate(compensation)
+            work.compensationSink!.compensationAnswered(compensation, reason: answer)
+            return
+        }
+        try processChangeRequest(work.request!, work.sink!)
+    }
+
+    // Whether the owner keeps the before-images of a request: a party's request, with a compensation window.
+    private func keepsImages(_ request: GesChangeRequest) -> Bool { request.author != 0 && compensationImages.enabled }
+
+    // Checks and decides one submitted request.
+    private func processChangeRequest(_ request: GesChangeRequest, _ sink: any GesChangeAnswerSink) throws {
         if let key = request.idempotencyKey {
             // A repeat of the author's key runs no check: it receives the first answer, now or when the first one settles.
             let first = storage.begin(overwrite: false, key: key)
             if first != 0 {
+                if keepsImages(request) { compensationImages.alias(request.author, request.transaction, first) }
                 answerRepeat(request, sink, first)
                 return
             }
@@ -132,6 +261,7 @@ extension GameEventScriptHost {
         }
 
         // A parked request runs no handler: its commit writes only its `@Conflict` entries.
+        var images: [GesCompensationImages.Image] = []
         if !storage.rejected && storage.parked == 0 && storage.checkProposal() {
             var changes: [(entry: GesHandle, current: GesValue, proposed: GesValue)] = []
             storage.collectChanges(&changes)
@@ -144,11 +274,16 @@ extension GameEventScriptHost {
                     return
                 }
             }
+            if !storage.rejected && keepsImages(request) { images = Self.captureImages(request, changes) }
         }
 
         let id = try storage.commit(observer, vm)
         if !storage.events.isEmpty { fireStoreWatchers() }
         let reason = storage.log.outcome(id) ?? .none
+        if keepsImages(request) {
+            if reason == .none { stampRevisions(&images) } else { images = [] }
+            compensationImages.add(request.author, request.transaction, id, reason == .none ? .none : .notFound, images, elapsedMicroseconds)
+        }
         sink.changeAnswered(request, answer: GesChangeAnswer(transactionId: id, reason: reason, detail: storage.log.detail(id), conflicts: storage.log.conflicts(id)))
     }
 
@@ -494,7 +629,7 @@ extension GameEventScriptHost {
 
     // Loads a native source's committed entry into its shadow the first time the request touches it, as a block does; an
     // entry the source hides from the host, or a failing source, rejects the request.
-    private func shadowForChange(_ store: GesInternalStore, _ key: GesHandle) throws -> Bool {
+    func shadowForChange(_ store: GesInternalStore, _ key: GesHandle) throws -> Bool {
         if store.source == nil || storage.hasRow(store, key) { return true }
         guard let binding = handleResolvers[store.type.name] else {
             storage.reject(.sourceFailed)
@@ -543,6 +678,8 @@ extension GameEventScriptHost {
         storage.discard()
         let id = storage.log.addPending()
         storage.recordPendingKey(id)
+        // The participant applies the request itself, so the owner keeps no before-images of it.
+        if keepsImages(request) { compensationImages.add(request.author, request.transaction, id, .notCompensable, [], elapsedMicroseconds) }
         let deadline = changeTimeout > 0 ? Self.saturatingAdd(elapsedMicroseconds, changeTimeout) : Int64.max
         let change = PendingChange(id, request, sink, deadline)
         pendingChanges.append(change)
@@ -573,6 +710,7 @@ extension GameEventScriptHost {
 
     private func settleChange(_ change: PendingChange, _ reason: GesTransactionReason, _ detail: String?, _ conflicts: Int = 0) {
         storage.settle(change.id, reason, detail, conflicts: conflicts)
+        if change.sink != nil && reason != .none, let record = compensationImages.findOwner(change.id) { record.kind = .notFound }
         if reason == .none { observer?.transactionCommitted(id: change.id, delta: 0) } else { observer?.transactionRejected(id: change.id, reason: reason) }
         change.sink?.changeAnswered(change.request!, answer: GesChangeAnswer(transactionId: change.id, reason: reason, detail: detail, conflicts: conflicts))
         for (request, sink) in change.repeats { sink.changeAnswered(request, answer: GesChangeAnswer(transactionId: change.id, reason: reason, detail: detail, conflicts: conflicts)) }
@@ -595,7 +733,8 @@ extension GameEventScriptHost {
 
     // Answers the pending requests whose deadline passed with Unreachable.
     func expireChanges() {
-        if !hasChangeDeadline { return }
+        if !lateChanges.isEmpty { expireLateChanges() }
+        if !hasPendingDeadline { return }
         let now = elapsedMicroseconds
         var index = 0
         while index < pendingChanges.count {
@@ -605,16 +744,49 @@ extension GameEventScriptHost {
                 continue
             }
             pendingChanges.remove(at: index)
+            // A routed request the owner may still apply is remembered for the compensation window.
+            if let route = change.route, compensationImages.window > 0 {
+                lateChanges.append(LateChange(change.id, route, change.typeName!, Self.saturatingAdd(now, compensationImages.window)))
+            }
             settleChange(change, .unreachable, nil)
+        }
+    }
+
+    // Forgets the late requests whose window passed, and reports the compensations the owner did not answer in time.
+    private func expireLateChanges() {
+        let now = elapsedMicroseconds
+        var index = 0
+        while index < lateChanges.count {
+            let change = lateChanges[index]
+            if change.deadline > now {
+                index += 1
+                continue
+            }
+            removeLate(index)
+            if change.compensating { observer?.compensationFailed(change.id, part: 0, reason: .unreachable) }
         }
     }
 
     // A reset answers every queued and pending request with Unreachable.
     func abandonChanges() {
         if !changeWork.isEmpty {
-            let requests = changeWork
+            let items = changeWork
             changeWork.removeAll()
-            for (request, sink) in requests { sink.changeAnswered(request, answer: GesChangeAnswer(transactionId: 0, reason: .unreachable, detail: nil)) }
+            for item in items {
+                if let compensation = item.compensation {
+                    item.compensationSink!.compensationAnswered(compensation, reason: .unreachable)
+                } else {
+                    item.sink!.changeAnswered(item.request!, answer: GesChangeAnswer(transactionId: 0, reason: .unreachable, detail: nil))
+                }
+            }
+        }
+
+        compensationImages.clear()
+        if !lateChanges.isEmpty {
+            let changes = lateChanges
+            lateChanges.removeAll()
+            compensationDeadlines = 0
+            for change in changes where change.compensating { observer?.compensationFailed(change.id, part: 0, reason: .unreachable) }
         }
 
         if !pendingChanges.isEmpty {

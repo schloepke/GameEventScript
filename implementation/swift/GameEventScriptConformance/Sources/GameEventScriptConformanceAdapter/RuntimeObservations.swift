@@ -35,6 +35,7 @@ final class HostScenario {
         self.handles = handles
         changes = AdapterChanges(handles)
         collector = RuntimeObservations(sink: test["publishSink"]?.stringValue ?? "accept")
+        collector.changes = changes
         host = try Self.makeHost(test, observer: collector, publishSink: collector.sink == "absent" ? nil : collector, clock: clock, handles: handles, changes: changes)
         changes.host = host
     }
@@ -176,6 +177,14 @@ final class HostScenario {
                 }
                 if operation == "receiveChangeAnswer" {
                     results.append(["result": try AdapterChanges.receive(host, action.required("target")), "errors": [Any]()])
+                    continue
+                }
+                if operation == "compensateChangeRequest" {
+                    results.append(["result": try changes.compensate(host, action.required("target")), "errors": [Any]()])
+                    continue
+                }
+                if operation == "receiveCompensationAnswer" {
+                    results.append(["result": try AdapterChanges.receiveCompensation(host, action.required("target")), "errors": [Any]()])
                     continue
                 }
                 let target = try action.text("target")
@@ -330,6 +339,9 @@ private final class RuntimeNativeHandler: GesNativeMessageHandler {
 }
 
 final class RuntimeObservations: GesRuntimeObserver, GesPublishSink {
+    // Receives the compensations that failed.
+    weak var changes: AdapterChanges?
+
     struct Limit {
         let name: String
         let detail: String
@@ -381,6 +393,9 @@ final class RuntimeObservations: GesRuntimeObserver, GesPublishSink {
         local.append(message)
         trace.append(.init(kind: "publish", message: message, result: result, id: id))
     }
+
+    // Records a compensation that failed in the changes observation.
+    func compensationFailed(_ id: Int64, part: Int, reason: GesTransactionReason) { changes?.failed(id, reason) }
 
     func dispatchStarted(_ message: GameEventScriptMessage, id: Int64, signatureID: String) { trace.append(.init(kind: "dispatchStarted", message: message, signature: signatureID, id: id)) }
 

@@ -176,6 +176,7 @@ final class GesStorage {
         inBlock = true
         self.overwrite = overwrite
         parked = 0
+        limitExempt = false
         key = nil
         reason = .none
         detail = nil
@@ -203,6 +204,9 @@ final class GesStorage {
     }
 
     var rejected: Bool { reason != .none }
+
+    // Whether the running block is a compensation, which the storage limit never refuses (specs/HostRuntime.md#compensation).
+    var limitExempt = false
 
     // Rejects the running block; the first reason stays.
     func reject(_ reason: GesTransactionReason, _ detail: String? = nil) {
@@ -301,6 +305,12 @@ final class GesStorage {
         return target.store!.readRecord(record, into: &target.fields, 0)
     }
 
+    // Overwrites the fields of a row from a state Record by name; an absent field is Nothing.
+    func readState(_ row: Int, _ state: GesValue) {
+        let target = rows[row]
+        target.store!.readState(state, into: &target.fields, 0)
+    }
+
     // The next row of the store from the cursor on that exists, for the normalization loop; -1 when none is left.
     func next(_ store: GesInternalStore, _ cursor: inout Int) -> Int {
         while cursor < rowCount {
@@ -331,7 +341,7 @@ final class GesStorage {
                 row.newBytes = row.exists ? GesInternalStore.entryBytesOf(row.key!, row.fields[0..<store.fieldCount]) : 0
                 delta += row.newBytes - (slot >= 0 ? store.entryBytes(slot) : 0)
             }
-            if limit > 0 && delta > 0 && bytes + delta > limit { reason = .storageLimit }
+            if limit > 0 && !limitExempt && delta > 0 && bytes + delta > limit { reason = .storageLimit }
         }
 
         if reason == .none && !writable.isEmpty { try commitSources() }
@@ -589,12 +599,14 @@ final class GesStorage {
 // A change request that waits for a participant's answer stays readable as pending beyond the ring until it is settled.
 final class GesTransactionLog: GesHandleResolver {
     static let defaultCapacity = 64
-    private static let fieldNames = ["conflicts", "detail", "reason", "status"]
+    private static let fieldNames = ["compensated", "conflicts", "detail", "reason", "status"]
 
     private var reasons: [GesTransactionReason]
     private var details: [String?]
     // The conflicts the owner parked for a request it rejected with `#conflict`.
     private var parkedConflicts: [Int]
+    // Whether the owner confirmed the compensation of a transaction (specs/HostRuntime.md#compensation).
+    private var compensated: [Bool]
     // The pending transaction ids in ascending order.
     private var pending: [Int64] = []
     // Keyed transactions keep their result readable while their key lives, beyond the ring.
@@ -605,6 +617,7 @@ final class GesTransactionLog: GesHandleResolver {
         reasons = [GesTransactionReason](repeating: .none, count: capacity > 0 ? capacity : Self.defaultCapacity)
         details = [String?](repeating: nil, count: reasons.count)
         parkedConflicts = [Int](repeating: 0, count: reasons.count)
+        compensated = [Bool](repeating: false, count: reasons.count)
     }
 
     // The id of the latest transaction; ids start at 1.
@@ -620,6 +633,7 @@ final class GesTransactionLog: GesHandleResolver {
         reasons[slot] = reason
         details[slot] = detail
         parkedConflicts[slot] = conflicts
+        compensated[slot] = false
         return lastId
     }
 
@@ -640,6 +654,13 @@ final class GesTransactionLog: GesHandleResolver {
         details[slot] = detail
         parkedConflicts[slot] = conflicts
     }
+
+    // Marks a settled transaction the ring still holds as compensated.
+    func setCompensated(_ id: Int64) {
+        if inRing(id) && !isPending(id) { compensated[Int(id % Int64(reasons.count))] = true }
+    }
+
+    func isCompensated(_ id: Int64) -> Bool { inRing(id) && compensated[Int(id % Int64(reasons.count))] }
 
     func clear() {
         lastId = 0
@@ -689,6 +710,7 @@ final class GesTransactionLog: GesHandleResolver {
         let reason = settled?.reason ?? .none
         let detail = reason == .none ? nil : settled!.detail
         let values: [GesValue] = [
+            .boolean(!waiting && isCompensated(id.asInteger)),
             .integer(reason == .conflict ? Int64(settled!.conflicts) : 0),
             detail.map(Self.tag) ?? .nothing,
             reason == .none ? .nothing : Self.tag(Self.reasonTag(reason)),
@@ -727,6 +749,9 @@ final class GesTransactionLog: GesHandleResolver {
         case .pendingLimit: "pendingLimit"
         case .conflict: "conflict"
         case .overwriteForbidden: "overwriteForbidden"
+        case .expired: "expired"
+        case .notFound: "notFound"
+        case .notCompensable: "notCompensable"
         default: "notOwned"
         }
     }

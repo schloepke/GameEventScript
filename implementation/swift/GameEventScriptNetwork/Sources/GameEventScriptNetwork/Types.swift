@@ -128,6 +128,15 @@ public enum GesNetworkEventKind: Sendable, Equatable {
     /// `GameEventScriptHost.receiveChangeAnswer(_:reason:detail:conflicts:)`. `GesNetworkEvent.route` tells the store index of the
     /// request's first operation.
     case changeAnswered
+    /// The other side asked this owner to compensate a change request it sent: `GesNetworkEvent.compensationRequest` holds
+    /// it, for `GameEventScriptHost.compensateChangeRequest(_:sink:)` with `GesNetworkConnection.compensationAnswers`.
+    /// `GesNetworkEvent.route` tells the store index of the request's first operation.
+    case compensationRequested
+    /// The owner answered a compensation this side sent through `GesNetworkConnection.changeRoute`:
+    /// `GesNetworkEvent.transaction` and `GesNetworkEvent.reason` are the arguments of
+    /// `GameEventScriptHost.receiveCompensationAnswer(_:reason:)`. `GesNetworkEvent.route` tells the store index of the
+    /// request's first operation.
+    case compensationAnswered
 }
 
 /// One event of a connection.
@@ -156,14 +165,19 @@ public struct GesNetworkEvent {
     public let tickNumber: Int
     /// The request of a `GesNetworkEventKind.changeRequested` event; nil for other events.
     public var changeRequest: GesChangeRequest? = nil
-    /// This side's transaction id that a `GesNetworkEventKind.changeAnswered` event answers; 0 for other events.
+    /// This side's transaction id that a `GesNetworkEventKind.changeAnswered` or `GesNetworkEventKind.compensationAnswered`
+    /// event answers; 0 for other events.
     public var transaction: Int64 = 0
     /// The reason of a `GesNetworkEventKind.changeAnswered` event: `GesTransactionReason.none` when the owner applied the
-    /// request, otherwise the reason it rejected it with; `GesTransactionReason.none` for other events.
+    /// request, otherwise the reason it rejected it with; of a `GesNetworkEventKind.compensationAnswered` event:
+    /// `GesTransactionReason.none` when the owner compensated it, otherwise why not; `GesTransactionReason.none` for other
+    /// events.
     public var reason: GesTransactionReason = .none
     /// The number of conflicts the owner parked a `GesNetworkEventKind.changeAnswered` event's request with, whose reason
     /// is then `GesTransactionReason.conflict`; 0 for other answers and events.
     public var conflicts = 0
+    /// The request of a `GesNetworkEventKind.compensationRequested` event; nil for other events.
+    public var compensationRequest: GesCompensationRequest? = nil
 }
 
 /// The limits and timings of a connection. Times are microseconds.

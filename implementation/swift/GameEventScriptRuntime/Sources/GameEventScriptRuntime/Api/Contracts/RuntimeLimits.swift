@@ -30,6 +30,11 @@ public struct GesRuntimeLimits: Sendable {
     /// party's request with `GesTransactionReason.ownerLimit`. The host's own blocks count only against
     /// `maxIdempotencyKeys`.
     public var maxIdempotencyKeysPerParty = 256
+    /// How many before-images an owner keeps for compensations within its compensation window
+    /// (specs/HostRuntime.md#compensation); nonpositive disables the bound. Each applied change request holds one image per
+    /// entry it wrote, and at least one. At the limit the oldest requests drop their images, and a compensation of them is
+    /// answered with `GesTransactionReason.expired`. The images do not count against the storage limit.
+    public var maxCompensationImages = 4096
     /// Maximum script execution steps per handler; nonpositive disables this bound.
     public var maxExecutionSteps = 100_000
     /// Register limit used while linking and executing; nonpositive selects the runtime fallback capacity.

@@ -20,7 +20,10 @@ struct AdapterHandles {
     static func validate(_ store: Input) throws {
         try Validation.fields(
             store,
-            ["schemas", "hostSchemas", "resolvers", "answers", "refAnswers", "resolveRefs", "stores", "lists", "enumerable", "caches", "held", "access", "sources", "validators", "participants", "changeTimeoutMicroseconds", "routes"]
+            [
+                "schemas", "hostSchemas", "resolvers", "answers", "refAnswers", "resolveRefs", "stores", "lists", "enumerable", "caches", "held", "access", "sources", "validators", "participants", "changeTimeoutMicroseconds",
+                "compensationWindowMicroseconds", "routes",
+            ]
         )
         try AdapterChanges.validate(store)
         _ = try parse(store.required("schemas"))

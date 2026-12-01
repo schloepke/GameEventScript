@@ -322,7 +322,7 @@ static void ValidateLimits(JsonElement limits)
     };
     foreach (var property in limits.EnumerateObject())
     {
-        if (!allowedLimits.Contains(property.Name) || property.Value.GetInt32() <= 0) throw new ArgumentException("Invalid runtime limit.");
+        if (!allowedLimits.Contains(property.Name) || property.Value.GetInt32() < (property.Name == "maxCompensationImages" ? 0 : 1)) throw new ArgumentException("Invalid runtime limit.");
         if (property.Name == "maxRandomScopeDepth" && property.Value.GetInt32() > 65535) throw new ArgumentException("Random scope depth exceeds portable bound.");
     }
 }

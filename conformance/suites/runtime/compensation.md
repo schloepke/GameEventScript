@@ -540,6 +540,82 @@ steps:
 
 ---
 
+## Test: a nonpositive image bound keeps every before-image
+
+A `maxCompensationImages` of 0 disables the bound, so a request keeps the before-images of every entry it writes and its
+compensation restores them.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: compensation-unbounded-images
+sources:
+  - name: compensation-unbounded-images.ges
+    program: main
+runtimeLimits:
+  maxCompensationImages: 0
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  sources: [Target]
+  access: { Target: writable }
+  compensationWindowMicroseconds: "1000000"
+  answers:
+    - { handle: "@Target:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\n" }
+    - { handle: "@Target:4", document: ":Schema(:Contact)\nlabel: 'Beta'\nstrength: 5\n" }
+stepActions:
+  apply:
+    - submitChangeRequest:
+        author: 2
+        transaction: 1
+        operations:
+          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: "7" }
+          - { verb: set, type: Target, entry: "@Target:4", field: strength, value: "8" }
+      expectResult: true
+  undo:
+    - compensateChangeRequest: { author: 2, transaction: 1, type: Target }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on Read(target as @Target, peer as @Target) { emit Out(strength: target.strength, other: peer.strength) }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| apply | Read | completion | |
+| undo | Read | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  apply:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }, { name: peer, value: { type: ":Handle", value: "@Target:4" } }]
+    local:
+      - { name: Out, args: [{ name: strength, value: { type: ":Number.int64", value: "7" } }, { name: other, value: { type: ":Number.int64", value: "8" } }] }
+    changeAnswers:
+      - { id: 1, author: 2, transaction: 1, status: applied }
+    compensations: []
+  undo:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }, { name: peer, value: { type: ":Handle", value: "@Target:4" } }]
+    local:
+      - { name: Out, args: [{ name: strength, value: { type: ":Number.int64", value: "42" } }, { name: other, value: { type: ":Number.int64", value: "5" } }] }
+    changeAnswers: []
+    compensations:
+      - { event: answered, author: 2, transaction: 1 }
+```
+
+---
+
 ## Test: a keyed repeat shares the first request's compensation
 
 A repeat of a keyed request names its own transaction id but is the first request: compensating either compensates the

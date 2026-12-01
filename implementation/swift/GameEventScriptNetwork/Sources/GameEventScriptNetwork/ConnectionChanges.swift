@@ -349,9 +349,13 @@ extension GesNetworkConnection {
         func compensate(_ transactionId: Int64, typeName: String) throws { try connection.sendCompensation(transactionId, typeName) }
 
         func compensationAnswered(_ request: GesCompensationRequest, reason: GesTransactionReason) {
-            // A reason that answers no compensation is dropped rather than trapping the process (the C# port throws); the
-            // writer then reports the compensation unreachable after its timeout.
-            guard GesNetworkConnection.isCompensationReason(reason) else { return }
+            // A reason that answers no compensation is a programming error of the embedding, which the C# port rejects with an
+            // ArgumentException. The non-throwing sink stops a Debug build on it and drops it in Release, where the writer
+            // reports the compensation unreachable after its timeout.
+            guard GesNetworkConnection.isCompensationReason(reason) else {
+                assertionFailure("The reason \(reason) answers no compensation.")
+                return
+            }
             // As a change answer: one the queue cannot take would leave the writer waiting, so it closes the connection.
             guard connection.state == .connected, let store = connection.network.findStore(request.typeName), connection.storeLinks[store.index].owner else { return }
             if connection.sendCompensationAnswer(store.index, request.transaction, reason) != .queued { _ = connection.fail(GesNetworkCodes.queueFull) }

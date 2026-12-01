@@ -181,7 +181,8 @@ enum Validation {
         ]
         try fields(input, [], optional: allowed)
         for entry in input.objectValue! {
-            try require((1...Int(Int32.max)).contains(entry.value.integerValue ?? 0))
+            // A maxCompensationImages of 0 disables its bound.
+            try require(((entry.key == "maxCompensationImages" ? 0 : 1)...Int(Int32.max)).contains(entry.value.integerValue ?? -1))
             if entry.key == "maxRandomScopeDepth" { try require(entry.value.integerValue! <= 65535) }
         }
     }

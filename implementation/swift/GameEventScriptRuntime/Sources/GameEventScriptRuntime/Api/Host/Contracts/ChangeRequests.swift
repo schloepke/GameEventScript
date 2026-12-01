@@ -341,7 +341,7 @@ public protocol GesChangeAnswerSink: AnyObject {
 
 /// The writer's way to the owner of an external handle type that another host owns (specs/HostRuntime.md#change-requests):
 /// a transaction block that changes the type sends its operations here as one change request, and the block's transaction
-/// stays pending until `GameEventScriptHost.receiveChangeAnswer(_:reason:detail:)` settles it.
+/// stays pending until `GameEventScriptHost.receiveChangeAnswer(_:reason:detail:conflicts:)` settles it.
 public protocol GesChangeRoute: AnyObject {
     /// Sends the operations of one committed block to the owner; called during the block's commit. The route may answer
     /// at once, during this call.

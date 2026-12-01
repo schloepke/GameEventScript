@@ -1577,7 +1577,7 @@ receives the declarations, the host one resolver per type that reads state. Cont
 | compensation request | `sealed class GesCompensationRequest(author, transaction, typeName)` with `Author`, `Transaction`, `TypeName` | `struct GesCompensationRequest` with `init(author:transaction:typeName:) throws`, `author`, `transaction`, `typeName` |
 | compensate | `GameEventScriptHost.CompensateChangeRequest(request, sink)` with `interface IGesCompensationSink { CompensationAnswered(request, reason) }` | `compensateChangeRequest(_:sink:)` with `protocol GesCompensationSink` and `compensationAnswered(_:reason:)` |
 | send compensation | `IGesChangeRoute.Compensate(transactionId, typeName)` | `GesChangeRoute.compensate(_:typeName:) throws` |
-| owner's compensation answer | `GameEventScriptHost.ReceiveCompensationAnswer(transactionId, reason)` returning `bool` | `receiveCompensationAnswer(_:reason:) throws -> Bool` |
+| owner's compensation answer | `GameEventScriptHost.ReceiveCompensationAnswer(transactionId, reason)` returning `bool` | `receiveCompensationAnswer(_:reason:) -> Bool` |
 | failed compensation | `IGesRuntimeObserver.CompensationFailed(id, part, reason)` (part 0 in this version) | `compensationFailed(id:part:reason:)` |
 
 - An operation's constructor throws `ArgumentException` (Swift `GesApiError.invalidArgument`) for an entry, field or
@@ -1604,9 +1604,11 @@ receives the declarations, the host one resolver per type that reads state. Cont
   answers only `Expired` (17), `NotFound` (18) and `NotCompensable` (19).
 - `CompensateChangeRequest` answers `OwnerLimit` before it returns when the queue is full; otherwise the sink receives
   the answer once during `ExecuteFrame`, and a repeat answers the first result. `ReceiveCompensationAnswer` throws
-  `ArgumentException` (Swift `GesApiError.invalidArgument`) for an undefined reason and returns false for an id whose
+  `ArgumentException` for an undefined reason, which a Swift enum cannot hold, and returns false for an id whose
   compensation the host does not await. A route's `Compensate` is called once; a throwing call fails the compensation
-  with `Unreachable`.
+  with `Unreachable`. A network connection's `CompensationAnswers` sink throws `ArgumentException` for a reason that answers no
+  compensation; Swift's non-throwing `compensationAnswers` stops a Debug build with an assertion and drops the answer in
+  Release.
 
 ## Diagnostics and failure transport
 

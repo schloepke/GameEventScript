@@ -254,8 +254,8 @@ def prepare(case):
         raise InvalidDocument('Invalid initialization pump')
     limits = case.metadata.get('runtimeLimits', {})
     closed(limits, LIMITS, 'supported runtime limits')
-    for number in limits.values():
-        if type(number) is not int or not 0 < number < 2**31:
+    for name, number in limits.items():
+        if type(number) is not int or not (0 if name == 'maxCompensationImages' else 1) <= number < 2**31:
             raise InvalidDocument('Invalid runtime limit')
     if limits.get('maxRandomScopeDepth', 0) > 65535:
         raise InvalidDocument('Random scope depth exceeds portable bound')

@@ -11,7 +11,36 @@ using GameEventScript.Runtime.Vm;
 // Runs scripted steps over a client and a server connection and records their events and packets as trace lines.
 internal static class NetworkApiObservations
 {
-    private static readonly string[] Steps = ["advance", "accept", "refuse", "close", "send", "publish", "subscribe", "unsubscribe", "receive", "transmit", "transportClosed", "budget", "deliver", "cookie", "cancel", "beginTick", "include", "endTick", "own", "fetch", "resolve", "read", "list", "change", "answer", "compensate", "compensationAnswer"];
+    private static readonly string[] Steps =
+    [
+        "advance",
+        "accept",
+        "refuse",
+        "close",
+        "send",
+        "publish",
+        "subscribe",
+        "unsubscribe",
+        "receive",
+        "transmit",
+        "transportClosed",
+        "budget",
+        "deliver",
+        "cookie",
+        "cancel",
+        "beginTick",
+        "include",
+        "endTick",
+        "own",
+        "fetch",
+        "resolve",
+        "read",
+        "list",
+        "change",
+        "answer",
+        "compensate",
+        "compensationAnswer"
+    ];
 
     internal static void Validate(JsonElement input)
     {
@@ -183,7 +212,9 @@ internal static class NetworkApiObservations
                         if (!requests.TryGetValue(name, out var kept)) throw new ArgumentException("No change request arrived.");
                         var answer = step.GetProperty("reason").GetString()!;
                         var reason = answer == "applied" ? GesTransactionReason.None : Enum.Parse<GesTransactionReason>(answer, true);
-                        trace.Add($"{name} answer {SendStatus(connection.AnswerChange(kept, reason, step.TryGetProperty("detail", out var detail) ? detail.GetString() : null, step.TryGetProperty("conflicts", out var parked) ? parked.GetInt32() : 0))}");
+                        var detail = step.TryGetProperty("detail", out var detailText) ? detailText.GetString() : null;
+                        var conflicts = step.TryGetProperty("conflicts", out var parked) ? parked.GetInt32() : 0;
+                        trace.Add($"{name} answer {SendStatus(connection.AnswerChange(kept, reason, detail, conflicts))}");
                         break;
                     case "compensate":
                         connection.ChangeRoute.Compensate(step.GetProperty("transaction").GetInt64(), step.GetProperty("type").GetString()!);
@@ -477,7 +508,8 @@ internal static class NetworkApiObservations
                     foreach (var operation in request.Operations)
                     {
                         var entry = operation.Entry is { } handle ? Key(handle.Id) + (handle.HasPart ? " " + Key(handle.Part) : "") : "-";
-                        trace.Add($"{name} operation {Camel(operation.Verb.ToString())} {operation.TypeName} {entry} {operation.Field ?? "-"} {operation.Index} {operation.Operand.ToJson()}{(operation.Base is { } @base ? " " + AdapterChanges.BaseText(@base) : "")}");
+                        var baseText = operation.Base is { } @base ? " " + AdapterChanges.BaseText(@base) : "";
+                        trace.Add($"{name} operation {Camel(operation.Verb.ToString())} {operation.TypeName} {entry} {operation.Field ?? "-"} {operation.Index} {operation.Operand.ToJson()}{baseText}");
                     }
 
                     break;

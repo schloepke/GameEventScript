@@ -606,7 +606,14 @@ internal sealed partial class GesFileScope
         return new GesSchemaException(code, _source.Name, line, column, message);
     }
 
-    internal void DeclareNames(Dictionary<string, GesResolvedDeclaration> all, Dictionary<string, GesResolvedDeclaration> messages, List<GesResolvedDeclaration> ordered, Dictionary<string, GesSchemaDeclarationSyntax> tagSets, HashSet<string> networks, Dictionary<string, GesResolvedHandle> handles, List<GesResolvedHandle> orderedHandles)
+    internal void DeclareNames(
+        Dictionary<string, GesResolvedDeclaration> all,
+        Dictionary<string, GesResolvedDeclaration> messages,
+        List<GesResolvedDeclaration> ordered,
+        Dictionary<string, GesSchemaDeclarationSyntax> tagSets,
+        HashSet<string> networks,
+        Dictionary<string, GesResolvedHandle> handles,
+        List<GesResolvedHandle> orderedHandles)
     {
         _tagSets = tagSets;
         _handles = handles;
@@ -1197,7 +1204,8 @@ internal sealed partial class GesFileScope
                 _ => result[index].Kind.ToString()
             };
             if (!seen.Add(name))
-                throw result[index].Kind == GesSchemaTypeKind.Handle && Array.Exists(result, other => other is not null && other != result[index] && other.Kind == GesSchemaTypeKind.Handle && other.Handle == result[index].Handle && other.Projection != result[index].Projection)
+                throw result[index].Kind == GesSchemaTypeKind.Handle
+                    && Array.Exists(result, other => other is not null && other != result[index] && other.Kind == GesSchemaTypeKind.Handle && other.Handle == result[index].Handle && other.Projection != result[index].Projection)
                     ? Error(Code.InvalidProjection, alternative.Offset, $"A union holds '@{alternative.Name}' with two projections or with and without one.")
                     : Error(Code.InvalidUnion, alternative.Offset, "A union repeats a type name; a unit does not distinguish alternatives.");
             if (alternative.Constraints.Delta is not null) throw Error(Code.InvalidUnion, alternative.Offset, "A union alternative has no delta within.");

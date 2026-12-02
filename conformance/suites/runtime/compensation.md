@@ -188,6 +188,80 @@ steps:
 
 ---
 
+## Test: an inverse that breaks a field rule conflicts, the rest is restored
+
+The inverse of an `add 3` on a strength of 1 would leave -2, outside `between 0 and 100`; that entry is a conflict and
+keeps its value, while the other entry still gets its before-image back.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: compensation-invalid-inverse-keeps-rest
+sources:
+  - name: compensation-invalid-inverse-keeps-rest.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  sources: [Target]
+  access: { Target: writable }
+  compensationWindowMicroseconds: "1000000"
+  answers:
+    - { handle: "@Target:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 1\n" }
+    - { handle: "@Target:4", document: ":Schema(:Contact)\nlabel: 'Beta'\nstrength: 5\n" }
+stepActions:
+  apply:
+    - submitChangeRequest:
+        author: 2
+        transaction: 11
+        operations:
+          - { verb: add, type: Target, entry: "@Target:3", field: strength, value: "3" }
+          - { verb: set, type: Target, entry: "@Target:4", field: strength, value: "8" }
+      expectResult: true
+  undo:
+    - reportChanges:
+        - { handle: "@Target:3", kind: changed, record: ":Record('Contact', [label: 'Alpha', strength: 1])" }
+      expectResult: true
+    - compensateChangeRequest: { author: 2, transaction: 11, type: Target }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on Read(target as @Target, peer as @Target) { emit Out(target: target.strength, peer: peer.strength) }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| apply | Read | completion | |
+| undo | Read | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  apply:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }, { name: peer, value: { type: ":Handle", value: "@Target:4" } }]
+    local:
+      - { name: Out, args: [{ name: target, value: { type: ":Number.int64", value: "4" } }, { name: peer, value: { type: ":Number.int64", value: "8" } }] }
+    compensations: []
+  undo:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }, { name: peer, value: { type: ":Handle", value: "@Target:4" } }]
+    local:
+      - { name: Out, args: [{ name: target, value: { type: ":Number.int64", value: "1" } }, { name: peer, value: { type: ":Number.int64", value: "5" } }] }
+    compensations:
+      - { event: answered, author: 2, transaction: 11, reason: conflict }
+```
+
+---
+
 ## Test: unknown, rejected and expired requests are not compensated
 
 A rejected request answers `#notFound`; an unknown request and an applied one whose window has passed answer

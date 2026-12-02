@@ -11,7 +11,36 @@ internal static class SchemaApiObservations
 {
     internal static void Validate(JsonElement input)
     {
-        RuntimeValues.Fields(input, "sources", "root", "parameters", "bind", "encode", "encodeExternal", "baselineExternal", "externalFields", "failingField", "baselineFailingField", "failingCode", "encodeBuffer", "baseline", "decode", "decodeLimit", "key", "complete", "dump", "dumpBaseline", "deltaEncode", "deltaDecode", "describe", "document", "readDocument", "network", "handle", "contentHash", "store");
+        RuntimeValues.Fields(
+            input,
+            "sources",
+            "root",
+            "parameters",
+            "bind",
+            "encode",
+            "encodeExternal",
+            "baselineExternal",
+            "externalFields",
+            "failingField",
+            "baselineFailingField",
+            "failingCode",
+            "encodeBuffer",
+            "baseline",
+            "decode",
+            "decodeLimit",
+            "key",
+            "complete",
+            "dump",
+            "dumpBaseline",
+            "deltaEncode",
+            "deltaDecode",
+            "describe",
+            "document",
+            "readDocument",
+            "network",
+            "handle",
+            "contentHash",
+            "store");
         if (input.GetProperty("encode").ValueKind != JsonValueKind.Null) _ = ValueApiObservations.Construct(input.GetProperty("encode"));
         if (input.GetProperty("baseline").ValueKind != JsonValueKind.Null) _ = ValueApiObservations.Construct(input.GetProperty("baseline"));
         if (input.GetProperty("complete").ValueKind != JsonValueKind.Null) _ = ValueApiObservations.Construct(input.GetProperty("complete"));

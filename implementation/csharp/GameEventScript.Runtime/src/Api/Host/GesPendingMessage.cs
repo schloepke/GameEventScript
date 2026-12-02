@@ -17,7 +17,15 @@ internal struct GesPendingMessage
     private int _exactIndex;
     private int _nameIndex;
 
-    internal GesPendingMessage(GameEventScriptMessage message, GesSubscriptionEntry[] exact, GesSubscriptionEntry[] names, long id, GesProgramInstance? initialization = null, GesProgramInstance? initializationOutput = null, GesNamedTimer? timer = null, GesWatcher? watcher = null)
+    internal GesPendingMessage(
+        GameEventScriptMessage message,
+        GesSubscriptionEntry[] exact,
+        GesSubscriptionEntry[] names,
+        long id,
+        GesProgramInstance? initialization = null,
+        GesProgramInstance? initializationOutput = null,
+        GesNamedTimer? timer = null,
+        GesWatcher? watcher = null)
     {
         Timer = timer;
         Watcher = watcher;

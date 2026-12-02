@@ -216,14 +216,18 @@ internal static partial class GesCSharpModelEmitter
 
     private static void ReadDocumentation(GesSchemaPlanner.Code code, List<(string Name, string Parameter)> dependencies, bool files)
     {
-        code.Line(files ? "/// <summary>Reads the store from named roots, whose files a source supplies.</summary>" : "/// <summary>Reads the store from versioned sources: root handles and the paths of their root files, whose files a source answers.</summary>");
+        code.Line(files
+            ? "/// <summary>Reads the store from named roots, whose files a source supplies.</summary>"
+            : "/// <summary>Reads the store from versioned sources: root handles and the paths of their root files, whose files a source answers.</summary>");
         code.Line("/// <param name=\"roots\">The roots, read in this order.</param>");
         code.Line(files ? "/// <param name=\"files\">The source of every file's text.</param>" : "/// <param name=\"source\">The source that answers every file by root handle and path.</param>");
         foreach (var dependency in dependencies)
             code.Line($"/// <param name=\"{dependency.Parameter.TrimStart('@')}\">The store of <c>@{dependency.Name}</c>, whose entries this store's entries may name or pin; none when null.</param>");
         code.Line("/// <returns>The store.</returns>");
         code.Line("/// <exception cref=\"ArgumentNullException\">Thrown when the roots, a root or the " + (files ? "files" : "source") + " are null.</exception>");
-        code.Line((files ? "/// <exception cref=\"ArgumentException\">Thrown when two roots share a name.</exception>" : "/// <exception cref=\"ArgumentException\">Thrown when a root handle carries a part or two roots have equal handles.</exception>"));
+        code.Line(files
+            ? "/// <exception cref=\"ArgumentException\">Thrown when two roots share a name.</exception>"
+            : "/// <exception cref=\"ArgumentException\">Thrown when a root handle carries a part or two roots have equal handles.</exception>");
         code.Line("/// <exception cref=\"GesStoreException\">Thrown when the store has errors; the exception lists every one.</exception>");
         if (!files) code.Line("/// <exception cref=\"GesHandleException\">Thrown when the source answers an invalid or another version of a root.</exception>");
     }

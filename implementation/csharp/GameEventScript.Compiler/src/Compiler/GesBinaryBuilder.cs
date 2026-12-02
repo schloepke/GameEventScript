@@ -280,7 +280,18 @@ internal sealed partial class GesBinaryBuilder
                 builder.AddUInt16Slice(copy);
             }
 
-            builder.AddBind(new GesBindingSegment.Entry(bind.Kind, resolveText(bind.Name), argumentNames, entryAddress, id, requiredTags, excludedTags, requirements.RequiredRegisterCount, requirements.RequiredCallStackDepth, alternatives, bind.ResolvedArguments.Length > 0 ? bind.ResolvedArguments : null));
+            builder.AddBind(new GesBindingSegment.Entry(
+                bind.Kind,
+                resolveText(bind.Name),
+                argumentNames,
+                entryAddress,
+                id,
+                requiredTags,
+                excludedTags,
+                requirements.RequiredRegisterCount,
+                requirements.RequiredCallStackDepth,
+                alternatives,
+                bind.ResolvedArguments.Length > 0 ? bind.ResolvedArguments : null));
         }
 
         return result;
@@ -942,7 +953,17 @@ internal sealed partial class GesBinaryBuilder
         public string DisplayName => Name ?? $"L_{Id}";
     }
 
-    private sealed record BindPlan(int Index, GesBinaryBindKind Kind, string Name, IReadOnlyList<string> ArgumentNames, GesLabelRef? EntryLabel, ushort? Id, IReadOnlyList<string> RequiredTags, IReadOnlyList<string> ExcludedTags, string[][] RequiredTagAlternatives, ushort[] ResolvedArguments);
+    private sealed record BindPlan(
+        int Index,
+        GesBinaryBindKind Kind,
+        string Name,
+        IReadOnlyList<string> ArgumentNames,
+        GesLabelRef? EntryLabel,
+        ushort? Id,
+        IReadOnlyList<string> RequiredTags,
+        IReadOnlyList<string> ExcludedTags,
+        string[][] RequiredTagAlternatives,
+        ushort[] ResolvedArguments);
 
     private struct RegisterInterval(int registerId, int start, int end)
     {

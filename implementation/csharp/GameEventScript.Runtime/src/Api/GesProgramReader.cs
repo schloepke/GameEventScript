@@ -202,7 +202,8 @@ internal static class GesProgramReader
         {
             var kind = (GesBinaryBindKind)reader.ReadByte();
             var flags = reader.ReadByte();
-            if ((flags & ~(GesBindingSegment.TagAlternativesFlag | GesBindingSegment.ResolvedArgumentsFlag)) != 0) Throw(GesProgramFormatErrorCode.InvalidSectionFlags, "Binding Flags contain an unknown bit.", reader.AbsoluteOffset - 1, section.Type, index);
+            if ((flags & ~(GesBindingSegment.TagAlternativesFlag | GesBindingSegment.ResolvedArgumentsFlag)) != 0)
+                Throw(GesProgramFormatErrorCode.InvalidSectionFlags, "Binding Flags contain an unknown bit.", reader.AbsoluteOffset - 1, section.Type, index);
             var id = reader.ReadUInt16();
             var name = reader.ReadUInt16();
             var arguments = ResolveList(lists, resolvedLists, reader.ReadUInt16(), section, index);

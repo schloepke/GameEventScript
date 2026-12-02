@@ -122,6 +122,11 @@ extension GameEventScriptHost {
             let change = lateChanges[index]
             if change.id != transactionId || !change.compensating { continue }
             removeLate(index)
+            // An answer after the deadline is late, even when no pump expired the compensation yet.
+            if change.deadline <= elapsedMicroseconds {
+                observer?.compensationFailed(id: transactionId, part: 0, reason: .unreachable)
+                return false
+            }
             if reason == .none { storage.log.setCompensated(transactionId) } else { observer?.compensationFailed(id: transactionId, part: 0, reason: reason) }
             return true
         }
@@ -365,7 +370,7 @@ extension GameEventScriptHost {
                 storage.reject(.ownerLimit)
                 return
             }
-            let key = GesHandle.fromWire(typeName: GesHandleType.conflictTypeName, id: root, version: .nothing, part: try! .text(part), isKeyed: true)
+            let key = GesHandle.fromWire(typeName: GesHandleType.conflictTypeName, id: root, version: .nothing, part: .text(part), isKeyed: true)
             if entries.contains(where: { $0.key == key }) { continue }
             let slot = store.find(entry)
             let base = try GesSchemaValues.baseValue(store.type, operation.base, operation.field, operation.index)
@@ -377,7 +382,7 @@ extension GameEventScriptHost {
                 return
             }
             let fields: [GesValue] = [
-                .integer(Int64(request.author)), baseText, currentText, try! .text(entryText), try! .text(path), proposedText, .integer(request.transaction),
+                .integer(Int64(request.author)), baseText, currentText, .text(entryText), .text(path), proposedText, .integer(request.transaction),
             ]
             entries.append((key, fields))
         }
@@ -710,11 +715,15 @@ extension GameEventScriptHost {
         if change.sink != nil && reason != .none, let record = compensationImages.findOwner(change.id) { record.kind = .notFound }
         if reason == .none { observer?.transactionCommitted(id: change.id, delta: 0) } else { observer?.transactionRejected(id: change.id, reason: reason) }
         change.sink?.changeAnswered(change.request!, answer: GesChangeAnswer(transactionId: change.id, reason: reason, detail: detail, conflicts: conflicts))
-        for (request, sink) in change.repeats { sink.changeAnswered(request, answer: GesChangeAnswer(transactionId: change.id, reason: reason, detail: detail, conflicts: conflicts)) }
+        let repeats = change.repeats
+        waitingRepeats -= repeats.count
+        change.repeats.removeAll()
+        for (request, sink) in repeats { sink.changeAnswered(request, answer: GesChangeAnswer(transactionId: change.id, reason: reason, detail: detail, conflicts: conflicts)) }
         fireTransactionWatchers(change.id, reason, conflicts)
     }
 
-    // Answers a repeated keyed request with its first result, or holds it until the pending first request settles.
+    // Answers a repeated keyed request with its first result, or holds it until the pending first request settles; a held
+    // repeat keeps the place in the queue its submission took, so later submissions find the queue full.
     private func answerRepeat(_ request: GesChangeRequest, _ sink: any GesChangeAnswerSink, _ first: Int64) {
         if let kept = storage.keys.kept(first) {
             sink.changeAnswered(request, answer: GesChangeAnswer(transactionId: first, reason: kept.reason, detail: kept.detail, conflicts: kept.conflicts))
@@ -722,6 +731,7 @@ extension GameEventScriptHost {
         }
         if let change = pendingChanges.first(where: { $0.id == first }) {
             change.repeats.append((request, sink))
+            waitingRepeats += 1
             return
         }
         // Unreachable: a pending owner key belongs to a proposed request.

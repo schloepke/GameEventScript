@@ -127,7 +127,8 @@ Options:
             else if (argument == "--bindings" && command == "generate") bindings = true;
             else if (argument == "--documents" && command == "generate") documents = true;
             else if (argument == "--stores" && command == "generate") stores = true;
-            else if (argument is "--root" or "--data" or "--baseline" or "--param" or "-o" or "--output" or "--language" or "--namespace" or "--access" or "--wire" or "--model" or "-d" or "--out-dir" or "--split" or "--models" or "--extend-namespace" or "--schemas" or "--use-schemas" or "--import" or "--message-suffix")
+            else if (argument is "--root" or "--data" or "--baseline" or "--param" or "-o" or "--output" or "--language" or "--namespace" or "--access" or "--wire" or "--model" or "-d" or "--out-dir"
+                or "--split" or "--models" or "--extend-namespace" or "--schemas" or "--use-schemas" or "--import" or "--message-suffix")
             {
                 var applies = argument switch
                 {

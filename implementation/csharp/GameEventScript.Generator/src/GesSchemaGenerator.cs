@@ -82,7 +82,12 @@ public static class GesSchemaGenerator
         var types = layout.Types;
         var keys = layout.Roots;
         // A message type carries the message suffix, so the layout knows its source; tag sets and networks keep their names.
-        return GesCodeFiles.Split(document, options.Split, owner => types.Find(type => type.Name == owner)?.Source ?? set.SourceName(owner), set.HandleSourceName, files => Manifest(options, model: false, layout.RootNames, name => layout.RootHashes(keys[layout.RootNames.IndexOf(name)]), layout.Parameters, files));
+        return GesCodeFiles.Split(
+            document,
+            options.Split,
+            owner => types.Find(type => type.Name == owner)?.Source ?? set.SourceName(owner),
+            set.HandleSourceName,
+            files => Manifest(options, model: false, layout.RootNames, name => layout.RootHashes(keys[layout.RootNames.IndexOf(name)]), layout.Parameters, files));
     }
 
     private static GesCodeDocument Wire(GesSchemaSet set, IReadOnlyList<string> roots, GesSchemaParameters parameters, GesSchemaGenerateOptions options, out GesSchemaLayout layout)
@@ -245,7 +250,23 @@ public static class GesSchemaGenerator
         if (options.Models is not null) throw new GesGeneratorException(GesGeneratorException.Usage, "Models concern wire code, which shares their types; models do not name another namespace.");
         layout = GesModelLayoutBuilder.Build(set, roots);
         // Reading documents converts through the plain values, and stores read documents.
-        var effective = (options.Documents || options.Stores) && !(options.Values && options.Documents) ? new GesSchemaGenerateOptions { Language = options.Language, Namespace = options.Namespace, Access = options.Access, Values = true, Bindings = options.Bindings, Documents = true, Stores = options.Stores, Split = options.Split, ExtendNamespace = options.ExtendNamespace, SchemaSet = options.SchemaSet, UseSchemaSet = options.UseSchemaSet, Imports = options.Imports } : options;
+        var effective = (options.Documents || options.Stores) && !(options.Values && options.Documents)
+            ? new GesSchemaGenerateOptions
+            {
+                Language = options.Language,
+                Namespace = options.Namespace,
+                Access = options.Access,
+                Values = true,
+                Bindings = options.Bindings,
+                Documents = true,
+                Stores = options.Stores,
+                Split = options.Split,
+                ExtendNamespace = options.ExtendNamespace,
+                SchemaSet = options.SchemaSet,
+                UseSchemaSet = options.UseSchemaSet,
+                Imports = options.Imports
+            }
+            : options;
         return effective.Language == GesSchemaLanguage.CSharp ? GesCSharpModelEmitter.Emit(layout, effective) : GesSwiftModelEmitter.Emit(layout, effective, extended);
     }
 

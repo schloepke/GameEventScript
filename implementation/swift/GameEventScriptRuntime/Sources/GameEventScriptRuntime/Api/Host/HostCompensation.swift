@@ -113,6 +113,13 @@ extension GameEventScriptHost {
             compensationValues.append((field, restored))
         }
 
+        // An inverse that breaks a field rule of the schema is a conflict of this entry alone, not of the whole commit.
+        if store.external {
+            var scratch = Array(storage.fields(row))
+            for (field, restored) in compensationValues { scratch[field] = .integer(restored, unit: scratch[field].unit) }
+            if GesHandleStates.normalized(store.type, store.stateRecord(scratch[...])) == nil { return false }
+        }
+
         for (field, restored) in compensationValues { storage.setField(row, field, .integer(restored, unit: storage.field(row, field).unit)) }
         return true
     }

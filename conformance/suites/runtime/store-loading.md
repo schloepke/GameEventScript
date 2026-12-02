@@ -638,6 +638,145 @@ steps:
 
 ---
 
+## Test: a handle whose entry a transaction removed prints and loads back
+
+A transaction may remove an entry another entry still names; the printed handle names a missing entry, and the load
+takes it back unchanged, so the field still holds the handle and reading through it yields `nothing`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-print-dangling-handle
+sources:
+  - name: store-print-dangling-handle.ges
+    program: main
+stepActions:
+  look:
+    - printStores: {}
+      expectResult: true
+    - resetHost: host
+      expectResult: true
+    - startHost: host
+      expectResult: true
+    - loadStores: { printed: true }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+record :Unit as { hp: :Number default 50 }
+record :Squad as { leader: @Unit }
+handle @Unit of :Unit with id :Number integer between 1 and 99
+handle @Squad of :Squad with id :Number integer between 1 and 99
+on Fill {
+  transaction { set @Unit(2).hp to 30; set @Squad(1).leader to @Unit(2) }
+  transaction { remove @Unit(2) }
+}
+on Look {
+  emit Out(units: @Unit[:count], leader: @Squad(1).leader, hp: @Squad(1).leader.hp)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| fill | Fill | completion | |
+| look | Look | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  fill:
+    input:
+      args: []
+    local: []
+  look:
+    input:
+      args: []
+    local:
+      - name: Out
+        args:
+          - { name: units, value: { type: ":Number.int64", value: "0" } }
+          - { name: leader, value: { type: ":Handle", value: "@Unit:2" } }
+          - { name: hp, value: { type: ":Nothing" } }
+```
+
+---
+
+## Test: Text ids that differ in their Unicode scalars load back as separate entries
+
+`é` as one scalar and `e` with a combining acute are different ids, which the print keeps and the load reads back
+as two entries.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-print-scalar-ids
+sources:
+  - name: store-print-scalar-ids.ges
+    program: main
+stepActions:
+  look:
+    - printStores: {}
+      expectResult: true
+    - resetHost: host
+      expectResult: true
+    - startHost: host
+      expectResult: true
+    - loadStores: { printed: true }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+record :Label as { size: :Number default 0 }
+handle @Tag of :Label with id :Text max 16
+on Fill(one as :Text, two as :Text) {
+  transaction { set @Tag(one).size to 1; set @Tag(two).size to 2 }
+}
+on Look(one as :Text, two as :Text) {
+  emit Out(tags: @Tag[:count], one: @Tag(one).size, two: @Tag(two).size)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| fill | Fill | completion | |
+| look | Look | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  fill:
+    input:
+      args: [{ name: one, value: { type: ":Text", value: "é" } }, { name: two, value: { type: ":Text", value: "é" } }]
+    local: []
+  look:
+    input:
+      args: [{ name: one, value: { type: ":Text", value: "é" } }, { name: two, value: { type: ":Text", value: "é" } }]
+    local:
+      - name: Out
+        args:
+          - { name: tags, value: { type: ":Number.int64", value: "2" } }
+          - { name: one, value: { type: ":Number.int64", value: "1" } }
+          - { name: two, value: { type: ":Number.int64", value: "2" } }
+```
+
+---
+
 ## Test: a print of a type the host does not own is refused
 
 An unknown type, a cached type and `@Transaction` are refused; a type only a read-only source serves prints before its

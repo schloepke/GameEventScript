@@ -21,7 +21,26 @@ internal sealed class AdapterHandles
 
     internal static void Validate(JsonElement store)
     {
-        Fields(store, "schemas", "hostSchemas", "resolvers", "answers", "refAnswers", "resolveRefs", "stores", "lists", "enumerable", "caches", "held", "access", "sources", "validators", "participants", "changeTimeoutMicroseconds", "compensationWindowMicroseconds", "routes");
+        Fields(
+            store,
+            "schemas",
+            "hostSchemas",
+            "resolvers",
+            "answers",
+            "refAnswers",
+            "resolveRefs",
+            "stores",
+            "lists",
+            "enumerable",
+            "caches",
+            "held",
+            "access",
+            "sources",
+            "validators",
+            "participants",
+            "changeTimeoutMicroseconds",
+            "compensationWindowMicroseconds",
+            "routes");
         AdapterChanges.Validate(store);
         _ = Parse(store.GetProperty("schemas"));
         if (store.GetProperty("access").ValueKind != JsonValueKind.Object) throw new ArgumentException("Invalid access marks.");

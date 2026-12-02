@@ -728,7 +728,8 @@ internal static class GesSyntaxValidator
                     if (validate)
                     {
                         var member = Text(OwnToken(node, GesSyntaxRole.Member));
-                        if (!(member.Length > 1 && member[0] == '@' ? GesText.IsArgumentLabel(member.Substring(1)) : GesText.IsArgumentLabel(member))) Report(InvalidIdentifierCase, $"Member name '{member}' must start with a lowercase ASCII letter and contain only ASCII letters or digits", member, GesSyntaxSymbolKind.Variable, Range(node));
+                        if (!(member.Length > 1 && member[0] == '@' ? GesText.IsArgumentLabel(member.Substring(1)) : GesText.IsArgumentLabel(member)))
+                            Report(InvalidIdentifierCase, $"Member name '{member}' must start with a lowercase ASCII letter and contain only ASCII letters or digits", member, GesSyntaxSymbolKind.Variable, Range(node));
                     }
 
                     Elements(node, scope, validate, shadow);

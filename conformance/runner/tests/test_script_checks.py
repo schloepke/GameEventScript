@@ -19,7 +19,7 @@ class ScriptChecksTests(unittest.TestCase):
 
     def test_request_separates_expectations_and_explains_pending_cases(self):
         selected = [case for case in self.cases if supported(case)]
-        self.assertEqual(1684, len(selected))
+        self.assertEqual(1690, len(selected))
         for request in requests(selected)['cases']:
             self.assertEqual({'id', 'kind', 'sources', 'compile', 'requires', 'runtime'}, set(request) - {'handles'})
             if 'handles' in request:

@@ -1193,7 +1193,7 @@ schema:
 
 ## Test: unknown references carry a suggestion
 
-An unknown reference suggests the first id whose last segment equals the written one, else the closest id within an edit distance of 3, else nothing; a handle of a type with a store is checked as well.
+An unknown reference suggests the first id whose last segment equals the written one, else the closest id within an edit distance of 3, else nothing; a pinned handle of a type with a store is checked as well, while an unpinned complete handle may name a missing entry, as `@Unit:scot` does.
 
 ### Case description
 
@@ -1262,13 +1262,6 @@ schema:
           path: "units.gesd"
           line: 5
           column: 50
-      - code: "store.unknownReference"
-        location:
-          root: "content"
-          path: "units.gesd"
-          line: 7
-          column: 43
-        suggestion: "scout"
 ```
 
 ---

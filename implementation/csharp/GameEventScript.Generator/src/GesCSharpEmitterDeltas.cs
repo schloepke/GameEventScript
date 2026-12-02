@@ -310,7 +310,12 @@ internal static partial class GesCSharpEmitter
                 foreach (var axis in value.Axes) Same(code, axis, a + "." + axis.Base, b + "." + axis.Base);
                 break;
             case GesLayoutKind.Handle:
-                foreach (var (part, first, second) in HandleMembers(value, a, b)) code.Line(part.Encoding.Kind == GesLayoutKind.Text ? $"if (!string.Equals({first}, {second}, StringComparison.Ordinal)) return false;" : $"if ({first} != {second}) return false;");
+                foreach (var (part, first, second) in HandleMembers(value, a, b))
+                {
+                    code.Line(part.Encoding.Kind == GesLayoutKind.Text
+                        ? $"if (!string.Equals({first}, {second}, StringComparison.Ordinal)) return false;"
+                        : $"if ({first} != {second}) return false;");
+                }
                 break;
             case GesLayoutKind.Box or GesLayoutKind.Disc:
                 foreach (var corner in value.Corners) Same(code, corner, a + "." + corner.Base, b + "." + corner.Base);

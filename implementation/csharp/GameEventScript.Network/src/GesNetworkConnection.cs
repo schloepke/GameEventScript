@@ -369,18 +369,30 @@ public sealed partial class GesNetworkConnection
     {
         if ((uint)route >= (uint)_routeCount || !_localSends[route] || _topics[route] is not null) return GesNetworkSendStatus.InvalidRoute;
         if (State != GesNetworkState.Connected) return GesNetworkSendStatus.NotConnected;
-        if (!SendState(route, payload)) return GesNetworkSendStatus.NotConnected;
+        // Bulk routes carry no state; on the others every refusal comes before the companion state is queued.
         if (_classes[route] == GesNetworkClass.Bulk) return SendTransfer(route, payload);
+
         if (payload.Length > _maxBytes[route]) return GesNetworkSendStatus.MessageTooLarge;
         if (_sendLatest[route] is { } slot)
         {
+            if (!SendState(route, payload)) return GesNetworkSendStatus.NotConnected;
             slot.Set(payload, false, _storeBarrier);
             return GesNetworkSendStatus.Queued;
         }
 
         if (_sendReliable.Count >= GesNetworkSendQueue.MaximumReliable || _sendReliable.Bytes + payload.Length > _maxSendQueue) return GesNetworkSendStatus.QueueFull;
-        _sendReliable.Enqueue(route, payload);
+        if (!SendState(route, payload)) return GesNetworkSendStatus.NotConnected;
+        // The companion frames may have taken the last slots; like any store frame, a full count then closes the connection.
+        if (!EnqueueReliable(route, payload)) return GesNetworkSendStatus.NotConnected;
         return GesNetworkSendStatus.Queued;
+    }
+
+    // Queues a reliable payload after its companion state; a count the store frames filled closes the connection.
+    private bool EnqueueReliable(int route, ReadOnlySpan<byte> payload)
+    {
+        if (_sendReliable.Count >= GesNetworkSendQueue.MaximumReliable) return Fail(GesNetworkCodes.QueueFull);
+        _sendReliable.Enqueue(route, payload);
+        return true;
     }
 
     /// <summary>
@@ -396,9 +408,9 @@ public sealed partial class GesNetworkConnection
         if (State != GesNetworkState.Connected) return GesNetworkSendStatus.NotConnected;
         if (!topic.Subscribed) return GesNetworkSendStatus.NotSubscribed;
         if (payload.Length >= _maxBytes[route]) return GesNetworkSendStatus.MessageTooLarge;
-        if (!SendState(route, payload)) return GesNetworkSendStatus.NotConnected;
         if (_sendLatest[route] is { } slot)
         {
+            if (!SendState(route, payload)) return GesNetworkSendStatus.NotConnected;
             KeepLast(route, payload);
             if (_tickOpen) StageState(route, payload);
             else slot.Set(payload, false, _storeBarrier);
@@ -407,6 +419,13 @@ public sealed partial class GesNetworkConnection
 
         var length = EncodeState(topic, payload, topic.Next);
         if (_sendReliable.Count >= GesNetworkSendQueue.MaximumReliable || _sendReliable.Bytes + length > _maxSendQueue) return GesNetworkSendStatus.QueueFull;
+        if (!SendState(route, payload)) return GesNetworkSendStatus.NotConnected;
+        if (_sendReliable.Count >= GesNetworkSendQueue.MaximumReliable)
+        {
+            Fail(GesNetworkCodes.QueueFull);
+            return GesNetworkSendStatus.NotConnected;
+        }
+
         _sendReliable.Enqueue(route, topic.Scratch.AsSpan(0, length), topic.Next);
         topic.Add(payload, _baselineLimit, topic.Next++);
         return GesNetworkSendStatus.Queued;

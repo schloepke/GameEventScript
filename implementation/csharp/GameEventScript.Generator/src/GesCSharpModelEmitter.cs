@@ -94,7 +94,13 @@ internal static partial class GesCSharpModelEmitter
         var handleMaps = GesModelPlanner.UsesHandleMaps(layout);
         document.Units.Add(new GesCodeUnit("", code => Support(code, support, options.Bindings || valued, geometry, data, handleMaps)));
         if (layout.Types.Exists(type => type.Computed.Length > 0))
-            document.Units.Add(new GesCodeUnit("", code => GesComputedLibrary.Write(code, computed.HelperName, swift: false, options.Bindings || valued || computed.NeedsValues(layout.Types.ConvertAll(type => (type.Name, type.Computed))), GesComputedEmitter.UsesMath(layout.Types.ConvertAll(type => type.Computed)), GesComputedEmitter.UsesSpatial(layout.Types.ConvertAll(type => type.Computed)))));
+            document.Units.Add(new GesCodeUnit("", code => GesComputedLibrary.Write(
+                code,
+                computed.HelperName,
+                swift: false,
+                options.Bindings || valued || computed.NeedsValues(layout.Types.ConvertAll(type => (type.Name, type.Computed))),
+                GesComputedEmitter.UsesMath(layout.Types.ConvertAll(type => type.Computed)),
+                GesComputedEmitter.UsesSpatial(layout.Types.ConvertAll(type => type.Computed)))));
         return document;
     }
 
@@ -222,7 +228,19 @@ internal static partial class GesCSharpModelEmitter
         code.Close();
     }
 
-    private static void Record(GesSchemaPlanner.Code code, GesModelLayout layout, GesModelType type, string access, string support, string qualifier, bool bindings, string? values, GesComputedEmitter computed, string? documents, string? messageValues = null, string? schemas = null)
+    private static void Record(
+        GesSchemaPlanner.Code code,
+        GesModelLayout layout,
+        GesModelType type,
+        string access,
+        string support,
+        string qualifier,
+        bool bindings,
+        string? values,
+        GesComputedEmitter computed,
+        string? documents,
+        string? messageValues = null,
+        string? schemas = null)
     {
         if (type.Packed is not null)
         {
@@ -295,7 +313,9 @@ internal static partial class GesCSharpModelEmitter
             code.Line($"/// <summary><c>{Escape(field.Field.Name + ": " + GesModelPlanner.Describe(layout, field.Field))}</c></summary>");
             // Both constructors assign a sibling default and a created object, so neither needs an initializer.
             // Free data starts as its empty default value.
-            var initial = Allocating(layout, field) is not null || GesModelPlanner.Sibling(fields, field) is not null || IsData(field.Value) ? "" : field.Field.Default is { Kind: not GesSchemaDefaultKind.Field } fallback ? Native(layout, field.Value, fallback) : Initial(field.Value);
+            var initial = Allocating(layout, field) is not null || GesModelPlanner.Sibling(fields, field) is not null || IsData(field.Value)
+                ? ""
+                : field.Field.Default is { Kind: not GesSchemaDefaultKind.Field } fallback ? Native(layout, field.Value, fallback) : Initial(field.Value);
             code.Line($"public {Type(field.Value)} {field.Base} {{ get; set; }}{(initial.Length > 0 ? " = " + initial + ";" : "")}");
         }
 
@@ -685,7 +705,9 @@ internal static partial class GesCSharpModelEmitter
     private static string Native(GesModelLayout layout, GesModelPlanValue value, GesLayoutDefault fallback, string? qualifier = null, string? owner = null) => fallback.Kind switch
     {
         _ when GesModelPlanner.Fill(value, fallback)
-            => $"new {Plain(value, qualifier, owner)}(global::System.Linq.Enumerable.Select<int, {Type(value.Element!, qualifier, owner)}>(global::System.Linq.Enumerable.Range(0, {value.Model.Max!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}), _ => {Native(layout, value.Element!, fallback, qualifier, owner)}))",
+            => $"new {Plain(value, qualifier, owner)}(global::System.Linq.Enumerable.Select<int, {Type(value.Element!, qualifier, owner)}>("
+                + $"global::System.Linq.Enumerable.Range(0, {value.Model.Max!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}), "
+                + $"_ => {Native(layout, value.Element!, fallback, qualifier, owner)}))",
         GesSchemaDefaultKind.Boolean => fallback.Boolean ? "true" : "false",
         GesSchemaDefaultKind.Tag when value.ClosedTag => Plain(value, qualifier, owner) + "." + GesSchemaPlanner.Pascal(fallback.Value),
         GesSchemaDefaultKind.Tag => GesSchemaPlanner.Literal(fallback.Value, false),
@@ -1007,7 +1029,8 @@ internal static partial class GesCSharpModelEmitter
 
     private static string UnitName(string unit) => "GesQuantityUnit.Unit" + GesSchemaPlanner.Pascal(unit);
 
-    private static bool IsValueType(GesModelPlanValue value) => value.Kind is GesModelKind.Boolean or GesModelKind.Number or GesModelKind.Handle or GesModelKind.Point or GesModelKind.Vector or GesModelKind.Box or GesModelKind.Disc or GesModelKind.Flags
+    private static bool IsValueType(GesModelPlanValue value)
+        => value.Kind is GesModelKind.Boolean or GesModelKind.Number or GesModelKind.Handle or GesModelKind.Point or GesModelKind.Vector or GesModelKind.Box or GesModelKind.Disc or GesModelKind.Flags
         || IsData(value) || value.ClosedTag || (value.Kind == GesModelKind.Schema && value.Model.Packed);
 
     // Free data: a Map or an untyped List of GES values, held by the struct GesDataMap or GesDataList.
@@ -1035,7 +1058,8 @@ internal static partial class GesCSharpModelEmitter
             GesModelKind.List => $"{support}.List({expression}, x{Depth(depth)} => {Encode(value.Element!, owner, "x" + Depth(depth), qualifier, support, depth + 1, plain: plain, pattern: pattern)})",
             GesModelKind.Dice => $"{support}.Dice({expression})",
             GesModelKind.Handle => $"{expression}.ToValue({(value.Model.Versioned ? "true" : "false")})",
-            GesModelKind.HandleMap => $"{support}.HandleMap({expression}, k{Depth(depth)} => k{Depth(depth)}.ToValue(false), x{Depth(depth)} => {Encode(value.Element!, owner, "x" + Depth(depth), qualifier, support, depth + 1, plain: plain, pattern: pattern)})",
+            GesModelKind.HandleMap => $"{support}.HandleMap({expression}, k{Depth(depth)} => k{Depth(depth)}.ToValue(false), "
+                + $"x{Depth(depth)} => {Encode(value.Element!, owner, "x" + Depth(depth), qualifier, support, depth + 1, plain: plain, pattern: pattern)})",
             GesModelKind.Map or GesModelKind.Values => $"{expression}.ToValue()",
             GesModelKind.Point or GesModelKind.Vector or GesModelKind.Box or GesModelKind.Poly or GesModelKind.Disc => $"{expression}.ToValue({UnitName(value.Model.Unit)})",
             GesModelKind.Schema => plain ? $"{expression}.ToValue()" : $"{expression}.ToGesValue()",
@@ -1065,7 +1089,12 @@ internal static partial class GesCSharpModelEmitter
             GesModelKind.List => $"{support}.List({expression}, (in GesValue x{Depth(depth)}, out {Type(value.Element!, qualifier, owner)} y{Depth(depth)}) => {Decode(value.Element!, owner, "x" + Depth(depth), "out y" + Depth(depth), qualifier, support, depth + 1)}, {target})",
             GesModelKind.Dice => $"{support}.Dice({expression}, {target})",
             GesModelKind.Handle => $"{Plain(value, qualifier, owner)}.Read({expression}, {(value.Model.Versioned ? "true" : "false")}, {target})",
-            GesModelKind.HandleMap => $"{support}.HandleMap({expression}, (in GesValue k{Depth(depth)}, out {Type(value.Key!, qualifier, owner)} h{Depth(depth)}) => {Decode(value.Key!, owner, "k" + Depth(depth), "out h" + Depth(depth), qualifier, support, depth + 1)}, (in GesValue x{Depth(depth)}, out {Type(value.Element!, qualifier, owner)} y{Depth(depth)}) => {Decode(value.Element!, owner, "x" + Depth(depth), "out y" + Depth(depth), qualifier, support, depth + 1)}, {target})",
+            GesModelKind.HandleMap => $"{support}.HandleMap({expression}, "
+                + $"(in GesValue k{Depth(depth)}, out {Type(value.Key!, qualifier, owner)} h{Depth(depth)}) => "
+                + $"{Decode(value.Key!, owner, "k" + Depth(depth), "out h" + Depth(depth), qualifier, support, depth + 1)}, "
+                + $"(in GesValue x{Depth(depth)}, out {Type(value.Element!, qualifier, owner)} y{Depth(depth)}) => "
+                + $"{Decode(value.Element!, owner, "x" + Depth(depth), "out y" + Depth(depth), qualifier, support, depth + 1)}, "
+                + $"{target})",
             GesModelKind.Map => $"{support}.Map({expression}, {target})",
             GesModelKind.Values => $"{support}.Values({expression}, {target})",
             GesModelKind.Point => $"{support}.Point({expression}, {UnitName(value.Model.Unit)}, {target})",
@@ -1152,7 +1181,8 @@ internal static partial class GesCSharpModelEmitter
                 code.Line($"internal static GesValue Value({record} record)");
                 code.Open("{");
                 code.Line($"var values = new GesValue[{(fields.Count + type.Computed.Length).ToString(CultureInfo.InvariantCulture)}];");
-                for (var index = 0; index < fields.Count; index++) code.Line($"values[{Depth(index)}] = {Encode(fields[index].Value, type.Name, "record." + fields[index].Base, qualifier, support, plain: true, pattern: "value" + Depth(index) + "_")};");
+                for (var index = 0; index < fields.Count; index++)
+                    code.Line($"values[{Depth(index)}] = {Encode(fields[index].Value, type.Name, "record." + fields[index].Base, qualifier, support, plain: true, pattern: "value" + Depth(index) + "_")};");
 
                 // A value also carries the computed fields, as decoding the record's bytes gives them; reading ignores them.
                 for (var index = 0; index < type.Computed.Length; index++)

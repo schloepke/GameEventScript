@@ -519,16 +519,26 @@ public final class GesNetworkConnection {
     public func send(route: Int, payload: UnsafeRawBufferPointer) -> GesNetworkSendStatus {
         if route < 0 || route >= routeCount || !localSends[route] || topics[route] != nil { return .invalidRoute }
         if state != .connected { return .notConnected }
-        if !sendState(route, payload) { return .notConnected }
+        // Bulk routes carry no state; on the others every refusal comes before the companion state is queued.
         if classes[route] == .bulk { return sendTransfer(route, payload) }
         if Int64(payload.count) > maxBytes[route] { return .messageTooLarge }
         if let slot = sendLatest[route] {
+            if !sendState(route, payload) { return .notConnected }
             slot.set(payload, barrier: storeBarrier)
             return .queued
         }
         if sendReliable.count >= GesNetworkSendQueue.maximumReliable || sendReliable.byteCount + Int64(payload.count) > maxSendQueue { return .queueFull }
-        sendReliable.enqueue(route, payload)
+        if !sendState(route, payload) { return .notConnected }
+        // The companion frames may have taken the last slots; like any store frame, a full count then closes the connection.
+        if !enqueueReliable(route, payload) { return .notConnected }
         return .queued
+    }
+
+    // Queues a reliable payload after its companion state; a count the store frames filled closes the connection.
+    private func enqueueReliable(_ route: Int, _ payload: UnsafeRawBufferPointer) -> Bool {
+        if sendReliable.count >= GesNetworkSendQueue.maximumReliable { return fail(GesNetworkCodes.queueFull) }
+        sendReliable.enqueue(route, payload)
+        return true
     }
 
     /// Queues a message on a route this side sends. On a bulk route the message is a transfer: it is hashed, compressed
@@ -554,14 +564,19 @@ public final class GesNetworkConnection {
         if state != .connected { return .notConnected }
         if !topic.subscribed { return .notSubscribed }
         if Int64(payload.count) >= maxBytes[route] { return .messageTooLarge }
-        if !sendState(route, payload) { return .notConnected }
         if let slot = sendLatest[route] {
+            if !sendState(route, payload) { return .notConnected }
             keepLast(route, payload)
             if tickOpen { stageState(route, payload) } else { slot.set(payload, barrier: storeBarrier) }
             return .queued
         }
         let length = encodeState(topic, payload, topic.next)
         if sendReliable.count >= GesNetworkSendQueue.maximumReliable || sendReliable.byteCount + Int64(length) > maxSendQueue { return .queueFull }
+        if !sendState(route, payload) { return .notConnected }
+        if sendReliable.count >= GesNetworkSendQueue.maximumReliable {
+            fail(GesNetworkCodes.queueFull)
+            return .notConnected
+        }
         sendReliable.enqueue(route, UnsafeRawBufferPointer(rebasing: topic.scratch[0..<length]), Int(topic.next))
         topic.add(payload, baselineLimit, topic.next)
         topic.next &+= 1

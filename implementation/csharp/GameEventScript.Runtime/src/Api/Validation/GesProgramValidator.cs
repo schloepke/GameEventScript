@@ -302,7 +302,15 @@ internal static class GesProgramValidator
         }
     }
 
-    private static void ValidateInstructionOperands(GameEventScriptProgram program, HashSet<ulong> indexedBindingIds, HashSet<string>? handleTypeNames, HashSet<string>? storeTypeNames, GesBytecodeInstruction instruction, int instructionIndex, Dictionary<int, HashSet<ushort>?> lists, HashSet<int> checkedNames)
+    private static void ValidateInstructionOperands(
+        GameEventScriptProgram program,
+        HashSet<ulong> indexedBindingIds,
+        HashSet<string>? handleTypeNames,
+        HashSet<string>? storeTypeNames,
+        GesBytecodeInstruction instruction,
+        int instructionIndex,
+        Dictionary<int, HashSet<ushort>?> lists,
+        HashSet<int> checkedNames)
     {
         var encodedUnit = instruction.UnitAndFlags & 0x1F;
         var encodedFlags = instruction.UnitAndFlags & 0xE0;

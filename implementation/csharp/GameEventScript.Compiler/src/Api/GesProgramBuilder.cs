@@ -414,7 +414,13 @@ public sealed class GesProgramBuilder
 
                 if (PositionalField(record) is { } positional)
                 {
-                    errors.Add(module, $"'@{name}' cannot store ':{definition.RecordTypeName}': its field '{positional.Name}' is unlabeled, and a store document names every field.", positional.Name, GesDiagnosticSymbolKind.Type, ValidateInvalidHandleDeclaration, definition);
+                    errors.Add(
+                        module,
+                        $"'@{name}' cannot store ':{definition.RecordTypeName}': its field '{positional.Name}' is unlabeled, and a store document names every field.",
+                        positional.Name,
+                        GesDiagnosticSymbolKind.Type,
+                        ValidateInvalidHandleDeclaration,
+                        definition);
                     continue;
                 }
 
@@ -441,7 +447,13 @@ public sealed class GesProgramBuilder
                     progressed = true;
                     var rootModule = pending[index].Module;
                     pending.RemoveAt(index);
-                    errors.Add(rootModule, $"'@{definition.Name.TrimStart('@')}' is keyed by '{definition.RootName}', which has a part and is no root.", definition.RootName!, GesDiagnosticSymbolKind.Type, ValidateInvalidHandleDeclaration, definition);
+                    errors.Add(
+                        rootModule,
+                        $"'@{definition.Name.TrimStart('@')}' is keyed by '{definition.RootName}', which has a part and is no root.",
+                        definition.RootName!,
+                        GesDiagnosticSymbolKind.Type,
+                        ValidateInvalidHandleDeclaration,
+                        definition);
                     continue;
                 }
 
@@ -454,7 +466,13 @@ public sealed class GesProgramBuilder
 
             if (progressed) continue;
             foreach (var (module, definition) in pending)
-                errors.Add(module, $"'@{definition.Name.TrimStart('@')}' is keyed by '{definition.RootName}', which names no handle type or forms a cycle.", definition.RootName!, GesDiagnosticSymbolKind.Type, ValidateInvalidHandleDeclaration, definition);
+                errors.Add(
+                    module,
+                    $"'@{definition.Name.TrimStart('@')}' is keyed by '{definition.RootName}', which names no handle type or forms a cycle.",
+                    definition.RootName!,
+                    GesDiagnosticSymbolKind.Type,
+                    ValidateInvalidHandleDeclaration,
+                    definition);
             break;
         }
 

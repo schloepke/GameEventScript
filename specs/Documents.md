@@ -515,7 +515,9 @@ pinned     = handle-without-version "~"
 - A complete handle, `@Unit:hull.light`, names the entry with that id as well. A handle of
   another type names an entry of that type's store when that type is read in the same
   read or the host passed its store as a dependency; otherwise an unpinned handle of
-  another type is not checked.
+  another type is not checked. An unpinned complete handle may name a missing entry, as a
+  handle whose entry a transaction removed does, so that every printed state reads back;
+  its id must still fit the type. A reference and a pinned handle must name an entry.
 - `@` followed by a `TypeName`, `:` and directly the start of an id is a handle; every
   other `@` followed by a name is a reference. A reference may be a Map key; then it
   carries no `~`.
@@ -604,7 +606,7 @@ Errors of all types of a read share this order and fail the whole read.
 | `store.unexpectedModule` | a module holds entries of a type with a root or without a Text id | the module name |
 | `store.invalidId` | a key does not fit the type's id form | the entry's key |
 | `store.duplicateId` | an id repeats | the later key; the second position is the first key |
-| `store.unknownReference` | a reference or handle names no entry of a known store, a reference's type has no known store, or an entry's root names no entry | the `@`; the key of an entry whose root is missing |
+| `store.unknownReference` | a reference, a pinned handle or a handle whose id does not fit names no entry of a known store, a reference's type has no known store, or an entry's root names no entry | the `@`; the key of an entry whose root is missing |
 | `store.ambiguousReference` | a one-segment reference names both a module and a root entry, or its place declares several handle types | the `@` |
 | `store.invalidPin` | a pinned reference to a type without content hashes or without a known store | the `@` |
 | `store.dependencyCycle` | pinned references form a cycle | the `@` of the reference that closes it, first in reading order |

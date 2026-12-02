@@ -18,6 +18,9 @@ public sealed partial class GameEventScriptHost
     // pending list: a block sent through a route waits there, without request or sink, for the owner's answer.
     private Queue<ChangeWork>? _changeWork;
     private List<PendingChange>? _pendingChanges;
+
+    // The repeats of keyed requests waiting for their pending first request; each takes a place in the queue.
+    private int _waitingRepeats;
     private Dictionary<string, IGesChangeValidator>? _changeValidators;
     private Dictionary<string, IGesChangeParticipant>? _changeParticipants;
     private long _changeTimeout;
@@ -127,6 +130,13 @@ public sealed partial class GameEventScriptHost
             var change = late[index];
             if (change.Id != transactionId || !change.Compensating) continue;
             RemoveLate(index);
+            // An answer after the deadline is late, even when no pump expired the compensation yet.
+            if (change.Deadline <= _clock.ElapsedMicroseconds)
+            {
+                _observer?.CompensationFailed(transactionId, 0, GesTransactionReason.Unreachable);
+                return false;
+            }
+
             if (reason == GesTransactionReason.None) Storage.Log.SetCompensated(transactionId);
             else _observer?.CompensationFailed(transactionId, 0, reason);
             return true;
@@ -928,11 +938,17 @@ public sealed partial class GameEventScriptHost
         else _observer?.TransactionRejected(change.Id, reason);
         change.Sink?.ChangeAnswered(change.Request!, new GesChangeAnswer(change.Id, reason, detail, conflicts));
         if (change.Repeats is { } repeats)
+        {
+            _waitingRepeats -= repeats.Count;
+            change.Repeats = null;
             foreach (var (request, sink) in repeats) sink.ChangeAnswered(request, new GesChangeAnswer(change.Id, reason, detail, conflicts));
+        }
+
         FireTransactionWatchers(change.Id, reason, conflicts);
     }
 
-    // Answers a repeated keyed request with its first result, or holds it until the pending first request settles.
+    // Answers a repeated keyed request with its first result, or holds it until the pending first request settles; a held
+    // repeat keeps the place in the queue its submission took, so later submissions find the queue full.
     private void AnswerRepeat(GesChangeRequest request, IGesChangeAnswerSink sink, long first)
     {
         if (Storage.Keys.Kept(first, out var reason, out var detail, out var conflicts))
@@ -945,6 +961,7 @@ public sealed partial class GameEventScriptHost
         {
             if (change.Id != first) continue;
             (change.Repeats ??= []).Add((request, sink));
+            _waitingRepeats++;
             return;
         }
 

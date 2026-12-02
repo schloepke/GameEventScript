@@ -217,7 +217,7 @@ public sealed partial class GameEventScriptHost
         }
 
         // The firing takes the slot the watching send held; a send that goes on watching needs one more.
-        if (watcher.Every && !(removal && watcher.Mode == GesWatchMode.Entry) && PendingMessageCount + WatchingCount >= _limits.MaxQueuedMessages && _limits.MaxQueuedMessages > 0)
+        if (watcher.Every && !(removal && watcher.Mode == GesWatchMode.Entry) && PendingMessageCount + WatchingCount + _waitingRepeats >= _limits.MaxQueuedMessages && _limits.MaxQueuedMessages > 0)
         {
             EndWatching(watcher);
             _context.RecordRuntimeLimitReached(nameof(GesRuntimeLimits.MaxQueuedMessages),

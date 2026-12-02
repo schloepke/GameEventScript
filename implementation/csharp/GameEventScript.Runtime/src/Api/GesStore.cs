@@ -1272,7 +1272,8 @@ public sealed class GesStore : IGesHandleResolver
             pending.Links.Add(new Link(node, keyIndex, offset, pinned, own, other));
         }
 
-        // A complete handle names an entry of its type's store when the store is read here or known as a dependency.
+        // A complete handle names an entry of its type's store when the store is read here or known as a dependency. An
+        // unpinned handle may name a missing entry, as a handle whose entry a transaction removed does; a pinned one may not.
         private void ResolveHandle(Pending pending, GesDocumentNode node, int keyIndex, string text, int offset, bool pinned)
         {
             if (!GesHandle.TryRead(text, out var handle))
@@ -1286,7 +1287,7 @@ public sealed class GesStore : IGesHandleResolver
                 var id = IdOf(reading.Type, handle);
                 if (id is null || !reading.Ids.TryGetValue(id, out var target))
                 {
-                    FailUnknown(pending, offset, text, id ?? "", "", reading.SortedIds);
+                    if (pinned || id is null) FailUnknown(pending, offset, text, id ?? "", "", reading.SortedIds);
                     return;
                 }
 
@@ -1309,6 +1310,7 @@ public sealed class GesStore : IGesHandleResolver
             var known = IdOf(store.Type, handle);
             if ((known is null ? null : store[known]) is not { } entry)
             {
+                if (!pinned && known is not null) return;
                 var ids = new string[store._entries.Length];
                 for (var index = 0; index < ids.Length; index++) ids[index] = store._entries[index].Id;
                 FailUnknown(pending, offset, text, known ?? "", "", ids);
@@ -1424,7 +1426,7 @@ public sealed class GesStore : IGesHandleResolver
                 var offset = pending.Value.Start;
                 var index = field is null ? -1 : Array.IndexOf(pending.Value.Labels, field);
                 if (index >= 0 && index < pending.Value.KeyOffsets.Length) offset = pending.Value.KeyOffsets[index];
-                _diagnostics.Add((pending.ValueFile, offset, new GesStoreDiagnostic(code, message, pending.ValueFile.At(offset), field, null, null)));
+                _diagnostics.Add((pending.ValueFile, offset, new GesStoreDiagnostic(code, message, pending.ValueFile.At(offset), field ?? "", null, null)));
                 return false;
             }
 

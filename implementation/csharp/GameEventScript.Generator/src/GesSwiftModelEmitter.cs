@@ -80,7 +80,13 @@ internal static partial class GesSwiftModelEmitter
         var handleMaps = GesModelPlanner.UsesHandleMaps(layout);
         if (options.Bindings || valued) document.Units.Add(new GesCodeUnit("", code => Support(code, support, handleMaps)));
         if (layout.Types.Exists(type => type.Computed.Length > 0))
-            document.Units.Add(new GesCodeUnit("", code => GesComputedLibrary.Write(code, computed.HelperName, swift: true, options.Bindings || valued || computed.NeedsValues(layout.Types.ConvertAll(type => (type.Name, type.Computed))), GesComputedEmitter.UsesMath(layout.Types.ConvertAll(type => type.Computed)), GesComputedEmitter.UsesSpatial(layout.Types.ConvertAll(type => type.Computed)))));
+            document.Units.Add(new GesCodeUnit("", code => GesComputedLibrary.Write(
+                code,
+                computed.HelperName,
+                swift: true,
+                options.Bindings || valued || computed.NeedsValues(layout.Types.ConvertAll(type => (type.Name, type.Computed))),
+                GesComputedEmitter.UsesMath(layout.Types.ConvertAll(type => type.Computed)),
+                GesComputedEmitter.UsesSpatial(layout.Types.ConvertAll(type => type.Computed)))));
         return document;
     }
 
@@ -554,7 +560,11 @@ internal static partial class GesSwiftModelEmitter
         code.Blank();
     }
 
-    private static string Default(GesModelPlanValue value) => value.Nullable ? " = nil" : value.Kind is GesModelKind.List or GesModelKind.Dice or GesModelKind.Bytes or GesModelKind.Flags ? " = []" : value.Kind == GesModelKind.HandleMap ? " = [:]" : value.Kind == GesModelKind.Values ? " = .empty" : "";
+    private static string Default(GesModelPlanValue value) => value.Nullable ? " = nil"
+        : value.Kind is GesModelKind.List or GesModelKind.Dice or GesModelKind.Bytes or GesModelKind.Flags ? " = []"
+        : value.Kind == GesModelKind.HandleMap ? " = [:]"
+        : value.Kind == GesModelKind.Values ? " = .empty"
+        : "";
 
     internal static string Type(GesModelPlanValue value) => Plain(value) + (value.Nullable ? "?" : "");
 
@@ -1000,7 +1010,10 @@ internal static partial class GesSwiftModelEmitter
                     code.Open("guard");
                     code.Line($"let fields = recordFields(value, {typeLiteral}, {names}),");
                     for (var index = 0; index < fields.Count; index++)
-                        code.Line($"let field{index} = {Decode(fields[index].Value, type.Name, Inline(layout, fields, index, type.Name, support, type.Name + "Defaults"), name, support, plain: true)}{Fits(checks, index, "field" + index.ToString(CultureInfo.InvariantCulture))}{(index == fields.Count - 1 ? "" : ",")}");
+                    {
+                        var decoded = Decode(fields[index].Value, type.Name, Inline(layout, fields, index, type.Name, support, type.Name + "Defaults"), name, support, plain: true);
+                        code.Line($"let field{index} = {decoded}{Fits(checks, index, "field" + index.ToString(CultureInfo.InvariantCulture))}{(index == fields.Count - 1 ? "" : ",")}");
+                    }
                     code.Dedent();
                     code.Line("else { return nil }");
                 }

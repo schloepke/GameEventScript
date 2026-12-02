@@ -262,7 +262,9 @@ internal static partial class GesSwiftEmitter
                 code.Line($"{local} = {type}(bytes: hash{partNode})!");
             }
             else if (part.Encoding.Kind == GesLayoutKind.Text)
-                code.Line($"{local} = try GesWireRules.readText(&reader, width: {part.Encoding.Width.ToString(CultureInfo.InvariantCulture)}, maxCount: {part.Encoding.MaxCount.ToString(CultureInfo.InvariantCulture)}, current: nil, path: {Path(part)})");
+                code.Line(
+                    $"{local} = try GesWireRules.readText(&reader, width: {part.Encoding.Width.ToString(CultureInfo.InvariantCulture)}, "
+                    + $"maxCount: {part.Encoding.MaxCount.ToString(CultureInfo.InvariantCulture)}, current: nil, path: {Path(part)})");
             else if (part.Base == "Version")
             {
                 code.Line($"let read{partNode}: Int64");

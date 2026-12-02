@@ -124,7 +124,6 @@ public sealed partial class GameEventScriptHost
         if (route is { } routed)
         {
             routeHeld ??= (_heldRoutes ??= new())[(routed.Source, routed.Route)] = new List<HeldMessage>();
-            if (routed.Latest) ReplaceHeld(routeHeld, held.Pending.Message.SignatureId);
             routeHeld.Add(held);
         }
         else
@@ -136,9 +135,12 @@ public sealed partial class GameEventScriptHost
         return true;
     }
 
-    // Drops the held messages of the route with the signature a latest-replaces message carries.
-    private void ReplaceHeld(List<HeldMessage> routeHeld, string signatureId)
+    // Drops the held messages of the route with the signature a latest-replaces message carries, before the queue limit
+    // is checked, so a replacing message also finds room in a full queue.
+    private void ReplaceLatest(string signatureId)
     {
+        if (_heldNextRoute is not { Latest: true } route || _heldRoutes is not { } routes) return;
+        if (!routes.TryGetValue((route.Source, route.Route), out var routeHeld)) return;
         for (var index = routeHeld.Count - 1; index >= 0; index--)
         {
             var message = routeHeld[index];

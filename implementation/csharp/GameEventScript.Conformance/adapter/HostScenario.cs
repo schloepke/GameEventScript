@@ -28,7 +28,10 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
         foreach (var action in actions.EnumerateArray())
         {
             var operation = action.GetProperty("operation").GetString();
-            var target = operation is "reportChanges" or "loadStores" or "printStores" or "submitChangeRequest" or "answerChangeRequest" or "receiveChangeAnswer" or "compensateChangeRequest" or "receiveCompensationAnswer" ? "" : action.GetProperty("target").GetString()!;
+            var target = operation is "reportChanges" or "loadStores" or "printStores" or "submitChangeRequest" or "answerChangeRequest"
+                or "receiveChangeAnswer" or "compensateChangeRequest" or "receiveCompensationAnswer"
+                ? ""
+                : action.GetProperty("target").GetString()!;
             try
             {
                 var result = operation switch

@@ -581,11 +581,34 @@ public final class GesStore: GesHandleResolver {
         }
     }
 
+    // The entries of one read type by id. GES compares ids by Unicode scalars, while a String key compares by canonical
+    // equivalence and would take `é` and `e` with a combining acute for one id.
+    private struct IdTable {
+        private struct Key: Hashable {
+            let text: String
+
+            static func == (left: Key, right: Key) -> Bool { left.text.unicodeScalars.elementsEqual(right.text.unicodeScalars) }
+
+            func hash(into hasher: inout Hasher) {
+                for scalar in text.unicodeScalars { hasher.combine(scalar.value) }
+            }
+        }
+
+        private var entries: [Key: Pending] = [:]
+
+        var keys: [String] { entries.keys.map(\.text) }
+
+        subscript(_ id: String) -> Pending? {
+            get { entries[Key(text: id)] }
+            set { entries[Key(text: id)] = newValue }
+        }
+    }
+
     // The entries of one read type: in reading order, by id and, once the ids are checked, the sorted ids.
     private final class TypeReading {
         let type: GesHandleType
         var pending: [Pending] = []
-        var ids: [String: Pending] = [:]
+        var ids = IdTable()
         var sortedIds: [String] = []
         // The state declaration as the one schema type of an entry's value.
         let stateTypes: [GesResolvedType]
@@ -1140,7 +1163,8 @@ public final class GesStore: GesHandleResolver {
             pending.links.append(Link(site: site, offset: offset, pinned: pinned, own: own, other: other))
         }
 
-        // A complete handle names an entry of its type's store when the store is read here or known as a dependency.
+        // A complete handle names an entry of its type's store when the store is read here or known as a dependency. An
+        // unpinned handle may name a missing entry, as a handle whose entry a transaction removed does; a pinned one may not.
         private mutating func resolveHandle(_ pending: Pending, _ site: Site, _ text: String, _ offset: Int, _ pinned: Bool) {
             guard let handle = try? GesHandle(parsing: text) else {
                 if pinned { fail(pending, offset, GesStoreError.invalidPin, "\(text) names no store entry to pin to.") }
@@ -1149,7 +1173,7 @@ public final class GesStore: GesHandleResolver {
             if let owner = reading[handle.typeName] {
                 let id = GesStore.idOf(owner.type, handle)
                 guard let id, let target = owner.ids[id] else {
-                    failUnknown(pending, offset, text, id ?? "", "", owner.sortedIds)
+                    if pinned || id == nil { failUnknown(pending, offset, text, id ?? "", "", owner.sortedIds) }
                     return
                 }
                 if pinned && !GesStore.hashed(owner.type) {
@@ -1165,6 +1189,7 @@ public final class GesStore: GesHandleResolver {
             }
             let known = GesStore.idOf(store.type, handle)
             guard let known, let entry = store[known] else {
+                if !pinned && known != nil { return }
                 failUnknown(pending, offset, text, known ?? "", "", store.entries.map(\.id))
                 return
             }

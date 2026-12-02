@@ -1320,6 +1320,110 @@ steps:
 
 ---
 
+## Test: a compensation answer after the timeout fails unreachable
+
+An owner's confirmation that arrives after the change request timeout is late, even before a pump noticed the timeout:
+the host does not take it, fails the compensation `#unreachable` and leaves `compensated` false.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: late-compensation-answer-after-timeout
+sources:
+  - name: late-compensation-answer-after-timeout.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  access: { Target: acceptsChanges }
+  routes: { Target: owner }
+  changeTimeoutMicroseconds: "1000"
+  compensationWindowMicroseconds: "5000"
+stepActions:
+  expire:
+    - advanceMicroseconds: "1000"
+  late:
+    - receiveChangeAnswer: { id: 1, decision: accept }
+      expectResult: false
+  answer:
+    - advanceMicroseconds: "1000"
+    - receiveCompensationAnswer: { id: 1 }
+      expectResult: false
+```
+
+### Source code under test
+
+```ges
+module main
+on Write(target as @Target) {
+  let t be transaction { set target.strength to 7 }
+  emit on failure of t Failed(t: t)
+}
+on Failed(t) {}
+on Check(t) { emit Compensated(status: t.status, reason: t.reason, compensated: t.compensated) }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| write | Write | completion | |
+| expire | Check | completion | |
+| late | Check | completion | |
+| answer | Check | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  write:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local: []
+    changeSends:
+      - id: 1
+        route: owner
+        operations:
+          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "7" } }
+    compensations: []
+  expire:
+    input:
+      args: [{ name: t, value: { type: ":Handle", value: "@Transaction:1" } }]
+    local:
+      - { name: Failed, args: [{ name: t, value: { type: ":Handle", value: "@Transaction:1" } }] }
+      - name: Compensated
+        args:
+          - { name: status, value: { type: ":Tag", value: "rejected" } }
+          - { name: reason, value: { type: ":Tag", value: "unreachable" } }
+          - { name: compensated, value: { type: ":Boolean", value: false } }
+    compensations: []
+  late:
+    input:
+      args: [{ name: t, value: { type: ":Handle", value: "@Transaction:1" } }]
+    local:
+      - name: Compensated
+        args:
+          - { name: status, value: { type: ":Tag", value: "rejected" } }
+          - { name: reason, value: { type: ":Tag", value: "unreachable" } }
+          - { name: compensated, value: { type: ":Boolean", value: false } }
+    compensations:
+      - { event: compensate, id: 1, route: owner, type: Target }
+  answer:
+    input:
+      args: [{ name: t, value: { type: ":Handle", value: "@Transaction:1" } }]
+    local:
+      - name: Compensated
+        args:
+          - { name: status, value: { type: ":Tag", value: "rejected" } }
+          - { name: reason, value: { type: ":Tag", value: "unreachable" } }
+          - { name: compensated, value: { type: ":Boolean", value: false } }
+    compensations:
+      - { event: failed, id: 1, reason: unreachable }
+```
+
+---
+
 ## Test: the writer forgets the oldest late request beyond the bound
 
 The writer remembers at most `maxCompensationImages` requests its timeout settled and forgets the oldest beyond it: a

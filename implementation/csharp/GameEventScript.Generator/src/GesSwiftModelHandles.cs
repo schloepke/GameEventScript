@@ -110,7 +110,9 @@ internal static partial class GesSwiftModelEmitter
         code.Close();
         code.Blank();
         code.Line($"// A handle whose {keyName} the generated code already checked.");
-        var uncheckedParameters = withPart ? $"uncheckedRoot root: {rootName}, part: {keyType}" + (keyedVersion ? $", version: {version}? = nil" : "") : version is null ? $"uncheckedId id: {keyType}" : $"uncheckedId id: {keyType}, version: {version}? = nil";
+        var uncheckedParameters = withPart
+            ? $"uncheckedRoot root: {rootName}, part: {keyType}" + (keyedVersion ? $", version: {version}? = nil" : "")
+            : version is null ? $"uncheckedId id: {keyType}" : $"uncheckedId id: {keyType}, version: {version}? = nil";
         code.Open($"init({uncheckedParameters}) {{");
         if (withPart) code.Line("self.root = root");
         code.Line($"self.{keyName} = {keyName}");
@@ -245,7 +247,9 @@ internal static partial class GesSwiftModelEmitter
         code.Open($"{access}init(from decoder: any Decoder) throws {{");
         code.Line("let container = try decoder.singleValueContainer()");
         code.Line("let text = try container.decode(String.self)");
-        code.Line($"guard let handle = try? GesHandle(parsing: text), let value = {name}(matching: handle) else {{ throw DecodingError.dataCorruptedError(in: container, debugDescription: {GesSchemaPlanner.Literal("The text is no @" + handle.Name + ".", true)}) }}");
+        code.Line(
+            $"guard let handle = try? GesHandle(parsing: text), let value = {name}(matching: handle) else "
+            + $"{{ throw DecodingError.dataCorruptedError(in: container, debugDescription: {GesSchemaPlanner.Literal("The text is no @" + handle.Name + ".", true)}) }}");
         code.Line("self = value");
         code.Close();
         code.Blank();

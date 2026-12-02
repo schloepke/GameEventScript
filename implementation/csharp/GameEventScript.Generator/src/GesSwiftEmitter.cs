@@ -813,7 +813,11 @@ internal static partial class GesSwiftEmitter
                 if (value.Depth > 0) OpenLevels(code, value, target + ".count");
                 code.Line($"if {target}.count > {max} {{ {Throw("tooLong", value)} }}");
                 if (value.HandleMap)
-                    code.Line($"for position in {target}.indices.dropFirst() where !({target}[position - 1].{HandleKey(value)} < {target}[position].{HandleKey(value)}) {{ throw GesWireError(code: GesWireError.invalidKeyOrder, path: {HandleKeyPath(value)}) }}");
+                {
+                    code.Line(
+                        $"for position in {target}.indices.dropFirst() where !({target}[position - 1].{HandleKey(value)} < {target}[position].{HandleKey(value)}) "
+                        + $"{{ throw GesWireError(code: GesWireError.invalidKeyOrder, path: {HandleKeyPath(value)}) }}");
+                }
                 if (encoding.Fixed) code.Line($"if {target}.count < {max} {{ {Throw("tooShort", value)} }}");
                 else code.Line($"try writer.write(UInt64({target}.count), width: {width})");
                 code.Open($"for item in {target} {{");
@@ -1067,7 +1071,9 @@ internal static partial class GesSwiftEmitter
     {
         if (key.Encoding.Kind == GesLayoutKind.Text)
         {
-            code.Line($"let {local} = try GesWireRules.readText(&reader, width: {key.Encoding.Width.ToString(CultureInfo.InvariantCulture)}, maxCount: {key.Encoding.MaxCount.ToString(CultureInfo.InvariantCulture)}, current: {current}, path: {Path(key)})");
+            code.Line(
+                $"let {local} = try GesWireRules.readText(&reader, width: {key.Encoding.Width.ToString(CultureInfo.InvariantCulture)}, "
+                + $"maxCount: {key.Encoding.MaxCount.ToString(CultureInfo.InvariantCulture)}, current: {current}, path: {Path(key)})");
             return;
         }
 

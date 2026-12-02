@@ -2782,6 +2782,88 @@ steps:
 
 ---
 
+## Test: the latest message of a route replaces a held one in a full queue
+
+The replacement happens before the queue limit is checked, so a replacing message finds room even when the held message fills the queue.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: resolved-latest-replaces-full-queue
+sources:
+  - name: resolved-latest-replaces-full-queue.ges
+    program: main
+runtimeLimits:
+  maxQueuedMessages: 1
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  resolvers: [Target]
+  caches: [Target]
+  answers:
+    - { handle: "@Target:3", pending: true }
+    - { handle: "@Target:4", document: ":Schema(:Contact)\nlabel: 'Beta'\nstrength: 7\n" }
+```
+
+### Source code under test
+
+```ges
+module main
+on Seen(target as @Target resolved) {
+  emit Out(label: target.label)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| first | Seen | completion | |
+| second | Seen | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  first:
+    input:
+      args:
+        - name: target
+          value: { type: ":Handle", value: "@Target:3" }
+      route: { source: 1, route: 2, latest: true }
+    waiting: true
+    local: []
+  second:
+    input:
+      args:
+        - name: target
+          value: { type: ":Handle", value: "@Target:4" }
+      route: { source: 1, route: 2, latest: true }
+    local:
+      - name: Out
+        args:
+          - name: label
+            value: { type: ":Text", value: "Beta" }
+    trace:
+      - event: discarded
+        id: "1"
+      - event: dispatchStarted
+        id: "2"
+        message: { name: Seen, args: [{ name: target, value: { type: ":Handle", value: "@Target:4" } }] }
+        signatureId: "Seen(target)"
+      - event: emit
+        id: "0"
+        message: { name: Out, args: [{ name: label, value: { type: ":Text", value: "Beta" } }] }
+        accepted: false
+      - event: dispatchCompleted
+        id: "2"
+        message: { name: Seen, args: [{ name: target, value: { type: ":Handle", value: "@Target:4" } }] }
+        signatureId: "Seen(target)"
+```
+
+---
+
 ## Test: a missing resolved argument skips only its handler
 
 When a `resolved` argument is missing the handlers that mark it do not run and are reported as skipped; the other handlers of the message run.

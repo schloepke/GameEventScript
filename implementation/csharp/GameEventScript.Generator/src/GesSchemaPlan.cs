@@ -447,7 +447,8 @@ internal static class GesSchemaPlanner
                 var key = new GesLayoutEncoding { Kind = GesLayoutKind.Handle, Handle = encoding.Handle };
                 var keyNodes = Count(context.Layout, key, context.Counts);
                 var entry = new GesPlanType { Name = name + "Entry", Kind = GesSchemaKind.Schema, IsItem = true, IsClass = HoldsStorage(context, encoding.Element!.Encoding) };
-                entry.Fields.Add(new GesPlanField { Layout = new GesLayoutField { Name = "key", Path = encoding.Element.Path.Substring(0, encoding.Element.Path.Length - ".value".Length) + ".key", Encoding = key }, Base = "Key", Value = Value(context, key, "Key", "", 1) });
+                var keyPath = encoding.Element.Path.Substring(0, encoding.Element.Path.Length - ".value".Length) + ".key";
+                entry.Fields.Add(new GesPlanField { Layout = new GesLayoutField { Name = "key", Path = keyPath, Encoding = key }, Base = "Key", Value = Value(context, key, "Key", "", 1) });
                 entry.Fields.Add(new GesPlanField { Layout = encoding.Element, Base = "Value", Value = Value(context, encoding.Element.Encoding, "Value", "", 1 + keyNodes) });
                 value.Encoding = list;
                 value.HandleMap = true;

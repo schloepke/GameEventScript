@@ -784,10 +784,12 @@ public sealed partial class GameEventScriptHost
         return id;
     }
 
-    private bool IsMessageQueueFull => _limits.MaxQueuedMessages > 0 && PendingMessageCount + WatchingCount >= _limits.MaxQueuedMessages;
+    // Watchers and the repeats waiting for a pending change request take places in the queue as well.
+    private bool IsMessageQueueFull => _limits.MaxQueuedMessages > 0 && PendingMessageCount + WatchingCount + _waitingRepeats >= _limits.MaxQueuedMessages;
 
     private bool EnqueuePlan(GesPendingMessage message, bool initializationOutput)
     {
+        ReplaceLatest(message.Message.SignatureId);
         if (IsMessageQueueFull)
         {
             if (initializationOutput)

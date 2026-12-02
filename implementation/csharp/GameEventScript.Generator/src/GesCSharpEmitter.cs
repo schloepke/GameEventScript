@@ -571,7 +571,9 @@ internal static partial class GesCSharpEmitter
         var width = type.Layout.MemberWidth.ToString(CultureInfo.InvariantCulture);
         var last = Unsigned((ulong)type.Members.Count - 1);
         var parameters = type.Fields.Count > 0;
-        code.Line($"/// <summary>The message set <c>{type.Layout.Declared}</c>: {(parameters ? "its parameters and " : "")}one of its messages, read and written without allocation{(type.MembersAreClasses ? " once its storage has grown" : "")}.</summary>");
+        code.Line(
+            $"/// <summary>The message set <c>{type.Layout.Declared}</c>: {(parameters ? "its parameters and " : "")}one of its messages, "
+            + $"read and written without allocation{(type.MembersAreClasses ? " once its storage has grown" : "")}.</summary>");
         code.Line(type.MembersAreClasses ? $"{access} sealed partial class {type.Name}" : $"{access} partial struct {type.Name}");
         code.Open("{");
         Constants(code, type.Layout);
@@ -792,7 +794,12 @@ internal static partial class GesCSharpEmitter
                 code.Line($"if ({target}.Count > {max}) {Throw("TooLong", value)}");
                 if (encoding.Fixed) code.Line($"if ({target}.Count < {max}) {Throw("TooShort", value)}");
                 else code.Line($"writer.Write((ulong){target}.Count, {width});");
-                if (value.HandleMap) code.Line($"for (var position = 1; position < {target}.Count; position++) if ({target}[position].Key.CompareTo({target}[position - 1].Key) <= 0) throw new GesWireException(GesWireException.InvalidKeyOrder, {HandleKeyPath(value)});");
+                if (value.HandleMap)
+                {
+                    code.Line(
+                        $"for (var position = 1; position < {target}.Count; position++) if ({target}[position].Key.CompareTo({target}[position - 1].Key) <= 0) "
+                        + $"throw new GesWireException(GesWireException.InvalidKeyOrder, {HandleKeyPath(value)});");
+                }
                 code.Line($"foreach (var item in {target})");
                 code.Open("{");
                 if (value.Item is not null) code.Line($"item.__WriteFields(ref writer, paths, at + {value.Element!.Node.ToString(CultureInfo.InvariantCulture)}{ItemLevel(value.Element)});");
@@ -1617,7 +1624,10 @@ internal static partial class GesCSharpEmitter
         foreach (var (route, name) in end.Incoming)
         {
             var root = roots(route.Type);
-            Method($"A {(root.IsSet ? "message" : "record")} arrived on the route <c>{route.Side} {route.Verb} {route.Written} {route.Class}</c>.", $"On{name}({client}{EventParameter(root)} value)", $"/// <param name=\"value\">The {(root.IsSet ? "message, whose record" : "record, which")} is valid until the method returns.</param>");
+            Method(
+                $"A {(root.IsSet ? "message" : "record")} arrived on the route <c>{route.Side} {route.Verb} {route.Written} {route.Class}</c>.",
+                $"On{name}({client}{EventParameter(root)} value)",
+                $"/// <param name=\"value\">The {(root.IsSet ? "message, whose record" : "record, which")} is valid until the method returns.</param>");
         }
 
         Method("A tick is complete; the events of its changed members precede it.", $"OnTick({client}int number)", "/// <param name=\"number\">The tick number.</param>");

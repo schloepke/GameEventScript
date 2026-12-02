@@ -103,7 +103,18 @@ internal sealed class GesModelHandle
     internal GesHandleKey Key => HasPart ? Part : Id;
 
     internal static GesModelHandle Of(GesHandleType handle)
-        => new() { Name = handle.Name, Hash = handle.Hash, State = handle.StateName, Version = handle.Version, Id = handle.Id ?? default, Root = handle.Part is null ? null : handle.Root?.Name, Part = handle.Part ?? default, PartlessRoot = handle.Part is null ? handle.Root?.Name : null, Keyed = handle.IsKeyed };
+        => new()
+        {
+            Name = handle.Name,
+            Hash = handle.Hash,
+            State = handle.StateName,
+            Version = handle.Version,
+            Id = handle.Id ?? default,
+            Root = handle.Part is null ? null : handle.Root?.Name,
+            Part = handle.Part ?? default,
+            PartlessRoot = handle.Part is null ? handle.Root?.Name : null,
+            Keyed = handle.IsKeyed
+        };
 }
 
 internal sealed class GesModelProtocol
@@ -337,7 +348,10 @@ internal static class GesModelLayoutBuilder
                 {
                     // One schema in several groups is one model type; two schemas of one name are two.
                     if (known.Lookup == type.Lookup) continue;
-                    throw new GesGeneratorException(GesGeneratorException.NameCollision, $"The wire code converts to the models of the groups '{owners[known.Name]}' and '{group}', whose model types of {Describe(set, known)} and {Describe(set, type)} are both named '{type.Name}' in the models' namespace; generate the wire roots that reach each group separately, each with the namespace of that group's models in --models.");
+                    throw new GesGeneratorException(
+                        GesGeneratorException.NameCollision,
+                        $"The wire code converts to the models of the groups '{owners[known.Name]}' and '{group}', whose model types of {Describe(set, known)} and {Describe(set, type)} "
+                        + $"are both named '{type.Name}' in the models' namespace; generate the wire roots that reach each group separately, each with the namespace of that group's models in --models.");
                 }
 
                 types.Add(type.Name, type);
@@ -437,7 +451,10 @@ internal static class GesModelLayoutBuilder
         {
             // Model types share one namespace: a message beside a schema of its name has no second type name.
             if (ReferenceEquals(known, schema)) return;
-            throw new GesGeneratorException(GesGeneratorException.NameCollision, $"The model types of {Describe(known)} and {Describe(schema)} are both named '{schema.Name}'; models take declared names without a message suffix, so put the roots that reach them into different model groups, generated into different namespaces.");
+            throw new GesGeneratorException(
+                GesGeneratorException.NameCollision,
+                $"The model types of {Describe(known)} and {Describe(schema)} are both named '{schema.Name}'; models take declared names without a message suffix, "
+                + "so put the roots that reach them into different model groups, generated into different namespaces.");
         }
 
         reached.Add(schema.Name, schema);

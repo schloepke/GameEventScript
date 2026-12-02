@@ -1354,7 +1354,20 @@ internal static partial class GesCompiler
                     return;
                 case GesArgExtremaSelectorNode argSelector:
                     _builder.Add(count!.Value, count.Value, one!.Value);
-                    EmitInlineExtremaStep(destination, current, argSelector.Identifier, argSelector.Projection, argSelector.BindingNames, hasSum!.Value, extremaKey!.Value, extremaCompare!.Value, argSelector.IsMax, nextLabel, context, state, count.Value);
+                    EmitInlineExtremaStep(
+                        destination,
+                        current,
+                        argSelector.Identifier,
+                        argSelector.Projection,
+                        argSelector.BindingNames,
+                        hasSum!.Value,
+                        extremaKey!.Value,
+                        extremaCompare!.Value,
+                        argSelector.IsMax,
+                        nextLabel,
+                        context,
+                        state,
+                        count.Value);
                     return;
                 case GesEdgeSelectorNode edge:
                     if (edge.Predicate is not null && edge.Identifier is not null)

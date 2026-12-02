@@ -145,6 +145,15 @@ public sealed partial class GameEventScriptHost
             values.Add((field, restored));
         }
 
+        // An inverse that breaks a field rule of the schema is a conflict of this entry alone, not of the whole commit.
+        if (store.External)
+        {
+            var scratch = storage.Scratch(fields.Length);
+            fields.CopyTo(scratch);
+            foreach (var (field, restored) in values) scratch[field].SetInteger(restored, fields[field].Unit);
+            if (GesHandleStates.Normalized(store.Type, store.StateRecord(scratch)) is null) return false;
+        }
+
         foreach (var (field, restored) in values) storage.Field(row, field).SetInteger(restored, fields[field].Unit);
         return true;
     }

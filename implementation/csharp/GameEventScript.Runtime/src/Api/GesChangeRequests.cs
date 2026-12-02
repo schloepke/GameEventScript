@@ -412,7 +412,10 @@ public interface IGesChangeParticipant
 /// <summary>Receives the owner's final answer to a submitted change request.</summary>
 public interface IGesChangeAnswerSink
 {
-    /// <summary>Called once with the final answer, during <see cref="GameEventScriptHost.ExecuteFrame"/>, <see cref="GameEventScriptHost.AnswerChangeRequest"/> or, when the owner cannot take the request, <see cref="GameEventScriptHost.SubmitChangeRequest"/>.</summary>
+    /// <summary>
+    /// Called once with the final answer, during <see cref="GameEventScriptHost.ExecuteFrame"/>, <see cref="GameEventScriptHost.AnswerChangeRequest"/>
+    /// or, when the owner cannot take the request, <see cref="GameEventScriptHost.SubmitChangeRequest"/>.
+    /// </summary>
     /// <param name="request">The request.</param>
     /// <param name="answer">The answer.</param>
     void ChangeAnswered(GesChangeRequest request, GesChangeAnswer answer);

@@ -224,7 +224,14 @@ state fails to load. Runtime errors/limits exit with 1; usage errors with 2.
             try
             {
                 color = color && !PrettyPrompt.PromptConfiguration.HasUserOptedOutFromColor;
-                var session = new RunSession(seed, new GesRuntimeLimits { MaxProcessedMessagesPerRun = maxMessages, MaxExecutionSteps = maxSteps }, verbose, color, interactive, workspace: new RunWorkspace { SchemaArguments = schemaArguments, HandleTypes = handleTypes }, profiler: profiler);
+                var session = new RunSession(
+                    seed,
+                    new GesRuntimeLimits { MaxProcessedMessagesPerRun = maxMessages, MaxExecutionSteps = maxSteps },
+                    verbose,
+                    color,
+                    interactive,
+                    workspace: new RunWorkspace { SchemaArguments = schemaArguments, HandleTypes = handleTypes },
+                    profiler: profiler);
                 for (var index = 0; index < programs.Count; index++) session.Inventory.Load(programs[index], binaryCount > 0 ? [paths[index]] : paths);
                 if (scenario is not null) session.Inventory.Load(scenario, scenarioPaths);
                 var runMain = scenario is null && !interactive;

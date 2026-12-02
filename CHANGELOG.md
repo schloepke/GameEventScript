@@ -332,6 +332,14 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `throws(GesWireError)`, so callers add `try` (specs/PublicApi.md#handle-api).
 
 ### Fixed
+- Store documents print and load handles whose object is absent, and Swift prints Number ids by value, not by
+  representation (specs/Documents.md).
+- A network connection that refuses a message no longer queues its store frames first (specs/Network.md).
+- Compensating a change request checks the field rules of each inverse; an invalid inverse is skipped and the rest
+  still compensates. A compensation answer after its deadline ends the compensation as `#unreachable`
+  (specs/HostRuntime.md).
+- A `latest` message replaces a held one before the queue limit is checked, and repeats waiting for a pending keyed
+  change request count toward `MaxQueuedMessages` (specs/HostRuntime.md).
 - The Swift compiler maps a nested `for ... and` clause written after a line break to the same source range as the
   C# compiler, so both write identical source maps.
 - The TextMate, Sublime Text and VS Code grammars highlight `between`, `step`, `ascending`/`descending`,

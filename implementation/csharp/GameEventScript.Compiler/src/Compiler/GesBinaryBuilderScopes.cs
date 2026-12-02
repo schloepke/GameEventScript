@@ -21,7 +21,14 @@ internal sealed partial class GesBinaryBuilder
 
     private int CurrentRoutineId => _routineStack.Count == 0 ? NoRoutineId : _routineStack.Peek();
 
-    public GesBinaryRoutineScope BeginHandler(string messageName, IReadOnlyList<string>? argumentNames = null, ushort? id = null, IReadOnlyList<string>? requiredTags = null, IReadOnlyList<string>? excludedTags = null, IReadOnlyList<IReadOnlyList<string>>? requiredTagAlternatives = null, IReadOnlyList<ushort>? resolvedArguments = null)
+    public GesBinaryRoutineScope BeginHandler(
+        string messageName,
+        IReadOnlyList<string>? argumentNames = null,
+        ushort? id = null,
+        IReadOnlyList<string>? requiredTags = null,
+        IReadOnlyList<string>? excludedTags = null,
+        IReadOnlyList<IReadOnlyList<string>>? requiredTagAlternatives = null,
+        IReadOnlyList<ushort>? resolvedArguments = null)
         => BeginRoutine(DeclareRoutine(GesBinaryBindKind.MessageHandler, messageName, argumentNames, id, requiredTags, excludedTags, requiredTagAlternatives: requiredTagAlternatives, resolvedArguments: resolvedArguments));
 
     public GesBinaryRoutineScope BeginMessageNameHandler(string messageName, string messageArgumentName = "message", ushort? id = null, IReadOnlyList<string>? requiredTags = null, IReadOnlyList<string>? excludedTags = null, IReadOnlyList<IReadOnlyList<string>>? requiredTagAlternatives = null)
@@ -47,7 +54,16 @@ internal sealed partial class GesBinaryBuilder
     private GesBinaryRoutineScope BeginRoutine(GesBinaryBindKind? kind, string name, IReadOnlyList<string>? argumentNames, ushort? id)
         => BeginRoutine(DeclareRoutine(kind, name, argumentNames, id));
 
-    public RoutinePlan DeclareRoutine(GesBinaryBindKind? kind, string name, IReadOnlyList<string>? argumentNames = null, ushort? id = null, IReadOnlyList<string>? requiredTags = null, IReadOnlyList<string>? excludedTags = null, IReadOnlyList<string>? bindArgumentNames = null, IReadOnlyList<IReadOnlyList<string>>? requiredTagAlternatives = null, IReadOnlyList<ushort>? resolvedArguments = null)
+    public RoutinePlan DeclareRoutine(
+        GesBinaryBindKind? kind,
+        string name,
+        IReadOnlyList<string>? argumentNames = null,
+        ushort? id = null,
+        IReadOnlyList<string>? requiredTags = null,
+        IReadOnlyList<string>? excludedTags = null,
+        IReadOnlyList<string>? bindArgumentNames = null,
+        IReadOnlyList<IReadOnlyList<string>>? requiredTagAlternatives = null,
+        IReadOnlyList<ushort>? resolvedArguments = null)
     {
         if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("Routine name must be non-empty.", nameof(name));
         if (kind is null && id.HasValue) throw new ArgumentException("Helper routines cannot have bind ids.", nameof(id));

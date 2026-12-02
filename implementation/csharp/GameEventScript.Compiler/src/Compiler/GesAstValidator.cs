@@ -292,7 +292,13 @@ internal static class GesAstValidator
             foreach (var alternative in type!.Split('|'))
             {
                 if (!callables.HandleTypes.TryGetValue(GesHandleTypeNames.Split(alternative).Name, out var handleType) || !handleType.IsInternal) continue;
-                errors.Add(parsedScriptContext, $"'@{handleType.Name}' is stored by this host and never leaves it, so a published message cannot carry it; send its id instead.", alternative, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInternalHandleOutbound, argument.Expression);
+                errors.Add(
+                    parsedScriptContext,
+                    $"'@{handleType.Name}' is stored by this host and never leaves it, so a published message cannot carry it; send its id instead.",
+                    alternative,
+                    GesDiagnosticSymbolKind.Type,
+                    GesDiagnosticCodes.ValidateInternalHandleOutbound,
+                    argument.Expression);
                 break;
             }
         }
@@ -378,11 +384,23 @@ internal static class GesAstValidator
             var parameter = parameters[index];
             if (parameter.Resolved && declarationKind != "Handler")
             {
-                errors.Add(parsedScriptContext, $"{declarationKind} '{declarationName}' parameter '{parameter.LocalName}' is marked 'resolved'; only handler parameters wait for current state.", parameter.LocalName, GesDiagnosticSymbolKind.Variable, GesDiagnosticCodes.ValidateInvalidHandleUse, parameter);
+                errors.Add(
+                    parsedScriptContext,
+                    $"{declarationKind} '{declarationName}' parameter '{parameter.LocalName}' is marked 'resolved'; only handler parameters wait for current state.",
+                    parameter.LocalName,
+                    GesDiagnosticSymbolKind.Variable,
+                    GesDiagnosticCodes.ValidateInvalidHandleUse,
+                    parameter);
             }
             else if (parameter.Resolved && !GesHandleTypeNames.IsHandleType(parameter.DeclaredType))
             {
-                errors.Add(parsedScriptContext, $"Parameter '{parameter.LocalName}' is marked 'resolved', but its type is no handle type.", parameter.LocalName, GesDiagnosticSymbolKind.Variable, GesDiagnosticCodes.ValidateInvalidHandleUse, parameter);
+                errors.Add(
+                    parsedScriptContext,
+                    $"Parameter '{parameter.LocalName}' is marked 'resolved', but its type is no handle type.",
+                    parameter.LocalName,
+                    GesDiagnosticSymbolKind.Variable,
+                    GesDiagnosticCodes.ValidateInvalidHandleUse,
+                    parameter);
             }
 
             if (GesHandleTypeNames.IsHandleType(parameter.DeclaredType))
@@ -1160,12 +1178,24 @@ internal static class GesAstValidator
                         errors.Add(parsedScriptContext, "':Record' is no cast target; use ':Record(type, fields)' to build a Record.", "record", GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidTypeConstructor, typeCast);
                     // A handle has no constructor and no cast; only parameter and field types check handles (specs/Language.md#handles).
                     if (GesHandleTypeNames.IsHandleType(typeCast.TypeName))
-                        errors.Add(parsedScriptContext, $"'as {typeCast.TypeName}' is only a parameter or field type; use 'is {typeCast.TypeName}' to test a value.", typeCast.TypeName, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidHandleUse, typeCast);
+                        errors.Add(
+                            parsedScriptContext,
+                            $"'as {typeCast.TypeName}' is only a parameter or field type; use 'is {typeCast.TypeName}' to test a value.",
+                            typeCast.TypeName,
+                            GesDiagnosticSymbolKind.Type,
+                            GesDiagnosticCodes.ValidateInvalidHandleUse,
+                            typeCast);
                     else if (ClassifyExpression(typeCast.Value, callables, typeDefinitions, declaredTypes ?? new Dictionary<string, string>(StringComparer.Ordinal), new CallableResults()).TypeName is { } castSource &&
                              GesHandleTypeNames.IsHandleType(castSource))
                     {
                         if (!IsBuiltinConstructorType(typeCast.TypeName) && StatelessAlternative(castSource, callables.HandleTypes) is { } stateless)
-                            errors.Add(parsedScriptContext, $"'@{stateless.Name}' has no state, so 'as :{typeCast.TypeName}' reads nothing; declare it with 'of :State' to read state.", typeCast.TypeName, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidHandleUse, typeCast);
+                            errors.Add(
+                                parsedScriptContext,
+                                $"'@{stateless.Name}' has no state, so 'as :{typeCast.TypeName}' reads nothing; declare it with 'of :State' to read state.",
+                                typeCast.TypeName,
+                                GesDiagnosticSymbolKind.Type,
+                                GesDiagnosticCodes.ValidateInvalidHandleUse,
+                                typeCast);
                         else if (GesHandleTypeNames.HasProjection(castSource))
                             ValidateProjectedStateCast(parsedScriptContext, typeCast, castSource, callables.HandleTypes, errors);
                     }
@@ -1177,9 +1207,21 @@ internal static class GesAstValidator
                     var targetType = ClassifyExpression(memberAccess.Target, callables, typeDefinitions, declaredTypes ?? new Dictionary<string, string>(StringComparer.Ordinal), new CallableResults()).TypeName;
                     var meta = IsHandleMetaMember(memberAccess.Member);
                     if (meta && !GesHandleTypeNames.IsKnownMetaMember(memberAccess.Member))
-                        errors.Add(parsedScriptContext, $"'.{memberAccess.Member}' is no handle meta member; they are '.@id', '.@version', '.@root', '.@part', '.@cached', '.@resolved' and '.@missing'.", memberAccess.Member, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidHandleUse, memberAccess);
+                        errors.Add(
+                            parsedScriptContext,
+                            $"'.{memberAccess.Member}' is no handle meta member; they are '.@id', '.@version', '.@root', '.@part', '.@cached', '.@resolved' and '.@missing'.",
+                            memberAccess.Member,
+                            GesDiagnosticSymbolKind.Type,
+                            GesDiagnosticCodes.ValidateInvalidHandleUse,
+                            memberAccess);
                     else if (meta && !string.IsNullOrEmpty(targetType) && !GesHandleTypeNames.IsHandleType(targetType))
-                        errors.Add(parsedScriptContext, $"'.{memberAccess.Member}' reads a handle meta member, but the value is ':{targetType}', no handle.", memberAccess.Member, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidHandleUse, memberAccess);
+                        errors.Add(
+                            parsedScriptContext,
+                            $"'.{memberAccess.Member}' reads a handle meta member, but the value is ':{targetType}', no handle.",
+                            memberAccess.Member,
+                            GesDiagnosticSymbolKind.Type,
+                            GesDiagnosticCodes.ValidateInvalidHandleUse,
+                            memberAccess);
                     else if (GesHandleTypeNames.IsHandleType(targetType))
                     {
                         if (meta || StatelessAlternative(targetType!, callables.HandleTypes) is not null) ValidateHandleMember(parsedScriptContext, memberAccess, targetType!, callables.HandleTypes, errors);
@@ -1200,7 +1242,14 @@ internal static class GesAstValidator
                 case GesStoreExpressionNode store:
                     if (store.Part is not null)
                         errors.Add(parsedScriptContext, $"'{store.TypeName}(root, part)' constructs a handle only of an internal type with a part.", store.TypeName, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidHandleUse, store);
-                    else errors.Add(parsedScriptContext, $"'{store.TypeName}' reads a store only with '[:count]', '[:keys]', '[:values]', '[:entries]', '[:bytes]', '[:entryBytes]', '[:argmax]' or '[:argmin]'.", store.TypeName, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidHandleUse, store);
+                    else
+                        errors.Add(
+                            parsedScriptContext,
+                            $"'{store.TypeName}' reads a store only with '[:count]', '[:keys]', '[:values]', '[:entries]', '[:bytes]', '[:entryBytes]', '[:argmax]' or '[:argmin]'.",
+                            store.TypeName,
+                            GesDiagnosticSymbolKind.Type,
+                            GesDiagnosticCodes.ValidateInvalidHandleUse,
+                            store);
                     if (store.Root is null) return;
                     expression = store.Root;
                     continue;
@@ -1590,7 +1639,13 @@ internal static class GesAstValidator
             var alternative = alternatives[index];
             if (!GesHandleTypeNames.IsHandleType(alternative))
             {
-                errors.Add(parsedScriptContext, $"A union is written only of handle types, not '{GesHandleTypeNames.SourceName(alternative)}'.", GesHandleTypeNames.SourceName(alternative), GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidHandleUse, node);
+                errors.Add(
+                    parsedScriptContext,
+                    $"A union is written only of handle types, not '{GesHandleTypeNames.SourceName(alternative)}'.",
+                    GesHandleTypeNames.SourceName(alternative),
+                    GesDiagnosticSymbolKind.Type,
+                    GesDiagnosticCodes.ValidateInvalidHandleUse,
+                    node);
                 continue;
             }
 
@@ -1631,7 +1686,13 @@ internal static class GesAstValidator
             if (projectionName.Length == 0 || !handleTypes.TryGetValue(GesHandleTypeNames.Split(alternative).Name, out var type) || type.FindProjection(projectionName) is not { } projection) continue;
             if (!HasSchemaField(projection, memberAccess.Member))
             {
-                errors.Add(parsedScriptContext, $"'{memberAccess.Member}' is no field of ':{projectionName}', the view of '{alternative}'.", memberAccess.Member, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidProjection, memberAccess);
+                errors.Add(
+                    parsedScriptContext,
+                    $"'{memberAccess.Member}' is no field of ':{projectionName}', the view of '{alternative}'.",
+                    memberAccess.Member,
+                    GesDiagnosticSymbolKind.Type,
+                    GesDiagnosticCodes.ValidateInvalidProjection,
+                    memberAccess);
                 return;
             }
         }
@@ -1766,7 +1827,13 @@ internal static class GesAstValidator
 
         if (!known) return;
         if (stateless is not null && !IsHandleMetaMember(memberAccess.Member))
-            errors.Add(parsedScriptContext, $"'@{stateless.Name}' has no state, so '{memberAccess.Member}' reads nothing; declare it with 'of :State' to read state.", memberAccess.Member, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidHandleUse, memberAccess);
+            errors.Add(
+                parsedScriptContext,
+                $"'@{stateless.Name}' has no state, so '{memberAccess.Member}' reads nothing; declare it with 'of :State' to read state.",
+                memberAccess.Member,
+                GesDiagnosticSymbolKind.Type,
+                GesDiagnosticCodes.ValidateInvalidHandleUse,
+                memberAccess);
         else if (memberAccess.Member == "@version" && !versioned)
             errors.Add(parsedScriptContext, $"'{typeName}' has no versions.", typeName, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidHandleUse, memberAccess);
         else if (memberAccess.Member == "@root" && typeName.Contains('|') && GesHandleTypeNames.CommonRoot(typeName, handleTypes) is null)

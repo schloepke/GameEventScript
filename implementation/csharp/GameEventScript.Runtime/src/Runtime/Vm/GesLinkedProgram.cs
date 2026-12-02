@@ -29,7 +29,16 @@ internal sealed class GesLinkedProgram
         internal string SignatureId { get; }
     }
 
-    internal readonly struct Handler(GesMessageSignature signature, string[] requiredTags, string[][]? requiredTagAlternatives, string[] excludedTags, bool matchArguments, ushort entryAddress, ushort requiredRegisterCount, ushort requiredCallStackDepth, ushort[]? resolvedArguments = null)
+    internal readonly struct Handler(
+        GesMessageSignature signature,
+        string[] requiredTags,
+        string[][]? requiredTagAlternatives,
+        string[] excludedTags,
+        bool matchArguments,
+        ushort entryAddress,
+        ushort requiredRegisterCount,
+        ushort requiredCallStackDepth,
+        ushort[]? resolvedArguments = null)
     {
         internal GesMessageSignature Signature { get; } = signature;
         internal string[] RequiredTags { get; } = requiredTags;

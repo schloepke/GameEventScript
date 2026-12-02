@@ -64,6 +64,8 @@ public final class GameEventScriptHost {
     // The owner side of change requests (HostChanges.swift).
     var changeWork: [ChangeWork] = []
     var pendingChanges: [PendingChange] = []
+    // The repeats of keyed requests waiting for their pending first request; each takes a place in the queue.
+    var waitingRepeats = 0
     var changeMismatches: [(operation: GesChangeOperation, current: GesChangeBase?)] = []
     var changeValidators: [String: any GesChangeValidator] = [:]
     var changeParticipants: [String: any GesChangeParticipant] = [:]
@@ -751,7 +753,8 @@ public final class GameEventScriptHost {
         if let handler { observer?.dispatchCompleted(active!.message, id: active!.id, signatureID: handler.dispatchSignature) }
     }
 
-    var queueFull: Bool { limits.maxQueuedMessages > 0 && pendingMessageCount + watchers.count >= limits.maxQueuedMessages }
+    // Watchers and the repeats waiting for a pending change request take places in the queue as well.
+    var queueFull: Bool { limits.maxQueuedMessages > 0 && pendingMessageCount + watchers.count + waitingRepeats >= limits.maxQueuedMessages }
 
     // Enqueues under a fresh send ID, or under the ID a publish reserved. Returns that ID, or 0 when nothing was enqueued.
     private func enqueue(_ message: GameEventScriptMessage, initializationOutput: Bool = false, reservedID: Int64 = 0) -> Int64 {
@@ -763,6 +766,7 @@ public final class GameEventScriptHost {
             names = byName["undeliverable"] ?? []
             if !exact.contains(where: { $0.matches(message) }) && !names.contains(where: { $0.matches(message) }) { return 0 }
         }
+        replaceLatest(message.signatureId)
         if queueFull {
             if initializationOutput {
                 context.budget.exhaust("MaxQueuedMessages", limits.maxQueuedMessages)
@@ -1368,7 +1372,6 @@ extension GameEventScriptHost {
                 index = heldRoutes.count
                 heldRoutes.append((next.route, []))
             }
-            if next.latest { replaceHeld(index, held.pending.message.signatureId) }
             heldRoutes[index].messages.append(held)
         } else {
             heldUnrouted.append(held)
@@ -1377,8 +1380,10 @@ extension GameEventScriptHost {
         return true
     }
 
-    // Drops the held messages of the route with the signature a latest-replaces message carries.
-    private func replaceHeld(_ routeIndex: Int, _ signatureId: String) {
+    // Drops the held messages of the route with the signature a latest-replaces message carries, before the queue limit
+    // is checked, so a replacing message also finds room in a full queue.
+    fileprivate func replaceLatest(_ signatureId: String) {
+        guard let next = heldNextRoute, next.latest, let routeIndex = heldRoutes.firstIndex(where: { $0.route == next.route }) else { return }
         var index = heldRoutes[routeIndex].messages.count - 1
         while index >= 0 {
             let message = heldRoutes[routeIndex].messages[index]
@@ -1752,7 +1757,7 @@ extension GameEventScriptHost {
         }
 
         // The firing takes the slot the watching send held; a send that goes on watching needs one more.
-        if watcher.every && !(removal && watcher.mode == .entry) && limits.maxQueuedMessages > 0 && pendingMessageCount + watchers.count >= limits.maxQueuedMessages {
+        if watcher.every && !(removal && watcher.mode == .entry) && limits.maxQueuedMessages > 0 && pendingMessageCount + watchers.count + waitingRepeats >= limits.maxQueuedMessages {
             endWatching(watcher)
             observer?.runtimeLimitReached("MaxQueuedMessages", detail: "Message queue limit reached. Dropped '" + message.name + "'.", limit: limits.maxQueuedMessages)
             return

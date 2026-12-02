@@ -3481,7 +3481,7 @@ cancel_expression ::= 'cancel' ('named' | 'all' | unary_expression)
 send_message_expression ::= MESSAGE_NAME [parenthesized_arguments] | unary_expression
 send_tag_clause ::= 'with' unary_expression (',' unary_expression)*
 let_statement ::= 'let' VARIABLE_NAME 'be' (transaction_block | expression)
-transaction_block ::= 'transaction' ['overwrite'] '{' separators [statement (statement_separator statement)*] separators '}'
+transaction_block ::= 'transaction' ['overwrite'] ['keyed' 'by' expression] '{' separators [statement (statement_separator statement)*] separators '}'
 verb_statement ::= 'set' verb_path 'to' expression | 'add' expression 'to' verb_path | 'append' expression 'to' verb_path |
                    'subtract' expression 'from' verb_path | 'scale' verb_path 'by' expression |
                    'raise' verb_path 'to' 'at' 'least' expression | 'lower' verb_path 'to' 'at' 'most' expression |

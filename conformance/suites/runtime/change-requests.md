@@ -875,6 +875,102 @@ steps:
 
 ---
 
+## Test: a waiting repeat keeps its place in the queue
+
+A repeat that waits for its pending first request keeps the place in the queue its submission took, so with
+`MaxQueuedMessages` reached the next submission is rejected `#ownerLimit` at once.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: waiting-repeat-fills-queue
+runtimeLimits:
+  maxQueuedMessages: 1
+sources:
+  - name: waiting-repeat-fills-queue.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  resolvers: [Target]
+  access: { Target: readOnly }
+  participants:
+    Target: later
+  answers:
+    - { handle: "@Target:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\n" }
+stepActions:
+  propose:
+    - submitChangeRequest:
+        author: 2
+        transaction: 3
+        key: "'k'"
+        operations: [{ verb: set, type: Target, entry: "@Target:3", field: strength, value: "9" }]
+      expectResult: true
+  repeat:
+    - submitChangeRequest:
+        author: 2
+        transaction: 4
+        key: "'k'"
+        operations: [{ verb: set, type: Target, entry: "@Target:3", field: strength, value: "9" }]
+      expectResult: true
+  full:
+    - submitChangeRequest:
+        author: 2
+        transaction: 5
+        key: "'o'"
+        operations: [{ verb: set, type: Target, entry: "@Target:3", field: strength, value: "1" }]
+      expectResult: true
+  answer:
+    - answerChangeRequest: { id: 1, decision: accept }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on Read(target as @Target) { emit Out(strength: target.strength) }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| propose | Unknown | completion | |
+| repeat | Unknown | completion | |
+| full | Unknown | completion | |
+| answer | Read | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  propose:
+    accepted: false
+    local: []
+    changeAnswers: []
+  repeat:
+    accepted: false
+    local: []
+    changeAnswers: []
+  full:
+    accepted: false
+    local: []
+    changeAnswers:
+      - { id: 0, author: 2, transaction: 5, status: rejected, reason: ownerLimit }
+  answer:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local:
+      - { name: Out, args: [{ name: strength, value: { type: ":Number.int64", value: "9" } }] }
+    changeAnswers:
+      - { id: 1, author: 2, transaction: 3, status: applied }
+      - { id: 1, author: 2, transaction: 4, status: applied }
+```
+
+---
+
 ## Test: bases decide conflicts
 
 On a writable source, a [base](../../../specs/HostRuntime.md#change-bases) that matches the owner's committed value

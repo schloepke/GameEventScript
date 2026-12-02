@@ -439,7 +439,8 @@ mark none is queued as before.
   cache once its request is answered. It queues every held message whose answers are complete, in route order: a message whose
   answer is still pending blocks the later messages of its route. Unrouted messages are queued in hold order.
 - **Latest replaces.** A message received with `latestReplaces` drops the held messages of its route with the same
-  signature before it is held itself; each dropped message is reported through `MessageDiscarded` with its send ID.
+  signature before it is held itself, and before the queue limit is checked, so it also finds room in a full queue; each
+  dropped message is reported through `MessageDiscarded` with its send ID.
 - **Dropping.** `DiscardHeld(source)` (Swift `discardHeld(source:)`) drops the held messages of one source, for example
   when its connection closes, and reports each through `MessageDiscarded`. A host reset drops all of them.
 - **Snapshot.** The answers become the message's snapshot. Before each handler of the message runs, the host reads the
@@ -819,7 +820,8 @@ Every checked request takes the next transaction id, rejected ones included, and
 **Keys.** A keyed request enters the [key table](#idempotency-keys) by its author and key before the checks. While the
 key lives, a repeat takes no id and runs no check: a settled first request answers it at once with the first
 transaction's id, reason, detail and conflicts; a first request still pending at a participant answers it with the same
-answer when it settles. A repeat with other operations is still a repeat. A first result of `#unreachable`,
+answer when it settles. A repeat with other operations is still a repeat. A repeat waiting for its first request keeps
+the place in the queue its submission took until it is answered. A first result of `#unreachable`,
 `#pendingLimit` or `#ownerLimit` frees the key, so the next submission runs anew, and a new key beyond a bound is
 `#ownerLimit`. The author is the host-local party the embedding or [network](Network.md#change-requests) gives the
 sender; GES authenticates no party, and a repeat across a reconnect is recognized only when the embedding gives the
@@ -951,7 +953,8 @@ first operation; a rejection, or an answer after the window, needs nothing. The 
 owner's answer goes to `ReceiveCompensationAnswer(id, reason)` (Swift `receiveCompensationAnswer(_:reason:)`), which
 returns whether the host awaited it: `None` sets the transaction's `compensated` field in the [log](#transaction-log),
 and another reason reaches the observer's `CompensationFailed(id, 0, reason)`. A route that throws, or no answer within
-the [change request timeout](#change-requests), fails the compensation `#unreachable`; the host does not send it again,
+the [change request timeout](#change-requests), fails the compensation `#unreachable`, also when the answer arrives after
+the timeout before a pump noticed it; the host does not send it again,
 also not after a lost connection. The host remembers at most `GesRuntimeLimits.MaxCompensationImages` such requests and
 forgets the oldest beyond it, which fails an awaited compensation of it `#unreachable`. Waiting late requests keep the host from being idle only while a compensation is
 awaited with a timeout. `Reset` forgets them and fails an awaited compensation `#unreachable`.
@@ -965,7 +968,7 @@ in submission order, and answers the sink exactly once with `CompensationAnswere
 | Answer | When |
 | --- | --- |
 | `None` | the host restored every entry the request wrote |
-| `#conflict` | an entry changed since the request; the other entries are still restored |
+| `#conflict` | an entry changed since the request, or its inverse breaks a field rule; the other entries are still restored |
 | `#expired` | the host keeps no before-images of the request: the window is 0 or passed, the bound dropped them, or the request is unknown |
 | `#notFound` | the host rejected or parked the request, so it applied nothing |
 | `#notCompensable` | the type's participant applied the request, which the host cannot undo |
@@ -974,7 +977,8 @@ in submission order, and answers the sink exactly once with `CompensationAnswere
 
 The first answer of a request is kept, and a repeat answers it again; a keyed repeat answers that of the first request.
 Per entry the host applies the inverse when every operation of the request on it is an exact Int64 `Add` or `Subtract`
-of a whole field: the entry must still hold Int64 values of the same unit, else it is a conflict. Every other entry gets
+of a whole field: the entry must still hold Int64 values of the same unit, and the inverse values must fit the field rules
+of the schema, else it is a conflict. Every other entry gets
 its before-image back when it is still as the request left it: at the same revision in the host's own storage, with the
 same state in a native source; a removed entry is created again and a created one removed. The restored entries commit as
 one new transaction with watchers and log entry, exempt from the storage limit; a commit the source refuses answers

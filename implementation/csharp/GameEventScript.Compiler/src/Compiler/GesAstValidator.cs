@@ -1603,21 +1603,26 @@ internal static class GesAstValidator
         return -1;
     }
 
-    // A store is named by one declared handle type without version or projection; the parts of one root need a type with
-    // a part (specs/Language.md#stores).
+    // A store is named by one declared handle type without version, optionally read through one of its projections; the
+    // parts of one root need a type with a part (specs/Language.md#stores).
     private static void ValidateStoreName(GesParsedScript parsedScriptContext, GesStoreReadExpressionNode storeRead, ValidationCallables callables, GesValidationErrors errors)
     {
         var handleTypes = callables.HandleTypes;
         var typeName = storeRead.TypeName;
-        if (typeName.IndexOf('~') >= 0 || GesHandleTypeNames.HasProjection(typeName))
+        if (typeName.IndexOf('~') >= 0)
         {
-            errors.Add(parsedScriptContext, $"A store is named by its handle type alone, not '{typeName}'.", typeName, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidHandleUse, storeRead);
+            errors.Add(parsedScriptContext, $"A store is named by its handle type without version, not '{typeName}'.", typeName, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidHandleUse, storeRead);
             return;
         }
 
-        var name = typeName.Substring(1);
+        var (name, _) = GesHandleTypeNames.Split(typeName);
+        var projection = GesHandleTypeNames.Projection(typeName);
         if (!handleTypes.TryGetValue(name, out var type))
-            errors.Add(parsedScriptContext, $"Handle type '{typeName}' is not declared.", typeName, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateUnknownHandleType, storeRead);
+            errors.Add(parsedScriptContext, $"Handle type '@{name}' is not declared.", "@" + name, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateUnknownHandleType, storeRead);
+        else if (projection.Length > 0 && (!type.HasState || type.Root is not null || type.FindProjection(projection) is null))
+            errors.Add(parsedScriptContext, $"':{projection}' is no projection of '@{name}'.", typeName, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidProjection, storeRead);
+        else if (projection.Length > 0 && storeRead.Selector is GesStoreSelector.Bytes or GesStoreSelector.EntryBytes)
+            errors.Add(parsedScriptContext, $"'{typeName}' reads through a projection; the host keeps bytes only of '@{name}'.", typeName, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidHandleUse, storeRead);
         else if (storeRead.Root is not null && type.Part is null)
             errors.Add(parsedScriptContext, $"'{typeName}(root)' lists the parts of one root; '{typeName}' has no part.", typeName, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidHandleUse, storeRead);
         else if (storeRead.Selector is GesStoreSelector.Bytes or GesStoreSelector.EntryBytes && !type.IsInternal)

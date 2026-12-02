@@ -801,7 +801,7 @@ A file source returns null (Swift nil) for a file it does not have. `Origin` is 
 `GesSourceLocation` whose module name is the root name and whose source name is the
 root-relative path. Entries and module lists are sorted by id in ordinal order; an
 unknown id yields null (Swift nil), an unknown module an empty list. `Index(projection)` returns the handles of all
-entries in id order, each carrying the projection and its version; a projection of another state schema throws
+entries in id order, through a [filtered projection](Schemas.md#filtered-projections) only those whose state passes its rule, each carrying the projection and its version; a projection of another state schema throws
 `ArgumentException` (Swift `GesApiError.invalidArgument`).
 
 *Since: Unreleased* — reading from handles. The source overload reads every root as
@@ -1461,7 +1461,7 @@ receives the declarations, the host one resolver per type that reads state. Cont
 | host builder | `WithHandleResolver(type, resolver)` | `withHandleResolver(_:for:)` |
 | refs | `GameEventScriptHost.ResolveRef(handle)` returning `GesHandle?` | `GameEventScriptHost.resolveRef(_:) throws -> GesHandle?` |
 | content hash | `static GesSchemaValues.ContentHash(handleType, state)` returning `GesHash32`; throws `GesWireException` (`wire.typeMismatch`, `wire.missingField`) for a state the state schema does not accept | `GesSchemaValues.contentHash(_:state:) throws` returning `GesHash32` |
-| projections | `static GesSchemaValues.Project(projection, state)` returning the Record of the projection, `ContentHash(handleType, projection, state)` for the version of a projected handle | `GesSchemaValues.project(_:state:) throws`, `contentHash(_:projection:state:) throws` |
+| projections | `static GesSchemaValues.Project(projection, state)` returning the Record of the projection, or Nothing for a state outside a filtered projection; `ContentHash(handleType, projection, state)` returning `GesHash32?` for the version of a projected handle, null outside the filter | `GesSchemaValues.project(_:state:) throws`, `contentHash(_:projection:state:) throws` returning `GesHash32?` |
 
 - `GesHandle` is immutable. `Id` and `Part` are an integer Number or a Text; `Version` is an integer Number for a
   revision, Bytes for a hash, and Nothing without one; `Ref` is a Tag or Text from a document, otherwise Nothing; a

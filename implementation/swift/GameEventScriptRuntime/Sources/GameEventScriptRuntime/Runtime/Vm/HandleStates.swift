@@ -122,6 +122,8 @@ public enum GesHandleStates {
             if !passed.isNothing && !versionEquals(passed, computed) {
                 throw fault(GesDiagnosticCodes.runtimeHandleVersionMismatch, "The content hash of \(symbol) differs.", symbol)
             }
+            // An object outside a filtered view reads as nothing and has no version there.
+            if projected.isNothing { return GesHandleState(state: .nothing, version: .nothing, notVisible: false, full: full, fullVersion: computed) }
             let viewVersion = delivered === view ? computed : try hash(type, view, projected)
             if handle.hasVersion && !versionEquals(handle.version, viewVersion) {
                 throw fault(GesDiagnosticCodes.runtimeHandleVersionMismatch, "The content hash of \(symbol) differs.", symbol)
@@ -130,15 +132,16 @@ public enum GesHandleStates {
         }
 
         let version = try resolved(type, handle, passed, symbol, required: true)
-        return GesHandleState(state: projected, version: version, full: full, fullVersion: version)
+        return GesHandleState(state: projected, version: projected.isNothing ? .nothing : version, full: full, fullVersion: version)
     }
 
     // The state of a narrower view derived from a cached wider state, with that view's version. A content hash the
-    // handle carries must be the view's.
+    // handle carries must be the view's. An object outside a filtered view reads as nothing, without version.
     static func narrow(_ type: GesHandleType, _ handle: GesHandle, _ projection: GesSchema, _ wider: GesHandleState) throws -> GesHandleState {
         if wider.state.isNothing { return GesHandleState(state: .nothing, version: wider.version, notVisible: wider.notVisible) }
         let symbol = handle.description
         let projected = try project(projection.declaration, wider.state, symbol)
+        if projected.isNothing { return GesHandleState(state: .nothing, version: .nothing) }
         if type.version != .gesHash { return GesHandleState(state: projected, version: wider.version) }
         let version = try hash(type, projection.declaration, projected)
         if handle.hasVersion && !versionEquals(handle.version, version) {

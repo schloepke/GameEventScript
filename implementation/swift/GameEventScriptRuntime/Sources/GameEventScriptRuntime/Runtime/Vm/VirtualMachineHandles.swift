@@ -165,7 +165,8 @@ extension GesVirtualMachine {
     private func handleBinding(_ handle: GesHandle) -> GesHandleBinding? { linked!.handleResolvers?[handle.typeName] }
 
     // A handle passing to a parameter or field of a projected type: an unpinned view drops the version, a pinned one
-    // carries the projection's version (specs/Language.md#projections). Nothing when the version cannot be computed.
+    // carries the projection's version (specs/Language.md#projections). Nothing when the version cannot be computed or
+    // the object is outside a filtered view.
     func castHandleView(_ destination: Int, _ value: GesValue, _ handle: GesHandle, _ text: HandleTypeText) throws {
         if text.namesProjection(handle.projection) {
             setValue(destination, value)
@@ -173,17 +174,22 @@ extension GesVirtualMachine {
         }
 
         let projection = text.projection
+        let binding = handleBinding(handle)
+        let target = binding?.type.findProjection(projection)
+        // A filtered view holds only the objects that pass its rules, so passing to one reads the state.
+        let filtered = target?.declaration.isFiltered == true
         var narrowed: GesHandle?
-        if !text.versioned {
+        if !text.versioned && !filtered {
             narrowed = handle.withView(.nothing, projection)
-        } else if let binding = handleBinding(handle), let target = binding.type.findProjection(projection) {
-            if binding.type.version != .gesHash {
+        } else if let binding, let target {
+            if !filtered && binding.type.version != .gesHash {
                 narrowed = handle.withView(handle.version, projection)
             } else {
                 let wider = try resolveHandleState(handle)
-                if !wider.state.isNothing {
-                    let state = try GesHandleStates.narrow(binding.type, handle.withView(.nothing, projection), target, wider)
-                    let result = handle.withView(state.version, projection)
+                let state = wider.state.isNothing ? GesHandleState(state: .nothing, version: .nothing) : try GesHandleStates.narrow(binding.type, handle.withView(.nothing, projection), target, wider)
+                if !state.state.isNothing {
+                    let version = !text.versioned ? GesValue.nothing : binding.type.version == .gesHash ? state.version : handle.version
+                    let result = handle.withView(version, projection)
                     let key = GesHandleStateComparer(result)
                     if handleStates[key] == nil { handleStates[key] = state }
                     narrowed = result

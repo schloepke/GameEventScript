@@ -1068,6 +1068,10 @@ The rule does not change the fields: a filtered projection encodes, binds and ge
 it. It does change the hash, since two projections with the same fields and different rules hold different entries:
 the [canonical form](#canonical-form) adds the rules of the projection and of every projection it selects from.
 
+**Running scripts.** A handle read through a filtered projection belongs to its view only while its state passes the
+rule: a script reading it, narrowing a handle to it or listing a store through it sees `nothing` for the others, and
+`as :P` on a Record that fails the rule gives `nothing` ([Language](Language.md#filtered-views)).
+
 **Generation.** A [model type](#model-types) gets one Boolean member per filtered projection whose immediate source it
 is, `MatchesHot` in C# and `matchesHot` in Swift, that tests the projection's own rule on the record like a computed
 field; a projection of a projection is tested on the inner projection's model. Their names take part in the collision

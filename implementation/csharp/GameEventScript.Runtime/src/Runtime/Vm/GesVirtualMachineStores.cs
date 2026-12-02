@@ -55,37 +55,38 @@ internal partial class GesVirtualMachine
 
     private void ReadStore(ushort destinationRegister, ushort typeTextPointer, StoreSelector selector, byte flags)
     {
-        var text = FetchStringByPointer(typeTextPointer);
-        var typeName = text.Substring(1);
-        if (StoreBinding(typeName) is not { } binding)
+        if (StoreBinding(new HandleTypeText(FetchStringByPointer(typeTextPointer)), out var projection) is not { } binding)
         {
             SetNothing(destinationRegister);
             return;
         }
 
-        ReadStore(destinationRegister, binding, null, selector, flags);
+        ReadStore(destinationRegister, binding, projection, null, selector, flags);
     }
 
     private void ReadStoreParts(ushort destinationRegister, ushort typeTextPointer, in GesValue rootValue, StoreSelector selector, byte flags)
     {
-        var text = FetchStringByPointer(typeTextPointer);
-        var typeName = text.Substring(1);
         // Only a handle of the root type names a root; any other value, like a type without a resolver, reads nothing.
-        if (StoreBinding(typeName) is not { } binding || binding.Type.Part is null || binding.Type.Root is not { } rootType ||
-            rootValue.ObjectValue is not GesHandle given || given.HasPart || !string.Equals(given.TypeName, rootType.Name, StringComparison.Ordinal))
+        if (StoreBinding(new HandleTypeText(FetchStringByPointer(typeTextPointer)), out var projection) is not { } binding || binding.Type.Part is null ||
+            binding.Type.Root is not { } rootType || rootValue.ObjectValue is not GesHandle given || given.HasPart ||
+            !string.Equals(given.TypeName, rootType.Name, StringComparison.Ordinal))
         {
             SetNothing(destinationRegister);
             return;
         }
 
-        ReadStore(destinationRegister, binding, given.WithView(default, ""), selector, flags);
+        ReadStore(destinationRegister, binding, projection, given.WithView(default, ""), selector, flags);
     }
 
-    private void ReadStore(ushort destinationRegister, GesHandleBinding binding, GesHandle? root, StoreSelector selector, byte flags)
+    private void ReadStore(ushort destinationRegister, GesHandleBinding binding, GesSchema? projection, GesHandle? root, StoreSelector selector, byte flags)
     {
+        // A filtered view lists only the objects that pass its rules, which its states tell.
+        var filtered = projection?.Declaration.IsFiltered == true;
         if ((flags & (byte)GesInstructionFlag.Iterate) == 0)
         {
-            WriteStore(destinationRegister, binding, StoreHandles(binding, root, selector is StoreSelector.Values or StoreSelector.Entries), selector);
+            var handles = StoreHandles(binding, root, filtered || selector is StoreSelector.Values or StoreSelector.Entries);
+            if (projection is null || handles is null) WriteStore(destinationRegister, binding, handles, selector);
+            else WriteStoreView(destinationRegister, binding, projection, handles, selector);
             return;
         }
 
@@ -93,19 +94,67 @@ internal partial class GesVirtualMachine
         // enumerates delivers each state with its handle, unless only the keys are read.
         var key = (binding.Type.Name, root);
         StoreIterator? iterator = null;
-        var states = selector != StoreSelector.Keys;
+        var states = filtered || selector != StoreSelector.Keys;
         if (states && (_storeHandles is null || !_storeHandles.ContainsKey(key)))
         {
-            if (GesHandleStates.Enumerate(binding, root) is { } source) iterator = new StoreIterator(this, binding, selector, root, null, source);
+            if (GesHandleStates.Enumerate(binding, root) is { } source) iterator = new StoreIterator(this, binding, projection, selector, root, null, source);
         }
 
-        if (iterator is null && StoreHandles(binding, root, states) is { } handles) iterator = new StoreIterator(this, binding, selector, root, handles, null);
+        if (iterator is null && StoreHandles(binding, root, states) is { } listed) iterator = new StoreIterator(this, binding, projection, selector, root, listed, null);
         if (iterator is null) SetNothing(destinationRegister);
         else SetIterator(destinationRegister, iterator);
     }
 
     private GesHandleBinding? StoreBinding(string typeName)
         => ActiveProgram!.HandleResolvers is { } resolvers && resolvers.TryGetValue(typeName, out var binding) ? binding : null;
+
+    // The binding of a store's type and the projection it is read through, if any; null when the host has no resolver of
+    // the type or the type no such projection.
+    private GesHandleBinding? StoreBinding(in HandleTypeText text, out GesSchema? projection)
+    {
+        projection = null;
+        if (StoreBinding(text.Text.Substring(1, text.NameLength)) is not { } binding) return null;
+        if (!text.Projected) return binding;
+        projection = binding.Type.FindProjection(text.Projection);
+        return projection is null ? null : binding;
+    }
+
+    // A store read through a projection: the handles carry the view, the states are projected, and a filtered view keeps
+    // only the objects that pass its rules.
+    private void WriteStoreView(ushort destinationRegister, GesHandleBinding binding, GesSchema projection, GesHandle[] handles, StoreSelector selector)
+    {
+        var filtered = projection.Declaration.IsFiltered;
+        if (selector == StoreSelector.Count && !filtered)
+        {
+            SetInteger(destinationRegister, handles.Length);
+            return;
+        }
+
+        if (filtered || selector != StoreSelector.Keys) StoreStates(binding, handles);
+        var elements = new List<GesValue>(handles.Length);
+        foreach (var handle in handles)
+        {
+            var state = filtered || selector != StoreSelector.Keys ? StoreView(binding, projection, handle).State : default;
+            if (filtered && state.IsNothing) continue;
+            if (selector != StoreSelector.Count) elements.Add(StoreElement(selector, handle.WithView(default, projection.Name), state));
+            else elements.Add(default);
+        }
+
+        if (selector == StoreSelector.Count) SetInteger(destinationRegister, elements.Count);
+        else SetList(destinationRegister, elements.ToArray());
+    }
+
+    // The state of an object through a projection, narrowed from the full state the invocation read and cached for the
+    // view's handle.
+    private GesHandleState StoreView(GesHandleBinding binding, GesSchema projection, GesHandle handle)
+    {
+        var states = _handleStates!;
+        var view = handle.WithView(default, projection.Name);
+        if (states.TryGetValue(view, out var known)) return known;
+        var narrowed = GesHandleStates.Narrow(binding.Type, view, projection, states[handle]);
+        states[view] = narrowed;
+        return narrowed;
+    }
 
     private void WriteStore(ushort destinationRegister, GesHandleBinding binding, GesHandle[]? handles, StoreSelector selector)
     {
@@ -160,7 +209,7 @@ internal partial class GesVirtualMachine
         if (listed is null && GesHandleStates.Enumerate(binding, root) is { } source)
         {
             // An enumerating source lists its handles with their states; draining it caches both.
-            using var drain = new StoreIterator(this, binding, StoreSelector.Keys, root, null, source);
+            using var drain = new StoreIterator(this, binding, null, StoreSelector.Keys, root, null, source);
             while (drain.Next().HasValue)
             {
             }
@@ -272,6 +321,8 @@ internal partial class GesVirtualMachine
     {
         private readonly GesVirtualMachine _vm;
         private readonly GesHandleBinding _binding;
+        private readonly GesSchema? _projection;
+        private readonly bool _filtered;
         private readonly StoreSelector _selector;
         private readonly GesHandle? _root;
         private readonly GesHandle[]? _handles;
@@ -279,11 +330,13 @@ internal partial class GesVirtualMachine
         private List<GesHandle>? _listed;
         private int _index;
 
-        internal StoreIterator(GesVirtualMachine vm, GesHandleBinding binding, StoreSelector selector, GesHandle? root, GesHandle[]? handles,
-            IEnumerator<(GesHandle Handle, GesValue State)>? source)
+        internal StoreIterator(GesVirtualMachine vm, GesHandleBinding binding, GesSchema? projection, StoreSelector selector, GesHandle? root,
+            GesHandle[]? handles, IEnumerator<(GesHandle Handle, GesValue State)>? source)
         {
             _vm = vm;
             _binding = binding;
+            _projection = projection;
+            _filtered = projection?.Declaration.IsFiltered == true;
             _selector = selector;
             _root = root;
             _handles = handles;
@@ -293,36 +346,51 @@ internal partial class GesVirtualMachine
 
         public GesIteratorResult Next()
         {
-            if (_handles is not null)
+            while (true)
             {
-                if (_index >= _handles.Length) return default;
-                var handle = _handles[_index];
-                var state = _selector == StoreSelector.Keys ? default : _vm.StoreStateAt(_binding, _handles, _index);
-                _index++;
+                GesHandle handle;
+                GesValue state;
+                if (_handles is not null)
+                {
+                    if (_index >= _handles.Length) return default;
+                    handle = _handles[_index];
+                    state = _selector == StoreSelector.Keys && !_filtered ? default : _vm.StoreStateAt(_binding, _handles, _index);
+                    _index++;
+                }
+                else
+                {
+                    if (_source is null) return default;
+                    if (!Advance(out var listed, out var delivered))
+                    {
+                        (_vm._storeHandles ??= new Dictionary<(string Type, GesHandle? Root), GesHandle[]?>())[(_binding.Type.Name, _root)] = _listed!.ToArray();
+                        Dispose();
+                        return default;
+                    }
+
+                    var type = _binding.Type;
+                    if (listed is null) throw GesHandleStates.InvalidHandles(type, "a missing handle");
+                    if (!string.Equals(listed.TypeName, type.Name, StringComparison.Ordinal) || listed.HasPart != (type.Part is not null))
+                        throw GesHandleStates.InvalidHandles(type, $"the handle {listed} of another type");
+                    if (_root is not null && !GesHandle.FromWire(_root.TypeName, listed.Id, default, default, false).Equals(_root))
+                        throw GesHandleStates.InvalidHandles(type, $"the handle {listed} of another root");
+                    handle = listed.WithView(default, "");
+                    if (_listed!.Count > 0 && _listed[_listed.Count - 1].CompareTo(handle) >= 0)
+                        throw GesHandleStates.InvalidHandles(type, $"the handle {handle} out of key order");
+                    _listed.Add(handle);
+                    state = _vm.StoreStateDelivered(_binding, listed, handle, delivered);
+                }
+
+                // Through a projection the state narrows to the view, and a filtered view skips the objects outside it.
+                if (_projection is not null)
+                {
+                    if (_selector != StoreSelector.Keys || _filtered) state = _vm.StoreView(_binding, _projection, handle).State;
+                    if (_filtered && state.IsNothing) continue;
+                    handle = handle.WithView(default, _projection.Name);
+                }
+
                 var element = StoreElement(_selector, handle, state);
                 return new GesIteratorResult(in element);
             }
-
-            if (_source is null) return default;
-            if (!Advance(out var listed, out var delivered))
-            {
-                (_vm._storeHandles ??= new Dictionary<(string Type, GesHandle? Root), GesHandle[]?>())[(_binding.Type.Name, _root)] = _listed!.ToArray();
-                Dispose();
-                return default;
-            }
-
-            var type = _binding.Type;
-            if (listed is null) throw GesHandleStates.InvalidHandles(type, "a missing handle");
-            if (!string.Equals(listed.TypeName, type.Name, StringComparison.Ordinal) || listed.HasPart != (type.Part is not null))
-                throw GesHandleStates.InvalidHandles(type, $"the handle {listed} of another type");
-            if (_root is not null && !GesHandle.FromWire(_root.TypeName, listed.Id, default, default, false).Equals(_root))
-                throw GesHandleStates.InvalidHandles(type, $"the handle {listed} of another root");
-            var plain = listed.WithView(default, "");
-            if (_listed!.Count > 0 && _listed[_listed.Count - 1].CompareTo(plain) >= 0)
-                throw GesHandleStates.InvalidHandles(type, $"the handle {plain} out of key order");
-            _listed.Add(plain);
-            var value = StoreElement(_selector, plain, _vm.StoreStateDelivered(_binding, listed, plain, delivered));
-            return new GesIteratorResult(in value);
         }
 
         private bool Advance(out GesHandle? handle, out GesValue state)

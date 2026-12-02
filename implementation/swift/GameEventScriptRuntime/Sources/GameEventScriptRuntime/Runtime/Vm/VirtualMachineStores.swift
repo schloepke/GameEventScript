@@ -45,46 +45,88 @@ extension GesVirtualMachine {
     func executeEntriesOfParts(_ destination: Int, _ typeText: String, _ rootValue: GesValue, _ flags: UInt8) throws { try readStoreParts(destination, typeText, rootValue, .entries, flags) }
 
     func readStore(_ destination: Int, _ typeText: String, _ selector: StoreSelector, _ flags: UInt8) throws {
-        guard let binding = storeBinding(typeText) else {
+        guard let (binding, projection) = storeBinding(HandleTypeText(typeText)) else {
             setNothing(destination)
             return
         }
 
-        try readStore(destination, binding, nil, selector, flags)
+        try readStore(destination, binding, projection, nil, selector, flags)
     }
 
     func readStoreParts(_ destination: Int, _ typeText: String, _ rootValue: GesValue, _ selector: StoreSelector, _ flags: UInt8) throws {
         // Only a handle of the root type names a root; any other value, like a type without a resolver, reads nothing.
-        guard let binding = storeBinding(typeText), binding.type.part != nil, let rootType = binding.type.root, let given = rootValue.handleValue, !given.hasPart,
+        guard let (binding, projection) = storeBinding(HandleTypeText(typeText)), binding.type.part != nil, let rootType = binding.type.root, let given = rootValue.handleValue, !given.hasPart,
             given.typeName.utf8.elementsEqual(rootType.name.utf8)
         else {
             setNothing(destination)
             return
         }
 
-        try readStore(destination, binding, given.withView(.nothing, ""), selector, flags)
+        try readStore(destination, binding, projection, given.withView(.nothing, ""), selector, flags)
     }
 
-    private func readStore(_ destination: Int, _ binding: GesHandleBinding, _ root: GesHandle?, _ selector: StoreSelector, _ flags: UInt8) throws {
+    private func readStore(_ destination: Int, _ binding: GesHandleBinding, _ projection: GesSchema?, _ root: GesHandle?, _ selector: StoreSelector, _ flags: UInt8) throws {
+        // A filtered view lists only the objects that pass its rules, which its states tell.
+        let filtered = projection?.declaration.isFiltered == true
         if flags & storeIterateFlag == 0 {
-            try writeStore(destination, binding, try listStoreHandles(binding, root, states: selector == .values || selector == .entries), selector)
+            let handles = try listStoreHandles(binding, root, states: filtered || selector == .values || selector == .entries)
+            if let projection, let handles { try writeStoreView(destination, binding, projection, handles, selector) } else { try writeStore(destination, binding, handles, selector) }
             return
         }
 
         // A lazy read takes the handles once, then reads each state when the iteration reaches it; a source that
         // enumerates delivers each state with its handle, unless only the keys are read.
         var iterator: StoreIterator?
-        let states = selector != .keys
+        let states = filtered || selector != .keys
         if states, storeHandles[StoreKey(type: binding.type.name, root: root)] == nil, let source = try GesHandleStates.enumerate(binding, root) {
-            iterator = StoreIterator(self, binding, selector, root, nil, source)
+            iterator = StoreIterator(self, binding, projection, selector, root, nil, source)
         }
-        if iterator == nil, let handles = try listStoreHandles(binding, root, states: states) { iterator = StoreIterator(self, binding, selector, root, handles, nil) }
+        if iterator == nil, let handles = try listStoreHandles(binding, root, states: states) { iterator = StoreIterator(self, binding, projection, selector, root, handles, nil) }
         if let iterator { setIterator(destination, iterator) } else { setNothing(destination) }
     }
 
-    private func storeBinding(_ typeText: String) -> GesHandleBinding? {
+    // The binding of a store's type and the projection it is read through, if any; nil when the host has no resolver of
+    // the type or the type no such projection.
+    private func storeBinding(_ text: HandleTypeText) -> (GesHandleBinding, GesSchema?)? {
         guard let resolvers = linked!.handleResolvers else { return nil }
-        return resolvers[String(typeText.unicodeScalars.dropFirst())]
+        let name = String(decoding: text.text.dropFirst().prefix(text.nameLength), as: UTF8.self)
+        guard let binding = resolvers[name] else { return nil }
+        if !text.projected { return (binding, nil) }
+        guard let projection = binding.type.findProjection(text.projection) else { return nil }
+        return (binding, projection)
+    }
+
+    // A store read through a projection: the handles carry the view, the states are projected, and a filtered view keeps
+    // only the objects that pass its rules.
+    private func writeStoreView(_ destination: Int, _ binding: GesHandleBinding, _ projection: GesSchema, _ handles: [GesHandle], _ selector: StoreSelector) throws {
+        let filtered = projection.declaration.isFiltered
+        if selector == .count && !filtered {
+            setInteger(destination, Int64(handles.count))
+            return
+        }
+
+        let states = filtered || selector != .keys
+        if states { _ = try storeStates(binding, handles) }
+        var elements: [GesValue] = []
+        elements.reserveCapacity(handles.count)
+        for handle in handles {
+            let state = states ? try storeView(binding, projection, handle).state : GesValue.nothing
+            if filtered && state.isNothing { continue }
+            elements.append(selector == .count ? .nothing : storeElement(selector, handle.withView(.nothing, projection.name), state))
+        }
+
+        if selector == .count { setInteger(destination, Int64(elements.count)) } else { setList(destination, elements) }
+    }
+
+    // The state of an object through a projection, narrowed from the full state the invocation read and cached for the
+    // view's handle.
+    fileprivate func storeView(_ binding: GesHandleBinding, _ projection: GesSchema, _ handle: GesHandle) throws -> GesHandleState {
+        let view = handle.withView(.nothing, projection.name)
+        let key = GesHandleStateComparer(view)
+        if let known = handleStates[key] { return known }
+        let narrowed = try GesHandleStates.narrow(binding.type, view, projection, handleStates[GesHandleStateComparer(handle)]!)
+        handleStates[key] = narrowed
+        return narrowed
     }
 
     private func writeStore(_ destination: Int, _ binding: GesHandleBinding, _ handles: [GesHandle]?, _ selector: StoreSelector) throws {
@@ -128,7 +170,7 @@ extension GesVirtualMachine {
         var listed = states ? nil : try GesHandleStates.handles(binding, root)
         if listed == nil, let source = try GesHandleStates.enumerate(binding, root) {
             // An enumerating source lists its handles with their states; draining it caches both.
-            let drain = StoreIterator(self, binding, .keys, root, nil, source)
+            let drain = StoreIterator(self, binding, nil, .keys, root, nil, source)
             defer { drain.close() }
             while try drain.step() != nil {}
             return storeHandles[key]!
@@ -230,6 +272,8 @@ private func storeElement(_ selector: GesVirtualMachine.StoreSelector, _ handle:
 private final class StoreIterator: GesIterator {
     private unowned let vm: GesVirtualMachine
     private let binding: GesHandleBinding
+    private let projection: GesSchema?
+    private let filtered: Bool
     private let selector: GesVirtualMachine.StoreSelector
     private let root: GesHandle?
     private let handles: [GesHandle]?
@@ -237,9 +281,19 @@ private final class StoreIterator: GesIterator {
     private var listed: [GesHandle] = []
     private var index = 0
 
-    init(_ vm: GesVirtualMachine, _ binding: GesHandleBinding, _ selector: GesVirtualMachine.StoreSelector, _ root: GesHandle?, _ handles: [GesHandle]?, _ source: AnyIterator<(handle: GesHandle, state: GesValue)>?) {
+    init(
+        _ vm: GesVirtualMachine,
+        _ binding: GesHandleBinding,
+        _ projection: GesSchema?,
+        _ selector: GesVirtualMachine.StoreSelector,
+        _ root: GesHandle?,
+        _ handles: [GesHandle]?,
+        _ source: AnyIterator<(handle: GesHandle, state: GesValue)>?
+    ) {
         self.vm = vm
         self.binding = binding
+        self.projection = projection
+        self.filtered = projection?.declaration.isFiltered == true
         self.selector = selector
         self.root = root
         self.handles = handles
@@ -261,32 +315,43 @@ private final class StoreIterator: GesIterator {
     }
 
     func step() throws -> GesValue? {
-        if let handles {
-            if index >= handles.count { return nil }
-            let handle = handles[index]
-            let state = selector == .keys ? GesValue.nothing : try vm.storeState(binding, handles, at: index)
-            index += 1
+        while true {
+            var handle: GesHandle
+            var state: GesValue
+            if let handles {
+                if index >= handles.count { return nil }
+                handle = handles[index]
+                state = selector == .keys && !filtered ? GesValue.nothing : try vm.storeState(binding, handles, at: index)
+                index += 1
+            } else {
+                guard let current = source else { return nil }
+                guard let (given, delivered) = current.next() else {
+                    vm.storeHandles[GesVirtualMachine.StoreKey(type: binding.type.name, root: root)] = .some(listed)
+                    close()
+                    return nil
+                }
+
+                let type = binding.type
+                if !given.typeName.utf8.elementsEqual(type.name.utf8) || given.hasPart != (type.part != nil) {
+                    throw GesHandleStates.invalidHandles(type, "the handle \(given) of another type")
+                }
+                if let root, GesHandle.fromWire(typeName: root.typeName, id: given.id, version: .nothing, part: .nothing, isKeyed: false) != root {
+                    throw GesHandleStates.invalidHandles(type, "the handle \(given) of another root")
+                }
+                handle = given.withView(.nothing, "")
+                if let last = listed.last, GesHandle.compare(last, handle) >= 0 { throw GesHandleStates.invalidHandles(type, "the handle \(handle) out of key order") }
+                listed.append(handle)
+                state = try vm.storeStateDelivered(binding, given, handle, delivered)
+            }
+
+            // Through a projection the state narrows to the view, and a filtered view skips the objects outside it.
+            if let projection {
+                if selector != .keys || filtered { state = try vm.storeView(binding, projection, handle).state }
+                if filtered && state.isNothing { continue }
+                handle = handle.withView(.nothing, projection.name)
+            }
             return storeElement(selector, handle, state)
         }
-
-        guard let current = source else { return nil }
-        guard let (given, delivered) = current.next() else {
-            vm.storeHandles[GesVirtualMachine.StoreKey(type: binding.type.name, root: root)] = .some(listed)
-            close()
-            return nil
-        }
-
-        let type = binding.type
-        if !given.typeName.utf8.elementsEqual(type.name.utf8) || given.hasPart != (type.part != nil) {
-            throw GesHandleStates.invalidHandles(type, "the handle \(given) of another type")
-        }
-        if let root, GesHandle.fromWire(typeName: root.typeName, id: given.id, version: .nothing, part: .nothing, isKeyed: false) != root {
-            throw GesHandleStates.invalidHandles(type, "the handle \(given) of another root")
-        }
-        let plain = given.withView(.nothing, "")
-        if let last = listed.last, GesHandle.compare(last, plain) >= 0 { throw GesHandleStates.invalidHandles(type, "the handle \(plain) out of key order") }
-        listed.append(plain)
-        return storeElement(selector, plain, try vm.storeStateDelivered(binding, given, plain, delivered))
     }
 
     override func close() {

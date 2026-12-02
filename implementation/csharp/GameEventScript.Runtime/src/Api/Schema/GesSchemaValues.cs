@@ -1084,18 +1084,20 @@ public static class GesSchemaValues
     /// <param name="handleType">The handle type whose state the projection narrows.</param>
     /// <param name="projection">A projection of the handle type, one of <see cref="GesHandleType.Projections"/>.</param>
     /// <param name="state">A Record of the state schema, of a schema the projection narrows, or of the projection itself.</param>
-    /// <returns>The content hash of the projected state.</returns>
+    /// <returns>The content hash of the projected state; <see langword="null"/> when the state does not pass the rule of a
+    /// filtered projection, which leaves the projected handle without a version.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="handleType"/> or <paramref name="projection"/> is
     /// <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="projection"/> is no projection of the handle type.</exception>
     /// <exception cref="GesWireException">As <see cref="Project(GesSchema, GesValue)"/> and <see cref="ContentHash(GesHandleType, GesValue)"/>.</exception>
-    public static GesHash32 ContentHash(GesHandleType handleType, GesSchema projection, GesValue state)
+    public static GesHash32? ContentHash(GesHandleType handleType, GesSchema projection, GesValue state)
     {
         if (handleType is null) throw new ArgumentNullException(nameof(handleType));
         if (projection is null) throw new ArgumentNullException(nameof(projection));
         if (handleType.Resolved.State is not { } stateSchema || !projection.Declaration.Narrows(stateSchema))
             throw new ArgumentException($"':{projection.Name}' is no projection of '@{handleType.Name}'.", nameof(projection));
-        return ProjectedHash(handleType, projection.Declaration, Project(projection.Declaration, state));
+        var projected = Project(projection.Declaration, state);
+        return projected.IsNothing ? null : ProjectedHash(handleType, projection.Declaration, projected);
     }
 
     // The content hash of a Record of the projection.
@@ -1110,12 +1112,15 @@ public static class GesSchemaValues
     /// <summary>
     /// Converts a value of a projection's source, or of any schema the projection narrows, to the projection
     /// (specs/Schemas.md#projections): each taken field is read along its path, and an absent or <c>nothing</c> Record on
-    /// the path leaves the field absent. A Record of the projection itself is returned unchanged.
+    /// the path leaves the field absent. A Record of the projection itself is returned unchanged. A value that does not pass
+    /// the rule of a filtered projection (specs/Schemas.md#filtered-projections) on the way, its own or that of a projection
+    /// it selects from, gives Nothing.
     /// </summary>
     /// <param name="projection">The projection, a schema whose <see cref="GesSchema.Source"/> is set.</param>
     /// <param name="state">A Record of a schema the projection narrows; a Map without name counts as a value of the schema
     /// at the end of the projection's sources.</param>
-    /// <returns>A Record of the projection's name with the taken fields that are present, in the projection's order.</returns>
+    /// <returns>A Record of the projection's name with the taken fields that are present, in the projection's order;
+    /// Nothing when a rule does not pass.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="projection"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException"><paramref name="projection"/> is no projection.</exception>
     /// <exception cref="GesWireException"><c>wire.typeMismatch</c> with the path when the value is no Record or Map, a Record
@@ -1134,10 +1139,33 @@ public static class GesSchemaValues
         var source = projection.Source!;
         // A value of the source passes as it is; one of a schema further down first converts to the source.
         if (source.IsProjection && state.CustomTypeName != source.Name)
+        {
             state = Project(source, state);
+            if (state.IsNothing) return default;
+        }
         else if (state.CustomTypeName is { } name && name != source.Name)
             throw new GesWireException(GesWireException.TypeMismatch, "");
-        return Select(projection, state);
+        return Passes(projection, state) ? Select(projection, state) : default;
+    }
+
+    // Whether a value of a projection's immediate source passes the projection's rule (specs/Schemas.md#filtered-projections);
+    // true without a rule. The rule reads the value's fields and the source's computed fields, derived where the value
+    // lacks them.
+    internal static bool Passes(GesResolvedDeclaration projection, GesValue state)
+    {
+        if (projection.Filter is not { } filter) return true;
+        if (state.MaterializedMap() is not { } fields) return false;
+        var keys = new List<string>(fields.Length);
+        var values = new List<GesValue>(fields.Length);
+        for (var index = 0; index < fields.Length; index++)
+        {
+            keys.Add(fields.KeyAt(index));
+            values.Add(fields.ValueAt(index));
+        }
+
+        var computed = projection.Source!.Computed;
+        if (computed.Length > 0 && !keys.Contains(computed[0].Name)) Derive(computed, keys, values);
+        return GesComputedEvaluation.Evaluate(filter.Expression, new RecordScope(keys, values), null).Kind == GesComputedKind.True;
     }
 
     // The taken fields of a value of the projection's source, along their paths.

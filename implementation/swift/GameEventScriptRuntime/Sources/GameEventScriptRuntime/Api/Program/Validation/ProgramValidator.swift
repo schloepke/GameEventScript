@@ -288,10 +288,10 @@ enum GesProgramValidator {
                     if !known { throw failure(.invalidOperand, 16, index) }
                     continue
                 }
-                // Store reads name a handle type binding as a plain `@Name`, without a projection or `~`.
+                // Store reads name a handle type binding as `@Name` or `@Name(:P)`, without `~`.
                 if operand == .customTypeName, i.opcode.isStoreRead {
                     let storeName = p.stringConstants[Int(stringIndex)]
-                    if isHandleTypeOperand(storeName, handleTypeNames) != true || storeName.utf8.last == UInt8(ascii: "~") || storeName.utf8.contains(UInt8(ascii: "(")) { throw failure(.invalidOperand, 16, index) }
+                    if isHandleTypeOperand(storeName, handleTypeNames) != true || storeName.utf8.last == UInt8(ascii: "~") { throw failure(.invalidOperand, 16, index) }
                     continue
                 }
                 // `h.root` of a type with a root names its root type as the member `@Root`, which needs a handle type binding.

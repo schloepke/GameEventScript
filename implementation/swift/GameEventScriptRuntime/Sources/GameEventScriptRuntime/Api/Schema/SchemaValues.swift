@@ -1039,14 +1039,16 @@ public enum GesSchemaValues {
     ///   - handleType: The handle type whose state the projection narrows.
     ///   - projection: A projection of the handle type, one of ``GesHandleType/projections``.
     ///   - state: A Record of the state schema, of a schema the projection narrows, or of the projection itself.
-    /// - Returns: The content hash of the projected state.
+    /// - Returns: The content hash of the projected state; `nil` when the state does not pass the rule of a filtered
+    ///   projection, which leaves the projected handle without a version.
     /// - Throws: `GesApiError.invalidArgument` when `projection` is no projection of the handle type; otherwise as
     ///   ``project(_:state:)`` and ``contentHash(_:state:)``.
-    public static func contentHash(_ handleType: GesHandleType, projection: GesSchema, state: GesValue) throws -> GesHash32 {
+    public static func contentHash(_ handleType: GesHandleType, projection: GesSchema, state: GesValue) throws -> GesHash32? {
         guard let stateSchema = handleType.resolved.state, projection.declaration.narrows(stateSchema) else {
             throw GesApiError.invalidArgument("':\(projection.name)' is no projection of '@\(handleType.name)'.")
         }
-        return try projectedHash(handleType, projection.declaration, try project(projection.declaration, state))
+        let projected = try project(projection.declaration, state)
+        return projected.isNothing ? nil : try projectedHash(handleType, projection.declaration, projected)
     }
 
     /// The content hash of a Record of the projection.
@@ -1058,12 +1060,15 @@ public enum GesSchemaValues {
 
     /// Converts a value of a projection's source, or of any schema the projection narrows, to the projection
     /// (specs/Schemas.md#projections): each taken field is read along its path, and an absent or `nothing` Record on the
-    /// path leaves the field absent. A Record of the projection itself is returned unchanged.
+    /// path leaves the field absent. A Record of the projection itself is returned unchanged. A value that does not pass the
+    /// rule of a filtered projection (specs/Schemas.md#filtered-projections) on the way, its own or that of a projection it
+    /// selects from, gives `nothing`.
     /// - Parameters:
     ///   - projection: The projection, a schema whose ``GesSchema/source`` is set.
     ///   - state: A Record of a schema the projection narrows; a Map without name counts as a value of the schema at the
     ///     end of the projection's sources.
-    /// - Returns: A Record of the projection's name with the taken fields that are present, in the projection's order.
+    /// - Returns: A Record of the projection's name with the taken fields that are present, in the projection's order;
+    ///   `nothing` when a rule does not pass.
     /// - Throws: `GesApiError.invalidArgument` when `projection` is no projection; `GesWireError` `wire.typeMismatch` with
     ///   the path when the value is no Record or Map, a Record of a schema the projection does not narrow, or a Record on a
     ///   path is no Record or Map.
@@ -1080,10 +1085,30 @@ public enum GesSchemaValues {
         // A value of the source passes as it is; one of a schema further down first converts to the source.
         if source.isProjection && state.customTypeName != source.name {
             state = try project(source, state)
+            if state.isNothing { return .nothing }
         } else if let name = state.customTypeName, name != source.name {
             throw GesWireError(code: GesWireError.typeMismatch, path: "")
         }
-        return try select(projection, state)
+        return passes(projection, state) ? try select(projection, state) : .nothing
+    }
+
+    /// Whether a value of a projection's immediate source passes the projection's rule
+    /// (specs/Schemas.md#filtered-projections); true without a rule. The rule reads the value's fields and the source's
+    /// computed fields, derived where the value lacks them.
+    static func passes(_ projection: GesResolvedDeclaration, _ state: GesValue) -> Bool {
+        guard let filter = projection.filter else { return true }
+        guard let fields = (try? state.materializedMap()) ?? nil else { return false }
+        var keys: [String] = []
+        var values: [GesValue] = []
+        keys.reserveCapacity(fields.length)
+        values.reserveCapacity(fields.length)
+        for index in 0..<fields.length {
+            keys.append(fields.key(at: index))
+            values.append(fields.value(at: index))
+        }
+        let computed = projection.source!.computed
+        if let first = computed.first, !keys.contains(first.name) { derive(computed.map(GesSchemaComputedFieldInfo.init), &keys, &values) }
+        return GesComputedEvaluation.evaluate(filter.expression, GesRecordScope(keys: keys, values: values), nil).kind == .true
     }
 
     /// The taken fields of a value of the projection's source, along their paths.

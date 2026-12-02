@@ -1551,10 +1551,10 @@ nibble is a format convention, not a second runtime dispatch step.
 | 0x43 | `HasValue` | - | result register | `XRegister`=operand | - | - | Semantic value check; exact complement of `IsEmpty`. |
 | 0x44 | `IsEmpty` | - | result register | `XRegister`=operand | - | - | Semantic emptiness check; true for `nothing`, `NaN`, and empty text/collections. |
 | 0x45 | `Default` | - | result register | `XRegister`=left | `YRegister`=right | - | Presence/default operator. |
-| 0x46 | `CountStore` | - | result register | `TypeOperand`=handle type string | - | - | Store read `@X[:count]`: the number of objects of the type, `nothing` if its resolver does not enumerate ([Host runtime](HostRuntime.md#stores)). |
-| 0x47 | `KeysOfStore` | - | result register | `TypeOperand`=handle type string | - | - | Store read `@X[:keys]`: the List of handles of every object of the type in key order, `nothing` if its resolver does not enumerate ([Host runtime](HostRuntime.md#stores)). |
-| 0x48 | `ValuesOfStore` | - | result register | `TypeOperand`=handle type string | - | - | Store read `@X[:values]`: the List of states of every object of the type in key order, `nothing` if its resolver does not enumerate ([Host runtime](HostRuntime.md#stores)). |
-| 0x49 | `EntriesOfStore` | - | result register | `TypeOperand`=handle type string | - | - | Store read `@X[:entries]`: the List of `{key, value}` Maps of every object of the type in key order, `nothing` if its resolver does not enumerate ([Host runtime](HostRuntime.md#stores)). |
+| 0x46 | `CountStore` | - | result register | `TypeOperand`=handle type string `@X` or `@X(:P)` | - | - | Store read `@X[:count]`: the number of objects of the type, `nothing` if its resolver does not enumerate ([Host runtime](HostRuntime.md#stores)). |
+| 0x47 | `KeysOfStore` | - | result register | `TypeOperand`=handle type string `@X` or `@X(:P)` | - | - | Store read `@X[:keys]`: the List of handles of every object of the type in key order, `nothing` if its resolver does not enumerate ([Host runtime](HostRuntime.md#stores)). |
+| 0x48 | `ValuesOfStore` | - | result register | `TypeOperand`=handle type string `@X` or `@X(:P)` | - | - | Store read `@X[:values]`: the List of states of every object of the type in key order, `nothing` if its resolver does not enumerate ([Host runtime](HostRuntime.md#stores)). |
+| 0x49 | `EntriesOfStore` | - | result register | `TypeOperand`=handle type string `@X` or `@X(:P)` | - | - | Store read `@X[:entries]`: the List of `{key, value}` Maps of every object of the type in key order, `nothing` if its resolver does not enumerate ([Host runtime](HostRuntime.md#stores)). |
 | 0x4A | `CountParts` | - | result register | `XRegister`=root | `TypeOperand`=handle type string with a root and a part | - | Store read `@X(root)[:count]`: the number of parts of one root, `nothing` if the root is no handle of the root type or the resolver does not enumerate. |
 | 0x4B | `KeysOfParts` | - | result register | `XRegister`=root | `TypeOperand`=handle type string with a root and a part | - | Store read `@X(root)[:keys]`: the List of part handles of one root in key order, `nothing` if the root is no handle of the root type or the resolver does not enumerate. |
 | 0x4C | `ValuesOfParts` | - | result register | `XRegister`=root | `TypeOperand`=handle type string with a root and a part | - | Store read `@X(root)[:values]`: the List of part states of one root in key order, `nothing` if the root is no handle of the root type or the resolver does not enumerate. |
@@ -1900,7 +1900,9 @@ instructions of the block do nothing. The verbs' semantics are owned by
 The built-in handle type `Transaction`, the host's transaction log, needs no
 `HandleType` or `StoreType` binding: `CastCustom`, `CheckCustomType` and the store
 reads may name `@Transaction` without one. The name of a `StoreType` binding also
-serves as a handle type name for casts, checks, store reads and root members.
+serves as a handle type name for casts, checks, store reads and root members. A store
+read names its type as `@X` or, read through a projection, `@X(:P)`; never with `~`.
+A projection the linked type does not declare reads `nothing`.
 
 ### Explicit data instruction validation
 

@@ -155,6 +155,8 @@ internal static class GesHandleStates
             var computed = Hash(type, delivered, state);
             if (!passed.IsNothing && !VersionEquals(passed, computed))
                 throw Fault(GesDiagnosticCodes.RuntimeHandleVersionMismatch, $"The content hash of {symbol} differs.", symbol);
+            // An object outside a filtered view reads as nothing and has no version there.
+            if (projected.IsNothing) return new GesHandleState(default, default, false, full, computed);
             var viewVersion = ReferenceEquals(delivered, view) ? computed : Hash(type, view, projected);
             if (handle.HasVersion && !VersionEquals(handle.Version, viewVersion))
                 throw Fault(GesDiagnosticCodes.RuntimeHandleVersionMismatch, $"The content hash of {symbol} differs.", symbol);
@@ -162,16 +164,17 @@ internal static class GesHandleStates
         }
 
         var version = Resolved(type, handle, passed, symbol, true);
-        return new GesHandleState(projected, version, false, full, version);
+        return new GesHandleState(projected, projected.IsNothing ? default : version, false, full, version);
     }
 
     // The state of a narrower view derived from a cached wider state, with that view's version. A content hash the
-    // handle carries must be the view's.
+    // handle carries must be the view's. An object outside a filtered view reads as nothing, without version.
     internal static GesHandleState Narrow(GesHandleType type, GesHandle handle, GesSchema projection, GesHandleState wider)
     {
         if (wider.State.IsNothing) return new GesHandleState(default, wider.Version, wider.NotVisible);
         var symbol = handle.ToString();
         var projected = Project(projection.Declaration, wider.State, symbol);
+        if (projected.IsNothing) return default;
         if (type.Version != GesHandleVersionKind.GesHash) return new GesHandleState(projected, wider.Version);
         var version = Hash(type, projection.Declaration, projected);
         if (handle.HasVersion && !VersionEquals(handle.Version, version))

@@ -411,12 +411,12 @@ internal static class GesProgramValidator
                     continue;
                 }
 
-                // Store reads name a handle type binding as a plain `@Name`, without a projection or `~`.
+                // Store reads name a handle type binding as `@Name` or `@Name(:P)`, without `~`.
                 if (operand == GesOpcodePrinter.OperandPart.CustomTypeName && IsStoreRead(instruction.OpCode))
                 {
                     var storeName = program.StringConstants.Resolve(stringIndex);
-                    if (IsHandleTypeOperand(program, stringIndex, handleTypeNames) != true || storeName.EndsWith("~", StringComparison.Ordinal) || storeName.IndexOf('(') >= 0)
-                        InvalidOperand("A store read names a handle type binding as `@Name`.", instructionIndex);
+                    if (IsHandleTypeOperand(program, stringIndex, handleTypeNames) != true || storeName.EndsWith("~", StringComparison.Ordinal))
+                        InvalidOperand("A store read names a handle type binding as `@Name` or `@Name(:P)`.", instructionIndex);
                     continue;
                 }
 

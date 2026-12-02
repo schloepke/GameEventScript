@@ -52,7 +52,7 @@ extension GesCompiler {
     func storeReadExpression(_ e: GesExpression, _ d: Int, _ r: GesRoutine, _ scope: GesScope, iterate: Bool = false, selector: GesStoreSelector? = nil) throws {
         guard case .storeRead(let typeName, let rootExpression, let sourceRead) = e.kind else { preconditionFailure() }
         let read = selector ?? sourceRead
-        let name = String(typeName.dropFirst())
+        let name = GesHandleTypeNames.split(typeName).name
         switch read {
         case .entryBytes:
             namedHandleTypes.insert(name)
@@ -78,7 +78,7 @@ extension GesCompiler {
 
     // An assembled or source store read; an assembled one names its type like a source one when the module declares it.
     func storeRead(_ opcode: GesBytecodeOpCode, _ d: Int, _ root: Int?, _ typeName: String, _ r: GesRoutine, iterate: Bool = false) {
-        let name = String(typeName.dropFirst())
+        let name = GesHandleTypeNames.split(typeName).name
         if typeName.hasPrefix("@"), handleTypes[name] != nil { namedHandleTypes.insert(name) }
         var payload: UInt64 = 0
         if [.valuesOfStore, .entriesOfStore, .valuesOfParts, .entriesOfParts].contains(opcode) {

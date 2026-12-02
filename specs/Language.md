@@ -2397,12 +2397,19 @@ on Listed(units as @Unit(:UnitDisplay)) {
   `:UnitDisplay`; it is `validate.handleWidening` only when every alternative with that projection would widen, and at
   run time an alternative that cannot read it gives `nothing`. A member read on an expression of a projected type, such
   as `(item as @Unit(:UnitDisplay)).name`, reads through that view.
+- **Filtered views.** <a id="filtered-views"></a>Through a [filtered projection](Schemas.md#filtered-projections) the
+  view holds only the objects whose state passes the rule, which reads the state of the projection's immediate source.
+  A handle of an object outside the filter, or whose state cannot be read, converts to `nothing` where a parameter or
+  field declares the filtered view, and `h as :P` on it gives `nothing`; narrowing to a filtered view always reads the
+  state, also for an unpinned target. A pinned target outside the filter has no version. The rule is tested when the
+  conversion runs: a handle that passed keeps its view when the state changes later.
 - **Identity.** The projection is part of the static type, not of the value's identity: a projected handle equals and
   orders like the same handle without projection, is the same Map key and timer name, and writes the same
   [text form](#handle-text-form) and wire form.
 
 `c as :UnitDisplay` converts a plain value too: a Record of `:Composition`, or of any schema `:UnitDisplay` narrows,
-becomes a Record named `UnitDisplay` with the taken fields read along their paths; any other value gives `nothing`. The
+becomes a Record named `UnitDisplay` with the taken fields read along their paths; any other value, and a Record that
+does not pass the rule of a filtered projection, gives `nothing`. The
 conversion belongs to the schema and calls no resolver. A script knows the projections of the handle types the
 [handle types](PublicApi.md#handle-api) declares, and the host knows a schema only through a registered handle type,
 so the conversion names the first handle type with that projection and links its schema like any named handle type; it
@@ -2432,6 +2439,11 @@ on Inspect(fleet as @Fleet) {
 | `@Name[:argmax e => …]`, `@Name[:argmin e => …]` | the handle of the first object whose projected state is greatest or least ([Aggregates](#aggregates)); `nothing` for an empty store |
 
 - **Order.** Every read lists in the [key order](#handles) of the handles, whatever order the host answers in.
+- **Projections.** `@Name(:P)` followed by a selector reads the store through the view of a projection of the type's
+  state: the handles carry the view and the states are Records named `P`, as `h as :P` gives them. Through a
+  [filtered projection](#filtered-views) only the objects that pass the rule are listed, so `@Name(:P)[:count]`
+  reads every state; through a projection without a rule `[:count]` reads none. A projection the type's state does not
+  have, of a type without state or with a root, is `validate.invalidProjection`.
 - **Scope.** A store covers the objects of the type in every loaded module, not only the reading Program's. Within one
   handler invocation every read of the same store, or of the parts of the same root, sees the same handles, also
   across a pause, and a state read once is read again from the same answer.
@@ -2448,8 +2460,8 @@ on Inspect(fleet as @Fleet) {
   List would: the keys are listed once per type, root and invocation, and a state read once is read again from the same
   answer. A body that commits a [transaction block](#transactions) reads the List before the loop instead. Every other
   use of a read, such as a List field, an argument or a materializing selector, holds the List.
-- **Names.** A store is named by its plain type. `@Name` alone, `@Name~`, `@Name(:P)` before a selector, and
-  `@Name(root)` of a type without a part are `validate.invalidHandleUse`; a type the store does not declare is
+- **Names.** A store is named by its type, optionally with a projection. `@Name` alone, `@Name~`, `@Name(:P)` before
+  `[:bytes]` or `[:entryBytes]`, and `@Name(root)` of a type without a part are `validate.invalidHandleUse`; a type the store does not declare is
   `validate.unknownHandleType`. Other selectors than these, `[:argmax]`, `[:argmin]` and the size reads of [internal stores](#internal-stores) on
   `@Name` are `validate.invalidHandleUse` as well.
 

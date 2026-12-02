@@ -303,7 +303,7 @@ public sealed class GesStore : IGesHandleResolver
     /// <summary>
     /// Returns the handles of every entry through a projection (specs/Schemas.md#projections), sorted by id, each carrying the
     /// projection and its version: the content hash of the projected state for a type <c>versioned by hash(#ges)</c>, the entry's version
-    /// otherwise. The list is computed on each call.
+    /// otherwise. A filtered projection lists only the entries that pass its rules. The list is computed on each call.
     /// </summary>
     /// <param name="projection">A projection of the store's state, one of <see cref="GesHandleType.Projections"/>.</param>
     /// <returns>The projected handles, as a script receives them as <c>@Name(:P)~</c>.</returns>
@@ -314,23 +314,28 @@ public sealed class GesStore : IGesHandleResolver
         if (projection is null) throw new ArgumentNullException(nameof(projection));
         if (!projection.Declaration.Narrows(Type.Resolved.State!))
             throw new ArgumentException($"':{projection.Name}' is no projection of '@{Type.Name}'.", nameof(projection));
-        var result = new GesHandle[_entries.Length];
+        var result = new List<GesHandle>(_entries.Length);
         var hashed = Hashed(Type);
+        var filtered = projection.Declaration.IsFiltered;
         Span<byte> bytes = stackalloc byte[GesHash32.Length];
-        for (var index = 0; index < result.Length; index++)
+        foreach (var entry in _entries)
         {
-            var entry = _entries[index];
             var version = entry.Handle.Version;
-            if (hashed)
+            if (hashed || filtered)
             {
-                GesSchemaValues.ProjectedHash(Type, projection.Declaration, GesSchemaValues.Project(projection.Declaration, entry.Value)).CopyTo(bytes);
-                version = GesValue.GesBytes(bytes);
+                var projected = GesSchemaValues.Project(projection.Declaration, entry.Value);
+                if (projected.IsNothing) continue;
+                if (hashed)
+                {
+                    GesSchemaValues.ProjectedHash(Type, projection.Declaration, projected).CopyTo(bytes);
+                    version = GesValue.GesBytes(bytes);
+                }
             }
 
-            result[index] = entry.Handle.WithView(version, projection.Name);
+            result.Add(entry.Handle.WithView(version, projection.Name));
         }
 
-        return new GesReadOnlyArray<GesHandle>(result);
+        return new GesReadOnlyArray<GesHandle>(result.ToArray());
     }
 
     /// <summary>Reads a store of a handle type from its roots.</summary>

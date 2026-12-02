@@ -134,7 +134,8 @@ internal partial class GesVirtualMachine
         => ActiveProgram!.HandleResolvers is { } resolvers && resolvers.TryGetValue(handle.TypeName, out var binding) ? binding : null;
 
     // A handle passing to a parameter or field of a projected type: an unpinned view drops the version, a pinned one
-    // carries the projection's version (specs/Language.md#projections). Nothing when the version cannot be computed.
+    // carries the projection's version (specs/Language.md#projections). Nothing when the version cannot be computed or
+    // the object is outside a filtered view.
     private void CastHandleView(ushort destinationRegister, in GesValue value, GesHandle handle, in HandleTypeText text)
     {
         if (text.NamesProjection(handle.Projection))
@@ -144,18 +145,23 @@ internal partial class GesVirtualMachine
         }
 
         var projection = text.Projection;
+        var binding = HandleBinding(handle);
+        var target = binding?.Type.FindProjection(projection);
+        // A filtered view holds only the objects that pass its rules, so passing to one reads the state.
+        var filtered = target?.Declaration.IsFiltered == true;
         GesHandle narrowed;
-        if (!text.Versioned) narrowed = handle.WithView(default, projection);
-        else if (HandleBinding(handle) is not { } binding || binding.Type.FindProjection(projection) is not { } target) narrowed = null!;
-        else if (binding.Type.Version != GesHandleVersionKind.GesHash) narrowed = handle.WithView(handle.Version, projection);
+        if (!text.Versioned && !filtered) narrowed = handle.WithView(default, projection);
+        else if (target is null) narrowed = null!;
+        else if (!filtered && binding!.Type.Version != GesHandleVersionKind.GesHash) narrowed = handle.WithView(handle.Version, projection);
         else
         {
             var wider = ResolveHandleState(handle);
-            if (wider.State.IsNothing) narrowed = null!;
+            var state = wider.State.IsNothing ? default : GesHandleStates.Narrow(binding!.Type, handle.WithView(default, projection), target, wider);
+            if (state.State.IsNothing) narrowed = null!;
             else
             {
-                var state = GesHandleStates.Narrow(binding.Type, handle.WithView(default, projection), target, wider);
-                narrowed = handle.WithView(state.Version, projection);
+                var version = !text.Versioned ? default : binding!.Type.Version == GesHandleVersionKind.GesHash ? state.Version : handle.Version;
+                narrowed = handle.WithView(version, projection);
                 (_handleStates ??= new Dictionary<GesHandle, GesHandleState>(GesHandleStateComparer.Instance)).TryAdd(narrowed, state);
             }
         }

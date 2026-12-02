@@ -1162,9 +1162,9 @@ error:
 
 ---
 
-## Test: a store read names the plain type
+## Test: a store read names its type without version
 
-A store read names its type without a reference or projection: `@Target~[:count]` is `validate.invalidHandleUse`.
+A store read names its type without a version: `@Target~[:count]` is `validate.invalidHandleUse`.
 
 ### Case description
 
@@ -1199,6 +1199,88 @@ error:
   column: 27
   endLine: 2
   endColumn: 42
+```
+
+---
+
+## Test: a store read through an unknown projection
+
+A store read through a name that is no projection of the type's state is `validate.invalidProjection`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-read-unknown-projection
+sources:
+  - name: store-read-unknown-projection.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nprojection :Label of :Contact as { label }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  resolvers: []
+```
+
+### Source code under test
+
+```ges
+module main
+on Look { emit Out(count: @Target(:Missing)[:count]) }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error:
+  phase: validate
+  code: validate.invalidProjection
+  symbol: "@Target(:Missing)"
+  sourceName: store-read-unknown-projection.ges
+  line: 2
+  column: 27
+  endLine: 2
+  endColumn: 51
+```
+
+---
+
+## Test: a store read through a projection has no bytes
+
+The host keeps bytes only of the whole store: `@Target(:Label)[:bytes]` is `validate.invalidHandleUse`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-read-projection-bytes
+sources:
+  - name: store-read-projection-bytes.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nprojection :Label of :Contact as { label }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  resolvers: []
+```
+
+### Source code under test
+
+```ges
+module main
+on Look { emit Out(count: @Target(:Label)[:bytes]) }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error:
+  phase: validate
+  code: validate.invalidHandleUse
+  symbol: "@Target(:Label)"
+  sourceName: store-read-projection-bytes.ges
+  line: 2
+  column: 27
+  endLine: 2
+  endColumn: 49
 ```
 
 ---

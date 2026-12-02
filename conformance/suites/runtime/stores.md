@@ -924,3 +924,165 @@ steps:
         programName: "main"
         handlerName: "Parts(fleet)"
 ```
+
+---
+
+## Test: a store read through a filtered projection lists only its members
+
+`@X(:P)` reads the store through a projection: the handles carry the view, the states are projected, and a filtered
+projection lists only the entries that pass its rules, eagerly and lazily, while an unfiltered one lists them all. The
+rule reads `limit`, which the projection leaves out.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-filtered-projection
+sources:
+  - name: store-filtered-projection.ges
+    program: main
+handles:
+  schemas: ["schema :Heat as { name: :Text max 16, temperature: :Number integer between 0 and 1000, limit: :Number integer between 0 and 1000 }\nprojection :Overheating of :Heat as { name, temperature } where temperature > limit\nprojection :Label of :Heat as { name }\nhandle @Reactor of :Heat with id :Text max 16\n"]
+  resolvers: []
+  stores:
+    files:
+      - root: "content"
+        path: "reactors.gesd"
+        text: ":Store(@Reactor)\nalpha: [name: 'Alpha', temperature: 300, limit: 200]\nbeta: [name: 'Beta', temperature: 100, limit: 200]\ngamma: [name: 'Gamma', temperature: 900, limit: 500]\n"
+    stores:
+      - type: "Reactor"
+        roots:
+          - name: "content"
+            path: "reactors.gesd"
+```
+
+### Source code under test
+
+```ges
+module main
+on Look {
+  for reactor in @Reactor(:Overheating)[:values] {
+    emit Hot(name: reactor.name)
+  }
+  emit Out(count: @Reactor(:Overheating)[:count], keys: @Reactor(:Overheating)[:keys], first: @Reactor(:Overheating)[:values][:first], labels: @Reactor(:Label)[:count])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| look | Look | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  look:
+    input:
+      args: []
+    local:
+      - name: Hot
+        args:
+          - name: name
+            value: { type: ":Text", value: "Alpha" }
+      - name: Hot
+        args:
+          - name: name
+            value: { type: ":Text", value: "Gamma" }
+      - name: Out
+        args:
+          - name: count
+            value: { type: ":Number.int64", value: "2" }
+          - name: keys
+            value: { type: ":List", items: [{ type: ":Handle", value: "@Reactor:alpha" }, { type: ":Handle", value: "@Reactor:gamma" }] }
+          - name: first
+            value: { type: ":Overheating", entries: [{ key: "name", value: { type: ":Text", value: "Alpha" } }, { key: "temperature", value: { type: ":Number.int64", value: "300" } }] }
+          - name: labels
+            value: { type: ":Number.int64", value: "3" }
+```
+
+---
+
+## Test: a handle outside a filtered projection reads as nothing
+
+A handle passed to a filtered projection is checked against the rule with the current state: a member passes with the
+view, a non-member passes as `nothing`, and so does a Record or handle converted with `as`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-filtered-membership
+sources:
+  - name: store-filtered-membership.ges
+    program: main
+handles:
+  schemas: ["schema :Heat as { name: :Text max 16, temperature: :Number integer between 0 and 1000, limit: :Number integer between 0 and 1000 }\nprojection :Overheating of :Heat as { name, temperature } where temperature > limit\nhandle @Reactor of :Heat with id :Text max 16\n"]
+  resolvers: []
+  stores:
+    files:
+      - root: "content"
+        path: "reactors.gesd"
+        text: ":Store(@Reactor)\nalpha: [name: 'Alpha', temperature: 300, limit: 200]\nbeta: [name: 'Beta', temperature: 100, limit: 200]\n"
+    stores:
+      - type: "Reactor"
+        roots:
+          - name: "content"
+            path: "reactors.gesd"
+```
+
+### Source code under test
+
+```ges
+module main
+on Check(hot as @Reactor, cold as @Reactor) {
+  emit View(member: hot, outside: cold)
+  emit Data(data: (cold as :Heat) as :Overheating, kept: (hot as :Heat) as :Overheating, direct: cold as :Overheating)
+}
+on View(member as @Reactor(:Overheating), outside as @Reactor(:Overheating)) {
+  emit Out(temperature: member.temperature, outside: outside)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| check | Check | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  check:
+    input:
+      args:
+        - name: hot
+          value: { type: ":Handle", value: "@Reactor:alpha" }
+        - name: cold
+          value: { type: ":Handle", value: "@Reactor:beta" }
+    local:
+      - name: View
+        args:
+          - name: member
+            value: { type: ":Handle", value: "@Reactor:alpha" }
+          - name: outside
+            value: { type: ":Handle", value: "@Reactor:beta" }
+      - name: Data
+        args:
+          - name: data
+            value: { type: ":Nothing" }
+          - name: kept
+            value: { type: ":Overheating", entries: [{ key: "name", value: { type: ":Text", value: "Alpha" } }, { key: "temperature", value: { type: ":Number.int64", value: "300" } }] }
+          - name: direct
+            value: { type: ":Nothing" }
+      - name: Out
+        args:
+          - name: temperature
+            value: { type: ":Number.int64", value: "300" }
+          - name: outside
+            value: { type: ":Nothing" }
+```

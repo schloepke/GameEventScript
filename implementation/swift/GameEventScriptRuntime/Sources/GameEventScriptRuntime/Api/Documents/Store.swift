@@ -295,7 +295,7 @@ public final class GesStore: GesHandleResolver {
 
     /// Returns the handles of every entry through a projection (specs/Schemas.md#projections), sorted by id, each carrying
     /// the projection and its version: the content hash of the projected state for a type `versioned by hash(#ges)`, the entry's
-    /// version otherwise. The list is computed on each call.
+    /// version otherwise. A filtered projection lists only the entries that pass its rules. The list is computed on each call.
     /// - Parameter projection: A projection of the store's state, one of ``GesHandleType/projections``.
     /// - Returns: The projected handles, as a script receives them as `@Name(:P)~`.
     /// - Throws: `GesApiError.invalidArgument` when `projection` is no projection of the store's state.
@@ -304,13 +304,15 @@ public final class GesStore: GesHandleResolver {
             throw GesApiError.invalidArgument("':\(projection.name)' is no projection of '@\(type.name)'.")
         }
         let hashed = Self.hashed(type)
+        let filtered = projection.declaration.isFiltered
         var result: [GesHandle] = []
         result.reserveCapacity(entries.count)
         for entry in entries {
             var version = entry.handle.version
-            if hashed {
-                let hash = try GesSchemaValues.projectedHash(type, projection.declaration, try GesSchemaValues.project(projection.declaration, entry.value))
-                version = .bytes(hash.bytes)
+            if hashed || filtered {
+                let projected = try GesSchemaValues.project(projection.declaration, entry.value)
+                if projected.isNothing { continue }
+                if hashed { version = .bytes(try GesSchemaValues.projectedHash(type, projection.declaration, projected).bytes) }
             }
             result.append(entry.handle.withView(version, projection.name))
         }

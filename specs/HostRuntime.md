@@ -356,6 +356,11 @@ only an untyped value can, binds `nothing`. A plain Record converted with `as :P
 host's registered handle type that has `P`, without a resolver call; its Program links only with that resolver
 (`link.missingHandleResolver`).
 
+Through a [filtered projection](Schemas.md#filtered-projections) the host tests the rule on the state the projection
+reads: an object that fails it reads as *missing* through that view and has no version, and narrowing to the view binds
+`nothing` for it. A resolver that answers with a Record or document of the filtered projection itself is trusted to
+deliver a member of the view; the host does not test the rule on that answer.
+
 **Parties and visibility.** *Since: Unreleased.* Each read names the party it is for (C# `call.Party`, Swift
 `call.party`): 0 for the host itself, otherwise the host-local number that a [network](Network.md) assigns to a
 connection. A resolver may answer *not visible* (`SetNotVisible`, Swift `setNotVisible()`) when that party may not see
@@ -471,6 +476,9 @@ resolver answers in any order, and the host checks the answer and sorts it into 
 - **Checks.** Every handle must be of the read type, with a part exactly when the type has one, and of the given root; none
   may appear twice. A failed check or a throwing resolver fails the handler with `runtime.handleResolveFailed`, naming
   the type. Versions and projections of the listed handles are dropped.
+- **Projections.** A read through `@Name(:P)` lists the same handles and narrows each state to `P` like a parameter
+  of that view; through a filtered projection it lists only the objects that pass the rule and reads the state of every
+  listed handle, also for `[:count]` and `[:keys]`. The resolver is asked for the full states.
 - **Stores read from files.** A [store](Documents.md#stores) the host registers as a resolver lists every entry; its
   type has no parts, so a root lists none.
 - **Cache.** The host asks once per type and root and handler invocation, also across pauses, and every later read of

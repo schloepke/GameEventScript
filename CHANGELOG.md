@@ -86,6 +86,11 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   computed fields included (`schema.invalidExpression`, `schema.computedMayBeAbsent`). The rule and the fields it reads
   enter the canonical form and hash, and generated source models test it with `MatchesHot` (Swift `matchesHot`)
   (specs/Schemas.md#filtered-projections).
+- Scripts read through filtered projections: a handle outside the filter converts to `nothing` for `@X(:P)` and
+  `as :P`, has no version there, and `as :P` on a Record that fails the rule gives `nothing`. Stores are read through
+  projections with `@X(:P)[:count]`, `[:keys]`, `[:values]` and `[:entries]`, listing only the matching entries with
+  handles that carry the view (`validate.invalidProjection`). `GesStore.Index(projection)` skips non-members, and
+  `GesSchemaValues.ContentHash(handleType, projection, state)` returns `GesHash32?` (specs/Language.md#filtered-views).
 - Network `owns` routes name the projection the other side reads and whether the owner sends state along:
   `server owns @Unit as :UnitPublic sending state`. Routes from the owner must carry that projection or a narrower one
   (`schema.invalidProjection`) and cannot pin revision handles (`schema.invalidHandle`); both enter the network hash

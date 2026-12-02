@@ -21,7 +21,7 @@ internal static partial class GesCompiler
         // `@X[:count]` and the other store reads, with a root those of one root's parts (specs/Language.md#stores).
         private void EmitStoreReadInto(GesStoreReadExpressionNode read, GesRegisterRef destination, LoweringContext context, ExpressionState state, bool iterate = false)
         {
-            NameHandleType(read.TypeName.Substring(1));
+            NameHandleType(GesHandleTypeNames.Split(read.TypeName).Name);
             switch (read.Selector)
             {
                 case GesStoreSelector.EntryBytes:
@@ -92,7 +92,7 @@ internal static partial class GesCompiler
         // An assembled store read names its type like a source one, when the module declares it.
         private void AssemblyStoreRead(GesBytecodeOpCode opcode, GesRegisterRef destination, GesRegisterRef? root, string typeName)
         {
-            if (typeName.Length > 1 && typeName[0] == '@' && module.HandleTypes.ContainsKey(typeName.Substring(1))) NameHandleType(typeName.Substring(1));
+            if (typeName.Length > 1 && typeName[0] == '@' && module.HandleTypes.ContainsKey(GesHandleTypeNames.Split(typeName).Name)) NameHandleType(GesHandleTypeNames.Split(typeName).Name);
             if (root is { } rootRegister) _builder.ReadStoreParts(opcode, destination, rootRegister, typeName);
             else _builder.ReadStore(opcode, destination, typeName);
         }

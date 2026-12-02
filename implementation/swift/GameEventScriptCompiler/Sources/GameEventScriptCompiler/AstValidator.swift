@@ -557,13 +557,19 @@ final class GesAstValidator {
     }
 
     private func storeName(_ typeName: String, hasRoot: Bool, selector: GesStoreSelector, _ location: GesSourceLocation) {
-        if typeName.utf8.contains(UInt8(ascii: "~")) || GesHandleTypeNames.hasProjection(typeName) {
-            report("validate.invalidHandleUse", location, symbol: typeName, kind: .type, message: "A store is named by its handle type alone, not '\(typeName)'.")
+        if typeName.utf8.contains(UInt8(ascii: "~")) {
+            report("validate.invalidHandleUse", location, symbol: typeName, kind: .type, message: "A store is named by its handle type without version, not '\(typeName)'.")
             return
         }
-        let name = String(typeName.dropFirst())
+        let name = GesHandleTypeNames.split(typeName).name
+        let projection = GesHandleTypeNames.projection(typeName)
         if let type = handleTypes[name] {
-            if hasRoot && type.part == nil {
+            if !projection.isEmpty && (!type.hasState || type.root != nil || type.findProjection(projection) == nil) {
+                report("validate.invalidProjection", location, symbol: typeName, kind: .type, message: "':\(projection)' is no projection of '@\(name)'.")
+            } else if !projection.isEmpty && (selector == .bytes || selector == .entryBytes) {
+                let message = "'\(typeName)' reads through a projection; the host keeps bytes only of '@\(name)'."
+                report("validate.invalidHandleUse", location, symbol: typeName, kind: .type, message: message)
+            } else if hasRoot && type.part == nil {
                 report("validate.invalidHandleUse", location, symbol: typeName, kind: .type, message: "'\(typeName)(root)' lists the parts of one root; '\(typeName)' has no part.")
             } else if (selector == .bytes || selector == .entryBytes) && !type.isInternal {
                 report("validate.invalidHandleUse", location, symbol: typeName, kind: .type, message: "'\(typeName)' is no internal type, so the host keeps no bytes for it.")
@@ -578,7 +584,7 @@ final class GesAstValidator {
                 warnings += compileError("validate.handleTypeNotEnumerable", location, symbol: typeName, kind: .type, message: message).diagnostics
             }
         } else {
-            report("validate.unknownHandleType", location, symbol: typeName, kind: .type, message: "Handle type '\(typeName)' is not declared.")
+            report("validate.unknownHandleType", location, symbol: "@" + name, kind: .type, message: "Handle type '@\(name)' is not declared.")
         }
     }
 

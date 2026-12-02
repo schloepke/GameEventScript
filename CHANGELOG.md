@@ -332,6 +332,18 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `throws(GesWireError)`, so callers add `try` (specs/PublicApi.md#handle-api).
 
 ### Fixed
+- The Swift compiler reports an assembly resource operand that is not a temporary before checking its reads, with the
+  same code and position as C#.
+- A late acceptance of a keyed request is no longer compensated while a retry with the same key is pending: an
+  accepted retry keeps the owner's one application, a rejected one leaves it to its compensation
+  (specs/HostRuntime.md#compensation).
+- A `ReplaceLatest` message that replaces a held one queues the complete messages that then lead its route, so a
+  route mixing complete and held messages no longer blocks.
+- A repeated compensation of a participant's request keeps the first answer `#notCompensable` given while the
+  participant decided, also after it rejects the request.
+- The derived network send queue holds the largest message together with the store frames of one entry, rather than
+  only the larger of the two (specs/Network.md).
+- specs/Network.md agrees on when a send that carries state reports `queueFull` or `messageTooLarge`.
 - A store document whose part names a removed root prints and loads again: a host loading its own stores accepts
   the part as written (specs/HostRuntime.md#loading-stores).
 - A `ReplaceLatest` held message whose route empties removes the route, so a later message is admitted as if the

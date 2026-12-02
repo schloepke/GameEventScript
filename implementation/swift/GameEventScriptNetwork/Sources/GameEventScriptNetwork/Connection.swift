@@ -303,9 +303,11 @@ public final class GesNetworkConnection {
 
         let routes = network.network.routes
         routeCount = routes.count
+        // Both sides send and receive store frames.
+        let storeFrames = GesNetworkStoreLink.frameLimit(of: network)
         // Unset limits grow to the largest message of the network they bound.
-        var received: Int64 = 0
-        var sent: Int64 = 0
+        var received = storeFrames
+        var sent = storeFrames
         var baseline: Int64 = 0
         var transfer: Int64 = 0
         for (index, route) in routes.enumerated() {
@@ -317,14 +319,12 @@ public final class GesNetworkConnection {
                 transfer = max(transfer, bytes)
             } else if !local {
                 received = max(received, publishes ? bytes + 1 : bytes)
-            } else if route.deliveryClass == .reliable {
-                sent = max(sent, publishes ? bytes + 1 : bytes)
+            } else {
+                // A send that carries state queues its message after the store frames, so both must fit together.
+                let reliable = route.deliveryClass == .reliable ? (publishes ? bytes + 1 : bytes) : 0
+                sent = max(sent, network.carriesState(index) && !network.stores.isEmpty ? reliable + storeFrames : reliable)
             }
         }
-        // Both sides send and receive store frames.
-        let storeFrames = GesNetworkStoreLink.frameLimit(of: network)
-        received = max(received, storeFrames)
-        sent = max(sent, storeFrames)
         maxPending = Self.derived(options.maxPendingReceiveBytes, GesNetworkOptions.defaultPendingReceiveBytes, received, GesNetworkOptions.maximumBytes)
         maxSendQueue = Self.derived(options.maxSendQueueBytes, GesNetworkOptions.defaultSendQueueBytes, sent, GesNetworkOptions.maximumBytes)
         maxBaseline = Self.derived(options.maxBaselineBytes, GesNetworkOptions.defaultBaselineBytes, baseline, Int64(GesNetworkWire.maximumBaselineBytes))

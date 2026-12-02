@@ -97,6 +97,9 @@ class HandleSetupTests(unittest.TestCase):
             (self.script, {'answers': [{'handle': '@Drone:7', 'notVisible': True, 'missing': True}]}),
             (self.script, {'answers': [{'handle': '@Drone:7', 'notVisible': True, 'version': {'type': ':Number.int64', 'value': '1'}}]}),
             (self.script, {'answers': [{'handle': '@Drone:7', 'fail': True, 'version': {'type': ':Number.int64', 'value': '1'}}]}),
+            (self.script, {'answers': [{'handle': '@Drone:7', 'stalled': False}]}),
+            (self.script, {'answers': [{'handle': '@Drone:7', 'stalled': True, 'pending': True}]}),
+            (self.script, {'answers': [{'handle': '@Drone:7', 'stalled': True, 'version': {'type': ':Number.int64', 'value': '1'}}]}),
             (self.script, {'answers': [{**answer, 'version': {'type': ':Text', 'value': '1'}}]}),
             (self.compile, {'answers': [answer]}),
             (self.compile, {'resolveRefs': ['@Drone:7~#live']}),
@@ -112,6 +115,10 @@ class HandleSetupTests(unittest.TestCase):
         for case, changes in invalid:
             with self.subTest(changes=changes), self.assertRaises(InvalidDocument):
                 handle_setup.prepare(self.with_setup(case, **changes))
+
+    def test_stalled_answer(self):
+        case = self.with_setup(self.script, answers=[{'handle': '@Drone:7', 'stalled': True}])
+        self.assertEqual({'handle': '@Drone:7', 'answer': 'stalled', 'text': None, 'version': None}, handle_setup.prepare(case)['answers'][0])
 
     def test_not_visible_answer(self):
         case = self.with_setup(self.script, answers=[{'handle': '@Drone:7', 'notVisible': True}])

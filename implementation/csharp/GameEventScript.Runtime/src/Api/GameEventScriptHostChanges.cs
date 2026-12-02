@@ -202,7 +202,7 @@ public sealed partial class GameEventScriptHost
             if (pending[index].Id != transactionId || pending[index].Sink is not null) continue;
             var change = pending[index];
             pending.RemoveAt(index);
-            SettleChange(change, reason, detail, conflicts);
+            SettleSent(change, reason, detail, conflicts);
             return true;
         }
 
@@ -219,28 +219,87 @@ public sealed partial class GameEventScriptHost
         for (var index = 0; index < late.Count; index++)
         {
             var change = late[index];
-            if (change.Id != transactionId || change.Compensating) continue;
+            if (change.Id != transactionId || change.Compensating || change.Applied) continue;
             if (reason != GesTransactionReason.None || change.Deadline <= now)
             {
                 RemoveLate(index);
                 return;
             }
 
-            change.Compensating = true;
-            change.Deadline = _changeTimeout > 0 ? SaturatingAdd(now, _changeTimeout) : long.MaxValue;
-            change.Timed = _changeTimeout > 0;
-            if (change.Timed) _compensationDeadlines++;
-            try { change.Route.Compensate(transactionId, change.TypeName); }
-            catch (GesFatalRuntimeException) { throw; }
-            catch (Exception)
+            // A pending retry with the same key repeats this application at the owner: its answer decides (SettleChange).
+            if (HasPendingRetry(change))
             {
-                var at = late.IndexOf(change);
-                if (at < 0) return;
-                RemoveLate(at);
-                _observer?.CompensationFailed(transactionId, 0, GesTransactionReason.Unreachable);
+                change.Applied = true;
+                return;
             }
 
+            Compensate(change, now);
             return;
+        }
+    }
+
+    // Asks the owner to compensate a late request it applied, and awaits the answer until the timeout.
+    private void Compensate(LateChange change, long now)
+    {
+        change.Compensating = true;
+        change.Deadline = _changeTimeout > 0 ? SaturatingAdd(now, _changeTimeout) : long.MaxValue;
+        change.Timed = _changeTimeout > 0;
+        if (change.Timed) _compensationDeadlines++;
+        try { change.Route.Compensate(change.Id, change.TypeName); }
+        catch (GesFatalRuntimeException) { throw; }
+        catch (Exception)
+        {
+            var at = _lateChanges!.IndexOf(change);
+            if (at < 0) return;
+            RemoveLate(at);
+            _observer?.CompensationFailed(change.Id, 0, GesTransactionReason.Unreachable);
+        }
+    }
+
+    // Whether a later request of this host with the same key, route and type still waits for the owner's answer.
+    private bool HasPendingRetry(LateChange change)
+    {
+        if (change.Key.IsNothing) return false;
+        foreach (var pending in _pendingChanges ?? [])
+            if (IsRetryOf(pending, change)) return true;
+        return false;
+    }
+
+    private static bool IsRetryOf(PendingChange retry, LateChange change) =>
+        retry.Id != change.Id && ReferenceEquals(retry.Route, change.Route) && string.Equals(retry.TypeName, change.TypeName, StringComparison.Ordinal) &&
+        !retry.Key.IsNothing && retry.Key.EqualsValue(change.Key);
+
+    // Settles the late requests a keyed retry repeated: an applied retry is the same application, which stays; a failed one
+    // leaves an applied late request to its compensation.
+    private void SettleRetried(PendingChange retry, GesTransactionReason reason)
+    {
+        var late = _lateChanges!;
+        var now = _clock.ElapsedMicroseconds;
+        for (var index = 0; index < late.Count;)
+        {
+            var change = late[index];
+            if (change.Compensating || !IsRetryOf(retry, change))
+            {
+                index++;
+                continue;
+            }
+
+            // After an applied retry the owner holds the key's one application; past its window a late request is forgotten.
+            if (reason == GesTransactionReason.None || change.Deadline <= now)
+            {
+                RemoveLate(index);
+                continue;
+            }
+
+            if (change.Applied)
+            {
+                change.Applied = false;
+                Compensate(change, now);
+                if (index < late.Count && late[index] == change) index++;
+                continue;
+            }
+
+            index++;
         }
     }
 
@@ -261,13 +320,14 @@ public sealed partial class GameEventScriptHost
         {
             Route = routed.Route,
             TypeName = routed.Type.Name,
+            Key = key,
         };
         (_pendingChanges ??= []).Add(change);
         try { routed.Route.Send(id, key, storage.Operations, storage.Overwrite); }
         catch (GesFatalRuntimeException) { throw; }
         catch (Exception)
         {
-            if (_pendingChanges.Remove(change)) SettleChange(change, GesTransactionReason.Unreachable, null);
+            if (_pendingChanges.Remove(change)) SettleSent(change, GesTransactionReason.Unreachable, null);
         }
         finally { storage.ClearRoutedSend(); }
     }
@@ -935,7 +995,8 @@ public sealed partial class GameEventScriptHost
         if (change.Sink is not null && change.Request is { } proposed && KeepsImages(proposed))
         {
             var now = _clock.ElapsedMicroseconds;
-            _compensationImages.Add(proposed.Author, proposed.Transaction, change.Id, reason == GesTransactionReason.None ? GesTransactionReason.NotCompensable : GesTransactionReason.NotFound, [], now);
+            var record = _compensationImages.Add(proposed.Author, proposed.Transaction, change.Id, reason == GesTransactionReason.None ? GesTransactionReason.NotCompensable : GesTransactionReason.NotFound, [], now);
+            if (change.CompensationAnswered) record.Result = GesTransactionReason.NotCompensable;
             foreach (var (repeat, _) in change.Repeats ?? []) _compensationImages.Alias(repeat.Author, repeat.Transaction, change.Id, now);
         }
 
@@ -950,6 +1011,13 @@ public sealed partial class GameEventScriptHost
         }
 
         FireTransactionWatchers(change.Id, reason, conflicts);
+    }
+
+    // Settles a request this host sent, and the late requests a retry of it with the same key repeated.
+    private void SettleSent(PendingChange change, GesTransactionReason reason, string? detail, int conflicts = 0)
+    {
+        SettleChange(change, reason, detail, conflicts);
+        if (!change.Key.IsNothing && _lateChanges is { Count: > 0 }) SettleRetried(change, reason);
     }
 
     // Answers a repeated keyed request with its first result, or holds it until the pending first request settles; a held
@@ -993,7 +1061,7 @@ public sealed partial class GameEventScriptHost
             pending.RemoveAt(index);
             // A routed request the owner may still apply is remembered for the compensation window.
             if (change.Route is not null && _compensationImages.Window > 0) RememberLate(change, now);
-            SettleChange(change, GesTransactionReason.Unreachable, null);
+            SettleSent(change, GesTransactionReason.Unreachable, null);
         }
     }
 
@@ -1010,7 +1078,7 @@ public sealed partial class GameEventScriptHost
             if (oldest.Compensating) _observer?.CompensationFailed(oldest.Id, 0, GesTransactionReason.Unreachable);
         }
 
-        late.Add(new LateChange(change.Id, change.Route!, change.TypeName!, SaturatingAdd(now, _compensationImages.Window)));
+        late.Add(new LateChange(change.Id, change.Route!, change.TypeName!, change.Key, SaturatingAdd(now, _compensationImages.Window)));
     }
 
     // Forgets the late requests whose window passed, and reports the compensations the owner did not answer in time.
@@ -1075,8 +1143,14 @@ public sealed partial class GameEventScriptHost
         internal IGesChangeRoute? Route { get; init; }
         internal string? TypeName { get; init; }
 
+        // The idempotency key of a request this host sent, Nothing without one.
+        internal GesValue Key { get; init; } = GesValue.GesNothing();
+
         // The repeated keyed requests that wait for this one's answer.
         internal List<(GesChangeRequest Request, IGesChangeAnswerSink Sink)>? Repeats { get; set; }
+
+        // Whether a compensation of this proposed request was already answered as not compensable, which its record keeps.
+        internal bool CompensationAnswered { get; set; }
     }
 
     // One queued owner work item: a change request or a compensation.
@@ -1084,11 +1158,15 @@ public sealed partial class GameEventScriptHost
 
     // A routed request settled as unreachable, remembered for the compensation window; Compensating once its late acceptance
     // was compensated and the owner's answer is awaited until Deadline.
-    private sealed class LateChange(long id, IGesChangeRoute route, string typeName, long deadline)
+    private sealed class LateChange(long id, IGesChangeRoute route, string typeName, GesValue key, long deadline)
     {
         internal long Id { get; } = id;
         internal IGesChangeRoute Route { get; } = route;
         internal string TypeName { get; } = typeName;
+        internal GesValue Key { get; } = key;
+
+        // Whether the owner applied it late while a retry with its key was pending, whose answer decides its compensation.
+        internal bool Applied { get; set; }
         internal long Deadline { get; set; } = deadline;
         internal bool Compensating { get; set; }
 

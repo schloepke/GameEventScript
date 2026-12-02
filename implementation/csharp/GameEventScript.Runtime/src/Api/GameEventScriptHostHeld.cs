@@ -150,7 +150,17 @@ public sealed partial class GameEventScriptHost
             _observer?.MessageDiscarded(message.Pending.Id);
         }
 
-        // An empty route holds nothing back, so the replacing message is admitted as if the route had never held one.
+        // Resolved messages that waited only for a dropped one go to the queue in their order; an empty route holds nothing
+        // back, so the replacing message is admitted as if the route had never held one.
+        var released = 0;
+        while (released < routeHeld.Count && routeHeld[released].Waiting.Count == 0)
+        {
+            _heldCount--;
+            _queue.Enqueue(routeHeld[released].Pending);
+            released++;
+        }
+
+        routeHeld.RemoveRange(0, released);
         if (routeHeld.Count == 0) routes.Remove((route.Source, route.Route));
     }
 

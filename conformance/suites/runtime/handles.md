@@ -2864,6 +2864,87 @@ steps:
 
 ---
 
+## Test: replacing the only waiting message releases the resolved messages after it
+
+A latest message that drops the only waiting message of its route, whose arrival is never reported, releases the resolved messages of other signatures held behind it, in their order, before it is admitted.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: resolved-latest-replaces-releases-route
+sources:
+  - name: resolved-latest-replaces-releases-route.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  resolvers: [Target]
+  caches: [Target]
+  answers:
+    - { handle: "@Target:3", stalled: true }
+    - { handle: "@Target:4", document: ":Schema(:Contact)\nlabel: 'Beta'\nstrength: 7\n" }
+```
+
+### Source code under test
+
+```ges
+module main
+on Seen(target as @Target resolved) {
+  emit Out(label: target.label)
+}
+on Note(text as :Text) {
+  emit Out(label: text)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| first | Seen | completion | |
+| second | Note | completion | |
+| third | Seen | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  first:
+    input:
+      args:
+        - name: target
+          value: { type: ":Handle", value: "@Target:3" }
+      route: { source: 1, route: 2, latest: true }
+    waiting: true
+    local: []
+  second:
+    input:
+      args:
+        - name: text
+          value: { type: ":Text", value: "Alpha" }
+      route: { source: 1, route: 2, latest: true }
+    waiting: true
+    local: []
+  third:
+    input:
+      args:
+        - name: target
+          value: { type: ":Handle", value: "@Target:4" }
+      route: { source: 1, route: 2, latest: true }
+    local:
+      - name: Out
+        args:
+          - name: label
+            value: { type: ":Text", value: "Alpha" }
+      - name: Out
+        args:
+          - name: label
+            value: { type: ":Text", value: "Beta" }
+```
+
+---
+
 ## Test: a missing resolved argument skips only its handler
 
 When a `resolved` argument is missing the handlers that mark it do not run and are reported as skipped; the other handlers of the message run.

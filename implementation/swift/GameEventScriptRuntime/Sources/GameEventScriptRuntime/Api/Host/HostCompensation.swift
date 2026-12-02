@@ -38,7 +38,10 @@ extension GameEventScriptHost {
     // as the request left it. An entry that moved is a conflict; the others are still compensated.
     func compensate(_ request: GesCompensationRequest) throws -> GesTransactionReason {
         guard let record = compensationImages.find(request.author, request.transaction, elapsedMicroseconds) else {
-            return compensationImages.enabled && isProposed(request.author, request.transaction) ? .notCompensable : .expired
+            guard compensationImages.enabled, let proposed = proposed(request.author, request.transaction) else { return .expired }
+            // The record the decision creates keeps this first answer for a repeated compensation.
+            proposed.compensationAnswered = true
+            return .notCompensable
         }
         if let first = record.result { return first }
         if record.kind != .none { return record.kind }
@@ -72,14 +75,14 @@ extension GameEventScriptHost {
     // Applies the inverse of an entry's operations when every one is an Int64 add or subtract of a whole field that applied
     // exactly, without a clamp or a dropped write. Nil when they are not; false for a conflict, when the entry no longer
     // holds such values.
-    // Whether a participant still decides the party's request, or the first request of a keyed repeat; it applies the request
-    // itself, so the owner cannot undo it.
-    private func isProposed(_ author: Int, _ transaction: Int64) -> Bool {
+    // The change a participant still decides for the party's request, or for the first request of a keyed repeat; it applies
+    // the request itself, so the owner cannot undo it. Nil when there is none.
+    private func proposed(_ author: Int, _ transaction: Int64) -> PendingChange? {
         for change in pendingChanges where change.sink != nil {
-            if let request = change.request, request.author == author && request.transaction == transaction { return true }
-            if change.repeats.contains(where: { $0.request.author == author && $0.request.transaction == transaction }) { return true }
+            if let request = change.request, request.author == author && request.transaction == transaction { return change }
+            if change.repeats.contains(where: { $0.request.author == author && $0.request.transaction == transaction }) { return change }
         }
-        return false
+        return nil
     }
 
     private func invert(_ store: GesInternalStore, _ image: GesCompensationImages.Image) -> Bool? {

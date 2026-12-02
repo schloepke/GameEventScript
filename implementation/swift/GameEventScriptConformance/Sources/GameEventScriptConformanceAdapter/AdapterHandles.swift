@@ -36,7 +36,7 @@ struct AdapterHandles {
         for answer in try Validation.array(store.required("answers")) {
             try Validation.fields(answer, ["handle", "answer", "text", "version"])
             _ = try GesHandle(parsing: answer.text("handle"))
-            try Validation.require(["document", "record", "missing", "notVisible", "fail", "pending"].contains(try answer.text("answer")))
+            try Validation.require(["document", "record", "missing", "notVisible", "fail", "pending", "stalled"].contains(try answer.text("answer")))
         }
         for answer in try Validation.array(store.required("refAnswers")) {
             try Validation.fields(answer, ["ref", "answer", "version"])
@@ -266,22 +266,24 @@ private final class ScriptedResolver: GesHandleResolver {
     func resolve(_ call: GesHandleResolveCall) throws {
         if try held(call) { return }
         let answer = try next(call.handle)
-        if try answer.text("answer") == "pending" { throw ScriptedResolverError(description: "The case's pending answer for \(call.handle) is no state read.") }
+        if try ["pending", "stalled"].contains(answer.text("answer")) { throw ScriptedResolverError(description: "The case's pending answer for \(call.handle) is no state read.") }
         try Self.answer(call, answer)
     }
 
-    // Answers the current reads of held messages; a pending answer keeps the waiter until the next step.
+    // Answers the current reads of held messages; a pending answer keeps the waiter until the next step, a stalled one
+    // never reports.
     func resolveCurrent(_ batch: GesHandleResolveBatch, waiter: any GesHandleWaiter) throws {
         for index in 0..<batch.count {
             let call = batch[index]
             if try held(call) { continue }
             let answer = try next(call.handle)
-            if try answer.text("answer") != "pending" {
+            let kind = try answer.text("answer")
+            if kind != "pending" && kind != "stalled" {
                 try Self.answer(call, answer)
                 continue
             }
             try call.setPending()
-            if !waiters.list.contains(where: { $0 === waiter }) { waiters.list.append(waiter) }
+            if kind == "pending" && !waiters.list.contains(where: { $0 === waiter }) { waiters.list.append(waiter) }
         }
     }
 

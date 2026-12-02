@@ -848,6 +848,84 @@ steps:
 
 ---
 
+## Test: a repeated compensation keeps the answer given while a participant decided
+
+A compensation while the participant still decides answers `#notCompensable`. When the participant then rejects the
+request, a repeated compensation reports that first answer rather than the rejection's `#notFound`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: compensation-participant-repeat-keeps-first-answer
+sources:
+  - name: compensation-participant-repeat-keeps-first-answer.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  resolvers: [Target]
+  access: { Target: readOnly }
+  participants:
+    Target: later
+  compensationWindowMicroseconds: "1000000"
+  answers:
+    - { handle: "@Target:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\n" }
+stepActions:
+  propose:
+    - submitChangeRequest:
+        author: 4
+        transaction: 9
+        operations: [{ verb: set, type: Target, entry: "@Target:3", field: strength, value: "9" }]
+      expectResult: true
+    - compensateChangeRequest: { author: 4, transaction: 9, type: Target }
+      expectResult: true
+  answer:
+    - answerChangeRequest: { id: 1, decision: { reject: refused } }
+      expectResult: true
+    - compensateChangeRequest: { author: 4, transaction: 9, type: Target }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on Read(target as @Target) { emit Out(strength: target.strength) }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| propose | Read | completion | |
+| answer | Read | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  propose:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local:
+      - { name: Out, args: [{ name: strength, value: { type: ":Number.int64", value: "42" } }] }
+    changeAnswers: []
+    compensations:
+      - { event: answered, author: 4, transaction: 9, reason: notCompensable }
+  answer:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local:
+      - { name: Out, args: [{ name: strength, value: { type: ":Number.int64", value: "42" } }] }
+    changeAnswers:
+      - { id: 1, author: 4, transaction: 9, status: rejected, reason: refused }
+    compensations:
+      - { event: answered, author: 4, transaction: 9, reason: notCompensable }
+```
+
+---
+
 ## Test: keyed repeats take images of the bound
 
 Each keyed repeat that shares the first request's compensation takes one image of `maxCompensationImages`, and a repeat

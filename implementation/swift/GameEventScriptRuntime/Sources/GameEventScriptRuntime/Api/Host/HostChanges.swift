@@ -16,8 +16,12 @@ extension GameEventScriptHost {
         // The route and type of a request this host sent, which a late acceptance compensates through.
         var route: (any GesChangeRoute)?
         var typeName: String?
+        // The idempotency key of a request this host sent, nil without one.
+        var key: GesValue?
         // The repeated keyed requests that wait for this one's answer.
         var repeats: [(request: GesChangeRequest, sink: any GesChangeAnswerSink)] = []
+        // Whether a compensation of this proposed request was already answered as not compensable, which its record keeps.
+        var compensationAnswered = false
 
         init(_ id: Int64, _ request: GesChangeRequest?, _ sink: (any GesChangeAnswerSink)?, _ deadline: Int64) {
             self.id = id
@@ -41,15 +45,19 @@ extension GameEventScriptHost {
         let id: Int64
         let route: any GesChangeRoute
         let typeName: String
+        let key: GesValue?
         var deadline: Int64
         var compensating = false
+        // Whether the owner applied it late while a retry with its key was pending, whose answer decides its compensation.
+        var applied = false
         // Whether the awaited compensation has a timeout and counts in compensationDeadlines.
         var timed = false
 
-        init(_ id: Int64, _ route: any GesChangeRoute, _ typeName: String, _ deadline: Int64) {
+        init(_ id: Int64, _ route: any GesChangeRoute, _ typeName: String, _ key: GesValue?, _ deadline: Int64) {
             self.id = id
             self.route = route
             self.typeName = typeName
+            self.key = key
             self.deadline = deadline
         }
     }
@@ -140,23 +148,77 @@ extension GameEventScriptHost {
         let now = elapsedMicroseconds
         for index in lateChanges.indices {
             let change = lateChanges[index]
-            if change.id != transactionId || change.compensating { continue }
+            if change.id != transactionId || change.compensating || change.applied { continue }
             if reason != .none || change.deadline <= now {
                 removeLate(index)
                 return
             }
 
-            change.compensating = true
-            change.deadline = changeTimeout > 0 ? Self.saturatingAdd(now, changeTimeout) : Int64.max
-            change.timed = changeTimeout > 0
-            if change.timed { compensationDeadlines += 1 }
-            do { try change.route.compensate(transactionId, typeName: change.typeName) } catch let fault as any GesFatalRuntimeError { throw fault } catch {
-                guard let at = lateChanges.firstIndex(where: { $0 === change }) else { return }
-                removeLate(at)
-                observer?.compensationFailed(id: transactionId, part: 0, reason: .unreachable)
+            // A pending retry with the same key repeats this application at the owner: its answer decides (settleSent).
+            if hasPendingRetry(change) {
+                change.applied = true
+                return
             }
+
+            try compensate(change, now)
             return
         }
+    }
+
+    // Asks the owner to compensate a late request it applied, and awaits the answer until the timeout.
+    private func compensate(_ change: LateChange, _ now: Int64) throws {
+        change.compensating = true
+        change.deadline = changeTimeout > 0 ? Self.saturatingAdd(now, changeTimeout) : Int64.max
+        change.timed = changeTimeout > 0
+        if change.timed { compensationDeadlines += 1 }
+        do { try change.route.compensate(change.id, typeName: change.typeName) } catch let fault as any GesFatalRuntimeError { throw fault } catch {
+            guard let at = lateChanges.firstIndex(where: { $0 === change }) else { return }
+            removeLate(at)
+            observer?.compensationFailed(id: change.id, part: 0, reason: .unreachable)
+        }
+    }
+
+    // Whether a later request of this host with the same key, route and type still waits for the owner's answer.
+    private func hasPendingRetry(_ change: LateChange) -> Bool {
+        if change.key == nil { return false }
+        return pendingChanges.contains { Self.isRetry($0, of: change) }
+    }
+
+    private static func isRetry(_ retry: PendingChange, of change: LateChange) -> Bool {
+        guard retry.id != change.id, let route = retry.route, route === change.route, retry.typeName == change.typeName, let key = retry.key else { return false }
+        return key == change.key
+    }
+
+    // Settles the late requests a keyed retry repeated: an applied retry is the same application, which stays; a failed one
+    // leaves an applied late request to its compensation.
+    private func settleRetried(_ retry: PendingChange, _ reason: GesTransactionReason) throws {
+        let now = elapsedMicroseconds
+        var index = 0
+        while index < lateChanges.count {
+            let change = lateChanges[index]
+            if change.compensating || !Self.isRetry(retry, of: change) {
+                index += 1
+                continue
+            }
+            // After an applied retry the owner holds the key's one application; past its window a late request is forgotten.
+            if reason == .none || change.deadline <= now {
+                removeLate(index)
+                continue
+            }
+            if change.applied {
+                change.applied = false
+                try compensate(change, now)
+                if index < lateChanges.count && lateChanges[index] === change { index += 1 }
+                continue
+            }
+            index += 1
+        }
+    }
+
+    // Settles a request this host sent, and the late requests a retry of it with the same key repeated.
+    private func settleSent(_ change: PendingChange, _ reason: GesTransactionReason, _ detail: String?, _ conflicts: Int = 0) throws {
+        settleChange(change, reason, detail, conflicts)
+        if change.key != nil && !lateChanges.isEmpty { try settleRetried(change, reason) }
     }
 
     private func removeLate(_ index: Int) {
@@ -202,7 +264,7 @@ extension GameEventScriptHost {
             return false
         }
         let change = pendingChanges.remove(at: index)
-        settleChange(change, reason, detail, conflicts)
+        try settleSent(change, reason, detail, conflicts)
         return true
     }
 
@@ -214,11 +276,12 @@ extension GameEventScriptHost {
         let change = PendingChange(id, nil, nil, changeTimeout > 0 ? Self.saturatingAdd(elapsedMicroseconds, changeTimeout) : Int64.max)
         change.route = routed.route
         change.typeName = routed.type.name
+        change.key = key
         pendingChanges.append(change)
         do { try routed.route.send(id, key: key, operations: storage.operations, overwrite: storage.overwrite) } catch let fault as any GesFatalRuntimeError { throw fault } catch {
             if let index = pendingChanges.firstIndex(where: { $0 === change }) {
                 pendingChanges.remove(at: index)
-                settleChange(change, .unreachable, nil)
+                try settleSent(change, .unreachable, nil)
             }
         }
     }
@@ -713,7 +776,8 @@ extension GameEventScriptHost {
         // The participant applies the request itself, so the owner keeps no before-images of it; the window starts now.
         if change.sink != nil, let proposed = change.request, keepsImages(proposed) {
             let now = elapsedMicroseconds
-            compensationImages.add(proposed.author, proposed.transaction, change.id, reason == .none ? .notCompensable : .notFound, [], now)
+            let record = compensationImages.add(proposed.author, proposed.transaction, change.id, reason == .none ? .notCompensable : .notFound, [], now)
+            if change.compensationAnswered { record.result = .notCompensable }
             for (repeated, _) in change.repeats { compensationImages.alias(repeated.author, repeated.transaction, change.id, now) }
         }
         if reason == .none { observer?.transactionCommitted(id: change.id, delta: 0) } else { observer?.transactionRejected(id: change.id, reason: reason) }
@@ -742,7 +806,7 @@ extension GameEventScriptHost {
     }
 
     // Answers the pending requests whose deadline passed with Unreachable.
-    func expireChanges() {
+    func expireChanges() throws {
         if !lateChanges.isEmpty { expireLateChanges() }
         if !hasPendingDeadline { return }
         let now = elapsedMicroseconds
@@ -756,7 +820,7 @@ extension GameEventScriptHost {
             pendingChanges.remove(at: index)
             // A routed request the owner may still apply is remembered for the compensation window.
             if let route = change.route, compensationImages.window > 0 { rememberLate(change, route, now) }
-            settleChange(change, .unreachable, nil)
+            try settleSent(change, .unreachable, nil)
         }
     }
 
@@ -769,7 +833,7 @@ extension GameEventScriptHost {
             removeLate(0)
             if oldest.compensating { observer?.compensationFailed(id: oldest.id, part: 0, reason: .unreachable) }
         }
-        lateChanges.append(LateChange(change.id, route, change.typeName!, Self.saturatingAdd(now, compensationImages.window)))
+        lateChanges.append(LateChange(change.id, route, change.typeName!, change.key, Self.saturatingAdd(now, compensationImages.window)))
     }
 
     // Forgets the late requests whose window passed, and reports the compensations the owner did not answer in time.

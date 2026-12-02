@@ -52,7 +52,13 @@ public sealed partial class GameEventScriptHost
     private GesTransactionReason Compensate(GesCompensationRequest request)
     {
         if (_compensationImages.Find(request.Author, request.Transaction, _clock.ElapsedMicroseconds) is not { } record)
-            return _compensationImages.Enabled && IsProposed(request.Author, request.Transaction) ? GesTransactionReason.NotCompensable : GesTransactionReason.Expired;
+        {
+            if (!_compensationImages.Enabled || Proposed(request.Author, request.Transaction) is not { } proposed) return GesTransactionReason.Expired;
+            // The record the decision creates keeps this first answer for a repeated compensation.
+            proposed.CompensationAnswered = true;
+            return GesTransactionReason.NotCompensable;
+        }
+
         if (record.Result is { } first) return first;
         if (record.Kind != GesTransactionReason.None) return record.Kind;
         var storage = Storage;
@@ -89,19 +95,19 @@ public sealed partial class GameEventScriptHost
         return result;
     }
 
-    // Whether a participant still decides the party's request, or the first request of a keyed repeat; it applies the request
-    // itself, so the owner cannot undo it.
-    private bool IsProposed(int author, long transaction)
+    // The change a participant still decides for the party's request, or for the first request of a keyed repeat; it applies
+    // the request itself, so the owner cannot undo it. Null when there is none.
+    private PendingChange? Proposed(int author, long transaction)
     {
         foreach (var change in _pendingChanges ?? [])
         {
             if (change.Sink is null) continue;
-            if (change.Request is { } request && request.Author == author && request.Transaction == transaction) return true;
+            if (change.Request is { } request && request.Author == author && request.Transaction == transaction) return change;
             foreach (var (repeat, _) in change.Repeats ?? [])
-                if (repeat.Author == author && repeat.Transaction == transaction) return true;
+                if (repeat.Author == author && repeat.Transaction == transaction) return change;
         }
 
-        return false;
+        return null;
     }
 
     // Applies the inverse of an entry's operations when every one is an Int64 add or subtract of a whole field that applied

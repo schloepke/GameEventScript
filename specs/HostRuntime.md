@@ -440,7 +440,8 @@ mark none is queued as before.
   answer is still pending blocks the later messages of its route. Unrouted messages are queued in hold order.
 - **Latest replaces.** A message received with `latestReplaces` drops the held messages of its route with the same
   signature before it is held itself, and before the queue limit is checked, so it also finds room in a full queue; each
-  dropped message is reported through `MessageDiscarded` with its send ID.
+  dropped message is reported through `MessageDiscarded` with its send ID. The complete messages that then lead the
+  route are queued in route order, since no dropped message blocks them any more.
 - **Dropping.** `DiscardHeld(source)` (Swift `discardHeld(source:)`) drops the held messages of one source, for example
   when its connection closes, and reports each through `MessageDiscarded`. A host reset drops all of them.
 - **Snapshot.** The answers become the message's snapshot. Before each handler of the message runs, the host reads the
@@ -950,7 +951,11 @@ so no request is compensated.
 
 **Writer.** When `ReceiveChangeAnswer` reports an application of a request the timeout settled, within the window, the
 host calls `Compensate(id, type)` on the request's route once, with its own transaction id and the type of the request's
-first operation; a rejection, or an answer after the window, needs nothing. The transaction stays `#unreachable`. The
+first operation; a rejection, or an answer after the window, needs nothing. The transaction stays `#unreachable`. A
+keyed request has one application at the owner, which a later request of the host with the same key, route and type
+repeats: while such a retry is pending, an application of the late request waits for its answer. An applied retry keeps
+the application, so the late request is forgotten; a rejected or unreachable one leaves it to its compensation, which the
+host then sends. The
 owner's answer goes to `ReceiveCompensationAnswer(id, reason)` (Swift `receiveCompensationAnswer(_:reason:)`), which
 returns whether the host awaited it: `None` sets the transaction's `compensated` field in the [log](#transaction-log),
 and another reason reaches the observer's `CompensationFailed(id, 0, reason)`. A route that throws, or no answer within
@@ -977,6 +982,7 @@ in submission order, and answers the sink exactly once with `CompensationAnswere
 | `#unreachable` | the host was reset before it took the compensation |
 
 The first answer of a request is kept, and a repeat answers it again; a keyed repeat answers that of the first request.
+A `#notCompensable` given while the participant still decides is that first answer too, whatever it decides.
 Per entry the host applies the inverse when every operation of the request on it is an exact Int64 `Add` or `Subtract`
 of a whole field: the entry must still hold Int64 values of the same unit, and the inverse values must fit the field rules
 of the schema, else it is a conflict. Every other entry gets

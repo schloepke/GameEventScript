@@ -78,6 +78,9 @@ extension GesCompiler {
                     if !writable.contains(name) { throw assemblyFailure(line.location, "Outer bindings are read-only.", name) }
                     if assemblyResource(assemblyResultKind(line, [:])) && !locals.contains(name) { throw assemblyFailure(line.location, "Resources require a temporary.", name) }
                 case "r", "e":
+                    if signature[index] == "r", assemblyExpectedResource(line.name, index) != nil {
+                        guard case .name = operand.kind else { throw assemblyFailure(line.location, "Internal resource operands must name a temporary.") }
+                    }
                     let reads = signature[index] == "e" ? try assemblySymbolicReads(operand, at: line.location, handlerTarget: line.name == "BindHandler") : [operand]
                     for read in reads {
                         if case .name(let name) = read.kind {
@@ -86,7 +89,6 @@ extension GesCompiler {
                             throw assemblyFailure(read.location, "Only scalar literals and names are register operands.")
                         }
                     }
-                    if signature[index] == "r", assemblyExpectedResource(line.name, index) != nil { _ = try assemblyName(operand) }
                 case "l":
                     let name = try assemblyName(operand)
                     if labels[name] == nil { throw assemblyFailure(line.location, "Unknown assembly label.", name) }

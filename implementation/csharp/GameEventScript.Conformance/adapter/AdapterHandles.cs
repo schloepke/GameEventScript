@@ -53,7 +53,7 @@ internal sealed class AdapterHandles
         {
             Fields(answer, "handle", "answer", "text", "version");
             _ = GesHandle.Parse(answer.GetProperty("handle").GetString()!);
-            if (answer.GetProperty("answer").GetString() is not ("document" or "record" or "missing" or "notVisible" or "fail" or "pending")) throw new ArgumentException("Invalid handle answer.");
+            if (answer.GetProperty("answer").GetString() is not ("document" or "record" or "missing" or "notVisible" or "fail" or "pending" or "stalled")) throw new ArgumentException("Invalid handle answer.");
         }
 
         foreach (var answer in store.GetProperty("refAnswers").EnumerateArray())
@@ -279,11 +279,11 @@ internal sealed class AdapterHandles
         {
             if (Held(call)) return;
             var answer = Next(call.Handle);
-            if (answer.GetProperty("answer").GetString() == "pending") throw new InvalidOperationException("The case's pending answer for " + call.Handle + " is no state read.");
+            if (answer.GetProperty("answer").GetString() is "pending" or "stalled") throw new InvalidOperationException("The case's pending answer for " + call.Handle + " is no state read.");
             Answer(call, answer);
         }
 
-        /// <summary>Answers the current reads of held messages; a pending answer keeps the waiter until the next step.</summary>
+        /// <summary>Answers the current reads of held messages; a pending answer keeps the waiter until the next step, a stalled one never reports.</summary>
         public void ResolveCurrent(GesHandleResolveBatch batch, IGesHandleWaiter waiter)
         {
             for (var index = 0; index < batch.Count; index++)
@@ -291,11 +291,12 @@ internal sealed class AdapterHandles
                 var call = batch[index];
                 if (Held(call)) continue;
                 var answer = Next(call.Handle);
-                if (answer.GetProperty("answer").GetString() != "pending") Answer(call, answer);
+                var kind = answer.GetProperty("answer").GetString();
+                if (kind is not ("pending" or "stalled")) Answer(call, answer);
                 else
                 {
                     call.SetPending();
-                    if (!waiters.Contains(waiter)) waiters.Add(waiter);
+                    if (kind == "pending" && !waiters.Contains(waiter)) waiters.Add(waiter);
                 }
             }
         }

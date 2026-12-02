@@ -296,6 +296,35 @@ public sealed class GesNetworkStoreTests
     }
 
     [TestMethod]
+    public void TheDerivedSendQueueHoldsTheLargestMessageWithTheStateOfOneEntry()
+    {
+        // Message and store frame each exceed half the default send queue; the derived limit holds both together.
+        var set = GesSchemaSet.Parse("""
+            schema :Big as { text: :Text max 600000 }
+            handle @Item of :Big with id :Number integer between 0 and 99
+            wire schema :Carry as { text: :Text max 600000, item: @Item }
+            network :Large as {
+              server sends :Carry reliable
+              server owns @Item sending state
+            }
+            """);
+        var network = set.Network("Large").Bind();
+        var loop = Connected(network);
+        var items = new Objects();
+        var text = new string('x', 600000);
+        var item = GesHandle.Create("Item", GesValue.GesInteger(1));
+        items.States[item] = (GesValue.GesRecord("Big", ("text", GesValue.GesText(text))), 0);
+        loop.Server.Own(Type(set, "Item"), items);
+        var buffer = new byte[700000];
+        var value = GesValue.GesRecord("Carry", ("text", GesValue.GesText(text)), ("item", GesValue.GesHandle(item)));
+        var payload = buffer.AsSpan(0, GesSchemaValues.Encode(network.Roots[0], value, buffer)).ToArray();
+        Assert.AreEqual(GesNetworkSendStatus.Queued, loop.Server.Send(0, payload));
+        var now = 0L;
+        Settle(loop, ref now);
+        CollectionAssert.AreEqual(new[] { $"store {network.FindStore("Item")!.Index}", "message 0" }, Drain(loop.Client));
+    }
+
+    [TestMethod]
     public void TheWireCarriesEveryHandleFormUnchanged()
     {
         var network = Set.Network("Game").Bind();

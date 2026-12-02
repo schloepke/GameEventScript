@@ -114,8 +114,10 @@ public sealed partial class GesNetworkConnection
         _deflate = options.DeflateTransfers;
 
         var routes = network.Network.Routes;
+        // Both sides send and receive store frames.
+        var storeFrames = GesNetworkStoreLink.FrameLimitOf(network);
         // Unset limits grow to the largest message of the network they bound.
-        long received = 0, sent = 0, baseline = 0, transfer = 0;
+        long received = storeFrames, sent = storeFrames, baseline = 0, transfer = 0;
         for (var index = 0; index < routes.Count; index++)
         {
             var route = routes[index];
@@ -125,13 +127,13 @@ public sealed partial class GesNetworkConnection
             if (publishes) baseline = Math.Max(baseline, bytes);
             if (route.DeliveryClass == GesNetworkClass.Bulk) transfer = Math.Max(transfer, bytes);
             else if (!local) received = Math.Max(received, publishes ? bytes + 1 : bytes);
-            else if (route.DeliveryClass == GesNetworkClass.Reliable) sent = Math.Max(sent, publishes ? bytes + 1 : bytes);
+            else
+            {
+                // A send that carries state queues its message after the store frames, so both must fit together.
+                var reliable = route.DeliveryClass == GesNetworkClass.Reliable ? publishes ? bytes + 1 : bytes : 0;
+                sent = Math.Max(sent, network.CarriesState(index) && network.Stores.Count > 0 ? reliable + storeFrames : reliable);
+            }
         }
-
-        // Both sides send and receive store frames.
-        var storeFrames = GesNetworkStoreLink.FrameLimitOf(network);
-        received = Math.Max(received, storeFrames);
-        sent = Math.Max(sent, storeFrames);
 
         _maxPending = Derived(options.MaxPendingReceiveBytes, GesNetworkOptions.DefaultPendingReceiveBytes, received, GesNetworkOptions.MaximumBytes);
         _maxSendQueue = Derived(options.MaxSendQueueBytes, GesNetworkOptions.DefaultSendQueueBytes, sent, GesNetworkOptions.MaximumBytes);

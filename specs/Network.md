@@ -235,10 +235,11 @@ order:
 | `notConnected` | the connection is not `Connected` |
 | `notSubscribed` | a published topic of the server is not subscribed |
 | `messageTooLarge` | the payload is longer than the route root's largest encoding; on a bulk route also longer than the transfer limit of either side |
-| `queueFull` | the reliable queue would exceed its byte limit; on a bulk route, 8192 transfers are queued, the new transfer id would be 8192 ahead of the oldest one whose cancel the peer has not confirmed on a datagram transport, or the queued bulk bytes plus the payload would exceed the transfer limit of either side |
+| `queueFull` | the reliable queue would exceed its byte limit, also with the [store frames](#sending-state) a message carries; on a bulk route, 8192 transfers are queued, the new transfer id would be 8192 ahead of the oldest one whose cancel the peer has not confirmed on a datagram transport, or the queued bulk bytes plus the payload would exceed the transfer limit of either side |
 | `queued` | the message is queued |
 
-A latest message never makes the queue full; it replaces the waiting one.
+A latest message never makes the queue full itself; it replaces the waiting one. Only the
+[store frames](#sending-state) it carries can.
 
 ### Topics
 
@@ -584,9 +585,9 @@ then queues one entries frame per store, in identity order, with the entries the
 content hash, and a `missing` or `notVisible` marker for entries the receiver holds that are no longer visible. An
 entry the receiver holds at the same content hash is not sent again. The message itself follows unchanged; a payload
 that does not decode is queued as it is, and the receiver rejects it. The store frames count toward the send queue's
-message and byte limits together with the message: a send refused for its size, or whose message and store frames do
-not fit the send queue, reports `queueFull` and queues neither, and the owner keeps what it remembers of the entries
-the receiver holds.
+message and byte limits together with the message: a send whose message and store frames do not fit the send queue
+reports `queueFull` and queues neither, and the owner keeps what it remembers of the entries the receiver holds. A
+payload longer than its route allows reports `messageTooLarge` before any state is collected.
 
 A store frame is a reliable message, so the receiver applies the entries before it reports the message that names
 them. A `latest` message set after store frames are queued does not start until those frames are sent, on a datagram
@@ -612,6 +613,9 @@ the largest encodings of the roots of the bound network:
 - baseline limit: the largest root of a topic;
 - pending received bytes and queued reliable bytes to send, with [stores](#stores): the largest [store
   frame](#store-frames);
+- queued reliable bytes to send, for a route this side sends that [carries state](#sending-state): its reliable
+  need above plus the largest store frame, so that a message with the state of one store frame fits an empty queue;
+  state of more entries may need a larger limit the host sets;
 - transfer limit: the largest root of a `bulk` route.
 
 | Limit | Default | Exceeded |

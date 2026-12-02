@@ -296,6 +296,33 @@ final class NetworkStoreTests: XCTestCase {
         XCTAssertTrue(try loop.client.store(type(set, "Drone"))[GesStore.entryId(try drone(2))]!.value.description.contains("22"))
     }
 
+    func testTheDerivedSendQueueHoldsTheLargestMessageWithTheStateOfOneEntry() throws {
+        // Message and store frame each exceed half the default send queue; the derived limit holds both together.
+        let set = try GesSchemaSet(
+            parsing: """
+                schema :Big as { text: :Text max 600000 }
+                handle @Item of :Big with id :Number integer between 0 and 99
+                wire schema :Carry as { text: :Text max 600000, item: @Item }
+                network :Large as {
+                  server sends :Carry reliable
+                  server owns @Item sending state
+                }
+                """
+        )
+        let network = try set.network("Large").bind()
+        let loop = try connected(network)
+        let items = Objects()
+        let text = String(repeating: "x", count: 600000)
+        let item = try GesHandle(typeName: "Item", id: .integer(1))
+        items[item] = (.record(typeName: "Big", [("text", .text(text))]), 0)
+        try loop.server.own(type(set, "Item"), resolver: items)
+        let payload = try GesSchemaValues.encode(network.roots[0], .record(typeName: "Carry", [("text", .text(text)), ("item", .handle(item))]))
+        XCTAssertEqual(loop.server.send(route: 0, payload: payload), .queued)
+        var now: Int64 = 0
+        try settle(loop, &now)
+        XCTAssertEqual(drain(loop.client), ["store \(network.findStore("Item")!.index)", "message 0"])
+    }
+
     func testANetworkBindsAfterItsSchemaSetIsGone() throws {
         let set = try set()
         let expected = try set.network("Game").bind()

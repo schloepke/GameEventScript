@@ -1100,6 +1100,114 @@ steps:
 
 ---
 
+## Test: a keyed retry decides the compensation of a late acceptance
+
+A late acceptance of a keyed request whose retry with the same key is still pending is not compensated at once: the owner
+answers the retry as a repeat of the same application. An accepted retry keeps it; a rejected retry leaves it to its
+compensation.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: keyed-retry-decides-late-compensation
+sources:
+  - name: keyed-retry-decides-late-compensation.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  access: { Target: acceptsChanges }
+  routes: { Target: owner }
+  changeTimeoutMicroseconds: "1000"
+  compensationWindowMicroseconds: "5000"
+stepActions:
+  expire:
+    - advanceMicroseconds: "1000"
+  late:
+    - receiveChangeAnswer: { id: 1, decision: accept }
+      expectResult: false
+    - receiveChangeAnswer: { id: 2, decision: accept }
+      expectResult: false
+  settle:
+    - receiveChangeAnswer: { id: 3, decision: accept }
+      expectResult: true
+    - receiveChangeAnswer: { id: 4, decision: { reject: refused } }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on Write(target as @Target) {
+  let kept be transaction keyed by "kept" { set target.strength to 7 }
+  let undone be transaction keyed by "undone" { set target.strength to 8 }
+}
+on Tick {}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| write | Write | completion | |
+| expire | Tick | completion | |
+| retry | Write | completion | |
+| late | Tick | completion | |
+| settle | Tick | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  write:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local: []
+    changeSends:
+      - id: 1
+        route: owner
+        key: { type: ":Text", value: "kept" }
+        operations:
+          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "7" } }
+      - id: 2
+        route: owner
+        key: { type: ":Text", value: "undone" }
+        operations:
+          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "8" } }
+    compensations: []
+  expire:
+    local: []
+    changeSends: []
+    compensations: []
+  retry:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local: []
+    changeSends:
+      - id: 3
+        route: owner
+        key: { type: ":Text", value: "kept" }
+        operations:
+          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "7" } }
+      - id: 4
+        route: owner
+        key: { type: ":Text", value: "undone" }
+        operations:
+          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "8" } }
+    compensations: []
+  late:
+    local: []
+    compensations: []
+  settle:
+    local: []
+    compensations:
+      - { event: compensate, id: 2, route: owner, type: Target }
+```
+
+---
+
 ## Test: a failed compensation is reported
 
 An owner that cannot compensate answers with its reason; the host reports the failure to its observer, leaves

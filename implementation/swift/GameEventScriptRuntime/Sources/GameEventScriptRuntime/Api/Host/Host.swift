@@ -441,7 +441,7 @@ public final class GameEventScriptHost {
                 if !starting && reportCount > 0 { applyReports() }
                 if !starting && heldArrived { releaseHeld() }
                 if !starting { promoteDelayed() }
-                if !starting { expireChanges() }
+                if !starting { try expireChanges() }
                 if !starting && limits.maxProcessedMessagesPerRun > 0 && processed >= limits.maxProcessedMessagesPerRun && (queue.count > 0 || !changeWork.isEmpty) {
                     context.reportLimit("MaxProcessedMessagesPerRun", limits.maxProcessedMessagesPerRun)
                     limitReached = true
@@ -1394,7 +1394,15 @@ extension GameEventScriptHost {
             }
             index -= 1
         }
-        // An empty route holds nothing back, so the replacing message is admitted as if the route had never held one.
+        // Resolved messages that waited only for a dropped one go to the queue in their order; an empty route holds nothing
+        // back, so the replacing message is admitted as if the route had never held one.
+        var released = 0
+        while released < heldRoutes[routeIndex].messages.count && heldRoutes[routeIndex].messages[released].waiting.isEmpty {
+            heldCount -= 1
+            queue.enqueue(heldRoutes[routeIndex].messages[released].pending)
+            released += 1
+        }
+        heldRoutes[routeIndex].messages.removeFirst(released)
         if heldRoutes[routeIndex].messages.isEmpty { heldRoutes.remove(at: routeIndex) }
     }
 

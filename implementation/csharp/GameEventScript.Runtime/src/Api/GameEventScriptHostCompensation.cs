@@ -51,7 +51,8 @@ public sealed partial class GameEventScriptHost
     // as the request left it. An entry that moved is a conflict; the others are still compensated.
     private GesTransactionReason Compensate(GesCompensationRequest request)
     {
-        if (_compensationImages.Find(request.Author, request.Transaction, _clock.ElapsedMicroseconds) is not { } record) return GesTransactionReason.Expired;
+        if (_compensationImages.Find(request.Author, request.Transaction, _clock.ElapsedMicroseconds) is not { } record)
+            return _compensationImages.Enabled && IsProposed(request.Author, request.Transaction) ? GesTransactionReason.NotCompensable : GesTransactionReason.Expired;
         if (record.Result is { } first) return first;
         if (record.Kind != GesTransactionReason.None) return record.Kind;
         var storage = Storage;
@@ -86,6 +87,21 @@ public sealed partial class GameEventScriptHost
 
         record.Result = result;
         return result;
+    }
+
+    // Whether a participant still decides the party's request, or the first request of a keyed repeat; it applies the request
+    // itself, so the owner cannot undo it.
+    private bool IsProposed(int author, long transaction)
+    {
+        foreach (var change in _pendingChanges ?? [])
+        {
+            if (change.Sink is null) continue;
+            if (change.Request is { } request && request.Author == author && request.Transaction == transaction) return true;
+            foreach (var (repeat, _) in change.Repeats ?? [])
+                if (repeat.Author == author && repeat.Transaction == transaction) return true;
+        }
+
+        return false;
     }
 
     // Applies the inverse of an entry's operations when every one is an Int64 add or subtract of a whole field that applied

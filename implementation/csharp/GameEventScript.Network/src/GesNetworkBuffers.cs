@@ -152,6 +152,16 @@ internal sealed class GesNetworkSendQueue(bool preassigned = false)
         _lengths[slot] = length;
     }
 
+    // Removes the newest messages down to the count; none of them may be started.
+    internal void Truncate(int count)
+    {
+        while (_count > count)
+        {
+            _tail = _starts[Slot(_count - 1)];
+            _count--;
+        }
+    }
+
     private void Grow()
     {
         var size = _routes.Length * 2;

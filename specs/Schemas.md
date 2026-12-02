@@ -2976,7 +2976,7 @@ builder.withHandleResolver(units, for: units.store.type)
 - **Dependencies.** A store takes one optional parameter per other generated store whose handle type its state
   reaches through a field, a List element, a union alternative or a Map key, at any depth: the handle type's name in
   lower camel case, ordered by name. A passed store becomes a [dependency](PublicApi.md#stores) of the read; a
-  parameter named `roots`, `files` or `resolver` is `generate.nameCollision`.
+  parameter named `roots`, `files`, `source`, `resolver` or `dependencies` is `generate.nameCollision`.
 - **Reading** delegates to `GesStore` and converts every entry's state to the model once, as `init(value:)` does;
   errors are those of `GesStore` (C# `GesStoreException`, `GesHandleException`, `ArgumentException`; Swift
   `GesStoreError`, `GesHandleError`, `GesApiError`), and Swift adds `GesSchemaError` when the embedded schema sources

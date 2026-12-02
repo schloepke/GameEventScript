@@ -765,3 +765,179 @@ steps:
       - { event: answered, author: 2, transaction: 12 }
       - { event: answered, author: 2, transaction: 11 }
 ```
+
+---
+
+## Test: the window of a participant's request starts at its decision
+
+A participant that decides later applies the request itself: a compensation while it is pending, and one after a
+decision that came later than the window after the proposal, both answer `#notCompensable`, since the window starts at
+the decision.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: compensation-participant-decides-late
+sources:
+  - name: compensation-participant-decides-late.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  resolvers: [Target]
+  access: { Target: readOnly }
+  participants:
+    Target: later
+  compensationWindowMicroseconds: "1000"
+  answers:
+    - { handle: "@Target:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\n" }
+stepActions:
+  propose:
+    - submitChangeRequest:
+        author: 4
+        transaction: 9
+        operations: [{ verb: set, type: Target, entry: "@Target:3", field: strength, value: "9" }]
+      expectResult: true
+    - compensateChangeRequest: { author: 4, transaction: 9, type: Target }
+      expectResult: true
+  answer:
+    - advanceMicroseconds: "5000"
+    - answerChangeRequest: { id: 1, decision: accept }
+      expectResult: true
+    - compensateChangeRequest: { author: 4, transaction: 9, type: Target }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on Read(target as @Target) { emit Out(strength: target.strength) }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| propose | Read | completion | |
+| answer | Read | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  propose:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local:
+      - { name: Out, args: [{ name: strength, value: { type: ":Number.int64", value: "42" } }] }
+    changeAnswers: []
+    compensations:
+      - { event: answered, author: 4, transaction: 9, reason: notCompensable }
+  answer:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local:
+      - { name: Out, args: [{ name: strength, value: { type: ":Number.int64", value: "9" } }] }
+    changeAnswers:
+      - { id: 1, author: 4, transaction: 9, status: applied }
+    compensations:
+      - { event: answered, author: 4, transaction: 9, reason: notCompensable }
+```
+
+---
+
+## Test: keyed repeats take images of the bound
+
+Each keyed repeat that shares the first request's compensation takes one image of `maxCompensationImages`, and a repeat
+of the same transaction id takes none again. A repeat beyond the bound shares nothing, so its compensation answers
+`#expired` while the others still compensate the first request.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: compensation-keyed-repeat-bound
+sources:
+  - name: compensation-keyed-repeat-bound.ges
+    program: main
+runtimeLimits:
+  maxCompensationImages: 2
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  sources: [Target]
+  access: { Target: writable }
+  compensationWindowMicroseconds: "1000000"
+  answers:
+    - { handle: "@Target:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\n" }
+stepActions:
+  apply:
+    - submitChangeRequest:
+        author: 2
+        transaction: 11
+        key: "'order-1'"
+        operations: [{ verb: add, type: Target, entry: "@Target:3", field: strength, value: "3" }]
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 12
+        key: "'order-1'"
+        operations: [{ verb: add, type: Target, entry: "@Target:3", field: strength, value: "3" }]
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 12
+        key: "'order-1'"
+        operations: [{ verb: add, type: Target, entry: "@Target:3", field: strength, value: "3" }]
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 13
+        key: "'order-1'"
+        operations: [{ verb: add, type: Target, entry: "@Target:3", field: strength, value: "3" }]
+      expectResult: true
+  undo:
+    - compensateChangeRequest: { author: 2, transaction: 13, type: Target }
+      expectResult: true
+    - compensateChangeRequest: { author: 2, transaction: 12, type: Target }
+      expectResult: true
+    - compensateChangeRequest: { author: 2, transaction: 11, type: Target }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on Read(target as @Target) { emit Out(strength: target.strength) }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| apply | Read | completion | |
+| undo | Read | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  apply:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local:
+      - { name: Out, args: [{ name: strength, value: { type: ":Number.int64", value: "45" } }] }
+    compensations: []
+  undo:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local:
+      - { name: Out, args: [{ name: strength, value: { type: ":Number.int64", value: "42" } }] }
+    compensations:
+      - { event: answered, author: 2, transaction: 13, reason: expired }
+      - { event: answered, author: 2, transaction: 12 }
+      - { event: answered, author: 2, transaction: 11 }
+```

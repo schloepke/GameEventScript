@@ -749,9 +749,13 @@ public sealed class GesStore : IGesHandleResolver
         // Builds the states of internal types; only the host reads them (GameEventScriptHost.LoadStores).
         private readonly GesInternalStates? _states;
 
-        internal Reading(GesHandleType[] types, Fetch files, Dictionary<string, GesStore> dependencies, GesInternalStates? states = null)
+        // A host snapshot may hold parts whose root a transaction removed (GameEventScriptHost.LoadStores).
+        private readonly bool _missingRoots;
+
+        internal Reading(GesHandleType[] types, Fetch files, Dictionary<string, GesStore> dependencies, GesInternalStates? states = null, bool missingRoots = false)
         {
             _states = states;
+            _missingRoots = missingRoots;
             _types = types;
             _fetch = files;
             _dependencies = dependencies;
@@ -1102,10 +1106,10 @@ public sealed class GesStore : IGesHandleResolver
         }
 
         // The root of an entry of a type with a root is an entry of the root type's store when that store is read here or known as
-        // a dependency.
+        // a dependency, unless a host snapshot is loaded.
         private void CheckRoot(Pending pending)
         {
-            if (pending.Root is not { } root) return;
+            if (_missingRoots || pending.Root is not { } root) return;
             var rootType = pending.Owner.Type.Root!;
             bool found;
             if (_reading.TryGetValue(rootType.Name, out var reading)) found = IdOf(rootType, root) is { } id && reading.Ids.ContainsKey(id);

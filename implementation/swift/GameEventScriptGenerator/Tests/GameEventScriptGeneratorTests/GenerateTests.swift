@@ -595,6 +595,8 @@ final class GenerateTests: XCTestCase {
             "model(store) schema :Unit as { name: :Text max 8 }\nhandle @Unit of :Unit with id :Text max 8 versioned by hash(#ges)\n"
                 + "model(store) schema :UnitStore as { name: :Text max 8 }\n",
             "model(store) schema :Entry as { name: :Text max 8 }\nhandle @Entry of :Entry with id :Text max 8 versioned by hash(#ges)\n",
+            "model(store) schema :Source as { name: :Text max 8 }\nhandle @Source of :Source with id :Text max 8 versioned by hash(#ges)\n"
+                + "model(store) schema :Unit as { source: @Source }\nhandle @Unit of :Unit with id :Text max 8 versioned by hash(#ges)\n",
         ]
         for source in sources {
             let set = try GesSchemaSet(parsing: source)
@@ -602,6 +604,17 @@ final class GenerateTests: XCTestCase {
                 XCTAssertEqual(code { try GesSchemaGenerator.generateModels(set, roots: GesSchemaGenerator.modelRoots(set, group: "store"), options: stores(language)) }, "generate.nameCollision")
             }
         }
+    }
+
+    func testAProjectionNamedEntriesKeepsItsIndexApartFromTheEntries() throws {
+        // The projection's local once shared the name of the entries local (CS0128).
+        let set = try GesSchemaSet(
+            parsing: "model(store) schema :Unit as { name: :Text max 8 }\nhandle @Unit of :Unit with id :Text max 8 versioned by hash(#ges)\n"
+                + "model(store) projection :Entries of :Unit as { name }\n"
+        )
+        let generated = try GesSchemaGenerator.generateModels(set, roots: GesSchemaGenerator.modelRoots(set, group: "store"), options: stores(.csharp))
+        XCTAssertEqual(generated.components(separatedBy: "var entries ").count, 2)
+        XCTAssertTrue(generated.contains("var entriesIndex = store.Index("))
     }
 
     func testHandleTypesWithoutAModelStoreGenerateNone() throws {

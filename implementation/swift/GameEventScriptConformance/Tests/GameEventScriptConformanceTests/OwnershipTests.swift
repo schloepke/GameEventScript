@@ -323,6 +323,21 @@ final class OwnershipTests: XCTestCase {
         XCTAssertTrue(printing.refused)
     }
 
+    // The Markdown adapter reports every pending answer as arrived before each step, which would release the message anyway.
+    func testALatestMessageThatReplacesTheOnlyHeldOneIsDispatchedAtOnce() throws {
+        let source = Objects(cached: true)
+        source.pending.insert(try target(3))
+        source.states[try target(4)] = contact("Beta", 7)
+        let (host, seen) = try start("on Seen(target as @Target resolved) { emit Out(value: target.label) }") { try $0.withHandleResolver(source, for: Self.targetType()) }
+        XCTAssertTrue(try host.receive(.init(name: "Seen", arguments: [.init(name: "target", value: .handle(target(3)))]), source: 1, route: 2, latestReplaces: true))
+        XCTAssertEqual(try host.runToCompletion().state, .waiting)
+        XCTAssertEqual(host.heldMessageCount, 1)
+        XCTAssertTrue(try host.receive(.init(name: "Seen", arguments: [.init(name: "target", value: .handle(target(4)))]), source: 1, route: 2, latestReplaces: true))
+        try pump(host)
+        XCTAssertEqual(host.heldMessageCount, 0)
+        XCTAssertEqual(seen.seen, ["Beta"])
+    }
+
     func testReportsAndSecondSourcesAreFaults() throws {
         let source = Objects()
         let type = try Self.targetType()
@@ -389,6 +404,7 @@ final class OwnershipTests: XCTestCase {
         var resolveCalls = 0
         var failResolve: Set<GesHandle> = []
         var hidden: Set<GesHandle> = []
+        var pending: Set<GesHandle> = []
         let failCommits: Bool
         let failContains: Bool
         let cached: Bool
@@ -404,7 +420,9 @@ final class OwnershipTests: XCTestCase {
         func resolve(_ call: GesHandleResolveCall) throws {
             resolveCalls += 1
             if failResolve.contains(call.handle) { throw OfflineError() }
-            if hidden.contains(call.handle) {
+            if pending.contains(call.handle) {
+                try call.setPending()
+            } else if hidden.contains(call.handle) {
                 try call.setNotVisible()
             } else if let state = states[call.handle] {
                 try call.setState(state)

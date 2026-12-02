@@ -583,9 +583,10 @@ whose store sends state, at any depth, Map keys included, without repeats, and r
 then queues one entries frame per store, in identity order, with the entries the receiver lacks or holds at another
 content hash, and a `missing` or `notVisible` marker for entries the receiver holds that are no longer visible. An
 entry the receiver holds at the same content hash is not sent again. The message itself follows unchanged; a payload
-that does not decode is queued as it is, and the receiver rejects it. A send refused for its size or for a full queue
-queues no store frame; when the store frames take the last places of the reliable queue, the connection closes with
-`network.queueFull`.
+that does not decode is queued as it is, and the receiver rejects it. The store frames count toward the send queue's
+message and byte limits together with the message: a send refused for its size, or whose message and store frames do
+not fit the send queue, reports `queueFull` and queues neither, and the owner keeps what it remembers of the entries
+the receiver holds.
 
 A store frame is a reliable message, so the receiver applies the entries before it reports the message that names
 them. A `latest` message set after store frames are queued does not start until those frames are sent, on a datagram

@@ -69,7 +69,7 @@ public sealed partial class GameEventScriptHost
             }
         }
 
-        var read = new GesStore.Reading(handleTypes.ToArray(), (root, path) => path == LoadedDocumentPath ? document : null, new(StringComparer.Ordinal), builder)
+        var read = new GesStore.Reading(handleTypes.ToArray(), (root, path) => path == LoadedDocumentPath ? document : null, new(StringComparer.Ordinal), builder, missingRoots: true)
             .Run([new GesStoreRoot("", LoadedDocumentPath)], null);
         return CommitLoad(read, GesTransactionReason.None);
     }

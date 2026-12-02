@@ -37,7 +37,7 @@ extension GesCSharpModelEmitter {
         code.close()
         for projection in store.projections {
             let field = "_" + GesSchemaPlanner.camel(projection.name) + "Index"
-            let local = GesSchemaPlanner.camel(projection.name)
+            let local = GesSchemaPlanner.camel(projection.name) + "Index"
             code.blank()
             code.line("var \(local) = store.Index(\(set).Schema(\(GesSchemaPlanner.literal(projection.lookup, swift: false))));")
             code.line("\(field) = new \(handleType)[\(local).Count];")

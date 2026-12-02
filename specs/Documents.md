@@ -482,7 +482,8 @@ is `store.invalidId` at the key:
   exactly when the type declares one: `alpha/3` for `attached to @Tag with part
   :Number`, `alpha` for `attached to @Tag`. The root must be an entry of the root type's
   store when that store is read in the same read or passed as a dependency; otherwise
-  `store.unknownReference` at the key.
+  `store.unknownReference` at the key. A host loading its own stores accepts a part whose
+  root is missing ([Loading stores](HostRuntime.md#loading-stores)).
 
 Apart from the first form, the id of an entry is its handle in text form without type and
 version: `-3`, `'b c'/north`. Ids are unique across all files and roots of a store; a

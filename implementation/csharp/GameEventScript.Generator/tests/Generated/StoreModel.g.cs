@@ -971,13 +971,13 @@ namespace GameEventScript.Tests.Generator.Store.Model
                 _index[index] = handle;
             }
 
-            var unitDisplay = store.Index(__GesModelDocuments614175444c65c71a.Set.Schema("UnitDisplay"));
-            _unitDisplayIndex = new global::GameEventScript.Tests.Generator.Store.Model.UnitHandle[unitDisplay.Count];
-            for (var index = 0; index < _unitDisplayIndex.Length; index++) _unitDisplayIndex[index] = global::GameEventScript.Tests.Generator.Store.Model.UnitHandle.FromHandle(unitDisplay[index]);
+            var unitDisplayIndex = store.Index(__GesModelDocuments614175444c65c71a.Set.Schema("UnitDisplay"));
+            _unitDisplayIndex = new global::GameEventScript.Tests.Generator.Store.Model.UnitHandle[unitDisplayIndex.Count];
+            for (var index = 0; index < _unitDisplayIndex.Length; index++) _unitDisplayIndex[index] = global::GameEventScript.Tests.Generator.Store.Model.UnitHandle.FromHandle(unitDisplayIndex[index]);
 
-            var unitLabel = store.Index(__GesModelDocuments614175444c65c71a.Set.Schema("UnitLabel"));
-            _unitLabelIndex = new global::GameEventScript.Tests.Generator.Store.Model.UnitHandle[unitLabel.Count];
-            for (var index = 0; index < _unitLabelIndex.Length; index++) _unitLabelIndex[index] = global::GameEventScript.Tests.Generator.Store.Model.UnitHandle.FromHandle(unitLabel[index]);
+            var unitLabelIndex = store.Index(__GesModelDocuments614175444c65c71a.Set.Schema("UnitLabel"));
+            _unitLabelIndex = new global::GameEventScript.Tests.Generator.Store.Model.UnitHandle[unitLabelIndex.Count];
+            for (var index = 0; index < _unitLabelIndex.Length; index++) _unitLabelIndex[index] = global::GameEventScript.Tests.Generator.Store.Model.UnitHandle.FromHandle(unitLabelIndex[index]);
         }
 
         /// <summary>Gets the untyped store, whose type is the handle type a host registers this store for.</summary>

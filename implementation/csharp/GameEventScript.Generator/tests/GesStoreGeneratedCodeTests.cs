@@ -1,6 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+using System.Text.RegularExpressions;
 using GameEventScript.Api;
 using GameEventScript.Generator;
 using Model = GameEventScript.Tests.Generator.Store.Model;
@@ -141,10 +142,24 @@ public sealed class GesStoreGeneratedCodeTests
     [DataRow("model(store) schema :Unit as { name: :Text max 8 }\nhandle @Unit of :Unit with id :Text max 8 versioned by hash(#ges)\n"
         + "model(store) schema :UnitStore as { name: :Text max 8 }\n")]
     [DataRow("model(store) schema :Entry as { name: :Text max 8 }\nhandle @Entry of :Entry with id :Text max 8 versioned by hash(#ges)\n")]
+    [DataRow("model(store) schema :Source as { name: :Text max 8 }\nhandle @Source of :Source with id :Text max 8 versioned by hash(#ges)\n"
+        + "model(store) schema :Unit as { source: @Source }\nhandle @Unit of :Unit with id :Text max 8 versioned by hash(#ges)\n")]
     public void RejectsStoresWhoseNamesCollide(string schemas)
     {
         Assert.AreEqual("generate.nameCollision", Code(schemas, GesSchemaLanguage.CSharp));
         Assert.AreEqual("generate.nameCollision", Code(schemas, GesSchemaLanguage.Swift));
+    }
+
+    [TestMethod]
+    public void AProjectionNamedEntriesKeepsItsIndexApartFromTheEntries()
+    {
+        // The projection's local once shared the name of the entries local (CS0128).
+        var set = GesSchemaSet.Parse(new GesSchemaSource("names.gess",
+            "model(store) schema :Unit as { name: :Text max 8 }\nhandle @Unit of :Unit with id :Text max 8 versioned by hash(#ges)\n"
+            + "model(store) projection :Entries of :Unit as { name }\n"));
+        var code = GesSchemaGenerator.GenerateModels(set, GesSchemaGenerator.ModelRoots(set, "store"), Options(GesSchemaLanguage.CSharp, "Names"));
+        Assert.AreEqual(1, Regex.Count(code, @"var entries\b"));
+        Assert.Contains("var entriesIndex = store.Index(", code);
     }
 
     [TestMethod]

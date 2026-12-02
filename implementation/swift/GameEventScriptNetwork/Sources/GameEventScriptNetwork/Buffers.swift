@@ -172,6 +172,14 @@ final class GesNetworkSendQueue {
         lengths[slot] = length
     }
 
+    // Removes the newest messages down to the count; none of them may be started.
+    func truncate(_ count: Int) {
+        while self.count > count {
+            tail = starts[slot(self.count - 1)]
+            self.count -= 1
+        }
+    }
+
     private func grow() {
         let size = routes.count * 2
         var grownRoutes = [Int](repeating: 0, count: size)

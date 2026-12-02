@@ -51,7 +51,7 @@ extension GameEventScriptHost {
             }
         }
         let path = Self.loadedDocumentPath
-        var reading = GesStore.Reading(types: handleTypes, fetch: { _, file in file == path ? document : nil }, dependencies: [:], states: builder)
+        var reading = GesStore.Reading(types: handleTypes, fetch: { _, file in file == path ? document : nil }, dependencies: [:], states: builder, missingRoots: true)
         let read = try reading.run([GesStoreRoot(name: "", path: path)], nil)
         return try commitLoad(read, .none)
     }

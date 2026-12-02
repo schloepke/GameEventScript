@@ -281,6 +281,7 @@ extension GesNetworkConnection {
             let state = bound ? storeStates[position].state : .nothing
             storeEntry.clear()
             if state.isNothing {
+                if sendingState, let holding { stateUndo.append((link, id, holding)) }
                 link.held.removeValue(forKey: id)
                 if changedOnly && holding == nil { continue }
                 GesEntryDelta.writeMarker(storeEntry, identity, bound && storeStates[position].notVisible ? .notVisible : .missing)
@@ -294,6 +295,7 @@ extension GesNetworkConnection {
                     let encoded = try GesSchemaValues.encode(link.store.boundView, state, bufferSize: link.scratchLength)
                     let item = GesEntryItem(identity, version, GesEntryDelta.nativeVersion(link.type, stateVersion), encoded)
                     try GesEntryDelta.writeEntry(storeEntry, link.store.boundView, item, holding?.encoded, &link.deltaScratch)
+                    if sendingState { stateUndo.append((link, id, holding)) }
                     link.held[id] = (version, encoded)
                 }
             }
@@ -327,9 +329,10 @@ extension GesNetworkConnection {
         for position in 0..<storeBatch.count { storeStates.append(try GesHandleStates.check(link.type, storeBatch[position])) }
     }
 
-    // Owner: queues an answer frame; only the count of reliable messages limits it, since the request was let in.
+    // Owner: queues an answer frame; only the count of reliable messages limits it, since the request was let in. The frames
+    // of a send's companion state are checked together with the send (sendState).
     private func enqueueOwnerFrame(_ index: Int) -> Bool {
-        if sendReliable.count >= GesNetworkSendQueue.maximumReliable { return fail(GesNetworkCodes.queueFull) }
+        if !sendingState && sendReliable.count >= GesNetworkSendQueue.maximumReliable { return fail(GesNetworkCodes.queueFull) }
         enqueueStoreFrame(index)
         return true
     }
@@ -635,16 +638,17 @@ extension GesNetworkConnection {
     }
 
     // Sending state (specs/Network.md#sending-state): before a value on a route that carries state is queued, the owner
-    // queues the entries of the handles it names that the receiver lacks or holds at another version. False when it closed
-    // the connection.
-    func sendState(_ route: Int, _ payload: UnsafeRawBufferPointer) -> Bool {
-        if storeLinks.isEmpty || !network.carriesState(route) { return true }
+    // queues the entries of the handles it names that the receiver lacks or holds at another version. The frames and the
+    // reliable messages and bytes the send adds after them must fit the send queue; otherwise the frames are taken back and
+    // the send is refused. Queued, queueFull, or notConnected when it closed the connection.
+    func sendState(_ route: Int, _ payload: UnsafeRawBufferPointer, _ messages: Int, _ bytes: Int64) -> GesNetworkSendStatus {
+        if storeLinks.isEmpty || !network.carriesState(route) { return .queued }
         let value: GesValue
         do {
             value = try GesSchemaValues.decode(network.roots[route], Array(payload), byteLimit: payload.count).value
         } catch {
             // A payload that does not decode carries no state; the receiver rejects it.
-            return true
+            return .queued
         }
 
         var pending = [value]
@@ -672,7 +676,22 @@ extension GesNetworkConnection {
             }
         }
 
-        return sendMisses()
+        let count = sendReliable.count
+        let barrier = storeBarrier
+        sendingState = true
+        defer {
+            sendingState = false
+            stateUndo.removeAll(keepingCapacity: true)
+        }
+        if !sendMisses() { return .notConnected }
+        if sendReliable.count == count { return .queued }
+        if sendReliable.count + messages <= GesNetworkSendQueue.maximumReliable && sendReliable.byteCount + bytes <= maxSendQueue { return .queued }
+        sendReliable.truncate(count)
+        storeBarrier = barrier
+        for (link, id, holding) in stateUndo.reversed() {
+            if let holding { link.held[id] = holding } else { link.held.removeValue(forKey: id) }
+        }
+        return .queueFull
     }
 
     // Owner: sends the entries the sent handles named that the parties do not hold yet.

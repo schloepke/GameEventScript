@@ -37,7 +37,9 @@ extension GameEventScriptHost {
     // limit: per entry the inverse of its Int64 add and subtract operations, else its before-image when the entry is still
     // as the request left it. An entry that moved is a conflict; the others are still compensated.
     func compensate(_ request: GesCompensationRequest) throws -> GesTransactionReason {
-        guard let record = compensationImages.find(request.author, request.transaction, elapsedMicroseconds) else { return .expired }
+        guard let record = compensationImages.find(request.author, request.transaction, elapsedMicroseconds) else {
+            return compensationImages.enabled && isProposed(request.author, request.transaction) ? .notCompensable : .expired
+        }
         if let first = record.result { return first }
         if record.kind != .none { return record.kind }
         storage.begin()
@@ -70,6 +72,16 @@ extension GameEventScriptHost {
     // Applies the inverse of an entry's operations when every one is an Int64 add or subtract of a whole field that applied
     // exactly, without a clamp or a dropped write. Nil when they are not; false for a conflict, when the entry no longer
     // holds such values.
+    // Whether a participant still decides the party's request, or the first request of a keyed repeat; it applies the request
+    // itself, so the owner cannot undo it.
+    private func isProposed(_ author: Int, _ transaction: Int64) -> Bool {
+        for change in pendingChanges where change.sink != nil {
+            if let request = change.request, request.author == author && request.transaction == transaction { return true }
+            if change.repeats.contains(where: { $0.request.author == author && $0.request.transaction == transaction }) { return true }
+        }
+        return false
+    }
+
     private func invert(_ store: GesInternalStore, _ image: GesCompensationImages.Image) -> Bool? {
         if image.before.isNothing || image.after.isNothing || image.operations.isEmpty { return nil }
         compensationDeltas.removeAll(keepingCapacity: true)

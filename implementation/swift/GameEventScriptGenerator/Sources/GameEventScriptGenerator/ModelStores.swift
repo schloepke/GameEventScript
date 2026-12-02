@@ -42,7 +42,7 @@ extension GesModelPlanner {
             let dependencies = reached.intersection(typed).sorted(by: GesSchemaLayoutBuilder.ordinal)
             for dependency in dependencies {
                 let parameter = GesSchemaPlanner.camel(dependency)
-                if parameter == "roots" || parameter == "files" || parameter == "resolver" {
+                if ["roots", "files", "source", "resolver", "dependencies"].contains(parameter) {
                     throw GesGeneratorError(
                         GesGeneratorError.nameCollision,
                         "The store type '\(name)' takes the store of @\(dependency) as the parameter '\(parameter)', which its reading already names."

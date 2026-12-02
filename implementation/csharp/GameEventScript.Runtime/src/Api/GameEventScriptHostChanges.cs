@@ -94,7 +94,7 @@ public sealed partial class GameEventScriptHost
     /// <see cref="GesTransactionReason.Conflict"/> when an entry changed since, <see cref="GesTransactionReason.Expired"/> when
     /// the host keeps no before-images of the request (compensation window 0, or passed, or dropped at
     /// <see cref="GesRuntimeLimits.MaxCompensationImages"/>), <see cref="GesTransactionReason.NotFound"/> for a request it
-    /// rejected, and <see cref="GesTransactionReason.NotCompensable"/> for one a participant applied. A repeat answers the
+    /// rejected, and <see cref="GesTransactionReason.NotCompensable"/> for one a participant applied or still decides. A repeat answers the
     /// first result. The request counts as a queued message for <see cref="GesRuntimeLimits.MaxQueuedMessages"/>; when the
     /// queue is full, the sink receives <see cref="GesTransactionReason.OwnerLimit"/> before this method returns.
     /// </remarks>
@@ -308,7 +308,7 @@ public sealed partial class GameEventScriptHost
             var first = storage.Begin(false, key);
             if (first != 0)
             {
-                if (KeepsImages(request)) _compensationImages.Alias(request.Author, request.Transaction, first);
+                if (KeepsImages(request)) _compensationImages.Alias(request.Author, request.Transaction, first, _clock.ElapsedMicroseconds);
                 AnswerRepeat(request, sink, first);
                 return;
             }
@@ -899,8 +899,6 @@ public sealed partial class GameEventScriptHost
         Storage.Discard();
         var id = Storage.Log.AddPending();
         Storage.RecordPendingKey(id);
-        // The participant applies the request itself, so the owner keeps no before-images of it.
-        if (KeepsImages(request)) _compensationImages.Add(request.Author, request.Transaction, id, GesTransactionReason.NotCompensable, [], _clock.ElapsedMicroseconds);
         var change = new PendingChange(id, request, sink, _changeTimeout > 0 ? SaturatingAdd(_clock.ElapsedMicroseconds, _changeTimeout) : long.MaxValue);
         (_pendingChanges ??= []).Add(change);
         GesChangeDecision? decision;
@@ -933,7 +931,14 @@ public sealed partial class GameEventScriptHost
     private void SettleChange(PendingChange change, GesTransactionReason reason, string? detail, int conflicts = 0)
     {
         Storage.Settle(change.Id, reason, detail, conflicts);
-        if (change.Sink is not null && reason != GesTransactionReason.None && _compensationImages.FindOwner(change.Id) is { } record) record.Kind = GesTransactionReason.NotFound;
+        // The participant applies the request itself, so the owner keeps no before-images of it; the window starts now.
+        if (change.Sink is not null && change.Request is { } proposed && KeepsImages(proposed))
+        {
+            var now = _clock.ElapsedMicroseconds;
+            _compensationImages.Add(proposed.Author, proposed.Transaction, change.Id, reason == GesTransactionReason.None ? GesTransactionReason.NotCompensable : GesTransactionReason.NotFound, [], now);
+            foreach (var (repeat, _) in change.Repeats ?? []) _compensationImages.Alias(repeat.Author, repeat.Transaction, change.Id, now);
+        }
+
         if (reason == GesTransactionReason.None) _observer?.TransactionCommitted(change.Id, 0);
         else _observer?.TransactionRejected(change.Id, reason);
         change.Sink?.ChangeAnswered(change.Request!, new GesChangeAnswer(change.Id, reason, detail, conflicts));

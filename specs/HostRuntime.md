@@ -653,7 +653,8 @@ does not name is `store.typeNotInHeader` at the header, before anything is read.
 
 The document is read as one root, as [reading a store](Documents.md#reading-a-store)
 describes, with the document as the root file and no file it may import; reading errors
-throw `GesStoreException` (Swift `GesStoreError`) and load nothing. An internal type is
+throw `GesStoreException` (Swift `GesStoreError`) and load nothing. Since removing a root
+keeps its parts, an entry whose root the document does not hold loads as it is written. An internal type is
 read against the record constructor of a loaded Program that declares it; `@Conflict`,
 which no Program declares, is read against its fixed fields, all of which a document must
 write as the [print](#printing-stores) does:
@@ -971,7 +972,7 @@ in submission order, and answers the sink exactly once with `CompensationAnswere
 | `#conflict` | an entry changed since the request, or its inverse breaks a field rule; the other entries are still restored |
 | `#expired` | the host keeps no before-images of the request: the window is 0 or passed, the bound dropped them, or the request is unknown |
 | `#notFound` | the host rejected or parked the request, so it applied nothing |
-| `#notCompensable` | the type's participant applied the request, which the host cannot undo |
+| `#notCompensable` | the type's participant applied the request or still decides it, which the host cannot undo |
 | `#ownerLimit` | the queue was full |
 | `#unreachable` | the host was reset before it took the compensation |
 
@@ -983,8 +984,10 @@ its before-image back when it is still as the request left it: at the same revis
 same state in a native source; a removed entry is created again and a created one removed. The restored entries commit as
 one new transaction with watchers and log entry, exempt from the storage limit; a commit the source refuses answers
 `#conflict`. The host keeps at most `GesRuntimeLimits.MaxCompensationImages` images, 4096 by default (a nonpositive
-value disables the bound), at least one per applied request, and drops the oldest requests' images beyond it; a request with more images than
-the bound keeps none, so its compensation answers `#expired`. `Reset`
+value disables the bound), at least one per applied request and one per transaction id of a keyed repeat that shares
+its compensation, and drops the oldest requests' images beyond it; a request with more images than the bound keeps none,
+so its compensation answers `#expired`, and a repeat for which even that leaves no room shares nothing, so its
+compensation answers `#expired` too. `Reset`
 clears them and answers queued compensations with `#unreachable`.
 
 ## Message Semantics

@@ -722,6 +722,8 @@ public final class GesStore: GesHandleResolver {
         let dependencies: [String: GesStore]
         // Builds the states of internal types; only the host reads them (GameEventScriptHost.loadStores).
         private let states: GesInternalStates?
+        // A host snapshot may hold parts whose root a transaction removed (GameEventScriptHost.loadStores).
+        private let missingRoots: Bool
         private var reading: [String: TypeReading] = [:]
         private let names: [String]
         private var diagnostics: [(file: SourceFile, diagnostic: GesStoreDiagnostic)] = []
@@ -733,8 +735,9 @@ public final class GesStore: GesHandleResolver {
         private var chain = Set<[UInt8]>()
         private var pendingEntries: [Pending] = []
 
-        init(types: [GesHandleType], fetch: @escaping Fetch, dependencies: [String: GesStore], states: GesInternalStates? = nil) {
+        init(types: [GesHandleType], fetch: @escaping Fetch, dependencies: [String: GesStore], states: GesInternalStates? = nil, missingRoots: Bool = false) {
             self.states = states
+            self.missingRoots = missingRoots
             self.types = types
             self.fetch = fetch
             self.dependencies = dependencies
@@ -1012,9 +1015,9 @@ public final class GesStore: GesHandleResolver {
         }
 
         // The root of an entry of a type with a root is an entry of the root type's store when that store is read here or
-        // known as a dependency.
+        // known as a dependency, unless a host snapshot is loaded.
         private mutating func checkRoot(_ pending: Pending) {
-            guard let root = pending.root else { return }
+            guard !missingRoots, let root = pending.root else { return }
             let rootType = pending.owner.type.root!
             let found: Bool
             if let owner = reading[rootType.name] {

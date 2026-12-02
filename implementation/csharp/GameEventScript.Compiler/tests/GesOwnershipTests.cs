@@ -302,6 +302,23 @@ public sealed class GesOwnershipTests
         Assert.IsTrue(refused);
     }
 
+    // The Markdown adapter reports every pending answer as arrived before each step, which would release the message anyway.
+    [TestMethod]
+    public void ALatestMessageThatReplacesTheOnlyHeldOneIsDispatchedAtOnce()
+    {
+        var source = new Objects { Cached = true };
+        source.Pending.Add(Target(3));
+        source.States[Target(4)] = Contact("Beta", 7);
+        var (host, seen) = Start("on Seen(target as @Target resolved) { emit Out(value: target.label) }", builder => builder.WithHandleResolver(TargetType, source));
+        Assert.IsTrue(host.Receive(GameEventScriptMessage.Create("Seen", [new("target", GesValue.GesHandle(Target(3)))]), 1, 2, true));
+        Assert.AreEqual(GesExecutionState.Waiting, host.RunToCompletion().State);
+        Assert.AreEqual(1, host.HeldMessageCount);
+        Assert.IsTrue(host.Receive(GameEventScriptMessage.Create("Seen", [new("target", GesValue.GesHandle(Target(4)))]), 1, 2, true));
+        Pump(host);
+        Assert.AreEqual(0, host.HeldMessageCount);
+        CollectionAssert.AreEqual(new[] { "Beta" }, seen);
+    }
+
     [TestMethod]
     public void ReportsAndSecondSourcesAreFaults()
     {
@@ -384,6 +401,8 @@ public sealed class GesOwnershipTests
 
         public HashSet<GesHandle> Hidden { get; } = [];
 
+        public HashSet<GesHandle> Pending { get; } = [];
+
         public bool Cached { get; init; }
 
         public GesHandleAuthority Authority => Cached ? GesHandleAuthority.Cache : GesHandleAuthority.Authoritative;
@@ -393,7 +412,8 @@ public sealed class GesOwnershipTests
         public void Resolve(GesHandleResolveCall call)
         {
             if (FailResolve.Contains(call.Handle)) throw new InvalidOperationException("The source is offline.");
-            if (Hidden.Contains(call.Handle)) call.SetNotVisible();
+            if (Pending.Contains(call.Handle)) call.SetPending();
+            else if (Hidden.Contains(call.Handle)) call.SetNotVisible();
             else if (States.TryGetValue(call.Handle, out var state)) call.SetState(state);
             else call.SetMissing();
         }

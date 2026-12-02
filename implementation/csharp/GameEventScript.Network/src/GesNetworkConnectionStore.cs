@@ -38,6 +38,11 @@ public sealed partial class GesNetworkConnection
     private readonly List<GesHandle> _storeIdentities = [];
     private int _storeCount;
 
+    // While a send queues its companion state, the changes of what the receiver holds, so that a send whose message and
+    // frames do not fit the send queue can take them back (SendState).
+    private readonly List<(Link Link, string Id, bool Held, (GesHash32 Version, byte[] Encoded) Holding)> _stateUndo = [];
+    private bool _sendingState;
+
     // For tests: the store link of the store with index.
     internal Link StoreLinkAt(int index) => _storeLinks[index];
 
@@ -370,6 +375,7 @@ public sealed partial class GesNetworkConnection
             _storeEntry.Clear();
             if (state.State.IsNothing)
             {
+                if (held && _sendingState) _stateUndo.Add((link, id, true, holding));
                 link.Held.Remove(id);
                 if (changedOnly && !held) continue;
                 GesEntryDelta.WriteMarker(_storeEntry, identity, state.NotVisible ? GesEntryForm.NotVisible : GesEntryForm.Missing);
@@ -388,6 +394,7 @@ public sealed partial class GesNetworkConnection
                     var encoded = link.Scratch.AsSpan(0, length).ToArray();
                     var item = new GesEntryItem(identity, version, GesEntryDelta.NativeVersion(link.Type, state.Version), encoded);
                     GesEntryDelta.WriteEntry(_storeEntry, link.Store.BoundView, in item, held ? holding.Encoded : null, link.DeltaScratch);
+                    if (_sendingState) _stateUndo.Add((link, id, held, holding));
                     link.Held[id] = (version, encoded);
                 }
             }
@@ -429,10 +436,11 @@ public sealed partial class GesNetworkConnection
         }
     }
 
-    // Owner: queues an answer frame; only the count of reliable messages limits it, since the request was let in.
+    // Owner: queues an answer frame; only the count of reliable messages limits it, since the request was let in. The frames
+    // of a send's companion state are checked together with the send (SendState).
     private bool EnqueueOwnerFrame(int index)
     {
-        if (_sendReliable.Count >= GesNetworkSendQueue.MaximumReliable) return Fail(GesNetworkCodes.QueueFull);
+        if (!_sendingState && _sendReliable.Count >= GesNetworkSendQueue.MaximumReliable) return Fail(GesNetworkCodes.QueueFull);
         EnqueueStoreFrame(index, _storeFrame.Span);
         return true;
     }
@@ -743,11 +751,12 @@ public sealed partial class GesNetworkConnection
     }
 
     // Sending state (specs/Network.md#sending-state): before a value on a route that carries state is queued, the owner queues
-    // the entries of the handles it names that the receiver lacks or holds at another version. False when it closed the
-    // connection.
-    private bool SendState(int route, ReadOnlySpan<byte> payload)
+    // the entries of the handles it names that the receiver lacks or holds at another version. The frames and the reliable
+    // messages and bytes the send adds after them must fit the send queue; otherwise the frames are taken back and the send
+    // is refused. Queued, QueueFull, or NotConnected when it closed the connection.
+    private GesNetworkSendStatus SendState(int route, ReadOnlySpan<byte> payload, int messages, long bytes)
     {
-        if (_storeLinks.Length == 0 || !Network.CarriesState(route)) return true;
+        if (_storeLinks.Length == 0 || !Network.CarriesState(route)) return GesNetworkSendStatus.Queued;
         GesValue value;
         try
         {
@@ -756,7 +765,7 @@ public sealed partial class GesNetworkConnection
         catch (GesWireException)
         {
             // A payload that does not decode carries no state; the receiver rejects it.
-            return true;
+            return GesNetworkSendStatus.Queued;
         }
 
         var pending = new Stack<GesValue>();
@@ -790,7 +799,30 @@ public sealed partial class GesNetworkConnection
             }
         }
 
-        return SendMisses();
+        var count = _sendReliable.Count;
+        var barrier = _storeBarrier;
+        _sendingState = true;
+        try
+        {
+            if (!SendMisses()) return GesNetworkSendStatus.NotConnected;
+            if (_sendReliable.Count == count) return GesNetworkSendStatus.Queued;
+            if (_sendReliable.Count + messages <= GesNetworkSendQueue.MaximumReliable && _sendReliable.Bytes + bytes <= _maxSendQueue) return GesNetworkSendStatus.Queued;
+            _sendReliable.Truncate(count);
+            _storeBarrier = barrier;
+            for (var position = _stateUndo.Count - 1; position >= 0; position--)
+            {
+                var (link, id, held, holding) = _stateUndo[position];
+                if (held) link.Held[id] = holding;
+                else link.Held.Remove(id);
+            }
+
+            return GesNetworkSendStatus.QueueFull;
+        }
+        finally
+        {
+            _sendingState = false;
+            _stateUndo.Clear();
+        }
     }
 
     // Owner: sends the entries the sent handles named that the parties do not hold yet. Separate from SendState, whose

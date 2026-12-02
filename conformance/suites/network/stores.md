@@ -230,6 +230,46 @@ network:
 
 ---
 
+## Test: Store frames that do not fit refuse the send
+
+With `maxSendQueueBytes` 2 the message naming `@Drone` 1 and 2 fits but its entries do not; `send` reports `queueFull` and neither the entries nor the message travel.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: sending-state-frames-refused
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Brain as { level: :Number integer between 0 and 9 }\nprojection :UnitPublic of :Composition as { name }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Drone of :Composition with id :Number integer between 0 and 99 versioned by revision max 65535\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Body of :Contact attached to @Drone\nhandle @Slot of :Contact attached to @Unit with part :Number integer between 0 and 15\nhandle @Stats of :Brain keyed by @Target with part :Number integer between 0 and 9 versioned by revision\nhandle @Mind of :Brain keyed by @Target\nwire schema :Look as { drones: :List(@Drone) max 2 }\nwire schema :Forms as { unit: @Unit(:UnitPublic), body: @Body, slot: @Slot, stats: @Stats, mind: @Mind }\nwire schema :Tick as { drone: @Drone }\nnetwork :Game as {\n  server sends :Look reliable\n  server sends :Forms reliable\n  server publishes :Tick latest\n  server owns @Unit as :UnitPublic sending state\n  server owns @Drone sending state\n  server owns @Stats sending state\n  server owns @Mind\n  client owns @Target\n}\n"]
+  network: "Game"
+  token: ""
+  options: {"maxSendQueueBytes": 2}
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Drone", "objects": [{"id": 1, "state": ":Record(\"Composition\", [name: \"one\", mass: 1])", "revision": 1}, {"id": 2, "state": ":Record(\"Composition\", [name: \"two\", mass: 2])", "revision": 1}]}}
+    - {"send": {"side": "server", "route": 0, "payload": "0604"}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"read": {"side": "client", "type": "Drone"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "server send queueFull"
+    - "client cache Drone 0"
+```
+
+---
+
 ## Test: Every handle form travels
 
 A message with a projected `@Unit`, an attached `@Body` without part, an attached `@Slot` with part, a keyed `@Stats` with part and a keyed `@Mind` without part sends the states of `@Unit` and `@Stats`. Attached types have no store of their own, so `@Body` and `@Slot` send no state, and `@Mind` does not send state.

@@ -93,7 +93,7 @@ extension GameEventScriptHost {
     /// an entry changed since, `GesTransactionReason.expired` when the host keeps no before-images of the request
     /// (compensation window 0, or passed, or dropped at `GesRuntimeLimits.maxCompensationImages`),
     /// `GesTransactionReason.notFound` for a request it rejected, and `GesTransactionReason.notCompensable` for one a
-    /// participant applied. A repeat answers the first result. The request counts as a queued message for
+    /// participant applied or still decides. A repeat answers the first result. The request counts as a queued message for
     /// `GesRuntimeLimits.maxQueuedMessages`; when the queue is full, the sink receives `GesTransactionReason.ownerLimit`
     /// before this method returns.
     ///
@@ -243,7 +243,7 @@ extension GameEventScriptHost {
             // A repeat of the author's key runs no check: it receives the first answer, now or when the first one settles.
             let first = storage.begin(overwrite: false, key: key)
             if first != 0 {
-                if keepsImages(request) { compensationImages.alias(request.author, request.transaction, first) }
+                if keepsImages(request) { compensationImages.alias(request.author, request.transaction, first, elapsedMicroseconds) }
                 answerRepeat(request, sink, first)
                 return
             }
@@ -680,8 +680,6 @@ extension GameEventScriptHost {
         storage.discard()
         let id = storage.log.addPending()
         storage.recordPendingKey(id)
-        // The participant applies the request itself, so the owner keeps no before-images of it.
-        if keepsImages(request) { compensationImages.add(request.author, request.transaction, id, .notCompensable, [], elapsedMicroseconds) }
         let deadline = changeTimeout > 0 ? Self.saturatingAdd(elapsedMicroseconds, changeTimeout) : Int64.max
         let change = PendingChange(id, request, sink, deadline)
         pendingChanges.append(change)
@@ -712,7 +710,12 @@ extension GameEventScriptHost {
 
     private func settleChange(_ change: PendingChange, _ reason: GesTransactionReason, _ detail: String?, _ conflicts: Int = 0) {
         storage.settle(change.id, reason, detail, conflicts: conflicts)
-        if change.sink != nil && reason != .none, let record = compensationImages.findOwner(change.id) { record.kind = .notFound }
+        // The participant applies the request itself, so the owner keeps no before-images of it; the window starts now.
+        if change.sink != nil, let proposed = change.request, keepsImages(proposed) {
+            let now = elapsedMicroseconds
+            compensationImages.add(proposed.author, proposed.transaction, change.id, reason == .none ? .notCompensable : .notFound, [], now)
+            for (repeated, _) in change.repeats { compensationImages.alias(repeated.author, repeated.transaction, change.id, now) }
+        }
         if reason == .none { observer?.transactionCommitted(id: change.id, delta: 0) } else { observer?.transactionRejected(id: change.id, reason: reason) }
         change.sink?.changeAnswered(change.request!, answer: GesChangeAnswer(transactionId: change.id, reason: reason, detail: detail, conflicts: conflicts))
         let repeats = change.repeats

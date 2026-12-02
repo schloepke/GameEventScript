@@ -44,7 +44,7 @@ internal static partial class GesCSharpModelEmitter
         foreach (var projection in store.Projections)
         {
             var field = "_" + GesSchemaPlanner.Camel(projection.Name) + "Index";
-            var local = GesSchemaPlanner.Camel(projection.Name);
+            var local = GesSchemaPlanner.Camel(projection.Name) + "Index";
             code.Blank();
             code.Line($"var {local} = store.Index({set}.Schema({GesSchemaPlanner.Literal(projection.Lookup, false)}));");
             code.Line($"{field} = new {handleType}[{local}.Count];");

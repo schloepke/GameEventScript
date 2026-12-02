@@ -149,6 +149,9 @@ public sealed partial class GameEventScriptHost
             _heldCount--;
             _observer?.MessageDiscarded(message.Pending.Id);
         }
+
+        // An empty route holds nothing back, so the replacing message is admitted as if the route had never held one.
+        if (routeHeld.Count == 0) routes.Remove((route.Source, route.Route));
     }
 
     // Asks the cache resolvers for the current state of the message's `resolved` arguments, first all of them, later

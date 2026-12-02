@@ -1394,6 +1394,8 @@ extension GameEventScriptHost {
             }
             index -= 1
         }
+        // An empty route holds nothing back, so the replacing message is admitted as if the route had never held one.
+        if heldRoutes[routeIndex].messages.isEmpty { heldRoutes.remove(at: routeIndex) }
     }
 
     // Asks the cache resolvers for the current state of the message's `resolved` arguments, first all of them, later

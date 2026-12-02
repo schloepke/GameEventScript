@@ -709,6 +709,77 @@ steps:
 
 ---
 
+## Test: a part whose root a transaction removed prints and loads back
+
+Removing a root keeps its parts; the print writes the part under its missing root, and the load takes it back instead
+of reporting `store.unknownReference`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-print-missing-root
+sources:
+  - name: store-print-missing-root.ges
+    program: main
+stepActions:
+  look:
+    - printStores: {}
+      expectResult: true
+    - resetHost: host
+      expectResult: true
+    - startHost: host
+      expectResult: true
+    - loadStores: { printed: true }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+record :Unit as { hp: :Number default 50 }
+record :Part as { mass: :Number default 1 }
+handle @Unit of :Unit with id :Number integer between 1 and 99
+handle @Part of :Part keyed by @Unit with part :Number integer between 0 and 7
+on Fill {
+  transaction { set @Unit(2).hp to 30; set @Unit(3).hp to 40; set @Part(@Unit(2), 1).mass to 4 }
+  transaction { remove @Unit(2) }
+}
+on Look {
+  emit Out(units: @Unit[:count], parts: @Part[:count], mass: @Part(@Unit(2), 1).mass)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| fill | Fill | completion | |
+| look | Look | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  fill:
+    input:
+      args: []
+    local: []
+  look:
+    input:
+      args: []
+    local:
+      - name: Out
+        args:
+          - { name: units, value: { type: ":Number.int64", value: "1" } }
+          - { name: parts, value: { type: ":Number.int64", value: "1" } }
+          - { name: mass, value: { type: ":Number.int64", value: "4" } }
+```
+
+---
+
 ## Test: Text ids that differ in their Unicode scalars load back as separate entries
 
 `é` as one scalar and `e` with a combining acute are different ids, which the print keeps and the load reads back

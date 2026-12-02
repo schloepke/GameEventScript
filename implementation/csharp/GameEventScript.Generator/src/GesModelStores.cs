@@ -45,7 +45,7 @@ internal static partial class GesModelPlanner
             reached.Remove(handle.Name);
             reached.IntersectWith(typed);
             foreach (var dependency in reached)
-                if (GesSchemaPlanner.Camel(dependency) is "roots" or "files" or "resolver")
+                if (GesSchemaPlanner.Camel(dependency) is "roots" or "files" or "source" or "resolver" or "dependencies")
                     throw new GesGeneratorException(GesGeneratorException.NameCollision, $"The store type '{name}' takes the store of @{dependency} as the parameter '{GesSchemaPlanner.Camel(dependency)}', which its reading already names.");
             stores.Add(new GesModelStore { Name = name, Handle = handle, Dependencies = [.. reached], Projections = handle.Projections.ConvertAll(projection => (projection, layout.Type(projection).Lookup)) });
         }

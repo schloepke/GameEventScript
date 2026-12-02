@@ -332,6 +332,19 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `throws(GesWireError)`, so callers add `try` (specs/PublicApi.md#handle-api).
 
 ### Fixed
+- A store document whose part names a removed root prints and loads again: a host loading its own stores accepts
+  the part as written (specs/HostRuntime.md#loading-stores).
+- A `ReplaceLatest` held message whose route empties removes the route, so a later message is admitted as if the
+  route had never held one.
+- Generated store models reject a parameter named `source` or `dependencies` as `generate.nameCollision`, and a
+  projection named `:Entries` no longer collides with the generated `entries` local.
+- Network store frames count toward the send queue's message and byte limits together with their message: a send
+  that does not fit reports `queueFull`, queues neither and keeps what the owner remembers of the receiver's entries
+  (specs/Network.md).
+- The compensation window of a request a participant applies starts when it decides, not when the owner proposes
+  it; while it still decides, compensation answers `#notCompensable`.
+- Each transaction id of a keyed repeat that shares a compensation counts as one image against
+  `MaxCompensationImages`; a repeat without room answers `#expired` (specs/HostRuntime.md#compensation).
 - A record named after a built-in type, such as `record :Tag`, is `validate.duplicateType` instead of crashing
   both compilers.
 - Store documents print and load handles whose object is absent, and Swift prints Number ids by value, not by

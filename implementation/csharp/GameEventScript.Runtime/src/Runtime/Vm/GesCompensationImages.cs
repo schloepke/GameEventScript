@@ -8,8 +8,9 @@ using GameEventScript.Runtime.Values;
 namespace GameEventScript.Runtime.Vm;
 
 // The owner's before-image log (specs/HostRuntime.md#compensation): per change request of a party, the entries its commit
-// wrote with their state before and after it, kept for the compensation window and bounded by a number of images. Expiry
-// is lazy; the oldest records drop first. Never printed or loaded; a reset clears it.
+// wrote with their state before and after it, kept for the compensation window from its decision and bounded by a number
+// of images, of which each keyed repeat takes one. Expiry is lazy; the oldest records drop first. Never printed or loaded;
+// a reset clears it.
 internal sealed class GesCompensationImages
 {
     private readonly Dictionary<(int Author, long Transaction), Record> _byWriter = [];
@@ -37,7 +38,7 @@ internal sealed class GesCompensationImages
 
         var weight = images.Length > 0 ? images.Length : 1;
         while (MaxImages > 0 && _order.Count > 0 && _images + weight > MaxImages) Drop(_order.Dequeue());
-        var record = new Record(author, transaction, ownerId, kind, images, now > long.MaxValue - Window ? long.MaxValue : now + Window);
+        var record = new Record(author, transaction, ownerId, kind, images, now > long.MaxValue - Window ? long.MaxValue : now + Window) { Weight = weight };
         if (_byWriter.TryGetValue((author, transaction), out var old)) Drop(old);
         _byWriter[(author, transaction)] = record;
         if (ownerId != 0) _byOwner[ownerId] = record;
@@ -46,11 +47,18 @@ internal sealed class GesCompensationImages
         return record;
     }
 
-    // Lets a repeated keyed request of the same author find the record of the first one.
-    internal void Alias(int author, long transaction, long ownerId)
+    // Lets a repeated keyed request of the same author find the record of the first one, while it is kept. An alias takes one
+    // image of the bound; when even dropping every older record leaves no room, the repeat gets none.
+    internal void Alias(int author, long transaction, long ownerId, long now)
     {
+        Prune(now);
         if (!_byOwner.TryGetValue(ownerId, out var record) || record.Dropped) return;
+        if (_byWriter.TryGetValue((author, transaction), out var held) && !held.Dropped) return;
+        while (MaxImages > 0 && _order.Count > 0 && _images + 1 > MaxImages && _order.Peek() != record) Drop(_order.Dequeue());
+        if (MaxImages > 0 && _images + 1 > MaxImages) return;
         (record.Aliases ??= []).Add(transaction);
+        record.Weight++;
+        _images++;
         _byWriter[(author, transaction)] = record;
     }
 
@@ -59,8 +67,6 @@ internal sealed class GesCompensationImages
         Prune(now);
         return _byWriter.TryGetValue((author, transaction), out var record) && !record.Dropped ? record : null;
     }
-
-    internal Record? FindOwner(long ownerId) => _byOwner.TryGetValue(ownerId, out var record) && !record.Dropped ? record : null;
 
     internal void Clear()
     {
@@ -79,7 +85,7 @@ internal sealed class GesCompensationImages
     {
         if (record.Dropped) return;
         record.Dropped = true;
-        _images -= record.Images.Length > 0 ? record.Images.Length : 1;
+        _images -= record.Weight;
         if (_byWriter.TryGetValue((record.Author, record.Transaction), out var held) && held == record) _byWriter.Remove((record.Author, record.Transaction));
         if (record.Aliases is { } aliases)
             foreach (var alias in aliases)
@@ -100,6 +106,9 @@ internal sealed class GesCompensationImages
         internal GesTransactionReason? Result { get; set; }
         internal bool Dropped { get; set; }
         internal List<long>? Aliases { get; set; }
+
+        // The images the record takes of the bound: its images, at least one, and one per alias.
+        internal int Weight { get; set; }
     }
 
     // One written entry: its state before and after the commit (Nothing when absent), the store revision after it (-1 when

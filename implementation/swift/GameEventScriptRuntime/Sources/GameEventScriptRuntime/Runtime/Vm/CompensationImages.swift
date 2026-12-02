@@ -36,6 +36,7 @@ final class GesCompensationImages {
         let weight = images.isEmpty ? 1 : images.count
         while maxImages > 0 && orderHead < order.count && self.images + weight > maxImages { drop(dequeue()) }
         let record = Record(author, transaction, ownerId, kind, images, now > Int64.max - window ? Int64.max : now + window)
+        record.weight = weight
         let key = WriterKey(author: author, transaction: transaction)
         if let old = byWriter[key] { drop(old) }
         byWriter[key] = record
@@ -45,21 +46,25 @@ final class GesCompensationImages {
         return record
     }
 
-    // Lets a repeated keyed request of the same author find the record of the first one.
-    func alias(_ author: Int, _ transaction: Int64, _ ownerId: Int64) {
+    // Lets a repeated keyed request of the same author find the record of the first one. Each alias counts as one image
+    // against the bound and evicts older records first; a repeat without room shares nothing, so its compensation answers
+    // expired.
+    func alias(_ author: Int, _ transaction: Int64, _ ownerId: Int64, _ now: Int64) {
+        prune(now)
         guard let record = byOwner[ownerId], !record.dropped else { return }
+        let key = WriterKey(author: author, transaction: transaction)
+        if let held = byWriter[key], !held.dropped { return }
+        while maxImages > 0 && orderHead < order.count && images + 1 > maxImages && order[orderHead] !== record { drop(dequeue()) }
+        if maxImages > 0 && images + 1 > maxImages { return }
         record.aliases.append(transaction)
-        byWriter[WriterKey(author: author, transaction: transaction)] = record
+        record.weight += 1
+        images += 1
+        byWriter[key] = record
     }
 
     func find(_ author: Int, _ transaction: Int64, _ now: Int64) -> Record? {
         prune(now)
         guard let record = byWriter[WriterKey(author: author, transaction: transaction)], !record.dropped else { return nil }
-        return record
-    }
-
-    func findOwner(_ ownerId: Int64) -> Record? {
-        guard let record = byOwner[ownerId], !record.dropped else { return nil }
         return record
     }
 
@@ -89,7 +94,7 @@ final class GesCompensationImages {
     private func drop(_ record: Record) {
         if record.dropped { return }
         record.dropped = true
-        images -= record.images.isEmpty ? 1 : record.images.count
+        images -= record.weight
         let key = WriterKey(author: record.author, transaction: record.transaction)
         if let held = byWriter[key], held === record { byWriter.removeValue(forKey: key) }
         for alias in record.aliases {
@@ -111,6 +116,8 @@ final class GesCompensationImages {
         var result: GesTransactionReason?
         var dropped = false
         var aliases: [Int64] = []
+        // The images it counts against the bound: its own (at least one) plus one per alias.
+        var weight = 1
 
         init(_ author: Int, _ transaction: Int64, _ ownerId: Int64, _ kind: GesTransactionReason, _ images: [Image], _ deadline: Int64) {
             self.author = author

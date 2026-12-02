@@ -19,6 +19,7 @@ internal static class GesSyntaxValidator
     internal const string InvalidMessageCase = "validate.invalidMessageCase";
     internal const string InvalidTypeConstructor = "validate.invalidTypeConstructor";
     internal const string DuplicateVariable = "validate.duplicateVariable";
+    internal const string DuplicateType = "validate.duplicateType";
     internal const string ShadowedVariable = "validate.shadowedVariable";
     internal const string DuplicateDefinitionParameter = "validate.duplicateDefinitionParameter";
     internal const string DuplicateHandlerParameter = "validate.duplicateHandlerParameter";
@@ -190,8 +191,11 @@ internal static class GesSyntaxValidator
 
         private void Record(GesSyntaxNode node)
         {
-            var typeName = GesText.CanonicalTypeName(Text(Child(node, NodeKind.TypeReference)!.FirstToken)[1..]);
+            var written = Text(Child(node, NodeKind.TypeReference)!.FirstToken)[1..];
+            var typeName = GesText.CanonicalTypeName(written);
             RemovedType(typeName, Span(node));
+            // A built-in type, such as `:Tag`, already defines its name.
+            if (typeName != written) Report(DuplicateType, $"Type ':{written}' is a built-in type", written, GesSyntaxSymbolKind.Type, Span(node));
             var fields = new List<(GesSyntaxNode Node, string Name)>();
             var scope = new Scope();
             foreach (var field in node.Children)

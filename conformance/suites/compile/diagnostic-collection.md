@@ -952,6 +952,47 @@ errors:
 
 ---
 
+## Test: validate rejects records named after built-in types
+
+A record cannot take the name of a built-in type such as `:Tag`, `:Number` or `:List`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: validate-rejects-built-in-record-names
+kind: compileError
+level: scenario
+sources:
+  - name: "validate-rejects-built-in-record-names.ges"
+    program: main
+```
+
+### Source code under test
+
+```ges
+module m
+record :Tag as { size: :Number }
+record :Number as { a: :Number }
+record :List as { a: :Number }
+on A {}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+errors:
+  - phase: "validate"
+    code: "validate.duplicateType"
+  - phase: "validate"
+    code: "validate.duplicateType"
+  - phase: "validate"
+    code: "validate.duplicateType"
+```
+
+---
+
 ## Test: validate orders program wide declarations
 
 Repeated predicates, repeated functions and name conflicts are reported in that order.

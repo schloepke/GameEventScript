@@ -11,6 +11,7 @@
     static let invalidMessageCase = "validate.invalidMessageCase"
     static let invalidTypeConstructor = "validate.invalidTypeConstructor"
     static let duplicateVariable = "validate.duplicateVariable"
+    static let duplicateType = "validate.duplicateType"
     static let shadowedVariable = "validate.shadowedVariable"
     static let duplicateDefinitionParameter = "validate.duplicateDefinitionParameter"
     static let duplicateHandlerParameter = "validate.duplicateHandlerParameter"
@@ -207,8 +208,11 @@
         // MARK: Declarations
 
         func record(_ node: GesSyntaxNode) {
-            let typeName = GesSyntaxValidator.canonicalTypeName(String(text(child(node, .typeReference)!.firstToken).dropFirst()))
+            let written = String(text(child(node, .typeReference)!.firstToken).dropFirst())
+            let typeName = GesSyntaxValidator.canonicalTypeName(written)
             removedType(typeName, span(node))
+            // A built-in type, such as `:Tag`, already defines its name.
+            if typeName != written { report(duplicateType, "Type ':\(written)' is a built-in type", written, .type, span(node)) }
             var fields: [(node: GesSyntaxNode, name: String)] = []
             let scope = Scope()
             for field in node.children where field.kind == .recordField {

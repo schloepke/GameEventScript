@@ -177,7 +177,8 @@ static errors.
 
 Record identity is likewise the custom type name alone. A record cannot be
 overloaded by changing its fields or constructor labels, and a script record
-cannot use the name of a configured external type. The type namespace is
+cannot use the name of a configured external type or of a built-in type such as
+`:Tag` or `:Number` (`validate.duplicateType`). The type namespace is
 separate from the callable namespace, so `record :Damage ...` and `function
 damage(...) ...` may coexist.
 

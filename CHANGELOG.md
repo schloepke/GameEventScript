@@ -332,6 +332,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `throws(GesWireError)`, so callers add `try` (specs/PublicApi.md#handle-api).
 
 ### Fixed
+- A record named after a built-in type, such as `record :Tag`, is `validate.duplicateType` instead of crashing
+  both compilers.
 - Store documents print and load handles whose object is absent, and Swift prints Number ids by value, not by
   representation (specs/Documents.md).
 - A network connection that refuses a message no longer queues its store frames first (specs/Network.md).

@@ -1529,7 +1529,7 @@ private enum __GesSchemas2ae87dc4a8aac581 {
                 "// SPDX-License-Identifier: Apache-2.0",
                 "// The fixture of the checked-in computed code: the static form in plain binary64 and Boolean code, with guards, fallbacks,",
                 "// percentages, sums, three-valued logic, functions and a name in backticks, and the dynamic form where whole numbers beyond",
-                "// 2^53 could meet.",
+                "// 2^53 could meet. Two filtered projections give the model of the source their rule tests.",
                 "wire(computed) model(computed) schema :Reactor as {",
                 "  energy: :Quantity(J) between 0J and 1MJ step 1J",
                 "  duration: :Quantity(s) between 0s and 60s step 1ms",
@@ -1561,6 +1561,9 @@ private enum __GesSchemas2ae87dc4a8aac581 {
                 "schema :Cell as {",
                 "  draw: :Quantity(W) between 0W and 5kW step 1W",
                 "}",
+                "",
+                "projection :Charged of :Reactor as { energy, duration } where energy > 1kJ and duration > 0s",
+                "projection :Trimmed of :Reactor where trimmed has value and trimmed > 4",
                 "",
             ].joined(separator: "\n")),
         ])

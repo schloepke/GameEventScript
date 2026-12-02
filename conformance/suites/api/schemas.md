@@ -28858,3 +28858,146 @@ schemaApi: {"sources": ["schema :S as {\n  cells: :List(:Number integer between 
 gesBlock: expect
 schema: {"document": {"error": {"code": "document.outOfRange", "line": 2, "column": 7}}}
 ```
+
+---
+
+## Test: a filtered projection
+
+The rule follows the taken fields in the canonical form, with each source field it reads, so the rule changes the hash.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: canonical-filtered-projection
+schemaApi: {"sources": ["schema :Heat as {\n  temperature: :Number between 0 and 1000 step 1\n  limit: :Number between 0 and 1000 step 1\n  label: :Text max 20 optional\n  hot: :Boolean computed by temperature > limit\n}\nprojection :Overheating of :Heat as { temperature, limit } where temperature > limit\nprojection :Hot of :Heat where hot\nprojection :VeryHot of :Overheating where temperature > 500\n"], "root": "Overheating"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"canonical": "gess1\nschema Overheating\nfield temperature Number between 0e0 1e3 step 1e0\nfield limit Number between 0e0 1e3 step 1e0\nwhere (greater (field temperature) (field limit))\nreads field temperature Number between 0e0 1e3 step 1e0\nreads field limit Number between 0e0 1e3 step 1e0\n", "hash": "14039df4eb52c830"}
+```
+
+---
+
+## Test: a rule without taken fields
+
+Without `as` the projection takes all stored fields of its source; a rule that reads a computed field lists the computed field and the fields it reads.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: canonical-filter-only
+schemaApi: {"sources": ["schema :Heat as {\n  temperature: :Number between 0 and 1000 step 1\n  limit: :Number between 0 and 1000 step 1\n  label: :Text max 20 optional\n  hot: :Boolean computed by temperature > limit\n}\nprojection :Overheating of :Heat as { temperature, limit } where temperature > limit\nprojection :Hot of :Heat where hot\nprojection :VeryHot of :Overheating where temperature > 500\n"], "root": "Hot"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"canonical": "gess1\nschema Hot\nfield temperature Number between 0e0 1e3 step 1e0\nfield limit Number between 0e0 1e3 step 1e0\nfield label Text max 20 optional\nwhere (field hot)\nreads field temperature Number between 0e0 1e3 step 1e0\nreads field limit Number between 0e0 1e3 step 1e0\nreads computed hot Boolean (greater (field temperature) (field limit))\n", "hash": "98d46ab18849dd87"}
+```
+
+---
+
+## Test: rules of a projection chain
+
+A projection of a filtered projection reads the inner projection's fields; the canonical form lists the rules innermost first.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: canonical-filter-chain
+schemaApi: {"sources": ["schema :Heat as {\n  temperature: :Number between 0 and 1000 step 1\n  limit: :Number between 0 and 1000 step 1\n  label: :Text max 20 optional\n  hot: :Boolean computed by temperature > limit\n}\nprojection :Overheating of :Heat as { temperature, limit } where temperature > limit\nprojection :Hot of :Heat where hot\nprojection :VeryHot of :Overheating where temperature > 500\n"], "root": "VeryHot"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"canonical": "gess1\nschema VeryHot\nfield temperature Number between 0e0 1e3 step 1e0\nfield limit Number between 0e0 1e3 step 1e0\nwhere (greater (field temperature) (field limit))\nreads field temperature Number between 0e0 1e3 step 1e0\nreads field limit Number between 0e0 1e3 step 1e0\nwhere (greater (field temperature) (number 5e2))\nreads field temperature Number between 0e0 1e3 step 1e0\n", "hash": "9407c7b8b6aca01e"}
+```
+
+---
+
+## Test: a rule that is not a Boolean
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-filter-not-boolean
+schemaApi: {"sources": ["schema :Heat as {\n  temperature: :Number between 0 and 1000 step 1\n  limit: :Number between 0 and 1000 step 1\n  label: :Text max 20 optional\n  hot: :Boolean computed by temperature > limit\n}\nprojection :P of :Heat where temperature + 1\n"]}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidExpression", "line": 7, "column": 30}}
+```
+
+---
+
+## Test: a rule that may be absent
+
+A rule that reads an optional field without a guard may give nothing.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-filter-may-be-absent
+schemaApi: {"sources": ["schema :Heat as {\n  temperature: :Number between 0 and 1000 step 1\n  boost: :Number between 0 and 9 step 1 optional\n}\nprojection :P of :Heat where boost > 1\n"]}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.computedMayBeAbsent", "line": 5, "column": 30}}
+```
+
+---
+
+## Test: a rule naming an unknown field
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-filter-unknown-name
+schemaApi: {"sources": ["schema :Heat as {\n  temperature: :Number between 0 and 1000 step 1\n  limit: :Number between 0 and 1000 step 1\n  label: :Text max 20 optional\n  hot: :Boolean computed by temperature > limit\n}\nprojection :P of :Heat where speed > 1\n"]}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.unknownName", "line": 7, "column": 30}}
+```
+
+---
+
+## Test: a projection without fields or rule
+
+A projection names its fields with `as`, its rule with `where`, or both.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-projection-without-as-or-where
+schemaApi: {"sources": ["schema :Heat as {\n  temperature: :Number between 0 and 1000 step 1\n  limit: :Number between 0 and 1000 step 1\n  label: :Text max 20 optional\n  hot: :Boolean computed by temperature > limit\n}\nprojection :P of :Heat\n"]}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.syntax", "line": 7, "column": 23}}
+```

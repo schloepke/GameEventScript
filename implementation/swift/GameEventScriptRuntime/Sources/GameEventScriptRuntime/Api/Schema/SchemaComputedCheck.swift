@@ -9,6 +9,8 @@ private typealias Code = GesSchemaDiagnostic
 /// keeps for its constants and positions.
 final class GesResolvedComputed {
     let name: String
+    /// For the rule test a generated model holds, `matches<Projection>`: the filtered projection whose rule it is; empty otherwise.
+    let projection: String
     let kind: GesSchemaTypeKind
     let unit: GesQuantityUnit
     let isOptional: Bool
@@ -19,8 +21,19 @@ final class GesResolvedComputed {
     /// The lets of the schema that wrote it, which its expression may name.
     let lets: [GesResolvedLet]
 
-    init(name: String, kind: GesSchemaTypeKind, unit: GesQuantityUnit, isOptional: Bool, offset: Int, scope: GesFileScope, syntax: GesSchemaFieldSyntax, lets: [GesResolvedLet]) {
+    init(
+        name: String,
+        projection: String = "",
+        kind: GesSchemaTypeKind,
+        unit: GesQuantityUnit,
+        isOptional: Bool,
+        offset: Int,
+        scope: GesFileScope,
+        syntax: GesSchemaFieldSyntax,
+        lets: [GesResolvedLet]
+    ) {
         self.name = name
+        self.projection = projection
         self.kind = kind
         self.unit = unit
         self.isOptional = isOptional
@@ -130,6 +143,41 @@ extension GesFileScope {
             resolved.append(entry)
         }
         return resolved
+    }
+
+    /// Checks the rule of a filtered projection like a computed Boolean of its source (specs/Schemas.md#filtered-projections):
+    /// it reads the source's fields, computed ones included, and the constants of the projection's file; a projection as
+    /// source offers its own fields. Lets are not taken by a projection, so the rule names none.
+    func resolveFilter(_ projection: GesResolvedDeclaration) throws -> GesResolvedComputed {
+        let source = projection.source!
+        let syntax = projection.syntax
+        let filter = syntax.filter!
+        let rule = GesResolvedComputed(
+            name: "",
+            kind: .boolean,
+            unit: .none,
+            isOptional: false,
+            offset: syntax.filterOffset,
+            scope: self,
+            syntax: GesSchemaFieldSyntax(offset: syntax.filterOffset, computed: filter),
+            lets: []
+        )
+        let context = Context(source, source.computed, rule)
+        let result = try check(filter, context).node
+        if result.type != .boolean {
+            throw error(Code.invalidExpression, filter.offset, "The rule of '\(projection.name)' gives a \(Self.describe(result)); a rule is a Boolean.")
+        }
+        try checkAlone(filter, result, true)
+        Self.guardReads(result, [])
+        if result.mayBeAbsent {
+            throw error(
+                Code.computedMayBeAbsent,
+                filter.offset,
+                "The rule of '\(projection.name)' reads an optional field that may be absent; guard it with has value or give a fallback with default."
+            )
+        }
+        rule.expression = result
+        return rule
     }
 
     /// Which reads `has value` proves present, and which nodes may give nothing for an absent optional field. A `has value`

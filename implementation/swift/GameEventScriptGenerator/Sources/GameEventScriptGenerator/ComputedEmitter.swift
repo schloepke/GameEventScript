@@ -81,8 +81,9 @@ final class GesComputedEmitter {
     /// The names a type's computed fields add, for the collision check of its members.
     static func names(_ computed: [GesSchemaComputedFieldInfo], _ type: String, swift: Bool, _ names: inout [(name: String, origin: String)]) {
         for field in computed {
-            names.append((property(field.name, type, swift: swift), "the computed field " + field.name))
-            names.append((method(field.name, type, swift: swift), "the value of the computed field " + field.name))
+            let what = field.projection.isEmpty ? "the computed field " + field.name : "the rule test of :" + field.projection
+            names.append((property(field.name, type, swift: swift), what))
+            names.append((method(field.name, type, swift: swift), "the value of " + what))
         }
     }
 
@@ -181,6 +182,14 @@ final class GesComputedEmitter {
     }
 
     func summary(_ code: inout Code, _ field: GesSchemaComputedFieldInfo) {
+        if !field.projection.isEmpty {
+            code.line(
+                swift
+                    ? "/// Whether this entry passes the rule of `:\(field.projection)`, `\(field.spelling)`; false where the rule gives nothing."
+                    : "/// <summary>Whether this entry passes the rule of <c>:\(Self.escape(field.projection))</c>, <c>\(Self.escape(field.spelling))</c>; false where the rule gives nothing.</summary>"
+            )
+            return
+        }
         code.line(
             swift
                 ? "/// `\(field.name)` computed by `\(field.spelling)`; \(Self.absent(field))."

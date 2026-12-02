@@ -476,6 +476,10 @@ final class GesResolvedDeclaration {
     var isProjection: Bool { syntax.kind == .projection }
     var source: GesResolvedDeclaration?
     var paths: [[GesResolvedField]] = []
+    // The checked rule of a filtered projection over its source's fields, a Boolean; nil without `where`.
+    var filter: GesResolvedComputed?
+    // Whether this projection or a projection it selects from has a rule.
+    var isFiltered: Bool { filter != nil || source?.isFiltered == true }
     // The public description, which exists once all declarations are resolved. It holds this declaration, so this side is weak.
     weak var schema: GesSchema?
 
@@ -785,7 +789,11 @@ final class GesFileScope {
     // stays one only when taken bare, and a sibling default only when the sibling is taken bare too.
     func composeProjection(_ declaration: GesResolvedDeclaration) throws {
         let source = declaration.source!
-        let taken = declaration.syntax.taken
+        let syntax = declaration.syntax
+        let taken =
+            syntax.takesAll
+            ? source.fields.map { GesSchemaTakenSyntax(name: $0.name, path: [$0.name], offset: syntax.stateOffset, pathOffsets: [syntax.stateOffset]) }
+            : syntax.taken
         var fields: [GesResolvedField] = []
         var paths: [[GesResolvedField]] = []
         var names: Set<String> = []
@@ -849,6 +857,7 @@ final class GesFileScope {
         }
         declaration.fields = fields
         declaration.paths = paths
+        if syntax.filter != nil { declaration.filter = try resolveFilter(declaration) }
     }
 
     /// The computed fields in written order: own ones, and those of a schema taken by `with` where the `with` stands, without
@@ -1399,16 +1408,8 @@ enum GesSchemaCanonical {
             output += "\n"
             for declared in declaration.lets { output += "let \(declared.name) \(letKind(declared)) \(declared.value.canonical)\n" }
             for field in declaration.fields { writeField("field ", field, &output) }
-            for computed in declaration.computed {
-                let spelled =
-                    computed.kind == .quantity || (computed.isSpatial && computed.unit != .none)
-                    ? "\(computed.kind.rawValue)(\(computed.unit.rawValue))" : computed.kind.rawValue
-                output += "computed \(computed.name) " + spelled
-                if computed.isOptional { output += " optional" }
-                output += " "
-                GesComputedCanonical.write(computed.expression, &output)
-                output += "\n"
-            }
+            for computed in declaration.computed { writeComputed(computed, &output) }
+            writeFilters(declaration, &output)
         case .message:
             output += "message \(declaration.name)"
             if !declaration.tags.isEmpty { output += " tags " + declaration.tags.map { "#" + $0 }.joined(separator: " ") }
@@ -1419,6 +1420,43 @@ enum GesSchemaCanonical {
             for field in declaration.fields { writeField("argument ", field, &output) }
             for member in declaration.members { output += "member \(member.name)\n" }
         }
+    }
+
+    /// The rules a filtered projection's entries pass, innermost first. Each `where` line is followed by the fields of its
+    /// source that the rule reads, directly or through computed fields, in the source's order, so the hash covers them too.
+    private static func writeFilters(_ declaration: GesResolvedDeclaration, _ output: inout String) {
+        guard let source = declaration.source else { return }
+        writeFilters(source, &output)
+        guard let filter = declaration.filter else { return }
+        output += "where "
+        GesComputedCanonical.write(filter.expression, &output)
+        output += "\n"
+        var read: Set<String> = []
+        collectReads(filter.expression, source, &read)
+        for field in source.fields where read.contains(field.name) { writeField("reads field ", field, &output) }
+        for computed in source.computed where read.contains(computed.name) {
+            output += "reads "
+            writeComputed(computed, &output)
+        }
+    }
+
+    /// The source fields a rule names, and those the computed fields it names read in turn.
+    private static func collectReads(_ node: GesComputedNode, _ source: GesResolvedDeclaration, _ read: inout Set<String>) {
+        if node.op == .field && read.insert(node.path[0]).inserted {
+            for computed in source.computed where computed.name == node.path[0] { collectReads(computed.expression, source, &read) }
+        }
+        for child in node.children { collectReads(child, source, &read) }
+    }
+
+    private static func writeComputed(_ computed: GesResolvedComputed, _ output: inout String) {
+        let spelled =
+            computed.kind == .quantity || (computed.isSpatial && computed.unit != .none)
+            ? "\(computed.kind.rawValue)(\(computed.unit.rawValue))" : computed.kind.rawValue
+        output += "computed \(computed.name) " + spelled
+        if computed.isOptional { output += " optional" }
+        output += " "
+        GesComputedCanonical.write(computed.expression, &output)
+        output += "\n"
     }
 
     private static func writeField(_ prefix: String, _ field: GesResolvedField, _ output: inout String) {

@@ -103,15 +103,27 @@ internal static class GesSchemaFormatter
                     builder.Append("}\n");
                     break;
                 case GesSchemaDeclarationKind.Projection:
-                    builder.Append("projection :").Append(declaration.Name).Append(" of :").Append(declaration.State).Append(" as {\n");
-                    foreach (var taken in declaration.Taken)
+                    builder.Append("projection :").Append(declaration.Name).Append(" of :").Append(declaration.State);
+                    if (!declaration.TakesAll)
                     {
-                        builder.Append("  ").Append(taken.Name);
-                        if (taken.Path.Length != 1 || taken.Path[0] != taken.Name) builder.Append(": ").Append(string.Join(".", taken.Path));
-                        builder.Append('\n');
+                        builder.Append(" as {\n");
+                        foreach (var taken in declaration.Taken)
+                        {
+                            builder.Append("  ").Append(taken.Name);
+                            if (taken.Path.Length != 1 || taken.Path[0] != taken.Name) builder.Append(": ").Append(string.Join(".", taken.Path));
+                            builder.Append('\n');
+                        }
+
+                        builder.Append('}');
                     }
 
-                    builder.Append("}\n");
+                    if (declaration.Filter is { } filter)
+                    {
+                        builder.Append(" where ");
+                        Expression(filter, 0, builder);
+                    }
+
+                    builder.Append('\n');
                     break;
                 case GesSchemaDeclarationKind.Handle:
                     builder.Append("handle @").Append(declaration.Name);

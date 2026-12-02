@@ -137,6 +137,12 @@ extension ComputedModel {
         /// The exact GES value of `settled`, which other computed fields read.
         func __settled() -> GesComputed.Value { GesComputed.add(GesComputed.floor(GesComputed.divide(GesComputed.read(self.ticks), GesComputed.integer(3), true, true, true)), GesComputed.integer(1), true, true) }
 
+        /// Whether this entry passes the rule of `:Charged`, `energy > 1kJ and duration > 0s`; false where the rule gives nothing.
+        var matchesCharged: Bool { energy > 1000.0 && duration > 0.0 }
+
+        /// Whether this entry passes the rule of `:Trimmed`, `trimmed has value and trimmed > 4`; false where the rule gives nothing.
+        var matchesTrimmed: Bool { !(trimmed ?? Double.nan).isNaN && (trimmed ?? Double.nan) > 4.0 }
+
         /// Creates a record from its fields; an absent value defaults to nil, a list to empty and a field with a default to it.
         init(energy: Double, duration: Double, boost: Double, trim: Double? = nil, cells: [Cell] = [], ticks: Int, span: Double, heading: Double, length: Double) {
             self.energy = energy

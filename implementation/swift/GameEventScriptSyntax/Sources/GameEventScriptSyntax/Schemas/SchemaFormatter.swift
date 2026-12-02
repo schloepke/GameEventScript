@@ -101,13 +101,21 @@
                 }
                 output += "}\n"
             case .projection:
-                output += "projection :\(declaration.name) of :\(declaration.state) as {\n"
-                for taken in declaration.taken {
-                    output += "  " + taken.name
-                    if taken.path.count != 1 || taken.path[0] != taken.name { output += ": " + taken.path.joined(separator: ".") }
-                    output += "\n"
+                output += "projection :\(declaration.name) of :\(declaration.state)"
+                if !declaration.takesAll {
+                    output += " as {\n"
+                    for taken in declaration.taken {
+                        output += "  " + taken.name
+                        if taken.path.count != 1 || taken.path[0] != taken.name { output += ": " + taken.path.joined(separator: ".") }
+                        output += "\n"
+                    }
+                    output += "}"
                 }
-                output += "}\n"
+                if let filter = declaration.filter {
+                    output += " where "
+                    expression(filter, 0, &output)
+                }
+                output += "\n"
             case .handle:
                 output += "handle @\(declaration.name)"
                 if !declaration.state.isEmpty { output += " of :\(declaration.state)" }

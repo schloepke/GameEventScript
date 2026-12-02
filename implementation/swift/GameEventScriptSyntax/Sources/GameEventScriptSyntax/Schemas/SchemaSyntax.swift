@@ -261,6 +261,25 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     @_spi(Syntax) public var computed: GesSchemaExpressionSyntax?
     /// The index of the entry among all fields, lets and withs of its schema, which orders computed and taken fields.
     @_spi(Syntax) public var sequence = 0
+
+    /// A field as written, or with only an expression and an offset, as the rule of a filtered projection is checked.
+    @_spi(Syntax) public init(
+        name: String = "",
+        unlabeled: Bool = false,
+        alternatives: [GesSchemaTypeSyntax] = [],
+        marker: GesSchemaFieldMarker = .none,
+        defaultValue: GesSchemaDefaultSyntax? = nil,
+        offset: Int,
+        computed: GesSchemaExpressionSyntax? = nil
+    ) {
+        self.name = name
+        self.unlabeled = unlabeled
+        self.alternatives = alternatives
+        self.marker = marker
+        self.defaultValue = defaultValue
+        self.offset = offset
+        self.computed = computed
+    }
 }
 
 /// The kinds of the expressions of computed fields.
@@ -445,8 +464,13 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     @_spi(Syntax) public var memberOffsets: [Int] = []
     /// The routes of a network in declared order.
     @_spi(Syntax) public var routes: [GesSchemaRouteSyntax] = []
-    /// The fields a projection takes from its source, which `state` names, in written order.
+    /// The fields a projection takes from its source, which `state` names, in written order; `takesAll` without `as { … }`,
+    /// where the projection takes every stored field of its source under its own name.
     @_spi(Syntax) public var taken: [GesSchemaTakenSyntax] = []
+    @_spi(Syntax) public var takesAll = false
+    /// The rule of a filtered projection written `where`, and where the word starts; nil without one.
+    @_spi(Syntax) public var filter: GesSchemaExpressionSyntax?
+    @_spi(Syntax) public var filterOffset = 0
     /// A handle declaration: its state schema (empty for a type without state), its form, the root without `@` of a type
     /// attached to or keyed by one, the id of a plain type or the optional part of the others, the version kind and the
     /// revision's type, each with where it starts.
@@ -478,6 +502,14 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     @_spi(Syntax) public var offset = 0
     /// Where each path segment starts.
     @_spi(Syntax) public var pathOffsets: [Int] = []
+
+    /// A taken field; a projection without `as` takes each stored field of its source by its bare name.
+    @_spi(Syntax) public init(name: String = "", path: [String] = [], offset: Int = 0, pathOffsets: [Int] = []) {
+        self.name = name
+        self.path = path
+        self.offset = offset
+        self.pathOffsets = pathOffsets
+    }
 }
 
 @_spi(Syntax) public struct GesSchemaDiagnostic: Sendable, Equatable {

@@ -67,6 +67,10 @@ final class GeneratedComputedCodeTests: XCTestCase {
             XCTAssertEqual(model.power.bitPattern, reactor.power.bitPattern)
             XCTAssertEqual(model.steady, reactor.steady)
             XCTAssertEqual(model.toValue(), value)
+
+            // The rule tests of the filtered projections; an absent trimmed value fails its rule.
+            XCTAssertEqual(model.matchesCharged, reactor.energy > 1000 && reactor.duration > 0, "matchesCharged")
+            XCTAssertEqual(model.matchesTrimmed, (reactor.trimmed ?? 0) > 4, "matchesTrimmed")
         }
     }
 }

@@ -190,6 +190,23 @@ internal static class GesSchemaLayoutJson
         json.EndArray();
     }
 
+    // The rule tests of filtered projections over a model type: the projection and its checked rule.
+    internal static void Matches(Writer json, GesResolvedComputed[] matches)
+    {
+        if (matches.Length == 0) return;
+        json.BeginArray("matches");
+        foreach (var match in matches)
+        {
+            json.BeginObject();
+            json.String("projection", match.Projection);
+            json.Key("rule");
+            Expression(json, match.Expression, element: false);
+            json.EndObject();
+        }
+
+        json.EndArray();
+    }
+
     private static void Expression(Writer json, GesComputedNode node, bool element)
     {
         if (element) json.BeginObject();

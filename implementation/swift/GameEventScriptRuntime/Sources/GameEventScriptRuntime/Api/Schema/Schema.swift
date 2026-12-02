@@ -178,13 +178,19 @@ public struct GesSchemaComputedFieldInfo: Sendable {
     @_spi(Generator) public let tree: GesComputedNode
     /// The expression as its source spells it, on one line.
     @_spi(Generator) public let spelling: String
+    /// For the rule test a generated model holds, `matches<Projection>`: the filtered projection whose rule it is; empty
+    /// otherwise.
+    @_spi(Generator) public let projection: String
     /// The computed type of the field, which is spatial for a Vector, Point, Box, Disc or Poly.
     @_spi(Generator) public var type: GesComputedType { kind == .boolean ? .boolean : kind == .percentage ? .percentage : GesResolvedComputed.spatial(kind) ?? .number }
     /// Whether the field holds a Vector, Point, Box, Disc or Poly.
     @_spi(Generator) public var isSpatial: Bool { GesResolvedComputed.spatial(kind) != nil }
 
-    init(_ field: GesResolvedComputed) {
-        name = field.name
+    init(_ field: GesResolvedComputed) { self.init(field, name: field.name, projection: field.projection) }
+
+    init(_ field: GesResolvedComputed, name: String, projection: String) {
+        self.name = name
+        self.projection = projection
         kind = field.kind
         unit = field.unit
         isOptional = field.isOptional
@@ -359,6 +365,13 @@ public final class GesSchema: @unchecked Sendable {
             }
             source = next
         }
+    }
+
+    /// The rule test of a filtered projection that a generated model of its source holds, `matches<Name>`, a Boolean; nil
+    /// for a projection without `where` and any other declaration (specs/Schemas.md#filtered-projections).
+    @_spi(Generator) public var match: GesSchemaComputedFieldInfo? {
+        guard let filter = declaration.filter else { return nil }
+        return GesSchemaComputedFieldInfo(filter, name: "matches" + name, projection: name)
     }
 
     init(_ declaration: GesResolvedDeclaration) {

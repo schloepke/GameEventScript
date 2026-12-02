@@ -64,6 +64,11 @@ public sealed class GesComputedGeneratedCodeTests
         StringAssert.Contains(code, "public double Half => Length / 2.0;");
         StringAssert.Contains(code, "public double Settled => GesComputed.Number(__Settled());");
         Assert.IsFalse(code.Contains("internal double __Power", StringComparison.Ordinal), "A static field has no exact-value method.");
+
+        // Filtered projections of the record give its model their rule tests; wire code has none.
+        var model = Generated("ComputedModel.g.cs");
+        StringAssert.Contains(model, "public bool MatchesCharged => Energy > 1000.0 && Duration > 0.0;");
+        Assert.IsFalse(code.Contains("MatchesCharged", StringComparison.Ordinal), "Wire code has no rule test.");
     }
 
     private static Wire.Reactor Reactor(double energy, double duration, double? trim, long ticks, params double[] draws)
@@ -132,6 +137,10 @@ public sealed class GesComputedGeneratedCodeTests
             Assert.AreEqual(BitConverter.DoubleToInt64Bits(reactor.Power), BitConverter.DoubleToInt64Bits(model.Power));
             Assert.AreEqual(reactor.Steady, model.Steady);
             Assert.AreEqual(value, model.ToValue());
+
+            // The rule tests of the filtered projections; an absent trimmed value fails its rule.
+            Assert.AreEqual(reactor.Energy > 1000 && reactor.Duration > 0, model.MatchesCharged, "matchesCharged");
+            Assert.AreEqual(reactor.Trimmed is > 4, model.MatchesTrimmed, "matchesTrimmed");
         }
     }
 }

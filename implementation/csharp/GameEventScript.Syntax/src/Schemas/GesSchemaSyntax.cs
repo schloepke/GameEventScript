@@ -403,8 +403,16 @@ internal sealed class GesSchemaDeclarationSyntax
     // The routes of a network in declared order.
     internal GesSchemaRouteSyntax[] Routes { get; init; } = [];
 
-    // The fields a projection takes from its source, which State names, in written order.
+    // The fields a projection takes from its source, which State names, in written order; TakesAll without `as { … }`,
+    // where the projection takes every stored field of its source under its own name.
     internal GesSchemaTakenSyntax[] Taken { get; init; } = [];
+
+    internal bool TakesAll { get; init; }
+
+    // The rule of a filtered projection written `where`, and where the word starts; null without one.
+    internal GesSchemaExpressionSyntax? Filter { get; init; }
+
+    internal int FilterOffset { get; init; }
 
     // A handle declaration: its state schema (empty for a type without state), its form, the root without `@` of a type attached to
     // or keyed by one, the id of a plain type or the optional part of the others, the version kind and the revision's type, each

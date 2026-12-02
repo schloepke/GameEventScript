@@ -24,7 +24,7 @@ enum GesSwiftModelEmitter {
         prologue.blank()
         prologue.line("import GameEventScriptRuntime")
         for module in options.imports { prologue.line("import " + module) }
-        if GesComputedEmitter.usesMath(layout.types.map(\.computed)) { GesComputedLibrary.mathImport(&prologue) }
+        if GesComputedEmitter.usesMath(layout.types.map(\.derived)) { GesComputedLibrary.mathImport(&prologue) }
         prologue.blank()
         try GesModelPlanner.checkProtocols(layout, swift: true)
         var document = GesCodeDocument(
@@ -89,10 +89,10 @@ enum GesSwiftModelEmitter {
         }
         let handleMaps = GesModelPlanner.usesHandleMaps(layout)
         if options.bindings || valued { document.units.append(GesCodeUnit(owner: "") { code in supportType(&code, support, handleMaps) }) }
-        if layout.types.contains(where: { !$0.computed.isEmpty }) {
-            let values = options.bindings || valued || computed.needsValues(layout.types.map { ($0.name, $0.computed) })
-            let math = GesComputedEmitter.usesMath(layout.types.map(\.computed))
-            let spatial = GesComputedEmitter.usesSpatial(layout.types.map(\.computed))
+        if layout.types.contains(where: { !$0.derived.isEmpty }) {
+            let values = options.bindings || valued || computed.needsValues(layout.types.map { ($0.name, $0.derived) })
+            let math = GesComputedEmitter.usesMath(layout.types.map(\.derived))
+            let spatial = GesComputedEmitter.usesSpatial(layout.types.map(\.derived))
             document.units.append(GesCodeUnit(owner: "") { code in GesComputedLibrary.write(&code, computed.helper, swift: true, values: values, math: math, spatial: spatial) })
         }
         return document
@@ -205,7 +205,7 @@ enum GesSwiftModelEmitter {
         names.append(("hashValue", "the Hashable member hashValue"))
         names.append(("hash", "the Hashable member hash(into:)"))
         for constant in type.constants { names.append((constant.name, "the let " + constant.name)) }
-        GesComputedEmitter.names(type.computed, type.name, swift: true, &names)
+        GesComputedEmitter.names(type.derived, type.name, swift: true, &names)
         if bindings { names.append(("gesValue", "the generated member gesValue")) }
         if values != nil { names.append(("toValue", "the generated member toValue")) }
         if messageValues != nil { names.append(("toMessage", "the generated member toMessage")) }
@@ -243,7 +243,7 @@ enum GesSwiftModelEmitter {
             code.line("/// The key `\(key.field.name)`, which identifies the record in a keyed list.")
             code.line("\(access)var id: \(self.type(key.value)) { \(member(key.base)) }")
         }
-        computed.members(&code, type.name, type.computed, String(access.dropLast(access.hasSuffix(" ") ? 1 : 0)))
+        computed.members(&code, type.name, type.derived, String(access.dropLast(access.hasSuffix(" ") ? 1 : 0)))
         code.blank()
         let siblings = fields.contains { GesModelPlanner.sibling(fields, $0) != nil }
         code.line("/// Creates a record from its fields; an absent value defaults to nil, a list to empty and a field with a default to it\(siblings ? ", where nil takes the field it names" : "").")

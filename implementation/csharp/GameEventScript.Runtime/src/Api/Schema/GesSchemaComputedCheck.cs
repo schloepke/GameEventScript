@@ -15,6 +15,9 @@ internal sealed class GesResolvedComputed
 {
     internal string Name { get; init; } = "";
 
+    // For the rule test a generated model holds, `Matches<Projection>`: the filtered projection whose rule it is; empty otherwise.
+    internal string Projection { get; init; } = "";
+
     internal GesSchemaTypeKind Kind { get; init; }
 
     internal GesQuantityUnit Unit { get; init; }
@@ -122,6 +125,33 @@ internal sealed partial class GesFileScope
         }
 
         return resolved.ToArray();
+    }
+
+    // Checks the rule of a filtered projection like a computed Boolean of its source (specs/Schemas.md#filtered-projections):
+    // it reads the source's fields, computed ones included, and the constants of the projection's file; a projection as
+    // source offers its own fields. Lets are not taken by a projection, so the rule names none.
+    internal GesResolvedComputed ResolveFilter(GesResolvedDeclaration projection)
+    {
+        var source = projection.Source!;
+        var syntax = projection.Syntax;
+        var rule = new GesResolvedComputed
+        {
+            Name = "",
+            Kind = GesSchemaTypeKind.Boolean,
+            Offset = syntax.FilterOffset,
+            Scope = this,
+            Syntax = new GesSchemaFieldSyntax { Computed = syntax.Filter, Offset = syntax.FilterOffset }
+        };
+        var context = new ComputedContext(source, new List<GesResolvedComputed>(source.Computed), rule);
+        var result = CheckExpression(syntax.Filter!, context).Node;
+        if (result.Type != GesComputedType.Boolean)
+            throw Error(Code.InvalidExpression, syntax.Filter!.Offset, $"The rule of '{projection.Name}' gives a {Describe(result)}; a rule is a Boolean.");
+        CheckAlone(syntax.Filter!, result, alone: true);
+        Guard(result, []);
+        if (result.MayBeAbsent)
+            throw Error(Code.ComputedMayBeAbsent, syntax.Filter!.Offset, $"The rule of '{projection.Name}' reads an optional field that may be absent; guard it with has value or give a fallback with default.");
+        rule.Expression = result;
+        return rule;
     }
 
     // Which reads `has value` proves present, and which nodes may give nothing for an absent optional field. A `has value` of a

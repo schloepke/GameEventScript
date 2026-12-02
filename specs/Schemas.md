@@ -80,7 +80,8 @@ constant    = "constant" "$" ConstantName "be" literal
 parameter   = "parameter" LowerName ":" ( ":Number" | ":Percentage" | quantity )
 schema      = "schema" ":" TypeName "as" "{" { field | let | with } "}"
 with        = "with" ":" TypeName [ "all" "optional" ] [ "without" "(" LowerName { "," LowerName } ")" ]
-projection  = "projection" ":" TypeName "of" ":" TypeName "as" "{" [ taken { sep taken } [ sep ] ] "}"
+projection  = "projection" ":" TypeName "of" ":" TypeName ( "as" "{" [ taken { sep taken } [ sep ] ] "}" [ "where" expression ]
+              | "where" expression )
 taken       = LowerName [ ":" LowerName { "." LowerName } ]
 let         = "let" LowerName "be" ( literal | "$" ConstantName )
 message     = "message" MessageName "(" [ argument { "," argument } ] ")" [ "tags" tagset ]
@@ -262,7 +263,8 @@ A source is a sequence of declarations in any order; a reference may come before
 - **`handle @Name of :State with id ...`** declares a [handle type](#handles): a reference to an object that lives
   outside the host, optionally with the schema of its state. *Since: Unreleased.*
 - **`projection :Name of :Source as { ... }`** declares a [projection](#projections): a schema of fields selected from
-  another schema, through which a handle can be read. *Since: Unreleased.*
+  another schema, through which a handle can be read; `where rule` makes it a
+  [filtered projection](#filtered-projections). *Since: Unreleased.*
 
 Schemas, tag sets and networks share one namespace across all sources, the data namespace; messages and message sets
 share the other, the message namespace. Handle types, always written with `@`, have a third, so `handle @Unit of :Unit`
@@ -990,7 +992,8 @@ schema :UnitDisplay as { name: :Text max 64, kinds: :List(:Text max 16) max 8, i
 ```
 
 and has the same [canonical form](#canonical-form) and hash: the canonical form writes the taken fields, never the
-source or the paths. A projection shares the data namespace with schemas.
+source or the paths; only the rule of a [filtered projection](#filtered-projections) adds to it. A projection shares
+the data namespace with schemas.
 
 **Relation to `with ... without`.** `with :Composition without (mass, presentation)` also makes a flat schema with a
 subset of fields, but from inside: the new schema owns its fields, may add its own and does not know that it relates to
@@ -1033,6 +1036,42 @@ change: both sides must agree on what a handle lets them read.
 field of type `@Name(:P)` reaches the handle type and `:P`, never the state schema. A model root that is the state of a
 handle type for which [stores](#model-stores) are generated also reaches the projections of that handle type, so a
 store can offer them.
+
+#### Filtered projections
+
+A projection with `where` holds only the entries of its source that pass a rule, such as the units that overheat:
+
+```gess
+schema :HeatState as {
+  temperature: :Quantity(K) between 0K and 2000K step 1K
+  limit: :Quantity(K) between 0K and 2000K step 1K
+  label: :Text max 32 optional
+  hot: :Boolean computed by temperature > limit
+}
+
+projection :Overheating of :HeatState as { temperature, limit } where temperature > limit
+projection :Hot of :HeatState where hot
+```
+
+The rule is an expression of [computed fields](#computed-fields) that gives a Boolean. It reads every field of the
+projection's immediate source by its name there, computed fields included, whether the projection takes it or not,
+and the constants and parameters of the projection's file; the source's lets are not visible. The rule of a projection of
+a projection reads the inner projection's fields under their names there. A rule that gives no Boolean is
+`schema.invalidExpression`, a name that is no field of the source `schema.unknownName`, and a rule that may give nothing
+because an optional field it reads is absent `schema.computedMayBeAbsent`: guard the read with `has value` or give a
+fallback with `default`.
+
+Without `as { ... }` a filtered projection takes every stored field of its source under its own name, in the source's
+order; computed fields are never taken. At least one of `as` and `where` is written, otherwise `schema.syntax`.
+
+The rule does not change the fields: a filtered projection encodes, binds and generates like the projection without
+it. It does change the hash, since two projections with the same fields and different rules hold different entries:
+the [canonical form](#canonical-form) adds the rules of the projection and of every projection it selects from.
+
+**Generation.** A [model type](#model-types) gets one Boolean member per filtered projection whose immediate source it
+is, `MatchesHot` in C# and `matchesHot` in Swift, that tests the projection's own rule on the record like a computed
+field; a projection of a projection is tested on the inner projection's model. Their names take part in the collision
+check of the type's members. Wire code has no rule tests.
 
 ### Constraints
 
@@ -1151,8 +1190,8 @@ Source errors use the phase `schema` with line and column, in the manner of
 | `schema.packedField` | a [packed schema](#packed-schemas) holds a field without a fixed width, an `optional` field, a key, a union or a computed field |
 | `schema.packedTooWide` | a packed schema's fields take more than 64 bits or more than its declared `packed(n)` |
 | `schema.invalidAbstract` | an abstract schema is a field type, list element, union alternative, a bound or checked root, or a model root |
-| `schema.computedMayBeAbsent` | a required [computed field](#computed-fields) reads an optional field that may be absent without `has value` or `default` |
-| `schema.invalidExpression` | a [computed field](#computed-fields) has another type than its expression, constraints, a key or optional Boolean, reads a type or name it cannot (a later computed field, a union, a reserved GES name without backticks, an optional list in an aggregate), gives `hypot` or `atan2` another number of arguments, combines operands without a value, or a sum of quantities or percentages stands inside arithmetic |
+| `schema.computedMayBeAbsent` | a required [computed field](#computed-fields) or the rule of a [filtered projection](#filtered-projections) reads an optional field that may be absent without `has value` or `default` |
+| `schema.invalidExpression` | a [computed field](#computed-fields) has another type than its expression, constraints, a key or optional Boolean, reads a type or name it cannot (a later computed field, a union, a reserved GES name without backticks, an optional list in an aggregate), gives `hypot` or `atan2` another number of arguments, combines operands without a value, or a sum of quantities or percentages stands inside arithmetic; the rule of a [filtered projection](#filtered-projections) gives no Boolean |
 | `schema.invalidRoute` | a [network route](Network.md#declaration) breaks its rules |
 | `schema.duplicateRoute` | a [network route](Network.md#declaration) repeats a root with the same side and verb, or a second `owns` names the same handle type |
 | `schema.invalidHandle` | a [handle declaration](#handles) has a bound that is no literal or constant, a revision `max` that is no literal or constant, a hash other than `#ges`, `#sha256` or `#sha1`, a state that is not a declared non-abstract schema, a root that is no declared handle type or has a root itself, `versioned by hash(#ges)` without a state, or a role; a `~` on a type without a version; a Map key other than one handle type without `~`; an `owns` route of an attached type |
@@ -1289,6 +1328,11 @@ When the state schema has [projections](#projections) in the schema set, the lin
 with the projection's schema hash, so a Program and a host agree on what each projection reads; without projections the
 link hash is unchanged. A projection's own canonical form is that of a schema with its taken fields, under its own name.
 *Since: Unreleased — projections.*
+A [filtered projection](#filtered-projections) adds, after those fields, one `where <rule>` line per rule of the
+projection and of the projections it selects from, the innermost source's first, in the prefix form of computed fields.
+Each `where` line is followed by the fields of its source that the rule reads, directly or through computed fields, in
+the source's order: `reads field ...` as a `field` line and `reads computed ...` as a `computed` line, so a change of
+what the rule reads changes the hash. *Since: Unreleased — filtered projections.*
 
 A message set writes one `argument` line per [parameter](#set-parameters) after its `messages` line, before its `member`
 lines; a set without parameters writes none, so its form stays that of 0.6.0.

@@ -28,7 +28,7 @@ internal static partial class GesSwiftModelEmitter
         prologue.Blank();
         prologue.Line("import GameEventScriptRuntime");
         foreach (var module in options.Imports) prologue.Line("import " + module);
-        if (GesComputedEmitter.UsesMath(layout.Types.ConvertAll(type => type.Computed))) GesComputedLibrary.MathImport(prologue);
+        if (GesComputedEmitter.UsesMath(layout.Types.ConvertAll(type => type.Derived))) GesComputedLibrary.MathImport(prologue);
         prologue.Blank();
         GesModelPlanner.CheckProtocols(layout, swift: true);
         var document = new GesCodeDocument
@@ -79,14 +79,14 @@ internal static partial class GesSwiftModelEmitter
             document.Units.Add(new GesCodeUnit("", code => GesSchemaSetReference.WriteSwift(code, setName, access, layout.Sources, [], networks: false)));
         var handleMaps = GesModelPlanner.UsesHandleMaps(layout);
         if (options.Bindings || valued) document.Units.Add(new GesCodeUnit("", code => Support(code, support, handleMaps)));
-        if (layout.Types.Exists(type => type.Computed.Length > 0))
+        if (layout.Types.Exists(type => type.Derived.Length > 0))
             document.Units.Add(new GesCodeUnit("", code => GesComputedLibrary.Write(
                 code,
                 computed.HelperName,
                 swift: true,
-                options.Bindings || valued || computed.NeedsValues(layout.Types.ConvertAll(type => (type.Name, type.Computed))),
-                GesComputedEmitter.UsesMath(layout.Types.ConvertAll(type => type.Computed)),
-                GesComputedEmitter.UsesSpatial(layout.Types.ConvertAll(type => type.Computed)))));
+                options.Bindings || valued || computed.NeedsValues(layout.Types.ConvertAll(type => (type.Name, type.Derived))),
+                GesComputedEmitter.UsesMath(layout.Types.ConvertAll(type => type.Derived)),
+                GesComputedEmitter.UsesSpatial(layout.Types.ConvertAll(type => type.Derived)))));
         return document;
     }
 
@@ -201,7 +201,7 @@ internal static partial class GesSwiftModelEmitter
         names.Add(("hashValue", "the Hashable member hashValue"));
         names.Add(("hash", "the Hashable member hash(into:)"));
         foreach (var constant in type.Constants) names.Add((constant.Name, "the let " + constant.Name));
-        GesComputedEmitter.Names(type.Computed, type.Name, swift: true, names);
+        GesComputedEmitter.Names(type.Derived, type.Name, swift: true, names);
         if (bindings) names.Add(("gesValue", "the generated member gesValue"));
         if (values is not null) names.Add(("toValue", "the generated member toValue"));
         if (messageValues is not null) names.Add(("toMessage", "the generated member toMessage"));
@@ -239,7 +239,7 @@ internal static partial class GesSwiftModelEmitter
             code.Line($"{access}var id: {Type(key.Value)} {{ {Member(key.Base)} }}");
         }
 
-        computed.Members(code, type.Name, type.Computed, access.TrimEnd());
+        computed.Members(code, type.Name, type.Derived, access.TrimEnd());
 
         code.Blank();
         var siblings = fields.Exists(field => GesModelPlanner.Sibling(fields, field) is not null);

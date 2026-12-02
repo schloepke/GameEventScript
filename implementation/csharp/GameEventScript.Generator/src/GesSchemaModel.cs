@@ -57,6 +57,13 @@ internal sealed class GesModelType
     // The fields written `computed by`, which models derive from their other fields.
     internal GesResolvedComputed[] Computed = [];
 
+    // The rule tests of the filtered projections that select from this type, one Boolean per projection in declared order,
+    // which models derive like computed fields (specs/Schemas.md#filtered-projections).
+    internal GesResolvedComputed[] Matches = [];
+
+    // The computed fields and rule tests together, which the helper library serves.
+    internal GesResolvedComputed[] Derived => Matches.Length == 0 ? Computed : [.. Computed, .. Matches];
+
     // The wire layout of a packed schema, whose fields' encodings place them in its word; null for other types.
     internal GesSchemaLayout? Packed;
 
@@ -235,7 +242,16 @@ internal static class GesModelLayoutBuilder
         var types = new List<GesModelType>();
         foreach (var schema in reached.Values)
         {
-            var type = new GesModelType { Name = schema.Name, Hash = schema.Hash, Kind = schema.Kind, Lookup = set.RootName(schema), Constants = GesLayoutConstant.Of(schema), Computed = schema.Declaration.Computed };
+            var type = new GesModelType
+            {
+                Name = schema.Name,
+                Hash = schema.Hash,
+                Kind = schema.Kind,
+                Lookup = set.RootName(schema),
+                Constants = GesLayoutConstant.Of(schema),
+                Computed = schema.Declaration.Computed,
+                Matches = Matches(set, schema.Declaration),
+            };
             if (schema.PackedWidth > 0) type.Packed = GesSchemaLayoutBuilder.Build(set, [set.RootName(schema)], new GesSchemaParameters());
             foreach (var info in schema.Fields)
             {
@@ -292,6 +308,28 @@ internal static class GesModelLayoutBuilder
 
         RenameLent(layout);
         return layout;
+    }
+
+    // The rule tests of the set's filtered projections whose immediate source is the declaration.
+    private static GesResolvedComputed[] Matches(GesSchemaSet set, GesResolvedDeclaration source)
+    {
+        var matches = new List<GesResolvedComputed>();
+        foreach (var schema in set.Schemas)
+        {
+            if (schema.Declaration.Source != source || schema.Declaration.Filter is not { } filter) continue;
+            matches.Add(new GesResolvedComputed
+            {
+                Name = "matches" + schema.Name,
+                Projection = schema.Name,
+                Kind = GesSchemaTypeKind.Boolean,
+                Expression = filter.Expression,
+                Offset = filter.Offset,
+                Scope = filter.Scope,
+                Syntax = filter.Syntax
+            });
+        }
+
+        return matches.ToArray();
     }
 
     // A projection converts from its source and every schema below it that the layout holds. Each path starts in the nearest
@@ -648,6 +686,7 @@ internal static class GesModelLayoutJson
             if (type.Kind == GesSchemaKind.Messages) json.Strings("members", type.Members);
             GesSchemaLayoutJson.Constants(json, type.Constants);
             GesSchemaLayoutJson.Computed(json, type.Computed);
+            GesSchemaLayoutJson.Matches(json, type.Matches);
             if (type.Takes.Count > 0) json.Strings("takes", type.Takes);
             if (type.Conversions.Count > 0)
             {

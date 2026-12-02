@@ -560,6 +560,12 @@ internal sealed class GesResolvedDeclaration
 
     internal GesResolvedField[][] Paths { get; set; } = [];
 
+    // The checked rule of a filtered projection over its source's fields, a Boolean; null without `where`.
+    internal GesResolvedComputed? Filter { get; set; }
+
+    // Whether this projection or a projection it selects from has a rule.
+    internal bool IsFiltered => Filter is not null || Source?.IsFiltered == true;
+
     // Whether this schema is a projection that narrows the other: the other is its source or a schema its source narrows.
     internal bool Narrows(GesResolvedDeclaration other)
     {
@@ -874,7 +880,10 @@ internal sealed partial class GesFileScope
     internal void ComposeProjection(GesResolvedDeclaration declaration)
     {
         var source = declaration.Source!;
-        var taken = declaration.Syntax.Taken;
+        var syntax = declaration.Syntax;
+        var taken = syntax.TakesAll
+            ? Array.ConvertAll(source.Fields, field => new GesSchemaTakenSyntax { Name = field.Name, Path = [field.Name], PathOffsets = [syntax.StateOffset], Offset = syntax.StateOffset })
+            : syntax.Taken;
         var fields = new GesResolvedField[taken.Length];
         var paths = new GesResolvedField[taken.Length][];
         var names = new HashSet<string>(StringComparer.Ordinal);
@@ -934,6 +943,7 @@ internal sealed partial class GesFileScope
                 throw Error(Code.InvalidDefault, taken[index].Offset, $"'{fields[index].Name}' defaults to '{fallback.Name}', which '{declaration.Name}' does not take under its name.");
         declaration.Fields = fields;
         declaration.Paths = paths;
+        if (syntax.Filter is not null) declaration.Filter = ResolveFilter(declaration);
     }
 
     // The computed fields in written order: own ones, and those of a schema taken by `with` where the `with` stands, without
@@ -1497,20 +1507,8 @@ internal static class GesSchemaCanonical
                 builder.Append('\n');
                 foreach (var let in declaration.Lets) builder.Append("let ").Append(let.Name).Append(' ').Append(LetKind(let)).Append(' ').Append(let.Value.Canonical).Append('\n');
                 foreach (var field in declaration.Fields) WriteField("field ", field, builder);
-                foreach (var computed in declaration.Computed)
-                {
-                    builder.Append("computed ").Append(computed.Name).Append(' ').Append(computed.Kind switch
-                    {
-                        GesSchemaTypeKind.Quantity => "Quantity(" + computed.Unit.ToTypeName() + ")",
-                        _ when computed.IsSpatial && computed.Unit != GesQuantityUnit.UnitNone => computed.Kind + "(" + computed.Unit.ToTypeName() + ")",
-                        _ => computed.Kind.ToString()
-                    });
-                    if (computed.Optional) builder.Append(" optional");
-                    builder.Append(' ');
-                    GesComputedCanonical.Write(computed.Expression, builder);
-                    builder.Append('\n');
-                }
-
+                foreach (var computed in declaration.Computed) WriteComputed(computed, builder);
+                WriteFilters(declaration, builder);
                 break;
             case GesSchemaKind.Message:
                 builder.Append("message ").Append(declaration.Name);
@@ -1529,6 +1527,59 @@ internal static class GesSchemaCanonical
                 foreach (var member in declaration.Members) builder.Append("member ").Append(member.Name).Append('\n');
                 break;
         }
+    }
+
+    // The rules a filtered projection's entries pass, innermost first. Each `where` line is followed by the fields of its
+    // source that the rule reads, directly or through computed fields, in the source's order, so the hash covers them too.
+    private static void WriteFilters(GesResolvedDeclaration declaration, StringBuilder builder)
+    {
+        if (declaration.Source is not { } source) return;
+        WriteFilters(source, builder);
+        if (declaration.Filter is not { } filter) return;
+        builder.Append("where ");
+        GesComputedCanonical.Write(filter.Expression, builder);
+        builder.Append('\n');
+        var read = new HashSet<string>(StringComparer.Ordinal);
+        CollectReads(filter.Expression, source, read);
+        foreach (var field in source.Fields)
+        {
+            if (read.Contains(field.Name)) WriteField("reads field ", field, builder);
+        }
+
+        foreach (var computed in source.Computed)
+        {
+            if (!read.Contains(computed.Name)) continue;
+            builder.Append("reads ");
+            WriteComputed(computed, builder);
+        }
+    }
+
+    // The source fields a rule names, and those the computed fields it names read in turn.
+    private static void CollectReads(GesComputedNode node, GesResolvedDeclaration source, HashSet<string> read)
+    {
+        if (node.Op == GesComputedOp.Field && read.Add(node.Path[0]))
+        {
+            foreach (var computed in source.Computed)
+            {
+                if (computed.Name == node.Path[0]) CollectReads(computed.Expression, source, read);
+            }
+        }
+
+        foreach (var child in node.Children) CollectReads(child, source, read);
+    }
+
+    private static void WriteComputed(GesResolvedComputed computed, StringBuilder builder)
+    {
+        builder.Append("computed ").Append(computed.Name).Append(' ').Append(computed.Kind switch
+        {
+            GesSchemaTypeKind.Quantity => "Quantity(" + computed.Unit.ToTypeName() + ")",
+            _ when computed.IsSpatial && computed.Unit != GesQuantityUnit.UnitNone => computed.Kind + "(" + computed.Unit.ToTypeName() + ")",
+            _ => computed.Kind.ToString()
+        });
+        if (computed.Optional) builder.Append(" optional");
+        builder.Append(' ');
+        GesComputedCanonical.Write(computed.Expression, builder);
+        builder.Append('\n');
     }
 
     private static void WriteField(string prefix, GesResolvedField field, StringBuilder builder)

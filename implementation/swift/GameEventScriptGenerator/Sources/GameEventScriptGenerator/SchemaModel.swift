@@ -38,6 +38,11 @@ struct GesModelType {
     var takes: [String] = []
     /// The fields written `computed by`, which models derive from their other fields.
     var computed: [GesSchemaComputedFieldInfo] = []
+    /// The rule tests of the filtered projections that select from this type, one Boolean per projection in declared order,
+    /// which models derive like computed fields (specs/Schemas.md#filtered-projections).
+    var matches: [GesSchemaComputedFieldInfo] = []
+    /// The computed fields and rule tests together, which the helper library serves.
+    var derived: [GesSchemaComputedFieldInfo] { matches.isEmpty ? computed : computed + matches }
 
     // The wire layout of a packed schema, whose fields' encodings place them in its word; nil for other types.
     var packed: GesSchemaLayout?
@@ -191,6 +196,7 @@ enum GesModelLayoutBuilder {
             let schema = reached[name]!
             var type = GesModelType(name: schema.name, hash: schema.hash, kind: schema.kind, lookup: set.rootName(of: schema), constants: GesLayoutConstant.of(schema))
             type.computed = schema.computedFields
+            type.matches = set.schemas.compactMap { $0.source === schema ? $0.match : nil }
             if schema.packedWidth > 0 { type.packed = try GesSchemaLayoutBuilder.build(set, roots: [set.rootName(of: schema)], parameters: GesSchemaParameters()) }
             for info in schema.fields {
                 let field = try self.field(info.name, info.name, info.alternatives)
@@ -510,6 +516,7 @@ enum GesModelLayoutJson {
             if type.kind == .messages { json.strings("members", type.members) }
             GesSchemaLayoutJson.constants(&json, type.constants)
             GesSchemaLayoutJson.computed(&json, type.computed)
+            GesSchemaLayoutJson.matches(&json, type.matches)
             if !type.takes.isEmpty { json.strings("takes", type.takes) }
             if !type.conversions.isEmpty {
                 json.beginArray("conversions")

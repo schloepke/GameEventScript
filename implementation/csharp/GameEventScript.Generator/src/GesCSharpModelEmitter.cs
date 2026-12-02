@@ -93,14 +93,14 @@ internal static partial class GesCSharpModelEmitter
         var data = GesModelPlanner.UsesData(layout);
         var handleMaps = GesModelPlanner.UsesHandleMaps(layout);
         document.Units.Add(new GesCodeUnit("", code => Support(code, support, options.Bindings || valued, geometry, data, handleMaps)));
-        if (layout.Types.Exists(type => type.Computed.Length > 0))
+        if (layout.Types.Exists(type => type.Derived.Length > 0))
             document.Units.Add(new GesCodeUnit("", code => GesComputedLibrary.Write(
                 code,
                 computed.HelperName,
                 swift: false,
-                options.Bindings || valued || computed.NeedsValues(layout.Types.ConvertAll(type => (type.Name, type.Computed))),
-                GesComputedEmitter.UsesMath(layout.Types.ConvertAll(type => type.Computed)),
-                GesComputedEmitter.UsesSpatial(layout.Types.ConvertAll(type => type.Computed)))));
+                options.Bindings || valued || computed.NeedsValues(layout.Types.ConvertAll(type => (type.Name, type.Derived))),
+                GesComputedEmitter.UsesMath(layout.Types.ConvertAll(type => type.Derived)),
+                GesComputedEmitter.UsesSpatial(layout.Types.ConvertAll(type => type.Derived)))));
         return document;
     }
 
@@ -273,7 +273,7 @@ internal static partial class GesCSharpModelEmitter
         }
 
         foreach (var constant in type.Constants) names.Add((GesSchemaPlanner.Pascal(constant.Name), "the let " + constant.Name));
-        GesComputedEmitter.Names(type.Computed, type.Name, swift: false, names);
+        GesComputedEmitter.Names(type.Derived, type.Name, swift: false, names);
         GesSchemaPlanner.Unique(type.Name, names, GesModelPlanner.TopLevel(layout, swift: false));
 
         code.Line(type.Kind == GesSchemaKind.Message
@@ -319,7 +319,7 @@ internal static partial class GesCSharpModelEmitter
             code.Line($"public {Type(field.Value)} {field.Base} {{ get; set; }}{(initial.Length > 0 ? " = " + initial + ";" : "")}");
         }
 
-        computed.Members(code, type.Name, type.Computed, "public");
+        computed.Members(code, type.Name, type.Derived, "public");
 
         code.Blank();
         code.Line("/// <summary>Compares every field by value.</summary>");

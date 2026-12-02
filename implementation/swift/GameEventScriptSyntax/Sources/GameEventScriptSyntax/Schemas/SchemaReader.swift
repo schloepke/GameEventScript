@@ -281,7 +281,8 @@
         return result
     }
 
-    /// `projection :Name of :Source as { name, alias: path.to.field }`: the fields a projection takes, separated like fields.
+    /// `projection :Name of :Source [as { name, alias: path.to.field }] [where rule]`: the fields a projection takes, separated
+    /// like fields, and the rule an entry of a filtered projection meets; at least one of them.
     private mutating func projection(_ offset: Int) throws -> GesSchemaDeclarationSyntax {
         var result = GesSchemaDeclarationSyntax()
         result.kind = .projection
@@ -293,6 +294,27 @@
         result.stateOffset = position
         result.state = try typeName()
         skipSpaces()
+        let hasTaken = atWord("as")
+        if hasTaken {
+            result.taken = try projectionTaken()
+            skipSpaces()
+        }
+        if !atWord("where") {
+            if !hasTaken { throw failure("Expected 'as' or 'where'.") }
+            return result
+        }
+        result.filterOffset = position
+        _ = word()
+        skipTrivia()
+        expressionNesting = 0
+        result.filter = try readExpression()
+        result.takesAll = !hasTaken
+        return result
+    }
+
+    /// `as { name, alias: path.to.field }` of a projection.
+    private mutating func projectionTaken() throws -> [GesSchemaTakenSyntax] {
+        var result: [GesSchemaTakenSyntax] = []
         try expectWord("as")
         skipTrivia()
         try expect(123)
@@ -314,7 +336,7 @@
                 } while consume(46)
                 skipSpaces()
             }
-            result.taken.append(taken)
+            result.append(taken)
             try endEntry(125)
             skipSeparators()
         }

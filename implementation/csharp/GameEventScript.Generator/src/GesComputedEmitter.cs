@@ -52,8 +52,9 @@ internal sealed partial class GesComputedEmitter
     {
         foreach (var field in computed)
         {
-            names.Add((Property(field.Name, type, swift), "the computed field " + field.Name));
-            names.Add((Method(field.Name, type, swift), "the value of the computed field " + field.Name));
+            var what = field.Projection.Length > 0 ? "the rule test of :" + field.Projection : "the computed field " + field.Name;
+            names.Add((Property(field.Name, type, swift), what));
+            names.Add((Method(field.Name, type, swift), "the value of " + what));
         }
     }
 
@@ -147,6 +148,14 @@ internal sealed partial class GesComputedEmitter
     private void Summary(GesSchemaPlanner.Code code, GesResolvedComputed field)
     {
         var spelling = Spelling(field);
+        if (field.Projection.Length > 0)
+        {
+            code.Line(_swift
+                ? $"/// Whether this entry passes the rule of `:{field.Projection}`, `{spelling}`; false where the rule gives nothing."
+                : $"/// <summary>Whether this entry passes the rule of <c>:{Escape(field.Projection)}</c>, <c>{Escape(spelling)}</c>; false where the rule gives nothing.</summary>");
+            return;
+        }
+
         code.Line(_swift
             ? $"/// `{field.Name}` computed by `{spelling}`; {Absent(field)}."
             : $"/// <summary><c>{Escape(field.Name)}</c> computed by <c>{Escape(spelling)}</c>; {Absent(field)}.</summary>");

@@ -571,7 +571,8 @@ internal sealed partial class GesSchemaSourceReader
         return type;
     }
 
-    // `projection :Name of :Source as { name, alias: path.to.field }`: the fields a projection takes, separated like fields.
+    // `projection :Name of :Source [as { name, alias: path.to.field }] [where rule]`: the fields a projection takes, separated
+    // like fields, and the rule an entry of a filtered projection meets; at least one of them.
     private GesSchemaDeclarationSyntax ReadProjection(int offset)
     {
         var name = ReadTypeName();
@@ -581,6 +582,36 @@ internal sealed partial class GesSchemaSourceReader
         var sourceOffset = _position;
         var source = ReadTypeName();
         SkipSpaces();
+        var taken = AtWord("as") ? ReadTaken() : null;
+        if (taken is not null) SkipSpaces();
+        if (!AtWord("where"))
+        {
+            if (taken is null) throw Failure("Expected 'as' or 'where'.");
+            return new GesSchemaDeclarationSyntax { Kind = GesSchemaDeclarationKind.Projection, Name = name, Offset = offset, State = source, StateOffset = sourceOffset, Taken = taken };
+        }
+
+        var filterOffset = _position;
+        ReadWord();
+        SkipContinuation();
+        _expressionNesting = 0;
+        var filter = ReadExpression();
+        return new GesSchemaDeclarationSyntax
+        {
+            Kind = GesSchemaDeclarationKind.Projection,
+            Name = name,
+            Offset = offset,
+            State = source,
+            StateOffset = sourceOffset,
+            Taken = taken ?? [],
+            TakesAll = taken is null,
+            Filter = filter,
+            FilterOffset = filterOffset
+        };
+    }
+
+    // `as { name, alias: path.to.field }` of a projection.
+    private GesSchemaTakenSyntax[] ReadTaken()
+    {
         ExpectWord("as");
         SkipTrivia();
         Expect('{');
@@ -612,7 +643,7 @@ internal sealed partial class GesSchemaSourceReader
             SkipSeparators();
         }
 
-        return new GesSchemaDeclarationSyntax { Kind = GesSchemaDeclarationKind.Projection, Name = name, Offset = offset, State = source, StateOffset = sourceOffset, Taken = taken.ToArray() };
+        return taken.ToArray();
     }
 
     // `@Name` of a handle type, returned without `@`.

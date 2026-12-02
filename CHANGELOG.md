@@ -81,6 +81,11 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   projection models convert from their sources (`UnitDisplay(composition)`, C# `UnitDisplay.From`), and generated
   stores keep an index per projection (`units.index(UnitDisplay.self)`, C# `UnitDisplayIndex`), built on
   `GesStore.Index(projection)` (Swift `index(_:)`); `GesHandleType.Projections` and `GesSchema.Source` describe them.
+- Filtered projections: `projection :Overheating of :HeatState as { temperature, limit } where temperature > limit`, or
+  `projection :Hot of :HeatState where hot` with all stored fields, add a Boolean rule over the source's fields,
+  computed fields included (`schema.invalidExpression`, `schema.computedMayBeAbsent`). The rule and the fields it reads
+  enter the canonical form and hash, and generated source models test it with `MatchesHot` (Swift `matchesHot`)
+  (specs/Schemas.md#filtered-projections).
 - Network `owns` routes name the projection the other side reads and whether the owner sends state along:
   `server owns @Unit as :UnitPublic sending state`. Routes from the owner must carry that projection or a narrower one
   (`schema.invalidProjection`) and cannot pin revision handles (`schema.invalidHandle`); both enter the network hash

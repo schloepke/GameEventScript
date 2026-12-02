@@ -119,10 +119,10 @@ enum GesCSharpModelEmitter {
         let data = GesModelPlanner.usesData(layout)
         let handleMaps = GesModelPlanner.usesHandleMaps(layout)
         document.units.append(GesCodeUnit(owner: "") { code in supportType(&code, support, conversions: conversions, geometry: geometry, data: data, handleMaps: handleMaps) })
-        if layout.types.contains(where: { !$0.computed.isEmpty }) {
-            let values = options.bindings || valued || computed.needsValues(layout.types.map { ($0.name, $0.computed) })
-            let math = GesComputedEmitter.usesMath(layout.types.map(\.computed))
-            let spatial = GesComputedEmitter.usesSpatial(layout.types.map(\.computed))
+        if layout.types.contains(where: { !$0.derived.isEmpty }) {
+            let values = options.bindings || valued || computed.needsValues(layout.types.map { ($0.name, $0.derived) })
+            let math = GesComputedEmitter.usesMath(layout.types.map(\.derived))
+            let spatial = GesComputedEmitter.usesSpatial(layout.types.map(\.derived))
             document.units.append(GesCodeUnit(owner: "") { code in GesComputedLibrary.write(&code, computed.helper, swift: false, values: values, math: math, spatial: spatial) })
         }
         return document
@@ -269,7 +269,7 @@ enum GesCSharpModelEmitter {
             nested(field.value, &names, field.field.name)
         }
         for constant in type.constants { names.append((GesSchemaPlanner.pascal(constant.name), "the let " + constant.name)) }
-        GesComputedEmitter.names(type.computed, type.name, swift: false, &names)
+        GesComputedEmitter.names(type.derived, type.name, swift: false, &names)
         try GesSchemaPlanner.unique(type.name, names, GesModelPlanner.topLevel(layout, swift: false))
 
         code.line(
@@ -324,7 +324,7 @@ enum GesCSharpModelEmitter {
             }
             code.line("public \(self.type(field.value)) \(field.base) { get; set; }\(initial.isEmpty ? "" : " = " + initial + ";")")
         }
-        computed.members(&code, type.name, type.computed, "public")
+        computed.members(&code, type.name, type.derived, "public")
         code.blank()
         code.line("/// <summary>Compares every field by value.</summary>")
         code.line("/// <param name=\"other\">The other record.</param>")

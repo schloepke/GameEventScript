@@ -146,6 +146,20 @@ enum GesSchemaLayoutJson {
         json.endArray()
     }
 
+    /// The rule tests of filtered projections over a model type: the projection and its checked rule.
+    static func matches(_ json: inout Writer, _ matches: [GesSchemaComputedFieldInfo]) {
+        if matches.isEmpty { return }
+        json.beginArray("matches")
+        for match in matches {
+            json.beginObject()
+            json.string("projection", match.projection)
+            json.key("rule")
+            expression(&json, match.tree, element: false)
+            json.endObject()
+        }
+        json.endArray()
+    }
+
     private static func expression(_ json: inout Writer, _ node: GesComputedNode, element: Bool) {
         if element { json.beginObject() } else { json.beginValueObject() }
         json.string("op", node.op.name)

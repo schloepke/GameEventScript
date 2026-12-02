@@ -204,6 +204,12 @@ namespace GameEventScript.Tests.Generator.Computed.Model
         /// <summary>The exact GES value of <c>settled</c>, which other computed fields read.</summary>
         internal GesComputed.Value __Settled() => GesComputed.Add(GesComputed.Floor(GesComputed.Divide(GesComputed.Read(this.Ticks), GesComputed.Integer(3), true, true, true)), GesComputed.Integer(1), true, true);
 
+        /// <summary>Whether this entry passes the rule of <c>:Charged</c>, <c>energy &gt; 1kJ and duration &gt; 0s</c>; false where the rule gives nothing.</summary>
+        public bool MatchesCharged => Energy > 1000.0 && Duration > 0.0;
+
+        /// <summary>Whether this entry passes the rule of <c>:Trimmed</c>, <c>trimmed has value and trimmed &gt; 4</c>; false where the rule gives nothing.</summary>
+        public bool MatchesTrimmed => !double.IsNaN((Trimmed ?? double.NaN)) && (Trimmed ?? double.NaN) > 4.0;
+
         /// <summary>Compares every field by value.</summary>
         /// <param name="other">The other record.</param>
         /// <returns>Whether both hold equal values.</returns>

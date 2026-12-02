@@ -475,7 +475,18 @@ resolver answers in any order, and the host checks the answer and sorts it into 
   type has no parts, so a root lists none.
 - **Cache.** The host asks once per type and root and handler invocation, also across pauses, and every later read of
   the same store in that invocation reuses the answer. `[:values]` and `[:entries]` read the states of the listed
-  handles through the [cache](#handles), resolving the uncached ones in one batch in key order.
+  handles through the [cache](#handles), resolving the uncached ones in one batch in key order; a
+  [lazy read](Language.md#lazy-store-reads) resolves them as the iteration reaches them, up to 32 at a time.
+- **Enumeration.** A resolver may also enumerate its entries with their states in key order (C# `Enumerate`, Swift
+  `enumerate`); the default, no enumeration, lists through `Handles` as above. A read of states, the first of its type
+  and root in the invocation, prefers the enumeration: a lazy read takes one entry at a time and disposes the
+  enumeration when it ends early, any other read drains it. Each handle must be of the read type and root and come
+  strictly after the one before it in key order; each state is checked like a resolver's answer, a version on the
+  handle being its state's version, and kept for the invocation unless it already holds one. A throwing enumeration or
+  a failed check fails the handler with `runtime.handleResolveFailed`. A completed enumeration is the invocation's
+  answer for the handles, so later reads reuse it. `GesStore` and internal stores enumerate; a view of a network cache
+  does not. A native source enumerates the state of the batch it last reported plus the host's own commits, like its
+  reads ([Sources](#sources)).
 - **Compiler.** A host may tell the compiler which types enumerate (C# `GesProgramBuilder.WithEnumerableHandleTypes`,
   Swift `withEnumerableHandleTypes`); a store read of another type then compiles with the warning
   `validate.handleTypeNotEnumerable`. Without it the compiler does not warn.

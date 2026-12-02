@@ -142,6 +142,11 @@ internal static partial class GesCSharpModelEmitter
         code.Line("/// <returns>The entry handles.</returns>");
         code.Line("public IReadOnlyList<GesHandle>? Handles(GesHandle? root) => Store.Handles(root);");
         code.Blank();
+        code.Line("/// <summary>Enumerates every entry, or those keyed by a root, in key order with its state.</summary>");
+        code.Line("/// <param name=\"root\">Null for every entry, else the root whose keyed entries are enumerated.</param>");
+        code.Line("/// <returns>The entries, or null for a view of a network cache.</returns>");
+        code.Line("public IEnumerable<(GesHandle Handle, GesValue State)>? Enumerate(GesHandle? root) => Store.Enumerate(root);");
+        code.Blank();
         code.Line("/// <summary>Answers a batch of reads through the untyped store.</summary>");
         code.Line("/// <param name=\"batch\">The calls of one type, projection and part shape.</param>");
         code.Line("public void ResolveMany(GesHandleResolveBatch batch) => ((IGesHandleResolver)Store).ResolveMany(batch);");

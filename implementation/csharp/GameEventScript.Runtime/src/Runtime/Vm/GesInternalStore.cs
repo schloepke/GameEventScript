@@ -340,6 +340,19 @@ internal sealed class GesInternalStore : IGesHandleResolver
         return parts;
     }
 
+    // The host's own storage enumerates natively: its keys are already in key order, and each entry's Record is built as
+    // the read reaches it (specs/HostRuntime.md#stores).
+    public IEnumerable<(GesHandle Handle, GesValue State)> Enumerate(GesHandle? root)
+    {
+        var versioned = Type.IsInternal || Type.Version == GesHandleVersionKind.Revision;
+        for (var slot = 0; slot < Count; slot++)
+        {
+            var key = _keys[slot];
+            if (root is not null && !GesHandle.KeyEquals(key.Id, root.Id)) continue;
+            yield return (versioned ? key.WithVersion(GesValue.GesInteger(_revisions[slot])) : key, Record(slot));
+        }
+    }
+
     public bool? Contains(GesHandle handle) => Find(handle) >= 0;
 
     private void Grow()

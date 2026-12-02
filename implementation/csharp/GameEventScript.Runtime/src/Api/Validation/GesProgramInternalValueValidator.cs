@@ -21,7 +21,7 @@ internal static class GesProgramInternalValueValidator
         {
             if (routine + 1 < entries.Length && origin == entries[routine + 1]) routine++;
             var producer = program.Code[origin];
-            var kind = InternalKind(producer.OpCode);
+            var kind = GesOpcodePrinter.IsLazyStoreRead(producer) ? 1 : InternalKind(producer.OpCode);
             if (kind == 0 || frames[origin] < 0) continue;
             visited ??= new int[program.Code.Count];
             pending ??= new int[program.Code.Count];
@@ -31,7 +31,8 @@ internal static class GesProgramInternalValueValidator
             var count = 0;
             Enqueue(origin + 1, start, end, origin + 1, visited, pending, ref count);
             // IteratorCreateOrJump writes Nothing on the jump edge, so only
-            // its successful fallthrough can introduce an internal value.
+            // its successful fallthrough can introduce an internal value. A lazy
+            // store read may write Nothing, which only JumpIfNothing tests.
             for (var cursor = 0; cursor < count; cursor++)
             {
                 var address = pending[cursor];
@@ -91,6 +92,7 @@ internal static class GesProgramInternalValueValidator
         }
         if (kind != 1) return false;
         if (op is IteratorNext or IteratorClose) return operand == IteratorRegister;
+        if (op == JumpIfNothing) return operand == ConditionRegister;
         if (op is ContainsAny or ContainsAll) return operand is LeftRegister or RightRegister or NeedleRegister or CollectionRegister;
         return operand is SourceRegister or SourceIteratorRegister or OperandRegister or CollectionRegister && op is
             TakeFirst or DropFirst or TakeLast or DropLast or TakeHighest or TakeLowest or DropHighest or DropLowest or OneRandom or TakeRandom or

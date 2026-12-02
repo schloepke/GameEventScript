@@ -210,25 +210,25 @@ internal partial class GesVirtualMachine
                         ExecuteCountStore(instruction.DestinationRegister, instruction.SecondaryStringIndex);
                         break;
                     case KeysOfStore:
-                        ExecuteKeysOfStore(instruction.DestinationRegister, instruction.SecondaryStringIndex);
+                        ExecuteKeysOfStore(instruction.DestinationRegister, instruction.SecondaryStringIndex, instruction.UnitAndFlags);
                         break;
                     case ValuesOfStore:
-                        ExecuteValuesOfStore(instruction.DestinationRegister, instruction.SecondaryStringIndex);
+                        ExecuteValuesOfStore(instruction.DestinationRegister, instruction.SecondaryStringIndex, instruction.UnitAndFlags);
                         break;
                     case EntriesOfStore:
-                        ExecuteEntriesOfStore(instruction.DestinationRegister, instruction.SecondaryStringIndex);
+                        ExecuteEntriesOfStore(instruction.DestinationRegister, instruction.SecondaryStringIndex, instruction.UnitAndFlags);
                         break;
                     case CountParts:
                         ExecuteCountParts(instruction.DestinationRegister, instruction.SecondaryStringIndex, Register(instruction.XRegister));
                         break;
                     case KeysOfParts:
-                        ExecuteKeysOfParts(instruction.DestinationRegister, instruction.SecondaryStringIndex, Register(instruction.XRegister));
+                        ExecuteKeysOfParts(instruction.DestinationRegister, instruction.SecondaryStringIndex, Register(instruction.XRegister), instruction.UnitAndFlags);
                         break;
                     case ValuesOfParts:
-                        ExecuteValuesOfParts(instruction.DestinationRegister, instruction.SecondaryStringIndex, Register(instruction.XRegister));
+                        ExecuteValuesOfParts(instruction.DestinationRegister, instruction.SecondaryStringIndex, Register(instruction.XRegister), instruction.UnitAndFlags);
                         break;
                     case EntriesOfParts:
-                        ExecuteEntriesOfParts(instruction.DestinationRegister, instruction.SecondaryStringIndex, Register(instruction.XRegister));
+                        ExecuteEntriesOfParts(instruction.DestinationRegister, instruction.SecondaryStringIndex, Register(instruction.XRegister), instruction.UnitAndFlags);
                         break;
                     case CheckCustomType:
                         ExecuteCheckCustomType(instruction.DestinationRegister, Register(instruction.XRegister), instruction.SecondaryStringIndex);

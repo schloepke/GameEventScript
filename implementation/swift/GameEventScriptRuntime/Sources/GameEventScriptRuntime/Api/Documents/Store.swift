@@ -449,6 +449,25 @@ public final class GesStore: GesHandleResolver {
         return result
     }
 
+    /// Enumerates the entries `handles(root:)` lists, in key order, each with its state and, for a type versioned by
+    /// `#ges`, its version; a view of a network cache returns nil, so that the host resolves each state through
+    /// `resolve(_:)` and its narrowing check.
+    /// - Parameter root: nil for every entry, else the root whose keyed entries are enumerated.
+    /// - Returns: The entries in key order, or nil for a view.
+    public func enumerate(root: GesHandle?) -> AnySequence<(handle: GesHandle, state: GesValue)>? {
+        if view != nil { return nil }
+        var result: [(handle: GesHandle, state: GesValue)] = []
+        result.reserveCapacity(root == nil ? entries.count : 0)
+        let hashed = Self.hashed(type)
+        for entry in entries {
+            if let root, type.root.map({ !GesText.scalarEqual($0.name, root.typeName) }) ?? true || !GesHandle.keyEquals(entry.handle.id, root.id) { continue }
+            result.append((entry.handle.withView(hashed ? entry.handle.version : .nothing, ""), entry.value))
+        }
+        // Entries are sorted by id text, which orders Number ids differently from their keys.
+        result.sort { GesHandle.compare($0.handle, $1.handle) < 0 }
+        return AnySequence(result)
+    }
+
     // Whether the type's entries carry a content hash: a type `versioned by hash(#ges)` of its own or keyed; an attached type
     // has its root's version.
     static func hashed(_ type: GesHandleType) -> Bool { type.version == .gesHash && (type.root == nil || type.isKeyed) }

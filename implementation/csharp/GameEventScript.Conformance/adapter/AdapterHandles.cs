@@ -36,6 +36,7 @@ internal sealed class AdapterHandles
             "held",
             "access",
             "sources",
+            "streams",
             "validators",
             "participants",
             "changeTimeoutMicroseconds",
@@ -46,6 +47,7 @@ internal sealed class AdapterHandles
         if (store.GetProperty("access").ValueKind != JsonValueKind.Object) throw new ArgumentException("Invalid access marks.");
         foreach (var mark in store.GetProperty("access").EnumerateObject()) _ = Access(mark.Value.GetString());
         if (store.GetProperty("sources").ValueKind != JsonValueKind.Array) throw new ArgumentException("Invalid source list.");
+        if (store.GetProperty("streams").ValueKind != JsonValueKind.Array) throw new ArgumentException("Invalid streaming list.");
         _ = Parse(store.GetProperty("hostSchemas"));
         var resolvers = store.GetProperty("resolvers");
         if (resolvers.ValueKind is not (JsonValueKind.Null or JsonValueKind.Array)) throw new ArgumentException("Invalid resolver list.");
@@ -124,14 +126,20 @@ internal sealed class AdapterHandles
         // Handle equality ignores the version, so a pinned handle is held only in exactly the text form's version.
         var held = _store.GetProperty("held").EnumerateArray().Select(handle => GesHandle.Parse(handle.GetString()!).ToString()).ToHashSet(StringComparer.Ordinal);
         var sources = _store.GetProperty("sources").EnumerateArray().Select(name => name.GetString()!).ToHashSet(StringComparer.Ordinal);
+        var streams = _store.GetProperty("streams").EnumerateArray().Select(name => name.GetString()!).ToHashSet(StringComparer.Ordinal);
         var routed = _store.GetProperty("routes");
         foreach (var type in set.HandleTypes)
         {
             // Another host owns a routed type, so only a cache resolver may serve it here.
             if (routed.TryGetProperty(type.Name, out _) && !caches.Contains(type.Name)) continue;
             if (stores.TryGetValue(type.Name, out var store)) builder.WithHandleResolver(type, store);
-            else if (sources.Contains(type.Name)) builder.WithHandleSource(type, new ScriptedSource(new ScriptedResolver(type.Name, answers, refAnswers, lists, calls, null, _waiters, _states), _states));
-            else if (selected is null || selected.Contains(type.Name)) builder.WithHandleResolver(type, new ScriptedResolver(type.Name, answers, refAnswers, lists, calls, caches.Contains(type.Name) ? held : null, _waiters, _states));
+            else if (sources.Contains(type.Name))
+                builder.WithHandleSource(type, new ScriptedSource(new ScriptedResolver(type.Name, answers, refAnswers, lists, calls, null, _waiters, _states, streams.Contains(type.Name)), _states));
+            else if (selected is null || selected.Contains(type.Name))
+            {
+                var cache = caches.Contains(type.Name) ? held : null;
+                builder.WithHandleResolver(type, new ScriptedResolver(type.Name, answers, refAnswers, lists, calls, cache, _waiters, _states, streams.Contains(type.Name)));
+            }
         }
     }
 
@@ -249,7 +257,8 @@ internal sealed class AdapterHandles
         Dictionary<GesHandle, int> calls,
         HashSet<string>? held,
         List<IGesHandleWaiter> waiters,
-        Dictionary<GesHandle, GesValue> states) : IGesHandleResolver
+        Dictionary<GesHandle, GesValue> states,
+        bool streams) : IGesHandleResolver
     {
         /// <summary>A cache when the case declares the type's resolver one, otherwise authoritative.</summary>
         public GesHandleAuthority Authority => held is null ? GesHandleAuthority.Authoritative : GesHandleAuthority.Cache;
@@ -272,6 +281,38 @@ internal sealed class AdapterHandles
                 handles.Add(handle);
             }
             return handles;
+        }
+
+        /// <summary>
+        /// Enumerates a streaming type's listed handles in key order, reading each state only when the host takes it: a
+        /// committed or reported state, else the next scripted answer, a record or a skipped missing entry.
+        /// </summary>
+        public IEnumerable<(GesHandle Handle, GesValue State)>? Enumerate(GesHandle? root)
+        {
+            if (!streams || Handles(root) is not { } handles) return null;
+            var ordered = handles.ToList();
+            ordered.Sort((left, right) => left.CompareTo(right));
+            return Stream(ordered);
+        }
+
+        private IEnumerable<(GesHandle Handle, GesValue State)> Stream(List<GesHandle> handles)
+        {
+            foreach (var handle in handles)
+            {
+                if (states.TryGetValue(handle, out var held))
+                {
+                    if (!held.IsNothing) yield return (handle, held);
+                    continue;
+                }
+
+                var answer = Next(handle);
+                var kind = answer.GetProperty("answer").GetString();
+                if (kind == "missing") continue;
+                if (kind != "record") throw new InvalidOperationException("The case's source fails to enumerate " + handle + ".");
+                var record = GesValue.ParseLiteralStrict(answer.GetProperty("text").GetString()!) ?? throw new ArgumentException("The record answer is no data literal.");
+                var version = answer.GetProperty("version");
+                yield return (version.ValueKind == JsonValueKind.Null ? handle : handle.WithVersion(RuntimeValues.Decode(version)), record);
+            }
         }
 
         /// <summary>Answers one state read from the case's scripted answers; a pending answer fails outside a current read.</summary>
@@ -361,6 +402,8 @@ internal sealed class AdapterHandles
         public GesHandleAuthority Authority => GesHandleAuthority.Authoritative;
 
         public IReadOnlyList<GesHandle>? Handles(GesHandle? root) => answers.Handles(root);
+
+        public IEnumerable<(GesHandle Handle, GesValue State)>? Enumerate(GesHandle? root) => answers.Enumerate(root);
 
         public GesValue ResolveRef(GesHandle handle) => answers.ResolveRef(handle);
 

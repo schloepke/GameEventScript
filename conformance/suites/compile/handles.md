@@ -1367,6 +1367,278 @@ warnings: []
 
 ---
 
+## Test: a store read that only feeds a loop is lazy
+
+A `for` over a direct store read sets the Iterate flag and iterates its register directly, since `IteratorNext` ends at once on Nothing; a read whose value escapes materializes.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-read-lazy
+kind: bytecodeSnapshot
+sources:
+  - name: store-read-lazy.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nschema :DroneState as { altitude: :Number integer between 0 and 1000, callsign: :Text max 16 }\nschema :Source as { text: :Text }\nhandle @Drone of :DroneState with id :Number integer between 0 and 255 versioned by revision max 1000\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Contacted of :Contact with id :Number integer between 0 and 65535 versioned by hash(#ges)\nhandle @Repository of :Source with id :Text max 64 versioned by hash(#sha1)\nhandle @RepoFile of :Contact attached to @Repository with part :Text max 256\n"]
+  resolvers: []
+  enumerable: ["Target"]
+```
+
+### Source code under test
+
+```ges
+module main
+on Look() {
+  for target in @Target[:values] { emit Seen(label: target.label) }
+  emit Out(keys: @Target[:keys])
+}
+```
+
+### Expected Game Event Script Assembler
+
+```gesa
+// -------------------------------------------------------------------------------
+//  Module: main
+//  Type: Game Event Script Assembler
+//  Format version: 1.0
+// -------------------------------------------------------------------------------
+
+.gesb 1
+.module "main"
+.program-version 0
+
+// -------------------------------------------------------------------------------
+.region "Source: store-read-lazy.ges"
+
+.segment source "store-read-lazy.ges"
+
+module main
+on Look() {
+  for target in @Target[:values] { emit Seen(label: target.label) }
+  emit Out(keys: @Target[:keys])
+}
+
+.region-end "Source: store-read-lazy.ges"
+// -------------------------------------------------------------------------------
+
+// -------------------------------------------------------------------------------
+.region "Text"
+
+.segment text
+
+T_Look:				.text "Look"
+T_label:			.text "label"
+T_Seen:				.text "Seen"
+T_keys:				.text "keys"
+T_Out:				.text "Out"
+T_Target:			.text "Target"
+T__Target:			.text "@Target"
+T_main:				.text "main"
+
+.region-end "Text"
+// -------------------------------------------------------------------------------
+
+// -------------------------------------------------------------------------------
+.region "Lists"
+
+.segment lists
+
+U16_0:				.u16 []
+Args_1:				.registers [r1]
+U16_2:				.u16 [3]
+U16_3:				.u16 [6727, 25972, 25595, 55855]
+Args_4:				.registers [r2]
+
+.region-end "Lists"
+// -------------------------------------------------------------------------------
+
+// -------------------------------------------------------------------------------
+.region "Bindings"
+
+.segment bind
+
+Handler_Look:		.bind MessageHandler id=0 name=T_Look args=[] entry=Look // "Look()"
+Outbound_Seen:		.bind OutboundMessage id=0 name=T_Seen args=[T_label] // "Seen(label)"
+Outbound_Out:		.bind OutboundMessage id=1 name=T_Out args=[T_keys] // "Out(keys)"
+HandleType_Target:	.bind HandleType id=none name=T_Target hash=0xda2f63fb65741a47 entry=Look_1 // "@Target"
+
+.region-end "Bindings"
+// -------------------------------------------------------------------------------
+
+// -------------------------------------------------------------------------------
+.region "Code"
+
+.segment code
+
+.source-line "store-read-lazy.ges" 2 | on Look() {
+Look:				 // handler Look()
+					RegisterLocals #3
+
+.source-line "store-read-lazy.ges" 3 |   for target in @Target[:values] { emit Seen(label: target.label) }
+Look_1:				ValuesOfStore r1, T__Target flags=Iterate // "@Target"
+Look_2:				IteratorNext r0(target), r1, Look_6
+					MemberAccess r2, T_label, r0(target) // "label"
+					EmitMessage Outbound_Seen, Args_4 // "Seen(label)"
+					Jump Look_2
+Look_6:				IteratorClose r1
+
+.source-line "store-read-lazy.ges" 4 |   emit Out(keys: @Target[:keys])
+					KeysOfStore r1, T__Target // "@Target"
+					EmitMessage Outbound_Out, Args_1 // "Out(keys)"
+
+.source-line "store-read-lazy.ges" 2 | on Look() {
+					ReturnVoid
+
+.region-end "Code"
+// -------------------------------------------------------------------------------
+
+```
+
+---
+
+## Test: a let that only feeds the next statement's source reads lazily
+
+A `let` whose only use is the source of the next statement reads with `flags=Iterate`; a `let` used twice reads the
+List.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-read-lazy-let
+kind: bytecodeSnapshot
+sources:
+  - name: store-read-lazy-let.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nschema :DroneState as { altitude: :Number integer between 0 and 1000, callsign: :Text max 16 }\nschema :Source as { text: :Text }\nhandle @Drone of :DroneState with id :Number integer between 0 and 255 versioned by revision max 1000\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Contacted of :Contact with id :Number integer between 0 and 65535 versioned by hash(#ges)\nhandle @Repository of :Source with id :Text max 64 versioned by hash(#sha1)\nhandle @RepoFile of :Contact attached to @Repository with part :Text max 256\n"]
+  resolvers: []
+  enumerable: ["Target"]
+```
+
+### Source code under test
+
+```ges
+module main
+on Look() {
+  let targets be @Target[:values]
+  for target in targets { emit Seen(label: target.label) }
+  let keys be @Target[:keys]
+  emit Out(keys: keys, count: keys[:count])
+}
+```
+
+### Expected Game Event Script Assembler
+
+```gesa
+// -------------------------------------------------------------------------------
+//  Module: main
+//  Type: Game Event Script Assembler
+//  Format version: 1.0
+// -------------------------------------------------------------------------------
+
+.gesb 1
+.module "main"
+.program-version 0
+
+// -------------------------------------------------------------------------------
+.region "Source: store-read-lazy-let.ges"
+
+.segment source "store-read-lazy-let.ges"
+
+module main
+on Look() {
+  let targets be @Target[:values]
+  for target in targets { emit Seen(label: target.label) }
+  let keys be @Target[:keys]
+  emit Out(keys: keys, count: keys[:count])
+}
+
+.region-end "Source: store-read-lazy-let.ges"
+// -------------------------------------------------------------------------------
+
+// -------------------------------------------------------------------------------
+.region "Text"
+
+.segment text
+
+T_Look:				.text "Look"
+T_label:			.text "label"
+T_Seen:				.text "Seen"
+T_keys:				.text "keys"
+T_count:			.text "count"
+T_Out:				.text "Out"
+T_Target:			.text "Target"
+T__Target:			.text "@Target"
+T_main:				.text "main"
+
+.region-end "Text"
+// -------------------------------------------------------------------------------
+
+// -------------------------------------------------------------------------------
+.region "Lists"
+
+.segment lists
+
+U16_0:				.u16 []
+U16_1:				.u16 [1]
+U16_2:				.u16 [3, 4]
+U16_3:				.u16 [6727, 25972, 25595, 55855]
+Args_4:				.registers [r3]
+Args_5:				.registers [r2, r3]
+
+.region-end "Lists"
+// -------------------------------------------------------------------------------
+
+// -------------------------------------------------------------------------------
+.region "Bindings"
+
+.segment bind
+
+Handler_Look:		.bind MessageHandler id=0 name=T_Look args=[] entry=Look // "Look()"
+Outbound_Seen:		.bind OutboundMessage id=0 name=T_Seen args=[T_label] // "Seen(label)"
+Outbound_Out:		.bind OutboundMessage id=1 name=T_Out args=[T_keys, T_count] // "Out(keys, count)"
+HandleType_Target:	.bind HandleType id=none name=T_Target hash=0xda2f63fb65741a47 entry=Look_1 // "@Target"
+
+.region-end "Bindings"
+// -------------------------------------------------------------------------------
+
+// -------------------------------------------------------------------------------
+.region "Code"
+
+.segment code
+
+.source-line "store-read-lazy-let.ges" 2 | on Look() {
+Look:				 // handler Look()
+					RegisterLocals #4
+
+.source-line "store-read-lazy-let.ges" 4 |   for target in targets { emit Seen(label: target.label) }
+Look_1:				ValuesOfStore r0(targets), T__Target flags=Iterate // "@Target"
+Look_2:				IteratorNext r1(target), r0(targets), Look_6
+					MemberAccess r3, T_label, r1(target) // "label"
+					EmitMessage Outbound_Seen, Args_4 // "Seen(label)"
+					Jump Look_2
+Look_6:				IteratorClose r0(targets)
+
+.source-line "store-read-lazy-let.ges" 5 |   let keys be @Target[:keys]
+					KeysOfStore r2(keys), T__Target // "@Target"
+
+.source-line "store-read-lazy-let.ges" 6 |   emit Out(keys: keys, count: keys[:count])
+					Count r3, r2(keys)
+					EmitMessage Outbound_Out, Args_5 // "Out(keys, count)"
+
+.source-line "store-read-lazy-let.ges" 2 | on Look() {
+					ReturnVoid
+
+.region-end "Code"
+// -------------------------------------------------------------------------------
+
+```
+
+---
+
 ## Test: a Program imports the handle types it names
 
 Each named handle type is one `HandleType` import with its link hash; the import of a type whose state is read points at the first read. `root` reads `@Root` and checks are by name.

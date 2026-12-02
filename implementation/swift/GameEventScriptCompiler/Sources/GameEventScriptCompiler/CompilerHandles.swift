@@ -48,8 +48,10 @@ extension GesCompiler {
 
     // `@X[:count]` and the other store reads, with a root those of one root's parts (specs/Language.md#stores). Reads of
     // values or entries read states, so the type's binding needs a resolver at the first of them.
-    func storeReadExpression(_ e: GesExpression, _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {
-        guard case .storeRead(let typeName, let rootExpression, let read) = e.kind else { preconditionFailure() }
+    // `iterate` writes an iterator that reads the store lazily, or Nothing, instead of a List; `selector` replaces the read.
+    func storeReadExpression(_ e: GesExpression, _ d: Int, _ r: GesRoutine, _ scope: GesScope, iterate: Bool = false, selector: GesStoreSelector? = nil) throws {
+        guard case .storeRead(let typeName, let rootExpression, let sourceRead) = e.kind else { preconditionFailure() }
+        let read = selector ?? sourceRead
         let name = String(typeName.dropFirst())
         switch read {
         case .entryBytes:
@@ -71,11 +73,11 @@ extension GesCompiler {
         case .entries: opcode = root == nil ? .entriesOfStore : .entriesOfParts
         case .bytes, .entryBytes: preconditionFailure()
         }
-        storeRead(opcode, d, root, typeName, r)
+        storeRead(opcode, d, root, typeName, r, iterate: iterate)
     }
 
     // An assembled or source store read; an assembled one names its type like a source one when the module declares it.
-    func storeRead(_ opcode: GesBytecodeOpCode, _ d: Int, _ root: Int?, _ typeName: String, _ r: GesRoutine) {
+    func storeRead(_ opcode: GesBytecodeOpCode, _ d: Int, _ root: Int?, _ typeName: String, _ r: GesRoutine, iterate: Bool = false) {
         let name = String(typeName.dropFirst())
         if typeName.hasPrefix("@"), handleTypes[name] != nil { namedHandleTypes.insert(name) }
         var payload: UInt64 = 0
@@ -83,7 +85,29 @@ extension GesCompiler {
             builder.handleStateReads.append([name])
             payload = UInt64(builder.handleStateReads.count)
         }
-        r.emit(opcode, d, root ?? 0, builder.text(typeName), payload: payload)
+        r.emit(opcode, d, root ?? 0, builder.text(typeName), payload: payload, flags: iterate ? 0x20 : 0)
+    }
+
+    // A store read of keys, values or entries that only feeds one iterator reads the store lazily: its register holds
+    // that iterator, or Nothing, instead of a List (specs/Language.md#lazy-store-reads).
+    func tryEmitLazyStoreSource(_ source: GesExpression, _ r: GesRoutine, _ scope: GesScope) throws -> Int? {
+        if case .name(let name) = source.kind, let binding = scope.get(name) {
+            try emitDeferredStoreRead(binding, r, scope, iterate: true)
+            return isLazyStoreSource(binding, r) ? binding : nil
+        }
+        guard case .storeRead(_, _, let read) = source.kind, [.keys, .values, .entries].contains(read) else { return nil }
+        let d = r.temporary()
+        try storeReadExpression(source, d, r, scope, iterate: true)
+        r.lazyStoreSources.insert(d)
+        return d
+    }
+
+    func isLazyStoreSource(_ source: Int, _ r: GesRoutine) -> Bool { r.lazyStoreSources.contains(source) }
+
+    // Opens an iterator over source or jumps when source has none; a lazy store read already is that iterator.
+    func iteratorCreateOrJump(_ iterator: Int, _ source: Int, _ r: GesRoutine) -> (iterator: Int, jump: Int) {
+        guard r.lazyStoreSources.remove(source) != nil else { return (iterator, r.emit(.iteratorCreateOrJump, iterator, source)) }
+        return (source, r.emit(.jumpIfNothing, 0, source))
     }
 
     // `is @Name` and `is @Name~` check the handle type and, with `~`, a carried version.

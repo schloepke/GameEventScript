@@ -101,6 +101,11 @@ internal enum GesInstructionFlag : byte
     CheckedCast = 0x40,
     /// <summary>Makes a transaction commit write its <c>@Transaction</c> handle to the destination register.</summary>
     WithHandle = 0x20,
+    /// <summary>
+    /// Makes a store read of keys, values or entries write an iterator that reads the store lazily, or Nothing, instead of
+    /// a List.
+    /// </summary>
+    Iterate = 0x20,
 }
 
 /// <summary>The condition of a <see cref="GesBytecodeOpCode.EmitOn"/> or <see cref="GesBytecodeOpCode.PublishOn"/> instruction, in bits 0 to 3 of its DU word.</summary>

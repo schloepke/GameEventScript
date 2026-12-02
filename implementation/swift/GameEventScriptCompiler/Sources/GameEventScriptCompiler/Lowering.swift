@@ -8,12 +8,18 @@ extension GesCompiler {
     // lowers in its own function, so that an unoptimized build does not reserve stack for the locals of every form on
     // each level.
     func statements(_ body: [GesStatement], _ r: GesRoutine, _ scope: GesScope) throws {
-        for statement in body {
+        var deferredLet: Int?
+        for (index, statement) in body.enumerated() {
             try builder.checkLimits(r)
+            let awaitingUse = deferredLet
+            deferredLet = nil
             r.location = statement.location
             switch statement.kind {
             case .assembly(let block): try assembly(block, r, scope)
-            case .letBinding(let name, let value): _ = try letBinding(name, value, r, scope)
+            case .letBinding(let name, let value):
+                let deferRead = canDeferStoreLet(name, value, body, index)
+                let d = try letBinding(name, value, r, scope, deferRead: deferRead)
+                if deferRead { deferredLet = d }
             case .expression(let value): _ = try expression(value, r, scope)
             case .publish(let publish, let message, let tags): try publishStatement(publish, message, tags, r, scope)
             case .condition(let conditions, let yes, let no): try conditionStatement(conditions, yes, no, statement.location, r, scope)
@@ -30,6 +36,7 @@ extension GesCompiler {
                 let value = GesExpression(.literal(try detail.map { try .tag($0) } ?? .boolean(accept)), statement.location)
                 r.emit(.returnValue, 0, try expression(value, r, scope))
             }
+            if let awaitingUse { try requireNoDeferredStoreRead(awaitingUse, r) }
         }
     }
 
@@ -86,7 +93,7 @@ extension GesCompiler {
             r.symbols.append((name, item, false))
             return item
         }
-        let iterator = try iterator(sequence, range, r, scope)
+        let iterator = try iterator(sequence, range, r, scope, lazy: !Self.containsTransaction(body))
         let start = r.mark()
         let next = r.emit(.iteratorNext, items.count == 1 ? items[0] : builder.list(items), iterator, flags: items.count == 1 ? 0 : 32)
         try statements(body, r, child)
@@ -94,6 +101,17 @@ extension GesCompiler {
         r.emit(.jump, 0, 0, start)
         r.mark([next])
         r.emit(.iteratorClose, 0, iterator)
+    }
+
+    static func containsTransaction(_ statements: [GesStatement]) -> Bool {
+        statements.contains { statement in
+            switch statement.kind {
+            case .transaction: return true
+            case .condition(_, let yes, let no): return containsTransaction(yes) || containsTransaction(no)
+            case .loop(_, _, _, let body), .seeded(_, let body): return containsTransaction(body)
+            default: return false
+            }
+        }
     }
 
     func randomPush(_ seed: GesExpression, _ r: GesRoutine, _ scope: GesScope) throws {
@@ -105,7 +123,13 @@ extension GesCompiler {
         }
     }
 
-    func iterator(_ e: GesExpression, _ range: Bool, _ r: GesRoutine, _ scope: GesScope) throws -> Int {
+    // A lazy store read is the iterator itself; IteratorNext ends at once when it wrote Nothing. A body that commits
+    // reads the List before its first commit instead (specs/Language.md#lazy-store-reads).
+    func iterator(_ e: GesExpression, _ range: Bool, _ r: GesRoutine, _ scope: GesScope, lazy: Bool = true) throws -> Int {
+        if !range, lazy, let source = try tryEmitLazyStoreSource(e, r, scope) {
+            r.lazyStoreSources.remove(source)
+            return source
+        }
         let target = r.temporary()
         if range, case .range(let from, let to, let step) = e.kind {
             if let a = scalarConstant(from)?.integerValue, let b = scalarConstant(to)?.integerValue, let c = step.map({ scalarConstant($0)?.integerValue }) ?? 1, [a, b, c].allSatisfy({ $0 >= Int16.min && $0 <= Int16.max }),
@@ -134,12 +158,13 @@ extension GesCompiler {
     }
 
     // A local binding in its own register, as C# declares it for `let`.
-    func letBinding(_ name: String, _ value: GesExpression, _ r: GesRoutine, _ scope: GesScope) throws -> Int {
+    // A deferred store read waits for its single use (CompilerLazyBindings.swift).
+    func letBinding(_ name: String, _ value: GesExpression, _ r: GesRoutine, _ scope: GesScope, deferRead: Bool = false) throws -> Int {
         let d = r.local()
         // Declared before its value is evaluated, so the symbol precedes bindings declared inside the value.
         r.symbols.append((name, d, false))
         scope.values[name] = d
-        _ = try expression(value, r, scope, destination: d)
+        if deferRead { r.deferredStoreReads[d] = value } else { _ = try expression(value, r, scope, destination: d) }
         if knownNonList(value, r, scope) { r.nonListBindings.insert(d) }
         if let type = staticTypeName(value, scope) { scope.types[name] = type }
         // As C# ClassifyHandlerSignature: a Handler literal or an alias of a binding with a known signature.
@@ -168,6 +193,8 @@ extension GesCompiler {
     // The dispatcher binds no payloads: an unoptimized build reserves stack for the bindings of every case on each
     // call, so each form function reads its own.
     func expression(_ e: GesExpression, _ r: GesRoutine, _ scope: GesScope, destination: Int? = nil) throws -> Int {
+        // A read of the register reaches a deferred store read; a plain read keeps the enclosing location, as in C#.
+        if !r.deferredStoreReads.isEmpty, destination == nil, case .name(let name) = e.kind, let register = scope.get(name) { try emitDeferredStoreRead(register, r, scope, iterate: false) }
         let oldLocation = r.location
         r.location = e.location
         defer { r.location = oldLocation }
@@ -212,6 +239,7 @@ extension GesCompiler {
     func nameValue(_ e: GesExpression, _ r: GesRoutine, _ scope: GesScope, destination: Int?) throws -> Int {
         guard case .name(let name) = e.kind else { preconditionFailure() }
         guard let value = scope.get(name) else { throw compileError("compile.unresolvedSymbol", e.location, symbol: name, phase: .compile) }
+        if destination != nil { try emitDeferredStoreRead(value, r, scope, iterate: false) }
         if let destination, destination != value {
             r.emit(.move, destination, value)
             return destination

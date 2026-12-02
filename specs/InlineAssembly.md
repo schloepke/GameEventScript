@@ -497,7 +497,7 @@ A numeric cast or an ordinary function call does not establish that result type.
 
 `Cast`/`CheckType` accept a built-in type such as `:Number`. These are the direct
 VM operations; use `CastNumeric` for the VM's numeric conversion operation.
-`CastCustom`/`CheckCustomType` take literal type names; the store reads `CountStore` through `EntriesOfParts` take a literal handle type name with `@`, such as `@Hull`. `CastUnit`/`CheckUnit` and
+`CastCustom`/`CheckCustomType` take literal type names; the store reads `CountStore` through `EntriesOfParts` take a literal handle type name with `@`, such as `@Hull`, and always write a List: inline assembly has no lazy store read. `CastUnit`/`CheckUnit` and
 optional third operands of `LoadInteger`/`LoadFloat` accept `#none`, `#m`, `#s`
 and the portable unit name of every unit as a tag, such as `#degree`, `#meter`
 or `#meterPerSecond`.

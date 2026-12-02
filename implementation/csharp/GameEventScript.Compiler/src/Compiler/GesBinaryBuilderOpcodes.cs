@@ -166,15 +166,17 @@ internal sealed partial class GesBinaryBuilder
 
     // `@Name[:count]` and the other store selectors (specs/Bytecode.md#handles); `parts` reads the parts of a root.
     // Reads of values or entries read states, so the type's binding needs a resolver at the first of them.
-    public GesBinaryBuilder ReadStore(GesBytecodeOpCode opcode, GesRegisterRef destination, string typeName)
-        => AddStoreRead(opcode, GesOperand.Register(destination), default, typeName);
+    // `iterate` writes an iterator that reads the store lazily, or Nothing, instead of a List.
+    public GesBinaryBuilder ReadStore(GesBytecodeOpCode opcode, GesRegisterRef destination, string typeName, bool iterate = false)
+        => AddStoreRead(opcode, GesOperand.Register(destination), default, typeName, iterate);
 
-    public GesBinaryBuilder ReadStoreParts(GesBytecodeOpCode opcode, GesRegisterRef destination, GesRegisterRef root, string typeName)
-        => AddStoreRead(opcode, GesOperand.Register(destination), GesOperand.Register(root), typeName);
+    public GesBinaryBuilder ReadStoreParts(GesBytecodeOpCode opcode, GesRegisterRef destination, GesRegisterRef root, string typeName, bool iterate = false)
+        => AddStoreRead(opcode, GesOperand.Register(destination), GesOperand.Register(root), typeName, iterate);
 
-    private GesBinaryBuilder AddStoreRead(GesBytecodeOpCode opcode, GesOperand destination, GesOperand root, string typeName)
+    private GesBinaryBuilder AddStoreRead(GesBytecodeOpCode opcode, GesOperand destination, GesOperand root, string typeName, bool iterate)
     {
-        AppendPlanItem(PlanItem.ForInstruction(new InstructionPlan(CurrentRoutineId, opcode, GesQuantityUnit.UnitNone, GesInstructionFlag.None, destination,
+        var flags = iterate ? GesInstructionFlag.Iterate : GesInstructionFlag.None;
+        AppendPlanItem(PlanItem.ForInstruction(new InstructionPlan(CurrentRoutineId, opcode, GesQuantityUnit.UnitNone, flags, destination,
             root, GesOperand.Text(typeName), default, default, default, default, default, null, null, null)
         {
             HandleStateTypes = opcode is GesBytecodeOpCode.ValuesOfStore or GesBytecodeOpCode.EntriesOfStore or GesBytecodeOpCode.ValuesOfParts or GesBytecodeOpCode.EntriesOfParts

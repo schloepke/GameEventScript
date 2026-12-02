@@ -39,6 +39,10 @@ final class GesRoutine {
     var hasAssembly = false
     var componentRows: [Int: GesComponentRow] = [:]
     var nonListBindings: Set<Int> = []
+    // Registers holding a lazy store read that one iterator consumes next, and let registers whose store read waits for
+    // its single use (specs/Language.md#lazy-store-reads).
+    var lazyStoreSources: Set<Int> = []
+    var deferredStoreReads: [Int: GesExpression] = [:]
     var dependencies: Set<String> = []
     // The callees in order of their first call, which the change request check walks as C# does.
     var calleeOrder: [String] = []

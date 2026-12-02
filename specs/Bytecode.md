@@ -221,13 +221,17 @@ shared program validator enforces this for compiler output and loaded binaries.
 
 ```text
 bits 0..4  UnitId        0..31
-bits 5     NormalizeResultAsPredicate; Repeat on named sends
+bits 5     NormalizeResultAsPredicate; Repeat on named sends; Iterate on store reads of keys, values and entries
 bits 6     WithTags on result-bearing sends; Numeric on Move and the arithmetic opcodes; Strict on ParseLiteral
 bits 7     Indirect (result-bearing sends only)
 ```
 
 Flag meanings are opcode-specific. Result-bearing sends reject bit 5, except that the named sends `EmitNamed` and
-`PublishNamed` and the deferred sends `EmitOn` and `PublishOn` use it as Repeat (0x20). Bit 6 is defined only for result-bearing sends,
+`PublishNamed` and the deferred sends `EmitOn` and `PublishOn` use it as Repeat (0x20). The store reads `KeysOfStore`,
+`ValuesOfStore`, `EntriesOfStore`, `KeysOfParts`, `ValuesOfParts` and `EntriesOfParts` use it as Iterate (0x20): the
+result register then holds an internal iterator over the read, or `nothing` where the List would be `nothing`, which only
+`IteratorNext`, `IteratorClose`, `JumpIfNothing` and the iterator-consuming selector operands may read; `CountStore` and
+`CountParts` reject every flag. Bit 6 is defined only for result-bearing sends,
 Move, the arithmetic opcodes that the opcode table marks Numeric (0x40) and ParseLiteral (Strict, 0x40); bit 7 only for
 result-bearing sends; other instructions except iterator creation reject both. Iterator creation
 uses bits 5..7 as the mode field defined below; IteratorNext uses bit 5 for

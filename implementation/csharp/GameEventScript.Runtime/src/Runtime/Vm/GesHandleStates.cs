@@ -347,6 +347,23 @@ internal static class GesHandleStates
         }
     }
 
+    // Starts the source's native enumeration of the store or of one root's parts; null when it does not enumerate.
+    internal static IEnumerator<(GesHandle Handle, GesValue State)>? Enumerate(GesHandleBinding binding, GesHandle? root)
+    {
+        try
+        {
+            return binding.Resolver.Enumerate(root)?.GetEnumerator();
+        }
+        catch (GesFatalRuntimeException)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            throw Fault(GesDiagnosticCodes.RuntimeHandleResolveFailed, $"The source of @{binding.Type.Name} failed to enumerate.", "@" + binding.Type.Name, exception);
+        }
+    }
+
     // A list of handles the resolver gave that the store read cannot use.
     internal static GesVmException InvalidHandles(GesHandleType type, string reason)
         => Fault(GesDiagnosticCodes.RuntimeHandleResolveFailed, $"The resolver of @{type.Name} listed {reason}.", "@" + type.Name);

@@ -19,7 +19,7 @@ internal static partial class GesCompiler
         private void NameHandleType(string name) => _namedHandleTypes.Add(name);
 
         // `@X[:count]` and the other store reads, with a root those of one root's parts (specs/Language.md#stores).
-        private void EmitStoreReadInto(GesStoreReadExpressionNode read, GesRegisterRef destination, LoweringContext context, ExpressionState state)
+        private void EmitStoreReadInto(GesStoreReadExpressionNode read, GesRegisterRef destination, LoweringContext context, ExpressionState state, bool iterate = false)
         {
             NameHandleType(read.TypeName.Substring(1));
             switch (read.Selector)
@@ -40,7 +40,7 @@ internal static partial class GesCompiler
                     GesStoreSelector.Keys => GesBytecodeOpCode.KeysOfStore,
                     GesStoreSelector.Values => GesBytecodeOpCode.ValuesOfStore,
                     _ => GesBytecodeOpCode.EntriesOfStore,
-                }, destination, read.TypeName);
+                }, destination, read.TypeName, iterate);
                 return;
             }
 
@@ -51,7 +51,42 @@ internal static partial class GesCompiler
                 GesStoreSelector.Keys => GesBytecodeOpCode.KeysOfParts,
                 GesStoreSelector.Values => GesBytecodeOpCode.ValuesOfParts,
                 _ => GesBytecodeOpCode.EntriesOfParts,
-            }, destination, root, read.TypeName);
+            }, destination, root, read.TypeName, iterate);
+        }
+
+        // Registers holding a lazy store read that one iterator consumes next (specs/Language.md#lazy-store-reads).
+        private readonly HashSet<int> _lazyStoreSources = new();
+
+        // A store read of keys, values or entries that only feeds one iterator reads the store lazily: its register holds
+        // that iterator, or Nothing, instead of a List.
+        private GesRegisterRef? TryEmitLazyStoreSource(GesExpressionNode source, LoweringContext context, ExpressionState state)
+        {
+            if (source is GesIdentifierExpressionNode identifier && context.Contains(identifier.Name))
+            {
+                var binding = context.Require(identifier.Name, identifier.SourceRange);
+                EmitDeferredStoreRead(binding, context, state, iterate: true);
+                return IsLazyStoreSource(binding) ? binding : null;
+            }
+
+            if (source is not GesStoreReadExpressionNode { Selector: GesStoreSelector.Keys or GesStoreSelector.Values or GesStoreSelector.Entries } read) return null;
+            var destination = state.AllocateTemporary(_builder, context);
+            EmitStoreReadInto(read, destination, context, state, iterate: true);
+            _lazyStoreSources.Add(destination.Id);
+            return destination;
+        }
+
+        private bool IsLazyStoreSource(GesRegisterRef source) => _lazyStoreSources.Contains(source.Id);
+
+        // Opens an iterator over source or jumps when source has none; a lazy store read already is that iterator.
+        private GesRegisterRef IteratorCreateOrJump(GesRegisterRef iterator, GesRegisterRef source, GesLabelRef invalid)
+        {
+            if (!_lazyStoreSources.Remove(source.Id))
+            {
+                _builder.IteratorCreateOrJump(iterator, source, invalid);
+                return iterator;
+            }
+            _builder.JumpIfNothing(source, invalid);
+            return source;
         }
 
         // An assembled store read names its type like a source one, when the module declares it.

@@ -45,6 +45,21 @@ public interface IGesHandleResolver
     IReadOnlyList<GesHandle>? Handles(GesHandle? root) => null;
 
     /// <summary>
+    /// Enumerates the objects a script reads as the store <c>@Name</c>, or the parts of one root as <c>@Name(root)</c>,
+    /// each with its full state Record, in ascending key order (specs/HostRuntime.md#stores). A handle that carries a
+    /// version gives the version of its state. The host takes the entries one at a time as a lazy read reaches them,
+    /// at most once per root and handler invocation, checks each state like an answer of
+    /// <see cref="Resolve(GesHandleResolveCall)"/> and keeps it for later reads of the invocation; it disposes the
+    /// enumerator when the read ends early. The default implementation returns <see langword="null"/>, and the host
+    /// lists the store through <see cref="Handles(GesHandle?)"/> and reads each state on its own. Throwing, or an entry
+    /// with a <see langword="null"/> handle, a handle of another type or root, or a handle not after the one before it,
+    /// ends the read with <c>runtime.handleResolveFailed</c>.
+    /// </summary>
+    /// <param name="root">The root handle of a type with a part, whose parts to enumerate; <see langword="null"/> for every object of the type.</param>
+    /// <returns>The entries in key order, or <see langword="null"/> when the source does not enumerate natively.</returns>
+    IEnumerable<(GesHandle Handle, GesValue State)>? Enumerate(GesHandle? root) => null;
+
+    /// <summary>
     /// Answers the state reads of several handles of one type and projection from one List of the current message, the
     /// read handle first and the others in List order. Each call follows the rules of
     /// <see cref="Resolve(GesHandleResolveCall)"/>. The default implementation calls <see cref="Resolve"/> for each call

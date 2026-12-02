@@ -279,6 +279,25 @@ final class GesInternalStore: GesHandleResolver {
         return result
     }
 
+    // The host's own storage enumerates natively: its keys are already in key order, and each entry's Record is built as
+    // the read reaches it (specs/HostRuntime.md#stores).
+    func enumerate(root: GesHandle?) throws -> AnySequence<(handle: GesHandle, state: GesValue)>? {
+        let versioned = type.isInternal || type.version == .revision
+        return AnySequence { [self] in
+            var slot = 0
+            return AnyIterator { [self] () -> (handle: GesHandle, state: GesValue)? in
+                while slot < count {
+                    let current = slot
+                    slot += 1
+                    let key = keys[current]!
+                    if let root, !GesHandle.keyEquals(key.id, root.id) { continue }
+                    return (handle: versioned ? key.withView(.integer(revisions[current]), "") : key, state: record(current))
+                }
+                return nil
+            }
+        }
+    }
+
     func contains(_ handle: GesHandle) throws -> Bool? { find(handle) >= 0 }
 
     private func grow() {

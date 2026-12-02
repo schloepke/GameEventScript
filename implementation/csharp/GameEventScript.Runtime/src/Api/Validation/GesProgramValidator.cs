@@ -337,7 +337,8 @@ internal static class GesProgramValidator
             InvalidOperand("Arithmetic instruction contains reserved unit or payload bits.", instructionIndex);
         var transaction = instruction.OpCode is >= GesBytecodeOpCode.TransactionBegin and <= GesBytecodeOpCode.TransactionDefaults;
         var allowedFlags = numericArithmetic || instruction.OpCode == GesBytecodeOpCode.ParseLiteral ? 0x40 : iteratorCreate ? 0xE0 : namedSend || watchSend ? 0xE0 : resultSend ? 0xC0
-            : transaction ? TransactionFlags(instruction.OpCode) : (byte)GesInstructionFlag.NormalizeResultAsPredicate;
+            : transaction ? TransactionFlags(instruction.OpCode) : instruction.OpCode is GesBytecodeOpCode.CountStore or GesBytecodeOpCode.CountParts ? 0
+            : (byte)GesInstructionFlag.NormalizeResultAsPredicate;
         if (transaction && (encodedUnit != 0 || !ValidTransactionOperands(instruction)))
             InvalidOperand("Transaction instruction contains an invalid kind, field or nonzero reserved operands.", instructionIndex);
         if ((iteratorCreate || iteratorNext) && (encodedUnit != 0 || instruction.Payload != 0 ||

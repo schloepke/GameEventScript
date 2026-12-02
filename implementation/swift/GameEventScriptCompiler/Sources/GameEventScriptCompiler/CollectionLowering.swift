@@ -27,8 +27,25 @@ extension GesCompiler {
         // Slices preserve Dice and reject Maps unless a filter/select has produced a List.
         case .setSlice: try slice(s, d, expression(source, r, scope), r)
         case .combinedPipeline(let root, let prefix): try pipeline(0, prefix, s, d, r, scope, sourceExpression: root)
-        case .prefixPipeline(let root, let prefix): try pipeline(expression(root, r, scope), prefix, s, d, r, scope)
-        case .operation: try selectorOperation(expression(source, r, scope), s, d, r, scope)
+        case .prefixPipeline(let root, let prefix): try pipeline(tryEmitLazyStoreSource(root, r, scope) ?? expression(root, r, scope), prefix, s, d, r, scope)
+        case .operation:
+            // Counting the keys, values or entries of a store reads no state.
+            if isAlwaysTrueCount(s), case .storeRead(_, _, let read) = source.kind, [.keys, .values, .entries].contains(read) { return try storeReadExpression(source, d, r, scope, selector: .count) }
+            try selectorOperation((iteratesSource(s) ? tryEmitLazyStoreSource(source, r, scope) : nil) ?? expression(source, r, scope), s, d, r, scope)
+        }
+    }
+
+    func isAlwaysTrueCount(_ s: GesSelector) -> Bool { s.operation == "count" && (s.expressions.isEmpty || s.expressions.first.flatMap(scalarConstant) == .boolean(true)) }
+
+    // Selectors whose lowering only iterates their source, so a store read can feed them lazily: the inline pipeline
+    // terminals and the folds and filtered choices of C#.
+    func iteratesSource(_ s: GesSelector) -> Bool {
+        switch s.operation {
+        case "foreach", "filter", "select", "any", "all", "sum", "average", "min", "max", "argmax", "argmin", "map", "group", "order", "objectMatch", "fold", "reduce": return true
+        case "count": return !isAlwaysTrueCount(s)
+        case "distinct", "first", "last", "single": return !s.expressions.isEmpty
+        case "choose": return !s.name.isEmpty || !s.weightName.isEmpty
+        default: return false
         }
     }
 
@@ -100,7 +117,7 @@ extension GesCompiler {
 
     func fold(_ input: Int, _ s: GesSelector, _ d: Int, _ r: GesRoutine, _ scope: GesScope, sourceExpression: GesExpression? = nil) throws {
         let accumulator = r.temporary()
-        let iterator = r.temporary()
+        var iterator = r.temporary()
         let item = r.temporary()
         var invalid: [Int] = []
         var row: GesComponentRow?
@@ -116,7 +133,13 @@ extension GesCompiler {
         }
         // As in C#, the seed is read first and moved under the selector's range, so the shared passes decide the rest.
         if s.operation == "fold" { r.emit(.move, accumulator, try expression(s.expressions[0], r, scope)) } else { r.emit(.loadNothing, accumulator) }
-        if let validSource { invalid.append(r.emit(.jumpIfNotTrue, 0, validSource)) } else { invalid.append(r.emit(.iteratorCreateOrJump, iterator, input)) }
+        if let validSource {
+            invalid.append(r.emit(.jumpIfNotTrue, 0, validSource))
+        } else {
+            let created = iteratorCreateOrJump(iterator, input, r)
+            iterator = created.iterator
+            invalid.append(created.jump)
+        }
         let first = s.operation == "reduce" ? r.emit(.iteratorNext, accumulator, iterator) : nil
         let loop = r.mark()
         let end = r.emit(.iteratorNext, row.map { builder.list($0.components) } ?? item, iterator, flags: row == nil ? 0 : 32)
@@ -139,7 +162,7 @@ extension GesCompiler {
     }
 
     func weightedChoose(_ input: Int, _ s: GesSelector, _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {
-        let iterator = r.temporary()
+        var iterator = r.temporary()
         let item = r.temporary()
         let itemsBuilder = r.temporary()
         let weightsBuilder = r.temporary()
@@ -148,7 +171,8 @@ extension GesCompiler {
         let zero = r.temporary()
         let infinity = r.temporary()
         let comparison = r.temporary()
-        let invalid = r.emit(.iteratorCreateOrJump, iterator, input)
+        let invalid: Int
+        (iterator, invalid) = iteratorCreateOrJump(iterator, input, r)
         r.emit(.listBuilderCreate, itemsBuilder)
         r.emit(.listBuilderCreate, weightsBuilder)
         let begin = r.mark()
@@ -241,12 +265,15 @@ extension GesCompiler {
         var loop = PipelineLoop()
         loop.iterator = r.temporary()
         loop.item = r.temporary()
-        if sourceExpression == nil && prefix.isEmpty && ["distinct", "order", "group"].contains(s.operation) { collectionGuard(source, group: s.operation == "group", &loop.invalid, r) }
+        // A lazy store read always lists, so it needs no source guard.
+        if sourceExpression == nil && prefix.isEmpty && ["distinct", "order", "group"].contains(s.operation) && !isLazyStoreSource(source, r) { collectionGuard(source, group: s.operation == "group", &loop.invalid, r) }
         let row: GesComponentRow?
         if let sourceExpression {
             row = try componentIterator(loop.iterator, sourceExpression, &loop.invalid, r, scope, guardedTerminal: prefix.isEmpty ? s : nil)
         } else {
-            loop.invalid.append(r.emit(.iteratorCreateOrJump, loop.iterator, source))
+            let created = iteratorCreateOrJump(loop.iterator, source, r)
+            loop.iterator = created.iterator
+            loop.invalid.append(created.jump)
             row = nil
         }
         loop.count = d
@@ -471,12 +498,13 @@ extension GesCompiler {
     }
 
     func aggregate(_ source: Int, average: Bool, _ d: Int, _ r: GesRoutine) {
-        let iterator = r.temporary()
+        var iterator = r.temporary()
         let item = r.temporary()
         let accumulator = average ? r.temporary() : d
         let count = average ? r.temporary() : d
         let one = average ? r.temporary() : d
-        let invalid = r.emit(.iteratorCreateOrJump, iterator, source)
+        let invalid: Int
+        (iterator, invalid) = iteratorCreateOrJump(iterator, source, r)
         let empty = r.emit(.iteratorNext, item, iterator)
         numericCopy(accumulator, item, r)
         if average {

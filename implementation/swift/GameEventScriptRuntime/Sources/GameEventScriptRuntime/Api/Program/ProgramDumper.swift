@@ -181,6 +181,8 @@ private final class GesProgramDump {
                 if i.unitAndFlags & 64 != 0 { output += " mode=Strict" }
             } else if i.opcode == .iteratorNext && i.unitAndFlags & 32 != 0 {
                 output += " output=Components"
+            } else if i.isLazyStoreRead {
+                output += " flags=Iterate"
             } else if i.opcode.isTransaction {
                 var flags: [String] = []
                 if i.unitAndFlags & 0x20 != 0 { flags.append(i.opcode == .transactionBegin ? "Overwrite" : i.opcode == .transactionCommit ? "WithHandle" : "Element") }

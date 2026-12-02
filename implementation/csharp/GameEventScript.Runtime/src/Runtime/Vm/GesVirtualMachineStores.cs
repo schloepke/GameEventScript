@@ -29,28 +29,31 @@ internal partial class GesVirtualMachine
 
     private void ClearStoreHandles() => _storeHandles?.Clear();
 
-    // The opcode handlers of the eight store reads.
-    private void ExecuteCountStore(ushort destinationRegister, ushort typeTextPointer) => ReadStore(destinationRegister, typeTextPointer, StoreSelector.Count);
+    // The opcode handlers of the eight store reads; with the Iterate flag a read of keys, values or entries writes an
+    // iterator that reads the store lazily (specs/Bytecode.md#store-reads).
+    private void ExecuteCountStore(ushort destinationRegister, ushort typeTextPointer) => ReadStore(destinationRegister, typeTextPointer, StoreSelector.Count, 0);
 
-    private void ExecuteKeysOfStore(ushort destinationRegister, ushort typeTextPointer) => ReadStore(destinationRegister, typeTextPointer, StoreSelector.Keys);
+    private void ExecuteKeysOfStore(ushort destinationRegister, ushort typeTextPointer, byte flags) => ReadStore(destinationRegister, typeTextPointer, StoreSelector.Keys, flags);
 
-    private void ExecuteValuesOfStore(ushort destinationRegister, ushort typeTextPointer) => ReadStore(destinationRegister, typeTextPointer, StoreSelector.Values);
+    private void ExecuteValuesOfStore(ushort destinationRegister, ushort typeTextPointer, byte flags) =>
+        ReadStore(destinationRegister, typeTextPointer, StoreSelector.Values, flags);
 
-    private void ExecuteEntriesOfStore(ushort destinationRegister, ushort typeTextPointer) => ReadStore(destinationRegister, typeTextPointer, StoreSelector.Entries);
+    private void ExecuteEntriesOfStore(ushort destinationRegister, ushort typeTextPointer, byte flags) =>
+        ReadStore(destinationRegister, typeTextPointer, StoreSelector.Entries, flags);
 
     private void ExecuteCountParts(ushort destinationRegister, ushort typeTextPointer, in GesValue rootValue) =>
-        ReadStoreParts(destinationRegister, typeTextPointer, rootValue, StoreSelector.Count);
+        ReadStoreParts(destinationRegister, typeTextPointer, rootValue, StoreSelector.Count, 0);
 
-    private void ExecuteKeysOfParts(ushort destinationRegister, ushort typeTextPointer, in GesValue rootValue) =>
-        ReadStoreParts(destinationRegister, typeTextPointer, rootValue, StoreSelector.Keys);
+    private void ExecuteKeysOfParts(ushort destinationRegister, ushort typeTextPointer, in GesValue rootValue, byte flags) =>
+        ReadStoreParts(destinationRegister, typeTextPointer, rootValue, StoreSelector.Keys, flags);
 
-    private void ExecuteValuesOfParts(ushort destinationRegister, ushort typeTextPointer, in GesValue rootValue) =>
-        ReadStoreParts(destinationRegister, typeTextPointer, rootValue, StoreSelector.Values);
+    private void ExecuteValuesOfParts(ushort destinationRegister, ushort typeTextPointer, in GesValue rootValue, byte flags) =>
+        ReadStoreParts(destinationRegister, typeTextPointer, rootValue, StoreSelector.Values, flags);
 
-    private void ExecuteEntriesOfParts(ushort destinationRegister, ushort typeTextPointer, in GesValue rootValue) =>
-        ReadStoreParts(destinationRegister, typeTextPointer, rootValue, StoreSelector.Entries);
+    private void ExecuteEntriesOfParts(ushort destinationRegister, ushort typeTextPointer, in GesValue rootValue, byte flags) =>
+        ReadStoreParts(destinationRegister, typeTextPointer, rootValue, StoreSelector.Entries, flags);
 
-    private void ReadStore(ushort destinationRegister, ushort typeTextPointer, StoreSelector selector)
+    private void ReadStore(ushort destinationRegister, ushort typeTextPointer, StoreSelector selector, byte flags)
     {
         var text = FetchStringByPointer(typeTextPointer);
         var typeName = text.Substring(1);
@@ -60,10 +63,10 @@ internal partial class GesVirtualMachine
             return;
         }
 
-        WriteStore(destinationRegister, binding, StoreHandles(binding, null), selector);
+        ReadStore(destinationRegister, binding, null, selector, flags);
     }
 
-    private void ReadStoreParts(ushort destinationRegister, ushort typeTextPointer, in GesValue rootValue, StoreSelector selector)
+    private void ReadStoreParts(ushort destinationRegister, ushort typeTextPointer, in GesValue rootValue, StoreSelector selector, byte flags)
     {
         var text = FetchStringByPointer(typeTextPointer);
         var typeName = text.Substring(1);
@@ -75,7 +78,30 @@ internal partial class GesVirtualMachine
             return;
         }
 
-        WriteStore(destinationRegister, binding, StoreHandles(binding, given.WithView(default, "")), selector);
+        ReadStore(destinationRegister, binding, given.WithView(default, ""), selector, flags);
+    }
+
+    private void ReadStore(ushort destinationRegister, GesHandleBinding binding, GesHandle? root, StoreSelector selector, byte flags)
+    {
+        if ((flags & (byte)GesInstructionFlag.Iterate) == 0)
+        {
+            WriteStore(destinationRegister, binding, StoreHandles(binding, root, selector is StoreSelector.Values or StoreSelector.Entries), selector);
+            return;
+        }
+
+        // A lazy read takes the handles once, then reads each state when the iteration reaches it; a source that
+        // enumerates delivers each state with its handle, unless only the keys are read.
+        var key = (binding.Type.Name, root);
+        StoreIterator? iterator = null;
+        var states = selector != StoreSelector.Keys;
+        if (states && (_storeHandles is null || !_storeHandles.ContainsKey(key)))
+        {
+            if (GesHandleStates.Enumerate(binding, root) is { } source) iterator = new StoreIterator(this, binding, selector, root, null, source);
+        }
+
+        if (iterator is null && StoreHandles(binding, root, states) is { } handles) iterator = new StoreIterator(this, binding, selector, root, handles, null);
+        if (iterator is null) SetNothing(destinationRegister);
+        else SetIterator(destinationRegister, iterator);
     }
 
     private GesHandleBinding? StoreBinding(string typeName)
@@ -123,13 +149,26 @@ internal partial class GesVirtualMachine
     }
 
     // The resolver's handles of the store, or of one root's parts, checked, without version or view and in key order; the
-    // first answer of the invocation is reused.
-    private GesHandle[]? StoreHandles(GesHandleBinding binding, GesHandle? root)
+    // first answer of the invocation is reused. A read of states prefers the source's enumeration, a read of keys or the
+    // count its listing, which reads no state.
+    private GesHandle[]? StoreHandles(GesHandleBinding binding, GesHandle? root, bool states)
     {
         var cache = _storeHandles ??= new Dictionary<(string Type, GesHandle? Root), GesHandle[]?>();
         var key = (binding.Type.Name, root);
         if (cache.TryGetValue(key, out var cached)) return cached;
-        var listed = GesHandleStates.Handles(binding, root);
+        var listed = states ? null : GesHandleStates.Handles(binding, root);
+        if (listed is null && GesHandleStates.Enumerate(binding, root) is { } source)
+        {
+            // An enumerating source lists its handles with their states; draining it caches both.
+            using var drain = new StoreIterator(this, binding, StoreSelector.Keys, root, null, source);
+            while (drain.Next().HasValue)
+            {
+            }
+
+            return cache[key];
+        }
+
+        if (states) listed = GesHandleStates.Handles(binding, root);
         GesHandle[]? handles = null;
         if (listed is not null)
         {
@@ -155,6 +194,168 @@ internal partial class GesVirtualMachine
 
         cache[key] = handles;
         return handles;
+    }
+
+    // The full state of the handle at `index`, resolving it with up to StoreBatch uncached handles after it in one batch.
+    private GesValue StoreStateAt(GesHandleBinding binding, GesHandle[] handles, int index)
+    {
+        var states = _handleStates ??= new Dictionary<GesHandle, GesHandleState>(GesHandleStateComparer.Instance);
+        if (states.TryGetValue(handles[index], out var known)) return known.State;
+        var batch = _handleResolveBatch ??= new GesHandleResolveBatch();
+        try
+        {
+            for (var next = index; next < handles.Length && batch.Count < StoreBatch; next++)
+                if (!states.ContainsKey(handles[next]))
+                    batch.Add(handles[next], binding.Type, null, HandleParty);
+            GesHandleStates.ResolveMany(binding, batch);
+            for (var call = 0; call < batch.Count; call++) Cache(states, batch[call].Handle, GesHandleStates.Check(binding.Type, batch[call]));
+        }
+        finally
+        {
+            batch.End();
+        }
+
+        return states[handles[index]].State;
+    }
+
+    // The state an enumerating source delivered with its handle, checked and normalized like a resolver's answer and
+    // cached, unless the invocation already holds one.
+    private GesValue StoreStateDelivered(GesHandleBinding binding, GesHandle listed, GesHandle handle, GesValue state)
+    {
+        var states = _handleStates ??= new Dictionary<GesHandle, GesHandleState>(GesHandleStateComparer.Instance);
+        if (states.TryGetValue(handle, out var known)) return known.State;
+        var batch = _handleResolveBatch ??= new GesHandleResolveBatch();
+        try
+        {
+            var call = batch.Add(handle, binding.Type, null, HandleParty);
+            if (listed.HasVersion) call.SetState(state, listed.Version);
+            else call.SetState(state);
+            Cache(states, handle, GesHandleStates.Check(binding.Type, call));
+        }
+        finally
+        {
+            batch.End();
+        }
+
+        return states[handle].State;
+    }
+
+    // The value of one element of a store read: the handle, its state or an entry Map of both.
+    private static GesValue StoreElement(StoreSelector selector, GesHandle handle, GesValue state)
+    {
+        var value = default(GesValue);
+        switch (selector)
+        {
+            case StoreSelector.Keys:
+                value.SetHandle(handle);
+                break;
+            case StoreSelector.Values:
+                value = state;
+                break;
+            default:
+                var pair = new GesValue[2];
+                pair[0].SetHandle(handle);
+                pair[1] = state;
+                value.SetMap(new GesValueMap(StoreEntryKeys, pair, 2));
+                break;
+        }
+
+        return value;
+    }
+
+    private const int StoreBatch = 32;
+
+    // The lazy iteration of a store read: over the handles the invocation listed, reading each uncached state when it is
+    // reached together with the next uncached ones, or over an enumerating source, whose handles it checks to ascend
+    // strictly in key order and records for the invocation once complete.
+    private sealed class StoreIterator : IGesIterator, IDisposable
+    {
+        private readonly GesVirtualMachine _vm;
+        private readonly GesHandleBinding _binding;
+        private readonly StoreSelector _selector;
+        private readonly GesHandle? _root;
+        private readonly GesHandle[]? _handles;
+        private IEnumerator<(GesHandle Handle, GesValue State)>? _source;
+        private List<GesHandle>? _listed;
+        private int _index;
+
+        internal StoreIterator(GesVirtualMachine vm, GesHandleBinding binding, StoreSelector selector, GesHandle? root, GesHandle[]? handles,
+            IEnumerator<(GesHandle Handle, GesValue State)>? source)
+        {
+            _vm = vm;
+            _binding = binding;
+            _selector = selector;
+            _root = root;
+            _handles = handles;
+            _source = source;
+            if (source is not null) _listed = new List<GesHandle>();
+        }
+
+        public GesIteratorResult Next()
+        {
+            if (_handles is not null)
+            {
+                if (_index >= _handles.Length) return default;
+                var handle = _handles[_index];
+                var state = _selector == StoreSelector.Keys ? default : _vm.StoreStateAt(_binding, _handles, _index);
+                _index++;
+                var element = StoreElement(_selector, handle, state);
+                return new GesIteratorResult(in element);
+            }
+
+            if (_source is null) return default;
+            if (!Advance(out var listed, out var delivered))
+            {
+                (_vm._storeHandles ??= new Dictionary<(string Type, GesHandle? Root), GesHandle[]?>())[(_binding.Type.Name, _root)] = _listed!.ToArray();
+                Dispose();
+                return default;
+            }
+
+            var type = _binding.Type;
+            if (listed is null) throw GesHandleStates.InvalidHandles(type, "a missing handle");
+            if (!string.Equals(listed.TypeName, type.Name, StringComparison.Ordinal) || listed.HasPart != (type.Part is not null))
+                throw GesHandleStates.InvalidHandles(type, $"the handle {listed} of another type");
+            if (_root is not null && !GesHandle.FromWire(_root.TypeName, listed.Id, default, default, false).Equals(_root))
+                throw GesHandleStates.InvalidHandles(type, $"the handle {listed} of another root");
+            var plain = listed.WithView(default, "");
+            if (_listed!.Count > 0 && _listed[_listed.Count - 1].CompareTo(plain) >= 0)
+                throw GesHandleStates.InvalidHandles(type, $"the handle {plain} out of key order");
+            _listed.Add(plain);
+            var value = StoreElement(_selector, plain, _vm.StoreStateDelivered(_binding, listed, plain, delivered));
+            return new GesIteratorResult(in value);
+        }
+
+        private bool Advance(out GesHandle? handle, out GesValue state)
+        {
+            try
+            {
+                if (_source!.MoveNext())
+                {
+                    (handle, state) = _source.Current;
+                    return true;
+                }
+            }
+            catch (GesFatalRuntimeException)
+            {
+                throw;
+            }
+            catch (Exception exception)
+            {
+                throw GesHandleStates.Fault(GesDiagnosticCodes.RuntimeHandleResolveFailed, $"The source of @{_binding.Type.Name} failed to enumerate.",
+                    "@" + _binding.Type.Name, exception);
+            }
+
+            handle = null;
+            state = default;
+            return false;
+        }
+
+        public void Dispose()
+        {
+            var source = _source;
+            _source = null;
+            source?.Dispose();
+        }
     }
 
     // The full states of the handles, nothing for a missing or invisible one; uncached ones resolve in one batch.

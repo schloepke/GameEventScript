@@ -2441,6 +2441,13 @@ on Inspect(fleet as @Fleet) {
   and checks the handles is owned by [Host runtime](HostRuntime.md#stores).
 - **Views.** A store read is a List, so further selectors, `for` and `in` apply to it like to any List; it is computed
   when the read runs and is no live view of later changes.
+- **Lazy reads.** <a id="lazy-store-reads"></a>A read of `[:keys]`, `[:values]` or `[:entries]` that is the source of a
+  `for` loop or of an iterator chain, directly or through a `let` whose only use is that source in the next statement,
+  reads the entries one at a time in key order as the iteration reaches them, so a chain that drops most entries never
+  lists them; `[:argmax]` and `[:argmin]` fold over the store the same way. It sees the same entries and states as the
+  List would: the keys are listed once per type, root and invocation, and a state read once is read again from the same
+  answer. A body that commits a [transaction block](#transactions) reads the List before the loop instead. Every other
+  use of a read, such as a List field, an argument or a materializing selector, holds the List.
 - **Names.** A store is named by its plain type. `@Name` alone, `@Name~`, `@Name(:P)` before a selector, and
   `@Name(root)` of a type without a part are `validate.invalidHandleUse`; a type the store does not declare is
   `validate.unknownHandleType`. Other selectors than these, `[:argmax]`, `[:argmin]` and the size reads of [internal stores](#internal-stores) on

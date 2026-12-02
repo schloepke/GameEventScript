@@ -315,5 +315,5 @@ The operator prints as `Add`, `Subtract`, `Scale`, `Raise` or `Lower` and the ve
 (`0xFFFF`); the bound of `Append` prints as an integer immediate, and the reason of `Reject`
 by its name (`StorageLimit`, `IndexOutOfBounds`, `TypeMismatch`, `FieldRule`, `NotOwned`).
 Nonzero flags print as `flags=` with `Overwrite` on `TransactionBegin`, `WithHandle` on
-`TransactionCommit`, `Element` for flag `0x20` elsewhere, and `CheckedCast`, comma-separated
-in that order.
+`TransactionCommit`, `Iterate` on the store reads of keys, values and entries, `Element` for
+flag `0x20` elsewhere, and `CheckedCast`, comma-separated in that order.

@@ -288,6 +288,10 @@ public struct GesBytecodeInstruction: Sendable, Equatable {
     var decodedUnit: GesQuantityUnit { GesQuantityUnit(unitID: unitAndFlags & 0x1f) ?? .none }
     /// Whether the instruction requests Boolean predicate normalization (flag 0x20).
     public var normalizeResultAsPredicate: Bool { unitAndFlags & 0x20 != 0 }
+    // Whether the instruction is a store read of keys, values or entries with the Iterate flag, which writes an iterator.
+    var isLazyStoreRead: Bool {
+        [.keysOfStore, .valuesOfStore, .entriesOfStore, .keysOfParts, .valuesOfParts, .entriesOfParts].contains(opcode) && unitAndFlags & 0x20 != 0
+    }
 }
 
 /// Declarative callable and import entries in binding-id order.

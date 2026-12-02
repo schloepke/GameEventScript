@@ -579,6 +579,12 @@ internal static class GesProgramDumper
             return;
         }
 
+        if (GesOpcodePrinter.IsLazyStoreRead(instruction))
+        {
+            builder.Append(" flags=Iterate");
+            return;
+        }
+
         var flags = GesBytecodeInstruction.DecodeInstructionFlags(instruction.UnitAndFlags);
         if (flags != GesInstructionFlag.None)
         {

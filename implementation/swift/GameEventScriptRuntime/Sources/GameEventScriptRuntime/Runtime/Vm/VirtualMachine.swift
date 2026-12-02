@@ -256,7 +256,11 @@ final class GesVirtualMachine {
     func truth(_ index: Int) -> Bool? { registers[frameStart + index].truth }
 
     @inline(__always)
-    func isNothing(_ index: Int) -> Bool { registers[frameStart + index].isNothing }
+    // An iterator register, such as a lazy store read's, has kind Nothing but holds a value (C# gives it its own kind).
+    func isNothing(_ index: Int) -> Bool {
+        let register = registers[frameStart + index]
+        return register.isNothing && register.isRegisterData
+    }
 
     @inline(__always)
     func move(_ destination: Int, _ source: Int) {
@@ -424,6 +428,8 @@ final class GesVirtualMachine {
     func raiseError(_ code: String, symbol: String? = nil, error: (any Error)? = nil) { raiseError(.init(phase: .runtime, code: code, symbol: symbol, technicalDetails: error.map { String(describing: $0) })) }
 
     func raiseError(_ diagnostic: GesDiagnostic) {
+        // A fault an iterator raised inside an instruction stays the handler's error when the instruction then fails too.
+        if !processing && error != nil { return }
         var diagnostic = diagnostic
         if diagnostic.programName == nil { diagnostic.programName = linked?.program.moduleName }
         if diagnostic.handlerName == nil { diagnostic.handlerName = handlerName }

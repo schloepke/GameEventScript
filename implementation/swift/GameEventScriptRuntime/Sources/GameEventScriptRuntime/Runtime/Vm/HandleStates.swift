@@ -294,6 +294,17 @@ public enum GesHandleStates {
         }
     }
 
+    // Starts the source's native enumeration of the store or of one root's parts; nil when it does not enumerate.
+    static func enumerate(_ binding: GesHandleBinding, _ root: GesHandle?) throws -> AnyIterator<(handle: GesHandle, state: GesValue)>? {
+        do {
+            return try binding.resolver.enumerate(root: root)?.makeIterator()
+        } catch let fault as any GesFatalRuntimeError {
+            throw fault
+        } catch {
+            throw fault(GesDiagnosticCodes.runtimeHandleResolveFailed, "The source of @\(binding.type.name) failed to enumerate.", "@" + binding.type.name, error)
+        }
+    }
+
     /// The error for a list of handles the resolver gave that a store read cannot use.
     /// - Parameters:
     ///   - type: The handle type.

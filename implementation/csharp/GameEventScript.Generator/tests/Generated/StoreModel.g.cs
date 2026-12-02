@@ -888,6 +888,11 @@ namespace GameEventScript.Tests.Generator.Store.Model
         /// <returns>The entry handles.</returns>
         public IReadOnlyList<GesHandle>? Handles(GesHandle? root) => Store.Handles(root);
 
+        /// <summary>Enumerates every entry, or those keyed by a root, in key order with its state.</summary>
+        /// <param name="root">Null for every entry, else the root whose keyed entries are enumerated.</param>
+        /// <returns>The entries, or null for a view of a network cache.</returns>
+        public IEnumerable<(GesHandle Handle, GesValue State)>? Enumerate(GesHandle? root) => Store.Enumerate(root);
+
         /// <summary>Answers a batch of reads through the untyped store.</summary>
         /// <param name="batch">The calls of one type, projection and part shape.</param>
         public void ResolveMany(GesHandleResolveBatch batch) => ((IGesHandleResolver)Store).ResolveMany(batch);
@@ -1098,6 +1103,11 @@ namespace GameEventScript.Tests.Generator.Store.Model
         /// <param name="root">Null for every entry, else the root whose keyed entries are listed.</param>
         /// <returns>The entry handles.</returns>
         public IReadOnlyList<GesHandle>? Handles(GesHandle? root) => Store.Handles(root);
+
+        /// <summary>Enumerates every entry, or those keyed by a root, in key order with its state.</summary>
+        /// <param name="root">Null for every entry, else the root whose keyed entries are enumerated.</param>
+        /// <returns>The entries, or null for a view of a network cache.</returns>
+        public IEnumerable<(GesHandle Handle, GesValue State)>? Enumerate(GesHandle? root) => Store.Enumerate(root);
 
         /// <summary>Answers a batch of reads through the untyped store.</summary>
         /// <param name="batch">The calls of one type, projection and part shape.</param>

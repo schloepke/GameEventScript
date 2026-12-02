@@ -535,6 +535,29 @@ public sealed class GesStore : IGesHandleResolver
         return new GesReadOnlyArray<GesHandle>(result.ToArray());
     }
 
+    /// <summary>
+    /// Enumerates the entries <see cref="Handles(GesHandle?)"/> lists, in key order, each with its state and, for a type
+    /// versioned by <c>#ges</c>, its version; a view of a network cache returns <see langword="null"/>, so that the host
+    /// resolves each state through <see cref="Resolve(GesHandleResolveCall)"/> and its narrowing check.
+    /// </summary>
+    /// <param name="root">Null for every entry, else the root whose keyed entries are enumerated.</param>
+    /// <returns>The entries in key order, or <see langword="null"/> for a view.</returns>
+    public IEnumerable<(GesHandle Handle, GesValue State)>? Enumerate(GesHandle? root)
+    {
+        if (View is not null) return null;
+        var result = new List<(GesHandle Handle, GesValue State)>(root is null ? _entries.Length : 0);
+        var hashed = Hashed(Type);
+        foreach (var entry in _entries)
+        {
+            if (root is not null && (Type.Root?.Name != root.TypeName || !GesHandle.KeyEquals(entry.Handle.Id, root.Id))) continue;
+            result.Add((entry.Handle.WithView(hashed ? entry.Handle.Version : default, ""), entry.Value));
+        }
+
+        // Entries are sorted by id text, which orders Number ids differently from their keys.
+        result.Sort((left, right) => left.Handle.CompareTo(right.Handle));
+        return result;
+    }
+
     private static GesHandleType[] Types(IReadOnlyList<GesHandleType> types, bool internals = false)
     {
         if (types is null) throw new ArgumentNullException(nameof(types));

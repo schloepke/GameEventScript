@@ -11,6 +11,11 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- Store reads `@X[:keys]`, `[:values]` and `[:entries]` (also `@X(root)[…]`) that feed a `for` loop or an iterator
+  chain, directly or through a `let` used only there, read the entries one at a time in key order instead of listing
+  them first (specs/Language.md#lazy-store-reads). Resolvers may enumerate entries with their states
+  (`IGesHandleResolver.Enumerate`, Swift `enumerate(root:)`); `GesStore` and internal stores do. Bytecode flag
+  Iterate (0x20) on the store reads of keys, values and entries.
 - Handles refer to objects outside the host: `handle @Drone of :DroneState with id :Number integer between 0 and 255
   versioned by revision` in a schema source declares a handle type with a bounded id, an optional version
   (`revision [max n]`, `hash(#sha1)`, `hash(#sha256)` or `hash(#ges)`, which GES computes) and the schema of its state.

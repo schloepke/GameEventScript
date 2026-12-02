@@ -252,7 +252,7 @@ enum GesProgramValidator {
             if i.unitAndFlags & ~transactionFlags(i.opcode) != 0 || !validTransactionOperands(i) { throw failure(.invalidOperand, 16, index) }
         } else if i.opcode == .parseLiteral {
             if i.unitAndFlags & ~UInt8(64) != 0 || i.word2 != 0 || i.payload != 0 { throw failure(.invalidOperand, 16, index) }
-        } else if GesQuantityUnit(unitID: i.unitAndFlags & 0x1f) == nil || i.unitAndFlags & 0xc0 != 0 {
+        } else if GesQuantityUnit(unitID: i.unitAndFlags & 0x1f) == nil || i.unitAndFlags & (i.opcode == .countStore || i.opcode == .countParts ? 0xe0 : 0xc0) != 0 {
             throw failure(.invalidOperand, 16, index)
         }
         if i.opcode == .cartesian && (i.unitAndFlags != 0 || i.payload != 0) { throw failure(.invalidOperand, 16, index) }

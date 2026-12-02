@@ -102,7 +102,7 @@ def prepare(case):
     if case.kind not in KINDS:
         raise InvalidDocument('A handle setup belongs to compiler, loading and script cases')
     closed(raw, {'schemas', 'hostSchemas', 'resolvers', 'answers', 'resolveRefs', 'stores', 'lists', 'enumerable', 'caches', 'held', 'access', 'sources',
-                 'validators', 'participants', 'changeTimeoutMicroseconds', 'compensationWindowMicroseconds', 'routes'}, 'handle setup')
+                 'streams', 'validators', 'participants', 'changeTimeoutMicroseconds', 'compensationWindowMicroseconds', 'routes'}, 'handle setup')
     schemas = texts(raw.get('schemas'), 'schemas')
     host = texts(raw['hostSchemas'], 'hostSchemas') if 'hostSchemas' in raw else schemas
     resolvers = raw.get('resolvers')
@@ -116,6 +116,9 @@ def prepare(case):
     sources = names(raw['sources'], 'Source types') if 'sources' in raw else []
     if set(sources) & set(caches):
         raise InvalidDocument('A writable source is authoritative, not a cache')
+    streams = names(raw['streams'], 'Streaming types') if 'streams' in raw else []
+    if set(streams) & set(caches):
+        raise InvalidDocument('A streaming resolver is authoritative, not a cache')
     held = raw.get('held', [])
     if not isinstance(held, list) or any(not isinstance(text, str) or not HANDLE.fullmatch(text) for text in held) or len(set(held)) != len(held):
         raise InvalidDocument('held lists distinct handles in their text form')
@@ -130,6 +133,8 @@ def prepare(case):
         raise InvalidDocument('One listing per type and root')
     if stores is not None and set(sources) & {name for store in stores['stores'] for name in store['types']}:
         raise InvalidDocument('A store read from files is no writable source')
+    if stores is not None and set(streams) & {name for store in stores['stores'] for name in store['types']}:
+        raise InvalidDocument('A store read from files enumerates on its own')
     if stores is not None and any(item['type'] in {name for store in stores['stores'] for name in store['types']} for item in lists):
         raise InvalidDocument('A store lists its own handles')
     answers = raw.get('answers', [])
@@ -147,9 +152,9 @@ def prepare(case):
     routes = change_checks.routes(raw.get('routes', {}))
     if set(routes) & (set(sources) | set(validators) | set(participants)):
         raise InvalidDocument('A routed type is owned by another host')
-    if (case.kind != 'scriptApi') and (answers or refs or lists or stores is not None or caches or held or sources or validators or participants or routes
+    if (case.kind != 'scriptApi') and (answers or refs or lists or stores is not None or caches or held or sources or streams or validators or participants or routes
                                        or 'changeTimeoutMicroseconds' in raw or 'compensationWindowMicroseconds' in raw):
-        raise InvalidDocument('Only script cases answer state reads, list handles, read stores, resolve refs, declare caches or sources and decide or route change requests')
+        raise InvalidDocument('Only script cases answer state reads, list handles, read stores, resolve refs, declare caches, sources or streams and decide or route change requests')
     expected = (case.expected or {}).get('resolvedRefs')
     if refs:
         resolved_refs(expected, refs)
@@ -159,7 +164,7 @@ def prepare(case):
             'answers': [answer(item) for item in answers if 'ref' not in item],
             'refAnswers': [ref_answer(item) for item in answers if 'ref' in item], 'resolveRefs': list(refs),
             'stores': stores, 'lists': lists, 'enumerable': enumerable, 'caches': caches, 'held': list(held),
-            'access': dict(access), 'sources': sources, 'validators': validators, 'participants': participants,
+            'access': dict(access), 'sources': sources, 'streams': streams, 'validators': validators, 'participants': participants,
             'changeTimeoutMicroseconds': timeout, 'compensationWindowMicroseconds': window, 'routes': routes}
 
 

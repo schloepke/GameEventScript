@@ -146,6 +146,13 @@ internal static partial class GesSwiftModelEmitter
         code.Open($"{access}func handles(root: GesHandle?) -> [GesHandle]? {{");
         code.Line("store.handles(root: root)");
         code.Close();
+        code.Blank();
+        code.Line("/// Enumerates every entry, or those keyed by a root, in key order with its state.");
+        code.Line("/// - Parameter root: Nil for every entry, else the root whose keyed entries are enumerated.");
+        code.Line("/// - Returns: The entries, or nil for a view of a network cache.");
+        code.Open($"{access}func enumerate(root: GesHandle?) -> AnySequence<(handle: GesHandle, state: GesValue)>? {{");
+        code.Line("store.enumerate(root: root)");
+        code.Close();
         if (dependencies.Count > 0)
         {
             code.Blank();

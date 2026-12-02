@@ -1654,6 +1654,7 @@ enum GameEventScript.Api.GesStartState
   enum-field RuntimeLimitReached = 2
 sealed class GameEventScript.Api.GesStore
   method System.Boolean Contains(GameEventScript.Api.GesHandle handle)
+  method System.Collections.Generic.IEnumerable<System.ValueTuple<GameEventScript.Api.GesHandle, GameEventScript.Runtime.Values.GesValue>> Enumerate(GameEventScript.Api.GesHandle root)
   method System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> Handles(GameEventScript.Api.GesHandle root)
   method System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> Index(GameEventScript.Api.GesSchema projection)
   method System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStoreEntry> Module(System.String name)
@@ -1891,6 +1892,7 @@ interface GameEventScript.Api.IGesExternalValue
 interface GameEventScript.Api.IGesHandleResolver
   method GameEventScript.Runtime.Values.GesValue ResolveRef(GameEventScript.Api.GesHandle handle)
   method System.Boolean? Contains(GameEventScript.Api.GesHandle handle)
+  method System.Collections.Generic.IEnumerable<System.ValueTuple<GameEventScript.Api.GesHandle, GameEventScript.Runtime.Values.GesValue>> Enumerate(GameEventScript.Api.GesHandle root)
   method System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> Handles(GameEventScript.Api.GesHandle root)
   method System.Void Resolve(GameEventScript.Api.GesHandleResolveCall call)
   method System.Void ResolveCurrent(GameEventScript.Api.GesHandleResolveBatch batch, GameEventScript.Api.IGesHandleWaiter waiter)

@@ -21,7 +21,7 @@ struct AdapterHandles {
         try Validation.fields(
             store,
             [
-                "schemas", "hostSchemas", "resolvers", "answers", "refAnswers", "resolveRefs", "stores", "lists", "enumerable", "caches", "held", "access", "sources", "validators", "participants", "changeTimeoutMicroseconds",
+                "schemas", "hostSchemas", "resolvers", "answers", "refAnswers", "resolveRefs", "stores", "lists", "enumerable", "caches", "held", "access", "sources", "streams", "validators", "participants", "changeTimeoutMicroseconds",
                 "compensationWindowMicroseconds", "routes",
             ]
         )
@@ -30,6 +30,7 @@ struct AdapterHandles {
         guard let marks = try store.required("access").objectValue else { throw ConformanceExecutionError.invalidInput("Invalid access marks.") }
         for mark in marks { _ = try Self.access(mark.value.stringValue) }
         _ = try Validation.strings(store.required("sources"))
+        _ = try Validation.strings(store.required("streams"))
         _ = try parse(store.required("hostSchemas"))
         let resolvers = try store.required("resolvers")
         if resolvers != .null { _ = try Validation.strings(resolvers) }
@@ -93,6 +94,7 @@ struct AdapterHandles {
         // Handle equality ignores the version, so a pinned handle is held only in exactly the text form's version.
         let held = Set(try Validation.strings(store.required("held")).map { String(describing: try GesHandle(parsing: $0)) })
         let sources = Set(try Validation.strings(store.required("sources")))
+        let streams = Set(try Validation.strings(store.required("streams")))
         let routed = Set((try store.required("routes").objectValue ?? []).map(\.key))
         for type in set.handleTypes {
             // Another host owns a routed type, so only a cache resolver may serve it here.
@@ -100,9 +102,9 @@ struct AdapterHandles {
             if let read = stores[type.name] {
                 try builder.withHandleResolver(read, for: type)
             } else if sources.contains(type.name) {
-                try builder.withHandleSource(ScriptedSource(ScriptedResolver(type.name, shared, nil, waiters, states), states), for: type)
+                try builder.withHandleSource(ScriptedSource(ScriptedResolver(type.name, shared, nil, waiters, states, streams: streams.contains(type.name)), states), for: type)
             } else if selected?.contains(type.name) ?? true {
-                try builder.withHandleResolver(ScriptedResolver(type.name, shared, caches.contains(type.name) ? held : nil, waiters, states), for: type)
+                try builder.withHandleResolver(ScriptedResolver(type.name, shared, caches.contains(type.name) ? held : nil, waiters, states, streams: streams.contains(type.name)), for: type)
             }
         }
     }
@@ -235,13 +237,15 @@ private final class ScriptedResolver: GesHandleResolver {
     private let held: Set<String>?
     private let waiters: ScriptedWaiters
     private let states: ScriptedStates
+    private let streams: Bool
 
-    init(_ type: String, _ shared: ScriptedAnswers, _ held: Set<String>?, _ waiters: ScriptedWaiters, _ states: ScriptedStates) {
+    init(_ type: String, _ shared: ScriptedAnswers, _ held: Set<String>?, _ waiters: ScriptedWaiters, _ states: ScriptedStates, streams: Bool) {
         self.type = type
         self.shared = shared
         self.held = held
         self.waiters = waiters
         self.states = states
+        self.streams = streams
     }
 
     // A cache when the case declares the type's resolver one, otherwise authoritative.
@@ -260,6 +264,49 @@ private final class ScriptedResolver: GesHandleResolver {
             handles.append(handle)
         }
         return handles
+    }
+
+    // Enumerates a streaming type's listed handles in key order, reading each state only when the host takes it: a committed
+    // or reported state, else the next scripted answer, a record or a skipped missing entry.
+    func enumerate(root: GesHandle?) throws -> AnySequence<(handle: GesHandle, state: GesValue)>? {
+        guard streams, let handles = try handles(root: root) else { return nil }
+        let ordered = handles.sorted()
+        return AnySequence { () -> AnyIterator<(handle: GesHandle, state: GesValue)> in
+            var index = 0
+            return AnyIterator {
+                while index < ordered.count {
+                    let handle = ordered[index]
+                    index += 1
+                    if let held = self.states.values[handle] {
+                        if held.isNothing { continue }
+                        return (handle, held)
+                    }
+                    do {
+                        guard let entry = try self.stream(handle) else { continue }
+                        return entry
+                    } catch {
+                        // The sequence cannot throw, so a failing answer yields an entry of another type, which ends the read
+                        // with runtime.handleResolveFailed like the C# adapter's thrown error.
+                        index = ordered.count
+                        return (ScriptedResolver.failure, .nothing)
+                    }
+                }
+                return nil
+            }
+        }
+    }
+
+    private static let failure = try! GesHandle(parsing: "@ScriptedFailure:0")
+
+    // The next scripted answer of one streamed entry: its record, or nil for a missing one; any other answer fails.
+    private func stream(_ handle: GesHandle) throws -> (handle: GesHandle, state: GesValue)? {
+        let answer = try next(handle)
+        let kind = try answer.text("answer")
+        if kind == "missing" { return nil }
+        if kind != "record" { throw ScriptedResolverError(description: "The case's source fails to enumerate \(handle).") }
+        guard let record = try GesValue(strictLiteral: answer.text("text")) else { throw ConformanceExecutionError.invalidInput("The record answer is no data literal.") }
+        let version = try answer.required("version")
+        return (version == .null ? handle : try handle.withVersion(RuntimeValues.decode(version)), record)
     }
 
     // Answers one state read from the case's scripted answers; a pending answer fails outside a current read.
@@ -341,6 +388,8 @@ private final class ScriptedSource: GesHandleSource {
     var authority: GesHandleAuthority { .authoritative }
 
     func handles(root: GesHandle?) throws -> [GesHandle]? { try answers.handles(root: root) }
+
+    func enumerate(root: GesHandle?) throws -> AnySequence<(handle: GesHandle, state: GesValue)>? { try answers.enumerate(root: root) }
 
     func resolveRef(_ handle: GesHandle) throws -> GesValue { try answers.resolveRef(handle) }
 

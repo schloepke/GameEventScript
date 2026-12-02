@@ -534,6 +534,13 @@ extension StoreModel {
             store.handles(root: root)
         }
 
+        /// Enumerates every entry, or those keyed by a root, in key order with its state.
+        /// - Parameter root: Nil for every entry, else the root whose keyed entries are enumerated.
+        /// - Returns: The entries, or nil for a view of a network cache.
+        func enumerate(root: GesHandle?) -> AnySequence<(handle: GesHandle, state: GesValue)>? {
+            store.enumerate(root: root)
+        }
+
         private func lowerBound(_ id: String) -> Int {
             var low = 0
             var high = entries.count
@@ -706,6 +713,13 @@ extension StoreModel {
         /// - Returns: The entry handles.
         func handles(root: GesHandle?) -> [GesHandle]? {
             store.handles(root: root)
+        }
+
+        /// Enumerates every entry, or those keyed by a root, in key order with its state.
+        /// - Parameter root: Nil for every entry, else the root whose keyed entries are enumerated.
+        /// - Returns: The entries, or nil for a view of a network cache.
+        func enumerate(root: GesHandle?) -> AnySequence<(handle: GesHandle, state: GesValue)>? {
+            store.enumerate(root: root)
         }
 
         private static func dependencies(hull: HullStore?) -> [GesStore] {

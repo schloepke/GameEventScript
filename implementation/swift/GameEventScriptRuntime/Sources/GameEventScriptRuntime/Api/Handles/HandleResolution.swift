@@ -44,6 +44,21 @@ public protocol GesHandleResolver {
     ///   root or a repeated handle; a `GesFatalRuntimeError` keeps its own diagnostic.
     func handles(root: GesHandle?) throws -> [GesHandle]?
 
+    /// Enumerates the objects a script reads as the store `@Name`, or the parts of one root as `@Name(root)`, each with
+    /// its full state Record, in ascending key order (specs/HostRuntime.md#stores). A handle that carries a version gives
+    /// the version of its state. The host takes the entries one at a time as a lazy read reaches them, checks and caches
+    /// each state like an answer of `resolve(_:)` and keeps it for later reads of the invocation; it drops the iterator
+    /// when the read ends early. The default implementation returns nil, and the host lists the store through
+    /// `handles(root:)` and reads each state on its own.
+    ///
+    /// - Parameter root: The root handle of a type with a part, whose parts to enumerate; nil for every object of the
+    ///   type.
+    /// - Returns: The entries in key order, or nil when the source does not enumerate natively.
+    /// - Throws: Any error when the sequence cannot be created, which ends the read with `runtime.handleResolveFailed`;
+    ///   a `GesFatalRuntimeError` keeps its own diagnostic. An entry with a handle of another type or root, or a handle
+    ///   not after the one before it, also ends the read with `runtime.handleResolveFailed`.
+    func enumerate(root: GesHandle?) throws -> AnySequence<(handle: GesHandle, state: GesValue)>?
+
     /// Whether this resolver reads the objects themselves or a copy of another side's objects
     /// (specs/HostRuntime.md#resolver-authority). The default is `GesHandleAuthority.authoritative`. It tells whether
     /// reads are current, not who may change the objects.
@@ -106,6 +121,12 @@ extension GesHandleResolver {
     /// - Parameter root: Ignored.
     /// - Returns: Always nil.
     public func handles(root: GesHandle?) throws -> [GesHandle]? { nil }
+
+    /// The default for sources that do not enumerate natively: the host lists through `handles(root:)`.
+    ///
+    /// - Parameter root: Ignored.
+    /// - Returns: Always nil.
+    public func enumerate(root: GesHandle?) throws -> AnySequence<(handle: GesHandle, state: GesValue)>? { nil }
 
     /// The default: the resolver reads the objects themselves.
     public var authority: GesHandleAuthority { .authoritative }

@@ -310,9 +310,12 @@ internal static partial class GesCompiler
 
         private void EmitStatements(IReadOnlyList<GesStatementNode> statements, LoweringContext context)
         {
+            GesRegisterRef? deferredLet = null;
             for (var statementIndex = 0; statementIndex < statements.Count; statementIndex++)
             {
                 var statement = statements[statementIndex];
+                var awaitingUse = deferredLet;
+                deferredLet = null;
                 using var sourceRange = _builder.SourceRange(statement.SourceRange);
                 switch (statement)
                 {
@@ -321,7 +324,8 @@ internal static partial class GesCompiler
                     case GesLetStatementNode let:
                     {
                         var destination = context.Declare(let.Identifier);
-                        if (!EmitExpressionToRegister(let.Expression, destination, context, new ExpressionState(context.RegisterCount)))
+                        if (TryDeferStoreLet(let, statements, statementIndex, destination)) deferredLet = destination;
+                        else if (!EmitExpressionToRegister(let.Expression, destination, context, new ExpressionState(context.RegisterCount)))
                         {
                             var value = EmitExpression(let.Expression, context, new ExpressionState(context.RegisterCount));
                             if (value.Id != destination.Id) _builder.Move(destination, value);
@@ -365,6 +369,8 @@ internal static partial class GesCompiler
 
                     default: throw CompileFailure(GesDiagnosticCodes.CompileUnsupportedConstruct, $"GameEventScript binary compiler does not support statement node '{statement.GetType().Name}'.");
                 }
+
+                if (awaitingUse is { } pending) RequireNoDeferredStoreRead(pending);
             }
         }
 
@@ -399,7 +405,7 @@ internal static partial class GesCompiler
             var items = new GesRegisterRef[names.Count];
             for (var index = 0; index < names.Count; index++) items[index] = loopContext.Declare(names[index]);
             var state = new ExpressionState(loopContext.RegisterCount);
-            var iterator = EmitIterator(forStatement.Source, context, state);
+            var iterator = EmitIterator(forStatement.Source, context, state, lazy: !ContainsTransaction(forStatement.Body.Statements));
             var loopLabel = _builder.AddLabel("for_next");
             var endLabel = _builder.AddLabel("for_end");
 
@@ -546,6 +552,7 @@ internal static partial class GesCompiler
                 case GesIdentifierExpressionNode identifier:
                 {
                     var source = context.Require(identifier.Name, identifier.SourceRange);
+                    EmitDeferredStoreRead(source, context, state, iterate: false);
                     if (source.Id != destination.Id) _builder.Move(destination, source);
                     return true;
                 }
@@ -689,9 +696,10 @@ internal static partial class GesCompiler
 
         private GesRegisterRef EmitExpressionForRead(GesExpressionNode expression, LoweringContext context, ExpressionState state)
         {
-            return expression is GesIdentifierExpressionNode identifier
-                ? context.Require(identifier.Name, identifier.SourceRange)
-                : EmitExpression(expression, context, state);
+            if (expression is not GesIdentifierExpressionNode identifier) return EmitExpression(expression, context, state);
+            var register = context.Require(identifier.Name, identifier.SourceRange);
+            EmitDeferredStoreRead(register, context, state, iterate: false);
+            return register;
         }
 
         private GesRegisterRef EmitShortCircuitBinary(GesBinaryExpressionNode binary, GesRegisterRef destination, LoweringContext context, ExpressionState state)
@@ -828,7 +836,7 @@ internal static partial class GesCompiler
 
             if (EmitCollectionPipelineInto(access, destination, context, state)) return;
 
-            var target = EmitExpressionForRead(access.Target, context, state);
+            var target = (IteratesSource(access.Selector) ? TryEmitLazyStoreSource(access.Target, context, state) : null) ?? EmitExpressionForRead(access.Target, context, state);
             switch (access.Selector)
             {
                 case GesExpressionSelectorNode { Expression: GesIntegerLiteralExpressionNode { Value: >= 0 and <= ushort.MaxValue } integer }: _builder.IndexAccess(destination, (ushort)integer.Value, target); return;
@@ -913,6 +921,13 @@ internal static partial class GesCompiler
                 terminal is GesCountSelectorNode count &&
                 IsAlwaysTrue(count.Predicate))
             {
+                // Counting the keys, values or entries of a store reads no state.
+                if (source is GesStoreReadExpressionNode { Selector: GesStoreSelector.Keys or GesStoreSelector.Values or GesStoreSelector.Entries } storeRead)
+                {
+                    EmitStoreReadInto(storeRead with { Selector = GesStoreSelector.Count }, destination, context, state);
+                    return true;
+                }
+
                 var countSource = EmitExpressionForRead(source, context, state);
                 _builder.Count(destination, countSource);
                 return true;
@@ -933,11 +948,45 @@ internal static partial class GesCompiler
             }
             else
             {
-                var sourceRegister = EmitExpressionForRead(source, context, state);
+                var sourceRegister = TryEmitLazyStoreSource(source, context, state) ?? EmitExpressionForRead(source, context, state);
                 EmitInlineIteratorPipeline(destination, sourceRegister, selectors, prefixCount, terminal, context, state);
             }
             return true;
         }
+
+        // Selectors whose lowering only iterates their source, so a store read can feed them lazily.
+        private static bool IteratesSource(GesCollectionSelectorNode selector)
+            => selector switch
+            {
+                GesEdgeSelectorNode { Predicate: not null, Identifier: not null } or GesFilterSelectorNode or GesFoldSelectorNode or GesSelectSelectorNode or
+                    GesPredicateSelectorNode or GesSumSelectorNode or GesAverageSelectorNode or GesMinSelectorNode or GesMaxSelectorNode or
+                    GesArgExtremaSelectorNode or GesMapSelectorNode or GesDistinctSelectorNode { Identifier: not null, Projection: not null } or
+                    GesGroupBySelectorNode or GesOrderBySelectorNode or GesObjectMatchSelectorNode => true,
+                GesCountSelectorNode count => !IsAlwaysTrue(count.Predicate),
+                GesChooseSelectorNode choose => choose.WeightExpression is not null && !string.IsNullOrEmpty(choose.WeightIdentifier) ||
+                    choose.Predicate is not null && !string.IsNullOrEmpty(choose.Identifier),
+                _ => false
+            };
+
+        private static bool ContainsTransaction(IReadOnlyList<GesStatementNode> statements)
+        {
+            foreach (var statement in statements)
+            {
+                if (ContainsTransaction(statement)) return true;
+            }
+
+            return false;
+        }
+
+        private static bool ContainsTransaction(GesStatementNode statement)
+            => statement switch
+            {
+                GesTransactionStatementNode => true,
+                GesIfStatementNode branch => ContainsTransaction(branch.ThenBody.Statements) || branch.ElseBody is { } other && ContainsTransaction(other.Statements),
+                GesForStatementNode loop => ContainsTransaction(loop.Body.Statements),
+                GesSeededRandomStatementNode random => ContainsTransaction(random.Body.Statements),
+                _ => false
+            };
 
         private static bool CanEmitInlineIteratorPipelineTerminal(GesCollectionSelectorNode terminal, bool hasPrefix)
             => terminal switch
@@ -1000,8 +1049,9 @@ internal static partial class GesCompiler
             ComponentRow? row = null;
             if (iteratorSource is null)
             {
-                EmitInlinePipelineSourceGuard(source, terminal, prefixCount, invalidIteratorLabel, context, state);
-                _builder.IteratorCreateOrJump(iterator, source, invalidIteratorLabel);
+                // A lazy store read always lists, so it needs no source guard.
+                if (!IsLazyStoreSource(source)) EmitInlinePipelineSourceGuard(source, terminal, prefixCount, invalidIteratorLabel, context, state);
+                iterator = IteratorCreateOrJump(iterator, source, invalidIteratorLabel);
             }
             else row = EmitComponentIterator(iterator, iteratorSource, invalidIteratorLabel, context, state, prefixCount == 0 ? terminal : null);
 
@@ -1217,7 +1267,7 @@ internal static partial class GesCompiler
                 one = state.AllocateTemporary(_builder, context);
             }
 
-            _builder.IteratorCreateOrJump(iterator, source, invalidIteratorLabel);
+            iterator = IteratorCreateOrJump(iterator, source, invalidIteratorLabel);
 
             _builder.MarkLabel(firstLabel);
             _builder.IteratorNext(item, iterator, emptyLabel);
@@ -1568,7 +1618,7 @@ internal static partial class GesCompiler
                 _builder.Move(accumulator, seed);
             }
             if (validSource is { } valid) _builder.JumpIfNotTrue(valid, invalid);
-            else _builder.IteratorCreateOrJump(iterator, source, invalid);
+            else iterator = IteratorCreateOrJump(iterator, source, invalid);
             if (fold.Seed is null) _builder.IteratorNext(accumulator, iterator, end);
             _builder.MarkLabel(loop);
             if (row is null) _builder.IteratorNext(item, iterator, end);
@@ -1709,7 +1759,7 @@ internal static partial class GesCompiler
             var invalidIteratorLabel = _builder.AddLabel("weighted_invalid_iterator");
             var doneLabel = _builder.AddLabel("weighted_done");
 
-            _builder.IteratorCreateOrJump(iterator, source, invalidIteratorLabel);
+            iterator = IteratorCreateOrJump(iterator, source, invalidIteratorLabel);
             _builder.ListBuilderCreate(itemsBuilder);
             _builder.ListBuilderCreate(weightsBuilder);
 
@@ -1864,7 +1914,9 @@ internal static partial class GesCompiler
             _builder.MarkLabel(endLabel);
         }
 
-        private GesRegisterRef EmitIterator(GesIterationSourceNode source, LoweringContext context, ExpressionState state)
+        // A lazy store read is the iterator itself; IteratorNext ends at once when it wrote Nothing. A body that commits
+        // reads the List before its first commit instead (specs/Language.md#lazy-store-reads).
+        private GesRegisterRef EmitIterator(GesIterationSourceNode source, LoweringContext context, ExpressionState state, bool lazy = true)
         {
             switch (source)
             {
@@ -1885,6 +1937,10 @@ internal static partial class GesCompiler
 
                     return iterator;
                 }
+
+                case GesCollectionIterationSourceNode collection when lazy && TryEmitLazyStoreSource(collection.Expression, context, state) is { } lazySource:
+                    _lazyStoreSources.Remove(lazySource.Id);
+                    return lazySource;
 
                 case GesCollectionIterationSourceNode collection:
                 {

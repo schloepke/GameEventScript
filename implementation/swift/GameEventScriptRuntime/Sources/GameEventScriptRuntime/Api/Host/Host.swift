@@ -1568,6 +1568,16 @@ extension GameEventScriptHost {
         let outcome = condition.rawValue >= GesWatchCondition.success.rawValue
         let transaction = typeName == GesHandleType.transactionTypeName
         if outcome != transaction || transaction && key == nil || every && (outcome || name == nil) { return false }
+        var typeName = typeName
+        var projection = key?.projection ?? ""
+        if !transaction && key == nil, let open = typeName.utf8.firstIndex(of: UInt8(ascii: "(")) {
+            // The store form names a projection as `X(:P)`.
+            let utf8 = Array(typeName.utf8)
+            let start = typeName.utf8.distance(from: typeName.utf8.startIndex, to: open)
+            if start + 3 > utf8.count - 1 || utf8[start + 1] != UInt8(ascii: ":") || utf8[utf8.count - 1] != UInt8(ascii: ")") { return false }
+            projection = String(decoding: utf8[(start + 2)..<(utf8.count - 1)], as: UTF8.self)
+            typeName = String(decoding: utf8[..<start], as: UTF8.self)
+        }
         let store = transaction ? nil : storage.store(typeName)
         // A type the host does not own never fires, so its watch reports false and registers nothing.
         if !transaction && store == nil { return false }
@@ -1579,6 +1589,24 @@ extension GameEventScriptHost {
                 : store!.type.part != nil && !key!.hasPart
                     ? .parts
                     : .entry
+        // Only a filtered projection changes what fires; an unfiltered one sees every entry.
+        var view: GesSchema?
+        if !projection.isEmpty {
+            guard !transaction, mode != .parts, let found = store!.type.findProjection(projection) else { return false }
+            if found.declaration.isFiltered { view = found }
+        }
+
+        var members: Set<GesHandle>?
+        var member = false
+        if let view {
+            if mode == .store {
+                // The members at watch start, from the entries the store lists; a store that lists none cannot be watched.
+                guard let listed = storeMembers(store!, view) else { return false }
+                members = listed
+            } else {
+                member = inView(store!, view, key!) == true
+            }
+        }
 
         // What already holds: a transaction's outcome, an absent entry's removal, a present entry's creation.
         var holds = false
@@ -1591,6 +1619,8 @@ extension GameEventScriptHost {
             } else if !storage.log.isPending(key!.id.asInteger) {
                 return false
             }
+        } else if view != nil && mode == .entry {
+            holds = condition == .removal ? !member : condition == .creation && member
         } else if mode == .entry, let store {
             let present: Bool?
             if store.source == nil {
@@ -1640,9 +1670,12 @@ extension GameEventScriptHost {
             typeName: typeName,
             key: key,
             boundIndex: boundIndex,
-            store: store
+            store: store,
+            view: view
         )
         added.watching = true
+        added.member = member
+        added.members = members
         if let name {
             added.registered = true
             namedWatchers[.init(instance: sender.registrationID, name: name)] = added
@@ -1681,6 +1714,10 @@ extension GameEventScriptHost {
                 let change = storage.events[index]
                 index += 1
                 if change.store !== store || !Self.matches(watcher, change.key) { continue }
+                if let view = watcher.view {
+                    fireView(watcher, store, view, change)
+                    continue
+                }
                 let removal = change.kind == .remove
                 let fires: Bool =
                     switch watcher.condition {
@@ -1698,6 +1735,77 @@ extension GameEventScriptHost {
         }
         firingWatchers.removeAll(keepingCapacity: true)
         storage.events.removeAll(keepingCapacity: true)
+    }
+
+    // Through a filtered projection an entry enters the view with a creation, leaves it with a removal and changes while it
+    // stays a member (specs/HostRuntime.md#deferred-sends). An entry whose state the source hides keeps its membership.
+    private func fireView(_ watcher: GesWatcher, _ store: GesInternalStore, _ view: GesSchema, _ change: GesStoreEvent) {
+        let key = change.key
+        let was = watcher.members.map { $0.contains(key) } ?? watcher.member
+        let now: Bool
+        if change.kind == .remove {
+            now = false
+        } else if let known = inView(store, view, key) {
+            now = known
+        } else {
+            return
+        }
+        if !was && !now { return }
+        if watcher.members != nil {
+            if now { watcher.members!.insert(key) } else { watcher.members!.remove(key) }
+        } else {
+            watcher.member = now
+        }
+
+        let fires: Bool =
+            switch watcher.condition {
+            case .change: was && now
+            case .creation: !was
+            default: !now
+            }
+        let bound = key.withView(.nothing, view.name)
+        if fires {
+            fire(watcher, bound, removal: !now)
+        } else if !now && watcher.every && watcher.mode == .entry && watcher.condition == .change {
+            endWatching(watcher)
+        }
+    }
+
+    // Whether an entry passes a filtered projection's rules with its current state: nil when the source hides it or fails,
+    // which a runtime error reports.
+    private func inView(_ store: GesInternalStore, _ view: GesSchema, _ key: GesHandle) -> Bool? {
+        guard let binding = handleResolvers[store.type.name] else { return nil }
+        do {
+            let state = try GesHandleStates.resolve(binding, GesHandleResolveCall(), key.withView(.nothing, ""), nil, 0)
+            if state.notVisible { return nil }
+            return try !state.state.isNothing && !GesSchemaValues.project(view.declaration, state.state).isNothing
+        } catch let fault as any GesFatalRuntimeError {
+            // A fatal fault fails the running handler as it would a read.
+            if activeHandler != nil {
+                if pendingFault == nil { pendingFault = GesRuntimeError(diagnostic: fault.diagnostic) }
+            } else {
+                observer?.runtimeError(fault.diagnostic)
+            }
+            return nil
+        } catch {
+            record(
+                GesDiagnostic(
+                    phase: .runtime,
+                    code: GesDiagnosticCodes.runtimeHandleResolveFailed,
+                    message: "The state of \(key) could not be checked against :\(view.name).",
+                    technicalDetails: String(describing: error)
+                )
+            )
+            return nil
+        }
+    }
+
+    // The entries of a store that pass a filtered projection's rules; nil when the store cannot list its entries.
+    private func storeMembers(_ store: GesInternalStore, _ view: GesSchema) -> Set<GesHandle>? {
+        guard let binding = handleResolvers[store.type.name], let handles = try? GesHandleStates.handles(binding, nil) else { return nil }
+        var members = Set<GesHandle>()
+        for handle in handles where inView(store, view, handle) == true { members.insert(handle.withView(.nothing, "")) }
+        return members
     }
 
     // A parked transaction is a failure with conflicts (specs/Language.md#parked-conflicts).

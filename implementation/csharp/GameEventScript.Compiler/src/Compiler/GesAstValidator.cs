@@ -1774,7 +1774,16 @@ internal static class GesAstValidator
         var outcome = watch >= GesWatchCondition.Success;
         if (watched is GesStoreExpressionNode store)
         {
-            if (!outcome && callables.HandleTypes.TryGetValue(store.TypeName.Substring(1), out var type) && MayOwn(type, callables) &&
+            // `@X(:P)` watches the store or an entry through a projection; a filtered one fires on membership.
+            var projection = GesHandleTypeNames.Projection(store.TypeName);
+            if (!outcome && projection.Length > 0 && callables.HandleTypes.TryGetValue(GesHandleTypeNames.Split(store.TypeName).Name, out var viewed) &&
+                (!viewed.HasState || viewed.Root is not null || viewed.FindProjection(projection) is null))
+            {
+                errors.Add(parsedScriptContext, $"':{projection}' is no projection of '@{viewed.Name}'.", store.TypeName, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidProjection, store);
+                return;
+            }
+
+            if (!outcome && callables.HandleTypes.TryGetValue(GesHandleTypeNames.Split(store.TypeName).Name, out var type) && MayOwn(type, callables) &&
                 (store.Root is null ? store.Part is null : store.Part is null || type.Part is not null))
             {
                 if (store.Root is not null) ValidateExpressionReferences(parsedScriptContext, store.Root, callables, typeDefinitions, errors, declaredTypes);
@@ -1792,7 +1801,7 @@ internal static class GesAstValidator
         if (info.Kind is StaticExpressionKind.Unknown or StaticExpressionKind.Nothing) return;
         var transaction = info.TypeName == "@" + GesHandleType.TransactionTypeName;
         var handle = info.TypeName is { Length: > 1 } name && name[0] == '@';
-        if (outcome ? transaction : handle && !transaction && (!callables.HandleTypes.TryGetValue(info.TypeName!.Substring(1), out var watchedType) || MayOwn(watchedType, callables))) return;
+        if (outcome ? transaction : handle && !transaction && (!callables.HandleTypes.TryGetValue(GesHandleTypeNames.Split(info.TypeName!).Name, out var watchedType) || MayOwn(watchedType, callables))) return;
         errors.Add(parsedScriptContext, outcome ? $"'on {WatchWord(watch)} of' watches an @Transaction." : handle && !transaction ? $"'{info.TypeName}' is not a store the host may own." : $"'on {WatchWord(watch)} of' watches a handle or a store.",
             info.TypeName ?? info.Kind.ToString(), GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidWatch, watched);
     }

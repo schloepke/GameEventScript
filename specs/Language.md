@@ -726,6 +726,16 @@ for `change`), a type its host does not own, an outcome condition that does not 
 `@Transaction` that has left the [transaction log](HostRuntime.md#transaction-log) all yield false. A watch reports
 true only where it can fire.
 
+**Through a filtered projection.** The operand may name a [projection](#projections) of an external type, as an
+entry handle that carries it (`target` with `as @Target(:Strong)`) or as a store expression without root
+(`@Target(:Strong)`). With a filtered projection the conditions follow membership in the view: an entry that comes to
+pass the projection's rules is a creation, one that stops passing them or is removed is a removal, and a change of a
+member that stays inside is a change; a change outside the view fires nothing. An entry is not removed because a cache
+forgets it. Watching one entry, `every change` ends when it leaves the view. `as name` binds the entry's handle through
+the projection. A projection without rules watches like the type itself. A projection that is not one of the type's
+state is `validate.invalidProjection`, a store of a type with a part cannot be watched through one, and a store watch
+needs a store that can list its entries (see [Host runtime](HostRuntime.md#deferred-sends)).
+
 **Owned stores.** `change`, `creation` and `removal` watch a type whose store the host keeps: an internal type, an
 external type the host stores itself, or one a writable or authoritative read-only native
 [source](HostRuntime.md#sources) serves. Commits and the batches such a source reports fire them. A type served by a

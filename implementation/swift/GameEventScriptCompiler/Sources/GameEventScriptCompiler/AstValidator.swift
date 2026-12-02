@@ -771,7 +771,15 @@ final class GesAstValidator {
     private func watched(_ condition: GesWatchCondition, _ watched: GesExpression, _ types: [String: String]) {
         let outcome = condition.rawValue >= GesWatchCondition.success.rawValue
         if case .store(let typeName, let root, let part) = watched.kind {
-            if !outcome, let type = handleTypes[String(typeName.dropFirst())], mayOwn(type), root == nil ? part == nil : part == nil || type.part != nil {
+            // `@X(:P)` watches the store or an entry through a projection; a filtered one fires on membership.
+            let projection = GesHandleTypeNames.projection(typeName)
+            if !outcome && !projection.isEmpty, let viewed = handleTypes[GesHandleTypeNames.split(typeName).name],
+                !viewed.hasState || viewed.root != nil || viewed.findProjection(projection) == nil
+            {
+                report("validate.invalidProjection", watched.location, symbol: typeName, kind: .type, message: "':\(projection)' is no projection of '@\(viewed.name)'.")
+                return
+            }
+            if !outcome, let type = handleTypes[GesHandleTypeNames.split(typeName).name], mayOwn(type), root == nil ? part == nil : part == nil || type.part != nil {
                 if let root { expression(root, types) }
                 if let part { expression(part, types) }
                 return
@@ -785,7 +793,7 @@ final class GesAstValidator {
         if type == "unknown" || type == "nothing" { return }
         let transaction = type == "@" + GesHandleType.transactionTypeName
         let handle = type.utf8.count > 1 && type.utf8.first == UInt8(ascii: "@")
-        if outcome ? transaction : handle && !transaction && handleTypes[String(type.dropFirst())].map(mayOwn) ?? true { return }
+        if outcome ? transaction : handle && !transaction && handleTypes[GesHandleTypeNames.split(type).name].map(mayOwn) ?? true { return }
         let message =
             outcome
             ? "'on \(Self.watchWord(condition)) of' watches an @Transaction."

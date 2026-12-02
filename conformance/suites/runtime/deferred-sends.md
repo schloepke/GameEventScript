@@ -724,3 +724,231 @@ steps:
   detached:
     local: []
 ```
+
+---
+
+## Test: a store watch through a filtered projection fires on membership
+
+`@Reactor(:Overheating)` holds the reactors hotter than their limit. Entering the view is a creation, leaving it a
+removal and a change while inside a change; a change outside the view fires nothing. The `as` binding carries the
+view, so the leaving reactor reads as nothing through it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: filtered-store-membership
+sources:
+  - name: filtered-store-membership.ges
+    program: main
+handles:
+  schemas: ["schema :Heat as { name: :Text max 16, temperature: :Number integer between 0 and 1000, limit: :Number integer between 0 and 1000 }\nprojection :Overheating of :Heat as { name, temperature } where temperature > limit\nhandle @Reactor of :Heat with id :Number integer between 0 and 255\n"]
+  resolvers: []
+  sources: [Reactor]
+  access: { Reactor: writable }
+  lists:
+    - type: "Reactor"
+      handles: ["@Reactor:1", "@Reactor:2", "@Reactor:3", "@Reactor:4"]
+  answers:
+    - { handle: "@Reactor:1", record: ":Record('Heat', [name: 'Alpha', temperature: 300, limit: 200])" }
+    - { handle: "@Reactor:2", record: ":Record('Heat', [name: 'Beta', temperature: 100, limit: 200])" }
+    - { handle: "@Reactor:3", record: ":Record('Heat', [name: 'Gamma', temperature: 900, limit: 500])" }
+    - { handle: "@Reactor:4", record: ":Record('Heat', [name: 'Delta', temperature: 10, limit: 500])" }
+```
+
+### Source code under test
+
+```ges
+module main
+on Watch {
+  emit on every creation of @Reactor(:Overheating) as entered named 'enter' Entered(reactor: entered)
+  emit on every removal of @Reactor(:Overheating) as left named 'leave' Left(reactor: left)
+  emit on every change of @Reactor(:Overheating) as changed named 'change' Changed(reactor: changed)
+}
+on Heat(alpha as @Reactor, beta as @Reactor, gamma as @Reactor, delta as @Reactor) {
+  transaction {
+    set beta.temperature to 300
+    set alpha.limit to 400
+    add 50 to gamma.temperature
+    add 5 to delta.temperature
+  }
+}
+on Entered(reactor as @Reactor(:Overheating)) { emit Hot(name: reactor.name) }
+on Left(reactor as @Reactor) { emit Cool(inside: reactor is @Reactor(:Overheating), name: reactor.name) }
+on Changed(reactor as @Reactor(:Overheating)) { emit Inside(name: reactor.name, temperature: reactor.temperature) }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| watch | Watch | completion | |
+| heat | Heat | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  watch:
+    local: []
+  heat:
+    input:
+      args:
+        - name: alpha
+          value: { type: ":Handle", value: "@Reactor:1" }
+        - name: beta
+          value: { type: ":Handle", value: "@Reactor:2" }
+        - name: gamma
+          value: { type: ":Handle", value: "@Reactor:3" }
+        - name: delta
+          value: { type: ":Handle", value: "@Reactor:4" }
+    local:
+      - name: Entered
+        args:
+          - name: reactor
+            value: { type: ":Handle", value: "@Reactor:2" }
+      - name: Left
+        args:
+          - name: reactor
+            value: { type: ":Handle", value: "@Reactor:1" }
+      - name: Changed
+        args:
+          - name: reactor
+            value: { type: ":Handle", value: "@Reactor:3" }
+      - name: Hot
+        args:
+          - name: name
+            value: { type: ":Text", value: "Beta" }
+      - name: Cool
+        args:
+          - name: inside
+            value: { type: ":Boolean", value: "false" }
+          - name: name
+            value: { type: ":Nothing" }
+      - name: Inside
+        args:
+          - name: name
+            value: { type: ":Text", value: "Gamma" }
+          - name: temperature
+            value: { type: ":Number.int64", value: "950" }
+```
+
+---
+
+## Test: an entry watch through a filtered projection follows reported membership
+
+An authoritative read-only source serves `@Target`. The entry watch of target 3 through `:Strong` fires its removal
+when a reported change takes the target out of the view and its creation when another brings it back; the store
+watch sees target 4 enter as it is created inside the view.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: filtered-entry-reported-membership
+sources:
+  - name: filtered-entry-reported-membership.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nprojection :Strong of :Contact as { label } where strength > 50\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  resolvers: [Target]
+  access: { Target: readOnly }
+  lists:
+    - type: "Target"
+      handles: ["@Target:3"]
+  answers:
+    - { handle: "@Target:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 80\n" }
+stepActions:
+  first:
+    - reportChanges:
+        - { handle: "@Target:3", kind: changed, record: ":Record('Contact', [label: 'Alpha', strength: 20])" }
+        - { handle: "@Target:4", kind: created, record: ":Record('Contact', [label: 'Beta', strength: 90])" }
+      expectResult: true
+  second:
+    - reportChanges:
+        - { handle: "@Target:3", kind: changed, record: ":Record('Contact', [label: 'Alpha', strength: 70])" }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on Watch(target as @Target(:Strong)) {
+  let leaving be emit on every removal of target named 'leave' Left()
+  let entering be emit on every creation of target named 'enter' Entered()
+  let store be emit on every creation of @Target(:Strong) as created named 'store' Created(target: created)
+  emit Out(leaving: leaving, entering: entering, store: store)
+}
+on Read {}
+on Left { emit Fired(watch: 'leave') }
+on Entered { emit Fired(watch: 'enter') }
+on Created(target as @Target(:Strong)) { emit Fired(watch: 'store', label: target.label) }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| watch | Watch | completion | |
+| first | Read | completion | |
+| second | Read | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  watch:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
+    local:
+      - name: Entered
+      - name: Out
+        args:
+          - name: leaving
+            value: { type: ":Boolean", value: "true" }
+          - name: entering
+            value: { type: ":Boolean", value: "true" }
+          - name: store
+            value: { type: ":Boolean", value: "true" }
+      - name: Fired
+        args:
+          - name: watch
+            value: { type: ":Text", value: "enter" }
+  first:
+    local:
+      - name: Left
+      - name: Created
+        args:
+          - name: target
+            value: { type: ":Handle", value: "@Target:4" }
+      - name: Fired
+        args:
+          - name: watch
+            value: { type: ":Text", value: "leave" }
+      - name: Fired
+        args:
+          - name: watch
+            value: { type: ":Text", value: "store" }
+          - name: label
+            value: { type: ":Text", value: "Beta" }
+  second:
+    local:
+      - name: Entered
+      - name: Created
+        args:
+          - name: target
+            value: { type: ":Handle", value: "@Target:3" }
+      - name: Fired
+        args:
+          - name: watch
+            value: { type: ":Text", value: "enter" }
+      - name: Fired
+        args:
+          - name: watch
+            value: { type: ":Text", value: "store" }
+          - name: label
+            value: { type: ":Text", value: "Alpha" }
+```

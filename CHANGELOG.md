@@ -91,6 +91,11 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   projections with `@X(:P)[:count]`, `[:keys]`, `[:values]` and `[:entries]`, listing only the matching entries with
   handles that carry the view (`validate.invalidProjection`). `GesStore.Index(projection)` skips non-members, and
   `GesSchemaValues.ContentHash(handleType, projection, state)` returns `GesHash32?` (specs/Language.md#filtered-views).
+- Deferred sends watch through filtered projections: `emit on every creation of @Reactor(:Overheating) …` and an entry
+  handle that carries a projection fire on membership. Entering the view is a creation, leaving it a removal, a change
+  inside it a change; a change outside fires nothing, and a cache eviction is no removal. A store watch through a
+  filtered projection needs a source that lists its entries (`validate.invalidProjection`,
+  specs/HostRuntime.md#deferred-sends).
 - Network `owns` routes name the projection the other side reads and whether the owner sends state along:
   `server owns @Unit as :UnitPublic sending state`. Routes from the owner must carry that projection or a narrower one
   (`schema.invalidProjection`) and cannot pin revision handles (`schema.invalidHandle`); both enter the network hash

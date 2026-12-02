@@ -30,6 +30,15 @@ public sealed partial class GameEventScriptHost
         var outcome = condition >= GesWatchCondition.Success;
         var transaction = string.Equals(typeName, GesHandleType.TransactionTypeName, StringComparison.Ordinal);
         if (outcome != transaction || transaction && key is null || every && (outcome || name is null)) return false;
+        var projection = key?.Projection ?? "";
+        if (!transaction && key is null && typeName.IndexOf('(') is var open and >= 0)
+        {
+            // The store form names a projection as `X(:P)`.
+            if (open + 3 > typeName.Length - 1 || typeName[open + 1] != ':' || typeName[typeName.Length - 1] != ')') return false;
+            projection = typeName.Substring(open + 2, typeName.Length - open - 3);
+            typeName = typeName.Substring(0, open);
+        }
+
         var store = transaction ? null : Storage.Store(typeName);
         // A type the host does not own never fires, so its watch reports false and registers nothing.
         if (!transaction && store is null) return false;
@@ -37,6 +46,26 @@ public sealed partial class GameEventScriptHost
             : key is null ? GesWatchMode.Store
             : store!.Type.Part is not null && !key.HasPart ? GesWatchMode.Parts
             : GesWatchMode.Entry;
+        // Only a filtered projection changes what fires; an unfiltered one sees every entry.
+        GesSchema? view = null;
+        if (projection.Length > 0)
+        {
+            if (transaction || mode == GesWatchMode.Parts || store!.Type.FindProjection(projection) is not { } found) return false;
+            if (found.Declaration.IsFiltered) view = found;
+        }
+
+        SortedSet<GesHandle>? members = null;
+        var member = false;
+        if (view is not null)
+        {
+            if (mode == GesWatchMode.Store)
+            {
+                // The members at watch start, from the entries the store lists; a store that lists none cannot be watched.
+                if (StoreMembers(store!, view) is not { } listed) return false;
+                members = listed;
+            }
+            else member = InView(store!, view, key!) == true;
+        }
 
         // What already holds: a transaction's outcome, an absent entry's removal, a present entry's creation.
         var holds = false;
@@ -51,6 +80,7 @@ public sealed partial class GameEventScriptHost
             }
             else if (!Storage.Log.IsPending(key.Id.AsInteger())) return false;
         }
+        else if (view is not null && mode == GesWatchMode.Entry) holds = condition == GesWatchCondition.Removal ? !member : condition == GesWatchCondition.Creation && member;
         else if (mode == GesWatchMode.Entry)
         {
             // A native source is asked like a read of the handler; an entry it hides holds neither condition yet.
@@ -82,9 +112,11 @@ public sealed partial class GameEventScriptHost
 
         if (oldTimer is not null) RemoveTimer(oldTimer, report: true);
         if (oldWatcher is not null) RemoveWatcher(oldWatcher, report: true);
-        var added = new GesWatcher(sender, name, publish, message, _initializationInstance, condition, every, mode, typeName, key, boundIndex, store)
+        var added = new GesWatcher(sender, name, publish, message, _initializationInstance, condition, every, mode, typeName, key, boundIndex, store, view)
         {
-            Watching = true
+            Watching = true,
+            Member = member,
+            Members = members
         };
         if (name is not null)
         {
@@ -136,6 +168,12 @@ public sealed partial class GameEventScriptHost
             {
                 var change = events[index];
                 if (!ReferenceEquals(change.Store, store) || !Matches(watcher, change.Key)) continue;
+                if (watcher.View is { } view)
+                {
+                    FireView(watcher, store, view, change);
+                    continue;
+                }
+
                 var removal = change.Kind == GesStoreEventKind.Remove;
                 var fires = watcher.Condition switch
                 {
@@ -152,6 +190,72 @@ public sealed partial class GameEventScriptHost
         snapshot.Clear();
         events.Clear();
     }
+
+    // Through a filtered projection an entry enters the view with a creation, leaves it with a removal and changes while it
+    // stays a member (specs/HostRuntime.md#deferred-sends). An entry whose state the source hides keeps its membership.
+    private void FireView(GesWatcher watcher, GesInternalStore store, GesSchema view, GesStoreEvent change)
+    {
+        var key = change.Key;
+        var was = watcher.Members is { } members ? members.Contains(key) : watcher.Member;
+        bool now;
+        if (change.Kind == GesStoreEventKind.Remove) now = false;
+        else if (InView(store, view, key) is { } known) now = known;
+        else return;
+        if (!was && !now) return;
+        if (watcher.Members is { } kept)
+        {
+            if (now) kept.Add(key);
+            else kept.Remove(key);
+        }
+        else watcher.Member = now;
+
+        var fires = watcher.Condition switch
+        {
+            GesWatchCondition.Change => was && now,
+            GesWatchCondition.Creation => !was,
+            _ => !now
+        };
+        var bound = key.WithView(default, view.Name);
+        if (fires) Fire(watcher, bound, !now);
+        else if (!now && watcher.Every && watcher.Mode == GesWatchMode.Entry && watcher.Condition == GesWatchCondition.Change) EndWatching(watcher);
+    }
+
+    // Whether an entry passes a filtered projection's rules with its current state: null when the source hides it or fails,
+    // which a runtime error reports.
+    private bool? InView(GesInternalStore store, GesSchema view, GesHandle key)
+    {
+        if (!HandleResolvers.TryGetValue(store.Type.Name, out var binding)) return null;
+        try
+        {
+            var state = GesHandleStates.Resolve(binding, _watchResolveCall ??= new GesHandleResolveCall(), key.WithView(default, ""), null, 0);
+            if (state.NotVisible) return null;
+            return !state.State.IsNothing && !GesSchemaValues.Project(view.Declaration, state.State).IsNothing;
+        }
+        catch (GesFatalRuntimeException) { throw; }
+        catch (Exception exception)
+        {
+            RecordRuntimeError(CreateRuntimeDiagnostic(GesDiagnosticCodes.RuntimeHandleResolveFailed,
+                $"The state of {key} could not be checked against :{view.Name}.", GesRuntimeExceptionText.Describe(exception)));
+            return null;
+        }
+    }
+
+    // The entries of a store that pass a filtered projection's rules; null when the store cannot list its entries.
+    private SortedSet<GesHandle>? StoreMembers(GesInternalStore store, GesSchema view)
+    {
+        if (!HandleResolvers.TryGetValue(store.Type.Name, out var binding)) return null;
+        IReadOnlyList<GesHandle>? handles;
+        try { handles = GesHandleStates.Handles(binding, null); }
+        catch (GesFatalRuntimeException) { throw; }
+        catch (Exception) { handles = null; }
+        if (handles is null) return null;
+        var members = new SortedSet<GesHandle>();
+        for (var index = 0; index < handles.Count; index++)
+            if (InView(store, view, handles[index]) == true) members.Add(handles[index].WithView(default, ""));
+        return members;
+    }
+
+    private GesHandleResolveCall? _watchResolveCall;
 
     // A parked transaction is a failure with conflicts (specs/Language.md#parked-conflicts).
     private static bool OutcomeHolds(GesWatchCondition condition, GesTransactionReason reason, int conflicts) => condition switch

@@ -30,6 +30,12 @@ final class GesWatcher {
     let boundIndex: Int
     /// The internal store whose commits fire the send, or nil for a transaction or a type the host does not store.
     let store: GesInternalStore?
+    /// A filtered projection the send watches through: its conditions follow membership (specs/HostRuntime.md#deferred-sends).
+    let view: GesSchema?
+    /// Whether the watched entry passed the view's rules at the last look.
+    var member = false
+    /// For a store, the members at the last look.
+    var members: Set<GesHandle>?
     /// Whether the host's name registry still maps the instance and name to this send.
     var registered = false
     /// Whether the send still waits for events.
@@ -49,7 +55,8 @@ final class GesWatcher {
         typeName: String,
         key: GesHandle?,
         boundIndex: Int,
-        store: GesInternalStore?
+        store: GesInternalStore?,
+        view: GesSchema? = nil
     ) {
         self.instance = instance
         self.name = name
@@ -63,5 +70,6 @@ final class GesWatcher {
         self.key = key
         self.boundIndex = boundIndex
         self.store = store
+        self.view = view
     }
 }

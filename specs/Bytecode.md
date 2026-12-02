@@ -1847,7 +1847,7 @@ semantics are owned by [HostRuntime](HostRuntime.md#named-timers).
 | --- | --- |
 | 0..3 | condition: 0 Change, 1 Creation, 2 Removal, 3 Success, 4 Failure, 5 Conflict, 6 Result (`GesWatchCondition`) |
 | 4 | Named (0x10): `CU` is the name register; without it `CU` must be zero |
-| 5 | Store (0x20): `BU` holds the Text name of a whole store, without `@` |
+| 5 | Store (0x20): `BU` holds the Text name of a whole store, without `@`, or `X(:P)` for the store through the projection `:P` |
 | 6..7 | zero |
 | 8..15 | bound argument: zero for none, else the index of the message argument plus one |
 

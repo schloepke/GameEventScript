@@ -20,7 +20,7 @@ tags: [stores, transactions, deferred-sends, validation]
 > **Since: Unreleased**
 
 These cases verify the compile-time rules of [deferred sends](../../../specs/Language.md#deferred-sends):
-`validate.invalidWatch`, `validate.boundEntryArgument` ([Diagnostics](../../../specs/Diagnostics.md)) and the forms
+`validate.invalidWatch`, `validate.boundEntryArgument`, `validate.invalidProjection` ([Diagnostics](../../../specs/Diagnostics.md)) and the forms
 the grammar refuses.
 
 ---
@@ -197,4 +197,75 @@ on Done {}
 ```yaml
 gesBlock: expect
 error: { phase: parse, code: parse.syntax, sourceName: every-watch-on-outcome.ges, line: 6, column: 17 }
+```
+
+---
+
+## Test: a store watch through an unknown projection
+
+A watched store through a name that is no projection of the type's state schema is `validate.invalidProjection`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: watch-store-unknown-projection
+sources:
+  - name: watch-store-unknown-projection.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nprojection :Strong of :Contact as { label } where strength > 50\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  resolvers: []
+```
+
+### Source code under test
+
+```ges
+module main
+on Go {
+  emit on every creation of @Target(:Missing) as created named 'seen' Seen(target: created)
+}
+on Seen(target as @Target) {}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error: { phase: validate, code: validate.invalidProjection, sourceName: watch-store-unknown-projection.ges, line: 3, column: 29 }
+```
+
+---
+
+## Test: a store watch through a projection of an internal type
+
+An internal type has no projections, so a watched `@Unit(:Strong)` is `validate.invalidProjection`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: watch-store-internal-projection
+sources:
+  - name: watch-store-internal-projection.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :Unit as { hp: :Number default 50 }
+handle @Unit of :Unit with id :Number integer between 1 and 99
+on Go {
+  emit on every creation of @Unit(:Strong) as created named 'seen' Seen(unit: created)
+}
+on Seen(unit as @Unit) {}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error: { phase: validate, code: validate.invalidProjection, sourceName: watch-store-internal-projection.ges, line: 5, column: 29 }
 ```

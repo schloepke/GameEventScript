@@ -21,7 +21,7 @@ internal enum GesWatchMode
 /// dispatch, it is cancelled or replaced, or its instance detaches.
 /// </summary>
 internal sealed class GesWatcher(GesProgramInstance instance, object? name, bool publish, GameEventScriptMessage message, GesProgramInstance? owner,
-    GesWatchCondition condition, bool every, GesWatchMode mode, string typeName, GesHandle? key, int boundIndex, GesInternalStore? store)
+    GesWatchCondition condition, bool every, GesWatchMode mode, string typeName, GesHandle? key, int boundIndex, GesInternalStore? store, GesSchema? view = null)
 {
     internal GesProgramInstance Instance { get; } = instance;
     // The Text name as a string, the handle name as a GesHandle, or null for an unnamed send.
@@ -40,6 +40,11 @@ internal sealed class GesWatcher(GesProgramInstance instance, object? name, bool
     internal int BoundIndex { get; } = boundIndex;
     /// <summary>Gets the internal store whose commits fire the send, or null for a transaction or a type the host does not store.</summary>
     internal GesInternalStore? Store { get; } = store;
+    // A filtered projection the send watches through: its conditions follow membership (specs/HostRuntime.md#deferred-sends).
+    internal GesSchema? View { get; } = view;
+    // Whether the watched entry passed the view's rules at the last look; for a store, the members at the last look.
+    internal bool Member { get; set; }
+    internal SortedSet<GesHandle>? Members { get; set; }
     /// <summary>Gets or sets whether the host's name registry still maps the instance and name to this send.</summary>
     internal bool Registered { get; set; }
     /// <summary>Gets or sets whether the send still waits for events.</summary>

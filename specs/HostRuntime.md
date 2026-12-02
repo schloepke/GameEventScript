@@ -1518,6 +1518,18 @@ an `every` watcher watching. A condition that holds already when the send runs f
 A publish firing whose bound entry is a handle of an internal type is dropped and reported as
 `runtime.internalHandleOutbound`.
 
+**Membership.** A watcher through a filtered [projection](Schemas.md#projections) keeps membership: watching one entry,
+whether it passed the projection's rules at the last look; watching a store, the set of its members, which the watch
+builds from the entries the store's source lists when it starts. A store whose source lists no entries cannot be
+watched through a filtered projection, and the send yields false. For each recorded entry the host reads the entry's
+current state, as a read of the full state without a party, and applies the rules. The conditions then compare the
+membership before and after: a creation enters the view, a removal leaves it or removes a member, a change modifies a
+member that stays inside; a recorded entry outside the view before and after fires nothing. A source that hides the
+entry (`NotVisible`) or fails leaves the membership unchanged and fires nothing; a failure is also reported as
+`runtime.handleResolveFailed`. An entry a cache evicts is not a removal. The bound entry is the handle through the
+projection. As the send runs, an entry watch through a filtered projection holds a creation when the entry is a member
+and a removal when it is not; a store watch holds nothing.
+
 **Coalescing.** Per watcher, at most one firing per entry waits: an event for an entry whose firing has not yet started
 dispatch queues nothing more. An `every` watcher of a store or of a root's parts sends one firing per distinct entry.
 

@@ -110,6 +110,25 @@ public sealed class GesStoreEnumerationTests
         Assert.AreEqual(1, source.Disposed);
     }
 
+    [TestMethod]
+    public void ACommitDuringAReadEndsTheEnumerationAndFailsTheReader()
+    {
+        var source = new Entries(3);
+        var (host, seen, codes) = Start("on Go { for target in @Target[:values] { emit Out(value: target.label) } }", source);
+        Assert.IsTrue(host.Receive(GameEventScriptMessage.Create("Go", [])));
+        while (source.Taken == 0) host.ExecuteFrame(1);
+
+        // No public path commits while a handler is paused; the VM hook stands in for a commit to the type.
+        host.VirtualMachine!.ForgetHandleState(Target(1), -1, false);
+        Assert.AreEqual(1, source.Disposed);
+        host.RunToCompletion();
+
+        CollectionAssert.AreEqual(new[] { "T1" }, seen);
+        CollectionAssert.AreEqual(new[] { GesDiagnosticCodes.RuntimeHandleResolveFailed }, codes);
+        Assert.AreEqual(1, source.Taken);
+        Assert.AreEqual(1, source.Enumerations);
+    }
+
     private static (GameEventScriptHost Host, List<string> Seen, List<string> Codes) Start(string script, Entries source)
     {
         var program = new GesProgramBuilder().WithHandleTypes(HandleTypes, GesHandleAccess.Unknown).AddScript("module main\n" + script).Compile();

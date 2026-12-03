@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import GameEventScriptCompiler
-import GameEventScriptRuntime
 import XCTest
+
+@testable import GameEventScriptRuntime
 
 /// The lifetime of a resolver's enumeration (specs/HostRuntime.md#stores), which the Markdown transport cannot observe:
 /// the host releases the enumeration when it completes, fails, the read ends early or the invocation ends, and reads of
@@ -96,6 +97,23 @@ final class StoreEnumerationTests: XCTestCase {
         XCTAssertEqual(seen.seen, [])
         XCTAssertEqual(errors.codes, [GesDiagnosticCodes.runtimeHandleResolveFailed])
         XCTAssertEqual(source.released, 1)
+    }
+
+    func testACommitDuringAReadEndsTheEnumerationAndFailsTheReader() throws {
+        let source = Entries(3)
+        let (host, seen, errors) = try start("on Go { for target in @Target[:values] { emit Out(value: target.label) } }", source)
+        XCTAssertTrue(try host.receive(.init(name: "Go")))
+        while source.taken == 0 { _ = try host.executeFrame(opcodeBudget: 1) }
+
+        // No public path commits while a handler is paused; the VM hook stands in for a commit to the type.
+        host.vm!.forgetHandleState(try target(1), -1, false)
+        XCTAssertEqual(source.released, 1)
+        _ = try host.runToCompletion()
+
+        XCTAssertEqual(seen.seen, ["T1"])
+        XCTAssertEqual(errors.codes, [GesDiagnosticCodes.runtimeHandleResolveFailed])
+        XCTAssertEqual(source.taken, 1)
+        XCTAssertEqual(source.enumerations, 1)
     }
 
     private func start(_ script: String, _ source: Entries) throws -> (GameEventScriptHost, SeenHandler, Errors) {

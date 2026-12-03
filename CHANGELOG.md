@@ -15,7 +15,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   chain, directly or through a `let` used only there, read the entries one at a time in key order instead of listing
   them first (specs/Language.md#lazy-store-reads). Resolvers may enumerate entries with their states
   (`IGesHandleResolver.Enumerate`, Swift `enumerate(root:)` with `GesHandleEnumeration`, which may throw mid-way);
-  `GesStore` and internal stores do. Reads of one store share a running enumeration, which ends with the invocation. Bytecode flag
+  `GesStore` and internal stores do. Reads of one store share a running enumeration, which ends when it completes, fails, loses
+  its last lazy read, a commit changes an entry of its type or the invocation ends; a later read enumerates afresh. Bytecode flag
   Iterate (0x20) on the store reads of keys, values and entries.
 - Handles refer to objects outside the host: `handle @Drone of :DroneState with id :Number integer between 0 and 255
   versioned by revision` in a schema source declares a handle type with a bounded id, an optional version

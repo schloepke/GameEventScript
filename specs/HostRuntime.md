@@ -491,7 +491,8 @@ resolver answers in any order, and the host checks the answer and sorts it into 
   entry at a time, any other read drains it. Every read of the same type and root while the enumeration runs, keys and
   count included, shares it, so the invocation enumerates once. The host disposes (Swift: releases) the enumeration
   when it completes, fails, its last lazy read ends early, a commit changes an entry of its type or the invocation
-  ends, also by a fault; a later read then enumerates afresh. Each handle must be of the read type and root and come
+  ends, also by a fault; a later read then enumerates afresh. A read still running when a commit ends its enumeration
+  fails with `runtime.handleResolveFailed` once it needs an entry beyond those already read. Each handle must be of the read type and root and come
   strictly after the one before it in key order; each state is checked like a resolver's answer, a version on the
   handle being its state's version, and kept for the invocation unless it already holds one. A throwing enumeration or
   a failed check fails the handler with `runtime.handleResolveFailed`. A completed enumeration is the invocation's

@@ -266,11 +266,13 @@ extension GesVirtualMachine {
         return enumeration
     }
 
-    // Ends the running enumerations of one type, whose entries a commit changed: a later read enumerates afresh.
+    // Ends the running enumerations of one type, whose entries a commit changed: a later read enumerates afresh, and a
+    // read still running fails when it needs another entry.
     func endStoreEnumerations(of type: String) {
         if storeEnumerations.isEmpty { return }
-        let stale = storeEnumerations.filter { $0.key.type == type }.map(\.value)
-        for enumeration in stale { enumeration.end() }
+        var stale: [StoreEnumeration] = []
+        for (key, enumeration) in storeEnumerations where key.type.utf8.elementsEqual(type.utf8) { stale.append(enumeration) }
+        for enumeration in stale { enumeration.endChanged() }
     }
 
     // Ends the enumerations still running when the invocation ends, also after a fault.
@@ -381,7 +383,7 @@ extension GesVirtualMachine {
     // A source's enumeration of a store or of one root's parts, read once per invocation and shared by every read of the same
     // type and root while it runs: it checks that the handles ascend strictly in key order, keeps each entry with its checked
     // state and, once complete, records the handles for the invocation. It ends, releasing the source, when it completes,
-    // fails, loses its last reader or the invocation ends.
+    // fails, loses its last reader, a commit changes an entry of its type or the invocation ends.
     final class StoreEnumeration {
         private unowned let vm: GesVirtualMachine
         private let binding: GesHandleBinding
@@ -389,6 +391,7 @@ extension GesVirtualMachine {
         private var handles: [GesHandle] = []
         private var states: [GesValue] = []
         private var source: GesHandleEnumeration?
+        private var changed = false
         var readers = 0
 
         init(_ vm: GesVirtualMachine, _ binding: GesHandleBinding, _ root: GesHandle?, _ source: GesHandleEnumeration) {
@@ -401,7 +404,16 @@ extension GesVirtualMachine {
         // The entry at `index`, enumerating up to it; nil past the last one.
         func read(_ index: Int) throws -> (handle: GesHandle, state: GesValue)? {
             while index >= handles.count {
-                if source == nil { return nil }
+                if source == nil {
+                    if changed {
+                        throw GesHandleStates.fault(
+                            GesDiagnosticCodes.runtimeHandleResolveFailed,
+                            "The store @\(binding.type.name) changed while a read enumerated it.",
+                            "@" + binding.type.name
+                        )
+                    }
+                    return nil
+                }
                 if try !advance() { return nil }
             }
             return (handles[index], states[index])
@@ -448,6 +460,14 @@ extension GesVirtualMachine {
                     error
                 )
             }
+        }
+
+        // Ends an enumeration whose type a commit changed: a reader that reaches past the entries already read fails
+        // instead of stopping early.
+        func endChanged() {
+            if source == nil { return }
+            changed = true
+            end()
         }
 
         // Releases the source and stops sharing the enumeration; the entries already read stay readable.

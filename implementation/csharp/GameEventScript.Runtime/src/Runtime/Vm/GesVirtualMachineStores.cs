@@ -393,7 +393,7 @@ internal partial class GesVirtualMachine
     // A source's enumeration of a store or of one root's parts, read once per invocation and shared by every read of the
     // same type and root while it runs: it checks that the handles ascend strictly in key order, keeps each entry with its
     // checked state and, once complete, records the handles for the invocation. It ends, disposing the source, when it
-    // completes, fails, loses its last reader or the invocation ends.
+    // completes, fails, loses its last reader, a commit changes an entry of its type or the invocation ends.
     private sealed class StoreEnumeration
     {
         private readonly GesVirtualMachine _vm;
@@ -402,6 +402,7 @@ internal partial class GesVirtualMachine
         private readonly List<GesHandle> _handles = [];
         private readonly List<GesValue> _states = [];
         private IEnumerator<(GesHandle Handle, GesValue State)>? _source;
+        private bool _changed;
 
         internal StoreEnumeration(GesVirtualMachine vm, GesHandleBinding binding, GesHandle? root, IEnumerator<(GesHandle Handle, GesValue State)> source)
         {
@@ -418,6 +419,9 @@ internal partial class GesVirtualMachine
         {
             while (index >= _handles.Count)
             {
+                if (_source is null && _changed)
+                    throw GesHandleStates.Fault(GesDiagnosticCodes.RuntimeHandleResolveFailed, $"The store @{_binding.Type.Name} changed while a read enumerated it.",
+                        "@" + _binding.Type.Name);
                 if (_source is null || !Advance())
                 {
                     handle = null!;
@@ -489,6 +493,15 @@ internal partial class GesVirtualMachine
             return false;
         }
 
+        // Ends an enumeration whose type a commit changed: a reader that reaches past the entries already read fails
+        // instead of stopping early.
+        internal void EndChanged()
+        {
+            if (_source is null) return;
+            _changed = true;
+            End();
+        }
+
         // Disposes the source and stops sharing the enumeration; the entries already read stay readable.
         internal void End()
         {
@@ -513,7 +526,8 @@ internal partial class GesVirtualMachine
         return enumeration;
     }
 
-    // Ends the running enumerations of one type, whose entries a commit changed: a later read enumerates afresh.
+    // Ends the running enumerations of one type, whose entries a commit changed: a later read enumerates afresh, and a
+    // read still running fails when it needs another entry.
     private void EndStoreEnumerations(string type)
     {
         if (_storeEnumerations is not { Count: > 0 } running) return;
@@ -521,7 +535,7 @@ internal partial class GesVirtualMachine
         foreach (var (key, enumeration) in running)
             if (string.Equals(key.Type, type, StringComparison.Ordinal)) (stale ??= []).Add(enumeration);
         if (stale is null) return;
-        foreach (var enumeration in stale) enumeration.End();
+        foreach (var enumeration in stale) enumeration.EndChanged();
     }
 
     // Ends the enumerations still running when the invocation ends, also after a fault.

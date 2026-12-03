@@ -6,7 +6,8 @@
 ///
 /// The host calls `next()` only on its serial path and releases the enumeration as soon as the read no longer needs it:
 /// when it is complete, fails, ends early or the handler invocation ends. Releasing it is the end of the enumeration, so a
-/// source frees what it holds in the deinitializer of an object the closure captures.
+/// source frees what it holds in the deinitializer of an object the closure captures. Copies share one position: `next()`
+/// on any copy advances them all, so a source hands the enumeration only to the host.
 public struct GesHandleEnumeration {
     private let nextEntry: () throws -> (handle: GesHandle, state: GesValue)?
 

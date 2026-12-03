@@ -266,6 +266,13 @@ extension GesVirtualMachine {
         return enumeration
     }
 
+    // Ends the running enumerations of one type, whose entries a commit changed: a later read enumerates afresh.
+    func endStoreEnumerations(of type: String) {
+        if storeEnumerations.isEmpty { return }
+        let stale = storeEnumerations.filter { $0.key.type == type }.map(\.value)
+        for enumeration in stale { enumeration.end() }
+    }
+
     // Ends the enumerations still running when the invocation ends, also after a fault.
     func endStoreEnumerations() {
         if storeEnumerations.isEmpty { return }

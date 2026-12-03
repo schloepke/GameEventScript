@@ -513,6 +513,17 @@ internal partial class GesVirtualMachine
         return enumeration;
     }
 
+    // Ends the running enumerations of one type, whose entries a commit changed: a later read enumerates afresh.
+    private void EndStoreEnumerations(string type)
+    {
+        if (_storeEnumerations is not { Count: > 0 } running) return;
+        List<StoreEnumeration>? stale = null;
+        foreach (var (key, enumeration) in running)
+            if (string.Equals(key.Type, type, StringComparison.Ordinal)) (stale ??= []).Add(enumeration);
+        if (stale is null) return;
+        foreach (var enumeration in stale) enumeration.End();
+    }
+
     // Ends the enumerations still running when the invocation ends, also after a fault.
     private void EndStoreEnumerations()
     {

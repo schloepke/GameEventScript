@@ -83,9 +83,11 @@ extension GesVirtualMachine {
 
     // Drops what the running invocation and its message's snapshot hold of an entry a commit wrote, so later reads see
     // the committed state (specs/HostRuntime.md#storage). `revision` is the entry's revision before the commit, or -1
-    // for a new entry; a structural change (an insert or a removal) also drops the cached handle lists of stores.
+    // for a new entry; a structural change (an insert or a removal) also drops the cached handle lists of stores, and any
+    // change ends the running enumerations of the entry's type.
     func forgetHandleState(_ key: GesHandle, _ revision: Int64, _ structural: Bool) {
         if structural { clearStoreHandles() }
+        endStoreEnumerations(of: key.typeName)
         if !handleStates.isEmpty {
             // The views of the entry through projections go too: a write can change what they hold and whether it passes their rules.
             var views: [GesHandleStateComparer]?

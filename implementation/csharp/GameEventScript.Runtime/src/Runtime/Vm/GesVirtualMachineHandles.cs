@@ -48,10 +48,12 @@ internal partial class GesVirtualMachine
 
     // Drops what the running invocation and its message's snapshot hold of an entry a commit wrote, so later reads see
     // the committed state (specs/HostRuntime.md#storage). `revision` is the entry's revision before the commit, or -1
-    // for a new entry; a structural change (an insert or a removal) also drops the cached handle lists of stores.
+    // for a new entry; a structural change (an insert or a removal) also drops the cached handle lists of stores, and any
+    // change ends the running enumerations of the entry's type.
     internal void ForgetHandleState(GesHandle key, long revision, bool structural)
     {
         if (structural) ClearStoreHandles();
+        EndStoreEnumerations(key.TypeName);
         if (_handleStates is { Count: > 0 } states) Forget(states, key, revision);
         if (_heldSnapshot is { } held)
         {

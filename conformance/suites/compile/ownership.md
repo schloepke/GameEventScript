@@ -22,7 +22,8 @@ tags: [handles, transactions, ownership, diagnostics]
 These cases verify the compile-time half of [ownership](../../../specs/Language.md#ownership): a transaction block that
 writes an external handle type the compilation marks `readOnly` is `validate.invalidVerb`, a block that writes a type
 marked `acceptsChanges` compiles and sends a change request at run time, a watch of a type marked `acceptsChanges` is
-`validate.invalidWatch`, and the
+`validate.invalidWatch`, a verb through a binding of a projected handle type reaches only the top-level state fields the
+projection shows and never the whole entry, and the
 `host` namespace has only the functions of the standard host library. The
 marks come from the `access` field of the `handles` block
 ([Markdown format](../../../specs/Conformance/MarkdownFormat.md#handle-setup)); a writable or unmarked type compiles and
@@ -211,4 +212,112 @@ on Seen {
 ```yaml
 gesBlock: expect
 error: { phase: validate, code: validate.invalidWatch, sourceName: accepts-changes-store-watch-rejects.ges, line: 3, column: 23 }
+```
+
+---
+
+## Test: a verb through a projection changes only the projection's fields
+
+`limit` is a field of `:Heat` that `:Hot` does not take, so a verb through a binding of `@Reactor(:Hot)` cannot reach
+it: `validate.invalidVerb`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: projection-verb-outside-fields
+sources:
+  - name: projection-verb-outside-fields.ges
+    program: main
+handles:
+  schemas: ["schema :Heat as { name: :Text max 16, temperature: :Number integer between 0 and 1000, limit: :Number integer between 0 and 1000 }\nprojection :Hot of :Heat as { title: name, temperature } where temperature > limit\nhandle @Reactor of :Heat with id :Number integer between 0 and 255\n"]
+  resolvers: []
+```
+
+### Source code under test
+
+```ges
+module main
+on Cool(reactor as @Reactor(:Hot)) {
+  transaction { set reactor.limit to 900 }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error: { phase: validate, code: validate.invalidVerb, sourceName: projection-verb-outside-fields.ges, line: 3, column: 17 }
+```
+
+---
+
+## Test: a verb does not reach a field a projection takes from inside a Record
+
+`:Iconic` takes `icon` along `look.icon`; a verb changes top-level fields only, so `set reactor.icon` is
+`validate.invalidVerb`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: projection-verb-nested-field
+sources:
+  - name: projection-verb-nested-field.ges
+    program: main
+handles:
+  schemas: ["schema :Look as { icon: :Text max 8 }\nschema :Heat as { name: :Text max 16, look: :Look }\nprojection :Iconic of :Heat as { name, icon: look.icon }\nhandle @Reactor of :Heat with id :Number integer between 0 and 255\n"]
+  resolvers: []
+```
+
+### Source code under test
+
+```ges
+module main
+on Paint(reactor as @Reactor(:Iconic)) {
+  transaction { set reactor.icon to 'fire' }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error: { phase: validate, code: validate.invalidVerb, sourceName: projection-verb-nested-field.ges, line: 3, column: 17 }
+```
+
+---
+
+## Test: a binding read through a projection does not set its whole entry
+
+A projection sees only part of the entry, so `set reactor to …` through `@Reactor(:Hot)` is `validate.invalidVerb`;
+`remove reactor` through it compiles.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: projection-verb-whole-entry
+sources:
+  - name: projection-verb-whole-entry.ges
+    program: main
+handles:
+  schemas: ["schema :Heat as { name: :Text max 16, temperature: :Number integer between 0 and 1000, limit: :Number integer between 0 and 1000 }\nprojection :Hot of :Heat as { title: name, temperature } where temperature > limit\nhandle @Reactor of :Heat with id :Number integer between 0 and 255\n"]
+  resolvers: []
+```
+
+### Source code under test
+
+```ges
+module main
+on Reset(reactor as @Reactor(:Hot)) {
+  transaction { set reactor to :Record('Heat', [name: 'New', temperature: 0, limit: 0]) }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error: { phase: validate, code: validate.invalidVerb, sourceName: projection-verb-whole-entry.ges, line: 3, column: 17 }
 ```

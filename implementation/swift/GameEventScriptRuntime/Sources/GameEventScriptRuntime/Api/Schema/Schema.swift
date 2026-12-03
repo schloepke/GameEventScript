@@ -352,7 +352,7 @@ public final class GesSchema: @unchecked Sendable {
     /// The schemas a projection selects from, its source and every schema below it, nearest first, each with the field
     /// names of every taken field's path within it, in the projection's field order; empty for a schema that is no
     /// projection. A source that is itself a projection replaces a path's first field by that field's path one level down.
-    @_spi(Generator) public var projectionSources: [(source: GesSchema, paths: [[String]])] {
+    @_spi(Generator) @_spi(Compiler) public var projectionSources: [(source: GesSchema, paths: [[String]])] {
         guard var source = declaration.source else { return [] }
         var paths = declaration.paths.map { $0.map(\.name) }
         var result: [(source: GesSchema, paths: [[String]])] = []

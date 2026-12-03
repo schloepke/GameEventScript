@@ -96,6 +96,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   inside it a change; a change outside fires nothing, and a cache eviction is no removal. A store watch through a
   filtered projection needs a source that lists its entries (`validate.invalidProjection`,
   specs/HostRuntime.md#deferred-sends).
+- Verbs through projected bindings: in `on Cool(reactor as @Reactor(:Hot))`, `set reactor.title to 'Cooled'` writes
+  the state field the projection's `title` takes, whether or not the entry stays in a filtered view. A field outside
+  the projection, a field taken from inside a Record and `set` of the whole entry are `validate.invalidVerb`, and reads
+  through a filtered view after a commit see the new membership (specs/Language.md#transactions).
 - Network `owns` routes name the projection the other side reads and whether the owner sends state along:
   `server owns @Unit as :UnitPublic sending state`. Routes from the owner must carry that projection or a narrower one
   (`schema.invalidProjection`) and cannot pin revision handles (`schema.invalidHandle`); both enter the network hash

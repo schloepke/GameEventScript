@@ -19,7 +19,7 @@ enum GesVerbTargetKind {
 }
 
 // A resolved verb path: the store's type, the handle or store expression, the field and its index among the record's
-// fields in canonical (sorted) order, and the element index.
+// fields in canonical (sorted) order, the element index, and the projection a projected binding reads through.
 struct GesVerbTarget {
     let kind: GesVerbTargetKind
     let type: GesHandleType
@@ -28,6 +28,7 @@ struct GesVerbTarget {
     let field: GesField?
     let fieldIndex: Int
     let index: GesExpression?
+    var projection: String? = nil
 }
 
 enum GesVerbPaths {
@@ -57,6 +58,7 @@ enum GesVerbPaths {
         }
 
         let typeName: String
+        var projection = ""
         var kind: GesVerbTargetKind = member == nil ? .entry : index == nil ? .field : .element
         let failure = GesVerbPathError("A verb path starts at a handle, such as '@Wave(id)' or a binding of a handle type.")
         var handle: GesExpression? = current
@@ -72,9 +74,9 @@ enum GesVerbPaths {
             if member == nil && !complete { kind = root == nil ? .store : .parts }
         case .name(let name):
             guard let declared = typeOf(name), declared.utf8.first == UInt8(ascii: "@"), !declared.utf8.contains(UInt8(ascii: "|")) else { return .failure(failure) }
-            var trimmed = Substring(GesAstValidator.trimmedHandleName(declared))
-            while trimmed.last == "~" { trimmed = trimmed.dropLast() }
-            typeName = String(trimmed)
+            // A binding read through a projection changes the entry of its type, whether or not it passes a rule.
+            typeName = GesHandleTypeNames.split(declared).name
+            projection = GesHandleTypeNames.projection(declared)
         default:
             return .failure(failure)
         }
@@ -94,12 +96,31 @@ enum GesVerbPaths {
         } else {
             return .failure(.init("'@\(typeName)' stores no record of the program."))
         }
-        guard let member else { return .success(GesVerbTarget(kind: kind, type: type, record: record, handle: handle, field: nil, fieldIndex: -1, index: nil)) }
+        let viewed = projection.isEmpty ? nil : projection
+        guard var member else { return .success(GesVerbTarget(kind: kind, type: type, record: record, handle: handle, field: nil, fieldIndex: -1, index: nil, projection: viewed)) }
+
+        if !projection.isEmpty {
+            switch stateField(type, projection, member) {
+            case .success(let stateField): member = stateField
+            case .failure(let error): return .failure(error)
+            }
+        }
 
         guard let field = record.fields.last(where: { $0.name == member }) else { return .failure(.init("':\(record.name)' has no field '\(member)'.")) }
         let fieldIndex = canonicalFieldIndex(record, member)
         if index != nil && !field.isTypedList { return .failure(.init("'\(member)' is no bounded List, so it has no elements.")) }
-        return .success(GesVerbTarget(kind: kind, type: type, record: record, handle: current, field: field, fieldIndex: fieldIndex, index: index))
+        return .success(GesVerbTarget(kind: kind, type: type, record: record, handle: current, field: field, fieldIndex: fieldIndex, index: index, projection: viewed))
+    }
+
+    // The state's root field a field of a projection takes, through every projection between them; an error when the
+    // projection has no such field or takes it along a path into a Record, which no verb reaches.
+    private static func stateField(_ type: GesHandleType, _ projection: String, _ member: String) -> Result<String, GesVerbPathError> {
+        guard let view = type.findProjection(projection), let index = view.fields.firstIndex(where: { $0.name == member }), let state = view.projectionSources.last else {
+            return .failure(.init("':\(projection)' has no field '\(member)', so a verb through it cannot change it."))
+        }
+        let path = state.paths[index]
+        if path.count != 1 { return .failure(.init("':\(projection)' takes '\(member)' from inside a Record, and a verb changes top-level fields only.")) }
+        return .success(path[0])
     }
 
     // The position of a field among all fields of the record in canonical key order, which is the order of a Record value.

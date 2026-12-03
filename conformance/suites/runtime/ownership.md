@@ -118,8 +118,7 @@ steps:
         args:
           - { name: after, value: { type: ":Number.int64", value: "7" } }
           - { name: changed, value: { type: ":Tag", value: "applied" } }
-          - name: keys
-            value: { type: ":List", items: [{ type: ":Handle", value: "@Target:3" }, { type: ":Handle", value: "@Target:5" }] }
+          - { name: keys, value: { type: ":List", items: [{ type: ":Handle", value: "@Target:3" }, { type: ":Handle", value: "@Target:5" }] } }
 ```
 
 ---
@@ -633,4 +632,96 @@ steps:
         args:
           - { name: own, value: { type: ":Number.int64", value: "0" } }
           - { name: strength, value: { type: ":Number.int64", value: "7" } }
+```
+
+---
+
+## Test: a verb through a filtered projection changes the entry of its type
+
+A binding read through `:Hot` writes the entry of `@Reactor`: `title` changes the state's `name`, and a write that
+takes the reactor out of the view still commits. `remove` through the view removes the entry.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: filtered-projection-verbs
+sources:
+  - name: filtered-projection-verbs.ges
+    program: main
+handles:
+  schemas: ["schema :Heat as { name: :Text max 16, temperature: :Number integer between 0 and 1000, limit: :Number integer between 0 and 1000 }\nprojection :Hot of :Heat as { title: name, temperature } where temperature > limit\nhandle @Reactor of :Heat with id :Number integer between 0 and 255\n"]
+  resolvers: []
+  sources: [Reactor]
+  access: { Reactor: writable }
+  lists:
+    - type: "Reactor"
+      handles: ["@Reactor:1", "@Reactor:2", "@Reactor:3"]
+  answers:
+    - { handle: "@Reactor:1", record: ":Record('Heat', [name: 'Alpha', temperature: 300, limit: 200])" }
+    - { handle: "@Reactor:2", record: ":Record('Heat', [name: 'Beta', temperature: 100, limit: 200])" }
+    - { handle: "@Reactor:3", record: ":Record('Heat', [name: 'Gamma', temperature: 900, limit: 500])" }
+```
+
+### Source code under test
+
+```ges
+module main
+on Cool(reactor as @Reactor(:Hot)) {
+  let t be transaction {
+    set reactor.title to 'Cooled'
+    subtract 250 from reactor.temperature
+  }
+  emit Cooled(status: t.status, hot: @Reactor(:Hot)[:count])
+}
+on Check(reactor as @Reactor) { emit State(name: reactor.name, temperature: reactor.temperature) }
+on Drop(reactor as @Reactor(:Hot)) {
+  let t be transaction { remove reactor }
+  emit Dropped(status: t.status, count: @Reactor[:count])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| cool | Cool | completion | |
+| check | Check | completion | |
+| drop | Drop | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  cool:
+    input:
+      args:
+        - name: reactor
+          value: { type: ":Handle", value: "@Reactor:1" }
+    local:
+      - name: Cooled
+        args:
+          - { name: status, value: { type: ":Tag", value: "applied" } }
+          - { name: hot, value: { type: ":Number.int64", value: "1" } }
+  check:
+    input:
+      args:
+        - name: reactor
+          value: { type: ":Handle", value: "@Reactor:1" }
+    local:
+      - name: State
+        args:
+          - { name: name, value: { type: ":Text", value: "Cooled" } }
+          - { name: temperature, value: { type: ":Number.int64", value: "50" } }
+  drop:
+    input:
+      args:
+        - name: reactor
+          value: { type: ":Handle", value: "@Reactor:3" }
+    local:
+      - name: Dropped
+        args:
+          - { name: status, value: { type: ":Tag", value: "applied" } }
+          - { name: count, value: { type: ":Number.int64", value: "2" } }
 ```

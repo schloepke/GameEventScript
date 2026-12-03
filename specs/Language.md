@@ -987,6 +987,14 @@ read. A path that names no entry of a store with a state, an external type marke
 target does not admit (such as `append` to a List with an exact length, or `add` to a Text field), and a `.@member`
 are `validate.invalidVerb`.
 
+A binding of a [projected handle type](#projections) such as `reactor as @Reactor(:Hot)` writes the entry of
+`@Reactor`: a field of the projection names the state's top-level field it takes, through every projection between
+them, so `set reactor.title to 'Cooled'` writes `name` for `title: name`. The rule of a
+[filtered view](#filtered-views) does not apply to the verb, and a write that takes the entry out of the view still
+commits; the block's later reads and every later read of the view see the committed state. A field the projection does
+not show, a field it takes from inside a Record (`icon: look.icon`) and `set` of the whole entry are
+`validate.invalidVerb`; `remove reactor` removes the entry.
+
 **Entries.** Writing a missing entry creates it from the record defaults first. When the block ends, every entry it
 wrote passes through its record's constructor whenever the record clamps, computes or bounds a field, so the store holds
 only Records the constructor can build: `add 200 to @Unit(2).hp` with `clamped between 0 and 100` stores 100.

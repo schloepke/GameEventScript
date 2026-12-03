@@ -61,6 +61,12 @@ internal partial class GesVirtualMachine
 
     private static void Forget(Dictionary<GesHandle, GesHandleState> states, GesHandle key, long revision)
     {
+        // The views of the entry through projections go too: a write can change what they hold and whether it passes their rules.
+        List<GesHandle>? views = null;
+        foreach (var known in states.Keys)
+            if (known.Projection.Length > 0 && known.Equals(key)) (views ??= []).Add(known);
+        if (views is not null)
+            foreach (var view in views) states.Remove(view);
         if (!states.ContainsKey(key) && revision < 0) return;
         states.Remove(key);
         if (revision >= 0) states.Remove(key.WithView(GesValue.GesInteger(revision), ""));

@@ -29,7 +29,7 @@ internal enum GesVerbTargetKind
 }
 
 // A resolved verb path: the store's type, the handle or store expression, the field and its index among the record's
-// fields in canonical (sorted) order, and the element index.
+// fields in canonical (sorted) order, the element index, and the projection a projected binding reads through.
 internal sealed record GesVerbTarget(
     GesVerbTargetKind Kind,
     GesHandleType Type,
@@ -37,7 +37,8 @@ internal sealed record GesVerbTarget(
     GesExpressionNode? Handle,
     GesTypeFieldDefinitionNode? Field,
     int FieldIndex,
-    GesExpressionNode? Index);
+    GesExpressionNode? Index,
+    string? Projection = null);
 
 internal static class GesVerbPaths
 {
@@ -82,6 +83,7 @@ internal static class GesVerbPaths
         }
 
         string typeName;
+        var projection = "";
         var kind = member is null ? GesVerbTargetKind.Entry : index is null ? GesVerbTargetKind.Field : GesVerbTargetKind.Element;
         switch (current)
         {
@@ -98,7 +100,9 @@ internal static class GesVerbPaths
                 if (member is null && !complete) kind = store.Root is null ? GesVerbTargetKind.Store : GesVerbTargetKind.Parts;
                 break;
             case GesIdentifierExpressionNode identifier when typeOf(identifier.Name) is { } declared && declared.StartsWith('@') && declared.IndexOf('|') < 0:
-                typeName = declared.TrimStart('@').TrimEnd('~');
+                // A binding read through a projection changes the entry of its type, whether or not it passes a rule.
+                typeName = GesHandleTypeNames.Split(declared).Name;
+                projection = GesHandleTypeNames.Projection(declared);
                 break;
             default:
                 error = "A verb path starts at a handle, such as '@Wave(id)' or a binding of a handle type.";
@@ -139,7 +143,13 @@ internal static class GesVerbPaths
         if (member is null)
         {
             error = null;
-            return new GesVerbTarget(kind, type, record, current is GesStoreExpressionNode { Root: null } ? null : current, null, -1, null);
+            return new GesVerbTarget(kind, type, record, current is GesStoreExpressionNode { Root: null } ? null : current, null, -1, null, projection.Length > 0 ? projection : null);
+        }
+
+        if (projection.Length > 0)
+        {
+            if (StateField(type, projection, member, out error) is not { } stateField) return null;
+            member = stateField;
         }
 
         var fieldIndex = -1;
@@ -160,7 +170,37 @@ internal static class GesVerbPaths
         }
 
         error = null;
-        return new GesVerbTarget(kind, type, record, current, field, fieldIndex, index);
+        return new GesVerbTarget(kind, type, record, current, field, fieldIndex, index, projection.Length > 0 ? projection : null);
+    }
+
+    // The state's root field a field of a projection takes, through every projection between them; null with an error
+    // when the projection has no such field or takes it along a path into a Record, which no verb reaches.
+    private static string? StateField(GesHandleType type, string projection, string member, out string? error)
+    {
+        var view = type.FindProjection(projection)?.Declaration;
+        var state = type.Resolved.State;
+        var name = member;
+        for (var declaration = view; declaration is not null && declaration != state && declaration.IsProjection; declaration = declaration.Source)
+        {
+            var index = Array.FindIndex(declaration.Fields, field => string.Equals(field.Name, name, StringComparison.Ordinal));
+            if (index < 0)
+            {
+                error = $"':{projection}' has no field '{member}', so a verb through it cannot change it.";
+                return null;
+            }
+
+            var path = declaration.Paths[index];
+            if (path.Length != 1)
+            {
+                error = $"':{projection}' takes '{member}' from inside a Record, and a verb changes top-level fields only.";
+                return null;
+            }
+
+            name = path[0].Name;
+        }
+
+        error = null;
+        return name;
     }
 
     // The position of a field among all fields of the record in canonical key order, which is the order of a Record value.

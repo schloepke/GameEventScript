@@ -474,6 +474,9 @@ final class GesAstValidator {
             return "'@Conflict' holds the host's parked conflicts; a transaction can only 'remove' its entries."
         }
         let field = target.field
+        if let projection = target.projection, target.kind == .entry, verb != .remove {
+            return "A binding read through ':\(projection)' sees only part of the entry; set its fields, or the entry through '@\(target.type.name)'."
+        }
         if let field, field.computed != nil { return "'\(field.name)' is computed by its record, so no verb sets it." }
         switch verb {
         case .remove:

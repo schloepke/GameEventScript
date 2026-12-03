@@ -49,8 +49,11 @@ final class GesHeldSnapshot {
     func forget(_ key: GesHandle, _ revision: Int64) {
         let plain = GesHandleStateComparer(key)
         let versioned = revision >= 0 ? GesHandleStateComparer(key.withView(.integer(revision), "")) : nil
-        if stateIndexes[plain] == nil && (versioned == nil || stateIndexes[versioned!] == nil) { return }
+        // The views of the entry through projections go too: a write can change what they hold and whether it passes their rules.
+        let viewed = states.contains { !$0.handle.projection.isEmpty && $0.handle == key }
+        if !viewed && stateIndexes[plain] == nil && (versioned == nil || stateIndexes[versioned!] == nil) { return }
         states.removeAll { entry in
+            if !entry.handle.projection.isEmpty && entry.handle == key { return true }
             let comparer = GesHandleStateComparer(entry.handle)
             return comparer == plain || comparer == versioned
         }
@@ -83,6 +86,10 @@ extension GesVirtualMachine {
     func forgetHandleState(_ key: GesHandle, _ revision: Int64, _ structural: Bool) {
         if structural { clearStoreHandles() }
         if !handleStates.isEmpty {
+            // The views of the entry through projections go too: a write can change what they hold and whether it passes their rules.
+            var views: [GesHandleStateComparer]?
+            for known in handleStates.keys where !known.handle.projection.isEmpty && known.handle == key { views = (views ?? []) + [known] }
+            if let views { for view in views { handleStates[view] = nil } }
             let plain = GesHandleStateComparer(key)
             if handleStates[plain] != nil || revision >= 0 {
                 handleStates[plain] = nil

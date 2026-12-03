@@ -338,6 +338,8 @@ internal static class GesAstValidator
         if (ReferenceEquals(target.Type, GesHandleType.Conflict) && (verb != GesVerbKind.Remove || target.Kind is not (GesVerbTargetKind.Entry or GesVerbTargetKind.Parts or GesVerbTargetKind.Store)))
             return "'@Conflict' holds the host's parked conflicts; a transaction can only 'remove' its entries.";
         var field = target.Field;
+        if (target.Projection is { } projection && target.Kind == GesVerbTargetKind.Entry && verb != GesVerbKind.Remove)
+            return $"A binding read through ':{projection}' sees only part of the entry; set its fields, or the entry through '@{target.Type.Name}'.";
         if (field?.ComputedExpression is not null) return $"'{field.Name}' is computed by its record, so no verb sets it.";
         switch (verb)
         {

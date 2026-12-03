@@ -54,10 +54,11 @@ public protocol GesHandleResolver {
     /// - Parameter root: The root handle of a type with a part, whose parts to enumerate; nil for every object of the
     ///   type.
     /// - Returns: The entries in key order, or nil when the source does not enumerate natively.
-    /// - Throws: Any error when the sequence cannot be created, which ends the read with `runtime.handleResolveFailed`;
-    ///   a `GesFatalRuntimeError` keeps its own diagnostic. An entry with a handle of another type or root, or a handle
-    ///   not after the one before it, also ends the read with `runtime.handleResolveFailed`.
-    func enumerate(root: GesHandle?) throws -> AnySequence<(handle: GesHandle, state: GesValue)>?
+    /// - Throws: Any error when the enumeration cannot be started, which ends the read with
+    ///   `runtime.handleResolveFailed`; a `GesFatalRuntimeError` keeps its own diagnostic. An error of
+    ///   `GesHandleEnumeration.next()`, an entry with a handle of another type or root, or a handle not after the one
+    ///   before it, also ends the read with `runtime.handleResolveFailed`.
+    func enumerate(root: GesHandle?) throws -> GesHandleEnumeration?
 
     /// Whether this resolver reads the objects themselves or a copy of another side's objects
     /// (specs/HostRuntime.md#resolver-authority). The default is `GesHandleAuthority.authoritative`. It tells whether
@@ -126,7 +127,7 @@ extension GesHandleResolver {
     ///
     /// - Parameter root: Ignored.
     /// - Returns: Always nil.
-    public func enumerate(root: GesHandle?) throws -> AnySequence<(handle: GesHandle, state: GesValue)>? { nil }
+    public func enumerate(root: GesHandle?) throws -> GesHandleEnumeration? { nil }
 
     /// The default: the resolver reads the objects themselves.
     public var authority: GesHandleAuthority { .authoritative }

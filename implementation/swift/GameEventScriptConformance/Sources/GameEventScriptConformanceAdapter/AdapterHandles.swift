@@ -268,35 +268,24 @@ private final class ScriptedResolver: GesHandleResolver {
 
     // Enumerates a streaming type's listed handles in key order, reading each state only when the host takes it: a committed
     // or reported state, else the next scripted answer, a record or a skipped missing entry.
-    func enumerate(root: GesHandle?) throws -> AnySequence<(handle: GesHandle, state: GesValue)>? {
+    func enumerate(root: GesHandle?) throws -> GesHandleEnumeration? {
         guard streams, let handles = try handles(root: root) else { return nil }
         let ordered = handles.sorted()
-        return AnySequence { () -> AnyIterator<(handle: GesHandle, state: GesValue)> in
-            var index = 0
-            return AnyIterator {
-                while index < ordered.count {
-                    let handle = ordered[index]
-                    index += 1
-                    if let held = self.states.values[handle] {
-                        if held.isNothing { continue }
-                        return (handle, held)
-                    }
-                    do {
-                        guard let entry = try self.stream(handle) else { continue }
-                        return entry
-                    } catch {
-                        // The sequence cannot throw, so a failing answer yields an entry of another type, which ends the read
-                        // with runtime.handleResolveFailed like the C# adapter's thrown error.
-                        index = ordered.count
-                        return (ScriptedResolver.failure, .nothing)
-                    }
+        var index = 0
+        return GesHandleEnumeration { () throws -> (handle: GesHandle, state: GesValue)? in
+            while index < ordered.count {
+                let handle = ordered[index]
+                index += 1
+                if let held = self.states.values[handle] {
+                    if held.isNothing { continue }
+                    return (handle, held)
                 }
-                return nil
+                guard let entry = try self.stream(handle) else { continue }
+                return entry
             }
+            return nil
         }
     }
-
-    private static let failure = try! GesHandle(parsing: "@ScriptedFailure:0")
 
     // The next scripted answer of one streamed entry: its record, or nil for a missing one; any other answer fails.
     private func stream(_ handle: GesHandle) throws -> (handle: GesHandle, state: GesValue)? {
@@ -389,7 +378,7 @@ private final class ScriptedSource: GesHandleSource {
 
     func handles(root: GesHandle?) throws -> [GesHandle]? { try answers.handles(root: root) }
 
-    func enumerate(root: GesHandle?) throws -> AnySequence<(handle: GesHandle, state: GesValue)>? { try answers.enumerate(root: root) }
+    func enumerate(root: GesHandle?) throws -> GesHandleEnumeration? { try answers.enumerate(root: root) }
 
     func resolveRef(_ handle: GesHandle) throws -> GesValue { try answers.resolveRef(handle) }
 

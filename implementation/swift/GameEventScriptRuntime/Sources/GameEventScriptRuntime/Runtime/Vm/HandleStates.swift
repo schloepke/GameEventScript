@@ -298,9 +298,9 @@ public enum GesHandleStates {
     }
 
     // Starts the source's native enumeration of the store or of one root's parts; nil when it does not enumerate.
-    static func enumerate(_ binding: GesHandleBinding, _ root: GesHandle?) throws -> AnyIterator<(handle: GesHandle, state: GesValue)>? {
+    static func enumerate(_ binding: GesHandleBinding, _ root: GesHandle?) throws -> GesHandleEnumeration? {
         do {
-            return try binding.resolver.enumerate(root: root)?.makeIterator()
+            return try binding.resolver.enumerate(root: root)
         } catch let fault as any GesFatalRuntimeError {
             throw fault
         } catch {

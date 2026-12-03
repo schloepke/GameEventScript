@@ -486,9 +486,11 @@ resolver answers in any order, and the host checks the answer and sorts it into 
   handles through the [cache](#handles), resolving the uncached ones in one batch in key order; a
   [lazy read](Language.md#lazy-store-reads) resolves them as the iteration reaches them, up to 32 at a time.
 - **Enumeration.** A resolver may also enumerate its entries with their states in key order (C# `Enumerate`, Swift
-  `enumerate`); the default, no enumeration, lists through `Handles` as above. A read of states, the first of its type
-  and root in the invocation, prefers the enumeration: a lazy read takes one entry at a time and disposes the
-  enumeration when it ends early, any other read drains it. Each handle must be of the read type and root and come
+  `enumerate` returning a `GesHandleEnumeration`); the default, no enumeration, lists through `Handles` as above. A
+  read of states, the first of its type and root in the invocation, prefers the enumeration: a lazy read takes one
+  entry at a time, any other read drains it. Every read of the same type and root while the enumeration runs, keys and
+  count included, shares it, so the invocation enumerates once. The host disposes (Swift: releases) the enumeration
+  when it completes, fails, its last lazy read ends early or the invocation ends, also by a fault. Each handle must be of the read type and root and come
   strictly after the one before it in key order; each state is checked like a resolver's answer, a version on the
   handle being its state's version, and kept for the invocation unless it already holds one. A throwing enumeration or
   a failed check fails the handler with `runtime.handleResolveFailed`. A completed enumeration is the invocation's

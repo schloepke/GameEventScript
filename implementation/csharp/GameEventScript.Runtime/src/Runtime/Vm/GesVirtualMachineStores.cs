@@ -27,6 +27,9 @@ internal partial class GesVirtualMachine
     // enumerate. It survives pauses and ends with the invocation like the state cache.
     private Dictionary<(string Type, GesHandle? Root), GesHandle[]?>? _storeHandles;
 
+    // The enumerations of sources that run in the invocation, one per type and root.
+    private Dictionary<(string Type, GesHandle? Root), StoreEnumeration>? _storeEnumerations;
+
     private void ClearStoreHandles() => _storeHandles?.Clear();
 
     // The opcode handlers of the eight store reads; with the Iterate flag a read of keys, values or entries writes an
@@ -95,12 +98,11 @@ internal partial class GesVirtualMachine
         var key = (binding.Type.Name, root);
         StoreIterator? iterator = null;
         var states = filtered || selector != StoreSelector.Keys;
-        if (states && (_storeHandles is null || !_storeHandles.ContainsKey(key)))
-        {
-            if (GesHandleStates.Enumerate(binding, root) is { } source) iterator = new StoreIterator(this, binding, projection, selector, root, null, source);
-        }
+        if ((states || _storeEnumerations?.ContainsKey(key) == true) && (_storeHandles is null || !_storeHandles.ContainsKey(key)) &&
+            StoreEnumerationOf(binding, root) is { } enumeration)
+            iterator = new StoreIterator(this, binding, projection, selector, null, enumeration);
 
-        if (iterator is null && StoreHandles(binding, root, states) is { } listed) iterator = new StoreIterator(this, binding, projection, selector, root, listed, null);
+        if (iterator is null && StoreHandles(binding, root, states) is { } listed) iterator = new StoreIterator(this, binding, projection, selector, listed, null);
         if (iterator is null) SetNothing(destinationRegister);
         else SetIterator(destinationRegister, iterator);
     }
@@ -205,11 +207,13 @@ internal partial class GesVirtualMachine
         var cache = _storeHandles ??= new Dictionary<(string Type, GesHandle? Root), GesHandle[]?>();
         var key = (binding.Type.Name, root);
         if (cache.TryGetValue(key, out var cached)) return cached;
-        var listed = states ? null : GesHandleStates.Handles(binding, root);
-        if (listed is null && GesHandleStates.Enumerate(binding, root) is { } source)
+        // A running enumeration answers every read of its store, so the invocation lists it once.
+        var running = _storeEnumerations?.ContainsKey(key) == true;
+        var listed = states || running ? null : GesHandleStates.Handles(binding, root);
+        if (listed is null && StoreEnumerationOf(binding, root) is { } enumeration)
         {
             // An enumerating source lists its handles with their states; draining it caches both.
-            using var drain = new StoreIterator(this, binding, null, StoreSelector.Keys, root, null, source);
+            using var drain = new StoreIterator(this, binding, null, StoreSelector.Keys, null, enumeration);
             while (drain.Next().HasValue)
             {
             }
@@ -315,8 +319,7 @@ internal partial class GesVirtualMachine
     private const int StoreBatch = 32;
 
     // The lazy iteration of a store read: over the handles the invocation listed, reading each uncached state when it is
-    // reached together with the next uncached ones, or over an enumerating source, whose handles it checks to ascend
-    // strictly in key order and records for the invocation once complete.
+    // reached together with the next uncached ones, or over the shared enumeration of a source.
     private sealed class StoreIterator : IGesIterator, IDisposable
     {
         private readonly GesVirtualMachine _vm;
@@ -324,24 +327,21 @@ internal partial class GesVirtualMachine
         private readonly GesSchema? _projection;
         private readonly bool _filtered;
         private readonly StoreSelector _selector;
-        private readonly GesHandle? _root;
         private readonly GesHandle[]? _handles;
-        private IEnumerator<(GesHandle Handle, GesValue State)>? _source;
-        private List<GesHandle>? _listed;
+        private StoreEnumeration? _enumeration;
         private int _index;
 
-        internal StoreIterator(GesVirtualMachine vm, GesHandleBinding binding, GesSchema? projection, StoreSelector selector, GesHandle? root,
-            GesHandle[]? handles, IEnumerator<(GesHandle Handle, GesValue State)>? source)
+        internal StoreIterator(GesVirtualMachine vm, GesHandleBinding binding, GesSchema? projection, StoreSelector selector, GesHandle[]? handles,
+            StoreEnumeration? enumeration)
         {
             _vm = vm;
             _binding = binding;
             _projection = projection;
             _filtered = projection?.Declaration.IsFiltered == true;
             _selector = selector;
-            _root = root;
             _handles = handles;
-            _source = source;
-            if (source is not null) _listed = new List<GesHandle>();
+            _enumeration = enumeration;
+            if (enumeration is not null) enumeration.Readers++;
         }
 
         public GesIteratorResult Next()
@@ -359,25 +359,13 @@ internal partial class GesVirtualMachine
                 }
                 else
                 {
-                    if (_source is null) return default;
-                    if (!Advance(out var listed, out var delivered))
+                    if (_enumeration is null || !_enumeration.Read(_index, out handle, out state))
                     {
-                        (_vm._storeHandles ??= new Dictionary<(string Type, GesHandle? Root), GesHandle[]?>())[(_binding.Type.Name, _root)] = _listed!.ToArray();
                         Dispose();
                         return default;
                     }
 
-                    var type = _binding.Type;
-                    if (listed is null) throw GesHandleStates.InvalidHandles(type, "a missing handle");
-                    if (!string.Equals(listed.TypeName, type.Name, StringComparison.Ordinal) || listed.HasPart != (type.Part is not null))
-                        throw GesHandleStates.InvalidHandles(type, $"the handle {listed} of another type");
-                    if (_root is not null && !GesHandle.FromWire(_root.TypeName, listed.Id, default, default, false).Equals(_root))
-                        throw GesHandleStates.InvalidHandles(type, $"the handle {listed} of another root");
-                    handle = listed.WithView(default, "");
-                    if (_listed!.Count > 0 && _listed[_listed.Count - 1].CompareTo(handle) >= 0)
-                        throw GesHandleStates.InvalidHandles(type, $"the handle {handle} out of key order");
-                    _listed.Add(handle);
-                    state = _vm.StoreStateDelivered(_binding, listed, handle, delivered);
+                    _index++;
                 }
 
                 // Through a projection the state narrows to the view, and a filtered view skips the objects outside it.
@@ -393,7 +381,90 @@ internal partial class GesVirtualMachine
             }
         }
 
-        private bool Advance(out GesHandle? handle, out GesValue state)
+        // A read that ends early lets go of the enumeration, which ends with its last reader.
+        public void Dispose()
+        {
+            var enumeration = _enumeration;
+            _enumeration = null;
+            if (enumeration is not null && --enumeration.Readers == 0) enumeration.End();
+        }
+    }
+
+    // A source's enumeration of a store or of one root's parts, read once per invocation and shared by every read of the
+    // same type and root while it runs: it checks that the handles ascend strictly in key order, keeps each entry with its
+    // checked state and, once complete, records the handles for the invocation. It ends, disposing the source, when it
+    // completes, fails, loses its last reader or the invocation ends.
+    private sealed class StoreEnumeration
+    {
+        private readonly GesVirtualMachine _vm;
+        private readonly GesHandleBinding _binding;
+        private readonly GesHandle? _root;
+        private readonly List<GesHandle> _handles = [];
+        private readonly List<GesValue> _states = [];
+        private IEnumerator<(GesHandle Handle, GesValue State)>? _source;
+
+        internal StoreEnumeration(GesVirtualMachine vm, GesHandleBinding binding, GesHandle? root, IEnumerator<(GesHandle Handle, GesValue State)> source)
+        {
+            _vm = vm;
+            _binding = binding;
+            _root = root;
+            _source = source;
+        }
+
+        internal int Readers { get; set; }
+
+        // The entry at `index`, enumerating up to it; false past the last one.
+        internal bool Read(int index, out GesHandle handle, out GesValue state)
+        {
+            while (index >= _handles.Count)
+            {
+                if (_source is null || !Advance())
+                {
+                    handle = null!;
+                    state = default;
+                    return false;
+                }
+            }
+
+            handle = _handles[index];
+            state = _states[index];
+            return true;
+        }
+
+        private bool Advance()
+        {
+            try
+            {
+                if (!MoveNext(out var listed, out var delivered))
+                {
+                    (_vm._storeHandles ??= new Dictionary<(string Type, GesHandle? Root), GesHandle[]?>())[(_binding.Type.Name, _root)] = _handles.ToArray();
+                    End();
+                    return false;
+                }
+
+                var type = _binding.Type;
+                if (listed is null) throw GesHandleStates.InvalidHandles(type, "a missing handle");
+                if (!string.Equals(listed.TypeName, type.Name, StringComparison.Ordinal) || listed.HasPart != (type.Part is not null))
+                    throw GesHandleStates.InvalidHandles(type, $"the handle {listed} of another type");
+                if (_root is not null && !GesHandle.FromWire(_root.TypeName, listed.Id, default, default, false).Equals(_root))
+                    throw GesHandleStates.InvalidHandles(type, $"the handle {listed} of another root");
+                var handle = listed.WithView(default, "");
+                if (_handles.Count > 0 && _handles[_handles.Count - 1].CompareTo(handle) >= 0)
+                    throw GesHandleStates.InvalidHandles(type, $"the handle {handle} out of key order");
+                var state = _vm.StoreStateDelivered(_binding, listed, handle, delivered);
+                _handles.Add(handle);
+                _states.Add(state);
+                return true;
+            }
+            catch
+            {
+                // A failed enumeration fails the read; its source is disposed at once.
+                End();
+                throw;
+            }
+        }
+
+        private bool MoveNext(out GesHandle? handle, out GesValue state)
         {
             try
             {
@@ -418,12 +489,37 @@ internal partial class GesVirtualMachine
             return false;
         }
 
-        public void Dispose()
+        // Disposes the source and stops sharing the enumeration; the entries already read stay readable.
+        internal void End()
         {
             var source = _source;
+            if (source is null) return;
             _source = null;
-            source?.Dispose();
+            var key = (_binding.Type.Name, _root);
+            if (_vm._storeEnumerations is { } running && running.TryGetValue(key, out var current) && ReferenceEquals(current, this)) running.Remove(key);
+            source.Dispose();
         }
+    }
+
+    // The enumeration of the store or of one root's parts that runs in the invocation, or a new one when the source
+    // enumerates; null when it does not.
+    private StoreEnumeration? StoreEnumerationOf(GesHandleBinding binding, GesHandle? root)
+    {
+        var key = (binding.Type.Name, root);
+        if (_storeEnumerations is { } running && running.TryGetValue(key, out var current)) return current;
+        if (GesHandleStates.Enumerate(binding, root) is not { } source) return null;
+        var enumeration = new StoreEnumeration(this, binding, root, source);
+        (_storeEnumerations ??= new Dictionary<(string Type, GesHandle? Root), StoreEnumeration>())[key] = enumeration;
+        return enumeration;
+    }
+
+    // Ends the enumerations still running when the invocation ends, also after a fault.
+    private void EndStoreEnumerations()
+    {
+        if (_storeEnumerations is not { Count: > 0 } running) return;
+        var open = new List<StoreEnumeration>(running.Values);
+        running.Clear();
+        foreach (var enumeration in open) enumeration.End();
     }
 
     // The full states of the handles, nothing for a missing or invisible one; uncached ones resolve in one batch.

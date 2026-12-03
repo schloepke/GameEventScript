@@ -77,11 +77,12 @@ extension GesVirtualMachine {
         // A lazy read takes the handles once, then reads each state when the iteration reaches it; a source that
         // enumerates delivers each state with its handle, unless only the keys are read.
         var iterator: StoreIterator?
+        let key = StoreKey(type: binding.type.name, root: root)
         let states = filtered || selector != .keys
-        if states, storeHandles[StoreKey(type: binding.type.name, root: root)] == nil, let source = try GesHandleStates.enumerate(binding, root) {
-            iterator = StoreIterator(self, binding, projection, selector, root, nil, source)
+        if states || storeEnumerations[key] != nil, storeHandles[key] == nil, let enumeration = try storeEnumeration(binding, root) {
+            iterator = StoreIterator(self, binding, projection, selector, nil, enumeration)
         }
-        if iterator == nil, let handles = try listStoreHandles(binding, root, states: states) { iterator = StoreIterator(self, binding, projection, selector, root, handles, nil) }
+        if iterator == nil, let handles = try listStoreHandles(binding, root, states: states) { iterator = StoreIterator(self, binding, projection, selector, handles, nil) }
         if let iterator { setIterator(destination, iterator) } else { setNothing(destination) }
     }
 
@@ -167,10 +168,11 @@ extension GesVirtualMachine {
         let type = binding.type
         let key = StoreKey(type: type.name, root: root)
         if let cached = storeHandles[key] { return cached }
-        var listed = states ? nil : try GesHandleStates.handles(binding, root)
-        if listed == nil, let source = try GesHandleStates.enumerate(binding, root) {
+        // A running enumeration answers every read of its store, so the invocation lists it once.
+        var listed = states || storeEnumerations[key] != nil ? nil : try GesHandleStates.handles(binding, root)
+        if listed == nil, let enumeration = try storeEnumeration(binding, root) {
             // An enumerating source lists its handles with their states; draining it caches both.
-            let drain = StoreIterator(self, binding, nil, .keys, root, nil, source)
+            let drain = StoreIterator(self, binding, nil, .keys, nil, enumeration)
             defer { drain.close() }
             while try drain.step() != nil {}
             return storeHandles[key]!
@@ -252,6 +254,25 @@ extension GesVirtualMachine {
 
         return handles.map { handleStates[GesHandleStateComparer($0)]!.state }
     }
+
+    // The enumeration of the store or of one root's parts that runs in the invocation, or a new one when the source
+    // enumerates; nil when it does not.
+    private func storeEnumeration(_ binding: GesHandleBinding, _ root: GesHandle?) throws -> StoreEnumeration? {
+        let key = StoreKey(type: binding.type.name, root: root)
+        if let running = storeEnumerations[key] { return running }
+        guard let source = try GesHandleStates.enumerate(binding, root) else { return nil }
+        let enumeration = StoreEnumeration(self, binding, root, source)
+        storeEnumerations[key] = enumeration
+        return enumeration
+    }
+
+    // Ends the enumerations still running when the invocation ends, also after a fault.
+    func endStoreEnumerations() {
+        if storeEnumerations.isEmpty { return }
+        let open = Array(storeEnumerations.values)
+        storeEnumerations.removeAll(keepingCapacity: true)
+        for enumeration in open { enumeration.end() }
+    }
 }
 
 private let storeBatch = 32
@@ -266,19 +287,16 @@ private func storeElement(_ selector: GesVirtualMachine.StoreSelector, _ handle:
 }
 
 // The lazy iteration of a store read: over the handles the invocation listed, reading each uncached state when it is
-// reached together with the next uncached ones, or over an enumerating source, whose handles it checks to ascend
-// strictly in key order and records for the invocation once complete. Iterator steps cannot throw, so a fault raises the
-// VM's error, which stops the handler before its next instruction.
+// reached together with the next uncached ones, or over the shared enumeration of a source. Iterator steps cannot throw,
+// so a fault raises the VM's error, which stops the handler before its next instruction.
 private final class StoreIterator: GesIterator {
     private unowned let vm: GesVirtualMachine
     private let binding: GesHandleBinding
     private let projection: GesSchema?
     private let filtered: Bool
     private let selector: GesVirtualMachine.StoreSelector
-    private let root: GesHandle?
     private let handles: [GesHandle]?
-    private var source: AnyIterator<(handle: GesHandle, state: GesValue)>?
-    private var listed: [GesHandle] = []
+    private var enumeration: GesVirtualMachine.StoreEnumeration?
     private var index = 0
 
     init(
@@ -286,18 +304,17 @@ private final class StoreIterator: GesIterator {
         _ binding: GesHandleBinding,
         _ projection: GesSchema?,
         _ selector: GesVirtualMachine.StoreSelector,
-        _ root: GesHandle?,
         _ handles: [GesHandle]?,
-        _ source: AnyIterator<(handle: GesHandle, state: GesValue)>?
+        _ enumeration: GesVirtualMachine.StoreEnumeration?
     ) {
         self.vm = vm
         self.binding = binding
         self.projection = projection
         self.filtered = projection?.declaration.isFiltered == true
         self.selector = selector
-        self.root = root
         self.handles = handles
-        self.source = source
+        self.enumeration = enumeration
+        enumeration?.readers += 1
         super.init(patternSequence: false)
     }
 
@@ -324,24 +341,12 @@ private final class StoreIterator: GesIterator {
                 state = selector == .keys && !filtered ? GesValue.nothing : try vm.storeState(binding, handles, at: index)
                 index += 1
             } else {
-                guard let current = source else { return nil }
-                guard let (given, delivered) = current.next() else {
-                    vm.storeHandles[GesVirtualMachine.StoreKey(type: binding.type.name, root: root)] = .some(listed)
+                guard let entry = try enumeration?.read(index) else {
                     close()
                     return nil
                 }
-
-                let type = binding.type
-                if !given.typeName.utf8.elementsEqual(type.name.utf8) || given.hasPart != (type.part != nil) {
-                    throw GesHandleStates.invalidHandles(type, "the handle \(given) of another type")
-                }
-                if let root, GesHandle.fromWire(typeName: root.typeName, id: given.id, version: .nothing, part: .nothing, isKeyed: false) != root {
-                    throw GesHandleStates.invalidHandles(type, "the handle \(given) of another root")
-                }
-                handle = given.withView(.nothing, "")
-                if let last = listed.last, GesHandle.compare(last, handle) >= 0 { throw GesHandleStates.invalidHandles(type, "the handle \(handle) out of key order") }
-                listed.append(handle)
-                state = try vm.storeStateDelivered(binding, given, handle, delivered)
+                (handle, state) = entry
+                index += 1
             }
 
             // Through a projection the state narrows to the view, and a filtered view skips the objects outside it.
@@ -354,8 +359,96 @@ private final class StoreIterator: GesIterator {
         }
     }
 
+    // A read that ends early lets go of the enumeration, which ends with its last reader.
     override func close() {
-        source = nil
+        if let current = enumeration {
+            enumeration = nil
+            current.readers -= 1
+            if current.readers == 0 { current.end() }
+        }
         super.close()
+    }
+}
+
+extension GesVirtualMachine {
+    // A source's enumeration of a store or of one root's parts, read once per invocation and shared by every read of the same
+    // type and root while it runs: it checks that the handles ascend strictly in key order, keeps each entry with its checked
+    // state and, once complete, records the handles for the invocation. It ends, releasing the source, when it completes,
+    // fails, loses its last reader or the invocation ends.
+    final class StoreEnumeration {
+        private unowned let vm: GesVirtualMachine
+        private let binding: GesHandleBinding
+        private let root: GesHandle?
+        private var handles: [GesHandle] = []
+        private var states: [GesValue] = []
+        private var source: GesHandleEnumeration?
+        var readers = 0
+
+        init(_ vm: GesVirtualMachine, _ binding: GesHandleBinding, _ root: GesHandle?, _ source: GesHandleEnumeration) {
+            self.vm = vm
+            self.binding = binding
+            self.root = root
+            self.source = source
+        }
+
+        // The entry at `index`, enumerating up to it; nil past the last one.
+        func read(_ index: Int) throws -> (handle: GesHandle, state: GesValue)? {
+            while index >= handles.count {
+                if source == nil { return nil }
+                if try !advance() { return nil }
+            }
+            return (handles[index], states[index])
+        }
+
+        private func advance() throws -> Bool {
+            do {
+                guard let (given, delivered) = try nextEntry() else {
+                    vm.storeHandles[StoreKey(type: binding.type.name, root: root)] = .some(handles)
+                    end()
+                    return false
+                }
+
+                let type = binding.type
+                if !given.typeName.utf8.elementsEqual(type.name.utf8) || given.hasPart != (type.part != nil) {
+                    throw GesHandleStates.invalidHandles(type, "the handle \(given) of another type")
+                }
+                if let root, GesHandle.fromWire(typeName: root.typeName, id: given.id, version: .nothing, part: .nothing, isKeyed: false) != root {
+                    throw GesHandleStates.invalidHandles(type, "the handle \(given) of another root")
+                }
+                let handle = given.withView(.nothing, "")
+                if let last = handles.last, GesHandle.compare(last, handle) >= 0 { throw GesHandleStates.invalidHandles(type, "the handle \(handle) out of key order") }
+                let state = try vm.storeStateDelivered(binding, given, handle, delivered)
+                handles.append(handle)
+                states.append(state)
+                return true
+            } catch {
+                // A failed enumeration fails the read; its source is released at once.
+                end()
+                throw error
+            }
+        }
+
+        private func nextEntry() throws -> (handle: GesHandle, state: GesValue)? {
+            do {
+                return try source!.next()
+            } catch let fault as any GesFatalRuntimeError {
+                throw fault
+            } catch {
+                throw GesHandleStates.fault(
+                    GesDiagnosticCodes.runtimeHandleResolveFailed,
+                    "The source of @\(binding.type.name) failed to enumerate.",
+                    "@" + binding.type.name,
+                    error
+                )
+            }
+        }
+
+        // Releases the source and stops sharing the enumeration; the entries already read stay readable.
+        func end() {
+            if source == nil { return }
+            source = nil
+            let key = StoreKey(type: binding.type.name, root: root)
+            if vm.storeEnumerations[key] === self { vm.storeEnumerations[key] = nil }
+        }
     }
 }

@@ -249,6 +249,7 @@ only	swift	Runtime	GesClockSource
 only	swift	Runtime	GesCollectionBuilder
 only	swift	Runtime	GesCollectionOperators
 only	swift	Runtime	GesComparison
+only	swift	Runtime	GesHandleEnumeration
 only	swift	Runtime	GesInternalStateFailure
 only	swift	Runtime	GesMapEntry
 only	swift	Runtime	GesMapValueIterator

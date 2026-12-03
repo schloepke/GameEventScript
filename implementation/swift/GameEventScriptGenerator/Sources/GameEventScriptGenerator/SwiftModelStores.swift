@@ -142,7 +142,7 @@ extension GesSwiftModelEmitter {
         code.line("/// Enumerates every entry, or those keyed by a root, in key order with its state.")
         code.line("/// - Parameter root: Nil for every entry, else the root whose keyed entries are enumerated.")
         code.line("/// - Returns: The entries, or nil for a view of a network cache.")
-        code.open("\(access)func enumerate(root: GesHandle?) -> AnySequence<(handle: GesHandle, state: GesValue)>? {")
+        code.open("\(access)func enumerate(root: GesHandle?) -> GesHandleEnumeration? {")
         code.line("store.enumerate(root: root)")
         code.close()
         if !dependencies.isEmpty {

@@ -40,6 +40,7 @@ internal partial class GesVirtualMachine
         _handleSnapshot = null;
         _heldSnapshot = null;
         ClearStoreHandles();
+        EndStoreEnumerations();
     }
 
     // Empties every state cache, for a host reset that clears the stores.

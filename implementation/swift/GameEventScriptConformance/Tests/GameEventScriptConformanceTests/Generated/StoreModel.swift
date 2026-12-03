@@ -537,7 +537,7 @@ extension StoreModel {
         /// Enumerates every entry, or those keyed by a root, in key order with its state.
         /// - Parameter root: Nil for every entry, else the root whose keyed entries are enumerated.
         /// - Returns: The entries, or nil for a view of a network cache.
-        func enumerate(root: GesHandle?) -> AnySequence<(handle: GesHandle, state: GesValue)>? {
+        func enumerate(root: GesHandle?) -> GesHandleEnumeration? {
             store.enumerate(root: root)
         }
 
@@ -718,7 +718,7 @@ extension StoreModel {
         /// Enumerates every entry, or those keyed by a root, in key order with its state.
         /// - Parameter root: Nil for every entry, else the root whose keyed entries are enumerated.
         /// - Returns: The entries, or nil for a view of a network cache.
-        func enumerate(root: GesHandle?) -> AnySequence<(handle: GesHandle, state: GesValue)>? {
+        func enumerate(root: GesHandle?) -> GesHandleEnumeration? {
             store.enumerate(root: root)
         }
 

@@ -72,6 +72,7 @@ extension GesVirtualMachine {
         if !handleLists.isEmpty { handleLists.removeAll(keepingCapacity: true) }
         handleListsCollected = false
         clearStoreHandles()
+        endStoreEnumerations()
         handleContext = nil
         handleSnapshot = nil
         heldSnapshot = nil

@@ -456,7 +456,7 @@ public final class GesStore: GesHandleResolver {
     /// `resolve(_:)` and its narrowing check.
     /// - Parameter root: nil for every entry, else the root whose keyed entries are enumerated.
     /// - Returns: The entries in key order, or nil for a view.
-    public func enumerate(root: GesHandle?) -> AnySequence<(handle: GesHandle, state: GesValue)>? {
+    public func enumerate(root: GesHandle?) -> GesHandleEnumeration? {
         if view != nil { return nil }
         var result: [(handle: GesHandle, state: GesValue)] = []
         result.reserveCapacity(root == nil ? entries.count : 0)
@@ -467,7 +467,7 @@ public final class GesStore: GesHandleResolver {
         }
         // Entries are sorted by id text, which orders Number ids differently from their keys.
         result.sort { GesHandle.compare($0.handle, $1.handle) < 0 }
-        return AnySequence(result)
+        return GesHandleEnumeration(result)
     }
 
     // Whether the type's entries carry a content hash: a type `versioned by hash(#ges)` of its own or keyed; an attached type

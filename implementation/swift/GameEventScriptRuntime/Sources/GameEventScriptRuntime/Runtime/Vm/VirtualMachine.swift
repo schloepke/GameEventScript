@@ -55,6 +55,8 @@ final class GesVirtualMachine {
     // The handles each store or root's parts the running invocation listed, in key order; nil for a type that does not
     // enumerate. It survives pauses and ends with the invocation like the state cache.
     var storeHandles: [StoreKey: [GesHandle]?] = [:]
+    // The enumerations of sources that run in the invocation, one per type and root.
+    var storeEnumerations: [StoreKey: StoreEnumeration] = [:]
     var handleContext: GesContext?
     // The party state reads are for: 0 for the host itself (specs/HostRuntime.md#handles).
     var handleParty = 0

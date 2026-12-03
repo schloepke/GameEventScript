@@ -608,7 +608,8 @@ the running toolchain; Swift CI runs it with the declared minimum Swift 6.1 and 
 rejects long expressions earlier (split such expressions into typed locals). Docker reproduces each locally, e.g.
 `docker run --rm -v "$PWD":/ges -w /ges swift:6.2 ./scripts/build-swift-linux.sh`.
 The API snapshot gate invokes the official symbol-graph extractor directly with
-explicit options; Swift Build’s intermediate graphs are not snapshot inputs.
+explicit options, taken from the toolchain of the building `swift` (swiftly or Xcode;
+`swift_toolchains.toolchain_tool`), never from `xcrun` first; Swift Build’s intermediate graphs are not snapshot inputs.
 DocC consumes only explicit `dump-symbol-graph` exports, including extension blocks.
 Swift CI uses `scripts/ci-swift-scope.py` to skip native checks only for known
 website/guide-only changes; specs, corpus, scripts and unknown paths run all gates.

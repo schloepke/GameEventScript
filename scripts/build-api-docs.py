@@ -29,6 +29,13 @@ SWIFT = ['GameEventScriptRuntime', 'GameEventScriptCompiler', 'GameEventScriptSw
 DOCFX_VERSION = '2.78.5'
 
 
+def swift_toolchain_tool(swift, name, probe=None):
+    tool = swift_api.swift_toolchains.toolchain_tool(swift, name, probe)
+    if not tool:
+        raise SystemExit(f'{name} must be available in the toolchain of {swift}')
+    return tool
+
+
 def run(args, **kwargs):
     subprocess.run([str(a) for a in args], cwd=ROOT, check=True, **kwargs)
 
@@ -136,18 +143,20 @@ def swift(output, version):
         path.unlink()
     options = ['--package-path', ROOT, '--scratch-path', scratch,
                '--disable-build-manifest-caching']
-    run(['swift', 'build', *options])
-    binary_path = subprocess.check_output(['swift', 'build', *options, '--show-bin-path'], text=True).strip()
+    swift = shutil.which('swift') or 'swift'
+    run([swift, 'build', *options])
+    binary_path = subprocess.check_output([swift, 'build', *options, '--show-bin-path'], text=True).strip()
     # dump-symbol-graph would also extract every C dependency, such as SwiftNIO SSL's
     # BoringSSL headers, which Clang cannot extract on its own. Run the official
     # extractor for each public module, as the API snapshot gate does.
-    extractor = (shutil.which('swift-symbolgraph-extract')
-                 or subprocess.check_output(['xcrun', '--find', 'swift-symbolgraph-extract'], text=True).strip())
-    target = json.loads(subprocess.check_output(['swift', '-print-target-info'], text=True))['target']['triple']
+    # Extractor and docc must come from the toolchain that built the modules (swiftly or Xcode), not xcrun's.
+    extractor = swift_toolchain_tool(swift, 'swift-symbolgraph-extract')
+    target = json.loads(subprocess.check_output([swift, '-print-target-info'], text=True))['target']['triple']
     search = swift_api.module_search_arguments(binary_path, scratch)
     sdk = (['-sdk', subprocess.check_output(['xcrun', '--show-sdk-path'], text=True).strip()]
            if shutil.which('xcrun') else [])
-    docc = shutil.which('docc') or subprocess.check_output(['xcrun', '--find', 'docc'], text=True).strip()
+    # docc only reads symbol graphs; the first one that runs serves (swift.org ships an x86_64-only docc).
+    docc = swift_toolchain_tool(swift, 'docc', ['--help'])
     for module in SWIFT:
         graphs = work / 'graphs' / module
         reset(graphs)

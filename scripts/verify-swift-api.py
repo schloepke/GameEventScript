@@ -20,6 +20,9 @@ import shutil
 import subprocess
 import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import swift_toolchains  # noqa: E402
+
 
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGES = ("GameEventScriptRuntime", "GameEventScriptCompiler", "GameEventScriptSwiftBridge", "GameEventScriptSyntax",
@@ -125,10 +128,10 @@ def dump_graphs(swift, package, reuse_local_builds=False, built_paths=None):
         # Swift Build's dump-symbol-graph currently emits extension blocks even
         # when explicitly asked to omit them. Invoke the same official extractor
         # directly to preserve our existing member/conformance snapshot model.
-        extractor = (subprocess.check_output(["xcrun", "--find", "swift-symbolgraph-extract"], text=True).strip()
-                     if sys.platform == "darwin" else shutil.which("swift-symbolgraph-extract"))
+        # The extractor must come from the toolchain that built the modules (swiftly or Xcode), not xcrun's.
+        extractor = swift_toolchains.toolchain_tool(swift, "swift-symbolgraph-extract")
         if not extractor:
-            raise RuntimeError("swift-symbolgraph-extract must be available on PATH")
+            raise RuntimeError(f"swift-symbolgraph-extract must be available in the toolchain of {swift}")
         command = [extractor, "-module-name", package, *module_search_arguments(binary_path, options[options.index("--scratch-path") + 1]), "-target", target,
                    "-output-dir", str(export), "-skip-synthesized-members", "-minimum-access-level", "public"]
         if sys.platform == "darwin":

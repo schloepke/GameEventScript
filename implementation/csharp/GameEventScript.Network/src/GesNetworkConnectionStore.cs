@@ -428,7 +428,14 @@ public sealed partial class GesNetworkConnection
         {
             foreach (var identity in identities) _storeBatch.Add(identity, link.Type, link.Projection, link.Party);
             GesHandleStates.ResolveMany(binding, _storeBatch);
-            for (var position = 0; position < _storeBatch.Count; position++) _storeStates.Add(GesHandleStates.Check(link.Type, _storeBatch[position]));
+            for (var position = 0; position < _storeBatch.Count; position++)
+            {
+                var call = _storeBatch[position];
+                var state = GesHandleStates.Check(link.Type, call);
+                // An object outside the rule of a filtered projection exists but is not part of the view: it travels as notVisible.
+                if (state.State.IsNothing && call.Answer is GesHandleResolveCall.AnswerKind.State or GesHandleResolveCall.AnswerKind.Document) state = new GesHandleState(default, default, true);
+                _storeStates.Add(state);
+            }
         }
         finally
         {

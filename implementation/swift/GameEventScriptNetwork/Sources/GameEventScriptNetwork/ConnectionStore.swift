@@ -326,7 +326,13 @@ extension GesNetworkConnection {
         defer { storeBatch.end() }
         for identity in identities { _ = storeBatch.add(identity, link.type, link.projection, link.party) }
         try GesHandleStates.resolveMany(binding, storeBatch)
-        for position in 0..<storeBatch.count { storeStates.append(try GesHandleStates.check(link.type, storeBatch[position])) }
+        for position in 0..<storeBatch.count {
+            let call = storeBatch[position]
+            var state = try GesHandleStates.check(link.type, call)
+            // An object outside the rule of a filtered projection exists but is not part of the view: it travels as notVisible.
+            if state.state.isNothing && (call.answer == .state || call.answer == .document) { state.notVisible = true }
+            storeStates.append(state)
+        }
     }
 
     // Owner: queues an answer frame; only the count of reliable messages limits it, since the request was let in. The frames

@@ -526,6 +526,13 @@ The owner drops what it remembers of a forgotten entry, so its next answer sends
 evicted entry, or `unchanged` for an entry the receiver no longer holds, that the owner sent before it read the forget
 frame is dropped, and the receiver requests the entry again.
 
+**Filtered projections.** A store whose view is a [filtered projection](Schemas.md#filtered-projections) holds only the
+objects whose state passes the rule. The owner leaves the others out of its index and answers them `notVisible`, both
+to a resolve request and as a marker when the receiver holds an entry that left the view; the receiver drops it like
+any `notVisible` entry. Outside the view an entry has no version, so the owner forgets what it remembered of it, and an
+object that enters the view again travels in full. The receiver's cache holds only the entries it received: its
+resolver lists the cache alone.
+
 An owner without a registered resolver answers every index with no entries and every identity with `missing`. A resolver
 that throws, answers a handle of another type, or gives a state that does not encode in the view, and an entry that does
 not fit a store frame, close the connection with `network.storeFailed`; its detail names the handle type.

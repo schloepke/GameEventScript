@@ -1649,3 +1649,165 @@ network:
     - "client error invalidArgument"
     - "server error invalidArgument"
 ```
+
+---
+
+## Test: A filtered owner lists only the entries that pass its rule
+
+The owner sends `@Drone` as `:Heavy`, the drones with a mass above 10. Its index holds drone 1 alone, so a fetch loads only that entry.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: filtered-fetch
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nprojection :Heavy of :Composition where mass > 10\nhandle @Drone of :Composition with id :Number integer between 0 and 99 versioned by revision max 65535\nwire schema :Look as { drones: :List(@Drone(:Heavy)) max 2 }\nnetwork :Game as {\n  server sends :Look reliable\n  server owns @Drone as :Heavy sending state\n}\n"]
+  network: "Game"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Drone", "objects": [{"id": 1, "state": ":Record(\"Composition\", [name: \"one\", mass: 20])", "revision": 1}, {"id": 2, "state": ":Record(\"Composition\", [name: \"two\", mass: 5])", "revision": 1}]}}
+    - {"fetch": {"side": "client", "type": "Drone", "module": ""}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"read": {"side": "client", "type": "Drone"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "client fetch queued"
+    - "client store 0"
+    - "client cache Drone 1"
+    - "client entry 1 1 {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"20\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"one\"}}],\"name\":\"Heavy\",\"type\":\"Record\"},\"version\":1}"
+```
+
+---
+
+## Test: A filtered owner answers notVisible for an entry outside its rule
+
+Resolving drone 2, whose mass of 5 fails the rule of `:Heavy`, brings the marker `05` (`notVisible`) in the entries frame, not `04` (`missing`): the object exists but is not part of the view. The cache stays empty.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: filtered-resolve-frames
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nprojection :Heavy of :Composition where mass > 10\nhandle @Drone of :Composition with id :Number integer between 0 and 99 versioned by revision max 65535\nwire schema :Look as { drones: :List(@Drone(:Heavy)) max 2 }\nnetwork :Game as {\n  server sends :Look reliable\n  server owns @Drone as :Heavy sending state\n}\n"]
+  network: "Game"
+  token: ""
+  link: "none"
+  steps:
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"accept": true}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"own": {"side": "server", "type": "Drone", "objects": [{"id": 1, "state": ":Record(\"Composition\", [name: \"one\", mass: 20])", "revision": 1}, {"id": 2, "state": ":Record(\"Composition\", [name: \"two\", mass: 5])", "revision": 1}]}}
+    - {"resolve": {"side": "client", "handles": [{"type": "Drone", "id": 2}]}}
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"read": {"side": "client", "type": "Drone"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "client packet 014745534e0161f2eaa06bcfe21401f56fee8669854be28080018080048080802001000000"
+    - "server connecting -"
+    - "server connected"
+    - "server packet 03018080018080048080802001"
+    - "client connected"
+    - "client resolve queued"
+    - "client packet 050200000200000005050201010402"
+    - "server packet 05030000000000000000020000000606030101040205"
+    - "client store 0"
+    - "client cache Drone 0"
+```
+
+---
+
+## Test: Sending state follows entries into and out of a filtered projection
+
+A message naming drones 1 and 2 brings drone 1 alone in full, since only it passes the rule of `:Heavy`. When drone 1 falls below the rule and drone 2 rises above it, the entries frame before the next message holds the marker `05` (`notVisible`) for drone 1, which drops it from the cache, and drone 2 in full (`00`). When drone 1 enters again, it arrives in full, not as a delta against the entry the receiver dropped.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: filtered-sending-state
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nprojection :Heavy of :Composition where mass > 10\nhandle @Drone of :Composition with id :Number integer between 0 and 99 versioned by revision max 65535\nwire schema :Look as { drones: :List(@Drone(:Heavy)) max 2 }\nnetwork :Game as {\n  server sends :Look reliable\n  server owns @Drone as :Heavy sending state\n}\n"]
+  network: "Game"
+  token: ""
+  link: "none"
+  steps:
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"accept": true}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"own": {"side": "server", "type": "Drone", "objects": [{"id": 1, "state": ":Record(\"Composition\", [name: \"one\", mass: 20])", "revision": 1}, {"id": 2, "state": ":Record(\"Composition\", [name: \"two\", mass: 5])", "revision": 1}]}}
+    - {"send": {"side": "server", "route": 0, "payload": "0604"}}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"read": {"side": "client", "type": "Drone"}}
+    - {"own": {"side": "server", "type": "Drone", "objects": [{"id": 1, "state": ":Record(\"Composition\", [name: \"one\", mass: 5])", "revision": 2}, {"id": 2, "state": ":Record(\"Composition\", [name: \"two\", mass: 30])", "revision": 2}]}}
+    - {"send": {"side": "server", "route": 0, "payload": "0604"}}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"read": {"side": "client", "type": "Drone"}}
+    - {"own": {"side": "server", "type": "Drone", "objects": [{"id": 1, "state": ":Record(\"Composition\", [name: \"one\", mass: 40])", "revision": 3}, {"id": 2, "state": ":Record(\"Composition\", [name: \"two\", mass: 30])", "revision": 2}]}}
+    - {"send": {"side": "server", "route": 0, "payload": "0604"}}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"read": {"side": "client", "type": "Drone"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "client packet 014745534e0161f2eaa06bcfe21401f56fee8669854be28080018080048080802001000000"
+    - "server connecting -"
+    - "server connected"
+    - "server packet 03018080018080048080802001"
+    - "client connected"
+    - "server send queued"
+    - "server packet 05020000020000002e2e0301010202004e39e7132ead9f1c7ea987075b415eeb9115b8a63d4e8403c76ec2481510eb5a010205e3cdad8c020101000002020604"
+    - "client store 0"
+    - "client message 0 0604"
+    - "client cache Drone 1"
+    - "client entry 1 1 {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"20\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"one\"}}],\"name\":\"Heavy\",\"type\":\"Record\"},\"version\":1}"
+    - "server send queued"
+    - "server packet 050201000202000032320302010202050104020011263c60ea5cd4f9beaefff010827feb8930512d7f9e12d43c33651a505b933c01040583eeeecd030103000002020604"
+    - "client store 0"
+    - "client message 0 0604"
+    - "client cache Drone 1"
+    - "client entry 2 2 {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"30\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"two\"}}],\"name\":\"Heavy\",\"type\":\"Record\"},\"version\":1}"
+    - "server send queued"
+    - "server packet 05020200020400002e2e03010102020060495d0e97c1bacc9169dde5091d3be0254da6dc393a21d1e0c199d7b30fad1a010605e3cdad0c050105000002020604"
+    - "client store 0"
+    - "client message 0 0604"
+    - "client cache Drone 2"
+    - "client entry 1 3 {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"40\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"one\"}}],\"name\":\"Heavy\",\"type\":\"Record\"},\"version\":1}"
+    - "client entry 2 2 {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"30\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"two\"}}],\"name\":\"Heavy\",\"type\":\"Record\"},\"version\":1}"
+```

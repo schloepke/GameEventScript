@@ -100,6 +100,9 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   the state field the projection's `title` takes, whether or not the entry stays in a filtered view. A field outside
   the projection, a field taken from inside a Record and `set` of the whole entry are `validate.invalidVerb`, and reads
   through a filtered view after a commit see the new membership (specs/Language.md#transactions).
+- Network stores of filtered projections: `server owns @Drone as :Heavy` lists only the entries that pass the rule,
+  answers the others `notVisible`, sends a `notVisible` marker when a held entry leaves the view and the full entry
+  when it enters again (specs/Network.md#stores).
 - Network `owns` routes name the projection the other side reads and whether the owner sends state along:
   `server owns @Unit as :UnitPublic sending state`. Routes from the owner must carry that projection or a narrower one
   (`schema.invalidProjection`) and cannot pin revision handles (`schema.invalidHandle`); both enter the network hash

@@ -3073,8 +3073,6 @@ namespace GameEventScript.Tests.Generator.Roles.Model
             return Float(x < lower ? lower : x > upper ? upper : x);
         }
 
-        internal static Value When(Value condition, Value value, Value otherwise) => condition.Kind == 5 ? value : otherwise;
-
         internal static Value Fallback(Value value, Value fallback) => value.Kind == 0 ? fallback : value;
 
         internal static Value Has(Value value) => Boolean(value.Kind != 0);

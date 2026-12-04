@@ -369,6 +369,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   unchosen fallback no longer draws random numbers, sends, or calls extensions or functions; the guarded choice and its
   `otherwise` were already lazy (specs/Language.md#presence-and-emptiness). A literal fallback keeps the single `Default`
   opcode.
+- Computed fields short-circuit like scripts: the runtimes and generated C# and Swift code evaluate the right side of
+  `and`, `or` and `default` only when the left side does not decide, and a choice only the value it picks
+  (specs/Schemas.md#computed-fields). Generated Swift helpers take it as an `@autoclosure`, generated C# holds the left
+  side in a `switch`; a literal right side keeps the plain helper call. The unused C# helper `When` is gone.
 - The Swift compiler reports an assembly resource operand that is not a temporary before checking its reads, with the
   same code and position as C#.
 - A late acceptance of a keyed request is no longer compensated while a retry with the same key is pending: an

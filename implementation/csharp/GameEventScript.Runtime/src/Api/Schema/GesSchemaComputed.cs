@@ -651,10 +651,14 @@ internal static class GesComputedEvaluation
                 return GesComputedMath.Compare(Evaluate(children[0], scope, item), Evaluate(children[1], scope, item), node.First, node.Op - GesComputedOp.Less);
             case GesComputedOp.Equal or GesComputedOp.NotEqual:
                 return GesComputedMath.Equal(Evaluate(children[0], scope, item), Evaluate(children[1], scope, item), node.First, node.Op == GesComputedOp.NotEqual);
-            case GesComputedOp.And:
-                return GesComputedMath.And(Evaluate(children[0], scope, item), Evaluate(children[1], scope, item));
-            case GesComputedOp.Or:
-                return GesComputedMath.Or(Evaluate(children[0], scope, item), Evaluate(children[1], scope, item));
+            case GesComputedOp.And or GesComputedOp.Or:
+            {
+                // Like the VM, a false left side of `and` (a true one of `or`) decides without the right side.
+                var left = Evaluate(children[0], scope, item);
+                if (left.Kind == (node.Op == GesComputedOp.And ? GesComputedKind.False : GesComputedKind.True)) return left;
+                var right = Evaluate(children[1], scope, item);
+                return node.Op == GesComputedOp.And ? GesComputedMath.And(left, right) : GesComputedMath.Or(left, right);
+            }
             case GesComputedOp.Choice:
                 for (var index = 0; index + 1 < children.Length; index += 2)
                     if (Evaluate(children[index + 1], scope, item).Kind == GesComputedKind.True) return Evaluate(children[index], scope, item);

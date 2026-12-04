@@ -65,6 +65,11 @@ public sealed class GesComputedGeneratedCodeTests
         StringAssert.Contains(code, "public double Settled => GesComputed.Number(__Settled());");
         Assert.IsFalse(code.Contains("internal double __Power", StringComparison.Ordinal), "A static field has no exact-value method.");
 
+        // A fallback or right side that is not a literal is evaluated only when the left side does not decide.
+        StringAssert.Contains(code, "(((HasTrim ? Trim : double.NaN) * 2.0) switch { var _held0 when !double.IsNaN(_held0) => _held0, _ => Length + 1.0 })");
+        StringAssert.Contains(code, "switch { { Kind: not 0 } _held0 => _held0, _ => GesComputed.Multiply(");
+        StringAssert.Contains(code, "switch { { Kind: 5 } _held0 => _held0, var _held0 => GesComputed.Or(_held0, ");
+
         // Filtered projections of the record give its model their rule tests; wire code has none.
         var model = Generated("ComputedModel.g.cs");
         StringAssert.Contains(model, "public bool MatchesCharged => Energy > 1000.0 && Duration > 0.0;");
@@ -128,6 +133,9 @@ public sealed class GesComputedGeneratedCodeTests
             AssertNumber(Field(value, "lean"), reactor.Lean, "lean");
             AssertNumber(Field(value, "half"), reactor.Half, "half");
             AssertNumber(Field(value, "settled"), reactor.Settled, "settled");
+            AssertNumber(Field(value, "fallen"), reactor.Fallen, "fallen");
+            AssertNumber(Field(value, "stretched"), reactor.Stretched, "stretched");
+            Assert.AreEqual(Field(value, "paired").AsBoolean(), reactor.Paired, "paired");
             Assert.AreEqual(Field(value, "marked").AsBoolean(), reactor.Marked, "marked");
             Assert.AreEqual(Field(value, "steady").AsBoolean(), reactor.Steady, "steady");
             Assert.AreEqual(Field(value, "balanced").AsBoolean(), reactor.Balanced, "balanced");

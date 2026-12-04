@@ -792,10 +792,12 @@ enum GesComputedEvaluation {
             return GesComputedMath.compare(evaluate(children[0], scope, item), evaluate(children[1], scope, item), node.first, relation)
         case .equal, .notEqual:
             return GesComputedMath.equal(evaluate(children[0], scope, item), evaluate(children[1], scope, item), node.first, node.op == .notEqual)
-        case .and:
-            return GesComputedMath.and(evaluate(children[0], scope, item), evaluate(children[1], scope, item))
-        case .or:
-            return GesComputedMath.or(evaluate(children[0], scope, item), evaluate(children[1], scope, item))
+        case .and, .or:
+            // Like the VM, a false left side of `and` (a true one of `or`) decides without the right side.
+            let left = evaluate(children[0], scope, item)
+            if left.kind == (node.op == .and ? .false : .true) { return left }
+            let right = evaluate(children[1], scope, item)
+            return node.op == .and ? GesComputedMath.and(left, right) : GesComputedMath.or(left, right)
         case .choice:
             for index in stride(from: 0, to: children.count - 1, by: 2) where evaluate(children[index + 1], scope, item).kind == .true {
                 return evaluate(children[index], scope, item)

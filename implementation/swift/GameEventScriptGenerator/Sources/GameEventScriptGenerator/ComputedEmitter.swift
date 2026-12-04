@@ -58,6 +58,7 @@ final class GesComputedEmitter {
     var facts: [ObjectIdentifier: GesComputedFacts] = [:]
     var fields: [String: GesComputedFacts] = [:]
     var analyzed: Set<String> = []
+    var heldDepth = 0
 
     init(swift: Bool, helper: String, access: any GesComputedAccess) {
         self.swift = swift
@@ -202,6 +203,21 @@ final class GesComputedEmitter {
     func call(_ name: String, _ arguments: String...) -> String { "\(helper).\(camel(name))(\(arguments.joined(separator: ", ")))" }
 
     func call(_ name: String, arguments: [String]) -> String { "\(helper).\(camel(name))(\(arguments.joined(separator: ", ")))" }
+
+    /// Whether generated code evaluates an operand only when it is chosen. Swift helpers take it as an autoclosure; C# has no lazy
+    /// parameter, so its code holds the deciding value in a switch and evaluates the operand only in the arm that chooses it. A
+    /// literal costs no more than the test that would skip it and keeps the helper call.
+    func held(_ operand: GesComputedNode) -> Bool { !swift && operand.op != .literal }
+
+    /// The name of the value a C# switch holds and the text of the operand it chooses, emitted one level deeper so that nested
+    /// switches name their own values.
+    func hold(_ operand: () -> String) -> (name: String, operand: String) {
+        let name = "_held\(heldDepth)"
+        heldDepth += 1
+        let text = operand()
+        heldDepth -= 1
+        return (name, text)
+    }
 
     /// A member name as the language spells it, with Swift keywords escaped.
     func member(_ name: String) -> String { swift && GesSwiftEmitter.keywords.contains(name) ? "`" + name + "`" : name }

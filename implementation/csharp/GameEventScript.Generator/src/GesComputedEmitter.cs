@@ -23,6 +23,7 @@ internal sealed partial class GesComputedEmitter
     private string _owner = "";
     private string _field = "";
     private string _element = "";
+    private int _held;
 
     internal GesComputedEmitter(bool swift, string helper, IGesComputedAccess access)
     {
@@ -164,6 +165,22 @@ internal sealed partial class GesComputedEmitter
     private string Camel(string name) => _swift ? GesSchemaPlanner.Camel(name) : name;
 
     private string Call(string name, params string[] arguments) => $"{_helper}.{Camel(name)}({string.Join(", ", arguments)})";
+
+    // Whether generated code evaluates an operand only when it is chosen. Swift helpers take it as an autoclosure; C# has no lazy
+    // parameter, so its code holds the deciding value in a switch and evaluates the operand only in the arm that chooses it. A
+    // literal costs no more than the test that would skip it and keeps the helper call.
+    private bool Held(GesComputedNode operand) => !_swift && operand.Op != GesComputedOp.Literal;
+
+    // The name of the value a C# switch holds and the text of the operand it chooses, emitted one level deeper so that nested
+    // switches name their own values.
+    private (string Name, string Operand) Hold(Func<string> operand)
+    {
+        var name = "_held" + _held.ToString(CultureInfo.InvariantCulture);
+        _held++;
+        var text = operand();
+        _held--;
+        return (name, text);
+    }
 
     // A member name as the language spells it, with Swift keywords escaped.
     private string Member(string name) => _swift && GesSwiftEmitter.Keywords.Contains(name) ? "`" + name + "`" : name;

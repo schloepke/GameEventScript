@@ -190,7 +190,7 @@ internal sealed partial class GesComputedEmitter
             }
             case GesComputedOp.PointCount:
                 return Call("PointCount", Expression(children[0], root));
-            case GesComputedOp.Choice when IsSpatial(node.Type):
+            case GesComputedOp.Choice when IsSpatial(node.Type) || !_swift:
             {
                 var result = Expression(children[^1], root);
                 for (var index = children.Length - 3; index >= 0; index -= 2)
@@ -216,7 +216,13 @@ internal sealed partial class GesComputedEmitter
             case GesComputedOp.Equal or GesComputedOp.NotEqual:
                 return Call("Equal", Expression(children[0], root), Expression(children[1], root), Flag(node.First), Flag(node.Op == GesComputedOp.NotEqual));
             case GesComputedOp.And or GesComputedOp.Or:
-                return Call(node.Op.ToString(), Expression(children[0], root), Expression(children[1], root));
+            {
+                var left = Expression(children[0], root);
+                if (!Held(children[1])) return Call(node.Op.ToString(), left, Expression(children[1], root));
+                var (name, operand) = Hold(() => Expression(children[1], root));
+                var decides = node.Op == GesComputedOp.And ? "4" : "5";
+                return $"({left} switch {{ {{ Kind: {decides} }} {name} => {name}, var {name} => {Call(node.Op.ToString(), name, operand)} }})";
+            }
             case GesComputedOp.Choice:
             {
                 var result = Expression(children[^1], root);
@@ -234,7 +240,12 @@ internal sealed partial class GesComputedEmitter
             case GesComputedOp.Clamp:
                 return Call("Clamp", Expression(children[0], root), Expression(children[1], root), Expression(children[2], root), Flag(node.First));
             case GesComputedOp.Default:
-                return Call("Fallback", Expression(children[0], root), Expression(children[1], root));
+            {
+                var value = Expression(children[0], root);
+                if (!Held(children[1])) return Call("Fallback", value, Expression(children[1], root));
+                var (name, operand) = Hold(() => Expression(children[1], root));
+                return $"({value} switch {{ {{ Kind: not 0 }} {name} => {name}, _ => {operand} }})";
+            }
             case GesComputedOp.HasValue:
             {
                 var child = children[0];

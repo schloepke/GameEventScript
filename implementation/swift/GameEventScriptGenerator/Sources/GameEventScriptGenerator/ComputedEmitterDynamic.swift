@@ -157,7 +157,7 @@ extension GesComputedEmitter {
             }
         case .pointCount:
             return call("PointCount", expression(children[0], root))
-        case .choice where node.type.isSpatial:
+        case .choice where node.type.isSpatial || !swift:
             var result = expression(children[children.count - 1], root)
             var index = children.count - 3
             while index >= 0 {
@@ -182,7 +182,11 @@ extension GesComputedEmitter {
         case .equal, .notEqual:
             return call("Equal", expression(children[0], root), expression(children[1], root), flag(node.first), flag(node.op == .notEqual))
         case .and, .or:
-            return call(Self.opName(node.op), expression(children[0], root), expression(children[1], root))
+            let left = expression(children[0], root)
+            if !held(children[1]) { return call(Self.opName(node.op), left, expression(children[1], root)) }
+            let (name, operand) = hold { expression(children[1], root) }
+            let decides = node.op == .and ? "4" : "5"
+            return "(\(left) switch { { Kind: \(decides) } \(name) => \(name), var \(name) => \(call(Self.opName(node.op), name, operand)) })"
         case .choice:
             var result = expression(children[children.count - 1], root)
             var index = children.count - 3
@@ -198,7 +202,10 @@ extension GesComputedEmitter {
         case .clamp:
             return call("Clamp", expression(children[0], root), expression(children[1], root), expression(children[2], root), flag(node.first))
         case .default:
-            return call("Fallback", expression(children[0], root), expression(children[1], root))
+            let value = expression(children[0], root)
+            if !held(children[1]) { return call("Fallback", value, expression(children[1], root)) }
+            let (name, operand) = hold { expression(children[1], root) }
+            return "(\(value) switch { { Kind: not 0 } \(name) => \(name), _ => \(operand) })"
         case .hasValue:
             let child = children[0]
             if child.type != .record { return call("Has", expression(child, root)) }

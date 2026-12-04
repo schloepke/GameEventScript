@@ -583,7 +583,10 @@ schema :SoundMade as {
 - **Values follow the virtual machine.** Integers stay exact Int64 values and fall back to binary64 on overflow, a binary64
   result that is whole within Int64 becomes an integer, `/` divides in binary64, `0 / 0` is nothing and `1 / 0` infinite,
   `=` compares within two ULPs, `and` and `or` are three-valued, an absent optional field is nothing, and a condition passes
-  only when it is true. The value is then converted to the field's type as a record converts it: a Percentage takes a
+  only when it is true. As in scripts, `and`, `or`, `default` and a choice evaluate an operand only when the ones before it
+  do not decide: a false left side of `and`, a true one of `or` and a left side of `default` with a value skip the right
+  side, and a choice evaluates only the value it picks. The runtimes and generated code skip it too; only a literal, which
+  costs nothing, may be passed along. The value is then converted to the field's type as a record converts it: a Percentage takes a
   finite number as its ratio and is nothing when infinite, and a Boolean is `true` only for true, so a computed Boolean is
   never absent and is not `optional`. A required one that gives nothing, such as `0 / 0`, reads as NaN in generated code.
   A function of nothing is nothing, and one without a value is NaN, which is nothing without making the field absent: the

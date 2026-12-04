@@ -594,8 +594,14 @@ extension GesComputedEmitter {
         case .and, .or:
             let and = node.op == .and
             if want == .tri && facts.mayBeNothing {
-                return Text(call(and ? "And" : "Or", emit(children[0], .tri, root).value, emit(children[1], .tri, root).value), 10)
+                let left = emit(children[0], .tri, root)
+                if !held(children[1]) { return Text(call(and ? "And" : "Or", left.value, emit(children[1], .tri, root).value), 10) }
+                let (name, operand) = hold { emit(children[1], .tri, root).value }
+                let decides = and ? "false" : "true"
+                // A switch binds tighter than every binary operator, so its operand stays whole.
+                return Text("(\(Self.wrap(left, 10)) switch { \(decides) => \(decides), var \(name) => \(call(and ? "And" : "Or", name, operand)) })", 10)
             }
+
             let precedence = and ? 4 : 3
             return Text(Self.wrap(emit(children[0], .plain, root), precedence) + (and ? " && " : " || ") + Self.wrap(emit(children[1], .plain, root), precedence), precedence)
         case .choice:
@@ -778,7 +784,10 @@ extension GesComputedEmitter {
                 if !conditions.isEmpty { return Text("\(conditions.joined(separator: " && ")) ? \(member) : \(Self.wrap(right, 3))", 2) }
             }
         }
-        return Text(call("Otherwise", emit(children[0], .plain, root).value, right.value), 10)
+        let known = emit(children[0], .plain, root)
+        if !held(children[1]) { return Text(call("Otherwise", known.value, right.value), 10) }
+        let (name, operand) = hold { emit(children[1], .plain, root).value }
+        return Text("(\(Self.wrap(known, 10)) switch { var \(name) when !double.IsNaN(\(name)) => \(name), _ => \(operand) })", 10)
     }
 
     private func hasValue(_ node: GesComputedNode, _ root: String) -> Text {

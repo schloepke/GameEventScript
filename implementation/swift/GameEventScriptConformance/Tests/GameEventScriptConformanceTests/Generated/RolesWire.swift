@@ -4301,7 +4301,7 @@ extension RolesWire {
         }
 
         /// A number, or the fallback where it is nothing.
-        static func otherwise(_ value: Double, _ fallback: Double) -> Double { value.isNaN ? fallback : value }
+        static func otherwise(_ value: Double, _ fallback: @autoclosure () -> Double) -> Double { value.isNaN ? fallback() : value }
 
         private static func whole(_ value: Double) -> Bool {
             value >= -9_223_372_036_854_775_808.0 && value < 9_223_372_036_854_775_808.0 && value == value.rounded(.towardZero)
@@ -4343,10 +4343,18 @@ extension RolesWire {
         static func same(_ a: Bool?, _ b: Bool?) -> Bool? { a == nil || b == nil ? nil : a == b }
 
         /// Three-valued and: false wins over nothing.
-        static func and(_ a: Bool?, _ b: Bool?) -> Bool? { a == false || b == false ? false : a == true && b == true ? true : nil }
+        static func and(_ a: Bool?, _ b: @autoclosure () -> Bool?) -> Bool? {
+            if a == false { return false }
+            let second = b()
+            return second == false ? false : a == true && second == true ? true : nil
+        }
 
         /// Three-valued or: true wins over nothing.
-        static func or(_ a: Bool?, _ b: Bool?) -> Bool? { a == true || b == true ? true : a == false && b == false ? false : nil }
+        static func or(_ a: Bool?, _ b: @autoclosure () -> Bool?) -> Bool? {
+            if a == true { return true }
+            let second = b()
+            return second == true ? true : a == false && second == false ? false : nil
+        }
     }
 }
 

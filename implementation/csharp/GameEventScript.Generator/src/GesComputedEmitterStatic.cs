@@ -627,7 +627,15 @@ internal sealed partial class GesComputedEmitter
             {
                 var and = node.Op == GesComputedOp.And;
                 if (want == Want.Tri && facts.MayBeNothing)
-                    return new Text(Call(and ? "And" : "Or", Emit(children[0], Want.Tri, root).Value, Emit(children[1], Want.Tri, root).Value), 10);
+                {
+                    var left = Emit(children[0], Want.Tri, root);
+                    if (!Held(children[1])) return new Text(Call(and ? "And" : "Or", left.Value, Emit(children[1], Want.Tri, root).Value), 10);
+                    var (name, operand) = Hold(() => Emit(children[1], Want.Tri, root).Value);
+                    var decides = and ? "false" : "true";
+                    // A switch binds tighter than every binary operator, so its operand stays whole.
+                    return new Text($"({Wrap(left, 10)} switch {{ {decides} => {decides}, var {name} => {Call(and ? "And" : "Or", name, operand)} }})", 10);
+                }
+
                 var precedence = and ? 4 : 3;
                 return new Text(Wrap(Emit(children[0], Want.Plain, root), precedence) + (and ? " && " : " || ") + Wrap(Emit(children[1], Want.Plain, root), precedence), precedence);
             }
@@ -901,7 +909,10 @@ internal sealed partial class GesComputedEmitter
             }
         }
 
-        return new Text(Call("Otherwise", Emit(children[0], Want.Plain, root).Value, right.Value), 10);
+        var known = Emit(children[0], Want.Plain, root);
+        if (!Held(children[1])) return new Text(Call("Otherwise", known.Value, right.Value), 10);
+        var (held, operand) = Hold(() => Emit(children[1], Want.Plain, root).Value);
+        return new Text($"({Wrap(known, 10)} switch {{ var {held} when !double.IsNaN({held}) => {held}, _ => {operand} }})", 10);
     }
 
     private Text HasValue(GesComputedNode node, string root)

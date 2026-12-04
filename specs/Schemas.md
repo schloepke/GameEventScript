@@ -2580,7 +2580,11 @@ high rate allocates nothing in C#. A Swift case carries a struct record as a cop
 named after the root, or after verb and root (`SentWorld`, `PublishedWorld`) when the other side both sends and publishes
 that root. The events of the end follow: `Connected` and `Disconnected` on the client, `Connecting`, `ClientConnected` and
 `ClientDisconnected` on the server, `Tick`, `TransferProgress`, `TransferCancelled` and `Received`; server events carry
-the client id. A received name that repeats one of these fails with `generate.nameCollision`; the end's internal fields never collide with received roots. The constants, properties and typed functions of the network type must differ from one another in the spelling of each language, and in C# none may take the network's name (`generate.nameCollision`). The types nested in a network, `Client` and `Server` with `IClientHandler` and `IServerHandler` in
+the client id. *Since: Unreleased — store events.* An end whose side holds a store the other side owns
+([stores](Network.md#stores)) also reports `StoreUpdated` with the store index; an end whose side owns a store accepting
+the other side's changes reports `ChangeRequested` and `CompensationRequested` with the store index and the request, and
+the other end `ChangeAnswered` with transaction id, reason, detail and parked conflicts and `CompensationAnswered` with
+transaction id and reason. A network without such owners generates none of them. A received name that repeats one of these fails with `generate.nameCollision`; the end's internal fields never collide with received roots. The constants, properties and typed functions of the network type must differ from one another in the spelling of each language, and in C# none may take the network's name (`generate.nameCollision`). The types nested in a network, `Client` and `Server` with `IClientHandler` and `IServerHandler` in
 C# or `ClientEvent` and `ServerEvent` in Swift, and `Topic` and `Tick` in an end that publishes, would hide a root, a tag
 set or the network of their name for the code inside; such a name fails with `generate.nameCollision` too. A payload that does not
 decode as its root closes the connection with the detail `undecodable :Root`, for a message or message set root `undecodable Root`, and reports nothing; the end skips the

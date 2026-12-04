@@ -11,6 +11,14 @@ struct GesNetworkEndPlan {
     let client: Bool
     let outgoing: [GesLayoutRoute]
     let incoming: [(route: GesLayoutRoute, event: String)]
+    // Whether the other side owns stores that this side reads: the end reports StoreUpdated.
+    let hasStores: Bool
+    // Whether this side owns stores that accept changes from the other side: the end reports ChangeRequested and
+    // CompensationRequested.
+    let requests: Bool
+    // Whether the other side owns stores that accept changes from this side: the end reports ChangeAnswered and
+    // CompensationAnswered.
+    let answers: Bool
 
     // `Client` or `Server`, the name of the typed end.
     var name: String { client ? "Client" : "Server" }
@@ -19,8 +27,14 @@ struct GesNetworkEndPlan {
 
     var hasTopics: Bool { outgoing.contains { $0.verb == "publishes" } }
 
-    // The events that every end of the side reports besides its received routes.
-    var fixed: [String] { client ? Self.clientEvents : Self.serverEvents }
+    // The events that the end reports besides its received routes: those of every end of the side and those of its stores.
+    var fixed: [String] {
+        var events = client ? Self.clientEvents : Self.serverEvents
+        if hasStores { events.append("StoreUpdated") }
+        if requests { events += ["ChangeRequested", "CompensationRequested"] }
+        if answers { events += ["ChangeAnswered", "CompensationAnswered"] }
+        return events
+    }
 
     static func plan(_ network: GesLayoutNetwork, client: Bool) throws(GesGeneratorError) -> GesNetworkEndPlan {
         let side = client ? "client" : "server"
@@ -30,7 +44,14 @@ struct GesNetworkEndPlan {
             let both = received.contains { $0.root == route.root && $0.verb != route.verb }
             return (route: route, event: both ? (route.verb == "sends" ? "Sent" : "Published") + route.root : route.root)
         }
-        let plan = GesNetworkEndPlan(client: client, outgoing: outgoing, incoming: incoming)
+        let plan = GesNetworkEndPlan(
+            client: client,
+            outgoing: outgoing,
+            incoming: incoming,
+            hasStores: network.owners.contains { $0.side != side },
+            requests: network.owners.contains { $0.side == side && $0.acceptingChanges },
+            answers: network.owners.contains { $0.side != side && $0.acceptingChanges }
+        )
         var names: [(name: String, origin: String)] = plan.fixed.map { ($0, "the event " + $0) }
         for (route, name) in incoming { names.append((name, "the event of the route '\(route.side) \(route.verb) \(route.written)'")) }
         try GesSchemaPlanner.unique("\(network.name).\(plan.name)", names)

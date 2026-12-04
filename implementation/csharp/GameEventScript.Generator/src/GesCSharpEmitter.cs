@@ -1563,6 +1563,33 @@ internal static partial class GesCSharpEmitter
         code.Line("case GesNetworkEndEventKind.TransferCancelled:");
         code.Line($"    handler.OnTransferCancelled({client}networkEvent.Route, networkEvent.TransferId, networkEvent.Code);");
         code.Line("    break;");
+        if (end.HasStores)
+        {
+            code.Line("case GesNetworkEndEventKind.StoreUpdated:");
+            code.Line($"    handler.OnStoreUpdated({client}networkEvent.Route);");
+            code.Line("    break;");
+        }
+
+        if (end.Requests)
+        {
+            code.Line("case GesNetworkEndEventKind.ChangeRequested:");
+            code.Line($"    handler.OnChangeRequested({client}networkEvent.Route, networkEvent.ChangeRequest!);");
+            code.Line("    break;");
+            code.Line("case GesNetworkEndEventKind.CompensationRequested:");
+            code.Line($"    handler.OnCompensationRequested({client}networkEvent.Route, networkEvent.CompensationRequest!);");
+            code.Line("    break;");
+        }
+
+        if (end.Answers)
+        {
+            code.Line("case GesNetworkEndEventKind.ChangeAnswered:");
+            code.Line($"    handler.OnChangeAnswered({client}networkEvent.Transaction, networkEvent.Reason, networkEvent.Detail, networkEvent.Conflicts);");
+            code.Line("    break;");
+            code.Line("case GesNetworkEndEventKind.CompensationAnswered:");
+            code.Line($"    handler.OnCompensationAnswered({client}networkEvent.Transaction, networkEvent.Reason);");
+            code.Line("    break;");
+        }
+
         code.Line("case GesNetworkEndEventKind.Received:");
         code.Line("    handler.OnReceived();");
         code.Line("    break;");
@@ -1633,6 +1660,39 @@ internal static partial class GesCSharpEmitter
         Method("A tick is complete; the events of its changed members precede it.", $"OnTick({client}int number)", "/// <param name=\"number\">The tick number.</param>");
         Method("A transfer on a bulk route advanced.", $"OnTransferProgress({client}int route, int transferId, long bytes, long total)", "/// <param name=\"route\">The route index.</param>", "/// <param name=\"transferId\">The transfer.</param>", "/// <param name=\"bytes\">The bytes received so far.</param>", "/// <param name=\"total\">The total bytes.</param>");
         Method("A transfer was cancelled; the session continues.", $"OnTransferCancelled({client}int route, int transferId, string code)", "/// <param name=\"route\">The route index.</param>", "/// <param name=\"transferId\">The transfer.</param>", "/// <param name=\"code\">The cancel code.</param>");
+        if (end.HasStores)
+            Method("A store the other side owns changed in this side's receiver store.", $"OnStoreUpdated({client}int store)", "/// <param name=\"store\">The store index.</param>");
+
+        if (end.Requests)
+        {
+            Method(
+                "The other side sent a change request to a store this side owns; answer it on the end's connection.",
+                $"OnChangeRequested({client}int store, GesChangeRequest request)",
+                "/// <param name=\"store\">The store index of the request's first operation.</param>",
+                "/// <param name=\"request\">The request.</param>");
+            Method(
+                "The other side asked this owner to compensate a change request; answer it on the end's connection.",
+                $"OnCompensationRequested({client}int store, GesCompensationRequest request)",
+                "/// <param name=\"store\">The store index of the request's first operation.</param>",
+                "/// <param name=\"request\">The request.</param>");
+        }
+
+        if (end.Answers)
+        {
+            Method(
+                "The owner answered a change request this side sent.",
+                $"OnChangeAnswered({client}long transaction, GesTransactionReason reason, string detail, int conflicts)",
+                "/// <param name=\"transaction\">This side's transaction id that the answer answers.</param>",
+                "/// <param name=\"reason\">The reason; <see cref=\"GesTransactionReason.None\"/> when the owner applied the request.</param>",
+                "/// <param name=\"detail\">The detail tag name, empty without one.</param>",
+                "/// <param name=\"conflicts\">The number of conflicts the owner parked the request with.</param>");
+            Method(
+                "The owner answered a compensation this side sent.",
+                $"OnCompensationAnswered({client}long transaction, GesTransactionReason reason)",
+                "/// <param name=\"transaction\">This side's transaction id that the answer answers.</param>",
+                "/// <param name=\"reason\">The reason; <see cref=\"GesTransactionReason.None\"/> when the owner compensated the request.</param>");
+        }
+
         Method("The last event of a poll that reported at least one message or tick.", "OnReceived()");
         code.Close();
     }

@@ -891,6 +891,8 @@ connection ignores received data and sends nothing beyond its `close` packet.
 | `storeUpdated` | store index; a receiver cache changed *(Since: Unreleased)* |
 | `changeRequested` | store index and the [change request](#change-requests); owner only *(Since: Unreleased)* |
 | `changeAnswered` | store index, transaction id, reason, detail and parked conflicts of an answer; receiver only *(Since: Unreleased)* |
+| `compensationRequested` | store index and the [compensation request](#change-requests); owner only *(Since: Unreleased)* |
+| `compensationAnswered` | store index, transaction id and reason of a compensation answer; receiver only *(Since: Unreleased)* |
 
 A connection reports events in the order they arise. A `message` event's payload is valid
 until the next event is taken.
@@ -1499,7 +1501,7 @@ its `clientDisconnected` event.
 | `message` | client id on the server; route index and payload, borrowed until the handler returns |
 | `tick` | client id on the server; tick number |
 | `transferProgress`, `transferCancelled` | client id on the server; as the connection's events |
-| `changeRequested`, `changeAnswered` | client id on the server; as the connection's events *(Since: Unreleased)* |
+| `storeUpdated`, `changeRequested`, `changeAnswered`, `compensationRequested`, `compensationAnswered` | client id on the server; as the connection's events *(Since: Unreleased)* |
 | `received` | the last event of every `poll` that reported at least one `message` or `tick` |
 
 After `received` every state of the latest complete tick and every message of the `poll`

@@ -1469,6 +1469,28 @@ internal static partial class GesSwiftEmitter
         code.Line($"    try handler(.transferProgress({client}route: event.route, transferId: event.transferId, bytes: event.bytes, total: event.total))");
         code.Line("case .transferCancelled:");
         code.Line($"    try handler(.transferCancelled({client}route: event.route, transferId: event.transferId, code: event.code))");
+        if (end.HasStores)
+        {
+            code.Line("case .storeUpdated:");
+            code.Line($"    try handler(.storeUpdated({client}store: event.route))");
+        }
+
+        if (end.Requests)
+        {
+            code.Line("case .changeRequested:");
+            code.Line($"    try handler(.changeRequested({client}store: event.route, request: event.changeRequest!))");
+            code.Line("case .compensationRequested:");
+            code.Line($"    try handler(.compensationRequested({client}store: event.route, request: event.compensationRequest!))");
+        }
+
+        if (end.Answers)
+        {
+            code.Line("case .changeAnswered:");
+            code.Line($"    try handler(.changeAnswered({client}transaction: event.transaction, reason: event.reason, detail: event.detail, conflicts: event.conflicts))");
+            code.Line("case .compensationAnswered:");
+            code.Line($"    try handler(.compensationAnswered({client}transaction: event.transaction, reason: event.reason))");
+        }
+
         code.Line("case .received:");
         code.Line("    try handler(.received)");
         code.Line("default:");
@@ -1526,6 +1548,19 @@ internal static partial class GesSwiftEmitter
         Case("A tick is complete; the events of its changed members precede it.", $"tick({client}number: Int)");
         Case("A transfer on a bulk route advanced, with the route index, the transfer, the bytes received so far and the total bytes.", $"transferProgress({client}route: Int, transferId: Int, bytes: Int64, total: Int64)");
         Case("A transfer was cancelled, with the route index, the transfer and the cancel code; the session continues.", $"transferCancelled({client}route: Int, transferId: Int, code: String)");
+        if (end.HasStores) Case("A store the other side owns changed in this side's receiver store, with the store index.", $"storeUpdated({client}store: Int)");
+        if (end.Requests)
+        {
+            Case("The other side sent a change request to a store this side owns, with the store index of its first operation; answer it on the end's connection.", $"changeRequested({client}store: Int, request: GesChangeRequest)");
+            Case("The other side asked this owner to compensate a change request, with the store index of its first operation; answer it on the end's connection.", $"compensationRequested({client}store: Int, request: GesCompensationRequest)");
+        }
+
+        if (end.Answers)
+        {
+            Case("The owner answered a change request this side sent, with this side's transaction id, the reason (`.none` when applied), the detail tag name and the number of parked conflicts.", $"changeAnswered({client}transaction: Int64, reason: GesTransactionReason, detail: String, conflicts: Int)");
+            Case("The owner answered a compensation this side sent, with this side's transaction id and the reason (`.none` when compensated).", $"compensationAnswered({client}transaction: Int64, reason: GesTransactionReason)");
+        }
+
         Case("The last event of a poll that reported at least one message or tick.", "received");
         code.Close();
     }

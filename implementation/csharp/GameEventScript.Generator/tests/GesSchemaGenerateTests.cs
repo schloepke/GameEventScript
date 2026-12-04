@@ -105,6 +105,30 @@ public sealed class GesSchemaGenerateTests
     }
 
     [TestMethod]
+    public void TypedEndsHandleTheStoreEventsOfTheirOwners()
+    {
+        // The end with a store of the other side learns its updates, an owner accepting changes their requests, and the
+        // requesting end their answers; a network without owners keeps its ends unchanged.
+        const string schemas = "wire schema :World as { tick: :Number integer between 0 and 255 }\nschema :Contact as { label: :Text max 16 }\nhandle @Target of :Contact with id :Number integer between 0 and 255\n";
+        var owned = schemas + "network :Game as {\n  server publishes :World latest\n  server owns @Target sending state accepting changes from client\n}\n";
+        var plain = schemas + "network :Game as {\n  server publishes :World latest\n}\n";
+
+        var csharp = Generate(owned, "Game", GesSchemaLanguage.CSharp);
+        foreach (var member in new[] { "void OnStoreUpdated(int store)", "void OnChangeRequested(", "void OnCompensationRequested(", "void OnChangeAnswered(long transaction", "void OnCompensationAnswered(long transaction" })
+            StringAssert.Contains(csharp, member);
+        var swift = Generate(owned, "Game", GesSchemaLanguage.Swift);
+        foreach (var member in new[] { "case storeUpdated(", "case changeRequested(", "case compensationRequested(", "case changeAnswered(", "case compensationAnswered(" })
+            StringAssert.Contains(swift, member);
+
+        foreach (var language in new[] { GesSchemaLanguage.CSharp, GesSchemaLanguage.Swift })
+        {
+            var code = Generate(plain, "Game", language);
+            foreach (var member in new[] { "StoreUpdated", "storeUpdated", "ChangeRequested", "changeRequested", "ChangeAnswered", "changeAnswered" })
+                Assert.IsFalse(code.Contains(member, StringComparison.Ordinal), $"{member} in {language}");
+        }
+    }
+
+    [TestMethod]
     public void CaseFieldsOfTypedEndsStayDistinct()
     {
         // Message-set roots Foo_Bar with Baz and Foo with Bar_Baz would share one case field if its parts joined with one `_`.

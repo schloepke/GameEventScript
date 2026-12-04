@@ -1297,6 +1297,22 @@ enum GesSwiftEmitter {
         code.line("    try handler(.transferProgress(\(client)route: event.route, transferId: event.transferId, bytes: event.bytes, total: event.total))")
         code.line("case .transferCancelled:")
         code.line("    try handler(.transferCancelled(\(client)route: event.route, transferId: event.transferId, code: event.code))")
+        if end.hasStores {
+            code.line("case .storeUpdated:")
+            code.line("    try handler(.storeUpdated(\(client)store: event.route))")
+        }
+        if end.requests {
+            code.line("case .changeRequested:")
+            code.line("    try handler(.changeRequested(\(client)store: event.route, request: event.changeRequest!))")
+            code.line("case .compensationRequested:")
+            code.line("    try handler(.compensationRequested(\(client)store: event.route, request: event.compensationRequest!))")
+        }
+        if end.answers {
+            code.line("case .changeAnswered:")
+            code.line("    try handler(.changeAnswered(\(client)transaction: event.transaction, reason: event.reason, detail: event.detail, conflicts: event.conflicts))")
+            code.line("case .compensationAnswered:")
+            code.line("    try handler(.compensationAnswered(\(client)transaction: event.transaction, reason: event.reason))")
+        }
         code.line("case .received:")
         code.line("    try handler(.received)")
         code.line("default:")
@@ -1420,6 +1436,27 @@ enum GesSwiftEmitter {
             "transferProgress(\(client)route: Int, transferId: Int, bytes: Int64, total: Int64)"
         )
         event("A transfer was cancelled, with the route index, the transfer and the cancel code; the session continues.", "transferCancelled(\(client)route: Int, transferId: Int, code: String)")
+        if end.hasStores { event("A store the other side owns changed in this side's receiver store, with the store index.", "storeUpdated(\(client)store: Int)") }
+        if end.requests {
+            event(
+                "The other side sent a change request to a store this side owns, with the store index of its first operation; answer it on the end's connection.",
+                "changeRequested(\(client)store: Int, request: GesChangeRequest)"
+            )
+            event(
+                "The other side asked this owner to compensate a change request, with the store index of its first operation; answer it on the end's connection.",
+                "compensationRequested(\(client)store: Int, request: GesCompensationRequest)"
+            )
+        }
+        if end.answers {
+            event(
+                "The owner answered a change request this side sent, with this side's transaction id, the reason (`.none` when applied), the detail tag name and the number of parked conflicts.",
+                "changeAnswered(\(client)transaction: Int64, reason: GesTransactionReason, detail: String, conflicts: Int)"
+            )
+            event(
+                "The owner answered a compensation this side sent, with this side's transaction id and the reason (`.none` when compensated).",
+                "compensationAnswered(\(client)transaction: Int64, reason: GesTransactionReason)"
+            )
+        }
         event("The last event of a poll that reported at least one message or tick.", "received")
         code.close()
     }

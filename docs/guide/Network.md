@@ -704,40 +704,34 @@ a `transaction` block in a client script that changes units becomes a change req
 - The client's connection reports `ChangeAnswered` with the transaction, the reason (`None` when applied), the detail
   and the number of parked conflicts; the client passes them to its host's `ReceiveChangeAnswer`.
 
-A typed end reports only the events of its routes. A side that handles change requests polls its untyped end
-(`End.Poll`, see [section 8](#8-without-generated-code)) and decodes the records of its routes itself with the root's
-`Read`. Its handler reacts to the store events:
+The typed ends report these events with the store index: the server's handler gets `OnChangeRequested` (Swift
+`.changeRequested`) and the client's `OnChangeAnswered` (Swift `.changeAnswered`); compensations arrive as
+`OnCompensationRequested` and `OnCompensationAnswered`, and every cache change as `OnStoreUpdated`:
 
 ```csharp
-struct ServerStores(Game.Server server, GameEventScriptHost host) : IGesNetworkEndHandler
+struct ServerStores(Game.Server server, GameEventScriptHost host) : Game.IServerHandler
 {
-    public void Handle(GesNetworkEndEvent e)
-    {
-        if (e.Kind == GesNetworkEndEventKind.ChangeRequested)
-            host.SubmitChangeRequest(e.ChangeRequest!, server.End.Connection(e.Client).ChangeAnswers);
-    }
+    public void OnChangeRequested(int client, int store, GesChangeRequest request)
+        => host.SubmitChangeRequest(request, server.Connection(client).ChangeAnswers);
 }
 
-struct ClientStores(GameEventScriptHost host) : IGesNetworkEndHandler
+struct ClientStores(GameEventScriptHost host) : Game.IClientHandler
 {
-    public void Handle(GesNetworkEndEvent e)
-    {
-        if (e.Kind == GesNetworkEndEventKind.ChangeAnswered)
-            host.ReceiveChangeAnswer(e.Transaction, e.Reason, e.Detail.Length == 0 ? null : e.Detail, e.Conflicts);
-    }
+    public void OnChangeAnswered(long transaction, GesTransactionReason reason, string detail, int conflicts)
+        => host.ReceiveChangeAnswer(transaction, reason, detail.Length == 0 ? null : detail, conflicts);
 }
 ```
 
 ```swift
-try server.end.poll { event in
-    if event.kind == .changeRequested, let request = event.changeRequest {
-        host.submitChangeRequest(request, sink: try server.end.connection(client: event.client).changeAnswers)
+try server.poll { event in
+    if case .changeRequested(let client, _, let request) = event {
+        host.submitChangeRequest(request, sink: try server.connection(client: client).changeAnswers)
     }
 }
-try client.end.poll { event in
-    if event.kind == .changeAnswered {
-        _ = try host.receiveChangeAnswer(event.transaction, reason: event.reason,
-            detail: event.detail.isEmpty ? nil : event.detail, conflicts: event.conflicts)
+try client.poll { event in
+    if case .changeAnswered(let transaction, let reason, let detail, let conflicts) = event {
+        _ = try host.receiveChangeAnswer(transaction, reason: reason,
+            detail: detail.isEmpty ? nil : detail, conflicts: conflicts)
     }
 }
 ```

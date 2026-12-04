@@ -236,9 +236,13 @@ schema :Second as {
 }
 """
 
-# A network whose roots are named like the internal members of a typed end, which both ends publish and receive.
+# A network whose roots are named like the internal members of a typed end, which both ends publish and receive; each side
+# owns a store that accepts the other's changes, so both ends handle every store event.
 NETWORK_GATE = "".join(f"wire schema :{root} as {{\n  x: :Number integer between 0 and 255\n}}\n" for root in ("Buffer", "Handle", "Ticks", "TickOpen")) + \
-    "network :Names as {\n" + "".join(f"  {side} publishes :{root} latest\n" for side in ("client", "server") for root in ("Buffer", "Handle", "Ticks", "TickOpen")) + "}\n"
+    "schema :Entry as {\n  x: :Number integer between 0 and 255\n}\n" + \
+    "".join(f"handle @{store} of :Entry with id :Number integer between 0 and 255\n" for store in ("Near", "Far")) + \
+    "network :Names as {\n" + "".join(f"  {side} publishes :{root} latest\n" for side in ("client", "server") for root in ("Buffer", "Handle", "Ticks", "TickOpen")) + \
+    "  server owns @Near sending state accepting changes from client\n  client owns @Far accepting changes from server\n}\n"
 
 
 def generate(directory, sources, root, parameters, language, space, more=()):

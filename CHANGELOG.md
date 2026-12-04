@@ -365,6 +365,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `throws(GesWireError)`, so callers add `try` (specs/PublicApi.md#handle-api).
 
 ### Fixed
+- `a default b` evaluates `b` only when `a` has no value, and a chain stops at the first operand with a value, so an
+  unchosen fallback no longer draws random numbers, sends, or calls extensions or functions; the guarded choice and its
+  `otherwise` were already lazy (specs/Language.md#presence-and-emptiness). A literal fallback keeps the single `Default`
+  opcode.
 - The Swift compiler reports an assembly resource operand that is not a temporary before checking its reads, with the
   same code and position as C#.
 - A late acceptance of a keyed request is no longer compensated while a retry with the same key is pending: an

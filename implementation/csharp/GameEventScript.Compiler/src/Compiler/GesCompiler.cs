@@ -570,7 +570,7 @@ internal static partial class GesCompiler
                     EmitUnary(destination, unary.Operator, operand);
                     return true;
                 }
-                case GesBinaryExpressionNode { Operator: not (GesBinaryOperator.Or or GesBinaryOperator.And or GesBinaryOperator.Implies) } binary:
+                case GesBinaryExpressionNode { Operator: not (GesBinaryOperator.Or or GesBinaryOperator.And or GesBinaryOperator.Implies or GesBinaryOperator.Default) } binary:
                 {
                     var left = EmitExpressionForRead(binary.Left, context, state);
                     var right = EmitExpressionForRead(binary.Right, context, state);
@@ -669,6 +669,7 @@ internal static partial class GesCompiler
                     return true;
                 case GesGeneratedCollectionExpressionNode generatedCollection: EmitGeneratedCollectionInto(generatedCollection, destination, context, state); return true;
                 case GesGuardedChoiceExpressionNode guardedChoice: EmitGuardedChoiceInto(guardedChoice, destination, context, state); return true;
+                case GesBinaryExpressionNode { Operator: GesBinaryOperator.Default } binary: EmitDefaultBinary(binary, destination, context, state); return true;
                 case GesBinaryExpressionNode binary: EmitShortCircuitBinary(binary, destination, context, state); return true;
                 case GesVariadicTaggedExpressionNode variadic: EmitVariadic(variadic, destination, context, state); return true;
                 case GesIntrinsicCallExpressionNode intrinsic: EmitIntrinsicCallInto(intrinsic, destination, context, state); return true;
@@ -718,6 +719,28 @@ internal static partial class GesCompiler
             EmitShortCircuitCombine(binary.Operator, destination, left, right);
             _builder.MarkLabel(end);
             return destination;
+        }
+
+        // `a default b` evaluates b only when a has no value (specs/Language.md#presence-and-emptiness). A scalar literal fallback has no
+        // effect, so it keeps the single Default opcode.
+        private void EmitDefaultBinary(GesBinaryExpressionNode binary, GesRegisterRef destination, LoweringContext context, ExpressionState state)
+        {
+            var left = EmitExpressionForRead(binary.Left, context, state);
+            if (binary.Right is GesNothingLiteralExpressionNode or GesBooleanLiteralExpressionNode or GesIntegerLiteralExpressionNode or GesFloatLiteralExpressionNode or
+                GesPercentageLiteralExpressionNode or GesUnitIntegerLiteralExpressionNode or GesUnitFloatLiteralExpressionNode or GesTextLiteralExpressionNode or GesTagLiteralExpressionNode)
+            {
+                _builder.Default(destination, left, EmitExpressionForRead(binary.Right, context, state));
+                return;
+            }
+
+            var check = state.AllocateTemporary(_builder, context);
+            _builder.HasValue(check, left);
+            _builder.Move(destination, left);
+            var end = _builder.AddLabel("default_end");
+            _builder.JumpIfTrue(check, end);
+            var right = EmitExpressionForRead(binary.Right, context, state);
+            _builder.Move(destination, right);
+            _builder.MarkLabel(end);
         }
 
         private void EmitShortCircuitCombine(GesBinaryOperator operation, GesRegisterRef destination, GesRegisterRef left, GesRegisterRef right)

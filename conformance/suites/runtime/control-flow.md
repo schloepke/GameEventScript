@@ -813,6 +813,194 @@ steps:
 
 ---
 
+## Test: lazy-fallbacks-skip-unchosen-operands
+
+`default` and the guarded choice do not evaluate an operand they do not choose: a skipped `random` draw leaves the
+stream unchanged, a skipped send emits nothing and a skipped extension call does not run (specs/Language.md#expressions-and-operators).
+
+### Case description
+
+```yaml
+gesBlock: case
+id: lazy-fallbacks-skip-unchosen-operands
+kind: scriptApi
+level: scenario
+sources:
+  - name: lazy-fallbacks-skip-unchosen-operands.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+on Start() {
+  let fresh be random with 7 (random from 1 to 1000000)
+  emit Drawn(row: 1, skipped: random with 7 ([5 default random from 1 to 1000000, random from 1 to 1000000]) = [5, fresh])
+  emit Drawn(row: 2, skipped: random with 7 ([5 default 6 default random from 1 to 1000000, random from 1 to 1000000]) = [5, fresh])
+  emit Drawn(row: 3, skipped: random with 7 ([5 when true otherwise random from 1 to 1000000, random from 1 to 1000000]) = [5, fresh])
+  emit Drawn(row: 4, skipped: random with 7 ([(random from 1 to 1000000) when false otherwise 5, random from 1 to 1000000]) = [5, fresh])
+  emit Drawn(row: 5, skipped: random with 7 ([5 when true, 6 when (random from 1 to 1000000) > 5, otherwise 7, random from 1 to 1000000]) = [5, fresh])
+  emit Drawn(row: 6, skipped: random with 7 ([5 when true, (random from 1 to 1000000) when true, otherwise 7, random from 1 to 1000000]) = [5, fresh])
+  emit Drawn(row: 7, skipped: random with 7 ([when true then 5, otherwise random from 1 to 1000000, random from 1 to 1000000]) = [5, fresh])
+  emit Sent(values: [
+    5 default (emit Hit()),
+    5 default 6 default (emit Hit()),
+    5 when true otherwise (emit Hit()),
+    (emit Hit()) when false otherwise 5,
+    5 when true, 6 when (emit Hit()), otherwise 7,
+    5 when true, (emit Hit()) when true, otherwise 7,
+    when true then 5, otherwise (emit Hit())] = [5, 5, 5, 5, 5, 5, 5])
+  emit Called(values: [
+    5 default :test.fail(),
+    5 default 6 default :test.fail(),
+    5 when true otherwise :test.fail(),
+    :test.fail() when false otherwise 5,
+    5 when true, 6 when :test.fail(), otherwise 7,
+    5 when true, :test.fail() when true, otherwise 7,
+    when true then 5, otherwise :test.fail()] = [5, 5, 5, 5, 5, 5, 5])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    input: { args: [] }
+    local:
+      - name: Drawn
+        args:
+          - name: row
+            value: { type: ":Number.int64", value: "1" }
+          - name: skipped
+            value: { type: ":Boolean", value: true }
+      - name: Drawn
+        args:
+          - name: row
+            value: { type: ":Number.int64", value: "2" }
+          - name: skipped
+            value: { type: ":Boolean", value: true }
+      - name: Drawn
+        args:
+          - name: row
+            value: { type: ":Number.int64", value: "3" }
+          - name: skipped
+            value: { type: ":Boolean", value: true }
+      - name: Drawn
+        args:
+          - name: row
+            value: { type: ":Number.int64", value: "4" }
+          - name: skipped
+            value: { type: ":Boolean", value: true }
+      - name: Drawn
+        args:
+          - name: row
+            value: { type: ":Number.int64", value: "5" }
+          - name: skipped
+            value: { type: ":Boolean", value: true }
+      - name: Drawn
+        args:
+          - name: row
+            value: { type: ":Number.int64", value: "6" }
+          - name: skipped
+            value: { type: ":Boolean", value: true }
+      - name: Drawn
+        args:
+          - name: row
+            value: { type: ":Number.int64", value: "7" }
+          - name: skipped
+            value: { type: ":Boolean", value: true }
+      - name: Sent
+        args:
+          - name: values
+            value: { type: ":Boolean", value: true }
+      - name: Called
+        args:
+          - name: values
+            value: { type: ":Boolean", value: true }
+```
+
+---
+
+## Test: lazy-fallbacks-evaluate-chosen-operands
+
+A fallback whose left operand has no value is evaluated exactly once, a chain stops at the first operand with a value,
+and a guarded choice whose first condition is false evaluates the next condition.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: lazy-fallbacks-evaluate-chosen-operands
+kind: scriptApi
+level: scenario
+sources:
+  - name: lazy-fallbacks-evaluate-chosen-operands.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+on Start() {
+  let draws be random with 7 ([random from 1 to 1000000, random from 1 to 1000000])
+  emit Drawn(once: random with 7 ([nothing default random from 1 to 1000000, random from 1 to 1000000]) = draws)
+  emit Chain(value: nothing default '' default 3 default :test.fail())
+  emit Sent(value: nothing default (emit Hit()))
+  emit Chosen(value: 5 when false, 6 when (emit Hit()), otherwise 7)
+  emit Called(value: nothing default :test.truth())
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| run | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  run:
+    input: { args: [] }
+    local:
+      - name: Drawn
+        args:
+          - name: once
+            value: { type: ":Boolean", value: true }
+      - name: Chain
+        args:
+          - name: value
+            value: { type: ":Number.int64", value: "3" }
+      - name: Hit
+        args: []
+      - name: Sent
+        args:
+          - name: value
+            value: { type: ":Boolean", value: true }
+      - name: Hit
+        args: []
+      - name: Chosen
+        args:
+          - name: value
+            value: { type: ":Number.int64", value: "6" }
+      - name: Called
+        args:
+          - name: value
+            value: { type: ":Boolean", value: true }
+```
+
+---
+
 ## Test: implication is right associative tri state and short circuiting
 
 This runtime case exercises “implication is right associative tri state and short circuiting” and verifies the declared messages, values, and execution result.

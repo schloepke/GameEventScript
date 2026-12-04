@@ -294,6 +294,7 @@ extension GesCompiler {
     func binaryExpression(_ e: GesExpression, _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {
         guard case .binary(let op, let left, let right) = e.kind else { preconditionFailure() }
         let a = try expression(left, r, scope)
+        if op == .default { return try defaultFallback(a, right, d, r, scope) }
         let short = shortCircuit(op, a, d, r)
         let b = try expression(right, r, scope)
         if op == .multiply && !knownNonList(left, r, scope) && !knownNonList(right, r, scope) {
@@ -302,6 +303,21 @@ extension GesCompiler {
             r.emit(op.opcode, d, a, b)
         }
         if let short { r.mark([short]) }
+    }
+
+    // `a default b` evaluates b only when a has no value (specs/Language.md#presence-and-emptiness). A scalar literal fallback has no
+    // effect, so it keeps the single Default opcode, as in C#.
+    func defaultFallback(_ a: Int, _ right: GesExpression, _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {
+        if let value = scalarConstant(right), [.nothing, .boolean, .integer, .float, .percentage, .text, .tag].contains(value.valueKind) {
+            r.emit(.default, d, a, try expression(right, r, scope))
+            return
+        }
+        let check = r.temporary()
+        r.emit(.hasValue, check, a)
+        r.emit(.move, d, a)
+        let end = r.emit(.jumpIfTrue, 0, check)
+        r.emit(.move, d, try expression(right, r, scope))
+        r.mark([end])
     }
 
     // The jump that skips the right operand of `or`, `and` and `implies`; nil for every other operator.

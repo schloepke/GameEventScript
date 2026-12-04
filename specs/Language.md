@@ -1090,8 +1090,14 @@ A script reads `@Conflict` like any internal store, `[:count]` and `[:keys]` inc
 
 Operands are evaluated from left to right except where short-circuiting omits an
 operand. Binary operators at one precedence level associate left-to-right, except
-implication and power. `and`, `or`, and implication short-circuit. `xor` always
-evaluates both operands.
+implication and power. `and`, `or`, implication, `default` and the guarded choice
+short-circuit. `xor` always evaluates both operands.
+
+> **Since: Unreleased** — lazy fallbacks
+
+An operand that short-circuiting omits is not evaluated and has no effect: it draws
+no random value, sends no message, calls no extension or function and reads no store.
+A literal operand has no effect in any case, so an implementation may load it beforehand.
 
 From high to low precedence:
 
@@ -1214,7 +1220,10 @@ branch result, fallback or higher-precedence expression.
 
 Branch conditions are evaluated in source order. The first condition whose truth
 view is true selects its associated value; false and indeterminate conditions are
-skipped. If none is true, only the `otherwise` expression is evaluated.
+skipped. Evaluation stops at the first true condition: later conditions and branch
+values are not evaluated, and of the selected branch only its value is. If none is
+true, only the `otherwise` expression is evaluated. Like `default`, the choice
+short-circuits (see [Expressions and Operators](#expressions-and-operators)).
 
 ### Predicate Sugar
 
@@ -2729,6 +2738,11 @@ It is false for ordinary values, including `0`, `false`, `Infinity`, and
 ```ges
 let displayName be unit.name default 'Unknown'
 ```
+
+`a default b` evaluates `a` and evaluates `b` only when `a` has no value, like
+`b when a is empty, otherwise a` without evaluating `a` twice. A chain
+`a default b default c` stops at the first operand that has a value; later
+operands are not evaluated (see [Expressions and Operators](#expressions-and-operators)).
 
 ## Collections and Selectors
 

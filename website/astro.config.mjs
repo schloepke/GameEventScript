@@ -47,6 +47,7 @@ export default defineConfig({
         { label: 'Embed in Swift', slug: 'docs/learn/swift' },
         { label: 'Schemas', slug: 'docs/learn/schemas' },
         { label: 'Handles', slug: 'docs/learn/handles' },
+        { label: 'Stores', slug: 'docs/learn/stores' },
       ] },
       { label: 'Tools', items: [
         'docs/tools/downloads', 'docs/tools/csharp-cli', 'docs/tools/swift-cli',

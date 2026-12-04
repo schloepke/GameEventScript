@@ -685,6 +685,197 @@ builds one GES value per point. Scripts and `.gesd` documents see a packed recor
 See [Packed schemas](../../specs/Schemas.md#packed-schemas) and
 [Packed records and models](../../specs/Schemas.md#packed-records-and-models).
 
+## 16. Give message arguments defaults
+
+> **Since: Unreleased**
+
+A script often sends only the arguments that matter. An argument with `default` may be left out of a message before
+it is typed:
+
+```gess
+tags :FireMode as (#aimed, #snap)
+wire(combat) message Fire(count: :Number integer between 1 and 1024 default 1, mode: :FireMode default #aimed, loud: :Boolean default false)
+```
+
+A default is a literal: a number in the argument's unit, range and step, `true` or `false`, a tag of the set, or `[]`
+and `[:]` for a List or a Map. The wire still carries every argument, so a default costs no bits and decoding stays
+strict. The default belongs to the hash, so both sides fill in alike.
+
+The *lenient read* fills in: it takes a message such as `Fire(mode: #snap)`, whose labels must keep their declared
+order, and gives `Fire(count: 1, mode: #snap, loud: false)`. An optional argument left out becomes `nothing`, and a
+left-out argument without a default is `wire.missingField`. Use it where a script's message enters your code, never
+in a decoder:
+
+```csharp
+var complete = GesSchemaValues.CompleteMessage(schemas.Schema("Fire"), message);
+fire.ReadMessageLenient(message); // generated with --values
+```
+
+Swift spells them `GesSchemaValues.completeMessage(_:_:)` and `read(lenientMessage:)`. Generated initializers take the
+defaults too: Swift `Fire(count: Int64 = 1, mode: FireMode = .aimed, loud: Bool = false)`, and C# where the defaulted
+arguments come last. A script's own `emit Fire(mode: #snap)` stays as written; the compiler fills nothing in. See
+[Argument defaults](../../specs/Schemas.md#argument-defaults) and [Lenient read](../../specs/Schemas.md#lenient-read).
+
+## 17. Carry values with every message of a set
+
+> **Since: Unreleased**
+
+A [message set](#7-choose-between-messages-with-a-message-set) may take parameters, values that go along with
+whichever message it carries, such as the drones a command is for:
+
+```gess
+schema :DroneId as { id: :Number integer between 0 and 4095 }
+message MoveTo(target: :Point(m) { x between 0m and 2000m step 0.1m, y between 0m and 2000m step 0.1m })
+message Hold(until: :Quantity(s) between 0s and 600s step 1s default 0s)
+
+wire(drones) model(drones) messages DroneCommands(ids: :List(:DroneId) max 64 default []) as (MoveTo, Hold)
+```
+
+Parameters follow the rules of message arguments, defaults and the lenient read included. The set writes them first,
+then the index and the message. As a value, such a set is a message of its own, with the parameters and the argument
+`message`: `DroneCommands(ids: [[id: 3]], message: MoveTo(target: :Point(4m, 2m)))`. Generated wire code holds the
+parameters next to the selected member, as C# `commands.Ids`.
+
+`model(drones)` on the set generates its model: a value type with the parameters and a `Case` for the carried message,
+and a model type for each message. They convert to and from GES messages, for a server that hands a script's command
+on:
+
+```swift
+let command = Model.DroneCommands(ids: [Model.DroneId(id: 3)], .moveTo(Model.MoveTo(target: GesPoint(x: 40, y: 60))))
+let message = command.toMessage()
+let copy = try Model.DroneCommands(lenientMessage: message)   // also init(message:)
+```
+
+C# writes `new DroneCommands(new DroneCommands.Case.MoveTo(new MoveTo(point)), ids)`, `ToMessage()`, `FromMessage` and
+`FromMessageLenient`. Two model sets that share messages convert their cases into each other where the case fits.
+
+A message may share its name with a schema, such as a message `Shield` beside `:Shield`. Generated wire code declares
+both in one namespace, so `--message-suffix Message` (`GesSchemaGenerateOptions.MessageSuffix`, Swift `messageSuffix`)
+names the message type `ShieldMessage`. Hashes, documents and bytes keep the declared name, so both sides may choose
+different suffixes:
+
+```bash
+ges schema generate drones.gess --wire drones --language csharp --namespace Game.Net --message-suffix Message -o Drones.g.cs
+```
+
+See [Set parameters](../../specs/Schemas.md#set-parameters), [Model message sets](../../specs/Schemas.md#model-message-sets)
+and [Message type names](../../specs/Schemas.md#message-type-names).
+
+## 18. Fixed lists, empty defaults and free data
+
+> **Since: Unreleased**
+
+```gess
+model(units) schema :Vehicle as {
+  name: :Text
+  wheels: :List(:Number between 0 and 1 step 0.01) exactly 4 default 1
+  crew: :List(:Text max 16) max 8 default []
+  settings: :Map default [:]
+  script: :List default []
+}
+```
+
+- `:List(T) exactly 4` always holds four elements and is sent without a count. Its `default` is the element that fills
+  it: a left-out `wheels` is four times `1`, and a shorter List is filled at its end. Without a default, a shorter List
+  is `wire.tooShort` when encoded and `document.outOfRange` in a document. See
+  [Fixed lists](../../specs/Schemas.md#fixed-lists).
+- `[]` and `[:]` are the empty defaults of Lists and Maps. Only an empty literal works; `[]` on a Map is
+  `schema.invalidDefault`.
+- A `:Map`, or a `:List` without an element type, holds free data whose shape the schema leaves open. It has no wire
+  encoding, so it belongs to a model, which holds it as the Runtime's immutable `GesDataMap` and `GesDataList`. Reading
+  accepts nested Maps, Lists, scalars, Points, Vectors and Records, and rejects external values with
+  `wire.typeMismatch`. Swift models that hold free data stay `Hashable`, `Sendable` and `Codable`.
+
+The generated Swift model takes the defaults as arguments, so `Model.Vehicle(name: "Rover")` has four wheels at `1`, an
+empty crew and `GesDataMap.empty` settings. See [Model types](../../specs/Schemas.md#model-types).
+
+## 19. Name host objects with handles
+
+> **Since: Unreleased**
+
+A schema source also declares *handle types*: references to objects the host owns, such as a drone in the
+simulation, together with the schema of their state:
+
+```gess
+schema :DroneState as {
+  x: :Quantity(m) between -200m and 200m step 5cm
+  y: :Quantity(m) between -200m and 200m step 5cm
+}
+
+handle @Drone of :DroneState with id :Number integer between 0 and 255 versioned by revision conflicts keep
+
+wire schema :Sighting as { drone: @Drone, seen: :List(@Drone~) max 16 }
+```
+
+A field of type `@Drone` sends only the id, `@Drone~` also the version. Generated code holds them as `DroneHandle`.
+After `versioned by`, the owner may name a change policy: `conflicts reject` is the default, `conflicts keep` parks
+conflicting change requests for later, and `without overwrite` refuses changes that may undo another writer's change.
+The policy is not part of the hash. How scripts read handles and how a host answers them is the subject of
+[Refer to host objects with handles](Handles.md); [Handles](../../specs/Schemas.md#handles) lists every form.
+
+## 20. Show only part of a state with projections
+
+> **Since: Unreleased**
+
+A projection selects fields of another schema, for a party that needs only part of an object, such as a unit list that
+shows names and icons:
+
+```gess
+schema :Presentation as { icon: :Text max 64, color: :Text max 16 optional }
+
+model(units) schema :Composition as {
+  name: :Text max 64
+  kinds: :List(:Text max 16) max 8
+  mass: :Quantity(kg) between 0kg and 100000kg
+  presentation: :Presentation
+}
+
+handle @Unit of :Composition with id :Text max 64 versioned by hash(#ges)
+
+model(units) projection :UnitDisplay of :Composition as { name, kinds, icon: presentation.icon }
+model(units) projection :UnitLabel of :UnitDisplay as { name }
+```
+
+`name` takes a field as it is; `icon: presentation.icon` takes a field from inside a Record under a new name. A
+projection is a schema everywhere else: `:UnitDisplay` encodes and hashes exactly like a schema with these three fields.
+A script reads `@Unit(:UnitDisplay)` and can see only those fields, and a projection of a projection narrows further.
+
+A projection with `where` holds only the entries that pass a rule, written like a computed field:
+
+```gess
+model(heat) schema :HeatState as {
+  temperature: :Quantity(K) between 0K and 2000K step 1K
+  limit: :Quantity(K) between 0K and 2000K step 1K
+  label: :Text max 32 optional
+  hot: :Boolean computed by temperature > limit
+}
+
+model(heat) projection :Overheating of :HeatState as { temperature, limit } where temperature > limit
+projection :Hot of :HeatState where hot
+```
+
+Without `as { ... }` it takes every stored field. The rule belongs to the hash, since two rules hold different entries.
+
+Generated models convert to a projection from each schema it narrows: Swift `UnitDisplay(composition)`, C#
+`UnitDisplay.From(composition)`. The model of a filtered projection's source tests the rule, as C#
+`heat.MatchesOverheating` and `heat.MatchesHot` (Swift `matchesOverheating`, `matchesHot`). With `--stores`, model
+generation also writes a typed `UnitStore` that reads [store files](../../specs/Documents.md#stores) of `@Unit`, keeps one index per
+projection and answers scripts as their resolver:
+
+```bash
+ges schema generate units.gess --model units --stores --language swift --namespace Model -o Units.swift
+```
+
+```swift
+let units = try Model.UnitStore.read(roots: [GesStoreRoot(name: "content", path: "Units.gesd")], files: files)
+let display = units["scout"].map { Model.UnitDisplay($0.value) }
+let shown = units.index(Model.UnitDisplay.self)     // handles with the versions of :UnitDisplay
+```
+
+See [Projections](../../specs/Schemas.md#projections),
+[Filtered projections](../../specs/Schemas.md#filtered-projections) and
+[Model stores](../../specs/Schemas.md#model-stores).
+
 ## What schemas leave to you
 
 Deciding which objects a client receives belongs to your game. Transport, channels and splitting

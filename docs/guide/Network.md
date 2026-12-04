@@ -547,8 +547,210 @@ The connection answers with acknowledgements and keepalives by itself and closes
 violation by the peer closes the session with a code, never with a crash. A listener's `Accept`
 hands out socket sessions with their connection for a host that drives them this way.
 
+## 9. Share stores over a session
+
+> **Since: Unreleased**
+
+A record that names a [handle](Handles.md) sends only the handle's identity. The state behind it, such as a unit's name
+and position, lives in a [store](Stores.md) on the side that owns the type. An `owns` route lets the session carry that
+store to the other side, which keeps a read-only copy, its *cache*.
+
+**Declare the owner.** Add a unit type and a projection of what clients may see to `game.gess`, give `:World` a list
+of units and add an `owns` route:
+
+```gess
+schema :UnitState as {
+  name: :Text max 32
+  x: :Number between 0 and 100 step 0.5
+  health: :Number integer between 0 and 100
+  orders: :Text max 64 optional
+}
+projection :UnitPublic of :UnitState as { name, x, health }
+handle @Unit of :UnitState with id :Text max 32 versioned by hash(#ges)
+
+wire schema :World as {
+  tick: :Number integer between 0 and 65535
+  x: :Number between 0 and 100 step 0.5
+  units: :List(@Unit(:UnitPublic)) max 16
+}
+
+network :Game as {
+  client sends Commands reliable
+  server publishes :World latest at most every 50ms
+  server owns @Unit as :UnitPublic sending state
+}
+```
+
+`server owns @Unit` makes the server the owner of every `@Unit`; the client only reads. An `owns` route sends nothing
+itself and has no route index. Its clauses are optional:
+
+- `as :UnitPublic` is the view the client reads. The server's `orders` field never leaves the server. Every `@Unit`
+  in a route from the server must read `:UnitPublic` or a projection that narrows it; a plain `@Unit` in `:World` is
+  `schema.invalidProjection`.
+- `sending state` sends the state of every unit a message names along with the message, so the client never has to
+  ask for it.
+- `accepting changes from client` lets the client ask the server to change units; see
+  [change requests](#change-requests) below.
+
+**Own the store.** The server registers an authoritative resolver for the type on each client's connection, for
+example the native source its game logic changes, or a `GesStore` read from files. A cache cannot own a store, so
+`Own` refuses a resolver whose authority is `cache`:
+
+```csharp
+struct ServerRules : Game.IServerHandler
+{
+    public Game.Server Server;
+    public GesHandleType Unit;          // GameSchemas.Set.HandleType("Unit")
+    public IGesHandleResolver Units;    // your source of units
+
+    public void OnClientConnected(int client, GesNetworkSecurity security) =>
+        Server.End.Connection(client).Own(Unit, Units);
+
+    // the other handler members as before
+}
+```
+
+```swift
+let unit = try Net.GameSchemas.set.handleType("Unit")
+
+try server.poll { event in
+    if case .clientConnected(let client, _) = event {
+        try server.end.connection(client: client).own(unit, resolver: units) // units: your GesHandleResolver
+    }
+}
+```
+
+Publishing is unchanged: `world.Units.Add(new UnitHandle("scout"))` and `tick.Publish(world)`. Before the message, the
+session resolves every unit it names in one batch and sends the entries the client lacks or holds in another version;
+an entry the client already holds is not sent again. Entries travel as reliable store frames, so the client has them
+before it reports the message. A `latest` message waits until the states it names are sent, and a newer one still
+replaces it: a tick never arrives before its units and never waits for a superseded tick.
+
+**Read the cache.** On the client, `Store(type)` (Swift `store(_:)`) returns the current cache, a `GesStore` with the
+same read API as any store. Each change replaces it with a new store, so read it again after a poll:
+
+```csharp
+var connection = client.End.Connection;
+foreach (var entry in connection.Store(unit).Entries) Console.WriteLine($"{entry.Id}: {entry.Value}");
+connection.Fetch(unit, "");                       // the index of every unit; "fleet" lists only fleet.*
+connection.Resolve([new UnitHandle("scout").ToHandle()]); // these entries
+```
+
+```swift
+let connection = client.end.connection
+for entry in try connection.store(unit).entries { print(entry.id, entry.value) }
+_ = try connection.fetch(unit, module: "")
+_ = try connection.resolve([try Net.UnitHandle(id: "scout").toHandle()])
+```
+
+Without `sending state` the cache fills only on request. `Fetch(type, module)` asks for the index of one module, the
+part of an id before a dot, or of every entry with `""`; the client then drops entries the index no longer lists and
+requests only those that are new or changed. `Resolve(handles)` requests single entries. Both return a send status,
+and the connection reports `StoreUpdated` (Swift `storeUpdated`) with the store index in `Route` after each change.
+
+To let scripts read the cache, register the connection's resolver with the client's host. It answers from the cache;
+a handle the cache lacks reads as missing at first and is requested, so a later read finds it:
+
+```csharp
+var host = GameEventScriptHost.CreateBuilder()
+    .WithHandleResolver(unit, connection.Resolver(unit))
+    .Build();
+```
+
+```swift
+let host = try GameEventScriptHost.makeBuilder()
+    .withHandleResolver(try connection.resolver(unit), for: unit)
+    .build()
+```
+
+A handler with a `resolved` parameter waits for such entries instead of reading them as missing; see
+[resolved arguments](../../specs/HostRuntime.md#resolved-arguments).
+
+**Filtered projections.** A [filtered projection](../../specs/Schemas.md#filtered-projections) shows only the objects
+that pass a rule, for example the units that are still alive:
+
+```gess
+projection :UnitAlive of :UnitPublic where health > 0
+```
+
+With `server owns @Unit as :UnitAlive` (and `@Unit(:UnitAlive)` in `:World`) the server leaves the other units out of
+its index and answers them `notVisible`. When a unit the client holds leaves the view, the server sends a `notVisible`
+marker and the client drops it; a unit that enters the view again arrives in full.
+
+**Cache size.** The caches of a connection hold at most `MaxStoreBytes` (Swift `maxStoreBytes`) of encoded entries,
+64 MiB by default, set in `GesNetworkOptions`. When new entries do not fit, the client evicts the least recently
+received or read entries first, keeping those it is applying, has requested or a waiting message needs. It tells the
+server with a forget frame, so the server sends those entries in full the next time. Only when eviction cannot free
+enough room does the connection close with `network.queueFull`. A resolver that throws or answers a state that does not
+encode in the view closes it with `network.storeFailed`. [Cache eviction](../../specs/Network.md#cache-eviction) has the
+details.
+
+### Change requests
+
+A client host cannot change a store it does not own, but it can ask. With `accepting changes from client` on the route,
+a `transaction` block in a client script that changes units becomes a change request, which the server's host decides:
+
+```gess
+  server owns @Unit as :UnitPublic sending state accepting changes from client
+```
+
+- The client host registers the connection's `ChangeRoute` (Swift `changeRoute`) for the type with
+  `WithChangeRoute(type, route)`. The block stays `#pending` until the answer arrives.
+- The server registers the store with `Own(type, resolver, party)`, where the party, at least 1, names the client as
+  the author of its requests, for example `Own(Unit, Units, party: client + 1)`. Its connection reports
+  `ChangeRequested` with the request. The server's host decides it with
+  `SubmitChangeRequest(request, connection.ChangeAnswers)`, or the server answers directly with
+  `AnswerChange(request, reason)`.
+- The client's connection reports `ChangeAnswered` with the transaction, the reason (`None` when applied), the detail
+  and the number of parked conflicts; the client passes them to its host's `ReceiveChangeAnswer`.
+
+A typed end reports only the events of its routes. A side that handles change requests polls its untyped end
+(`End.Poll`, see [section 8](#8-without-generated-code)) and decodes the records of its routes itself with the root's
+`Read`. Its handler reacts to the store events:
+
+```csharp
+struct ServerStores(Game.Server server, GameEventScriptHost host) : IGesNetworkEndHandler
+{
+    public void Handle(GesNetworkEndEvent e)
+    {
+        if (e.Kind == GesNetworkEndEventKind.ChangeRequested)
+            host.SubmitChangeRequest(e.ChangeRequest!, server.End.Connection(e.Client).ChangeAnswers);
+    }
+}
+
+struct ClientStores(GameEventScriptHost host) : IGesNetworkEndHandler
+{
+    public void Handle(GesNetworkEndEvent e)
+    {
+        if (e.Kind == GesNetworkEndEventKind.ChangeAnswered)
+            host.ReceiveChangeAnswer(e.Transaction, e.Reason, e.Detail.Length == 0 ? null : e.Detail, e.Conflicts);
+    }
+}
+```
+
+```swift
+try server.end.poll { event in
+    if event.kind == .changeRequested, let request = event.changeRequest {
+        host.submitChangeRequest(request, sink: try server.end.connection(client: event.client).changeAnswers)
+    }
+}
+try client.end.poll { event in
+    if event.kind == .changeAnswered {
+        _ = try host.receiveChangeAnswer(event.transaction, reason: event.reason,
+            detail: event.detail.isEmpty ? nil : event.detail, conflicts: event.conflicts)
+    }
+}
+```
+
+Without `accepting changes from` the server answers every request with `#noRight`. A request whose answer never arrives,
+for example because the connection closed, is settled by the client host's timeout. [Change
+requests](../../specs/Network.md#change-requests) and [Host runtime](../../specs/HostRuntime.md#change-requests) define
+the rules; [Keep and change state with stores](Stores.md) shows the script side.
+
 ## Next steps
 
 - [GES network](../../specs/Network.md) defines the handshake, the limits, the wire format and
-  every code.
+  every code; [stores](../../specs/Network.md#stores) defines how a session carries them.
 - [Describe data with schemas](Schemas.md) explains the records a route carries.
+- [Refer to host objects with handles](Handles.md) and [Keep and change state with stores](Stores.md) explain the
+  handles and stores a network shares.

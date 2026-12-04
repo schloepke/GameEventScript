@@ -239,6 +239,79 @@ markers, its parameters and its hash. Binding turns it into the layout that writ
 A value outside its range is an error, never clamped. `CheckDocument` checks GES documents against
 the same schemas.
 
+## Reset the host and keep its state
+
+> **Since: Unreleased**
+
+A host can restart its scripts and hold state of its own. Scripts change that
+state in [internal stores](Stores.md) through transaction blocks; your
+application reads, saves and loads it:
+
+```swift
+let host = try GameEventScriptHost.makeBuilder()
+    .withStorageLimit(64 * 1024)                 // logical bytes; 0 means no limit
+    .build()
+// Load Programs that declare internal stores, start and pump as above.
+
+print("\(host.storageBytes) of \(host.storageLimit) bytes")
+for store in try host.snapshotStores() {
+    print("\(store.typeName): \(store.count) entries")
+}
+for timer in host.pendingTimers {
+    print("\(timer.name) sends \(timer.messageName) at \(timer.deadline)")
+}
+
+let saved = try host.printStores()               // a store document of every owned type
+try host.reset()                                 // empties the stores, requeues initialization
+guard try host.start().state == .ready else {
+    fatalError("Host startup failed.")
+}
+let load = try host.loadStores(saved)            // one ordinary transaction
+if !load.isCommitted {
+    print("Load rejected: \(load.reason)")
+}
+```
+
+`reset()` discards queued, delayed and timer work and returns the host to the
+loading state. It keeps the loaded Programs, native handlers, subscriptions and
+the random generator, and queues every initialization again for the next
+`start()`. By default it also empties the stores the host keeps and its
+transaction log; `reset(keepStorage: true)` keeps them. A reset while the host
+starts or pumps, or from one of its callbacks, throws `GesApiError.invalidOperation`.
+After a failed start the initial Programs are already detached; load them again.
+See [Host reset](../../specs/HostRuntime.md#host-reset).
+
+`pendingTimers` lists the [named timers](../../specs/Language.md#named-timers-and-heartbeats)
+as `GesTimerInfo` snapshots, ordered by deadline. `deadline` and `period` are
+microseconds on the host clock; `period` is 0 for a one-shot timer.
+
+A commit that would exceed the storage limit is rejected as a whole.
+`snapshotStores()` returns an immutable table per store. `printStores(_:)`
+prints owned types as a [store document](../../specs/Documents.md#stores), and
+`loadStores(_:types:)` replaces exactly those types' entries in one
+transaction; without types, they use every owned type or every type of the
+document's header. See [Loading stores](../../specs/HostRuntime.md#loading-stores)
+and [Printing stores](../../specs/HostRuntime.md#printing-stores).
+
+Handle types from a schema can also live outside the scripts. Give the compiler
+the types with `GesProgramBuilder.withHandleTypes(_:)`, then register one
+source per type on the host builder:
+
+| Registration | Use it when |
+| --- | --- |
+| `withHandleResolver(_:for:)` | Your application owns the objects and scripts only read them |
+| `withHandleStorage(_:)` | The host keeps the entries itself, like an internal store |
+| `withHandleSource(_:for:)` | Your application owns the objects and commits script changes through `GesHandleSource.commit(_:)` |
+
+A second registration for the same type throws `GesApiError.invalidArgument`. The
+[handle guide](Handles.md) walks through a resolver; [stores](Stores.md) covers
+ownership and change requests from other hosts.
+
+`receive(_:)`, and a native handler's `GesContext.emit(_:)` and `publish(_:)`,
+are `throws(GesWireError)`: they reject a message argument that holds a handle
+with a ref such as `~#live` with `wire.unresolvedRef`. Call them with `try`, as
+the first example does, and resolve refs first with `try host.resolveRef(handle)`.
+
 ## Integrate with your event loop
 
 The portable host is synchronous and expects serialized access. It does not

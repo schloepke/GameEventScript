@@ -7,8 +7,9 @@
 
 A handle points at an object that lives outside the script: a drone in the simulation, a contact on the radar, a unit
 definition in a repository. The script passes handles around, compares them, uses them as Map keys and timer names,
-and reads the object's state when it needs it. The host owns the object and answers each state read through a
-resolver. GES never stores or changes the object.
+and reads the object's state when it needs it. The handles in this guide point at objects that a resolver answers
+for: the host owns them, and a script only reads their state. A host can also keep stores of its own and change their
+entries in transactions; [Keep and change state with stores](Stores.md) covers those.
 
 This guide builds one small example from the schema to the host. Exact rules are in
 [Language](../../specs/Language.md#handles), [Schemas](../../specs/Schemas.md#handles),
@@ -44,13 +45,68 @@ on Spotted(target as @Target) {
 }
 ```
 
-`target.@id` and `target.@version` read the handle itself and need no state, and neither do comparing handles, using
-them as Map keys or naming a timer with one. Every plain member, and `target as :Contact`, reads the state. An object that does not exist reads as
-`nothing`, so `target.strength > 50` is simply not true for it. A script has no handle literal and no cast to
-`@Target`: handles arrive in messages, documents, state and extension results.
+[Meta members](#ask-the-handle-itself) such as `target.@id` read the handle itself and need no state, and neither do
+comparing handles, using them as Map keys or naming a timer with one. Every plain member, and `target as :Contact`,
+reads the state. An object that does not exist reads as `nothing`, so `target.strength > 50` is simply not true for
+it. A script has no handle literal and no cast to `@Target`: handles arrive in messages, documents, state and
+extension results.
 
 The compiler has to know the handle types. Pass them from the schema set to the Program builder; a type the
 compilation names but no schema declares is `validate.unknownHandleType`.
+
+## Ask the handle itself
+
+Members written with `.@` read the handle or what the host knows about its object, never a state field:
+
+| Member | Value |
+| --- | --- |
+| `h.@id` | the id; for a type with a root a Map with `root` and `part` |
+| `h.@version` | the carried version, or `nothing`; only for a type with versions |
+| `h.@root`, `h.@part` | the root's handle and the part, for a type with a root |
+| `h.@cached` | whether the host holds the state without asking another side |
+| `h.@resolved` | whether the state the handler reads is current |
+| `h.@missing` | whether the object is missing, `nothing` when that is not known |
+
+The first four never resolve. `@cached`, `@resolved` and `@missing` depend on what the receiving host has cached, so
+a script that branches on them may act differently on two hosts. A handler parameter marked `resolved` avoids that:
+the host makes its state current before the handler runs, and skips the handler when the object is missing.
+
+```ges
+module tracker
+on Lock(target as @Target resolved, other as @Target) {
+  emit Locked(id: target.@id, label: target.label)
+  if other.@cached and not other.@missing { emit Near(target: other, label: other.label) }
+}
+```
+
+`Lock` runs only when contact `target` exists. The host counts each skipped handler, and the message's other handlers
+still run. `resolved` belongs to handler parameters only. Exact rules are in
+[Language](../../specs/Language.md#handle-meta-members) and
+[Host runtime](../../specs/HostRuntime.md#resolved-arguments).
+
+## Read through projections
+
+A projection names the part of a state that a handle may read. It is declared in the schema source, like a
+schema whose fields come from another one. A projection with `where` is *filtered*: it holds only the objects whose
+state passes the rule.
+
+```gess
+projection :ContactLabel of :Contact as { label }
+projection :Threat of :Contact as { label, strength } where strength > 50
+```
+
+A script writes the view in the handle type: `target as @Target(:ContactLabel)` binds a handle that reads only
+`label`. `target.strength` on it is `validate.invalidProjection`, and `target as :Contact` is `validate.handleWidening`:
+a script never reads more than its view. A handle converts to a narrower view where a parameter or field declares
+one, so a `@Target` passes to `@Target(:ContactLabel)`, but never back.
+
+`as :P` converts to a projection: `target as :ContactLabel` gives a Record named `ContactLabel`, and it works on a
+plain `:Contact` Record too. Through a filtered view, an object outside the filter becomes `nothing`. In
+`on Danger(target as @Target(:Threat))`, `target` is `nothing` for a contact with strength 50 or less, and so is
+`as :Threat` on such a contact. A handle that passed keeps its view when the state changes later.
+
+A projection is part of the type only. A projected handle equals the same handle without one and writes the same
+text. See [Schemas](../../specs/Schemas.md#projections) and [Language](../../specs/Language.md#projections).
 
 ## Resolve state in C\#
 
@@ -172,6 +228,59 @@ output.unsubscribe()
 ```
 
 It prints the same `Alpha @Target:3`.
+
+## List a store
+
+`@Target` followed by a selector reads the host's *store* of the type: every object of the type it knows.
+
+```ges
+module census
+on Count() {
+  emit Contacts(count: @Target[:count], first: @Target[:keys][:first])
+  for contact in @Target[:entries] {
+    if contact.value.strength > 50 { emit Strong(target: contact.key, label: contact.value.label) }
+  }
+  let weak be @Target[:values][:filter c where c.strength < 10 :select c => c.label]
+  emit Weak(labels: weak)
+}
+```
+
+`[:count]` is the number of objects, `[:keys]` a List of their handles, `[:values]` a List of their states and
+`[:entries]` a List of Maps with `key` and `value`. Every read lists in key order. `@Target(:Threat)[:keys]` reads
+through a projection, and through a filtered one it lists only the objects that pass the rule. For a type with a root
+and a part, `@Stats(drone)[:entries]` lists the parts of one root, such as the `@Stats` of one drone.
+
+A read that feeds a `for` loop or an iterator chain, as both above do, reads the entries one at a time instead of
+listing them first. A chain that drops most entries never reads them all. Any other use, such as a message argument,
+holds the whole List. Within one handler invocation every read of a store sees the same objects.
+
+The host asks the type's resolver for the list. `Handles(root)` (Swift `handles(root:)`) returns the handles, and
+`Enumerate(root)` (Swift `enumerate(root:)` with a `GesHandleEnumeration`) returns handles with their states, so the
+host reads them without one resolve call per object. Both default to no answer, and a store read of such a type is
+`nothing`. See [Language](../../specs/Language.md#stores) and [Host runtime](../../specs/HostRuntime.md#stores).
+
+## Keep content in store files
+
+Content written by hand, such as units or contacts, fits a store document. Its header names the handle type, and
+each entry is the state of one object under its id:
+
+```gesd
+:Store(@Target)
+3: [label: 'Alpha', strength: 72]
+17: [label: 'Bravo', strength: 8]
+```
+
+Larger stores group Text ids in `module` blocks, split files with `import` and refer to other entries with short
+references such as `@scout`. `GesStore.Read` (Swift `GesStore.read`) reads a store through files the host passes.
+The result is a resolver of its type, so the host can register it with `WithHandleResolver` and scripts can read and
+list its entries. Both CLIs check store files against the schema:
+
+```sh
+ges document check contacts.gesd --schema radar.gess
+```
+
+The format is in [Documents](../../specs/Documents.md#stores), the API in
+[Public API](../../specs/PublicApi.md#stores).
 
 ## Write handles as text and in documents
 

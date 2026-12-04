@@ -1,0 +1,407 @@
+<!-- Copyright 2026 Stephan Schlöpke -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+# Keep and change state with stores
+
+> **Since: Unreleased**
+
+Script values never change. State that must outlive a handler lives in a *store*: the entries of one handle type,
+each entry one Record under a key. A Program can declare its own stores, and the host keeps them. Scripts read
+entries like any handle and change them only in `transaction` blocks, which apply all of their changes or none.
+
+This guide builds one small squad example step by step and then shows how a host loads, prints and shares stores.
+Exact rules are in [internal stores](../../specs/Language.md#internal-stores),
+[transactions](../../specs/Language.md#transactions), [deferred sends](../../specs/Language.md#deferred-sends),
+[ownership](../../specs/Language.md#ownership) and the host's [storage](../../specs/HostRuntime.md#storage).
+
+## Declare a store
+
+A `handle` declaration in a source declares an *internal store*. It names a record type of the Program and the key of
+each entry:
+
+```ges
+module squad
+
+record :Unit as {
+  name: :Text default 'Recruit',
+  hp: :Number clamped between 0 and 100 default 50,
+  tags: :List(:Text) max 2 default []
+}
+handle @Unit of :Unit with id :Number integer between 1 and 99
+
+record :Gear as { ammo: :Number default 30 }
+handle @Gear of :Gear keyed by @Unit with part :Number integer between 1 and 4
+```
+
+`with id` gives `@Unit` an integer key from 1 to 99; a key may also be a Text, such as `with id :Text max 32`.
+`@Gear` is *keyed by* `@Unit`: each gear entry belongs to one unit, and `with part` lets one unit hold up to four of
+them. Every stored field needs a bounded size, so a List field needs `max`, and every field needs a label.
+
+`@Unit(1)` makes the handle of one entry, and `@Gear(unit, 1)` the handle of one part of a root. A key outside the
+declared range gives `nothing`.
+
+## Read entries
+
+An entry reads like any [handle](Handles.md): `unit.hp` reads a field, and a missing entry reads as `nothing`.
+`unit.@missing` is `true` while the entry does not exist. Once an entry exists, a field that no transaction wrote reads
+its record default.
+
+The whole store reads with selectors: `@Unit[:count]`, `@Unit[:keys]`, `@Unit[:values]` and `@Unit[:entries]` list the
+entries in key order, and `@Gear(unit)[:count]` counts the parts of one root. `@Unit[:argmax u => u.hp]` returns the
+handle of the entry with the highest `hp`. `@Unit[:bytes]` reads the store's size in
+[logical bytes](../../specs/HostRuntime.md#logical-bytes), and `@Unit[:entryBytes]` the size of one full entry. See
+[store reads](../../specs/Language.md#stores).
+
+## Change entries in a transaction
+
+A `transaction` block stages changes with verbs and applies them when the block ends:
+
+```ges
+on Main(args) {
+  let ada be @Unit(1)
+  emit ConsoleOut('missing: ', ada.@missing, ', name: ', ada.name)
+  let t be transaction {
+    set ada.name to 'Ada'
+    append 'pilot' to ada.tags
+    add 200 to @Unit(2).hp
+    subtract 5 from @Gear(ada, 1).ammo
+  }
+  emit ConsoleOut('transaction ', t.@id, ': ', t.status)
+  emit ConsoleOut('Ada: ', ada.name, ' hp ', ada.hp, ', unit 2: hp ', @Unit(2).hp, ', ammo: ', @Gear(ada, 1).ammo)
+  emit ConsoleOut('units: ', @Unit[:count], ', bytes: ', @Unit[:bytes], ', strongest: ', @Unit[:argmax u => u.hp])
+  let full be transaction {
+    append 'medic' to ada.tags
+    append 'scout' to ada.tags
+  }
+  emit ConsoleOut('second: ', full.status, ' ', full.reason, ', tags: ', ada.tags)
+  emit Patrol()
+}
+```
+
+The verbs are `set … to`, `add … to`, `subtract … from`, `scale … by`, `raise … to at least`, `lower … to at most`,
+`append … to`, `remove first from` and `remove`. Writing a missing entry creates it from the record defaults first.
+When the block ends, each changed entry passes through its record's constructor, so `add 200` to a field
+`clamped between 0 and 100` stores 100.
+
+- **Staged reads.** Inside the block, reads still see the stores as they were before it. A change is visible only after
+  the commit.
+- **All or nothing.** A verb that cannot apply rejects the whole block, and no store changes. The second block above
+  appends beyond `max 2`, so neither tag is added. A rejection is not a fault: the handler goes on.
+- **No sends inside.** A block cannot `emit`, `publish`, `cancel` or contain another block.
+
+`let t be transaction { … }` binds the block's entry in the host's
+[transaction log](../../specs/HostRuntime.md#transaction-log), a handle of the built-in type `@Transaction`.
+`t.status` is `#applied` or `#rejected`, `t.reason` holds the reason of a rejection, such as `#indexOutOfBounds`,
+`#typeMismatch`, `#fieldRule` or `#storageLimit`, and `t.@id` is the transaction's number. The log keeps the latest
+transactions, 64 by default. The table of reasons is in [transactions](../../specs/Language.md#transactions).
+
+The host may set a *storage limit* in logical bytes. A commit that would grow the stores beyond it is rejected with
+`#storageLimit`; a commit that frees bytes always passes.
+
+## React to changes
+
+A *deferred send* waits for a store event instead of a time. It is delivered after the handler that caused the event,
+never inside it:
+
+```ges
+on Patrol {
+  emit on removal of @Unit(2) Lost(unit: 2)
+  emit on every change of @Unit as unit named 'health' Health(unit: unit)
+  transaction { subtract 30 from @Unit(1).hp }
+  transaction { remove @Unit(2) }
+}
+
+on Health(unit) { emit ConsoleOut('changed ', unit, ': hp ', unit.hp) }
+on Lost(unit) {
+  emit ConsoleOut('lost unit ', unit)
+  cancel 'health'
+}
+```
+
+The conditions `change`, `creation` and `removal` watch one entry, all parts of one root (`@Gear(unit)`) or a whole
+store (`@Unit`). A removal is not a change. Without `every` the send fires once; `every` repeats it and needs `named`,
+so that `cancel` can stop it. Deferred sends share their names with [named timers](Language.md#schedule-work-and-communicate).
+`as unit` binds the entry that fired; it must be the whole value of one message argument. The message reads the
+current state through the handle, so `Health` sees the new `hp`.
+
+The four sections so far form one program. Save them together as `squad.ges` and run it:
+
+```sh
+ges run squad.ges --quiet
+```
+
+```text
+missing: true, name: nothing
+transaction 1: #applied
+Ada: Ada hp 50, unit 2: hp 100, ammo: 25
+units: 2, bytes: 77, strongest: @Unit:2
+second: #rejected #indexOutOfBounds, tags: ["pilot"]
+changed @Unit:1: hp 20
+lost unit 2
+```
+
+Ada's `hp` reads 50, the default, because no verb wrote it. The removal of unit 2 is no change, so only unit 1 reports
+one.
+
+A transaction has outcome conditions too: `success`, `failure` and `result` (either outcome) watch an `@Transaction`.
+The outcome of a local block is known when the block ends, so these sends fire at once, after the handler. There are no
+value conditions: to wait for `hp < 10`, watch the entry and test the value in the handler. See
+[deferred sends](../../specs/Language.md#deferred-sends) and their
+[host rules](../../specs/HostRuntime.md#deferred-sends).
+
+## Repeat a transaction safely
+
+`transaction keyed by K { … }` makes a block *idempotent*. The host keeps the first result of each key for its
+[idempotency window](../../specs/HostRuntime.md#idempotency-keys), 60 seconds by default. A block with the same key in
+that window does nothing and binds the first transaction again:
+
+```ges
+module squad.orders
+
+record :Unit as { hp: :Number clamped between 0 and 100 default 50, tags: :List(:Text) max 2 default [] }
+handle @Unit of :Unit with id :Number integer between 1 and 99
+
+on Main(args) {
+  emit Buy(order: 'A-17', item: 'medkit')
+  emit Buy(order: 'A-17', item: 'medkit')
+  emit Buy(order: 'A-18', item: 'radio')
+  emit Buy(order: 'A-19', item: 'flare')
+}
+
+on Buy(order, item) {
+  let t be transaction keyed by order { append item to @Unit(1).tags }
+  emit on success of t Bought(order: order, number: t.@id)
+  emit on failure of t Refused(order: order, reason: t.reason)
+}
+
+on Bought(order, number) { emit ConsoleOut('bought ', order, ' in transaction ', number) }
+on Refused(order, reason) { emit ConsoleOut('refused ', order, ': ', reason) }
+```
+
+```text
+bought A-17 in transaction 1
+bought A-17 in transaction 1
+bought A-18 in transaction 2
+refused A-19: #indexOutOfBounds
+```
+
+The second `A-17` appends nothing and reports transaction 1. A key is a Text of 1 to 128 UTF-8 bytes or an integer
+Number; see [transaction keys](../../specs/Language.md#transaction-keys).
+
+## Who owns a store
+
+Every handle type has at most one *source* in a host, and the host *owns* the type when that source is the truth for it.
+Ownership decides whether a block commits ([ownership](../../specs/Language.md#ownership),
+[sources](../../specs/HostRuntime.md#sources)):
+
+| Store | Registration | Transaction blocks |
+| --- | --- | --- |
+| internal | the Program's `handle` declaration | commit |
+| external, kept by the host | `WithHandleStorage(type)` | commit |
+| external, kept by the application | `WithHandleSource(type, source)` | commit, then the source's `Commit` |
+| external, read only | an authoritative `WithHandleResolver(type, resolver)` | rejected with `#readOnly` |
+| external, owned elsewhere | a cache resolver, or nothing | a change request through a route, otherwise `#notOwned` |
+
+External types come from a [schema](Schemas.md), as in the [handles guide](Handles.md). A writable native source
+implements `IGesHandleSource` (Swift `GesHandleSource`): the host passes each committed block's changes to `Commit`,
+and a throwing `Commit` rejects the block with `#sourceFailed`. Changes the application makes itself reach scripts
+through `ReportChanges(changes)` (Swift `reportChanges(_:)`); the next frame applies them and fires the deferred sends
+that watch them.
+
+One block writes the types of one source only: the host's own storage, internal stores included, counts as one source,
+and each native source as another. A block that writes more is rejected with `#severalSources`. Work that spans
+sources belongs to several blocks. A compiler told that a type is read only reports a block that writes it as
+`validate.invalidVerb`.
+
+## Change requests
+
+A host that does not own a type can still propose changes to it. With a route to the owner, `WithChangeRoute(type,
+route)` (Swift `withChangeRoute(_:for:)`), a block that writes only that owner's types becomes a *change request*. Its
+`@Transaction` is `#pending` until the owner answers, and an outcome send fires when the answer arrives:
+
+```ges
+module designs.editor
+
+on Rename(design as @Design, name) {
+  let t be transaction { set design.name to name }
+  emit on result of t Renamed(design: design, status: t.status)
+}
+```
+
+The owner receives requests through `SubmitChangeRequest(request, sink)` (Swift `submitChangeRequest(_:sink:)`), or
+through a [network](Network.md). A Program on the owner can decide them with a change request handler. It only reads
+and decides; it cannot write, send or draw random values:
+
+```ges
+module designs.review
+
+on changeRequest(request) for @Design {
+  for change in request.changes {
+    if change.proposed has value and change.proposed.mass > 500 { reject #tooHeavy }
+  }
+  accept
+}
+
+on Review(c as @Conflict) {
+  emit Ask(path: c.path, mine: c.current, theirs: c.proposed)
+  transaction { remove c }
+}
+```
+
+`reject #tooHeavy` rejects the request with `#refused` and the detail `#tooHeavy`. The schema of the type sets the
+owner's *change policy*:
+
+```gess
+schema :Design as { name: :Text max 32, mass: :Number integer between 0 and 1000 }
+handle @Design of :Design with id :Text max 32 versioned by revision conflicts keep max 16 without overwrite
+```
+
+- `conflicts reject`, the default, rejects a request with `#conflict` when another writer changed what it read.
+- `conflicts keep` parks such conflicts instead: each one becomes an entry of the built-in store `@Conflict`, which a
+  script resolves later and removes, like `Review` above.
+- `without overwrite` rejects a request that could undo another writer's change unseen, such as a
+  `transaction overwrite { … }` block, with `#overwriteForbidden`.
+
+If an answer does not arrive in time, the writer settles the request as `#unreachable`. When the owner applied it after
+all, *compensation* undoes it at the owner, within `WithCompensationWindow(microseconds)`; the owner takes it with
+`CompensateChangeRequest(request, sink)`. See [change requests](../../specs/Language.md#change-requests), the host's
+[change requests](../../specs/HostRuntime.md#change-requests), [change bases](../../specs/HostRuntime.md#change-bases),
+[parked conflicts](../../specs/HostRuntime.md#parked-conflicts) and
+[compensation](../../specs/HostRuntime.md#compensation).
+
+## Load, print and inspect stores
+
+The host keeps its stores between handlers, also when a Program detaches; the application decides whether and how to
+save them. A [store document](../../specs/Documents.md#stores) holds the entries of one or more types:
+
+```gesd
+:Store(@Unit)
+1: [name: 'Ada', tags: ['pilot']]
+2: [hp: 100]
+```
+
+`LoadStores(document)` (Swift `loadStores(_:)`) replaces the entries of the document's types as one transaction; the
+record constructor fills omitted defaults and checks each field. `PrintStores()` (Swift `printStores()`) prints every
+owned type as a document that `LoadStores` reads back. `SnapshotStores()` returns an immutable table per store, and
+`StorageBytes`, `StorageLimit` and `LastTransactionId` report the rest ([host storage](../../specs/PublicApi.md#host-storage)).
+`Reset()` empties the host's stores and transaction log; `Reset(keepStorage: true)` keeps them
+([host reset](../../specs/HostRuntime.md#host-reset)).
+
+Both CLIs check a store document against the internal types of a Program:
+
+```sh
+ges document check units.gesd --program squad.ges
+```
+
+### In C\#
+
+```csharp
+using System;
+using GameEventScript.Api;
+using GameEventScript.CSharpBridge;
+using GameEventScript.Runtime.Values;
+using static GameEventScript.Runtime.Values.GesValue;
+
+var program = new GesProgramBuilder()
+    .AddScript("""
+        module squad
+        record :Unit as { hp: :Number clamped between 0 and 100 default 50 }
+        handle @Unit of :Unit with id :Number integer between 1 and 99
+        on Hit(id, damage) {
+          let t be transaction { subtract damage from @Unit(id).hp }
+          emit Health(hp: @Unit(id).hp, status: t.status)
+        }
+        """, "squad.ges")
+    .Compile();
+
+var host = GameEventScriptHost.CreateBuilder()
+    .WithStorageLimit(64 * 1024)
+    .Build();
+var output = host.Subscribe("Health", ["hp", "status"], (message, _) =>
+    Console.WriteLine($"hp {message.Arguments.GetAsText("hp")}, {message.Arguments.GetAsText("status")}"));
+host.Load(program);
+var loaded = host.LoadStores("""
+    :Store(@Unit)
+    1: [hp: 80]
+    2: [hp: 100]
+    """);
+if (!loaded.IsCommitted || host.Start().State != GesStartState.Ready)
+    throw new InvalidOperationException("Host startup failed.");
+
+host.Receive(GameEventScriptMessage.Create("Hit", [
+    new GesMessageArgument("id", GesInteger(1)),
+    new GesMessageArgument("damage", GesInteger(25)),
+]));
+host.RunToCompletion();
+
+Console.Write(host.PrintStores());
+foreach (var store in host.SnapshotStores())
+    Console.WriteLine($"{store.TypeName}: {store.Count} entries, {store.Bytes} bytes");
+host.Reset(keepStorage: true);
+output.Unsubscribe();
+```
+
+It prints:
+
+```text
+hp 55, applied
+:Store(@Unit)
+1: [hp: 55]
+2: [hp: 100]
+Unit: 2 entries, 48 bytes
+```
+
+`LoadStores` works on a loading host, so the stores are ready before `Start`. The host refuses it, and `PrintStores`,
+from its own callbacks and while it pumps.
+
+### In Swift
+
+```swift
+import GameEventScriptCompiler
+import GameEventScriptRuntime
+import GameEventScriptSwiftBridge
+
+let program = try GesProgramBuilder()
+    .addScript("""
+        module squad
+        record :Unit as { hp: :Number clamped between 0 and 100 default 50 }
+        handle @Unit of :Unit with id :Number integer between 1 and 99
+        on Hit(id, damage) {
+          let t be transaction { subtract damage from @Unit(id).hp }
+          emit Health(hp: @Unit(id).hp, status: t.status)
+        }
+        """, sourceName: "squad.ges")
+    .compile()
+
+let host = try GameEventScriptHost.makeBuilder()
+    .withStorageLimit(64 * 1024)
+    .build()
+let health = try GesMessageSignature(name: "Health", parameters: ["hp", "status"])
+let output = try host.subscribe(health) { message, _ in
+    print("hp \(message.arguments[0]), \(message.arguments[1])")
+}
+_ = try host.load(program)
+let loaded = try host.loadStores("""
+    :Store(@Unit)
+    1: [hp: 80]
+    2: [hp: 100]
+    """)
+guard loaded.isCommitted, try host.start().state == .ready else {
+    fatalError("Host startup failed.")
+}
+
+try host.receive(GameEventScriptMessage(name: "Hit", arguments: [
+    GesMessageArgument(name: "id", value: .integer(1)),
+    GesMessageArgument(name: "damage", value: .integer(25)),
+]))
+_ = try host.runToCompletion()
+
+print(try host.printStores(), terminator: "")
+for store in try host.snapshotStores() {
+    print("\(store.typeName): \(store.count) entries, \(store.bytes) bytes")
+}
+try host.reset(keepStorage: true)
+output.unsubscribe()
+```
+
+It prints the same lines, except that the status prints as the symbol `#applied`.

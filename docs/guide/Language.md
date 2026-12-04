@@ -173,12 +173,11 @@ on Hit(id, damage) {
 }
 ```
 
-Inside the block, the verbs `set`, `add`, `subtract`, `scale`, `raise`, `lower`,
-`append` and `remove` stage changes, and reads still see the stores as they were
-before the block. The host checks each changed entry against its record type and
-the storage limit, then applies every change or none. A block cannot send
-messages. A missing entry reads as the record's defaults, and `@Unit[:count]`,
-`@Unit[:bytes]` and `[:argmax]` work over the whole store. See
+Inside the block, verbs such as `set`, `add` and `append` stage changes, and
+reads still see the stores as they were before the block. The host then applies
+every change or none, and the block cannot send messages. A missing entry reads
+as `nothing`. [Keep and change state with stores](Stores.md) walks through
+stores, transactions and their host API; the rules are in
 [internal stores](../../specs/Language.md#internal-stores) and
 [transactions](../../specs/Language.md#transactions).
 
@@ -387,6 +386,16 @@ schedules a timeout, and sending it again with the same name restarts it.
 `emit every 1s named 'beat' Heartbeat()` repeats until `cancel 'beat'` stops it;
 `cancel named` stops all named timers of the program and `cancel all` also its
 unnamed delayed sends. See [named timers](../../specs/Language.md#named-timers-and-heartbeats).
+
+> **Since: Unreleased** — deferred sends
+
+A deferred send waits for a store event instead of a time:
+`emit on change of @Unit(id) Redraw(unit: @Unit(id))` sends `Redraw` after the
+handler whose transaction changed that entry. `creation` and `removal` watch
+other events, `success`, `failure` and `result` watch the outcome of a
+transaction, and `every … named` repeats until `cancel`. See
+[react to changes](Stores.md#react-to-changes) and
+[deferred sends](../../specs/Language.md#deferred-sends).
 
 ## Explore and debug
 

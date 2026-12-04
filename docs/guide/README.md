@@ -32,6 +32,8 @@ consult the [changelog](../../CHANGELOG.md) when targeting a published release.
   process and over TCP or WebSocket, and sends records between them.
 - [Refer to host objects with handles](Handles.md) (**Since: Unreleased**) declares handle types in a schema, uses
   them in scripts, resolves their state in C# and Swift, and writes them in documents and with refs.
+- [Keep and change state with stores](Stores.md) (**Since: Unreleased**) declares internal stores, changes them
+  with transactions, reacts to changes and takes change requests from other hosts.
 
 ## Instruction-level experiments
 

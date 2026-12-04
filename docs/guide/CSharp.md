@@ -220,6 +220,74 @@ markers, its parameters and its hash. Binding turns it into the layout that writ
 A value outside its range is an error, never clamped. `CheckDocument` checks GES documents against
 the same schemas.
 
+## Reset the host and keep its state
+
+> **Since: Unreleased**
+
+A host can restart its scripts and hold state of its own. Scripts change that
+state in [internal stores](Stores.md) through transaction blocks; your
+application reads, saves and loads it:
+
+```csharp
+var host = GameEventScriptHost.CreateBuilder()
+    .WithStorageLimit(64 * 1024)                 // logical bytes; 0 means no limit
+    .Build();
+// Load Programs that declare internal stores, start and pump as above.
+
+Console.WriteLine($"{host.StorageBytes} of {host.StorageLimit} bytes");
+foreach (var store in host.SnapshotStores())
+    Console.WriteLine($"{store.TypeName}: {store.Count} entries");
+foreach (var timer in host.PendingTimers)
+    Console.WriteLine($"{timer.Name} sends {timer.MessageName} at {timer.Deadline}");
+
+var saved = host.PrintStores();                  // a store document of every owned type
+host.Reset();                                    // empties the stores, requeues initialization
+if (host.Start().State != GesStartState.Ready)
+    throw new InvalidOperationException("Host startup failed.");
+var load = host.LoadStores(saved);               // one ordinary transaction
+if (!load.IsCommitted)
+    Console.WriteLine($"Load rejected: {load.Reason}");
+```
+
+`Reset()` discards queued, delayed and timer work and returns the host to the
+loading state. It keeps the loaded Programs, native handlers, subscriptions and
+the random generator, and queues every initialization again for the next
+`Start()`. By default it also empties the stores the host keeps and its
+transaction log; `Reset(keepStorage: true)` keeps them. A reset while the host
+starts or pumps, or from one of its callbacks, throws `InvalidOperationException`.
+After a failed start the initial Programs are already detached; load them again.
+See [Host reset](../../specs/HostRuntime.md#host-reset).
+
+`PendingTimers` lists the [named timers](../../specs/Language.md#named-timers-and-heartbeats)
+as `GesTimerInfo` snapshots, ordered by deadline. `Deadline` and `Period` are
+microseconds on the host clock; `Period` is 0 for a one-shot timer.
+
+A commit that would exceed the storage limit is rejected as a whole.
+`SnapshotStores()` returns an immutable table per store. `PrintStores(types)`
+prints owned types as a [store document](../../specs/Documents.md#stores), and
+`LoadStores(document, types)` replaces exactly those types' entries in one
+transaction; without `types`, they use every owned type or every type of the
+document's header. See [Loading stores](../../specs/HostRuntime.md#loading-stores)
+and [Printing stores](../../specs/HostRuntime.md#printing-stores).
+
+Handle types from a schema can also live outside the scripts. Give the compiler
+the types with `GesProgramBuilder.WithHandleTypes(types)`, then register one
+source per type on the host builder:
+
+| Registration | Use it when |
+| --- | --- |
+| `WithHandleResolver(type, resolver)` | Your application owns the objects and scripts only read them |
+| `WithHandleStorage(type)` | The host keeps the entries itself, like an internal store |
+| `WithHandleSource(type, source)` | Your application owns the objects and commits script changes through `IGesHandleSource.Commit` |
+
+A second registration for the same type is an `ArgumentException`. The
+[handle guide](Handles.md) walks through a resolver; [stores](Stores.md) covers
+ownership and change requests from other hosts.
+
+`Receive`, and a native handler's `Emit` and `Publish`, throw `GesWireException`
+with `wire.unresolvedRef` for a message argument that holds a handle with a ref
+such as `~#live`. Resolve it first with `host.ResolveRef(handle)`.
+
 ## Connect native data
 
 CSharpBridge supplies attribute-based external type bindings with `GesType`,

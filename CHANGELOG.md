@@ -19,6 +19,13 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   subscription covers it. `GesHandleAccess.Cached` marks a cache at compile time. Opcodes `Subscribe` (0xF0) and
   `Unsubscribe` (0xF1), `validate.invalidSubscription` (specs/Language.md#subscriptions,
   specs/HostRuntime.md#subscriptions).
+- Store listeners: `GesHostBuilder.WithStoreListener(type, listener)` (Swift `withStoreListener(_:for:)`) with
+  `IGesStoreListener.StoreChanged` (Swift `GesStoreListener.storeChanged`) hears the entries each commit created,
+  changed and removed in a type the host owns, in application order and before the watchers fire: blocks, accepted
+  change requests, compensations, store loads and the batches a native source reports. A throwing listener is
+  reported as `runtime.storeListenerFailure` and the commit stands. Subscriptions of the host's own types now count as
+  watches: they call the source's `WatchesChanged` for the first and the last holder and feed `IsWatched` and
+  `WatchedHandles` (specs/HostRuntime.md#store-listeners).
 - Store reads `@X[:keys]`, `[:values]` and `[:entries]` (also `@X(root)[…]`) that feed a `for` loop or an iterator
   chain, directly or through a `let` used only there, read the entries one at a time in key order instead of listing
   them first (specs/Language.md#lazy-store-reads). Resolvers may enumerate entries with their states

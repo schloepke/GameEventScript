@@ -1536,6 +1536,7 @@ receives the declarations, the host one resolver per type that reads state. Cont
 | change | `readonly struct GesHandleChange` with `Kind`, `Handle`, `State` and the constructors `(kind, handle)` and `(kind, handle, state)`; `enum GesHandleChangeKind { Created, Changed, Removed }` | `struct GesHandleChange` with `kind`, `handle`, `state`, `init(kind:handle:state:)`; `enum GesHandleChangeKind` with `created`, `changed`, `removed` |
 | reports | `GameEventScriptHost.ReportChanges(changes)` | `reportChanges(_:) throws` |
 | watches | `IGesHandleResolver.WatchesChanged(host)` (default nothing), `GameEventScriptHost.IsWatched(typeName)`, `WatchedHandles(typeName)` returning `IReadOnlyList<GesHandle>?` | `watchesChanged(_:) throws` (default nothing), `isWatched(_:)`, `watchedHandles(_:)` returning `[GesHandle]?` |
+| store listener *(Since: Unreleased)* | `GesHostBuilder.WithStoreListener(type, listener)` with `interface IGesStoreListener { void StoreChanged(typeName, created, changed, removed) }` ([store listeners](HostRuntime.md#store-listeners)) | `withStoreListener(_:for:) throws` with `protocol GesStoreListener` and `storeChanged(_:created:changed:removed:) throws` |
 | host library | `static class GesHostLibrary` with `Namespace`, `Types`, `Catalog(next)`, `Extensions(next)` | `enum GesHostLibrary` with `namespace`, `types`, `catalog(next:)`, `extensions(next:)` |
 
 - A type takes one registration: `WithHandleResolver`, `WithHandleStorage` and `WithHandleSource` throw
@@ -1548,7 +1549,13 @@ receives the declarations, the host one resolver per type that reads state. Cont
   nothing. A change of a type without a native source (the host's own storage included) and a change without a handle
   are invalid arguments. A report state is always Nothing: the host reads the new states from the source.
 - `WatchedHandles` lists the watched entries and roots distinct and in key order, empty when nothing is watched and
-  null (Swift nil) when a send watches the whole store. A throwing `WatchesChanged` is reported to the observer.
+  null (Swift nil) when a send or a store subscription watches the whole store. `IsWatched` and `WatchedHandles` count
+  the subscriptions of the host's own types like watches. A throwing `WatchesChanged` is reported to the observer.
+- `WithStoreListener` takes one listener per type the host owns and throws `ArgumentException` (Swift
+  `GesApiError.invalidArgument`) for a second listener, the type `Transaction`, and a type with a change route or a
+  cache resolver; `WithChangeRoute` and `WithHandleResolver` with a cache resolver refuse a type with a listener. The
+  key lists are valid only during the call. A throwing listener is reported to the observer as
+  `runtime.storeListenerFailure` and leaves the commit in place.
 - `GesHostLibrary` offers `:host.storage()` ([Language](Language.md#standard-host-library)): the host passes
   `Catalog` to the compiler and `Extensions` to the host, each in front of its own catalog or registry. Without the
   catalog a `host` call is `validate.missingCallable`. The Bridge extension registries reject an extension in the

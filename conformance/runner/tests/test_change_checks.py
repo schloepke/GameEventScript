@@ -112,13 +112,13 @@ class ChangeCheckTests(unittest.TestCase):
 
     def test_compare_checks_only_expected_channels(self):
         seen = []
-        observation = {'changeAnswers': [{'id': 1, 'author': 2, 'transaction': 1, 'status': 'applied'}], 'changeProposals': [], 'changeSends': [], 'compensations': [], 'subscriptions': []}
+        observation = {'changeAnswers': [{'id': 1, 'author': 2, 'transaction': 1, 'status': 'applied'}], 'changeProposals': [], 'changeSends': [], 'compensations': [], 'subscriptions': [], 'storeChanges': [], 'sourceWatches': []}
         change_checks.compare({}, observation, identity, lambda *args: seen.append(args))
         self.assertEqual([], seen)
         change_checks.compare({'changeAnswers': []}, observation, identity, lambda *args: seen.append(args))
         self.assertEqual([('/changeAnswers', [], observation['changeAnswers'])], seen)
         with self.assertRaises(InvalidDocument):
-            change_checks.compare({}, {'changeAnswers': None, 'changeProposals': [], 'changeSends': [], 'compensations': [], 'subscriptions': []}, identity, lambda *args: None)
+            change_checks.compare({}, {'changeAnswers': None, 'changeProposals': [], 'changeSends': [], 'compensations': [], 'subscriptions': [], 'storeChanges': [], 'sourceWatches': []}, identity, lambda *args: None)
 
 
     def test_subscriptions(self):
@@ -133,6 +133,25 @@ class ChangeCheckTests(unittest.TestCase):
                 change_checks.subscriptions([broken])
         with self.assertRaises(InvalidDocument):
             change_checks.subscriptions(None)
+
+    def test_store_changes_and_source_watches(self):
+        changes = [{'type': 'Unit', 'created': ['@Unit:1'], 'changed': [], 'removed': ['@Unit:2']}]
+        self.assertEqual(changes, change_checks.store_changes(changes))
+        for broken in ({'type': 'Unit', 'created': [], 'changed': []},
+                       {'type': '@Unit', 'created': [], 'changed': [], 'removed': []},
+                       {'type': 'Unit', 'created': ['@Other:1'], 'changed': [], 'removed': []},
+                       {'type': 'Unit', 'created': 'x', 'changed': [], 'removed': []}):
+            with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
+                change_checks.store_changes([broken])
+        watches = [{'type': 'Unit', 'watched': True, 'handles': None}, {'type': 'Unit', 'watched': False, 'handles': []},
+                   {'type': 'Unit', 'watched': True, 'handles': ['@Unit:3']}]
+        self.assertEqual(watches, change_checks.source_watches(watches))
+        for broken in ({'type': 'Unit', 'watched': 1, 'handles': None}, {'type': 'Unit', 'watched': True},
+                       {'type': 'Unit', 'watched': True, 'handles': ['@Other:3']}):
+            with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
+                change_checks.source_watches([broken])
+        with self.assertRaises(InvalidDocument):
+            change_checks.store_changes(None)
 
     def test_compensations_and_actions(self):
         items = [{'event': 'compensate', 'id': 3, 'route': 'owner', 'type': 'Unit'},

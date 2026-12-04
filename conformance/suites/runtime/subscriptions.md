@@ -21,7 +21,7 @@ tags: [stores, host, ownership, subscriptions]
 
 These cases verify how a host counts [subscriptions](../../../specs/HostRuntime.md#subscriptions): an instance's
 `subscribe` of a routed type is counted host-wide and reaches the route only for the first holder, `unsubscribe` and
-detachment for the last; the host's own store needs no subscription; a type without a route or behind a failing route
+detachment for the last; a subscription of the host's own store is always `true` and only counted; a type without a route or behind a failing route
 yields `false`; and a watch of a cache reports `true` only while a subscription covers it.
 
 ---
@@ -152,9 +152,10 @@ steps:
 
 ---
 
-## Test: the host's own store needs no subscription
+## Test: the host's own store is subscribed without a route
 
-A store the Program declares is always current: `subscribe` and `unsubscribe` do nothing and yield `true`.
+A store the Program declares is always current: `subscribe` yields `true` and is only counted, and `unsubscribe` yields
+`true` for a target the instance holds and `false` for any other.
 
 ### Case description
 
@@ -173,7 +174,7 @@ sources:
 module main
 record :Unit as { hp: :Number default 50 }
 handle @Unit of :Unit with id :Number integer between 1 and 99
-on Go { emit Out(a: subscribe @Unit, b: subscribe @Unit(1), c: unsubscribe @Unit) }
+on Go { emit Out(a: subscribe @Unit, b: subscribe @Unit(1), c: unsubscribe @Unit, d: unsubscribe @Unit(2)) }
 ```
 
 ### Steps
@@ -188,7 +189,7 @@ on Go { emit Out(a: subscribe @Unit, b: subscribe @Unit(1), c: unsubscribe @Unit
 gesBlock: expect
 steps:
   go:
-    local: [{ name: Out, args: [{ name: a, value: { type: ":Boolean", value: true } }, { name: b, value: { type: ":Boolean", value: true } }, { name: c, value: { type: ":Boolean", value: true } }] }]
+    local: [{ name: Out, args: [{ name: a, value: { type: ":Boolean", value: true } }, { name: b, value: { type: ":Boolean", value: true } }, { name: c, value: { type: ":Boolean", value: true } }, { name: d, value: { type: ":Boolean", value: false } }] }]
     subscriptions: []
 ```
 

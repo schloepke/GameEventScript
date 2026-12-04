@@ -216,6 +216,8 @@ public static class GesDiagnosticCodes
     public const string RuntimeNativeHandlerFailure = "runtime.nativeHandlerFailure";
     /// <summary>The publish sink threw; the outbound attempt is rejected while local dispatch is unchanged.</summary>
     public const string RuntimePublishSinkFailure = "runtime.publishSinkFailure";
+    /// <summary>A store listener threw; the commit and the sends it fires are unchanged.</summary>
+    public const string RuntimeStoreListenerFailure = "runtime.storeListenerFailure";
     /// <summary>
     /// An extension function threw an exception other than a deliberately reported
     /// <see cref="GesExtensionFaultException"/>.

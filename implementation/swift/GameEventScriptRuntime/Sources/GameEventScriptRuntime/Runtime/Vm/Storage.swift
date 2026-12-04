@@ -72,6 +72,15 @@ final class GesStorage {
     // The entries the latest commit inserted, changed or removed in stores with watchers; the host takes them after the commit.
     var events: [GesStoreEvent] = []
 
+    // The native store listeners by type name (specs/HostRuntime.md#store-listeners); a store takes its listener when it is
+    // created.
+    private var listeners: [String: any GesStoreListener] = [:]
+
+    func setListeners(_ listeners: [String: any GesStoreListener]) {
+        self.listeners = listeners
+        for store in stores.values { store.listener = listeners[store.type.name] }
+    }
+
     func store(_ typeName: String) -> GesInternalStore? { stores[typeName] }
 
     // Adds the route of a type another host owns; the builder checks that the host owns no source for it.
@@ -123,6 +132,7 @@ final class GesStorage {
     func declare(_ type: GesHandleType, _ hash: UInt64, _ entryBytes: Int64) -> (store: GesInternalStore, created: Bool)? {
         if let store = stores[type.name] { return store.hash == hash && store.maxEntryBytes == entryBytes ? (store, false) : nil }
         let store = GesInternalStore(type: type, hash: hash, entryBytes: entryBytes)
+        store.listener = listeners[type.name]
         stores[type.name] = store
         return (store, true)
     }
@@ -131,6 +141,7 @@ final class GesStorage {
     // the shadow of a native source, writable or read-only.
     func declareExternal(_ type: GesHandleType, _ source: (any GesHandleResolver)?, _ writable: Bool) -> GesInternalStore {
         let store = GesInternalStore(type: type, source: source, writable: writable)
+        store.listener = listeners[type.name]
         stores[type.name] = store
         if source is any GesHandleSource && writable { self.writable.append(store) }
         return store
@@ -468,7 +479,7 @@ final class GesStorage {
         var slot = store.find(key)
         if !row.exists {
             if slot < 0 { return }
-            if store.watchers > 0 { events.append(.init(store: store, key: key, kind: .remove)) }
+            if store.recordsEvents { events.append(.init(store: store, key: key, kind: .remove)) }
             vm?.forgetHandleState(key, store.source == nil ? store.revision(slot) : -1, true)
             store.remove(slot)
             return
@@ -479,7 +490,7 @@ final class GesStorage {
             slot = store.insert(~slot, key)
             vm?.forgetHandleState(key, -1, true)
             store.write(slot, fields, row.newBytes, true)
-            if store.watchers > 0 { events.append(.init(store: store, key: key, kind: .insert)) }
+            if store.recordsEvents { events.append(.init(store: store, key: key, kind: .insert)) }
             return
         }
         var changed = false
@@ -490,7 +501,7 @@ final class GesStorage {
         }
         if changed { vm?.forgetHandleState(key, store.source == nil ? store.revision(slot) : -1, false) }
         store.write(slot, fields, row.newBytes, changed)
-        if changed && store.watchers > 0 { events.append(.init(store: store, key: key, kind: .change)) }
+        if changed && store.recordsEvents { events.append(.init(store: store, key: key, kind: .change)) }
     }
 
     // Checks every entry a block leaves in an external store against the state schema and takes its normalized fields;

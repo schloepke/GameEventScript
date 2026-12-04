@@ -116,6 +116,18 @@ internal sealed class GesStorage
         return false;
     }
 
+    // The native store listeners by type name (specs/HostRuntime.md#store-listeners); a store takes its listener when it is
+    // created.
+    private Dictionary<string, IGesStoreListener>? _listeners;
+
+    internal void SetListeners(Dictionary<string, IGesStoreListener> listeners)
+    {
+        _listeners = listeners;
+        foreach (var store in _stores.Values) store.Listener = Listener(store.Type.Name);
+    }
+
+    private IGesStoreListener? Listener(string typeName) => _listeners is not null && _listeners.TryGetValue(typeName, out var listener) ? listener : null;
+
     internal GesInternalStore? Store(string typeName) => _stores.TryGetValue(typeName, out var store) ? store : null;
 
     // Whether a handle type name is one of the host's internal types, the built-in `@Transaction` included.
@@ -127,7 +139,7 @@ internal sealed class GesStorage
     {
         created = false;
         if (_stores.TryGetValue(type.Name, out var store)) return store.Hash == hash && store.MaxEntryBytes == entryBytes ? store : null;
-        store = new GesInternalStore(type, hash, entryBytes);
+        store = new GesInternalStore(type, hash, entryBytes) { Listener = Listener(type.Name) };
         _stores.Add(type.Name, store);
         created = true;
         return store;
@@ -137,7 +149,7 @@ internal sealed class GesStorage
     // the shadow of a native source, writable or read-only.
     internal GesInternalStore DeclareExternal(GesHandleType type, IGesHandleResolver? source, bool writable)
     {
-        var store = new GesInternalStore(type, source, writable);
+        var store = new GesInternalStore(type, source, writable) { Listener = Listener(type.Name) };
         _stores.Add(type.Name, store);
         if (source is IGesHandleSource && writable) _writable.Add(store);
         return store;
@@ -532,7 +544,7 @@ internal sealed class GesStorage
         if (!row.Exists)
         {
             if (slot < 0) return;
-            if (store.Watchers > 0) Events.Add(new(store, row.Key, GesStoreEventKind.Remove));
+            if (store.RecordsEvents) Events.Add(new(store, row.Key, GesStoreEventKind.Remove));
             vm?.ForgetHandleState(row.Key, store.Source is null ? store.Revision(slot) : -1, true);
             store.Remove(slot);
             return;
@@ -545,7 +557,7 @@ internal sealed class GesStorage
             slot = store.Insert(~slot, row.Key);
             vm?.ForgetHandleState(row.Key, -1, true);
             store.Write(slot, fields, row.NewBytes, true);
-            if (store.Watchers > 0) Events.Add(new(store, row.Key, GesStoreEventKind.Insert));
+            if (store.RecordsEvents) Events.Add(new(store, row.Key, GesStoreEventKind.Insert));
             return;
         }
 
@@ -553,7 +565,7 @@ internal sealed class GesStorage
         for (var field = 0; field < fields.Length && !changed; field++) changed = !fields[field].EqualsValue(in store.Field(slot, field));
         if (changed) vm?.ForgetHandleState(row.Key, store.Source is null ? store.Revision(slot) : -1, false);
         store.Write(slot, fields, row.NewBytes, changed);
-        if (changed && store.Watchers > 0) Events.Add(new(store, row.Key, GesStoreEventKind.Change));
+        if (changed && store.RecordsEvents) Events.Add(new(store, row.Key, GesStoreEventKind.Change));
     }
 
     // Checks every entry a block leaves in an external store against the state schema and takes its normalized fields;

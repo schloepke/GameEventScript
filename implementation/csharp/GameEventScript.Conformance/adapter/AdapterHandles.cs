@@ -14,6 +14,9 @@ internal sealed class AdapterHandles
     // The states the sources hold apart from the scripted answers: what a host committed or a step reported; Nothing for a
     // removed entry. They answer reads in place of the scripted answers.
     private readonly Dictionary<GesHandle, GesValue> _states = new();
+    // What the store listeners heard and what the scripted sources read of their watches, in call order, for one phase.
+    private readonly List<object> _storeChanges = new();
+    private readonly List<object> _sourceWatches = new();
 
     private AdapterHandles(JsonElement store) => _store = store;
 
@@ -41,8 +44,11 @@ internal sealed class AdapterHandles
             "participants",
             "changeTimeoutMicroseconds",
             "compensationWindowMicroseconds",
-            "routes");
+            "routes",
+            "listeners");
         AdapterChanges.Validate(store);
+        if (store.GetProperty("listeners").ValueKind != JsonValueKind.Object || store.GetProperty("listeners").EnumerateObject().Any(item => item.Value.GetString() is not ("record" or "fail")))
+            throw new ArgumentException("Invalid store listeners.");
         _ = Parse(store.GetProperty("schemas"));
         if (store.GetProperty("access").ValueKind != JsonValueKind.Object) throw new ArgumentException("Invalid access marks.");
         foreach (var mark in store.GetProperty("access").EnumerateObject()) _ = Access(mark.Value.GetString());
@@ -134,13 +140,28 @@ internal sealed class AdapterHandles
             if (routed.TryGetProperty(type.Name, out _) && !caches.Contains(type.Name)) continue;
             if (stores.TryGetValue(type.Name, out var store)) builder.WithHandleResolver(type, store);
             else if (sources.Contains(type.Name))
-                builder.WithHandleSource(type, new ScriptedSource(new ScriptedResolver(type.Name, answers, refAnswers, lists, calls, null, _waiters, _states, streams.Contains(type.Name)), _states));
+                builder.WithHandleSource(type, new ScriptedSource(new ScriptedResolver(type.Name, answers, refAnswers, lists, calls, null, _waiters, _states, streams.Contains(type.Name), _sourceWatches), _states));
             else if (selected is null || selected.Contains(type.Name))
             {
                 var cache = caches.Contains(type.Name) ? held : null;
-                builder.WithHandleResolver(type, new ScriptedResolver(type.Name, answers, refAnswers, lists, calls, cache, _waiters, _states, streams.Contains(type.Name)));
+                builder.WithHandleResolver(type, new ScriptedResolver(type.Name, answers, refAnswers, lists, calls, cache, _waiters, _states, streams.Contains(type.Name), _sourceWatches));
             }
         }
+
+        foreach (var item in _store.GetProperty("listeners").EnumerateObject())
+            builder.WithStoreListener(item.Name, new RecordingListener(_storeChanges, item.Value.GetString() == "fail"));
+    }
+
+    internal void Clear()
+    {
+        _storeChanges.Clear();
+        _sourceWatches.Clear();
+    }
+
+    internal void Capture(Dictionary<string, object> observation)
+    {
+        observation["storeChanges"] = _storeChanges.ToArray();
+        observation["sourceWatches"] = _sourceWatches.ToArray();
     }
 
     // Checks one reported batch: each change names a handle, its kind and, unless removed, its record literal.
@@ -259,8 +280,21 @@ internal sealed class AdapterHandles
         HashSet<string>? held,
         List<IGesHandleWaiter> waiters,
         Dictionary<GesHandle, GesValue> states,
-        bool streams) : IGesHandleResolver
+        bool streams,
+        List<object> watches) : IGesHandleResolver
     {
+        /// <summary>Records what the host reports as watched or subscribed of this type after a change of its watches.</summary>
+        public void WatchesChanged(GameEventScriptHost host)
+        {
+            var handles = host.WatchedHandles(type);
+            watches.Add(new Dictionary<string, object?>
+            {
+                ["type"] = type,
+                ["watched"] = host.IsWatched(type),
+                ["handles"] = handles?.Select(handle => handle.ToString()).ToArray(),
+            });
+        }
+
         /// <summary>A cache when the case declares the type's resolver one, otherwise authoritative.</summary>
         public GesHandleAuthority Authority => held is null ? GesHandleAuthority.Authoritative : GesHandleAuthority.Cache;
 
@@ -402,6 +436,8 @@ internal sealed class AdapterHandles
     {
         public GesHandleAuthority Authority => GesHandleAuthority.Authoritative;
 
+        public void WatchesChanged(GameEventScriptHost host) => answers.WatchesChanged(host);
+
         public IReadOnlyList<GesHandle>? Handles(GesHandle? root) => answers.Handles(root);
 
         public IEnumerable<(GesHandle Handle, GesValue State)>? Enumerate(GesHandle? root) => answers.Enumerate(root);
@@ -413,6 +449,22 @@ internal sealed class AdapterHandles
         public void Commit(IReadOnlyList<GesHandleChange> changes)
         {
             foreach (var change in changes) states[change.Handle] = change.Kind == GesHandleChangeKind.Removed ? default : change.State;
+        }
+    }
+
+    // Records each call of the host's store listener; a failing one throws after recording.
+    private sealed class RecordingListener(List<object> calls, bool fail) : IGesStoreListener
+    {
+        public void StoreChanged(string typeName, IReadOnlyList<GesHandle> created, IReadOnlyList<GesHandle> changed, IReadOnlyList<GesHandle> removed)
+        {
+            calls.Add(new Dictionary<string, object>
+            {
+                ["type"] = typeName,
+                ["created"] = created.Select(handle => handle.ToString()).ToArray(),
+                ["changed"] = changed.Select(handle => handle.ToString()).ToArray(),
+                ["removed"] = removed.Select(handle => handle.ToString()).ToArray(),
+            });
+            if (fail) throw new InvalidOperationException("The case's store listener of @" + typeName + " fails.");
         }
     }
 }

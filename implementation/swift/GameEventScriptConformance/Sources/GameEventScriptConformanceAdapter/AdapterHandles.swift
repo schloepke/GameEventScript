@@ -12,6 +12,8 @@ struct AdapterHandles {
     // The states the sources hold apart from the scripted answers: what a host committed or a step reported; Nothing for a
     // removed entry. They answer reads in place of the scripted answers.
     private let states = ScriptedStates()
+    // What the store listeners heard and what the scripted sources read of their watches, in call order, for one phase.
+    private let records = ScriptedRecords()
 
     private init(_ store: Input) { self.store = store }
 
@@ -22,10 +24,13 @@ struct AdapterHandles {
             store,
             [
                 "schemas", "hostSchemas", "resolvers", "answers", "refAnswers", "resolveRefs", "stores", "lists", "enumerable", "caches", "held", "access", "sources", "streams", "validators", "participants", "changeTimeoutMicroseconds",
-                "compensationWindowMicroseconds", "routes",
+                "compensationWindowMicroseconds", "routes", "listeners",
             ]
         )
         try AdapterChanges.validate(store)
+        guard let listeners = try store.required("listeners").objectValue, listeners.allSatisfy({ ["record", "fail"].contains($0.value.stringValue) }) else {
+            throw ConformanceExecutionError.invalidInput("Invalid store listeners.")
+        }
         _ = try parse(store.required("schemas"))
         guard let marks = try store.required("access").objectValue else { throw ConformanceExecutionError.invalidInput("Invalid access marks.") }
         for mark in marks { _ = try Self.access(mark.value.stringValue) }
@@ -102,11 +107,24 @@ struct AdapterHandles {
             if let read = stores[type.name] {
                 try builder.withHandleResolver(read, for: type)
             } else if sources.contains(type.name) {
-                try builder.withHandleSource(ScriptedSource(ScriptedResolver(type.name, shared, nil, waiters, states, streams: streams.contains(type.name)), states), for: type)
+                try builder.withHandleSource(ScriptedSource(ScriptedResolver(type.name, shared, nil, waiters, states, records, streams: streams.contains(type.name)), states), for: type)
             } else if selected?.contains(type.name) ?? true {
-                try builder.withHandleResolver(ScriptedResolver(type.name, shared, caches.contains(type.name) ? held : nil, waiters, states, streams: streams.contains(type.name)), for: type)
+                try builder.withHandleResolver(ScriptedResolver(type.name, shared, caches.contains(type.name) ? held : nil, waiters, states, records, streams: streams.contains(type.name)), for: type)
             }
         }
+        for item in try store.required("listeners").objectValue ?? [] {
+            try builder.withStoreListener(RecordingListener(records, fail: item.value.stringValue == "fail"), for: item.key)
+        }
+    }
+
+    func clear() {
+        records.storeChanges.removeAll()
+        records.sourceWatches.removeAll()
+    }
+
+    func capture(_ observation: inout [String: Any]) {
+        observation["storeChanges"] = records.storeChanges
+        observation["sourceWatches"] = records.sourceWatches
     }
 
     // Checks one reported batch: each change names a handle, its kind and, unless removed, its record literal.
@@ -215,6 +233,12 @@ private final class ScriptedStates {
     var values: [GesHandle: GesValue] = [:]
 }
 
+// What the store listeners heard and what the scripted sources read of their watches, in call order.
+private final class ScriptedRecords {
+    var storeChanges: [[String: Any]] = []
+    var sourceWatches: [[String: Any]] = []
+}
+
 // The case's answers, listings and read counts, which the resolvers of all types share.
 private final class ScriptedAnswers {
     let answers: [GesHandle: [Input]]
@@ -238,15 +262,23 @@ private final class ScriptedResolver: GesHandleResolver {
     private let held: Set<String>?
     private let waiters: ScriptedWaiters
     private let states: ScriptedStates
+    private let records: ScriptedRecords
     private let streams: Bool
 
-    init(_ type: String, _ shared: ScriptedAnswers, _ held: Set<String>?, _ waiters: ScriptedWaiters, _ states: ScriptedStates, streams: Bool) {
+    init(_ type: String, _ shared: ScriptedAnswers, _ held: Set<String>?, _ waiters: ScriptedWaiters, _ states: ScriptedStates, _ records: ScriptedRecords, streams: Bool) {
         self.type = type
         self.shared = shared
         self.held = held
         self.waiters = waiters
         self.states = states
+        self.records = records
         self.streams = streams
+    }
+
+    // Records what the host reports as watched or subscribed of this type after a change of its watches.
+    func watchesChanged(_ host: GameEventScriptHost) throws {
+        let handles = nullable(host.watchedHandles(type)?.map { String(describing: $0) })
+        records.sourceWatches.append(["type": type, "watched": host.isWatched(type), "handles": handles])
     }
 
     // A cache when the case declares the type's resolver one, otherwise authoritative.
@@ -377,6 +409,8 @@ private final class ScriptedSource: GesHandleSource {
 
     var authority: GesHandleAuthority { .authoritative }
 
+    func watchesChanged(_ host: GameEventScriptHost) throws { try answers.watchesChanged(host) }
+
     func handles(root: GesHandle?) throws -> [GesHandle]? { try answers.handles(root: root) }
 
     func enumerate(root: GesHandle?) throws -> GesHandleEnumeration? { try answers.enumerate(root: root) }
@@ -387,5 +421,22 @@ private final class ScriptedSource: GesHandleSource {
 
     func commit(_ changes: [GesHandleChange]) throws {
         for change in changes { states.values[change.handle] = change.kind == .removed ? .nothing : change.state }
+    }
+}
+
+// Records each call of the host's store listener; a failing one throws after recording.
+private final class RecordingListener: GesStoreListener {
+    private let records: ScriptedRecords
+    private let fail: Bool
+
+    init(_ records: ScriptedRecords, fail: Bool) {
+        self.records = records
+        self.fail = fail
+    }
+
+    func storeChanged(_ typeName: String, created: [GesHandle], changed: [GesHandle], removed: [GesHandle]) throws {
+        let texts = { (handles: [GesHandle]) in handles.map { String(describing: $0) } }
+        records.storeChanges.append(["type": typeName, "created": texts(created), "changed": texts(changed), "removed": texts(removed)])
+        if fail { throw ScriptedResolverError(description: "The case's store listener of @\(typeName) fails.") }
     }
 }

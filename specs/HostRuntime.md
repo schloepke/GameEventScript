@@ -216,8 +216,10 @@ instances hold the target, the instance is counted without a route call. `unsubs
 hold yields false. Otherwise the instance stops holding it and yields true; when it was the last holder, the host calls
 the route's `Unsubscribe(target)` (Swift `unsubscribe(_:)`), whose exceptions it ignores.
 
-**Own stores.** A type the host owns ([Ownership](Language.md#ownership)) is always current: `subscribe` and
-`unsubscribe` yield true and count nothing. A type without a route yields false, as does an operand that is no handle
+**Own stores.** A type the host owns ([Ownership](Language.md#ownership)) is always current, so it needs no route:
+`subscribe` yields true and counts the instance as holder, and `unsubscribe` follows the counting above without a route
+call. The host counts the distinct targets of each own type; a target's first and last holder change the
+[watches](#sources) its native source reads. A type without a route yields false, as does an operand that is no handle
 of a type with state, outside a running instance, or during an active random-scope fault.
 
 **Release.** Detaching an instance, also after a failed initialization, releases its targets as `unsubscribe` does. A
@@ -576,15 +578,38 @@ SHA digests.
   an entry reports it before the host's next frame, so the reads and watchers of one frame see one state. The host keeps
   the states it read for one handler invocation and asks the source again after a report.
 - **Watches.** When a [deferred send](Language.md#deferred-sends) starts or stops watching a type with a native source,
-  the host calls the source's `WatchesChanged(host)` (Swift `watchesChanged(_:)`, default nothing), so it can report
-  only what is watched: `IsWatched(typeName)` tells whether a send watches the type, `WatchedHandles(typeName)` lists the
-  watched entries and roots in key order, or none (C# null, Swift nil) when a send watches the whole store. A throwing
+  or a [subscription](#subscriptions) target of the type gains its first or loses its last holder, the host calls the
+  source's `WatchesChanged(host)` (Swift `watchesChanged(_:)`, default nothing), so it can report only what is watched
+  or subscribed: `IsWatched(typeName)` tells whether a send watches or a subscription holds the type,
+  `WatchedHandles(typeName)` lists the watched or subscribed entries and roots in key order, or none (C# null, Swift nil)
+  when a send watches or a subscription holds the whole store. A source need not tell watches from subscriptions. A throwing
   `WatchesChanged` is reported to the observer as `runtime.handleResolveFailed`. Whether `on creation of` or `on removal
   of` holds already as the send runs is a read of the entry, with the handler's party and the invocation's states: an entry
   answered *not visible* holds neither, so only a later change fires; a throwing source fails the handler with
   `runtime.handleResolveFailed`. `WatchedHandles` lists each entry once, without version, ref or projection.
 - **Network.** The side of a [network](Network.md#stores) that `owns` a type registers an authoritative resolver for it;
   a cache is an argument error.
+
+### Store listeners
+
+> **Since: Unreleased**
+
+A *store listener* is native code that hears the changes of one type the host owns, for example a connection that
+pushes them to its subscribers. The builder registers it with `WithStoreListener(typeName, listener)` (Swift
+`withStoreListener(_:for:)`), one per type: a second listener for the type, the type `Transaction`, and a type with a
+change route or a cache resolver in the builder are argument errors, as is a later route or cache resolver for a type
+with a listener. An internal type is named before a Program declares it.
+
+- **Calls.** After each commit that changed the type, the host calls the listener's `StoreChanged(typeName, created,
+  changed, removed)` (Swift `storeChanged(_:created:changed:removed:)`) once, with the keys of the entries the commit
+  created, changed and removed, each list in application order. A commit is a transaction block, an accepted
+  [change request](#change-requests), a [compensation](#compensation) or a [store load](#loading-stores); a batch a
+  native source [reports](#sources) counts as one commit too. A commit that leaves the type unchanged calls nothing.
+  The host owns the lists; they are valid only during the call.
+- **Order.** The listeners hear a commit before its watchers fire, one call per changed type in the order the commit
+  first changed each type.
+- **Failure.** A fatal exception propagates like one of a native handler. Any other exception is reported to the
+  observer as `runtime.storeListenerFailure`; the commit stands and the host goes on.
 
 ## Storage
 

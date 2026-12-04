@@ -157,10 +157,62 @@ public sealed partial class GameEventScriptHost
         return true;
     }
 
+    // The keys one listener call hands over, reused, and the stores whose listener heard the latest commit.
+    private readonly List<GesHandle> _listenedCreated = [];
+    private readonly List<GesHandle> _listenedChanged = [];
+    private readonly List<GesHandle> _listenedRemoved = [];
+    private readonly List<GesInternalStore> _listenedStores = [];
+
+    // Hands each listener the entries the latest commit or reported batch created, changed and removed in its store, in
+    // application order, before any send fires (specs/HostRuntime.md#store-listeners).
+    private void NotifyListeners(List<GesStoreEvent> events)
+    {
+        var stores = _listenedStores;
+        for (var start = 0; start < events.Count; start++)
+        {
+            var store = events[start].Store;
+            if (store.Listener is not { } listener || stores.Contains(store)) continue;
+            stores.Add(store);
+            for (var index = start; index < events.Count; index++)
+            {
+                var change = events[index];
+                if (!ReferenceEquals(change.Store, store)) continue;
+                (change.Kind switch { GesStoreEventKind.Insert => _listenedCreated, GesStoreEventKind.Remove => _listenedRemoved, _ => _listenedChanged }).Add(change.Key);
+            }
+
+            _callbackDepth++;
+            try
+            {
+                listener.StoreChanged(store.Type.Name, _listenedCreated, _listenedChanged, _listenedRemoved);
+            }
+            catch (GesFatalRuntimeException)
+            {
+                stores.Clear();
+                events.Clear();
+                throw;
+            }
+            catch (Exception exception)
+            {
+                _observer?.RuntimeError(CreateRuntimeDiagnostic(GesDiagnosticCodes.RuntimeStoreListenerFailure,
+                    $"The listener of @{store.Type.Name} failed.", GesRuntimeExceptionText.Describe(exception)));
+            }
+            finally
+            {
+                _callbackDepth--;
+                _listenedCreated.Clear();
+                _listenedChanged.Clear();
+                _listenedRemoved.Clear();
+            }
+        }
+
+        stores.Clear();
+    }
+
     // Fires the deferred sends that watch the entries the latest commit changed: sends in setup order, entries in key order.
     internal void FireStoreWatchers()
     {
         var events = Storage.Events;
+        if (events.Count > 0) NotifyListeners(events);
         if (_watchers is not { Count: > 0 } watchers)
         {
             events.Clear();

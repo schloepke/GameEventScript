@@ -678,6 +678,7 @@ static class GameEventScript.Api.GesDiagnosticCodes
   field static System.String RuntimeRandomScopeImbalance
   field static System.String RuntimeRandomStackUnderflow
   field static System.String RuntimeRegisterOverflow
+  field static System.String RuntimeStoreListenerFailure
   field static System.String RuntimeUnhandledFailure
   field static System.String RuntimeVmStateConflict
   field static System.String ValidateBoundEntryArgument
@@ -1036,6 +1037,7 @@ sealed class GameEventScript.Api.GesHostBuilder
   method GameEventScript.Api.GesHostBuilder WithRuntimeLimits(GameEventScript.Api.GesRuntimeLimits limits)
   method GameEventScript.Api.GesHostBuilder WithRuntimeObserver(GameEventScript.Api.IGesRuntimeObserver observer)
   method GameEventScript.Api.GesHostBuilder WithStorageLimit(System.Int64 bytes)
+  method GameEventScript.Api.GesHostBuilder WithStoreListener(System.String typeName, GameEventScript.Api.IGesStoreListener listener)
 static class GameEventScript.Api.GesHostLibrary
   field static System.String Namespace
   method static GameEventScript.Api.IGesExtensionRegistry Extensions(GameEventScript.Api.IGesExtensionRegistry next)
@@ -1949,6 +1951,8 @@ interface GameEventScript.Api.IGesRuntimeObserver
   method System.Void TransactionRejected(System.Int64 id, GameEventScript.Api.GesTransactionReason reason)
 interface GameEventScript.Api.IGesStoreFiles
   method System.String Read(System.String root, System.String path)
+interface GameEventScript.Api.IGesStoreListener
+  method System.Void StoreChanged(System.String typeName, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> created, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> changed, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> removed)
 interface GameEventScript.Api.IGesStoreSource
   method GameEventScript.Api.GesStoreFile Read(GameEventScript.Api.GesHandle root, System.String path)
 static class GameEventScript.CSharpBridge.GesBridgeContextExtensions

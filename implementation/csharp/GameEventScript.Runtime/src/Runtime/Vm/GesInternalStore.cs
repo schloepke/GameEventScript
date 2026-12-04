@@ -105,8 +105,17 @@ internal sealed class GesInternalStore : IGesHandleResolver
     // Whether the host applied a reported batch of the store's native source; printing a read-only source waits for one.
     internal bool Reported { get; set; }
 
-    // The deferred sends that watch the store; a commit records its events only while there is one.
+    // The deferred sends that watch the store.
     internal int Watchers { get; set; }
+
+    // The distinct targets of the store that subscriptions hold (specs/HostRuntime.md#subscriptions).
+    internal int Subscriptions { get; set; }
+
+    // The native listener of the store's changes (specs/HostRuntime.md#store-listeners).
+    internal IGesStoreListener? Listener { get; set; }
+
+    // Whether a commit records the store's events: while a send watches it or a listener hears it.
+    internal bool RecordsEvents => Watchers > 0 || Listener is not null;
 
     // The logical bytes of all entries.
     internal long Bytes { get; private set; }

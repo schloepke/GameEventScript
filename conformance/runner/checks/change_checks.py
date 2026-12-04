@@ -17,7 +17,7 @@ TAG = re.compile(r'[a-z][A-Za-z0-9]*\Z')
 VALIDATOR_DECISIONS = ('accept', 'undecided', 'fail')
 PARTICIPANT_DECISIONS = ('accept', 'later', 'fail')
 # The observation fields of one runtime phase.
-FIELDS = ('changeAnswers', 'changeProposals', 'changeSends', 'compensations', 'subscriptions')
+FIELDS = ('changeAnswers', 'changeProposals', 'changeSends', 'compensations', 'subscriptions', 'storeChanges', 'sourceWatches')
 # The reasons a compensation fails with (specs/HostRuntime.md#compensation); `none` is a compensated request.
 COMPENSATION_REASONS = ('conflict', 'expired', 'notFound', 'notCompensable', 'unreachable', 'ownerLimit')
 # Verbs whose operation carries an operand.
@@ -190,6 +190,45 @@ def subscriptions(raw):
     return raw
 
 
+def handle_texts(raw, type_name, label):
+    if not isinstance(raw, list) or any(not isinstance(text, str) or not HANDLE.fullmatch(text) or not text.startswith('@' + type_name + ':') for text in raw):
+        raise InvalidDocument(label + ' lists handles of @' + type_name + ' in their text form')
+
+
+def store_changes(raw):
+    """The calls of the host's store listeners during one phase, in call order (specs/HostRuntime.md#store-listeners): the
+    handle type without @ and the created, changed and removed entries in application order."""
+    if not isinstance(raw, list):
+        raise InvalidDocument('Expected a store change sequence')
+    for item in raw:
+        closed(item, {'type', 'created', 'changed', 'removed'}, 'store change')
+        if item.keys() != {'type', 'created', 'changed', 'removed'}:
+            raise InvalidDocument('A store change has type, created, changed and removed')
+        if not isinstance(item['type'], str) or not TYPE_NAME.fullmatch(item['type']):
+            raise InvalidDocument('A store change names a handle type without @')
+        for key in ('created', 'changed', 'removed'):
+            handle_texts(item[key], item['type'], 'A store change ' + key)
+    return raw
+
+
+def source_watches(raw):
+    """What the scripted native sources read when their watches changed during one phase, in call order
+    (specs/HostRuntime.md#sources): the handle type without @, `IsWatched` and `WatchedHandles`, null for the whole store."""
+    if not isinstance(raw, list):
+        raise InvalidDocument('Expected a source watch sequence')
+    for item in raw:
+        closed(item, {'type', 'watched', 'handles'}, 'source watch')
+        if item.keys() != {'type', 'watched', 'handles'}:
+            raise InvalidDocument('A source watch has type, watched and handles')
+        if not isinstance(item['type'], str) or not TYPE_NAME.fullmatch(item['type']):
+            raise InvalidDocument('A source watch names a handle type without @')
+        if not isinstance(item['watched'], bool):
+            raise InvalidDocument('A source watch tells whether the type is watched')
+        if item['handles'] is not None:
+            handle_texts(item['handles'], item['type'], 'A source watch')
+    return raw
+
+
 def sends(raw, value):
     if not isinstance(raw, list):
         raise InvalidDocument('Expected a change send sequence')
@@ -278,16 +317,22 @@ def validate(exp, value):
         compensations(exp['compensations'])
     if 'subscriptions' in exp:
         subscriptions(exp['subscriptions'])
+    if 'storeChanges' in exp:
+        store_changes(exp['storeChanges'])
+    if 'sourceWatches' in exp:
+        source_watches(exp['sourceWatches'])
 
 
 def compare(exp, obs, value, check):
-    """The answers, proposals, sends, compensations and subscriptions of one phase, in the order the host gave them; an expectation without them checks
-    none."""
+    """The answers, proposals, sends, compensations, subscriptions, store changes and source watches of one phase, in the
+    order the host gave them; an expectation without them checks none."""
     observed_answers = answers(obs.get('changeAnswers'), False)
     observed_proposals = proposals(obs.get('changeProposals'), value)
     observed_sends = sends(obs.get('changeSends'), value)
     observed_compensations = compensations(obs.get('compensations'))
     observed_subscriptions = subscriptions(obs.get('subscriptions'))
+    observed_store_changes = store_changes(obs.get('storeChanges'))
+    observed_source_watches = source_watches(obs.get('sourceWatches'))
     if 'changeAnswers' in exp:
         check('/changeAnswers', exp['changeAnswers'], observed_answers)
     if 'changeProposals' in exp:
@@ -298,3 +343,7 @@ def compare(exp, obs, value, check):
         check('/compensations', exp['compensations'], observed_compensations)
     if 'subscriptions' in exp:
         check('/subscriptions', exp['subscriptions'], observed_subscriptions)
+    if 'storeChanges' in exp:
+        check('/storeChanges', exp['storeChanges'], observed_store_changes)
+    if 'sourceWatches' in exp:
+        check('/sourceWatches', exp['sourceWatches'], observed_source_watches)

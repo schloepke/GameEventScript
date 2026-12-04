@@ -57,6 +57,9 @@ public final class GameEventScriptHost {
     var instanceSubscriptions: [Int64: Set<GesSubscriptionTarget>] = [:]
     // The host-wide count of instances per target, with the route that accepted it.
     var subscriptionCounts: [GesSubscriptionTarget: (route: any GesChangeRoute, count: Int)] = [:]
+    // The host-wide count of holders per target of a store the host owns; its native source hears 0→1 and 1→0 as a change
+    // of its watches.
+    var ownedSubscriptions: [GesSubscriptionTarget: Int] = [:]
     // The watchers one commit fires, reused so that a commit allocates no copy of the watcher list.
     private var firingWatchers: [GesWatcher] = []
     // The resolvers by handle type name: those the builder registered, the transaction log and the internal store of each
@@ -1716,8 +1719,45 @@ extension GameEventScriptHost {
         return true
     }
 
+    // Hands each listener the entries the latest commit or reported batch created, changed and removed in its store, in
+    // application order, before any send fires (specs/HostRuntime.md#store-listeners). A fatal error ends the running
+    // handler, as a native publish's fault does; any other error is reported to the observer.
+    private func notifyListeners() {
+        let events = storage.events
+        var heard: [GesInternalStore] = []
+        for start in events.indices {
+            let store = events[start].store
+            guard let listener = store.listener, !heard.contains(where: { $0 === store }) else { continue }
+            heard.append(store)
+            var created: [GesHandle] = []
+            var changed: [GesHandle] = []
+            var removed: [GesHandle] = []
+            for index in start..<events.count where events[index].store === store {
+                switch events[index].kind {
+                case .insert: created.append(events[index].key)
+                case .remove: removed.append(events[index].key)
+                case .change: changed.append(events[index].key)
+                }
+            }
+            callbackDepth += 1
+            defer { callbackDepth -= 1 }
+            do {
+                try listener.storeChanged(store.type.name, created: created, changed: changed, removed: removed)
+            } catch let fault as any GesFatalRuntimeError {
+                if activeHandler != nil {
+                    if pendingFault == nil { pendingFault = GesRuntimeError(diagnostic: fault.diagnostic) }
+                } else {
+                    observer?.runtimeError(fault.diagnostic)
+                }
+            } catch {
+                observer?.runtimeError(runtimeDiagnostic(GesDiagnosticCodes.runtimeStoreListenerFailure, error: error))
+            }
+        }
+    }
+
     // Fires the deferred sends that watch the entries the latest commit changed: sends in setup order, entries in key order.
     func fireStoreWatchers() {
+        if !storage.events.isEmpty { notifyListeners() }
         if watchers.isEmpty {
             storage.events.removeAll(keepingCapacity: true)
             return
@@ -2021,24 +2061,37 @@ extension GameEventScriptHost {
         reports.append(batch)
     }
 
-    /// Returns whether a deferred send of this host watches the store of a handle type now.
+    /// Returns whether a deferred send of this host watches the store of a handle type now, or a subscription holds it
+    /// (specs/HostRuntime.md#subscriptions).
     ///
     /// - Parameter typeName: The handle type name without `@`.
-    /// - Returns: Whether a send watches the type, one of its entries or the parts of one root.
-    public func isWatched(_ typeName: String) -> Bool { (storage.store(typeName)?.watchers ?? 0) > 0 }
+    /// - Returns: Whether a send watches or a subscription holds the type, one of its entries or the parts of one root.
+    public func isWatched(_ typeName: String) -> Bool {
+        guard let store = storage.store(typeName) else { return false }
+        return store.watchers > 0 || store.subscriptions > 0
+    }
 
-    /// Returns the entries of a handle type that deferred sends of this host watch now, so a native source reports only
-    /// those (`GesHandleResolver.watchesChanged(_:)`).
+    /// Returns the entries of a handle type that deferred sends of this host watch or subscriptions hold now, so a native
+    /// source reports only those (`GesHandleResolver.watchesChanged(_:)`).
     ///
     /// - Parameter typeName: The handle type name without `@`.
-    /// - Returns: The watched entries and the roots whose parts are watched, distinct and in key order; empty when nothing
-    ///   is watched, and nil when a send watches the whole store.
+    /// - Returns: The watched or subscribed entries and the roots whose parts are watched or subscribed, distinct and in key
+    ///   order; empty when nothing is watched or subscribed, and nil when a send watches or a subscription holds the whole
+    ///   store.
     public func watchedHandles(_ typeName: String) -> [GesHandle]? {
-        guard let store = storage.store(typeName), store.watchers > 0 else { return [] }
+        guard let store = storage.store(typeName), store.watchers > 0 || store.subscriptions > 0 else { return [] }
         var handles: [GesHandle] = []
-        for watcher in watchers where watcher.watching && watcher.store === store {
-            guard let key = watcher.key else { return nil }
-            handles.append(key.hasVersion || !key.ref.isNothing || !key.projection.isEmpty ? key.withView(.nothing, "") : key)
+        if store.watchers > 0 {
+            for watcher in watchers where watcher.watching && watcher.store === store {
+                guard let key = watcher.key else { return nil }
+                handles.append(key.hasVersion || !key.ref.isNothing || !key.projection.isEmpty ? key.withView(.nothing, "") : key)
+            }
+        }
+        if store.subscriptions > 0 {
+            for target in ownedSubscriptions.keys where target.typeName == typeName {
+                guard let handle = target.handle else { return nil }
+                handles.append(handle)
+            }
         }
         handles.sort { GesHandle.compare($0, $1) < 0 }
         // Sorted, equal keys are neighbours.
@@ -2076,7 +2129,7 @@ extension GameEventScriptHost {
                 guard let store = storage.store(change.handle.typeName) else { continue }
                 store.reported = true
                 vm?.forgetHandleState(change.handle, -1, change.kind != .changed)
-                if store.watchers == 0 { continue }
+                if !store.recordsEvents { continue }
                 let kind: GesStoreEventKind =
                     switch change.kind {
                     case .created: .insert
@@ -2091,7 +2144,7 @@ extension GameEventScriptHost {
 
     // Tells a native source that its watched entries changed. A fatal error ends the running handler, as a native
     // publish's fault does; any other error is reported to the observer.
-    fileprivate func notifyWatches(_ store: GesInternalStore) {
+    func notifyWatches(_ store: GesInternalStore) {
         guard let source = store.source else { return }
         do {
             try source.watchesChanged(self)

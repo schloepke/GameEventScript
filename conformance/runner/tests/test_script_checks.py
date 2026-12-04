@@ -19,11 +19,11 @@ class ScriptChecksTests(unittest.TestCase):
 
     def test_request_separates_expectations_and_explains_pending_cases(self):
         selected = [case for case in self.cases if supported(case)]
-        self.assertEqual(1717, len(selected))
+        self.assertEqual(1721, len(selected))
         for request in requests(selected)['cases']:
             self.assertEqual({'id', 'kind', 'sources', 'compile', 'requires', 'runtime'}, set(request) - {'handles'})
             if 'handles' in request:
-                self.assertEqual({'schemas', 'hostSchemas', 'resolvers', 'answers', 'refAnswers', 'resolveRefs', 'stores', 'lists', 'enumerable', 'streams', 'caches', 'held', 'access', 'sources', 'validators', 'participants', 'changeTimeoutMicroseconds', 'compensationWindowMicroseconds', 'routes'}, set(request['handles']))
+                self.assertEqual({'schemas', 'hostSchemas', 'resolvers', 'answers', 'refAnswers', 'resolveRefs', 'stores', 'lists', 'enumerable', 'streams', 'caches', 'held', 'access', 'sources', 'validators', 'participants', 'changeTimeoutMicroseconds', 'compensationWindowMicroseconds', 'routes', 'listeners'}, set(request['handles']))
             self.assertEqual({'limits', 'steps', 'random', 'hostCount', 'nativeHandlers', 'stepActions', 'deferredPrograms', 'initializationPump', 'publishSink'}, set(request['runtime']))
         self.assertEqual(len(self.cases), len(selected))
         rejected = copy.deepcopy(self.cases[0])

@@ -30,8 +30,14 @@ final class GesInternalStore: GesHandleResolver {
     private(set) var count = 0
     // Whether a report batch of the native source has been applied; a read-only source prints nothing before.
     var reported = false
-    // The deferred sends that watch the store; a commit records its events only while there is one.
+    // The deferred sends that watch the store.
     var watchers = 0
+    // The distinct targets of the store that subscriptions hold (specs/HostRuntime.md#subscriptions).
+    var subscriptions = 0
+    // The native listener of the store's changes (specs/HostRuntime.md#store-listeners).
+    var listener: (any GesStoreListener)?
+    // Whether a commit records the store's events: while a send watches it or a listener hears it.
+    var recordsEvents: Bool { watchers > 0 || listener != nil }
     // The logical bytes of all entries.
     private(set) var bytes: Int64 = 0
     // Whether the store knows its fields and defaults, which the first block that writes it passes once.

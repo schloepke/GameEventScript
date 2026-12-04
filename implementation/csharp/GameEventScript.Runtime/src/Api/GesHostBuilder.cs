@@ -151,7 +151,8 @@ public sealed class GesHostBuilder
     /// <returns>This builder.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="type"/> or <paramref name="resolver"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">The type is named <c>Transaction</c> or <c>Conflict</c>, which the host owns, or
-    /// already has a source: a resolver, the host's storage or a native source.</exception>
+    /// already has a source: a resolver, the host's storage or a native source; or the resolver is a cache of a type with a
+    /// store listener.</exception>
     public GesHostBuilder WithHandleResolver(GesHandleType type, IGesHandleResolver resolver)
     {
         if (resolver is null) throw new ArgumentNullException(nameof(resolver));
@@ -207,6 +208,8 @@ public sealed class GesHostBuilder
         if (_handleResolvers.ContainsKey(type.Name)) throw new ArgumentException($"The handle type {type.Name} already has a source.", nameof(type));
         if (_changeRoutes?.ContainsKey(type.Name) == true && Owned(binding))
             throw new ArgumentException($"The handle type {type.Name} has a change route, so another host owns it.", nameof(type));
+        if (_storeListeners?.ContainsKey(type.Name) == true && !Owned(binding))
+            throw new ArgumentException($"The handle type {type.Name} has a store listener, so this host owns it.", nameof(type));
         _handleResolvers.Add(type.Name, binding);
         return this;
     }
@@ -228,7 +231,7 @@ public sealed class GesHostBuilder
     /// <exception cref="ArgumentNullException"><paramref name="type"/> or <paramref name="route"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">
     /// The type is internal, named <c>Transaction</c> or <c>Conflict</c> or has no state, this builder already gave it an owned source (its
-    /// storage, a writable source or an authoritative resolver; a cache resolver may serve it), or it already has a route.
+    /// storage, a writable source or an authoritative resolver; a cache resolver may serve it), it has a store listener, or it already has a route.
     /// </exception>
     public GesHostBuilder WithChangeRoute(GesHandleType type, IGesChangeRoute route)
     {
@@ -242,9 +245,39 @@ public sealed class GesHostBuilder
         if (!type.HasState) throw new ArgumentException("A change route needs a handle type with a state.", nameof(type));
         if (_handleResolvers?.TryGetValue(type.Name, out var binding) == true && Owned(binding!))
             throw new ArgumentException($"The handle type {type.Name} has an owned source in this builder.", nameof(type));
+        if (_storeListeners?.ContainsKey(type.Name) == true)
+            throw new ArgumentException($"The handle type {type.Name} has a store listener, so this host owns it.", nameof(type));
         _changeRoutes ??= new Dictionary<string, (GesHandleType, IGesChangeRoute)>(StringComparer.Ordinal);
         if (_changeRoutes.ContainsKey(type.Name)) throw new ArgumentException($"The handle type {type.Name} already has a change route.", nameof(type));
         _changeRoutes.Add(type.Name, (type, route));
+        return this;
+    }
+
+    private Dictionary<string, IGesStoreListener>? _storeListeners;
+
+    /// <summary>
+    /// Registers the native listener of a handle type the hosts this builder builds own (specs/HostRuntime.md#store-listeners):
+    /// it hears the entries each commit that changed the type and each batch its native source reports created, changed and
+    /// removed. An internal type has no source here yet; its Programs declare it when they load.
+    /// </summary>
+    /// <param name="typeName">The handle type name without <c>@</c>.</param>
+    /// <param name="listener">The listener. It is shared by every host this builder builds afterwards.</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="typeName"/> or <paramref name="listener"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">
+    /// The type is named <c>Transaction</c>, has a change route or a cache resolver in this builder, or already has a listener.
+    /// </exception>
+    public GesHostBuilder WithStoreListener(string typeName, IGesStoreListener listener)
+    {
+        if (typeName is null) throw new ArgumentNullException(nameof(typeName));
+        if (listener is null) throw new ArgumentNullException(nameof(listener));
+        if (string.Equals(typeName, GesHandleType.TransactionTypeName, StringComparison.Ordinal))
+            throw new ArgumentException("The handle type Transaction belongs to the host's transaction log.", nameof(typeName));
+        if (_changeRoutes?.ContainsKey(typeName) == true || _handleResolvers?.TryGetValue(typeName, out var binding) == true && !Owned(binding!))
+            throw new ArgumentException($"The handle type {typeName} is owned by another host.", nameof(typeName));
+        _storeListeners ??= new Dictionary<string, IGesStoreListener>(StringComparer.Ordinal);
+        if (_storeListeners.ContainsKey(typeName)) throw new ArgumentException($"The handle type {typeName} already has a store listener.", nameof(typeName));
+        _storeListeners.Add(typeName, listener);
         return this;
     }
 
@@ -400,6 +433,7 @@ public sealed class GesHostBuilder
         if (_handleResolvers is { } resolvers)
             foreach (var binding in resolvers)
                 host.AddSource(binding.Value);
+        if (_storeListeners is { } listeners) host.Storage.SetListeners(new(listeners, StringComparer.Ordinal));
         host.Storage.Limit = _storageLimit;
         host.Storage.ConflictTextLimit = _conflictTextLimit;
         host.Storage.Keys.Window = _idempotencyWindow;

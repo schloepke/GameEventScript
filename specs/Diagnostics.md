@@ -222,8 +222,8 @@ Runtime uses these stable codes:
 - `runtime.invalidRecordConstructor`, `runtime.invalidExtensionBinding`,
   `runtime.invalidExternalTypeBinding`, `runtime.invalidMessageShape`, and
   `runtime.invalidSeriesKind`;
-- `runtime.unhandledFailure`, `runtime.nativeHandlerFailure`, and
-  `runtime.publishSinkFailure`;
+- `runtime.unhandledFailure`, `runtime.nativeHandlerFailure`,
+  `runtime.publishSinkFailure`, and `runtime.storeListenerFailure`;
 - `runtime.extensionCallFailed`, `runtime.externalConstructorFailed`, and
   `runtime.externalFieldAccessFailed`;
 - `runtime.handleResolveFailed` (a handle resolver threw a non-fatal error or
@@ -303,7 +303,10 @@ absent.
 
 A publish-sink exception remains a rejected outbound attempt: local dispatch is
 unchanged, the observer receives `runtime.publishSinkFailure`, and the sink
-failure alone does not turn the execution result into `RuntimeError`.
+failure alone does not turn the execution result into `RuntimeError`. A store
+listener's exception likewise leaves the commit and the sends it fires unchanged;
+the observer receives `runtime.storeListenerFailure`
+(specs/HostRuntime.md#store-listeners).
 
 Diagnostics are allocated only on error paths. Successful queue dispatch,
 handler selection, VM stepping/resume, and execution-result creation retain the

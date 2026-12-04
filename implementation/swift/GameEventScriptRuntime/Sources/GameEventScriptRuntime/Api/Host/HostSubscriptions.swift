@@ -10,13 +10,11 @@ extension GameEventScriptHost {
         guard !random.hasActiveScopeFault, let instance = activeHandler?.instance else { return false }
         let name = root ? typeName : handle?.typeName ?? typeName
         let owned = storage.store(name)
-        guard let type = owned?.type ?? storage.routed(name)?.type else { return false }
+        let routed = owned == nil ? storage.routed(name) : nil
+        guard let type = owned?.type ?? routed?.type else { return false }
         if root {
             guard type.part != nil, let rootType = type.root, handle!.typeName == rootType.name else { return false }
         }
-        // The owner's own store is always current: subscribing to it does nothing.
-        if owned != nil { return true }
-        let routed = storage.routed(name)!
         let target: GesSubscriptionTarget =
             if let handle {
                 root
@@ -25,24 +23,52 @@ extension GameEventScriptHost {
             } else {
                 .store(name)
             }
-        return subscribe ? try self.subscribe(instance.registrationID, target, routed.route) : try unsubscribe(instance.registrationID, target)
+        return subscribe ? try self.subscribe(instance.registrationID, target, routed?.route) : try unsubscribe(instance.registrationID, target)
     }
 
-    private func subscribe(_ instance: Int64, _ target: GesSubscriptionTarget, _ route: any GesChangeRoute) throws -> Bool {
+    // Holds a target for an instance; a target of a store the host owns has no route and is always accepted.
+    private func subscribe(_ instance: Int64, _ target: GesSubscriptionTarget, _ route: (any GesChangeRoute)?) throws -> Bool {
         if instanceSubscriptions[instance]?.contains(target) == true { return true }
-        var count = 0
-        var holder = route
-        if let entry = subscriptionCounts[target] {
-            count = entry.count
-            holder = entry.route
+        if let route {
+            var count = 0
+            var holder = route
+            if let entry = subscriptionCounts[target] {
+                count = entry.count
+                holder = entry.route
+            } else {
+                let accepted: Bool
+                do { accepted = try route.subscribe(target) } catch let fault as any GesFatalRuntimeError { throw fault } catch { accepted = false }
+                if !accepted { return false }
+            }
+            subscriptionCounts[target] = (holder, count + 1)
         } else {
-            let accepted: Bool
-            do { accepted = try route.subscribe(target) } catch let fault as any GesFatalRuntimeError { throw fault } catch { accepted = false }
-            if !accepted { return false }
+            holdOwned(target)
         }
-        subscriptionCounts[target] = (holder, count + 1)
         instanceSubscriptions[instance, default: []].insert(target)
         return true
+    }
+
+    // Counts one holder more of a target of a store the host owns; the first tells the store's native source that its
+    // watches changed. Phase C connections hold their subscribers' targets here as well.
+    func holdOwned(_ target: GesSubscriptionTarget) {
+        let count = ownedSubscriptions[target] ?? 0
+        ownedSubscriptions[target] = count + 1
+        guard count == 0, let store = storage.store(target.typeName) else { return }
+        store.subscriptions += 1
+        notifyWatches(store)
+    }
+
+    // Counts one holder less of a target of a store the host owns; the last tells the store's native source.
+    func releaseOwned(_ target: GesSubscriptionTarget) {
+        guard let count = ownedSubscriptions[target] else { return }
+        if count > 1 {
+            ownedSubscriptions[target] = count - 1
+            return
+        }
+        ownedSubscriptions[target] = nil
+        guard let store = storage.store(target.typeName), store.subscriptions > 0 else { return }
+        store.subscriptions -= 1
+        notifyWatches(store)
     }
 
     private func unsubscribe(_ instance: Int64, _ target: GesSubscriptionTarget) throws -> Bool {
@@ -54,6 +80,10 @@ extension GameEventScriptHost {
 
     // Counts one holder less and ends the target at the route when none is left.
     private func release(_ target: GesSubscriptionTarget) throws {
+        if ownedSubscriptions[target] != nil {
+            releaseOwned(target)
+            return
+        }
         let entry = subscriptionCounts[target]!
         if entry.count > 1 {
             subscriptionCounts[target] = (entry.route, entry.count - 1)
@@ -73,9 +103,18 @@ extension GameEventScriptHost {
         for target in targets { try? release(target) }
     }
 
-    // A reset ends every subscription at its route.
+    // A reset ends every subscription at its route and tells the native sources of owned stores that nothing is subscribed.
     func clearSubscriptions() throws {
         instanceSubscriptions.removeAll()
+        if !ownedSubscriptions.isEmpty {
+            let targets = Array(ownedSubscriptions.keys)
+            ownedSubscriptions.removeAll()
+            for target in targets {
+                guard let store = storage.store(target.typeName), store.subscriptions > 0 else { continue }
+                store.subscriptions = 0
+                notifyWatches(store)
+            }
+        }
         if subscriptionCounts.isEmpty { return }
         let ended = subscriptionCounts
         subscriptionCounts.removeAll()

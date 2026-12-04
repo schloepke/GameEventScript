@@ -242,6 +242,9 @@ public enum GesDiagnosticCodes {
     /// Defines the runtime publish sink failure value.
     public static let runtimePublishSinkFailure = "runtime.publishSinkFailure"
 
+    /// A store listener threw; the commit and the sends it fires are unchanged.
+    public static let runtimeStoreListenerFailure = "runtime.storeListenerFailure"
+
     /// An extension function threw an exception other than a deliberately reported <see cref="GesExtensionFaultException"/>.
     public static let runtimeExtensionCallFailed = "runtime.extensionCallFailed"
 

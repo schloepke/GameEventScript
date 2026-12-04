@@ -26,7 +26,7 @@ class HandleSetupTests(unittest.TestCase):
 
     def test_corpus_setups_normalize_with_defaults(self):
         setup = handle_setup.prepare(self.script)
-        self.assertEqual({'schemas', 'hostSchemas', 'resolvers', 'answers', 'refAnswers', 'resolveRefs', 'stores', 'lists', 'enumerable', 'streams', 'caches', 'held', 'access', 'sources', 'validators', 'participants', 'changeTimeoutMicroseconds', 'compensationWindowMicroseconds', 'routes'}, set(setup))
+        self.assertEqual({'schemas', 'hostSchemas', 'resolvers', 'answers', 'refAnswers', 'resolveRefs', 'stores', 'lists', 'enumerable', 'streams', 'caches', 'held', 'access', 'sources', 'validators', 'participants', 'changeTimeoutMicroseconds', 'compensationWindowMicroseconds', 'routes', 'listeners'}, set(setup))
         self.assertTrue(setup['answers'])
         for answer in setup['answers']:
             self.assertEqual({'handle', 'answer', 'text', 'version'}, set(answer))
@@ -41,6 +41,22 @@ class HandleSetupTests(unittest.TestCase):
         self.assertIsNone(defaulted['enumerable'])
         self.assertEqual([], defaulted['caches'])
         self.assertEqual([], defaulted['held'])
+
+    def test_store_listeners(self):
+        setup = handle_setup.prepare(self.with_setup(self.script, listeners={'Drone': 'record', 'Fleet': 'fail'}))
+        self.assertEqual({'Drone': 'record', 'Fleet': 'fail'}, setup['listeners'])
+        self.assertEqual({}, handle_setup.prepare(self.script)['listeners'])
+        invalid = [
+            (self.script, {'listeners': ['Drone']}),
+            (self.script, {'listeners': {'@Drone': 'record'}}),
+            (self.script, {'listeners': {'Drone': 'throw'}}),
+            (self.script, {'listeners': {'Drone': 'record'}, 'caches': ['Drone']}),
+            (self.script, {'listeners': {'Drone': 'record'}, 'routes': {'Drone': 'owner'}}),
+            (self.compile, {'listeners': {'Drone': 'record'}}),
+        ]
+        for case, changes in invalid:
+            with self.subTest(changes=changes), self.assertRaises(InvalidDocument):
+                handle_setup.prepare(self.with_setup(case, **changes))
 
     def test_cache_resolvers_and_held_handles(self):
         setup = handle_setup.prepare(self.with_setup(self.script, caches=['Drone'], held=['@Drone:7~3']))

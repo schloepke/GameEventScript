@@ -787,7 +787,14 @@ overwrite block. They may also assert `compensations`, the
 [compensation](../HostRuntime.md#compensation) events of the phase in order: `{ event: compensate, id, route, type }`
 for a compensation the host sent through a route, `{ event: answered, author, transaction }` with an optional `reason`
 for an answer its compensation sink received, and `{ event: failed, id, reason }` for an observer's
-`CompensationFailed`; a reason is one of those of `receiveCompensationAnswer`. Omission makes no assertion.
+`CompensationFailed`; a reason is one of those of `receiveCompensationAnswer`. They may assert `subscriptions`, the
+[subscriptions](../HostRuntime.md#subscriptions) the host passed to its routes in call order, each
+`{ event: subscribe | unsubscribe, route, type, target }` with the handle type without `@` and the target `@Type` for
+the whole store or a handle's text form; `storeChanges`, the calls of the adapter's
+[store listeners](../HostRuntime.md#store-listeners) in call order, each `{ type, created, changed, removed }` with
+the entries' handle text forms in application order; and `sourceWatches`, what a scripted source read in each
+`WatchesChanged` call, `{ type, watched, handles }` with `IsWatched` and `WatchedHandles` (null for the whole
+store). Omission makes no assertion.
 
 ### Handle setup
 
@@ -831,6 +838,7 @@ handles:
 | `changeTimeoutMicroseconds` | canonical nonnegative Int64 decimal string | no | how long a request stays pending; default `"0"`, no timeout; only `scriptApi` cases |
 | `compensationWindowMicroseconds` | canonical nonnegative Int64 decimal string | no | the host's [compensation window](../HostRuntime.md#compensation); default `"0"`, keeps nothing; only `scriptApi` cases |
 | `routes` | mapping of type names without `@` to route names | no | change routes of types another host owns: the adapter's route records each send under its name, and a route named `fail` throws; a routed type keeps a resolver only as a cache (`caches`) and has no source, validator or participant; only `scriptApi` cases |
+| `listeners` | mapping of type names without `@` to `record` or `fail` | no | [store listeners](../HostRuntime.md#store-listeners) of owned types: `record` records each call as a `storeChanges` item, `fail` also throws; not for routed or cached types; only `scriptApi` cases |
 
 Each answer names one object by the handle's text form and has exactly one of `document` (GES document text, read
 against the state schema), `record` (a data literal of the state record), `missing: true` (the object does not

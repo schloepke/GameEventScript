@@ -58,6 +58,7 @@ final class AdapterChanges: GesChangeAnswerSink, GesCompensationSink {
         sends.removeAll()
         compensations.removeAll()
         subscriptions.removeAll()
+        handles?.clear()
     }
 
     func capture(_ observation: inout [String: Any]) {
@@ -66,6 +67,12 @@ final class AdapterChanges: GesChangeAnswerSink, GesCompensationSink {
         observation["changeSends"] = sends
         observation["compensations"] = compensations
         observation["subscriptions"] = subscriptions
+        if let handles {
+            handles.capture(&observation)
+        } else {
+            observation["storeChanges"] = [[String: Any]]()
+            observation["sourceWatches"] = [[String: Any]]()
+        }
     }
 
     func compensationAnswered(_ request: GesCompensationRequest, reason: GesTransactionReason) {

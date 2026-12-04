@@ -48,37 +48,50 @@ public sealed partial class GameEventScriptHost
         (_reports ??= []).Add(batch);
     }
 
-    /// <summary>Returns whether a deferred send of this host watches the store of a handle type now.</summary>
+    /// <summary>
+    /// Returns whether a deferred send of this host watches the store of a handle type now, or a subscription holds it
+    /// (specs/HostRuntime.md#subscriptions).
+    /// </summary>
     /// <param name="typeName">The handle type name without <c>@</c>.</param>
-    /// <returns>Whether a send watches the type, one of its entries or the parts of one root.</returns>
+    /// <returns>Whether a send watches or a subscription holds the type, one of its entries or the parts of one root.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="typeName"/> is <see langword="null"/>.</exception>
     public bool IsWatched(string typeName)
     {
         if (typeName is null) throw new ArgumentNullException(nameof(typeName));
-        return Storage.Store(typeName) is { Watchers: > 0 };
+        return Storage.Store(typeName) is { Watchers: > 0 } or { Subscriptions: > 0 };
     }
 
     /// <summary>
-    /// Returns the entries of a handle type that deferred sends of this host watch now, so a native source reports only
-    /// those (<see cref="IGesHandleResolver.WatchesChanged"/>).
+    /// Returns the entries of a handle type that deferred sends of this host watch or subscriptions hold now, so a native
+    /// source reports only those (<see cref="IGesHandleResolver.WatchesChanged"/>).
     /// </summary>
     /// <param name="typeName">The handle type name without <c>@</c>.</param>
     /// <returns>
-    /// The watched entries and the roots whose parts are watched, distinct and in key order; empty when nothing is
-    /// watched, and <see langword="null"/> when a send watches the whole store.
+    /// The watched or subscribed entries and the roots whose parts are watched or subscribed, distinct and in key order;
+    /// empty when nothing is watched or subscribed, and <see langword="null"/> when a send watches or a subscription holds
+    /// the whole store.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="typeName"/> is <see langword="null"/>.</exception>
     public IReadOnlyList<GesHandle>? WatchedHandles(string typeName)
     {
         if (typeName is null) throw new ArgumentNullException(nameof(typeName));
-        if (Storage.Store(typeName) is not { Watchers: > 0 } store || _watchers is null) return [];
+        if (Storage.Store(typeName) is not { } store || store.Watchers == 0 && store.Subscriptions == 0) return [];
         var handles = new List<GesHandle>();
-        foreach (var watcher in _watchers)
-        {
-            if (!watcher.Watching || watcher.Store != store) continue;
-            if (watcher.Key is not { } key) return null;
-            handles.Add(key.HasVersion || !key.Ref.IsNothing || key.Projection.Length > 0 ? key.WithView(default, "") : key);
-        }
+        if (store.Watchers > 0 && _watchers is not null)
+            foreach (var watcher in _watchers)
+            {
+                if (!watcher.Watching || watcher.Store != store) continue;
+                if (watcher.Key is not { } key) return null;
+                handles.Add(key.HasVersion || !key.Ref.IsNothing || key.Projection.Length > 0 ? key.WithView(default, "") : key);
+            }
+
+        if (store.Subscriptions > 0)
+            foreach (var target in _ownedSubscriptions!.Keys)
+            {
+                if (!string.Equals(target.TypeName, typeName, StringComparison.Ordinal)) continue;
+                if (target.Handle is not { } handle) return null;
+                handles.Add(handle);
+            }
 
         handles.Sort(static (left, right) => left.CompareTo(right));
         var distinct = 0;
@@ -121,7 +134,7 @@ public sealed partial class GameEventScriptHost
                 if (Storage.Store(change.Handle.TypeName) is not { } store) continue;
                 store.Reported = true;
                 _vm?.ForgetHandleState(change.Handle, -1, change.Kind != GesHandleChangeKind.Changed);
-                if (store.Watchers == 0) continue;
+                if (!store.RecordsEvents) continue;
                 var kind = change.Kind switch
                 {
                     GesHandleChangeKind.Created => GesStoreEventKind.Insert,

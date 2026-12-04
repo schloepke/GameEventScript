@@ -94,7 +94,8 @@ public final class GesHostBuilder {
     ///   - resolver: The resolver. It is shared by every host this builder builds afterwards.
     ///   - type: The handle type, from a schema set.
     /// - Throws: An invalid-argument API error when the type is named `Transaction` or `Conflict`, which the host owns,
-    ///   or already has a source: a resolver, the host's storage or a native source.
+    ///   or already has a source: a resolver, the host's storage or a native source; or when the resolver is a cache of a
+    ///   type with a store listener.
     @discardableResult public func withHandleResolver(_ resolver: any GesHandleResolver, for type: GesHandleType) throws -> Self {
         try addSource(GesHandleBinding(type: type, resolver: resolver, kind: .resolver))
     }
@@ -143,6 +144,9 @@ public final class GesHostBuilder {
         if changeRoutes.contains(where: { $0.type.name == name }) && Self.owned(binding) {
             throw GesApiError.invalidArgument("The handle type \(name) has a change route, so another host owns it.")
         }
+        if storeListeners[name] != nil && !Self.owned(binding) {
+            throw GesApiError.invalidArgument("The handle type \(name) has a store listener, so this host owns it.")
+        }
         handleSources.append(binding)
         return self
     }
@@ -161,7 +165,7 @@ public final class GesHostBuilder {
     ///   - type: The external handle type with a state, from a schema set.
     /// - Throws: ``GesApiError/invalidArgument(_:)`` when the type is internal, named `Transaction` or `Conflict` or has no state, when
     ///   this builder already gave it an owned source (its storage, a writable source or an authoritative resolver; a cache
-    ///   resolver may serve it), or when it already has a route.
+    ///   resolver may serve it), when it has a store listener, or when it already has a route.
     @discardableResult public func withChangeRoute(_ route: any GesChangeRoute, for type: GesHandleType) throws(GesApiError) -> Self {
         if type.isInternal { throw .invalidArgument("An internal handle type is stored by the Programs that declare it.") }
         if type.name == GesHandleType.transactionTypeName { throw .invalidArgument("The handle type Transaction belongs to the host's transaction log.") }
@@ -170,8 +174,31 @@ public final class GesHostBuilder {
         if let binding = handleSources.first(where: { $0.type.name == type.name }), Self.owned(binding) {
             throw .invalidArgument("The handle type \(type.name) has an owned source in this builder.")
         }
+        if storeListeners[type.name] != nil { throw .invalidArgument("The handle type \(type.name) has a store listener, so this host owns it.") }
         if changeRoutes.contains(where: { $0.type.name == type.name }) { throw .invalidArgument("The handle type \(type.name) already has a change route.") }
         changeRoutes.append((type, route))
+        return self
+    }
+
+    private var storeListeners: [String: any GesStoreListener] = [:]
+
+    /// Registers the native listener of a handle type the hosts this builder builds own
+    /// (specs/HostRuntime.md#store-listeners): it hears the entries each commit that changed the type and each batch its
+    /// native source reports created, changed and removed. An internal type has no source here yet; its Programs declare it
+    /// when they load. Returns this builder.
+    ///
+    /// - Parameters:
+    ///   - listener: The listener. It is shared by every host this builder builds afterwards.
+    ///   - typeName: The handle type name without `@`.
+    /// - Throws: ``GesApiError/invalidArgument(_:)`` when the type is named `Transaction`, has a change route or a cache
+    ///   resolver in this builder, or already has a listener.
+    @discardableResult public func withStoreListener(_ listener: any GesStoreListener, for typeName: String) throws(GesApiError) -> Self {
+        if typeName == GesHandleType.transactionTypeName { throw .invalidArgument("The handle type Transaction belongs to the host's transaction log.") }
+        if changeRoutes.contains(where: { $0.type.name == typeName }) || handleSources.contains(where: { $0.type.name == typeName && !Self.owned($0) }) {
+            throw .invalidArgument("The handle type \(typeName) is owned by another host.")
+        }
+        if storeListeners[typeName] != nil { throw .invalidArgument("The handle type \(typeName) already has a store listener.") }
+        storeListeners[typeName] = listener
         return self
     }
 
@@ -278,6 +305,7 @@ public final class GesHostBuilder {
     public func build() throws -> GameEventScriptHost {
         let host = try GameEventScriptHost(seed: seed, sequence: sequence, limits: limits, observer: observer, extensions: extensions, externalTypes: externalTypes, publishSink: sink, clock: clock, profiler: profiler)
         for binding in handleSources { host.addSource(binding) }
+        if !storeListeners.isEmpty { host.storage.setListeners(storeListeners) }
         host.storage.limit = storageLimit
         host.storage.conflictTextLimit = conflictTextLimit
         host.storage.keys.window = idempotencyWindow

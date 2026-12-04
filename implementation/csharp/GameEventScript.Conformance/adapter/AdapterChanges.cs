@@ -66,6 +66,7 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink, IGesCompensationSin
         _sends.Clear();
         _compensations.Clear();
         _subscriptions.Clear();
+        _handles?.Clear();
     }
 
     internal void Capture(Dictionary<string, object> observation)
@@ -75,6 +76,12 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink, IGesCompensationSin
         observation["changeSends"] = _sends.ToArray();
         observation["compensations"] = _compensations.ToArray();
         observation["subscriptions"] = _subscriptions.ToArray();
+        if (_handles is not null) _handles.Capture(observation);
+        else
+        {
+            observation["storeChanges"] = Array.Empty<object>();
+            observation["sourceWatches"] = Array.Empty<object>();
+        }
     }
 
     void IGesCompensationSink.CompensationAnswered(GesCompensationRequest request, GesTransactionReason reason)

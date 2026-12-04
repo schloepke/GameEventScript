@@ -3,7 +3,7 @@
 
 /// Autonomous serial event host. Pumping is synchronous; embedding code serializes access.
 public final class GameEventScriptHost {
-    private let random: GesRandomGenerator
+    let random: GesRandomGenerator
     private let profiler: (any GesProfiler)?
     let observer: (any GesRuntimeObserver)?
     private let extensions: (any GesExtensionRegistry)?
@@ -53,6 +53,10 @@ public final class GameEventScriptHost {
     private var watchers: [GesWatcher] = []
     // Named deferred sends, keyed like named timers; a name names either a timer or a deferred send.
     private var namedWatchers: [GesNamedTimer.Key: GesWatcher] = [:]
+    // The targets each instance subscribed, keyed by its registration id (specs/HostRuntime.md#subscriptions).
+    var instanceSubscriptions: [Int64: Set<GesSubscriptionTarget>] = [:]
+    // The host-wide count of instances per target, with the route that accepted it.
+    var subscriptionCounts: [GesSubscriptionTarget: (route: any GesChangeRoute, count: Int)] = [:]
     // The watchers one commit fires, reused so that a commit allocates no copy of the watcher list.
     private var firingWatchers: [GesWatcher] = []
     // The resolvers by handle type name: those the builder registered, the transaction log and the internal store of each
@@ -828,6 +832,7 @@ public final class GameEventScriptHost {
         defer { callbackDepth -= 1 }
         detachTimers(instance)
         detachWatchers(instance)
+        detachSubscriptions(instance)
         return true
     }
 
@@ -1038,6 +1043,11 @@ extension GameEventScriptHost {
         for timer in timers.values { timer.registered = false }
         timers.removeAll()
         clearWatchers()
+        callbackDepth += 1
+        do {
+            defer { callbackDepth -= 1 }
+            try clearSubscriptions()
+        }
         reports.removeAll()
         startupResult = nil
         isReady = false
@@ -1579,21 +1589,30 @@ extension GameEventScriptHost {
             typeName = String(decoding: utf8[..<start], as: UTF8.self)
         }
         let store = transaction ? nil : storage.store(typeName)
-        // A type the host does not own never fires, so its watch reports false and registers nothing.
-        if !transaction && store == nil { return false }
+        // A type the host neither owns nor caches through a route never fires, so its watch reports false and registers nothing.
+        let cached = !transaction && store == nil ? storage.routed(typeName) : nil
+        if !transaction && store == nil && cached == nil { return false }
+        let type = store?.type ?? cached?.type
         let mode: GesWatchMode =
             transaction
             ? .transaction
             : key == nil
                 ? .store
-                : store!.type.part != nil && !key!.hasPart
+                : type!.part != nil && !key!.hasPart
                     ? .parts
                     : .entry
+        // A cached type fires only from the owner's pushes, so the host must hold a subscription that covers the watch
+        // (specs/HostRuntime.md#subscriptions).
+        if cached != nil && !subscriptionCovers(typeName, mode, key) { return false }
         // Only a filtered projection changes what fires; an unfiltered one sees every entry.
         var view: GesSchema?
         if !projection.isEmpty {
-            guard !transaction, mode != .parts, let found = store!.type.findProjection(projection) else { return false }
-            if found.declaration.isFiltered { view = found }
+            guard !transaction, mode != .parts, let found = type!.findProjection(projection) else { return false }
+            if found.declaration.isFiltered {
+                // Membership in a filtered view of a cache is not tracked yet.
+                if store == nil { return false }
+                view = found
+            }
         }
 
         var members: Set<GesHandle>?

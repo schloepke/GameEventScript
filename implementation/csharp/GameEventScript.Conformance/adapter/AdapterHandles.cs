@@ -233,6 +233,7 @@ internal sealed class AdapterHandles
         "writable" => GesHandleAccess.Writable,
         "acceptsChanges" => GesHandleAccess.AcceptsChanges,
         "readOnly" => GesHandleAccess.ReadOnly,
+        "cached" => GesHandleAccess.Cached,
         _ => throw new ArgumentException("Invalid access mark."),
     };
 

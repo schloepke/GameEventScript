@@ -446,6 +446,8 @@ enum GameEventScript.Api.GesBytecodeOpCode
   enum-field TransactionDefaults = 237
   enum-field EmitOn = 238
   enum-field PublishOn = 239
+  enum-field Subscribe = 240
+  enum-field Unsubscribe = 241
 enum GameEventScript.Api.GesBytecodePatternKind
   enum-field CountAny = 0
   enum-field CountFace = 1
@@ -700,6 +702,7 @@ static class GameEventScript.Api.GesDiagnosticCodes
   field static System.String ValidateInvalidMessageCase
   field static System.String ValidateInvalidPredicate
   field static System.String ValidateInvalidProjection
+  field static System.String ValidateInvalidSubscription
   field static System.String ValidateInvalidTag
   field static System.String ValidateInvalidTagFilter
   field static System.String ValidateInvalidTransactionKey
@@ -923,6 +926,7 @@ enum GameEventScript.Api.GesHandleAccess
   enum-field Writable = 1
   enum-field AcceptsChanges = 2
   enum-field ReadOnly = 3
+  enum-field Cached = 4
 enum GameEventScript.Api.GesHandleAuthority
   enum-field Authoritative = 0
   enum-field Cache = 1
@@ -1747,6 +1751,20 @@ struct GameEventScript.Api.GesStringConstantSegment.SliceEntry
 sealed class GameEventScript.Api.GesSubscription
   method System.Boolean Unsubscribe()
   property System.Boolean IsSubscribed { get }
+enum GameEventScript.Api.GesSubscriptionKind
+  enum-field Store = 0
+  enum-field Root = 1
+  enum-field Entry = 2
+sealed class GameEventScript.Api.GesSubscriptionTarget
+  method System.Boolean Equals(GameEventScript.Api.GesSubscriptionTarget other)
+  method System.Boolean Equals(System.Object obj)
+  method System.Int32 GetHashCode()
+  method System.String ToString()
+  method static GameEventScript.Api.GesSubscriptionTarget ForHandle(GameEventScript.Api.GesHandle handle, System.Boolean root)
+  method static GameEventScript.Api.GesSubscriptionTarget ForStore(System.String typeName)
+  property GameEventScript.Api.GesHandle Handle { get }
+  property GameEventScript.Api.GesSubscriptionKind Kind { get }
+  property System.String TypeName { get }
 sealed class GameEventScript.Api.GesSystemClock
   ctor GesSystemClock()
   property System.Int64 ElapsedMicroseconds { get }
@@ -1866,8 +1884,10 @@ interface GameEventScript.Api.IGesChangeAnswerSink
 interface GameEventScript.Api.IGesChangeParticipant
   method GameEventScript.Api.GesChangeDecision Decide(GameEventScript.Api.GesChangeProposal proposal)
 interface GameEventScript.Api.IGesChangeRoute
+  method System.Boolean Subscribe(GameEventScript.Api.GesSubscriptionTarget target)
   method System.Void Compensate(System.Int64 transactionId, System.String typeName)
   method System.Void Send(System.Int64 transactionId, GameEventScript.Runtime.Values.GesValue key, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesChangeOperation> operations, System.Boolean overwrite)
+  method System.Void Unsubscribe(GameEventScript.Api.GesSubscriptionTarget target)
 interface GameEventScript.Api.IGesChangeValidator
   method GameEventScript.Api.GesChangeDecision Validate(System.String typeName, GameEventScript.Api.GesChangeRequest request)
 interface GameEventScript.Api.IGesClock

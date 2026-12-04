@@ -348,6 +348,11 @@ extension GesNetworkConnection {
 
         func compensate(_ transactionId: Int64, typeName: String) throws { try connection.sendCompensation(transactionId, typeName) }
 
+        // Subscription frames come with the network phase of subscriptions; until then the owner cannot be asked.
+        func subscribe(_ target: GesSubscriptionTarget) throws -> Bool { false }
+
+        func unsubscribe(_ target: GesSubscriptionTarget) throws {}
+
         func compensationAnswered(_ request: GesCompensationRequest, reason: GesTransactionReason) {
             // A reason that answers no compensation is a programming error of the embedding, which the C# port rejects with an
             // ArgumentException. The non-throwing sink stops a Debug build on it and drops it in Release, where the writer

@@ -453,7 +453,7 @@ internal static class GesProgramDumper
             DiceCount => Immediate(instruction.Count),
             DiceSideCount => Immediate(instruction.ImmediateY),
             SpatialStart => Immediate(instruction.ImmediateX),
-            CountImmediate => Immediate(instruction.OpCode is GesBytecodeOpCode.SplitText or GesBytecodeOpCode.CancelTimers ? instruction.AU
+            CountImmediate => Immediate(instruction.OpCode is GesBytecodeOpCode.SplitText or GesBytecodeOpCode.CancelTimers or GesBytecodeOpCode.Subscribe or GesBytecodeOpCode.Unsubscribe ? instruction.AU
                 : instruction.OpCode == GesBytecodeOpCode.TransactionVerb ? instruction.BU : instruction.ImmediateY),
             IndexImmediate => Immediate(instruction.Index),
             FromImmediate => Immediate(instruction.ImmediateX),

@@ -788,10 +788,16 @@ internal sealed partial class GesSyntaxParser
     private bool IsVerbStatementStart()
     {
         if (Current.Kind != Identifier || !IsVerbWord(Current.Text)) return false;
-        var next = _reader.Peek(1);
-        return next.Kind is HandleTypeName or Identifier or GesTokenKind.Float or UnitNumber or Percentage or Text or True or False or Nothing or Tag or TypeName or
-            ConstantReference or OperatorMinus or MathConstantPi or MathConstantE or MathConstantTau or MathConstantInfinity;
+        return IsVerbOperandStart(_reader.Peek(1).Kind);
     }
+
+    private static bool IsVerbOperandStart(GesTokenKind kind)
+        => kind is HandleTypeName or Identifier or GesTokenKind.Float or UnitNumber or Percentage or Text or True or False or Nothing or Tag or TypeName or
+            ConstantReference or OperatorMinus or MathConstantPi or MathConstantE or MathConstantTau or MathConstantInfinity;
+
+    // `subscribe` and `unsubscribe` start a subscription only before an operand on the same line, like a verb.
+    private bool IsSubscribeStart()
+        => Current.Kind == Identifier && Current.Text is "subscribe" or "unsubscribe" && IsVerbOperandStart(_reader.Peek(1).Kind);
 
     internal static bool IsVerbWord(string text) => text is "set" or "add" or "subtract" or "scale" or "raise" or "lower" or "append" or "remove";
 

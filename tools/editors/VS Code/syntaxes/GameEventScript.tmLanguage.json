@@ -223,6 +223,11 @@
           }
         },
         {
+          "comment": "subscribe and unsubscribe are contextual: a keyword only when an operand follows on the same line.",
+          "match": "\\b(subscribe|unsubscribe)(?=[ \\t]+[-@A-Za-z0-9_\"#:$`(\\[])",
+          "name": "keyword.control.gameeventscript"
+        },
+        {
           "match": "\\b(to)[ \\t]+(at)[ \\t]+(least|most)\\b",
           "captures": {
             "1": {

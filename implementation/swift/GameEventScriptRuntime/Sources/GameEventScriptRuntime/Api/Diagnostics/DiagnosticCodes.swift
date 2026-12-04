@@ -115,6 +115,9 @@ public enum GesDiagnosticCodes {
     /// A deferred send watches an operand whose known type does not fit its condition.
     public static let validateInvalidWatch = "validate.invalidWatch"
 
+    /// A subscription's operand has a known type that cannot be subscribed: not a handle, a log type, a type without state or a projected store.
+    public static let validateInvalidSubscription = "validate.invalidSubscription"
+
     /// A `handle` declaration names an unknown record or root, a key out of range, a name already declared, or a record
     /// with a field a store cannot hold.
     public static let validateInvalidHandleDeclaration = "validate.invalidHandleDeclaration"

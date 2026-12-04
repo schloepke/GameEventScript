@@ -76,6 +76,8 @@ extension GesVirtualMachine {
                 case .emitOn: try executeEmitOn(instruction, context)
                 case .publishOn: try executePublishOn(instruction, context)
                 case .cancelTimers: executeCancelTimers(instruction, context)
+                case .subscribe: try executeSubscribe(instruction, context)
+                case .unsubscribe: try executeUnsubscribe(instruction, context)
                 case .emitMessage, .emitMessageWithTags, .publishMessage, .publishMessageWithTags, .emitMessageValue, .emitMessageValueWithTags, .publishMessageValue, .publishMessageValueWithTags: try emitOrPublishMessage(instruction, context)
                 case .cast: try GesCasts.cast(value(x), GesBytecodeTypeKind(rawValue: instruction.word2)!, context, sink: output(d))
                 case .castCustom:

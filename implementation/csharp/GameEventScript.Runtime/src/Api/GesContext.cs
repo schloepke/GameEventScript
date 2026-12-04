@@ -61,6 +61,11 @@ public sealed class GesContext
 
     internal bool CancelTimers(int mode, object? name) => _host.CancelFromContext(mode, name);
 
+    // A subscription of the running instance to a store (handle null) or a handle's target (specs/HostRuntime.md#subscriptions).
+    internal bool Subscribe(string typeName, GesHandle? handle, bool root) => _host.SubscribeFromContext(typeName, handle, root, true);
+
+    internal bool Unsubscribe(string typeName, GesHandle? handle, bool root) => _host.SubscribeFromContext(typeName, handle, root, false);
+
     // A deferred send that waits for a condition on a handle (specs/HostRuntime.md#deferred-sends).
     internal bool Watch(GameEventScriptMessage message, bool publish, GesWatchCondition condition, bool every, object? name, GesHandle? key, string typeName, int boundIndex)
         => _host.WatchFromContext(message, publish, condition, every, name, key, typeName, boundIndex);

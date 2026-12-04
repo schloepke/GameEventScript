@@ -8,6 +8,7 @@ import GameEventScriptRuntime
 final class AdapterChanges: GesChangeAnswerSink, GesCompensationSink {
     // The compensations of one phase: sends on a route, answers to the owner's sink and failures of the observer.
     fileprivate var compensations: [[String: Any]] = []
+    fileprivate var subscriptions: [[String: Any]] = []
     private var answers: [[String: Any]] = []
     fileprivate var sends: [[String: Any]] = []
     fileprivate var proposals: [[String: Any]] = []
@@ -56,6 +57,7 @@ final class AdapterChanges: GesChangeAnswerSink, GesCompensationSink {
         proposals.removeAll()
         sends.removeAll()
         compensations.removeAll()
+        subscriptions.removeAll()
     }
 
     func capture(_ observation: inout [String: Any]) {
@@ -63,6 +65,7 @@ final class AdapterChanges: GesChangeAnswerSink, GesCompensationSink {
         observation["changeProposals"] = proposals
         observation["changeSends"] = sends
         observation["compensations"] = compensations
+        observation["subscriptions"] = subscriptions
     }
 
     func compensationAnswered(_ request: GesCompensationRequest, reason: GesTransactionReason) {
@@ -296,6 +299,21 @@ private final class ScriptedRoute: GesChangeRoute {
     func compensate(_ transactionId: Int64, typeName: String) throws {
         owner.compensations.append(["event": "compensate", "id": transactionId, "route": name, "type": typeName])
         if name == "fail" { throw ScriptedChangeError(description: "The scripted route fails.") }
+    }
+
+    func subscribe(_ target: GesSubscriptionTarget) throws -> Bool {
+        record("subscribe", target)
+        if name == "fail" { throw ScriptedChangeError(description: "The scripted route fails.") }
+        return true
+    }
+
+    func unsubscribe(_ target: GesSubscriptionTarget) throws {
+        record("unsubscribe", target)
+        if name == "fail" { throw ScriptedChangeError(description: "The scripted route fails.") }
+    }
+
+    private func record(_ kind: String, _ target: GesSubscriptionTarget) {
+        owner.subscriptions.append(["event": kind, "route": name, "type": target.typeName, "target": target.description])
     }
 
     private static func sent(_ operation: GesChangeOperation) throws -> [String: Any] {

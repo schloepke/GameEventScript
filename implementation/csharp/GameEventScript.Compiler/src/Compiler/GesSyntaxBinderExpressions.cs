@@ -90,6 +90,7 @@ internal sealed partial class GesSyntaxBinder
         NodeKind.StoreExpression => BindStore(node),
         NodeKind.SendExpression => BindSend(node, null, default),
         NodeKind.CancelExpression => BindCancel(node),
+        NodeKind.SubscribeExpression => BindSubscribe(node),
         _ => throw Mismatch(node.FirstToken)
     };
 
@@ -1054,5 +1055,13 @@ internal sealed partial class GesSyntaxBinder
         if (c.MatchWord("all")) return Set(new GesCancelExpressionNode(2, null), start, c.Previous);
         var name = Operand(ref c);
         return Set(new GesCancelExpressionNode(0, name), start, c.Previous);
+    }
+
+    private GesExpressionNode BindSubscribe(GesSyntaxNode node)
+    {
+        var c = new Cursor(this, node);
+        var start = c.Advance();
+        var target = Operand(ref c);
+        return Set(new GesSubscribeExpressionNode(start.Text == "unsubscribe", target), start, c.Previous);
     }
 }

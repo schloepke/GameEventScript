@@ -169,6 +169,8 @@ final class GesExpression {
         indirect case watch(GesWatch)
         // Timer cancellation: mode 0 cancels the named key, 1 all named timers, 2 all timers.
         case cancel(Int, GesExpression?)
+        // `subscribe` or `unsubscribe` (the flag) of a store, a root's parts or an entry; it yields whether the host holds the subscription.
+        case subscribe(Bool, GesExpression)
         case message(String, [GesArgument])
         case handler(String, [GesParameter])
         case list([GesExpression])

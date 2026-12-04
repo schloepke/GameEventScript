@@ -556,6 +556,12 @@ public enum GesBytecodeOpCode: UInt8, Sendable, CaseIterable {
     /// optionally under a sender-scoped name, and stores whether the host set it up or queued it in the destination
     /// register.
     case publishOn = 0xEF
+    /// Subscribes the running instance to a store, a root's parts or an entry of a routed type and stores whether the
+    /// host holds the subscription in the destination register; AU selects the entry, store or root form.
+    case subscribe = 0xF0
+    /// Ends the running instance's subscription to a store, a root's parts or an entry and stores whether it held one in
+    /// the destination register; AU selects the entry, store or root form.
+    case unsubscribe = 0xF1
 }
 
 /// The condition of an `emitOn` or `publishOn` instruction, in bits 0 to 3 of its DU word.

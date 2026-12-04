@@ -86,6 +86,9 @@ public sealed partial class GameEventScriptHost
         }
 
         ClearWatchers();
+        _callbackDepth++;
+        try { ClearSubscriptions(); }
+        finally { _callbackDepth--; }
         _reports?.Clear();
         _startResult = null;
         _idleSinceMicroseconds = null;

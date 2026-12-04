@@ -1059,6 +1059,15 @@ internal sealed partial class GesSyntaxParser
             if (MatchWord("named") || MatchWord("all")) return FinishNode(Node(0, cancelStart));
             return FinishNode(Node(ParseUnaryExpression().Depth, cancelStart));
         }
+
+        // `subscribe OPERAND` and `unsubscribe OPERAND` are contextual: the word is a keyword only before a store or a name.
+        if (IsSubscribeStart())
+        {
+            _tree.StartNode(GesSyntaxNodeKind.SubscribeExpression);
+            AdvanceKeyword();
+            var subscribeStart = PreviousIndex;
+            return FinishNode(Node(ParseUnaryExpression().Depth, subscribeStart));
+        }
         ThrowIfIllegalToken();
 
         if (IsTypeConstructorStart())

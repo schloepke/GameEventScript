@@ -218,6 +218,7 @@ extension GesCompiler {
         case .send: try sendExpression(e, d, r, scope)
         case .watch: try watchExpression(e, d, r, scope)
         case .cancel: try cancelExpression(e, d, r, scope)
+        case .subscribe: try subscribeExpression(e, d, r, scope)
         case .message: try messageExpression(e, d, r, scope)
         case .constructor: try constructorExpression(e, d, r, scope)
         case .list, .map: try collectionLiteral(e, d, r, scope)
@@ -492,6 +493,27 @@ extension GesCompiler {
         guard case .cancel(let mode, let timerName) = e.kind else { preconditionFailure() }
         let key = try timerName.map { try expression($0, r, scope) }
         r.emit(.cancelTimers, d, key ?? 0, payload: UInt64(mode))
+    }
+
+    // A subscription: the handle in x with mode 0, a whole store's type name with mode 1, or the type name and the root's
+    // handle in y with mode 2.
+    func subscribeExpression(_ e: GesExpression, _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {
+        guard case .subscribe(let unsubscribe, let target) = e.kind else { preconditionFailure() }
+        let x: Int
+        var y = 0
+        var mode: UInt64 = 0
+        if case .store(let typeName, let root, nil) = target.kind, root == nil || GesAstValidator.isRootSubscription(target, handleTypes) {
+            x = r.temporary()
+            r.emit(.loadText, x, builder.text(GesHandleTypeNames.split(typeName).name))
+            mode = 1
+            if let root {
+                y = try expression(root, r, scope)
+                mode = 2
+            }
+        } else {
+            x = try expression(target, r, scope)
+        }
+        r.emit(unsubscribe ? .unsubscribe : .subscribe, d, x, y, payload: mode)
     }
 
     func messageExpression(_ e: GesExpression, _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {

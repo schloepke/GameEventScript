@@ -600,6 +600,7 @@ extension GesSyntaxParser {
     func primary() throws -> Expression {
         switch currentKind {
         case .typeName: return try typeExpression()
+        case .identifier where isSubscribeStart(): return try subscribeExpression()
         case .identifier where !isCurrentWord("from"), .message: return try nameExpression()
         case .leftParen: return try parenthesized()
         case .leftBracket: return try bracketExpression()
@@ -608,6 +609,20 @@ extension GesSyntaxParser {
     }
 
     func isCurrentWord(_ word: String) -> Bool { current.isIdentifier(word) }
+
+    // `subscribe OPERAND` and `unsubscribe OPERAND` are contextual: like a verb, the word is a keyword only before an operand on its line.
+    func isSubscribeStart() -> Bool {
+        guard current.text == "subscribe" || current.text == "unsubscribe" else { return false }
+        return Self.verbOperandKinds.contains(tokens[index + 1].kind)
+    }
+
+    func subscribeExpression() throws -> Expression {
+        startNode(.subscribeExpression)
+        advanceKeyword()
+        let start = previousIndex
+        _ = try expression(15)
+        return finishNode(try node(start))
+    }
 
     func otherPrimary() throws -> Expression {
         switch currentKind {

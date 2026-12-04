@@ -499,6 +499,30 @@ internal static partial class GesCompiler
                 a: GesOperand.U16((ushort)cancel.Mode));
         }
 
+        // A subscription: the handle in X with AU 0, a whole store's type name with AU 1, or the type name and the root's
+        // handle in Y with AU 2.
+        private void EmitSubscribe(GesRegisterRef destination, GesSubscribeExpressionNode subscribe, LoweringContext context, ExpressionState state)
+        {
+            GesRegisterRef target;
+            GesRegisterRef? root = null;
+            ushort mode = 0;
+            if (subscribe.Target is GesStoreExpressionNode { Part: null } store && (store.Root is null || GesAstValidator.IsRootSubscription(store, module.HandleTypes)))
+            {
+                target = state.AllocateTemporary(_builder, context);
+                _builder.LoadText(target, GesHandleTypeNames.Split(store.TypeName).Name);
+                mode = 1;
+                if (store.Root is not null)
+                {
+                    root = EmitExpressionForRead(store.Root, context, state);
+                    mode = 2;
+                }
+            }
+            else target = EmitExpressionForRead(subscribe.Target, context, state);
+
+            _builder.AddOpcode(subscribe.Unsubscribe ? GesBytecodeOpCode.Unsubscribe : GesBytecodeOpCode.Subscribe, dst: GesOperand.Register(destination),
+                x: GesOperand.Register(target), y: root is { } rootRegister ? GesOperand.Register(rootRegister) : default, a: GesOperand.U16(mode));
+        }
+
         private void EmitPublish(GesPublishStatementNode publish, LoweringContext context)
         {
             var tags = EmitExpressionRegisters(publish.TagExpressions, context, new ExpressionState(context.RegisterCount));
@@ -564,6 +588,7 @@ internal static partial class GesCompiler
                 }
                 case GesSendExpressionNode send: EmitSend(destination, send, context, state); return true;
                 case GesCancelExpressionNode cancel: EmitCancel(destination, cancel, context, state); return true;
+                case GesSubscribeExpressionNode subscribe: EmitSubscribe(destination, subscribe, context, state); return true;
                 case GesUnaryExpressionNode unary:
                 {
                     var operand = EmitExpressionForRead(unary.Operand, context, state);

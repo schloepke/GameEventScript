@@ -427,8 +427,10 @@ initialization, context, effect and resource checks.
 | `CancelTimers` | Direct; typed operands |
 | `EmitOn` | Symbolic expansion |
 | `PublishOn` | Symbolic expansion |
+| `Subscribe` | Direct; typed operands |
+| `Unsubscribe` | Direct; typed operands |
 
-Inventory: 212 defined opcodes; reserved numeric values are forbidden.
+Inventory: 214 defined opcodes; reserved numeric values are forbidden.
 The [experimental range 0xF8..0xFF](Bytecode.md#experimental-opcode-reservation)
 requires an explicit experimental implementation; standard ASM cannot emit it.
 
@@ -467,10 +469,15 @@ Instruction names are case-sensitive. Immediate integers are range-checked.
 | `EmitOnEvery result, #change, watched, 'key', Example(value: input)` | Repeating named deferred send (`EmitOn` with Repeat) |
 | `CancelTimers result, key` | Cancel the executing instance's timer named by a Text or Tag register |
 | `CancelTimers result, #named` | Cancel all named timers; `#all` also cancels unnamed delayed sends |
+| `Subscribe result, handle` | Subscribe an entry or root handle; `Unsubscribe` takes the same forms |
+| `Subscribe result, #store, name` | Subscribe the store whose type name a Text register holds |
+| `Subscribe result, #root, name, root` | Subscribe the parts of the root handle in `root` of the type named in `name` |
 
 > **Since: Unreleased** — `EmitNamed`, `EmitNamedEvery` and `CancelTimers`
 
 > **Since: Unreleased** — `EmitOn`, `EmitOnNamed` and `EmitOnEvery`
+
+> **Since: Unreleased** — `Subscribe` and `Unsubscribe`
 
 The deferred-send forms watch a register: they cannot watch a whole store or bind the firing entry (`as`); use
 ordinary GES for those. An unknown condition tag, or `EmitOnEvery` with an outcome condition, is

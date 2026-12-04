@@ -105,6 +105,12 @@ internal partial class GesVirtualMachine
                     case CancelTimers:
                         SetBoolean(instruction.DestinationRegister, ExecuteCancelTimers(instruction, context));
                         break;
+                    case Subscribe:
+                        SetBoolean(instruction.DestinationRegister, ExecuteSubscribe(instruction, context));
+                        break;
+                    case Unsubscribe:
+                        SetBoolean(instruction.DestinationRegister, ExecuteUnsubscribe(instruction, context));
+                        break;
                     case EmitMessage:
                         EmitOrPublishMessage(instruction.MessageDestination, Program.UInt16IndexLists.Resolve(instruction.ListIndex), false, context);
                         break;

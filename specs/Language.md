@@ -722,8 +722,9 @@ store).
 
 The send yields true if the host set it up or queued its firing, otherwise false without effect. A watched operand
 that is nothing or of the wrong kind at run time (a Text, a non-transaction handle for an outcome, an `@Transaction`
-for `change`), a type its host does not own, an outcome condition that does not hold, and an
-`@Transaction` that has left the [transaction log](HostRuntime.md#transaction-log) all yield false. A watch reports
+for `change`), a type its host neither owns nor caches under a covering [subscription](#subscriptions), an outcome
+condition that does not hold, and an `@Transaction` that has left the [transaction log](HostRuntime.md#transaction-log)
+all yield false. A watch reports
 true only where it can fire.
 
 **Through a filtered projection.** The operand may name a [projection](#projections) of an external type, as an
@@ -741,9 +742,14 @@ external type the host stores itself, or one a writable or authoritative read-on
 [source](HostRuntime.md#sources) serves. Commits and the batches such a source reports fire them. A type served by a
 cache, a type with no source and a type without a state are not owned.
 
+**Cached stores.** A type served by a cache behind a route to its owner can be watched only while the host holds a
+[subscription](#subscriptions) that covers the watch, since only the owner's pushes change the cache: a store
+subscription covers every watch of the type, a root subscription the watches of that root's parts and of each of its
+entries, and an entry subscription the watches of that entry. Otherwise, and through a filtered projection, the send
+yields false.
+
 Where the compiler knows the operand's type and it is wrong (an outcome of a non-`@Transaction`, `change`, `creation`
-or `removal` of a non-handle, of `@Transaction`, of a type without a state, or of a type the compiler is told
-[accepts changes](#ownership) and is therefore served by a cache), the send is `validate.invalidWatch`; after `let y be x` the type is not known
+or `removal` of a non-handle, of `@Transaction` or of a type without a state), the send is `validate.invalidWatch`; after `let y be x` the type is not known
 and the check happens at run time. There are no value conditions: a script that waits for `hp < 10` watches the entry
 and tests the value in its handler. Firing, coalescing, ordering, limits and lifecycle are defined in
 [Host runtime](HostRuntime.md#deferred-sends).
@@ -1085,6 +1091,43 @@ on Review(c as @Conflict) {
 A script reads `@Conflict` like any internal store, `[:count]` and `[:keys]` included, and changes it only with
 `remove`: of an entry, of every part of one transaction id, or of the whole store. Any other verb on it is
 `validate.invalidVerb`.
+
+### Subscriptions
+
+> **Since: Unreleased**
+
+A host that serves a type from a cache of another side's store keeps the cache current by *subscribing*: the owner
+then pushes the changes of what the subscription covers ([Host runtime](HostRuntime.md#subscriptions)).
+
+```ges
+on Spotted(target as @Target, fleet as @Fleet) {
+  subscribe target        // one entry
+  subscribe @Ship(fleet)  // every part of one root
+  subscribe @Contact      // the whole store
+}
+on Lost(target as @Target) { unsubscribe target }
+```
+
+`subscribe` and `unsubscribe` are contextual words: they start a subscription only before an operand on the same line,
+the operand tokens of a [verb](#transactions). The operand uses unary precedence and is one of three forms:
+
+| Form | Covers |
+| --- | --- |
+| `@X` | every entry of the store, present and future |
+| `@X(root)`, where `@X` has a part | every part of that root, present and future |
+| an entry handle, such as `target` | that entry; a partless handle of a type with a part covers the root's parts |
+
+A subscription is an expression of type `:Boolean` and may stand as a statement. It yields true when the host holds the
+subscription afterwards (for `unsubscribe`: when the instance held it), and false otherwise, without effect. A
+subscription belongs to the subscribing Program instance and ends with it. The host's own store needs none: a
+subscription of a type the host owns does nothing and yields true. Version, reference and projection of a handle are
+ignored, since a subscription always covers whole entries.
+
+Where the compiler knows the operand's type and it cannot be subscribed (a value that is not a handle, `@Transaction`
+or `@Conflict`, a type without state, or the store form with a projection such as `@Target(:Named)`), the subscription
+is `validate.invalidSubscription`; an operand of unknown type compiles and subscribes nothing at run time unless it is
+a handle. A transaction block cannot subscribe (`validate.forbiddenInTransaction`), nor can a
+[change request handler](#change-requests) (`validate.forbiddenInChangeRequest`).
 
 ## Expressions and Operators
 
@@ -2565,8 +2608,10 @@ current; whether a block commits depends also on whether that source takes write
   [schema](Schemas.md) is external. A script names the external types the compiler is given; it has no handle literal
   for them and reaches their entries through handles it receives, such as `on Seen(target as @Target)`.
 - **Access marks.** The compiler may be told what the sources of external types allow: *writable*, *accepts changes*
-  (another side owns the type and takes change requests) or *read only*. A block that writes a type marked read only
-  is `validate.invalidVerb`; any other type compiles, and the host decides at the commit.
+  (another side owns the type and takes change requests), *read only*, or *cached* (another side owns the type and
+  takes no changes; this host reads a cache that [subscriptions](#subscriptions) keep current). A block that writes a
+  type marked read only or cached is `validate.invalidVerb`, and a cached type has no change request handler
+  (`validate.invalidChangeRequestHandler`); any other type compiles, and the host decides at the commit.
 - **Change requests.** A block that writes only types owned elsewhere, all behind one route, commits as a *pending*
   transaction: the host sends its verbs in block order to the owner, and the owner applies them whole or rejects them
   whole. Until the answer arrives the block's `@Transaction` entry has the outcome `#pending`, and the reads of the block
@@ -2579,8 +2624,9 @@ current; whether a block commits depends also on whether that source takes write
   native source reads as it last [reported](HostRuntime.md#sources) its changes, unchanged between reports within and
   across handlers.
 - **Watchers.** A [deferred send](#deferred-sends) may watch an external entry or store the host owns as it watches an
-  internal one; it fires on the host's own commits and on the changes a native source reports. A watch of a type marked
-  accepts changes is `validate.invalidWatch`; at run time a watch of a type the host does not own yields false.
+  internal one; it fires on the host's own commits and on the changes a native source reports. A watch of a cached type
+  fires on the owner's pushes and holds only under a covering [subscription](#subscriptions); at run time a watch of a
+  type the host neither owns nor so caches yields false.
 - **One source.** A type has exactly one source in a host; registering a second one is an embedding fault.
 - **Network.** A network's `owns` side must hold an authoritative source of the type, never a cache
   ([Network](Network.md#stores)).

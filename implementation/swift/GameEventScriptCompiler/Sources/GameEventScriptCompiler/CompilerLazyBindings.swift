@@ -100,6 +100,7 @@ extension GesCompiler {
         case .send(_, let message, let tags, let delay, let timer, _): return mayMention(message, name) || mayMention(tags, name) || mayMention(delay, name) || mayMention(timer, name)
         case .watch(let watch): return mayMention(watch.message, name) || mayMention(watch.tags, name) || mayMention(watch.name, name) || mayMention(watch.watched, name)
         case .cancel(_, let timer): return mayMention(timer, name)
+        case .subscribe(_, let target): return mayMention(target, name)
         case .assembly: return true
         }
     }

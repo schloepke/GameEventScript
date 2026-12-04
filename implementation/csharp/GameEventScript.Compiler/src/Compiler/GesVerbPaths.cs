@@ -119,9 +119,11 @@ internal static class GesVerbPaths
         if (!type.IsInternal)
         {
             // A type another host owns and accepts changes to takes the block as a change request.
-            if (accessOf?.Invoke(typeName) is GesHandleAccess.ReadOnly)
+            if (accessOf?.Invoke(typeName) is GesHandleAccess.ReadOnly or GesHandleAccess.Cached)
             {
-                error = $"'@{typeName}' is read only for this host's scripts, so a transaction cannot change it.";
+                error = accessOf(typeName) == GesHandleAccess.Cached
+                    ? $"'@{typeName}' is a cache of a store that accepts no changes, so a transaction cannot change it."
+                    : $"'@{typeName}' is read only for this host's scripts, so a transaction cannot change it.";
                 return null;
             }
 

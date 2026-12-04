@@ -17,7 +17,7 @@ CreateRangeWithStep CreateRangeIterator CreateRangeIteratorWithStep CreateRangeI
 CreateExternalType HasValue IsEmpty Default CountStore KeysOfStore
 ValuesOfStore EntriesOfStore CountParts KeysOfParts ValuesOfParts EntriesOfParts
 TransactionBegin TransactionStore TransactionArithmetic TransactionVerb TransactionNext TransactionReplace
-TransactionCommit MakeHandle StoreBytes TransactionDefaults EmitOn PublishOn
+TransactionCommit MakeHandle StoreBytes TransactionDefaults EmitOn PublishOn Subscribe Unsubscribe
 Or And
 Xor Implies Not Equal NotEqual Less
 Greater LessOrEqual GreaterOrEqual Add Subtract Multiply

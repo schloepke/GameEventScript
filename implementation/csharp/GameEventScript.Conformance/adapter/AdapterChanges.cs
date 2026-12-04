@@ -12,6 +12,7 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink, IGesCompensationSin
 {
     // The compensations of one phase: sends on a route, answers to the owner's sink and failures of the observer.
     private readonly List<object> _compensations = new();
+    private readonly List<object> _subscriptions = new();
     private readonly List<object> _answers = new();
     private readonly List<object> _proposals = new();
     private readonly List<object> _sends = new();
@@ -64,6 +65,7 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink, IGesCompensationSin
         _proposals.Clear();
         _sends.Clear();
         _compensations.Clear();
+        _subscriptions.Clear();
     }
 
     internal void Capture(Dictionary<string, object> observation)
@@ -72,6 +74,7 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink, IGesCompensationSin
         observation["changeProposals"] = _proposals.ToArray();
         observation["changeSends"] = _sends.ToArray();
         observation["compensations"] = _compensations.ToArray();
+        observation["subscriptions"] = _subscriptions.ToArray();
     }
 
     void IGesCompensationSink.CompensationAnswered(GesCompensationRequest request, GesTransactionReason reason)
@@ -292,6 +295,22 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink, IGesCompensationSin
             owner._compensations.Add(new Dictionary<string, object> { ["event"] = "compensate", ["id"] = transactionId, ["route"] = name, ["type"] = typeName });
             if (name == "fail") throw new InvalidOperationException("The scripted route fails.");
         }
+
+        public bool Subscribe(GesSubscriptionTarget target)
+        {
+            Record("subscribe", target);
+            if (name == "fail") throw new InvalidOperationException("The scripted route fails.");
+            return true;
+        }
+
+        public void Unsubscribe(GesSubscriptionTarget target)
+        {
+            Record("unsubscribe", target);
+            if (name == "fail") throw new InvalidOperationException("The scripted route fails.");
+        }
+
+        private void Record(string kind, GesSubscriptionTarget target)
+            => owner._subscriptions.Add(new Dictionary<string, object> { ["event"] = kind, ["route"] = name, ["type"] = target.TypeName, ["target"] = target.ToString() });
 
         private static Dictionary<string, object> SentOperation(GesChangeOperation operation)
         {

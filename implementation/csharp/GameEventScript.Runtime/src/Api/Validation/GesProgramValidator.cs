@@ -364,6 +364,9 @@ internal static class GesProgramValidator
         if (instruction.OpCode == GesBytecodeOpCode.CancelTimers && (instruction.UnitAndFlags != 0 || instruction.YRegister != 0 || instruction.BU != 0
                 || instruction.CU != 0 || instruction.DU != 0 || instruction.AU > 2 || instruction.AU != 0 && instruction.XRegister != 0))
             InvalidOperand("CancelTimers needs mode 0 with a key register, or mode 1 or 2 without one, and zero reserved operands.", instructionIndex);
+        if (instruction.OpCode is GesBytecodeOpCode.Subscribe or GesBytecodeOpCode.Unsubscribe && (instruction.UnitAndFlags != 0 || instruction.AU != 2 && instruction.YRegister != 0
+                || instruction.BU != 0 || instruction.CU != 0 || instruction.DU != 0 || instruction.AU > 2))
+            InvalidOperand("A subscription needs the mode 0, 1 or 2, a root register only in mode 2 and zero reserved operands.", instructionIndex);
         if (instruction.OpCode == GesBytecodeOpCode.Cartesian && (instruction.UnitAndFlags != 0 || instruction.Payload != 0))
             InvalidOperand("Cartesian reserves the unit/flag byte and payload.", instructionIndex);
         if (instruction.OpCode == GesBytecodeOpCode.ParseLiteral &&

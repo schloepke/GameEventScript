@@ -160,13 +160,14 @@ internal static class GesProgramCallGraphValidator
         }
     }
 
-    // The opcodes that write stores, send, cancel sends or draw from the host's random generator.
+    // The opcodes that write stores, send, cancel sends, subscribe or draw from the host's random generator.
     internal static bool IsForbiddenInChangeRequest(GesBytecodeOpCode opCode)
         => opCode is >= GesBytecodeOpCode.EmitMessage and <= GesBytecodeOpCode.PublishMessageValueWithTags
             or >= GesBytecodeOpCode.EmitInstant and <= GesBytecodeOpCode.PublishAfter
             or GesBytecodeOpCode.EmitNamed or GesBytecodeOpCode.PublishNamed or GesBytecodeOpCode.CancelTimers
             or >= GesBytecodeOpCode.TransactionBegin and <= GesBytecodeOpCode.TransactionCommit
             or GesBytecodeOpCode.TransactionDefaults or GesBytecodeOpCode.EmitOn or GesBytecodeOpCode.PublishOn
+            or GesBytecodeOpCode.Subscribe or GesBytecodeOpCode.Unsubscribe
             or GesBytecodeOpCode.Chance or GesBytecodeOpCode.RandomTake or GesBytecodeOpCode.RandomTakeFloat
             or GesBytecodeOpCode.RandomPush or GesBytecodeOpCode.RandomPushConstant or GesBytecodeOpCode.RandomPop
             or GesBytecodeOpCode.CreateDice or GesBytecodeOpCode.OneRandom or GesBytecodeOpCode.TakeRandom

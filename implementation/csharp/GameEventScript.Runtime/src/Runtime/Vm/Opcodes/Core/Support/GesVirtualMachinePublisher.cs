@@ -33,6 +33,36 @@ internal partial class GesVirtualMachine
         return context.CancelTimers(instruction.AU, name);
     }
 
+    private bool ExecuteSubscribe(GesBytecodeInstruction instruction, GesContext context)
+        => TryReadSubscriptionTarget(instruction, out var typeName, out var handle) && context.Subscribe(typeName, handle, instruction.AU == 2);
+
+    private bool ExecuteUnsubscribe(GesBytecodeInstruction instruction, GesContext context)
+        => TryReadSubscriptionTarget(instruction, out var typeName, out var handle) && context.Unsubscribe(typeName, handle, instruction.AU == 2);
+
+    // Mode 0 holds a handle in X; modes 1 (store) and 2 (root) a type name as Text in X, mode 2 also the root's handle in Y.
+    // Anything else subscribes nothing.
+    private bool TryReadSubscriptionTarget(GesBytecodeInstruction instruction, out string typeName, out GesHandle? handle)
+    {
+        ref readonly var target = ref Register(instruction.XRegister);
+        if (instruction.AU == 0)
+        {
+            handle = target.Kind is Handle ? target.ObjectValue as GesHandle : null;
+            typeName = handle?.TypeName ?? "";
+            return handle is not null;
+        }
+
+        typeName = target.Kind is Text ? target.TextValue : "";
+        if (instruction.AU == 1)
+        {
+            handle = null;
+            return typeName.Length > 0;
+        }
+
+        ref readonly var root = ref Register(instruction.YRegister);
+        handle = root.Kind is Handle ? root.ObjectValue as GesHandle : null;
+        return typeName.Length > 0 && handle is { HasPart: false };
+    }
+
     // A Text or Tag names a timer by its text, a handle by itself (specs/HostRuntime.md#named-timers).
     private bool TryReadTimerName(ushort register, out object name)
     {

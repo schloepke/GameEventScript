@@ -101,7 +101,7 @@ extension GesBytecodeOpCode {
     // The opcodes that write stores, send, cancel sends or draw from the host's random generator.
     @_spi(Compiler) public var isForbiddenInChangeRequest: Bool {
         switch rawValue {
-        case 0x0C...0x13, 0xDA...0xDD, 0xE1...0xE3, 0xE4...0xEA, 0xED, 0xEE, 0xEF, 0x68, 0x6A...0x6E, 0x36, 0xA8...0xAB, 0xC6: true
+        case 0x0C...0x13, 0xDA...0xDD, 0xE1...0xE3, 0xE4...0xEA, 0xED, 0xEE, 0xEF, 0xF0, 0xF1, 0x68, 0x6A...0x6E, 0x36, 0xA8...0xAB, 0xC6: true
         default: false
         }
     }
@@ -215,6 +215,7 @@ extension GesBytecodeOpCode {
         case .`subtract`: [.targetRegister, .leftRegister, .rightRegister]
         case .cartesian: [.targetRegister, .leftRegister, .rightRegister]
         case .cancelTimers: [.targetRegister, .countImmediate]
+        case .subscribe, .unsubscribe: [.targetRegister, .sourceRegister, .countImmediate]
         case .transactionBegin: []
         case .transactionNext: [.targetRegister, .storeName, .jumpTarget]
         case .transactionReplace: [.storeName, .objectRegister]

@@ -219,7 +219,7 @@ private final class GesProgramDump {
         switch part {
         case .outboundMessage, .recordReference, .externalReference: return binding(i, part).map { bindLabels[$0] } ?? "Bind_none"
         case .localRegisterDelta, .diceCount, .spatialStart, .fromImmediate: return "#" + String(i.signedWord1)
-        case .countImmediate where i.opcode == .splitText || i.opcode == .cancelTimers: return "#" + String(i.a)
+        case .countImmediate where i.opcode == .splitText || i.opcode == .cancelTimers || i.opcode == .subscribe || i.opcode == .unsubscribe: return "#" + String(i.a)
         case .countImmediate where i.opcode == .transactionVerb: return "#" + String(i.b)
         case .diceSideCount, .countImmediate, .toImmediate: return "#" + String(i.signedWord2)
         case .indexImmediate: return "#" + String(i.word1)

@@ -235,6 +235,7 @@ internal sealed class GesAstOptimizer(IReadOnlyDictionary<string, GesExpressionN
                 Watched = send.Watched is null ? null : OptimizeExpression(send.Watched, knownTypeNames)
             },
             GesCancelExpressionNode cancel => cancel with { Name = cancel.Name is null ? null : OptimizeExpression(cancel.Name, knownTypeNames) },
+            GesSubscribeExpressionNode subscribe => subscribe with { Target = OptimizeExpression(subscribe.Target, knownTypeNames) },
             GesUnaryExpressionNode unary => unary with
             {
                 Operand = OptimizeExpression(unary.Operand, knownTypeNames)

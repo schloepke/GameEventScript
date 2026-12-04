@@ -186,6 +186,7 @@ struct AdapterHandles {
         case "writable": .writable
         case "acceptsChanges": .acceptsChanges
         case "readOnly": .readOnly
+        case "cached": .cached
         default: throw ConformanceExecutionError.invalidInput("Invalid access mark.")
         }
     }

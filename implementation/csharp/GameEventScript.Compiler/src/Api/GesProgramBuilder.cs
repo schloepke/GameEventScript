@@ -85,7 +85,7 @@ public sealed class GesProgramBuilder
     /// <summary>
     /// Declares handle types as <see cref="WithHandleTypes(IEnumerable{GesHandleType})"/> does and tells the compiler what
     /// the sources may do with their stores (specs/Language.md#ownership): a transaction block that writes a type marked
-    /// <see cref="GesHandleAccess.ReadOnly"/> is a <see cref="GesDiagnosticCodes.ValidateInvalidVerb"/> error, while a
+    /// <see cref="GesHandleAccess.ReadOnly"/> or <see cref="GesHandleAccess.Cached"/> is a <see cref="GesDiagnosticCodes.ValidateInvalidVerb"/> error, while a
     /// block on any other type compiles and the host decides when it runs. The mark applies to the given types, not to
     /// their roots; a later declaration of a name replaces its mark.
     /// </summary>
@@ -97,7 +97,7 @@ public sealed class GesProgramBuilder
     public GesProgramBuilder WithHandleTypes(IEnumerable<GesHandleType> types, GesHandleAccess access)
     {
         _ = types ?? throw new ArgumentNullException(nameof(types));
-        if (access is < GesHandleAccess.Unknown or > GesHandleAccess.ReadOnly) throw new ArgumentOutOfRangeException(nameof(access));
+        if (access is < GesHandleAccess.Unknown or > GesHandleAccess.Cached) throw new ArgumentOutOfRangeException(nameof(access));
         foreach (var type in types)
         {
             _ = type ?? throw new ArgumentNullException(nameof(types));

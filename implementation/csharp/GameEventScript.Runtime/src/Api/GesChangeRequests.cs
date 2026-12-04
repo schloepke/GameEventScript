@@ -454,6 +454,26 @@ public interface IGesChangeRoute
     /// with <see cref="GesTransactionReason.Unreachable"/>.
     /// </remarks>
     void Compensate(long transactionId, string typeName);
+
+    /// <summary>
+    /// Asks the owner to keep the receiver's cache of a target current (specs/HostRuntime.md#subscriptions); called when the
+    /// first instance of the host subscribes to the target.
+    /// </summary>
+    /// <param name="target">The subscribed store, root or entry.</param>
+    /// <returns>Whether the owner can be reached; <see langword="false"/> leaves the target unsubscribed.</returns>
+    /// <remarks>
+    /// An exception other than <see cref="GesFatalRuntimeException"/> counts as <see langword="false"/>: the script's
+    /// <c>subscribe</c> yields false and the host counts nothing.
+    /// </remarks>
+    bool Subscribe(GesSubscriptionTarget target);
+
+    /// <summary>
+    /// Ends the subscription of a target (specs/HostRuntime.md#subscriptions); called when the last instance of the host that
+    /// held it unsubscribes, is detached or fails its initialization, or the host is reset.
+    /// </summary>
+    /// <param name="target">The target the route accepted in <see cref="Subscribe"/>.</param>
+    /// <remarks>An exception other than <see cref="GesFatalRuntimeException"/> is ignored; the target counts as ended.</remarks>
+    void Unsubscribe(GesSubscriptionTarget target);
 }
 
 /// <summary>

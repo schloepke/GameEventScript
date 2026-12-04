@@ -93,6 +93,13 @@ word (`set`, `add`, `subtract`, `scale`, `raise`, `lower`, `append`, `remove`) s
 only when the next token on the same line can begin an operand, so a variable named like a
 verb still starts an expression statement.
 
+> **Since: Unreleased** — subscriptions
+
+`subscribe` and `unsubscribe` followed on the same line by a token that can begin an operand form a
+`SubscribeExpression` node, as a statement and inside an expression; otherwise both words keep their existing
+meanings. Placing one in a transaction block or a change request handler is checked on the tree
+([Language](Language.md#subscriptions)).
+
 > **Since: Unreleased** — change requests
 
 `on changeRequest(...) for @Type { ... }` is a `ChangeRequestHandler` node. Inside its body,

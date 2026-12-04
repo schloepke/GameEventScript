@@ -1521,6 +1521,17 @@ public enum GesBytecodeOpCode : byte
     /// under a sender-scoped name, and writes whether the host set it up or queued it to the destination register.
     /// </summary>
     PublishOn = 0xEF,
+    /// <summary>
+    /// Subscribes the running instance to a handle's target (the handle in X, AU 0), a store (its type name as Text in X,
+    /// AU 1) or a root's parts (the type name in X and the root's handle in Y, AU 2) and writes whether the host holds the
+    /// subscription to the destination register.
+    /// </summary>
+    Subscribe = 0xF0,
+    /// <summary>
+    /// Ends the running instance's subscription to a handle's target (AU 0), a store (AU 1) or a root's parts (AU 2), with
+    /// the operands of <see cref="Subscribe"/>, and writes whether the instance held it to the destination register.
+    /// </summary>
+    Unsubscribe = 0xF1,
 
     #endregion
 }

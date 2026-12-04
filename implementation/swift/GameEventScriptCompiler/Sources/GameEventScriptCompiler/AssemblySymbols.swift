@@ -87,6 +87,7 @@ extension GesCompiler {
         case "RandomPop": return ""
         case "HasPattern", "TakePattern": return line.operands.count == 5 ? "wrpsr" : "wrps"
         case "SplitText": return line.operands.count == 2 ? "wr" : "wrr"
+        case "Subscribe", "Unsubscribe": return line.operands.count == 2 ? "wr" : line.operands.count == 3 ? "wtr" : "wtrr"
         case "CancelTimers" where line.operands.count == 2:
             if case .name = line.operands[1].kind { return "wr" }
             return "wt"
@@ -271,6 +272,16 @@ extension GesCompiler {
                 }
             }
             r.emit(.cancelTimers, regs[0], mode == 0 ? regs[1] : 0, payload: UInt64(mode))
+        case "Subscribe", "Unsubscribe":
+            var mode = 0
+            if args.count != 2 {
+                switch try assemblyText(args[1]) {
+                case "store" where args.count == 3: mode = 1
+                case "root" where args.count == 4: mode = 2
+                case let name: throw assemblyFailure(args[1].location, "Unknown subscription mode.", name)
+                }
+            }
+            r.emit(line.name == "Subscribe" ? .subscribe : .unsubscribe, regs[0], regs[mode == 0 ? 1 : 2], mode == 2 ? regs[3] : 0, payload: UInt64(mode))
         case "SplitText": r.emit(.splitText, regs[0], regs[1], args.count == 3 ? regs[2] : 0, payload: args.count == 2 ? 1 : 0)
         default: return false
         }

@@ -112,14 +112,27 @@ class ChangeCheckTests(unittest.TestCase):
 
     def test_compare_checks_only_expected_channels(self):
         seen = []
-        observation = {'changeAnswers': [{'id': 1, 'author': 2, 'transaction': 1, 'status': 'applied'}], 'changeProposals': [], 'changeSends': [], 'compensations': []}
+        observation = {'changeAnswers': [{'id': 1, 'author': 2, 'transaction': 1, 'status': 'applied'}], 'changeProposals': [], 'changeSends': [], 'compensations': [], 'subscriptions': []}
         change_checks.compare({}, observation, identity, lambda *args: seen.append(args))
         self.assertEqual([], seen)
         change_checks.compare({'changeAnswers': []}, observation, identity, lambda *args: seen.append(args))
         self.assertEqual([('/changeAnswers', [], observation['changeAnswers'])], seen)
         with self.assertRaises(InvalidDocument):
-            change_checks.compare({}, {'changeAnswers': None, 'changeProposals': [], 'changeSends': [], 'compensations': []}, identity, lambda *args: None)
+            change_checks.compare({}, {'changeAnswers': None, 'changeProposals': [], 'changeSends': [], 'compensations': [], 'subscriptions': []}, identity, lambda *args: None)
 
+
+    def test_subscriptions(self):
+        items = [{'event': 'subscribe', 'route': 'owner', 'type': 'Unit', 'target': '@Unit'},
+                 {'event': 'unsubscribe', 'route': 'owner', 'type': 'Unit', 'target': '@Unit:3'}]
+        self.assertEqual(items, change_checks.subscriptions(items))
+        for broken in ({'event': 'watch', 'route': 'owner', 'type': 'Unit', 'target': '@Unit'},
+                       {'event': 'subscribe', 'route': 'Owner', 'type': 'Unit', 'target': '@Unit'},
+                       {'event': 'subscribe', 'route': 'owner', 'type': 'Unit', 'target': '@Other:3'},
+                       {'event': 'subscribe', 'route': 'owner', 'type': 'Unit', 'target': '@Unit', 'id': 1}):
+            with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
+                change_checks.subscriptions([broken])
+        with self.assertRaises(InvalidDocument):
+            change_checks.subscriptions(None)
 
     def test_compensations_and_actions(self):
         items = [{'event': 'compensate', 'id': 3, 'route': 'owner', 'type': 'Unit'},

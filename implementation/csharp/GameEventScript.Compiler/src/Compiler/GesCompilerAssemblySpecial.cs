@@ -27,6 +27,7 @@ internal static partial class GesCompiler
             "HasPattern" or "TakePattern" => line.Operands.Count == 5 ? "wrpsr" : "wrps",
             "SplitText" => line.Operands.Count == 2 ? "wr" : "wrr",
             "CancelTimers" when line.Operands.Count == 2 => line.Operands[1] is GesIdentifierExpressionNode ? "wr" : "wt",
+            "Subscribe" or "Unsubscribe" => line.Operands.Count switch { 2 => "wr", 3 => "wtr", _ => "wtrr" },
             _ => null
         };
 
@@ -117,6 +118,16 @@ internal static partial class GesCompiler
                     };
                     _builder.AddOpcode(GesBytecodeOpCode.CancelTimers, dst: GesOperand.Register(registers[0]),
                         x: mode == 0 ? GesOperand.Register(registers[1]) : default, a: GesOperand.U16(mode));
+                    break;
+                case "Subscribe" or "Unsubscribe":
+                    var subscription = args.Count == 2 ? (ushort)0 : AssemblyText(args[1]) switch
+                    {
+                        "store" when args.Count == 3 => (ushort)1,
+                        "root" when args.Count == 4 => (ushort)2,
+                        var name => throw AssemblyFailure("Unknown subscription mode.", name, args[1])
+                    };
+                    _builder.AddOpcode(Enum.Parse<GesBytecodeOpCode>(line.Name), dst: GesOperand.Register(registers[0]), x: GesOperand.Register(registers[subscription == 0 ? 1 : 2]),
+                        y: subscription == 2 ? GesOperand.Register(registers[3]) : default, a: GesOperand.U16(subscription));
                     break;
                 default: return false;
             }

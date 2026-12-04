@@ -27,6 +27,12 @@ public enum GesHandleAccess
 
     /// <summary>The type is read only for scripts, its owner included; a block that writes it is a compile error.</summary>
     ReadOnly,
+
+    /// <summary>
+    /// Another host owns the type and accepts no changes to it: this host serves it from a cache that subscriptions keep
+    /// current (specs/HostRuntime.md#subscriptions), and a block that writes it is a compile error.
+    /// </summary>
+    Cached,
 }
 
 /// <summary>How a <see cref="GesHandleChange"/> changed an entry.</summary>

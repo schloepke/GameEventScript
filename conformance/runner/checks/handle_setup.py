@@ -85,7 +85,7 @@ def listing(raw):
     return {'type': raw['type'], 'root': root, 'handles': list(handles)}
 
 
-ACCESS = {'writable', 'acceptsChanges', 'readOnly'}
+ACCESS = {'writable', 'acceptsChanges', 'readOnly', 'cached'}
 
 
 def names(raw, label):
@@ -112,7 +112,7 @@ def prepare(case):
     caches = names(raw['caches'], 'Cache types') if 'caches' in raw else []
     access = raw.get('access', {})
     if not isinstance(access, dict) or any(not isinstance(name, str) or not TYPE_NAME.fullmatch(name) or mark not in ACCESS for name, mark in access.items()):
-        raise InvalidDocument('access maps handle types without @ to writable, acceptsChanges or readOnly')
+        raise InvalidDocument('access maps handle types without @ to writable, acceptsChanges, readOnly or cached')
     sources = names(raw['sources'], 'Source types') if 'sources' in raw else []
     if set(sources) & set(caches):
         raise InvalidDocument('A writable source is authoritative, not a cache')

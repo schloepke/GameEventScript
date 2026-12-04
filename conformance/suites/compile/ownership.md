@@ -21,8 +21,7 @@ tags: [handles, transactions, ownership, diagnostics]
 
 These cases verify the compile-time half of [ownership](../../../specs/Language.md#ownership): a transaction block that
 writes an external handle type the compilation marks `readOnly` is `validate.invalidVerb`, a block that writes a type
-marked `acceptsChanges` compiles and sends a change request at run time, a watch of a type marked `acceptsChanges` is
-`validate.invalidWatch`, a verb through a binding of a projected handle type reaches only the top-level state fields the
+marked `acceptsChanges` compiles and sends a change request at run time, a verb through a binding of a projected handle type reaches only the top-level state fields the
 projection shows and never the whole entry, and the
 `host` namespace has only the functions of the standard host library. The
 marks come from the `access` field of the `handles` block
@@ -139,79 +138,6 @@ error:
   phase: validate
   code: validate.missingCallable
   symbol: host.memory
-```
-
----
-
-## Test: a watch of an entry the host cannot own is rejected
-
-A deferred send that watches an entry of `@Target`, marked `acceptsChanges` and therefore served by a cache, could never
-fire, so it is `validate.invalidWatch` at the operand ([deferred sends](../../../specs/Language.md#deferred-sends)).
-
-### Case description
-
-```yaml
-gesBlock: case
-id: accepts-changes-entry-watch-rejects
-sources:
-  - name: accepts-changes-entry-watch-rejects.ges
-    program: main
-handles:
-  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
-  resolvers: []
-  access: { Target: acceptsChanges }
-```
-
-### Source code under test
-
-```ges
-module main
-on Seen(target as @Target) {
-  emit on change of target Changed()
-}
-```
-
-### Expectation
-
-```yaml
-gesBlock: expect
-error: { phase: validate, code: validate.invalidWatch, sourceName: accepts-changes-entry-watch-rejects.ges, line: 3, column: 21 }
-```
-
----
-
-## Test: a watch of a store the host cannot own is rejected
-
-The store form `@Target` of a type marked `acceptsChanges` is `validate.invalidWatch` too.
-
-### Case description
-
-```yaml
-gesBlock: case
-id: accepts-changes-store-watch-rejects
-sources:
-  - name: accepts-changes-store-watch-rejects.ges
-    program: main
-handles:
-  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
-  resolvers: []
-  access: { Target: acceptsChanges }
-```
-
-### Source code under test
-
-```ges
-module main
-on Seen {
-  emit on creation of @Target Created()
-}
-```
-
-### Expectation
-
-```yaml
-gesBlock: expect
-error: { phase: validate, code: validate.invalidWatch, sourceName: accepts-changes-store-watch-rejects.ges, line: 3, column: 23 }
 ```
 
 ---

@@ -183,6 +183,8 @@ internal sealed record GesSendExpressionNode(GesPublishStatementKind Kind, GesEx
     GesWatchCondition? Watch = null, GesExpressionNode? Watched = null, int BoundIndex = -1) : GesExpressionNode;
 // Mode 0 cancels the timer named by Name, 1 every named timer and 2 every delayed send of the sending instance.
 internal sealed record GesCancelExpressionNode(int Mode, GesExpressionNode? Name) : GesExpressionNode;
+// `subscribe` or `unsubscribe` of a store, a root's parts or an entry; it yields whether the host holds the subscription.
+internal sealed record GesSubscribeExpressionNode(bool Unsubscribe, GesExpressionNode Target) : GesExpressionNode;
 internal sealed record GesPublishStatementNode(GesPublishStatementKind Kind, GesExpressionNode MessageExpression, IReadOnlyList<GesExpressionNode> TagExpressions) : GesStatementNode;
 internal sealed record GesLetStatementNode(string Identifier, GesExpressionNode Expression) : GesStatementNode;
 internal sealed record GesStatementBodyNode(bool IsBlock, IReadOnlyList<GesStatementNode> Statements) : GesScriptNode;

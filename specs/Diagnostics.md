@@ -75,9 +75,12 @@ Validation uses the following semantic codes:
 - `validate.invalidWatch` (a [deferred send](Language.md#deferred-sends) whose watched operand
   has a known type of the wrong kind: an outcome condition on a value that is not an
   `@Transaction`, or `change`, `creation` or `removal` on a value that is not a handle or a
-  store, or on a type the host cannot own) and `validate.boundEntryArgument` (the `as` name of a deferred send not used exactly
+  store, or on a type without state) and `validate.boundEntryArgument` (the `as` name of a deferred send not used exactly
   once, as the whole value of one argument of the message literal); **Since: Unreleased** —
   deferred sends.
+- `validate.invalidSubscription` (the operand of a [subscription](Language.md#subscriptions) has a
+  known type that cannot be subscribed: a value that is not a handle, an `@Transaction` or `@Conflict`,
+  a type without state, or the store form with a projection); **Since: Unreleased** — subscriptions.
 - `validate.forbiddenInChangeRequest` (a [change request handler](Language.md#change-requests)
   that writes stores, sends or cancels, or draws random values, in its body or a routine it
   calls), `validate.undecidedChangeRequest` (a path through such a handler that ends without

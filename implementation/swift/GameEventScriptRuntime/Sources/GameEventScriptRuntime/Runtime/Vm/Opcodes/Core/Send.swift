@@ -99,6 +99,35 @@ extension GesVirtualMachine {
         setBoolean(Int(i.word0), c.cancelTimers(mode: Int(i.a), name: name))
     }
 
+    // Mode 0 holds a handle in X; modes 1 (store) and 2 (root) a type name as Text in X, mode 2 also the root's handle in Y.
+    // Anything else subscribes nothing.
+    func executeSubscribe(_ i: GesBytecodeInstruction, _ c: GesContext) throws {
+        let target = readSubscriptionTarget(i)
+        let result = try target.map { try c.subscribe(typeName: $0.typeName, handle: $0.handle, root: i.a == 2, subscribe: true) } ?? false
+        setBoolean(Int(i.word0), result)
+    }
+
+    func executeUnsubscribe(_ i: GesBytecodeInstruction, _ c: GesContext) throws {
+        let target = readSubscriptionTarget(i)
+        let result = try target.map { try c.subscribe(typeName: $0.typeName, handle: $0.handle, root: i.a == 2, subscribe: false) } ?? false
+        setBoolean(Int(i.word0), result)
+    }
+
+    // Mode 0 holds a handle in X; modes 1 (store) and 2 (root) a type name as Text in X, mode 2 also the root's handle in Y.
+    // Anything else subscribes nothing.
+    private func readSubscriptionTarget(_ i: GesBytecodeInstruction) -> (typeName: String, handle: GesHandle?)? {
+        let x = frameStart + Int(i.word1)
+        if i.a == 0 {
+            guard registers[x].kind == .handle, let handle = registers[x].registerValue.handleValue else { return nil }
+            return (handle.typeName, handle)
+        }
+        guard registers[x].kind == .text, let typeName = registers[x].textValue, !typeName.isEmpty else { return nil }
+        if i.a == 1 { return (typeName, nil) }
+        let y = frameStart + Int(i.word2)
+        guard registers[y].kind == .handle, let root = registers[y].registerValue.handleValue, !root.hasPart else { return nil }
+        return (typeName, root)
+    }
+
     // A Text or Tag names a timer by its text, a handle by itself (specs/HostRuntime.md#named-timers).
     private func readTimerName(_ register: UInt16) -> GesValue? {
         let index = frameStart + Int(register)

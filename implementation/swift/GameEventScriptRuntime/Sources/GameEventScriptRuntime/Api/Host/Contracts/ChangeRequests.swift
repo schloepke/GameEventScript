@@ -367,6 +367,23 @@ public protocol GesChangeRoute: AnyObject {
     /// - Throws: Any error, which reports the compensation as failed with `GesTransactionReason.unreachable`; a
     ///   `GesFatalRuntimeError` ends the frame.
     func compensate(_ transactionId: Int64, typeName: String) throws
+
+    /// Asks the owner to keep the receiver's cache of a target current (specs/HostRuntime.md#subscriptions); called when the
+    /// first instance of the host subscribes to the target.
+    ///
+    /// - Parameter target: The subscribed store, root or entry.
+    /// - Returns: Whether the owner can be reached; false leaves the target unsubscribed.
+    /// - Throws: Any error, which counts as false: the script's `subscribe` yields false and the host counts nothing; a
+    ///   `GesFatalRuntimeError` ends the frame.
+    func subscribe(_ target: GesSubscriptionTarget) throws -> Bool
+
+    /// Ends the subscription of a target (specs/HostRuntime.md#subscriptions); called when the last instance of the host that
+    /// held it unsubscribes, is detached or fails its initialization, or the host is reset.
+    ///
+    /// - Parameter target: The target the route accepted in `subscribe(_:)`.
+    /// - Throws: Any error, which is ignored: the target counts as ended. A `GesFatalRuntimeError` ends the frame, except
+    ///   during a detach, which cannot fail.
+    func unsubscribe(_ target: GesSubscriptionTarget) throws
 }
 
 /// A writer's request that the owner undo a change request it applied (specs/HostRuntime.md#compensation), named by the

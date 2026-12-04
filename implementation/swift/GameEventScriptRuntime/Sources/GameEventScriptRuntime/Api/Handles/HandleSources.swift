@@ -16,6 +16,10 @@ public enum GesHandleAccess: Int, Sendable {
 
     /// The type is read only for scripts, its owner included; a block that writes it is a compile error.
     case readOnly
+
+    /// Another host owns the type and accepts no changes to it: this host serves it from a cache that subscriptions keep
+    /// current (specs/HostRuntime.md#subscriptions), and a block that writes it is a compile error.
+    case cached
 }
 
 /// How a `GesHandleChange` changed an entry.

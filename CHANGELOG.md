@@ -11,6 +11,14 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- Subscriptions: `subscribe @X`, `subscribe @X(root)` and `subscribe handle` (and `unsubscribe …`) ask the owner of a
+  type this host only caches to keep it current; as an expression either yields a Boolean. The host counts holders per
+  target and calls the new route members `IGesChangeRoute.Subscribe`/`Unsubscribe` (Swift `subscribe(_:)`,
+  `unsubscribe(_:)`) only for the first and the last, with `GesSubscriptionTarget` and `GesSubscriptionKind`; detaching
+  and `Reset` release them, and the host's own stores need none. A watch of a cache now compiles and is set up while a
+  subscription covers it. `GesHandleAccess.Cached` marks a cache at compile time. Opcodes `Subscribe` (0xF0) and
+  `Unsubscribe` (0xF1), `validate.invalidSubscription` (specs/Language.md#subscriptions,
+  specs/HostRuntime.md#subscriptions).
 - Store reads `@X[:keys]`, `[:values]` and `[:entries]` (also `@X(root)[…]`) that feed a `for` loop or an iterator
   chain, directly or through a `let` used only there, read the entries one at a time in key order instead of listing
   them first (specs/Language.md#lazy-store-reads). Resolvers may enumerate entries with their states

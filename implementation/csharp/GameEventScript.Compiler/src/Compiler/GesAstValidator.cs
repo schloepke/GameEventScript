@@ -98,7 +98,7 @@ internal static class GesAstValidator
                 errors.Add(parsedScript, $"Handle type '{typeName}' is not declared.", typeName, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateUnknownHandleType, handler);
             else if (type.IsInternal)
                 errors.Add(parsedScript, $"'{typeName}' is an internal type, which never leaves the host, so no change request reaches it.", typeName, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidChangeRequestHandler, handler);
-            else if (callables.HandleAccess(name) is GesHandleAccess.ReadOnly or GesHandleAccess.AcceptsChanges)
+            else if (callables.HandleAccess(name) is GesHandleAccess.ReadOnly or GesHandleAccess.AcceptsChanges or GesHandleAccess.Cached)
                 errors.Add(parsedScript, $"This host writes change requests for '{typeName}' rather than receiving them.", typeName, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidChangeRequestHandler, handler);
             else if (!seen.Add(name))
                 errors.Add(parsedScript, $"The Program already has a change request handler for '{typeName}'.", typeName, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateDuplicateChangeRequestHandler, handler);
@@ -653,7 +653,8 @@ internal static class GesAstValidator
 
             case GesBetweenExpressionNode:
             case GesSendExpressionNode:
-            case GesCancelExpressionNode: return StaticExpressionInfo.Boolean;
+            case GesCancelExpressionNode:
+            case GesSubscribeExpressionNode: return StaticExpressionInfo.Boolean;
             case GesUnaryExpressionNode unary: return ClassifyUnary(unary, callables, typeDefinitions, declaredTypes, callableResults);
 
             case GesIntrinsicCallExpressionNode intrinsic:
@@ -1103,6 +1104,9 @@ internal static class GesAstValidator
 
                 case GesCancelExpressionNode cancel:
                     if (cancel.Name is not null) ValidateTimerName(parsedScriptContext, cancel.Name, callables, typeDefinitions, errors, declaredTypes);
+                    return;
+                case GesSubscribeExpressionNode subscribe:
+                    ValidateSubscription(parsedScriptContext, subscribe.Target, callables, typeDefinitions, errors, declaredTypes);
                     return;
                 case GesUnaryExpressionNode unary: expression = unary.Operand; continue;
 
@@ -1790,7 +1794,7 @@ internal static class GesAstValidator
                 return;
             }
 
-            if (!outcome && callables.HandleTypes.TryGetValue(GesHandleTypeNames.Split(store.TypeName).Name, out var type) && MayOwn(type, callables) &&
+            if (!outcome && callables.HandleTypes.TryGetValue(GesHandleTypeNames.Split(store.TypeName).Name, out var type) && MayOwn(type) &&
                 (store.Root is null ? store.Part is null : store.Part is null || type.Part is not null))
             {
                 if (store.Root is not null) ValidateExpressionReferences(parsedScriptContext, store.Root, callables, typeDefinitions, errors, declaredTypes);
@@ -1808,15 +1812,51 @@ internal static class GesAstValidator
         if (info.Kind is StaticExpressionKind.Unknown or StaticExpressionKind.Nothing) return;
         var transaction = info.TypeName == "@" + GesHandleType.TransactionTypeName;
         var handle = info.TypeName is { Length: > 1 } name && name[0] == '@';
-        if (outcome ? transaction : handle && !transaction && (!callables.HandleTypes.TryGetValue(GesHandleTypeNames.Split(info.TypeName!).Name, out var watchedType) || MayOwn(watchedType, callables))) return;
+        if (outcome ? transaction : handle && !transaction && (!callables.HandleTypes.TryGetValue(GesHandleTypeNames.Split(info.TypeName!).Name, out var watchedType) || MayOwn(watchedType))) return;
         errors.Add(parsedScriptContext, outcome ? $"'on {WatchWord(watch)} of' watches an @Transaction." : handle && !transaction ? $"'{info.TypeName}' is not a store the host may own." : $"'on {WatchWord(watch)} of' watches a handle or a store.",
             info.TypeName ?? info.Kind.ToString(), GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidWatch, watched);
     }
 
-    // A watch needs a store the host may own (specs/Language.md#deferred-sends): an internal type, or an external type with
-    // a state that the compiler does not know to be served by a cache.
-    private static bool MayOwn(GesHandleType type, ValidationCallables callables)
-        => type.IsInternal || type.HasState && callables.HandleAccess(type.Name) != GesHandleAccess.AcceptsChanges;
+    // The operand of a subscription (specs/Language.md#subscriptions): `@X` of a declared type with state, without a
+    // projection, `@X(root)` of such a type with a part, or a handle; any other operand is checked only where its type is
+    // known, and an Unknown one compiles.
+    private static void ValidateSubscription(GesParsedScript parsedScriptContext, GesExpressionNode target, ValidationCallables callables,
+        IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions, GesValidationErrors errors, IReadOnlyDictionary<string, string>? declaredTypes)
+    {
+        if (target is GesStoreExpressionNode { Part: null } store && (store.Root is null || IsRootSubscription(store, callables.HandleTypes)))
+        {
+            var name = GesHandleTypeNames.Split(store.TypeName).Name;
+            if (GesHandleTypeNames.Projection(store.TypeName).Length == 0 && !IsLogType(name) && (!callables.HandleTypes.TryGetValue(name, out var stored) || MayOwn(stored)))
+            {
+                if (store.Root is not null) ValidateExpressionReferences(parsedScriptContext, store.Root, callables, typeDefinitions, errors, declaredTypes);
+                return;
+            }
+
+            errors.Add(parsedScriptContext, $"'{store.TypeName}' is not a store that can be subscribed.", store.TypeName, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidSubscription, store);
+            return;
+        }
+
+        ValidateExpressionReferences(parsedScriptContext, target, callables, typeDefinitions, errors, declaredTypes);
+        var info = ClassifyExpression(target, callables, typeDefinitions, declaredTypes ?? new Dictionary<string, string>(StringComparer.Ordinal), new CallableResults());
+        if (info.Kind is StaticExpressionKind.Unknown or StaticExpressionKind.Nothing) return;
+        if (GesHandleTypeNames.IsHandleType(info.TypeName) && Array.TrueForAll(GesHandleTypeNames.Names(info.TypeName!),
+                name => !IsLogType(name) && (!callables.HandleTypes.TryGetValue(name, out var type) || MayOwn(type))))
+            return;
+
+        errors.Add(parsedScriptContext, $"'{info.TypeName ?? info.Kind.ToString()}' is not a handle or a store that can be subscribed.", info.TypeName ?? info.Kind.ToString(),
+            GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidSubscription, target);
+    }
+
+    // `@X(root)` subscribes the parts of one root of a type with a part; of any other type it constructs a handle.
+    internal static bool IsRootSubscription(GesStoreExpressionNode store, IReadOnlyDictionary<string, GesHandleType> handleTypes)
+        => store is { Root: not null, Part: null } && handleTypes.TryGetValue(GesHandleTypeNames.Split(store.TypeName).Name, out var type) && type.Part is not null;
+
+    private static bool IsLogType(string name)
+        => string.Equals(name, GesHandleType.TransactionTypeName, StringComparison.Ordinal) || string.Equals(name, GesHandleType.ConflictTypeName, StringComparison.Ordinal);
+
+    // A watch needs a type with a state (specs/Language.md#deferred-sends): an internal type, or an external type the host
+    // owns or serves from a cache that a subscription keeps current.
+    private static bool MayOwn(GesHandleType type) => type.IsInternal || type.HasState;
 
     private static string WatchWord(GesWatchCondition watch) => watch switch
     {

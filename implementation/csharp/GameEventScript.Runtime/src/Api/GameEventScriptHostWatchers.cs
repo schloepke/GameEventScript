@@ -40,18 +40,28 @@ public sealed partial class GameEventScriptHost
         }
 
         var store = transaction ? null : Storage.Store(typeName);
-        // A type the host does not own never fires, so its watch reports false and registers nothing.
-        if (!transaction && store is null) return false;
+        // A type the host neither owns nor caches through a route never fires, so its watch reports false and registers nothing.
+        var cached = !transaction && store is null ? Storage.Routed(typeName) : null;
+        if (!transaction && store is null && cached is null) return false;
+        var type = store?.Type ?? cached?.Type;
         var mode = transaction ? GesWatchMode.Transaction
             : key is null ? GesWatchMode.Store
-            : store!.Type.Part is not null && !key.HasPart ? GesWatchMode.Parts
+            : type!.Part is not null && !key.HasPart ? GesWatchMode.Parts
             : GesWatchMode.Entry;
+        // A cached type fires only from the owner's pushes, so the host must hold a subscription that covers the watch
+        // (specs/HostRuntime.md#subscriptions).
+        if (cached is not null && !SubscriptionCovers(typeName, mode, key)) return false;
         // Only a filtered projection changes what fires; an unfiltered one sees every entry.
         GesSchema? view = null;
         if (projection.Length > 0)
         {
-            if (transaction || mode == GesWatchMode.Parts || store!.Type.FindProjection(projection) is not { } found) return false;
-            if (found.Declaration.IsFiltered) view = found;
+            if (transaction || mode == GesWatchMode.Parts || type!.FindProjection(projection) is not { } found) return false;
+            if (found.Declaration.IsFiltered)
+            {
+                // Membership in a filtered view of a cache is not tracked yet.
+                if (store is null) return false;
+                view = found;
+            }
         }
 
         SortedSet<GesHandle>? members = null;
@@ -81,10 +91,10 @@ public sealed partial class GameEventScriptHost
             else if (!Storage.Log.IsPending(key.Id.AsInteger())) return false;
         }
         else if (view is not null && mode == GesWatchMode.Entry) holds = condition == GesWatchCondition.Removal ? !member : condition == GesWatchCondition.Creation && member;
-        else if (mode == GesWatchMode.Entry)
+        else if (mode == GesWatchMode.Entry && store is not null)
         {
             // A native source is asked like a read of the handler; an entry it hides holds neither condition yet.
-            bool? present = store!.Source is null ? store.Find(key!) >= 0 : _vm?.SourceHolds(key!);
+            bool? present = store.Source is null ? store.Find(key!) >= 0 : _vm?.SourceHolds(key!);
             holds = present is { } known && (condition == GesWatchCondition.Removal ? !known : condition == GesWatchCondition.Creation && known);
         }
 

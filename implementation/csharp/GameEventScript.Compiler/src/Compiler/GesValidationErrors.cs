@@ -205,6 +205,7 @@ internal sealed class GesValidationErrors
                 ?? (send.Watched is null ? null : FindNodeInExpression(send.Watched, symbol))
                 ?? (send.Name is null ? null : FindNodeInExpression(send.Name, symbol)) ?? FindNodeInExpression(send.Message, symbol),
             GesCancelExpressionNode cancel => cancel.Name is null ? null : FindNodeInExpression(cancel.Name, symbol),
+            GesSubscribeExpressionNode subscribe => FindNodeInExpression(subscribe.Target, symbol),
             GesUnaryExpressionNode unary => FindNodeInExpression(unary.Operand, symbol),
             GesBinaryExpressionNode binary => FindNodeInExpression(binary.Left, symbol) ?? FindNodeInExpression(binary.Right, symbol),
             GesTypeCastExpressionNode cast => FindNodeInExpression(cast.Value, symbol),

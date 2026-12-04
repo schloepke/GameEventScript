@@ -151,6 +151,9 @@
         2: "keyword.control.gameeventscript"
         3: "keyword.control.gameeventscript"
     -
+      "match": "\\b(subscribe|unsubscribe)(?=[ \\t]+[-@A-Za-z0-9_\"#:$`(\\[])"
+      "scope": "keyword.control.gameeventscript"
+    -
       "match": "\\b(to)[ \\t]+(at)[ \\t]+(least|most)\\b"
       "captures":
         1: "keyword.control.gameeventscript"

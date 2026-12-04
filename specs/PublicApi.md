@@ -1451,7 +1451,7 @@ receives the declarations, the host one resolver per type that reads state. Cont
 | version kinds | `enum GesHandleVersionKind { None, Revision, Sha1, Sha256, GesHash }` | `enum GesHandleVersionKind` with the same cases |
 | from schemas | `GesSchemaSet.HandleTypes`, `HandleType(name)` | `GesSchemaSet.handleTypes`, `handleType(_:)` |
 | compiler | `GesProgramBuilder.WithHandleTypes(types)` | `withHandleTypes(_:)` |
-| access marks | `GesProgramBuilder.WithHandleTypes(types, access)` with `enum GesHandleAccess { Unknown, Writable, AcceptsChanges, ReadOnly }` *Since: Unreleased.* | `withHandleTypes(_:access:)`, `enum GesHandleAccess` with `unknown`, `writable`, `acceptsChanges`, `readOnly` |
+| access marks | `GesProgramBuilder.WithHandleTypes(types, access)` with `enum GesHandleAccess { Unknown, Writable, AcceptsChanges, ReadOnly, Cached }` *Since: Unreleased.* | `withHandleTypes(_:access:)`, `enum GesHandleAccess` with `unknown`, `writable`, `acceptsChanges`, `readOnly`, `cached` |
 | enumerable types | `GesProgramBuilder.WithEnumerableHandleTypes(names)`, `Warnings` (`IReadOnlyList<GesDiagnostic>`) *Since: Unreleased.* | `withEnumerableHandleTypes(_:)`, `warnings` |
 | resolver | `interface IGesHandleResolver` with `Resolve(GesHandleResolveCall call)` and `ResolveRef(GesHandle handle)` returning a version `GesValue`, `ResolveMany(GesHandleResolveBatch batch)`, `Handles(GesHandle? root)` returning `IReadOnlyList<GesHandle>?`, `Enumerate(GesHandle? root)` returning `IEnumerable<(GesHandle Handle, GesValue State)>?`, `Authority` returning `GesHandleAuthority`, `Contains(GesHandle handle)` returning `bool?` and `ResolveCurrent(GesHandleResolveBatch batch, IGesHandleWaiter waiter)`, all but the first two with a default implementation | `protocol GesHandleResolver` with `resolve(_:) throws`, `resolveRef(_:) throws -> GesValue`, `resolveMany(_:) throws`, `handles(root:) throws -> [GesHandle]?`, `enumerate(root:) throws -> GesHandleEnumeration?` (a struct over a throwing `next()`, made from a closure or a `Sequence` of entries), `authority`, `contains(_:) throws -> Bool?` and `resolveCurrent(_:waiter:) throws`, all but the first two with a default implementation in a protocol extension |
 | authority | `enum GesHandleAuthority` with `Authoritative` and `Cache` | `enum GesHandleAuthority` with `authoritative` and `cache` |
@@ -1556,6 +1556,8 @@ receives the declarations, the host one resolver per type that reads state. Cont
 - `GesHandleAccess` marks what the compiler assumes of the given types: `ReadOnly` makes a block that writes one
   `validate.invalidVerb`; `Writable`, `AcceptsChanges` and `Unknown` compile it, and the host decides at commit, where a
   block on an `AcceptsChanges` type sends a [change request](#change-requests).
+  `Cached` marks a cache of another host's store: a block that writes it is `validate.invalidVerb` and a change request
+  handler for it `validate.invalidChangeRequestHandler`.
 
 ### Change requests
 
@@ -1584,6 +1586,7 @@ receives the declarations, the host one resolver per type that reads state. Cont
 | compensation request | `sealed class GesCompensationRequest(author, transaction, typeName)` with `Author`, `Transaction`, `TypeName` | `struct GesCompensationRequest` with `init(author:transaction:typeName:) throws`, `author`, `transaction`, `typeName` |
 | compensate | `GameEventScriptHost.CompensateChangeRequest(request, sink)` with `interface IGesCompensationSink { CompensationAnswered(request, reason) }` | `compensateChangeRequest(_:sink:)` with `protocol GesCompensationSink` and `compensationAnswered(_:reason:)` |
 | send compensation | `IGesChangeRoute.Compensate(transactionId, typeName)` | `GesChangeRoute.compensate(_:typeName:) throws` |
+| subscription *(Since: Unreleased)* | `IGesChangeRoute.Subscribe(target)` returning `bool` and `Unsubscribe(target)` ([subscriptions](HostRuntime.md#subscriptions)); `sealed class GesSubscriptionTarget : IEquatable<GesSubscriptionTarget>` with static `ForStore(typeName)`, `ForHandle(handle, root)`, `TypeName`, `Kind` (`GesSubscriptionKind`: `Store`, `Root`, `Entry`) and `Handle` (null for a store) | `GesChangeRoute.subscribe(_:) throws -> Bool` and `unsubscribe(_:) throws`; `struct GesSubscriptionTarget: Hashable, Sendable` with static `forStore(_:)`, `forHandle(_:root:)`, `typeName`, `kind` (`GesSubscriptionKind`: `.store`, `.root`, `.entry`) and `handle` (nil for a store) |
 | owner's compensation answer | `GameEventScriptHost.ReceiveCompensationAnswer(transactionId, reason)` returning `bool` | `receiveCompensationAnswer(_:reason:) -> Bool` |
 | failed compensation | `IGesRuntimeObserver.CompensationFailed(id, part, reason)` (part 0 in this version) | `compensationFailed(id:part:reason:)` |
 

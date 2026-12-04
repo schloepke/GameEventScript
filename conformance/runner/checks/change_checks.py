@@ -17,7 +17,7 @@ TAG = re.compile(r'[a-z][A-Za-z0-9]*\Z')
 VALIDATOR_DECISIONS = ('accept', 'undecided', 'fail')
 PARTICIPANT_DECISIONS = ('accept', 'later', 'fail')
 # The observation fields of one runtime phase.
-FIELDS = ('changeAnswers', 'changeProposals', 'changeSends', 'compensations')
+FIELDS = ('changeAnswers', 'changeProposals', 'changeSends', 'compensations', 'subscriptions')
 # The reasons a compensation fails with (specs/HostRuntime.md#compensation); `none` is a compensated request.
 COMPENSATION_REASONS = ('conflict', 'expired', 'notFound', 'notCompensable', 'unreachable', 'ownerLimit')
 # Verbs whose operation carries an operand.
@@ -170,6 +170,26 @@ def compensations(raw):
     return raw
 
 
+def subscriptions(raw):
+    """The subscriptions the host passed to its routes during one phase, in call order
+    (specs/HostRuntime.md#subscriptions): `subscribe` or `unsubscribe`, the route's name, the handle type without @ and
+    the target, `@X` for a whole store or a handle's text form."""
+    if not isinstance(raw, list):
+        raise InvalidDocument('Expected a subscription sequence')
+    for item in raw:
+        closed(item, {'event', 'route', 'type', 'target'}, 'subscription')
+        if item.get('event') not in ('subscribe', 'unsubscribe'):
+            raise InvalidDocument('A subscription event is subscribe or unsubscribe')
+        if not isinstance(item.get('route'), str) or not TAG.fullmatch(item['route']):
+            raise InvalidDocument('A subscription names its route')
+        if not isinstance(item.get('type'), str) or not TYPE_NAME.fullmatch(item['type']):
+            raise InvalidDocument('A subscription names a handle type without @')
+        target = item.get('target')
+        if not isinstance(target, str) or not (target == '@' + item['type'] or HANDLE.fullmatch(target) and target.startswith('@' + item['type'] + ':')):
+            raise InvalidDocument('A subscription target is the store @' + item['type'] + ' or one of its handles in text form')
+    return raw
+
+
 def sends(raw, value):
     if not isinstance(raw, list):
         raise InvalidDocument('Expected a change send sequence')
@@ -256,15 +276,18 @@ def validate(exp, value):
         sends(exp['changeSends'], value)
     if 'compensations' in exp:
         compensations(exp['compensations'])
+    if 'subscriptions' in exp:
+        subscriptions(exp['subscriptions'])
 
 
 def compare(exp, obs, value, check):
-    """The answers, proposals, sends and compensations of one phase, in the order the host gave them; an expectation without them checks
+    """The answers, proposals, sends, compensations and subscriptions of one phase, in the order the host gave them; an expectation without them checks
     none."""
     observed_answers = answers(obs.get('changeAnswers'), False)
     observed_proposals = proposals(obs.get('changeProposals'), value)
     observed_sends = sends(obs.get('changeSends'), value)
     observed_compensations = compensations(obs.get('compensations'))
+    observed_subscriptions = subscriptions(obs.get('subscriptions'))
     if 'changeAnswers' in exp:
         check('/changeAnswers', exp['changeAnswers'], observed_answers)
     if 'changeProposals' in exp:
@@ -273,3 +296,5 @@ def compare(exp, obs, value, check):
         check('/changeSends', sends(exp['changeSends'], value), observed_sends)
     if 'compensations' in exp:
         check('/compensations', exp['compensations'], observed_compensations)
+    if 'subscriptions' in exp:
+        check('/subscriptions', exp['subscriptions'], observed_subscriptions)

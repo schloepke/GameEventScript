@@ -346,6 +346,7 @@ internal static class GesSyntaxValidator
                 {
                     NodeKind.TransactionBlock or NodeKind.VerbStatement => "A change request handler cannot write stores",
                     NodeKind.EmitStatement or NodeKind.PublishStatement or NodeKind.SendExpression or NodeKind.CancelExpression => "A change request handler cannot send messages",
+                    NodeKind.SubscribeExpression => "A change request handler cannot subscribe",
                     NodeKind.RandomExpression or NodeKind.SeededRandomExpression or NodeKind.SeededRandomStatement or NodeKind.DiceExpression => "A change request handler cannot draw random values",
                     NodeKind.CollectionSelector when IsRandomSelector(child) => "A change request handler cannot draw random values",
                     _ => null,
@@ -704,8 +705,13 @@ internal static class GesSyntaxValidator
 
         private void Expression(GesSyntaxNode node, Scope scope, bool validate, bool shadow)
         {
-            if (_transactionDepth > 0 && node.Kind is NodeKind.SendExpression or NodeKind.CancelExpression)
-                Forbidden(node, node.Kind == NodeKind.CancelExpression ? "A transaction block cannot cancel sends" : "A transaction block cannot send messages");
+            if (_transactionDepth > 0 && node.Kind is NodeKind.SendExpression or NodeKind.CancelExpression or NodeKind.SubscribeExpression)
+                Forbidden(node, node.Kind switch
+                {
+                    NodeKind.CancelExpression => "A transaction block cannot cancel sends",
+                    NodeKind.SubscribeExpression => "A transaction block cannot subscribe",
+                    _ => "A transaction block cannot send messages",
+                });
             switch (node.Kind)
             {
                 case NodeKind.AssemblyBlock:

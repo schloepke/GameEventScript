@@ -80,7 +80,7 @@ public final class GesProgramBuilder {
     @discardableResult public func withHandleTypes(_ types: some Sequence<GesHandleType>) -> Self { withHandleTypes(types, access: .unknown) }
 
     /// Declares handle types as `withHandleTypes(_:)` does and tells the compiler what the sources may do with their
-    /// stores (specs/Language.md#ownership): a transaction block that writes a type marked `.readOnly` is a
+    /// stores (specs/Language.md#ownership): a transaction block that writes a type marked `.readOnly` or `.cached` is a
     /// `validate.invalidVerb` error, while a block on any other type compiles and the host decides when it runs. The mark applies to the given types, not to their roots; a later declaration of a name
     /// replaces its mark. Returns this builder.
     @discardableResult public func withHandleTypes(_ types: some Sequence<GesHandleType>, access: GesHandleAccess) -> Self {

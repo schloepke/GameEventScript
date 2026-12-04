@@ -279,7 +279,7 @@ final class GesAstValidator {
                         kind: .type,
                         message: "'\(d.name)' is an internal type, which never leaves the host, so no change request reaches it."
                     )
-                } else if handleAccess[name] == .readOnly || handleAccess[name] == .acceptsChanges {
+                } else if handleAccess[name] == .readOnly || handleAccess[name] == .acceptsChanges || handleAccess[name] == .cached {
                     report(GesDiagnosticCodes.validateInvalidChangeRequestHandler, d.location, symbol: d.name, kind: .type, message: "This host writes change requests for '\(d.name)' rather than receiving them.")
                 } else if !changeRequestTypes.insert(name).inserted {
                     report(GesDiagnosticCodes.validateDuplicateChangeRequestHandler, d.location, symbol: d.name, kind: .type, message: "The Program already has a change request handler for '\(d.name)'.")
@@ -528,7 +528,7 @@ final class GesAstValidator {
         case .name, .handler, .member, .map, .generated: namedReferences(e, types)
         case .store, .storeRead: storeReferences(e, types)
         case .call, .message, .constructor: argumentReferences(e, types)
-        case .predicate, .send, .watch, .cancel, .intrinsic, .seeded, .check, .cast: checkedOperands(e, types)
+        case .predicate, .send, .watch, .cancel, .subscribe, .intrinsic, .seeded, .check, .cast: checkedOperands(e, types)
         case .choice: choiceReferences(e, types)
         case .selector: selectorReferences(e, types)
         }
@@ -710,6 +710,7 @@ final class GesAstValidator {
                 expression(tag, types)
             }
         case .cancel(_, let name): if let name { timerName(name, types) }
+        case .subscribe(_, let target): subscription(target, types)
         // Geometric intrinsics are not visited, as in C#; clamp, min and max visit their operands.
         case .intrinsic(let name, let args): if Self.visitedIntrinsics.contains(name) { for arg in args { expression(arg, types) } }
         case .seeded(let seed, let body):
@@ -804,11 +805,38 @@ final class GesAstValidator {
         report("validate.invalidWatch", watched.location, symbol: type == "other" ? "Other" : type, kind: .type, message: message)
     }
 
-    // A watch needs a store the host may own (specs/Language.md#deferred-sends): an internal type, or an external type with
-    // a state that the compiler does not know to be served by a cache.
-    private func mayOwn(_ type: GesHandleType) -> Bool {
-        type.isInternal || type.hasState && handleAccess[type.name] ?? .unknown != .acceptsChanges
+    // The operand of a subscription (specs/Language.md#subscriptions): `@X` of a declared type with state, without a
+    // projection, `@X(root)` of such a type with a part, or a handle; any other operand is checked only where its type is
+    // known, and an Unknown one compiles.
+    private func subscription(_ target: GesExpression, _ types: [String: String]) {
+        if case .store(let typeName, let root, nil) = target.kind, root == nil || Self.isRootSubscription(target, handleTypes) {
+            let name = GesHandleTypeNames.split(typeName).name
+            if GesHandleTypeNames.projection(typeName).isEmpty && !Self.isLogType(name) && (handleTypes[name].map(mayOwn) ?? true) {
+                if let root { expression(root, types) }
+                return
+            }
+            report(GesDiagnosticCodes.validateInvalidSubscription, target.location, symbol: typeName, kind: .type, message: "'\(typeName)' is not a store that can be subscribed.")
+            return
+        }
+        expression(target, types)
+        let type = infer(target, types)
+        if type == "unknown" || type == "nothing" { return }
+        if GesHandleTypeNames.isHandleType(type) && GesHandleTypeNames.names(type).allSatisfy({ !Self.isLogType($0) && (handleTypes[$0].map(mayOwn) ?? true) }) { return }
+        let symbol = type == "other" ? "Other" : type
+        report(GesDiagnosticCodes.validateInvalidSubscription, target.location, symbol: symbol, kind: .type, message: "'\(symbol)' is not a handle or a store that can be subscribed.")
     }
+
+    // `@X(root)` subscribes the parts of one root of a type with a part; of any other type it constructs a handle.
+    static func isRootSubscription(_ target: GesExpression, _ handleTypes: [String: GesHandleType]) -> Bool {
+        guard case .store(let typeName, .some, nil) = target.kind else { return false }
+        return handleTypes[GesHandleTypeNames.split(typeName).name]?.part != nil
+    }
+
+    private static func isLogType(_ name: String) -> Bool { name == GesHandleType.transactionTypeName || name == GesHandleType.conflictTypeName }
+
+    // A watch needs a type with a state (specs/Language.md#deferred-sends): an internal type, or an external type the host
+    // owns or serves from a cache that a subscription keeps current.
+    private func mayOwn(_ type: GesHandleType) -> Bool { type.isInternal || type.hasState }
 
     private static func watchWord(_ condition: GesWatchCondition) -> String {
         switch condition {

@@ -394,6 +394,13 @@ public sealed partial class GesNetworkConnection
 
         public void Compensate(long transactionId, string typeName) => connection.SendCompensation(transactionId, typeName);
 
+        // Subscription frames come with the network phase of subscriptions; until then the owner cannot be asked.
+        public bool Subscribe(GesSubscriptionTarget target) => false;
+
+        public void Unsubscribe(GesSubscriptionTarget target)
+        {
+        }
+
         public void CompensationAnswered(GesCompensationRequest request, GesTransactionReason reason)
         {
             if (request is null) throw new ArgumentNullException(nameof(request));

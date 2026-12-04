@@ -180,6 +180,7 @@ internal static class GesOpcodePrinter
             GesBytecodeOpCode.EmitInstant or GesBytecodeOpCode.EmitAfter or GesBytecodeOpCode.PublishInstant or GesBytecodeOpCode.PublishAfter
                 or GesBytecodeOpCode.EmitNamed or GesBytecodeOpCode.PublishNamed or GesBytecodeOpCode.EmitOn or GesBytecodeOpCode.PublishOn => SendOperands(instruction),
             GesBytecodeOpCode.CancelTimers => instruction.AU == 0 ? [TargetRegister, SourceRegister, CountImmediate] : [TargetRegister, CountImmediate],
+            GesBytecodeOpCode.Subscribe or GesBytecodeOpCode.Unsubscribe => instruction.AU == 2 ? [TargetRegister, SourceRegister, RightRegister, CountImmediate] : [TargetRegister, SourceRegister, CountImmediate],
             GesBytecodeOpCode.TransactionBegin => (instruction.InstructionFlags & GesInstructionFlag.Keyed) != 0 ? [SourceRegister, JumpTarget] : [],
             GesBytecodeOpCode.TransactionArithmetic => (instruction.InstructionFlags & GesInstructionFlag.Element) != 0
                 ? [ArithmeticOperator, StoreName, ObjectRegister, ValueRegister, FieldImmediate, AuxBRegister]

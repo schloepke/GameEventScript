@@ -850,6 +850,7 @@ public sealed partial class GameEventScriptHost
         {
             DetachTimers(current);
             DetachWatchers(current);
+            DetachSubscriptions(current);
         }
         finally { _callbackDepth--; }
         return true;

@@ -438,7 +438,7 @@ groups are:
 0xA0 Group 3: collection slicing, text/collection operators, map projections
 0xB0 Group 3 membership, collection algebra, map projections, element terminals
 0xC0 Group 3 iterators, aggregations, weighted terminals, collect terminals
-0xD0 Group 3 generated collection/order/group/distinct builders, pattern operators, literal parsing, result-bearing sends, Cartesian, named timers, transactions, deferred sends, reserved tail 0xF0..0xFF
+0xD0 Group 3 generated collection/order/group/distinct builders, pattern operators, literal parsing, result-bearing sends, Cartesian, named timers, transactions, deferred sends, subscriptions, reserved tail 0xF2..0xFF
 ```
 
 The exhaustive [canonical opcode field map](#canonical-opcode-field-map) in this document lists every defined opcode as its own row, and every group ends with one `reserved` row for its unused tail range.
@@ -447,7 +447,7 @@ The exhaustive [canonical opcode field map](#canonical-opcode-field-map) in this
 
 `0xF8..0xFF` (eight values) is reserved exclusively for local experimental
 opcodes, within the reserved tail of Group 3. It must not be allocated to
-permanent standard opcodes. `0xF0..0xF7` remains available for future standard
+permanent standard opcodes. `0xF2..0xF7` remains available for future standard
 allocations.
 
 This reservation defines no executable instructions or operand layouts.
@@ -597,7 +597,7 @@ the single argument label `request`, ID `0xFFFF` and no tag filters; a Program h
 per type. The host invokes it like a constructor with the request Record; `accept` returns
 `true`, `reject` returns `false` and `reject #detail` returns the tag. No routine reachable
 from its entry through local calls may contain a store write (`0xE4..0xEA`, `0xED`), a send
-or cancel (`0x0C..0x13`, `0xDA..0xDD`, `0xE1..0xE3`, `0xEE`, `0xEF`) or a random draw
+or cancel (`0x0C..0x13`, `0xDA..0xDD`, `0xE1..0xE3`, `0xEE`, `0xEF`), a subscription (`0xF0`, `0xF1`) or a random draw
 (`0x36`, `0x68`, `0x6A..0x6E`, `0xA8..0xAB`, `0xC6`); such a Program fails validation with
 `InvalidProgram`.
 
@@ -1773,7 +1773,9 @@ remain protection limits, not additional optimizer-observable effects.
 | 0xED | `TransactionDefaults` | zero | zero | store type name | skip target | zero | Jumps when the running block already holds the store's default record. |
 | 0xEE | `EmitOn` | Repeat / WithTags / Indirect | Boolean result | binding ID or Message register | argument-register list, or zero if indirect | `AU`=tags if flagged, `BU`=watched register, `CU`=name register if named, `DU`=watch word | Sets up a deferred emit; see deferred-send instructions below. |
 | 0xEF | `PublishOn` | Repeat / WithTags / Indirect | Boolean result | binding ID or Message register | argument-register list, or zero if indirect | `AU`=tags if flagged, `BU`=watched register, `CU`=name register if named, `DU`=watch word | Sets up a deferred publish; see deferred-send instructions below. |
-| 0xF0..0xFF | reserved | - | - | - | - | - | Reserved tail of Group 3: 0xF0..0xF7 for future standard opcodes; 0xF8..0xFF exclusively for local experiments. |
+| 0xF0 | `Subscribe` | - | Boolean result | target register | root register in mode 2, else zero | `AU`=mode | Subscribes the running instance; see subscription instructions below. |
+| 0xF1 | `Unsubscribe` | - | Boolean result | target register | root register in mode 2, else zero | `AU`=mode | Ends a subscription of the running instance; see subscription instructions below. |
+| 0xF2..0xFF | reserved | - | - | - | - | - | Reserved tail of Group 3: 0xF2..0xF7 for future standard opcodes; 0xF8..0xFF exclusively for local experiments. |
 
 ## Side-Table Summary
 
@@ -1859,6 +1861,24 @@ value is a handle: an `@Transaction` for conditions from Success, an entry or a 
 argument register at the bound index is evaluated like the others (the compiler fills it with `nothing`) and is
 replaced by the firing entry's handle at every firing. Watching semantics are owned by
 [HostRuntime](HostRuntime.md#deferred-sends).
+
+### Subscriptions
+
+> **Since: Unreleased**
+
+`Subscribe` (0xF0) and `Unsubscribe` (0xF1) implement [subscriptions](Language.md#subscriptions) and write a Boolean
+to the destination register. `AU` selects the mode:
+
+| `AU` | Target |
+| --- | --- |
+| 0 | `X` holds an entry or root handle |
+| 1 | `X` holds the Text type name of a whole store, without `@` |
+| 2 | `X` holds the Text type name of a type with a part and `Y` the handle of one of its roots: the parts of that root |
+
+Modes above 2, a nonzero `Y` outside mode 2, unit or flag bits, `BU`, `CU` and `DU` are `InvalidOperand`. A register
+that does not hold the value its mode needs, an empty type name or a root handle with a part yields `false` without
+effect. The result and its effect on the host are owned by [HostRuntime](HostRuntime.md#subscriptions). No routine
+reachable from a change request handler may contain either opcode.
 
 ### Transactions
 

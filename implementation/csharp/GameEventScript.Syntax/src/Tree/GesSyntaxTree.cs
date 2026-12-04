@@ -35,6 +35,7 @@ internal enum GesSyntaxNodeKind : byte
     TagClause,
     SendExpression,
     CancelExpression,
+    SubscribeExpression,
     ArgumentList,
     Argument,
     GuardedChoiceExpression,

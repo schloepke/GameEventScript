@@ -66,6 +66,7 @@ extension GesSyntaxBinder {
         case .parenthesizedExpression: return try parenthesized(node)
         case .storeExpression: return try store(node)
         case .cancelExpression: return try cancel(node)
+        case .subscribeExpression: return try subscribe(node)
         case .sendExpression: return try send(node)
         default: throw Mismatch(token: node.firstToken)
         }
@@ -776,6 +777,13 @@ extension GesSyntaxBinder {
         if try c.matchWord("named") { return node(.cancel(1, nil), start, c.previous) }
         if try c.matchWord("all") { return node(.cancel(2, nil), start, c.previous) }
         return node(.cancel(0, try expression(&c)), start, c.previous)
+    }
+
+    func subscribe(_ subscribe: GesSyntaxNode) throws -> GesExpression {
+        var c = cursor(subscribe)
+        let start = try c.advance()
+        let target = try expression(&c)
+        return node(.subscribe(start.text == "unsubscribe", target), start, c.previous)
     }
 
     func bindSend(_ send: GesSyntaxNode, publish: Bool, start: GesToken) throws -> GesExpression {

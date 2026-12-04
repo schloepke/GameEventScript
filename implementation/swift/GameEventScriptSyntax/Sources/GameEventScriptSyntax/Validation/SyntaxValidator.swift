@@ -325,6 +325,7 @@
                 switch child.kind {
                 case .transactionBlock, .verbStatement: message = "A change request handler cannot write stores"
                 case .emitStatement, .publishStatement, .sendExpression, .cancelExpression: message = "A change request handler cannot send messages"
+                case .subscribeExpression: message = "A change request handler cannot subscribe"
                 case .randomExpression, .seededRandomExpression, .seededRandomStatement, .diceExpression: message = "A change request handler cannot draw random values"
                 case .collectionSelector where isRandomSelector(child): message = "A change request handler cannot draw random values"
                 default: message = nil
@@ -592,8 +593,12 @@
         }
 
         func expression(_ node: GesSyntaxNode, _ scope: Scope, validate: Bool, shadow: Bool) {
-            if transactionDepth > 0 && (node.kind == .sendExpression || node.kind == .cancelExpression) {
-                forbidden(node, node.kind == .cancelExpression ? "A transaction block cannot cancel sends" : "A transaction block cannot send messages")
+            if transactionDepth > 0 && (node.kind == .sendExpression || node.kind == .cancelExpression || node.kind == .subscribeExpression) {
+                switch node.kind {
+                case .cancelExpression: forbidden(node, "A transaction block cannot cancel sends")
+                case .subscribeExpression: forbidden(node, "A transaction block cannot subscribe")
+                default: forbidden(node, "A transaction block cannot send messages")
+                }
             }
             switch node.kind {
             case .assemblyBlock: if validate { elements(node, scope, validate: true, shadow: false) }

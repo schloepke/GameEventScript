@@ -45,7 +45,7 @@ extension GesAstValidator {
             guard let d = definitions[key] else { return "unknown" }
             if d.kind == "predicate" { return "boolean" }
             return callResult(key, callables)
-        case .send, .watch, .cancel: return "boolean"
+        case .send, .watch, .cancel, .subscribe: return "boolean"
         // `@X(key)` of an internal type constructs a handle of that type.
         case .store(let typeName, let root, let part) where root != nil:
             guard let type = handleTypes[String(typeName.dropFirst())], type.isInternal, (type.part == nil) == (part == nil) else { return "other" }

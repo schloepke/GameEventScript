@@ -186,6 +186,7 @@ internal static partial class GesCompiler
                 case GesSendExpressionNode send:
                     return MayMention(send.Message, name) || MayMention(send.Tags, name) || MayMention(send.Delay, name) || MayMention(send.Name, name) || MayMention(send.Watched, name);
                 case GesCancelExpressionNode cancel: return MayMention(cancel.Name, name);
+                case GesSubscribeExpressionNode subscribe: return MayMention(subscribe.Target, name);
                 default: return true;
             }
         }

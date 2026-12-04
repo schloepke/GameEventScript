@@ -256,6 +256,9 @@ enum GesProgramValidator {
             throw failure(.invalidOperand, 16, index)
         }
         if i.opcode == .cartesian && (i.unitAndFlags != 0 || i.payload != 0) { throw failure(.invalidOperand, 16, index) }
+        if (i.opcode == .subscribe || i.opcode == .unsubscribe) && (i.unitAndFlags != 0 || i.a != 2 && i.word2 != 0 || i.b != 0 || i.c != 0 || i.d != 0 || i.a > 2) {
+            throw failure(.invalidOperand, 16, index)
+        }
         if i.opcode == .cancelTimers && (i.unitAndFlags != 0 || i.word2 != 0 || i.b != 0 || i.c != 0 || i.d != 0 || i.a > 2 || i.a != 0 && i.word1 != 0) { throw failure(.invalidOperand, 16, index) }
         // A repeated keyed block continues at its own commit, which lies after the begin.
         if i.opcode == .transactionBegin && i.unitAndFlags & 0x40 != 0
@@ -446,6 +449,7 @@ extension GesBytecodeInstruction {
             }
             return result
         }
+        if (opcode == .subscribe || opcode == .unsubscribe) && a == 2 { return [.targetRegister, .sourceRegister, .rightRegister, .countImmediate] }
         if opcode == .cancelTimers && a == 0 { return [.targetRegister, .sourceRegister, .countImmediate] }
         if opcode.isTransaction { return transactionOperands }
         if opcode == .hasPattern || opcode == .takePattern {

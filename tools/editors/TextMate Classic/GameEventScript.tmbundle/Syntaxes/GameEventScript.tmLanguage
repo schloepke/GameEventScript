@@ -355,6 +355,14 @@
 					</dict>
 				</dict>
 				<dict>
+					<key>comment</key>
+					<string>subscribe and unsubscribe are contextual: a keyword only when an operand follows on the same line.</string>
+					<key>match</key>
+					<string>\b(subscribe|unsubscribe)(?=[ \t]+[-@A-Za-z0-9_"#:$`(\[])</string>
+					<key>name</key>
+					<string>keyword.control.gameeventscript</string>
+				</dict>
+				<dict>
 					<key>match</key>
 					<string>\b(to)[ \t]+(at)[ \t]+(least|most)\b</string>
 					<key>captures</key>

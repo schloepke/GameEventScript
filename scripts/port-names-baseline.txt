@@ -171,6 +171,7 @@ only	csharp	Compiler	GesStatementBodyNode
 only	csharp	Compiler	GesStatementNode
 only	csharp	Compiler	GesStoreExpressionNode
 only	csharp	Compiler	GesStoreReadExpressionNode
+only	csharp	Compiler	GesSubscribeExpressionNode
 only	csharp	Compiler	GesSumSelectorNode
 only	csharp	Compiler	GesSyntaxTreeModule
 only	csharp	Compiler	GesSyntaxTreeNodeLists

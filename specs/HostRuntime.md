@@ -198,6 +198,36 @@ Direct external effects performed by arbitrary native callbacks are not rolled
 back. Host readiness promises successful init, not completion of its emitted
 message chains.
 
+### Subscriptions
+
+> **Since: Unreleased**
+
+A host keeps the entries of a type another host owns only as a cache. A [subscription](Language.md#subscriptions) asks
+that owner, through the type's change route, to keep the cache current. A `GesSubscriptionTarget` names what is
+subscribed: its `TypeName` without `@` and its `Kind`, `Store` for the whole store, `Root` for the parts of one root,
+or `Entry` for one entry, with the root or entry `Handle` (absent for a store). Two targets are equal when type, kind
+and handle identity are; the handle's version, reference and projection do not count.
+
+**Counting.** Each Program instance holds a set of targets; the host counts holders per target. `subscribe` of a target
+the instance already holds yields true and asks nothing. Otherwise, on a type with a route, the host calls the route's
+`Subscribe(target)` (Swift `subscribe(_:)`) only when no instance held the target before; true counts the instance as
+holder and yields true, while false or a thrown non-fatal exception counts nothing and yields false. While other
+instances hold the target, the instance is counted without a route call. `unsubscribe` of a target the instance does not
+hold yields false. Otherwise the instance stops holding it and yields true; when it was the last holder, the host calls
+the route's `Unsubscribe(target)` (Swift `unsubscribe(_:)`), whose exceptions it ignores.
+
+**Own stores.** A type the host owns ([Ownership](Language.md#ownership)) is always current: `subscribe` and
+`unsubscribe` yield true and count nothing. A type without a route yields false, as does an operand that is no handle
+of a type with state, outside a running instance, or during an active random-scope fault.
+
+**Release.** Detaching an instance, also after a failed initialization, releases its targets as `unsubscribe` does. A
+[reset](#host-reset) releases every target of every instance; a route's exception is ignored there too.
+
+**Watches.** A watch of a type the host caches through a route ([Deferred sends](#deferred-sends)) is set up only
+while a subscription of the host covers it: a store subscription covers every watch of the type, a root subscription the
+watches of that root's parts and of its entries, and an entry subscription a watch of that entry. A watch through a
+filtered [projection](Schemas.md#projections) on a cache is not set up.
+
 ### Host reset
 
 > **Since: Unreleased**
@@ -213,7 +243,7 @@ individually; the observer receives one `HostReset` instead. The initialization
 of each attached instance is queued again in load order under new send IDs, which
 keep counting, so a following `Start` runs it as the initial group and the
 [Initial group](#initial-group) rules apply again. Until then `IsReady` is false
-and the loading rules apply.
+and the loading rules apply. Every [store subscription](#subscriptions) is released.
 
 A reset is allowed on a loading, ready or failed host and between the frames of a
 paused handler. A failed start has already detached its initial group, so a reset
@@ -1511,7 +1541,8 @@ fault yields false and changes nothing, as a named send does. A watcher watches 
 whole store or one transaction. A watcher needs a type the host [owns](Language.md#ownership): an internal type, an
 external type in the host's own storage, or one a writable or authoritative read-only [source](#sources) serves. Its
 commits and the batches its source reports fire the watchers. On a type the host does not own (a cache, no source, no
-state) the send yields false and registers nothing, because no commit or report would ever reach it.
+state) the send yields false and registers nothing, because no commit or report would ever reach it; a type the host
+caches through a route counts as watchable only while a [subscription](#subscriptions) covers the watch.
 
 **Firing.** A [commit](#transactions) records which entries it inserted, modified with a changed field, and removed.
 When the commit is complete, the host fires the watchers it concerns: watchers in setup order, and for each watcher the

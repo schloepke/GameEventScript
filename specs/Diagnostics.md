@@ -228,7 +228,11 @@ Runtime uses these stable codes:
   gives no single result, does not fit the state schema, or lacks or has a version
   the type does not allow) and `runtime.handleVersionMismatch` (a passed or computed
   version differs from the carried one), each with the handle's text form in
-  `symbol`; a state read without a registered resolver, which only a read without a
+  `symbol`. A store read gives `runtime.handleResolveFailed` with `@` and the type
+  name in `symbol` when the source fails to list or enumerate the store, lists a
+  missing handle or one of another type or root, lists a handle twice or out of key
+  order, or when a commit ended the enumeration it still reads
+  ([Stores](HostRuntime.md#stores)); a state read without a registered resolver, which only a read without a
   static handle type reaches, gives `nothing` instead; **Since: Unreleased**.
 - `runtime.handleNotVisible` (a resolver answered that the asking party may not see
   the object) reaches only the host observer, with the handle's text form in

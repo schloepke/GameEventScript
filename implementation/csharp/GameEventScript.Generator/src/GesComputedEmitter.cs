@@ -177,9 +177,14 @@ internal sealed partial class GesComputedEmitter
     {
         var name = "_held" + _held.ToString(CultureInfo.InvariantCulture);
         _held++;
-        var text = operand();
-        _held--;
-        return (name, text);
+        try
+        {
+            return (name, operand());
+        }
+        finally
+        {
+            _held--;
+        }
     }
 
     // A member name as the language spells it, with Swift keywords escaped.

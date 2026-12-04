@@ -214,9 +214,8 @@ final class GesComputedEmitter {
     func hold(_ operand: () -> String) -> (name: String, operand: String) {
         let name = "_held\(heldDepth)"
         heldDepth += 1
-        let text = operand()
-        heldDepth -= 1
-        return (name, text)
+        defer { heldDepth -= 1 }
+        return (name, operand())
     }
 
     /// A member name as the language spells it, with Swift keywords escaped.

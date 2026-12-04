@@ -1557,7 +1557,8 @@ internal static partial class GesSwiftEmitter
 
         if (end.Answers)
         {
-            Case("The owner answered a change request this side sent, with this side's transaction id, the reason (`.none` when applied), the detail tag name and the number of parked conflicts.", $"changeAnswered({client}transaction: Int64, reason: GesTransactionReason, detail: String, conflicts: Int)");
+            Case("The owner answered a change request this side sent, with this side's transaction id, the reason (`.none` when applied), the detail tag name and the number of parked conflicts.",
+                $"changeAnswered({client}transaction: Int64, reason: GesTransactionReason, detail: String, conflicts: Int)");
             Case("The owner answered a compensation this side sent, with this side's transaction id and the reason (`.none` when compensated).", $"compensationAnswered({client}transaction: Int64, reason: GesTransactionReason)");
         }
 

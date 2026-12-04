@@ -367,8 +367,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ### Fixed
 - `a default b` evaluates `b` only when `a` has no value, and a chain stops at the first operand with a value, so an
   unchosen fallback no longer draws random numbers, sends, or calls extensions or functions; the guarded choice and its
-  `otherwise` were already lazy (specs/Language.md#presence-and-emptiness). A literal fallback keeps the single `Default`
-  opcode.
+  `otherwise` were already lazy (specs/Language.md#presence-and-emptiness). A literal fallback, a negated number literal
+  such as `-2.5` included, keeps the single `Default` opcode, and a literal left operand is decided at compile time.
 - Computed fields short-circuit like scripts: the runtimes and generated C# and Swift code evaluate the right side of
   `and`, `or` and `default` only when the left side does not decide, and a choice only the value it picks
   (specs/Schemas.md#computed-fields). Generated Swift helpers take it as an `@autoclosure`, generated C# holds the left

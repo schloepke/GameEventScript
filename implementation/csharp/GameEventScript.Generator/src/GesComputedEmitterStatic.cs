@@ -887,7 +887,8 @@ internal sealed partial class GesComputedEmitter
             return new Text($"({Wrap(value, 10)} ?? {Wrap(fallback, 10)})", 10);
         }
 
-        var right = Emit(children[1], Want.Plain, root);
+        // The fallback is emitted only in the form that uses it.
+        Text Right() => Emit(children[1], Want.Plain, root);
 
         // An optional field that is only ever absent reads its fallback directly.
         if (children[0].Op is GesComputedOp.Field or GesComputedOp.Item && children[0].Type != GesComputedType.Record)
@@ -902,15 +903,15 @@ internal sealed partial class GesComputedEmitter
                 if (reach.Nullable)
                 {
                     var number = reach.Integer && _swift ? $"{reach.Text}.map {{ Double($0) }}" : reach.Text;
-                    return new Text($"({number} ?? {Wrap(right, 10)})", 10);
+                    return new Text($"({number} ?? {Wrap(Right(), 10)})", 10);
                 }
 
-                if (conditions.Count > 0) return new Text($"{string.Join(" && ", conditions)} ? {member} : {Wrap(right, 3)}", 2);
+                if (conditions.Count > 0) return new Text($"{string.Join(" && ", conditions)} ? {member} : {Wrap(Right(), 3)}", 2);
             }
         }
 
         var known = Emit(children[0], Want.Plain, root);
-        if (!Held(children[1])) return new Text(Call("Otherwise", known.Value, right.Value), 10);
+        if (!Held(children[1])) return new Text(Call("Otherwise", known.Value, Right().Value), 10);
         var (held, operand) = Hold(() => Emit(children[1], Want.Plain, root).Value);
         return new Text($"({Wrap(known, 10)} switch {{ var {held} when !double.IsNaN({held}) => {held}, _ => {operand} }})", 10);
     }

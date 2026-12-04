@@ -770,7 +770,8 @@ extension GesComputedEmitter {
             // `??` binds tighter than comparisons and conditionals in C# and Swift, so each side stays whole.
             return Text("(\(Self.wrap(value, 10)) ?? \(Self.wrap(fallback, 10)))", 10)
         }
-        let right = emit(children[1], .plain, root)
+        // The fallback is emitted only in the form that uses it.
+        let right = { self.emit(children[1], .plain, root) }
         // An optional field that is only ever absent reads its fallback directly.
         if (children[0].op == .field || children[0].op == .item) && children[0].type != .record {
             let reach = access.reach(self.root(children[0], root), owner(children[0]), children[0].path)
@@ -779,13 +780,13 @@ extension GesComputedEmitter {
                 let member = reach.integer ? (swift ? "Double(\(reach.text))" : "(double)\(reach.text)") : reach.text
                 if reach.nullable {
                     let number = reach.integer && swift ? "\(reach.text).map { Double($0) }" : reach.text
-                    return Text("(\(number) ?? \(Self.wrap(right, 10)))", 10)
+                    return Text("(\(number) ?? \(Self.wrap(right(), 10)))", 10)
                 }
-                if !conditions.isEmpty { return Text("\(conditions.joined(separator: " && ")) ? \(member) : \(Self.wrap(right, 3))", 2) }
+                if !conditions.isEmpty { return Text("\(conditions.joined(separator: " && ")) ? \(member) : \(Self.wrap(right(), 3))", 2) }
             }
         }
         let known = emit(children[0], .plain, root)
-        if !held(children[1]) { return Text(call("Otherwise", known.value, right.value), 10) }
+        if !held(children[1]) { return Text(call("Otherwise", known.value, right().value), 10) }
         let (name, operand) = hold { emit(children[1], .plain, root).value }
         return Text("(\(Self.wrap(known, 10)) switch { var \(name) when !double.IsNaN(\(name)) => \(name), _ => \(operand) })", 10)
     }

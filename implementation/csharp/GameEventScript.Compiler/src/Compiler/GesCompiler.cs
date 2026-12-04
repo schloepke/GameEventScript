@@ -721,13 +721,24 @@ internal static partial class GesCompiler
             return destination;
         }
 
-        // `a default b` evaluates b only when a has no value (specs/Language.md#presence-and-emptiness). A scalar literal fallback has no
-        // effect, so it keeps the single Default opcode.
+        // `a default b` evaluates b only when a has no value (specs/Language.md#presence-and-emptiness). A scalar literal left operand decides
+        // at compile time which operand remains; a scalar literal fallback has no effect, so it keeps the single Default opcode.
         private void EmitDefaultBinary(GesBinaryExpressionNode binary, GesRegisterRef destination, LoweringContext context, ExpressionState state)
         {
+            if (IsScalarLiteral(binary.Left))
+            {
+                var kept = binary.Left is GesNothingLiteralExpressionNode or GesTextLiteralExpressionNode { Value.Length: 0 } ? binary.Right : binary.Left;
+                if (!EmitExpressionToRegister(kept, destination, context, state))
+                {
+                    var result = EmitExpressionForRead(kept, context, state);
+                    if (result.Id != destination.Id) _builder.Move(destination, result);
+                }
+
+                return;
+            }
+
             var left = EmitExpressionForRead(binary.Left, context, state);
-            if (binary.Right is GesNothingLiteralExpressionNode or GesBooleanLiteralExpressionNode or GesIntegerLiteralExpressionNode or GesFloatLiteralExpressionNode or
-                GesPercentageLiteralExpressionNode or GesUnitIntegerLiteralExpressionNode or GesUnitFloatLiteralExpressionNode or GesTextLiteralExpressionNode or GesTagLiteralExpressionNode)
+            if (IsScalarLiteral(binary.Right))
             {
                 _builder.Default(destination, left, EmitExpressionForRead(binary.Right, context, state));
                 return;
@@ -742,6 +753,14 @@ internal static partial class GesCompiler
             _builder.Move(destination, right);
             _builder.MarkLabel(end);
         }
+
+        // A scalar literal, including a negated numeric literal such as `-2.5`.
+        private static bool IsScalarLiteral(GesExpressionNode expression)
+            => expression is GesNothingLiteralExpressionNode or GesBooleanLiteralExpressionNode or GesTextLiteralExpressionNode or GesTagLiteralExpressionNode || IsNumericLiteral(expression) ||
+               (expression is GesUnaryExpressionNode { Operator: GesUnaryOperator.Negate } negation && IsNumericLiteral(negation.Operand));
+
+        private static bool IsNumericLiteral(GesExpressionNode expression)
+            => expression is GesIntegerLiteralExpressionNode or GesFloatLiteralExpressionNode or GesPercentageLiteralExpressionNode or GesUnitIntegerLiteralExpressionNode or GesUnitFloatLiteralExpressionNode;
 
         private void EmitShortCircuitCombine(GesBinaryOperator operation, GesRegisterRef destination, GesRegisterRef left, GesRegisterRef right)
         {

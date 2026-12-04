@@ -625,7 +625,8 @@ internal sealed partial class GesFileScope
                     (GesComputedType.Point, GesComputedType.Point) when subtract => vector,
                     _ => null
                 };
-                if (result is null) throw Error(Code.InvalidExpression, syntax.Offset, $"{Describe(left)} {GesSchemaFormatter.Symbol(syntax.Operator)} {Describe(right)} has no value; vectors add and subtract, a point moves by a vector and two points subtract to a vector.");
+                if (result is null) throw Error(Code.InvalidExpression, syntax.Offset, $"{Describe(left)} {GesSchemaFormatter.Symbol(syntax.Operator)} {Describe(right)} has no value; "
+                    + "vectors add and subtract, a point moves by a vector and two points subtract to a vector.");
                 if (left.Unit != right.Unit) throw Units(syntax, left, right);
                 return Node(subtract ? GesComputedOp.Subtract : GesComputedOp.Add, result.Value, left.Unit, left, right);
             }
@@ -775,7 +776,8 @@ internal sealed partial class GesFileScope
         var select = syntax.Kind == GesSchemaExpressionKind.Select;
         var sourceSyntax = select ? syntax.Children[0] : syntax;
         var source = CheckExpression(sourceSyntax, context);
-        if (source.Node.Type != GesComputedType.List || source.Element is null) throw Error(Code.InvalidExpression, sourceSyntax.Offset, "The points of a :Poly are a list of points, a list field of Points or a projection of a list field with :select.");
+        if (source.Node.Type != GesComputedType.List || source.Element is null)
+            throw Error(Code.InvalidExpression, sourceSyntax.Offset, "The points of a :Poly are a list of points, a list field of Points or a projection of a list field with :select.");
         if (source.Optional) throw Error(Code.InvalidExpression, sourceSyntax.Offset, "The points of a :Poly read a list that is no optional field and lies in none.");
         if (source.Element.Length != 1) throw Error(Code.InvalidExpression, sourceSyntax.Offset, "The points of a :Poly read a list without a union.");
         var item = Element(source.Element[0], sourceSyntax.Offset);

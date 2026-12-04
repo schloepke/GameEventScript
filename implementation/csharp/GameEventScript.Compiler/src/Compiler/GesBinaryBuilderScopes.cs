@@ -31,7 +31,13 @@ internal sealed partial class GesBinaryBuilder
         IReadOnlyList<ushort>? resolvedArguments = null)
         => BeginRoutine(DeclareRoutine(GesBinaryBindKind.MessageHandler, messageName, argumentNames, id, requiredTags, excludedTags, requiredTagAlternatives: requiredTagAlternatives, resolvedArguments: resolvedArguments));
 
-    public GesBinaryRoutineScope BeginMessageNameHandler(string messageName, string messageArgumentName = "message", ushort? id = null, IReadOnlyList<string>? requiredTags = null, IReadOnlyList<string>? excludedTags = null, IReadOnlyList<IReadOnlyList<string>>? requiredTagAlternatives = null)
+    public GesBinaryRoutineScope BeginMessageNameHandler(
+        string messageName,
+        string messageArgumentName = "message",
+        ushort? id = null,
+        IReadOnlyList<string>? requiredTags = null,
+        IReadOnlyList<string>? excludedTags = null,
+        IReadOnlyList<IReadOnlyList<string>>? requiredTagAlternatives = null)
         // The binding records the fixed label `message`; the source name stays a local (specs/Bytecode.md#bindings).
         => BeginRoutine(DeclareRoutine(GesBinaryBindKind.MessageNameHandler, messageName, [messageArgumentName], id, requiredTags, excludedTags, bindArgumentNames: [MessageNameHandlerLabel], requiredTagAlternatives: requiredTagAlternatives));
 

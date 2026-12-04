@@ -422,7 +422,9 @@ internal static class SchemaApiObservations
     private static GesValue Baseline(JsonElement input)
     {
         var baseline = ValueApiObservations.Construct(input.GetProperty("baseline"));
-        return input.GetProperty("baselineExternal").GetBoolean() ? GesValue.GesExternal(new ValueApiObservations.ExternalRecord(baseline, input.GetProperty("baselineFailingField").GetString(), input.GetProperty("failingCode").GetString())) : baseline;
+        return input.GetProperty("baselineExternal").GetBoolean()
+            ? GesValue.GesExternal(new ValueApiObservations.ExternalRecord(baseline, input.GetProperty("baselineFailingField").GetString(), input.GetProperty("failingCode").GetString()))
+            : baseline;
     }
 
     private static object DeltaEncode(GesBoundSchema bound, JsonElement input)

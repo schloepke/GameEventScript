@@ -830,7 +830,12 @@ internal static class GesAstValidator
             _ => StaticExpressionInfo.Unknown
         };
 
-    private static StaticExpressionInfo ClassifyCall(GesCallExpressionNode call, ValidationCallables callables, IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions, IReadOnlyDictionary<string, string> declaredTypes, CallableResults callableResults)
+    private static StaticExpressionInfo ClassifyCall(
+        GesCallExpressionNode call,
+        ValidationCallables callables,
+        IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions,
+        IReadOnlyDictionary<string, string> declaredTypes,
+        CallableResults callableResults)
     {
         var callable = GesCallableSignatures.Resolve(callables.Definitions, call);
         if (callable is null) return StaticExpressionInfo.Unknown;

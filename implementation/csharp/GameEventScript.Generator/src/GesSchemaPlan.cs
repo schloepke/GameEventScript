@@ -782,7 +782,9 @@ internal static class GesSchemaPlanner
         if (System.Array.IndexOf(SwiftReserved, space[0]) >= 0)
             throw new GesGeneratorException(GesGeneratorException.NameCollision, $"The namespace '{text}' starts with '{space[0]}', the name of a Swift type that generated code uses.");
         if (role is not null && space[0][0] is not (>= 'A' and <= 'Z'))
-            throw new GesGeneratorException(GesGeneratorException.InvalidNamespace, $"The namespace '{text}' of the {role} starts with a lowercase letter; wire code and models name each other's namespace from inside records, whose members would hide it.");
+            throw new GesGeneratorException(
+                GesGeneratorException.InvalidNamespace,
+                $"The namespace '{text}' of the {role} starts with a lowercase letter; wire code and models name each other's namespace from inside records, whose members would hide it.");
     }
 
     // Swift wire code that shares packed types names the models' types through their namespace from inside its own, where a

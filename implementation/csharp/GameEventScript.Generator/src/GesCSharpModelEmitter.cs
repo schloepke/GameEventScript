@@ -428,7 +428,18 @@ internal static partial class GesCSharpModelEmitter
 
     // A packed schema's model: a struct over one word whose fields are properties at their bits, so that a list of them is a
     // dense array of words; wire code of the same schema holds the same word. Equality and hashing compare the word.
-    private static void PackedRecord(GesSchemaPlanner.Code code, GesModelLayout layout, GesModelType type, string access, string support, string qualifier, bool bindings, string? values, GesComputedEmitter computed, string? documents, Action<GesSchemaPlanner.Code>? members = null)
+    private static void PackedRecord(
+        GesSchemaPlanner.Code code,
+        GesModelLayout layout,
+        GesModelType type,
+        string access,
+        string support,
+        string qualifier,
+        bool bindings,
+        string? values,
+        GesComputedEmitter computed,
+        string? documents,
+        Action<GesSchemaPlanner.Code>? members = null)
     {
         var fields = GesModelPlanner.Fields(type);
         var wire = type.Packed!.Type(type.Name);
@@ -1086,7 +1097,8 @@ internal static partial class GesCSharpModelEmitter
             GesModelKind.Bytes => $"{support}.Bytes({expression}, {target})",
             GesModelKind.Tag when value.ClosedTag => $"Decode{GesModelPlanner.ConversionName(owner, value)}({expression}, {target})",
             GesModelKind.Tag => $"{support}.Tag({expression}, {target})",
-            GesModelKind.List => $"{support}.List({expression}, (in GesValue x{Depth(depth)}, out {Type(value.Element!, qualifier, owner)} y{Depth(depth)}) => {Decode(value.Element!, owner, "x" + Depth(depth), "out y" + Depth(depth), qualifier, support, depth + 1)}, {target})",
+            GesModelKind.List => $"{support}.List({expression}, (in GesValue x{Depth(depth)}, out {Type(value.Element!, qualifier, owner)} y{Depth(depth)}) => "
+                + $"{Decode(value.Element!, owner, "x" + Depth(depth), "out y" + Depth(depth), qualifier, support, depth + 1)}, {target})",
             GesModelKind.Dice => $"{support}.Dice({expression}, {target})",
             GesModelKind.Handle => $"{Plain(value, qualifier, owner)}.Read({expression}, {(value.Model.Versioned ? "true" : "false")}, {target})",
             GesModelKind.HandleMap => $"{support}.HandleMap({expression}, "
@@ -1117,7 +1129,8 @@ internal static partial class GesCSharpModelEmitter
         var x = "x" + Depth(depth);
         var p = "p" + Depth(depth);
         // A packed model is a struct, which the reference-type ReadOptional cannot return as absent.
-        if (nullable && value.Nullable) return $"{(value.Kind == GesModelKind.Schema && value.Model.Packed ? "ReadOptionalValue" : "ReadOptional")}({expression}, {path}, (in GesValue {x}, string {p}) => {Read(value, owner, x, p, qualifier, support, depth + 1, false)})";
+        if (nullable && value.Nullable) return $"{(value.Kind == GesModelKind.Schema && value.Model.Packed ? "ReadOptionalValue" : "ReadOptional")}({expression}, {path}, "
+            + $"(in GesValue {x}, string {p}) => {Read(value, owner, x, p, qualifier, support, depth + 1, false)})";
         if (value.Kind == GesModelKind.Schema) return $"Read{value.Model.Schema}({expression}, {path})";
         var element = Descends(value.Element!)
             ? Read(value.Element!, owner, x, p, qualifier, support, depth + 1)
@@ -1412,7 +1425,8 @@ internal static partial class GesCSharpModelEmitter
             code.Open("{");
             foreach (var field in fields) code.Line($"{GesSchemaPlanner.Literal(field.Field.Name, false)} => {Encode(field.Value, type.Name, "Record." + field.Base, qualifier, support)},");
             foreach (var field in type.Computed)
-                code.Line($"{GesSchemaPlanner.Literal(field.Name, false)} => {computed.HelperName}.ToGesValue({computed.ValueOf("Record", type.Name, field)}, {UnitName(field.Kind == GesSchemaTypeKind.Quantity || field.IsSpatial ? field.Unit.ToTypeName() : "none")}),");
+                code.Line($"{GesSchemaPlanner.Literal(field.Name, false)} => {computed.HelperName}.ToGesValue({computed.ValueOf("Record", type.Name, field)}, "
+                    + $"{UnitName(field.Kind == GesSchemaTypeKind.Quantity || field.IsSpatial ? field.Unit.ToTypeName() : "none")}),");
             code.Line($"\"fields\" => {support}.Fields(Names, this),");
             code.Line("_ => null");
             code.Close("};");

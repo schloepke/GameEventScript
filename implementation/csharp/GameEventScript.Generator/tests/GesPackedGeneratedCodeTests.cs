@@ -138,7 +138,9 @@ public sealed class GesPackedGeneratedCodeTests
         }
 
         StringAssert.Contains(GesSchemaGenerator.Generate(hiding, ["Cell", "Model"], new GesSchemaParameters(), new GesSchemaGenerateOptions { Language = GesSchemaLanguage.CSharp, Namespace = "Wire", Models = "Model" }), "global::Model.Cell");
-        Assert.AreEqual("generate.nameCollision", Assert.ThrowsExactly<GesGeneratorException>(() => GesSchemaGenerator.GenerateModels(set, GesSchemaGenerator.ModelRoots(set, "packed"), new GesSchemaGenerateOptions { Language = GesSchemaLanguage.Swift, Namespace = "String" })).Code);
+        Assert.AreEqual(
+            "generate.nameCollision",
+            Assert.ThrowsExactly<GesGeneratorException>(() => GesSchemaGenerator.GenerateModels(set, GesSchemaGenerator.ModelRoots(set, "packed"), new GesSchemaGenerateOptions { Language = GesSchemaLanguage.Swift, Namespace = "String" })).Code);
         // Accepted: a later wire component, which the code extending the full namespace does not see; the first component only;
         // a wire type named like the models' namespace where only file-scope conversions or nothing names it; model types of
         // an enclosing namespace, which the extension of the full namespace does not see either; and namespaces whose names
@@ -159,7 +161,11 @@ public sealed class GesPackedGeneratedCodeTests
         // Wire generation also extends only a leading part, and the larger of that part and the one shared with the models.
         var wireNotLeading = new GesSchemaGenerateOptions { Language = GesSchemaLanguage.Swift, Namespace = "Game.Wire", ExtendNamespace = "Wire" };
         Assert.AreEqual("generate.usage", Assert.ThrowsExactly<GesGeneratorException>(() => GesSchemaGenerator.Generate(set, GesSchemaGenerator.WireRoots(set, "packed"), new GesSchemaParameters(), wireNotLeading)).Code);
-        var deeper = GesSchemaGenerator.Generate(set, GesSchemaGenerator.WireRoots(set, "packed"), new GesSchemaParameters(), new GesSchemaGenerateOptions { Language = GesSchemaLanguage.Swift, Namespace = "Game.Wire.Packed", Models = "Game.Model", ExtendNamespace = "Game.Wire" });
+        var deeper = GesSchemaGenerator.Generate(
+            set,
+            GesSchemaGenerator.WireRoots(set, "packed"),
+            new GesSchemaParameters(),
+            new GesSchemaGenerateOptions { Language = GesSchemaLanguage.Swift, Namespace = "Game.Wire.Packed", Models = "Game.Model", ExtendNamespace = "Game.Wire" });
         StringAssert.Contains(deeper, "\nextension Game.Wire {\n");
         // Models that read documents extend the namespace too.
         var documents = GesSchemaGenerator.GenerateModels(set, GesSchemaGenerator.ModelRoots(set, "packed"), new GesSchemaGenerateOptions { Language = GesSchemaLanguage.Swift, Namespace = "Game.Panels", ExtendNamespace = "Game", Documents = true });

@@ -1124,7 +1124,12 @@ internal sealed partial class GesSchemaSourceReader
                 var axisOffset = _position;
                 var axis = ReadWord();
                 if (kind switch { GesSchemaTypeKind.Poly => axis is not ("x" or "y"), GesSchemaTypeKind.Disc => axis is not ("x" or "y" or "radius"), _ => axis is not ("x" or "y" or "z") })
-                    throw new SyntaxFailure(axisOffset, kind switch { GesSchemaTypeKind.Poly => "Expected the axis x or y of a Poly.", GesSchemaTypeKind.Disc => "Expected the axis x or y or the radius of a Disc.", _ => "Expected the axis x, y or z." });
+                    throw new SyntaxFailure(axisOffset, kind switch
+                    {
+                        GesSchemaTypeKind.Poly => "Expected the axis x or y of a Poly.",
+                        GesSchemaTypeKind.Disc => "Expected the axis x or y or the radius of a Disc.",
+                        _ => "Expected the axis x, y or z."
+                    });
                 SkipSpaces();
                 list.Add(new GesSchemaAxisSyntax { Axis = axis, Offset = axisOffset, Constraints = ReadConstraints() });
                 EndEntry('}');

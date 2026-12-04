@@ -108,7 +108,9 @@ public static class GesSchemaGenerator
 
         // Wire records and models of one schema share its name, so they need different namespaces.
         if (modelSpace is not null && string.Join(".", modelSpace) == string.Join(".", wireSpace))
-            throw new GesGeneratorException(GesGeneratorException.NameCollision, $"The models live in the namespace of the wire code ('{options.Models}'), where a wire record and the model of its schema would share a name; generate them into different namespaces.");
+            throw new GesGeneratorException(
+                GesGeneratorException.NameCollision,
+                $"The models live in the namespace of the wire code ('{options.Models}'), where a wire record and the model of its schema would share a name; generate them into different namespaces.");
         CheckMessageSuffix(options.MessageSuffix);
         layout = GesSchemaLayoutBuilder.Build(set, roots, parameters, options.MessageSuffix);
         var types = GesSchemaPlanner.Plan(layout);

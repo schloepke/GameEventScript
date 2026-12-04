@@ -95,7 +95,8 @@ public sealed class GesSchemaGenerateTests
         }
 
         // The members of the network type must also differ from one another: a rate constant may not repeat a route constant.
-        const string rates = "wire schema :X as {\n  a: :Number integer between 0 and 255\n}\nwire schema :XEveryMicroseconds as {\n  a: :Number integer between 0 and 255\n}\nnetwork :Net as {\n  server publishes :X latest at most every 50ms\n  server publishes :XEveryMicroseconds latest\n}\n";
+        const string rates = "wire schema :X as {\n  a: :Number integer between 0 and 255\n}\nwire schema :XEveryMicroseconds as {\n  a: :Number integer between 0 and 255\n}\n"
+            + "network :Net as {\n  server publishes :X latest at most every 50ms\n  server publishes :XEveryMicroseconds latest\n}\n";
         foreach (var language in new[] { GesSchemaLanguage.CSharp, GesSchemaLanguage.Swift })
             Assert.AreEqual("generate.nameCollision", Code(() => Generate(rates, "Net", language)), language.ToString());
 
@@ -465,7 +466,8 @@ public sealed class GesSchemaGenerateTests
     [TestMethod]
     public void NestedTypesMustNotHideTopLevelTypes()
     {
-        var set = GesSchemaSet.Parse("tags :ModeTag as (#p, #q, #r)\nschema :SlotsItem as {\n  a: :Boolean\n}\nschema :Squad as {\n  mode: :Tag(#a, #b)\n  other: :ModeTag\n}\nschema :Crew as {\n  slots: :List(:Text max 4 | :Number integer between 0 and 3) max 3\n  spare: :SlotsItem\n}\n");
+        var set = GesSchemaSet.Parse("tags :ModeTag as (#p, #q, #r)\nschema :SlotsItem as {\n  a: :Boolean\n}\nschema :Squad as {\n  mode: :Tag(#a, #b)\n  other: :ModeTag\n}\n"
+            + "schema :Crew as {\n  slots: :List(:Text max 4 | :Number integer between 0 and 3) max 3\n  spare: :SlotsItem\n}\n");
         foreach (var language in new[] { GesSchemaLanguage.CSharp, GesSchemaLanguage.Swift })
         {
             var options = new GesSchemaGenerateOptions { Language = language };

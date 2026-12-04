@@ -146,7 +146,17 @@ public sealed class GesSchemaTests
     public void WriterAndReaderAllocateNothing()
     {
         var bot = Bot();
-        var (id, x, y, heading, turret, radar, health, firing, shielded, overheated) = (bot.Field("id"), bot.Field("x"), bot.Field("y"), bot.Field("heading"), bot.Field("turretBearing"), bot.Field("radarBearing"), bot.Field("health"), bot.Field("firing"), bot.Field("shielded"), bot.Field("overheated"));
+        var (id, x, y, heading, turret, radar, health, firing, shielded, overheated) = (
+            bot.Field("id"),
+            bot.Field("x"),
+            bot.Field("y"),
+            bot.Field("heading"),
+            bot.Field("turretBearing"),
+            bot.Field("radarBearing"),
+            bot.Field("health"),
+            bot.Field("firing"),
+            bot.Field("shielded"),
+            bot.Field("overheated"));
         var buffer = new byte[32];
         void Round()
         {
@@ -212,7 +222,8 @@ public sealed class GesSchemaTests
     [TestMethod]
     public void KeyedListDeltasAllocateNothing()
     {
-        var source = "schema :Leaf as {\n  id: :Number integer key\n  v: :Number integer between 0 and 7\n}\n\nschema :Item as {\n  id: :Number integer between 0 and 255 key\n  hp: :Number integer between 0 and 15\n  leaves: :List(:Leaf) max 2\n}\n\n"
+        var source = "schema :Leaf as {\n  id: :Number integer key\n  v: :Number integer between 0 and 7\n}\n\n"
+            + "schema :Item as {\n  id: :Number integer between 0 and 255 key\n  hp: :Number integer between 0 and 15\n  leaves: :List(:Leaf) max 2\n}\n\n"
             + "schema :S as {\n  items: :List(:Item) max 4\n}\n";
         var schema = GesSchemaSet.Parse([new GesSchemaSource("s.gess", source)]).Schema("S").Bind(new GesSchemaParameters());
 

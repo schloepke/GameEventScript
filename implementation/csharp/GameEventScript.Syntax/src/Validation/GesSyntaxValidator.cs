@@ -613,7 +613,13 @@ internal static class GesSyntaxValidator
             }
 
             var identifier = Text(names[0]);
-            if (!GesText.IsIdentifier(identifier)) Report(InvalidIdentifierCase, $"Loop variable '{identifier}' must start lowercase, contain ASCII letters or digits, and may use one canonical final _index suffix", identifier, GesSyntaxSymbolKind.Variable, anchor);
+            if (!GesText.IsIdentifier(identifier))
+                Report(
+                    InvalidIdentifierCase,
+                    $"Loop variable '{identifier}' must start lowercase, contain ASCII letters or digits, and may use one canonical final _index suffix",
+                    identifier,
+                    GesSyntaxSymbolKind.Variable,
+                    anchor);
             var loopValidation = new Scope(validation);
             loopValidation.Declare(identifier);
             var loopShadow = BinderScope(shadow, names, anchor);
@@ -666,7 +672,13 @@ internal static class GesSyntaxValidator
         {
             if (_roles[token] != GesSyntaxRole.Variable) return;
             var name = Text(token);
-            if (!GesText.IsIdentifier(name)) Report(InvalidIdentifierCase, $"Identifier '{name}' must start lowercase, contain ASCII letters or digits, and may use one canonical final _index suffix", name, GesSyntaxSymbolKind.Variable, (token, token));
+            if (!GesText.IsIdentifier(name))
+                Report(
+                    InvalidIdentifierCase,
+                    $"Identifier '{name}' must start lowercase, contain ASCII letters or digits, and may use one canonical final _index suffix",
+                    name,
+                    GesSyntaxSymbolKind.Variable,
+                    (token, token));
             if (scope is not null && !scope.ContainsVisible(name))
                 Report(UnresolvedVariable, $"Unknown variable '{name}'. Declare it with let, a parameter or a binding before using it in this scope.", name, GesSyntaxSymbolKind.Variable, (token, token));
         }
@@ -713,7 +725,13 @@ internal static class GesSyntaxValidator
                     if (validate)
                     {
                         var message = Text(OwnToken(node, GesSyntaxRole.MessageName));
-                        if (!GesText.IsMessageName(message)) Report(InvalidMessageCase, $"Message literal '{message}' must be segments of ASCII letters or digits that start uppercase, joined by single underscores", message, GesSyntaxSymbolKind.Message, Range(node));
+                        if (!GesText.IsMessageName(message))
+                            Report(
+                                InvalidMessageCase,
+                                $"Message literal '{message}' must be segments of ASCII letters or digits that start uppercase, joined by single underscores",
+                                message,
+                                GesSyntaxSymbolKind.Message,
+                                Range(node));
                         Arguments(node, message, GesSyntaxSymbolKind.Message, ArgumentOwner.Message, scope, shadow);
                     }
                     else Elements(node, scope, false, shadow);

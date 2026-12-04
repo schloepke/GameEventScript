@@ -158,7 +158,13 @@ internal static partial class GesSwiftEmitter
             document.Units.Add(new GesCodeUnit("", code => GesSchemaSetReference.WriteSwift(code, setName, access, layout.Sources, layout.Parameters, layout.Networks.Count > 0)));
         else if (options.Values && schemaSet is null) document.Units.Add(new GesCodeUnit("", code => ValuesHolder(code, layout, holder, shared), outside: true));
         if (layout.Types.Exists(type => type.Computed.Length > 0))
-            document.Units.Add(new GesCodeUnit("", code => GesComputedLibrary.Write(code, context.Computed.HelperName, swift: true, context.Computed.NeedsValues(types.ConvertAll(type => (type.Name, type.Layout.Computed))), GesComputedEmitter.UsesMath(types.ConvertAll(type => type.Layout.Computed)), GesComputedEmitter.UsesSpatial(types.ConvertAll(type => type.Layout.Computed)))));
+            document.Units.Add(new GesCodeUnit("", code => GesComputedLibrary.Write(
+                code,
+                context.Computed.HelperName,
+                swift: true,
+                context.Computed.NeedsValues(types.ConvertAll(type => (type.Name, type.Layout.Computed))),
+                GesComputedEmitter.UsesMath(types.ConvertAll(type => type.Layout.Computed)),
+                GesComputedEmitter.UsesSpatial(types.ConvertAll(type => type.Layout.Computed)))));
         return document;
     }
 
@@ -777,13 +783,15 @@ internal static partial class GesSwiftEmitter
                 break;
             case GesLayoutKind.Quantized when encoding.Wrapping:
                 code.Line("try writer.write(");
-                code.Line($"    try GesWireRules.wrappedQuantizedIndex({target}, tenPower: {Double(encoding.TenPower)}, numerator: {Double(encoding.Numerator)}, lower: {Long(encoding.Lower)}, period: {Unsigned(encoding.MaxIndex + 1)}, path: {Path(value)}),");
+                code.Line($"    try GesWireRules.wrappedQuantizedIndex({target}, tenPower: {Double(encoding.TenPower)}, numerator: {Double(encoding.Numerator)}, "
+                    + $"lower: {Long(encoding.Lower)}, period: {Unsigned(encoding.MaxIndex + 1)}, path: {Path(value)}),");
                 code.Line($"    width: {width}");
                 code.Line(")");
                 break;
             case GesLayoutKind.Quantized:
                 code.Line("try writer.write(");
-                code.Line($"    try GesWireRules.quantizedIndex({target}, lowerValue: {Bits(encoding.LowerValue)}, upperValue: {Bits(encoding.UpperValue)}, tenPower: {Double(encoding.TenPower)}, numerator: {Double(encoding.Numerator)}, lower: {Long(encoding.Lower)}, path: {Path(value)}),");
+                code.Line($"    try GesWireRules.quantizedIndex({target}, lowerValue: {Bits(encoding.LowerValue)}, upperValue: {Bits(encoding.UpperValue)}, "
+                    + $"tenPower: {Double(encoding.TenPower)}, numerator: {Double(encoding.Numerator)}, lower: {Long(encoding.Lower)}, path: {Path(value)}),");
                 code.Line($"    width: {width}");
                 code.Line(")");
                 break;

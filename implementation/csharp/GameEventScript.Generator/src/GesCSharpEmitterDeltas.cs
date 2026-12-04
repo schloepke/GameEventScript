@@ -792,7 +792,8 @@ internal static partial class GesCSharpEmitter
                 code.Open("{");
                 code.Line(encoding.DeltaRange == 0
                     ? $"writer.Write(value{node}, {width});"
-                    : $"GesWireRules.WriteDeltaRange(ref writer, value{node}, held{node}, {Unsigned(encoding.MaxIndex)}, {(encoding.Wrapping ? "true" : "false")}, {Unsigned(encoding.DeltaRange)}, {encoding.DeltaWidth.ToString(CultureInfo.InvariantCulture)}, {width});");
+                    : $"GesWireRules.WriteDeltaRange(ref writer, value{node}, held{node}, {Unsigned(encoding.MaxIndex)}, {(encoding.Wrapping ? "true" : "false")}, "
+                        + $"{Unsigned(encoding.DeltaRange)}, {encoding.DeltaWidth.ToString(CultureInfo.InvariantCulture)}, {width});");
                 code.Line($"{set} = true;");
                 code.Close();
                 code.Close();
@@ -952,7 +953,8 @@ internal static partial class GesCSharpEmitter
                 code.Close();
                 break;
             case GesLayoutKind.Integer or GesLayoutKind.Quantized:
-                code.Line($"{a} = __Value{node}(GesWireRules.ReadDeltaRange(ref reader, __Wire{node}({b}, paths, at), {Unsigned(encoding.MaxIndex)}, {(encoding.Wrapping ? "true" : "false")}, {Unsigned(encoding.DeltaRange)}, {encoding.DeltaWidth.ToString(CultureInfo.InvariantCulture)}, {width}, {Path(value)}));");
+                code.Line($"{a} = __Value{node}(GesWireRules.ReadDeltaRange(ref reader, __Wire{node}({b}, paths, at), {Unsigned(encoding.MaxIndex)}, "
+                    + $"{(encoding.Wrapping ? "true" : "false")}, {Unsigned(encoding.DeltaRange)}, {encoding.DeltaWidth.ToString(CultureInfo.InvariantCulture)}, {width}, {Path(value)}));");
                 break;
             case GesLayoutKind.List when encoding.Keyed:
                 code.Line($"__ReadKeyed{node}(baseline, ref reader, paths, at{Level(value)});");

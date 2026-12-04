@@ -104,7 +104,8 @@ public static class GesSchemaValues
     /// <param name="schema">The bound schema.</param>
     /// <param name="value">The value.</param>
     /// <param name="baseline">The value that the receiver holds.</param>
-    /// <param name="buffer">The buffer that receives the delta; <see cref="GesBoundSchema.MaxByteCount"/> always suffices. Encoding also uses it as scratch space, so a smaller buffer can fail with <c>wire.bufferTooSmall</c> even when the delta would fit.</param>
+    /// <param name="buffer">The buffer that receives the delta; <see cref="GesBoundSchema.MaxByteCount"/> always suffices.
+    /// Encoding also uses it as scratch space, so a smaller buffer can fail with <c>wire.bufferTooSmall</c> even when the delta would fit.</param>
     /// <returns>The number of bytes written.</returns>
     /// <exception cref="GesWireException">A value does not fit the schema, or their keys differ.</exception>
     /// <exception cref="GesFatalRuntimeException">An external field getter of a value failed.</exception>

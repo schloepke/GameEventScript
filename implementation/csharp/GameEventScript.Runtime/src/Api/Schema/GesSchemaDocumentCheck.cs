@@ -158,7 +158,9 @@ internal sealed class GesSchemaDocumentCheck
         }
 
         foreach (var field in schema.Fields)
-            if (!seen.Contains(field.Name) && field.Default is null && field.Marker != GesSchemaFieldMarker.Optional && !Array.Exists(field.Alternatives, alternative => alternative.Kind == GesSchemaTypeKind.Nothing)) throw Fail(MissingField, start, Join(_path, field.Name));
+            if (!seen.Contains(field.Name) && field.Default is null && field.Marker != GesSchemaFieldMarker.Optional
+                && !Array.Exists(field.Alternatives, alternative => alternative.Kind == GesSchemaTypeKind.Nothing))
+                throw Fail(MissingField, start, Join(_path, field.Name));
     }
 
     private void Union(GesResolvedField field, GesDocumentNode value)

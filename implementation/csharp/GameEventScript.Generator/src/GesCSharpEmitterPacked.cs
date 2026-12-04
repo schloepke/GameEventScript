@@ -99,7 +99,8 @@ internal static partial class GesCSharpEmitter
                 wire = $"GesWireRules.WrappedIndex(value, {Long(encoding.Lower)}, {Unsigned(encoding.MaxIndex + 1)})";
                 break;
             case GesLayoutKind.Integer:
-                code.Line($"if (value < {Long(encoding.Lower)} || unchecked((ulong)value - {Unsigned(unchecked((ulong)encoding.Lower))}) > {Unsigned(encoding.MaxIndex)}) throw new ArgumentOutOfRangeException(nameof(value), value, {Range(packed.Field)});");
+                code.Line($"if (value < {Long(encoding.Lower)} || unchecked((ulong)value - {Unsigned(unchecked((ulong)encoding.Lower))}) > {Unsigned(encoding.MaxIndex)}) "
+                    + $"throw new ArgumentOutOfRangeException(nameof(value), value, {Range(packed.Field)});");
                 wire = $"unchecked((ulong)value - {Unsigned(unchecked((ulong)encoding.Lower))})";
                 break;
             case GesLayoutKind.Quantized when encoding.Wrapping:

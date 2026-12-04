@@ -21,7 +21,8 @@ internal static partial class GesSwiftEmitter
         {
             GesLayoutKind.Integer when !encoding.Wrapping => $"value >= {Long(encoding.Lower)} && UInt64(bitPattern: Int64(value)) &- {Unsigned(unchecked((ulong)encoding.Lower))} <= {Unsigned(encoding.MaxIndex)}",
             // A wrapping step index exists for finite values within 2^50 steps of the lower bound, as the setter computes it.
-            GesLayoutKind.Quantized when encoding.Wrapping => $"(try? GesWireRules.wrappedQuantizedIndex(value, tenPower: {Double(encoding.TenPower)}, numerator: {Double(encoding.Numerator)}, lower: {Long(encoding.Lower)}, period: {Unsigned(encoding.MaxIndex + 1)}, path: \"\")) != nil",
+            GesLayoutKind.Quantized when encoding.Wrapping => $"(try? GesWireRules.wrappedQuantizedIndex(value, tenPower: {Double(encoding.TenPower)}, numerator: {Double(encoding.Numerator)}, "
+                + $"lower: {Long(encoding.Lower)}, period: {Unsigned(encoding.MaxIndex + 1)}, path: \"\")) != nil",
             GesLayoutKind.Quantized => $"value >= {Bits(encoding.LowerValue)} && value <= {Bits(encoding.UpperValue)}",
             GesLayoutKind.Flags when encoding.Width < 64 => $"value.rawValue <= {Unsigned(Full(encoding.Width))}",
             _ => null
@@ -79,7 +80,8 @@ internal static partial class GesSwiftEmitter
                 wire = $"try! GesWireRules.wrappedQuantizedIndex(newValue, tenPower: {Double(encoding.TenPower)}, numerator: {Double(encoding.Numerator)}, lower: {Long(encoding.Lower)}, period: {Unsigned(encoding.MaxIndex + 1)}, path: \"\")";
                 break;
             case GesLayoutKind.Quantized:
-                wire = $"try! GesWireRules.quantizedIndex(newValue, lowerValue: {Bits(encoding.LowerValue)}, upperValue: {Bits(encoding.UpperValue)}, tenPower: {Double(encoding.TenPower)}, numerator: {Double(encoding.Numerator)}, lower: {Long(encoding.Lower)}, path: \"\")";
+                wire = $"try! GesWireRules.quantizedIndex(newValue, lowerValue: {Bits(encoding.LowerValue)}, upperValue: {Bits(encoding.UpperValue)}, "
+                    + $"tenPower: {Double(encoding.TenPower)}, numerator: {Double(encoding.Numerator)}, lower: {Long(encoding.Lower)}, path: \"\")";
                 break;
             case GesLayoutKind.Schema:
                 wire = "UInt64(newValue.rawValue)";

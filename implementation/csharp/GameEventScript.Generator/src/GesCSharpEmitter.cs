@@ -116,7 +116,13 @@ internal static partial class GesCSharpEmitter
             document.Units.Add(new GesCodeUnit("", code => GesSchemaSetReference.WriteCSharp(code, setName, access, layout.Sources, layout.Parameters, layout.Networks.Count > 0)));
         else if (options.Values && schemaSet is null) document.Units.Add(new GesCodeUnit("", code => ValuesHolder(code, layout, holder, options.Split != GesSchemaSplit.None)));
         if (layout.Types.Exists(type => type.Computed.Length > 0))
-            document.Units.Add(new GesCodeUnit("", code => GesComputedLibrary.Write(code, context.Computed.HelperName, swift: false, context.Computed.NeedsValues(types.ConvertAll(type => (type.Name, type.Layout.Computed))), GesComputedEmitter.UsesMath(types.ConvertAll(type => type.Layout.Computed)), GesComputedEmitter.UsesSpatial(types.ConvertAll(type => type.Layout.Computed)))));
+            document.Units.Add(new GesCodeUnit("", code => GesComputedLibrary.Write(
+                code,
+                context.Computed.HelperName,
+                swift: false,
+                context.Computed.NeedsValues(types.ConvertAll(type => (type.Name, type.Layout.Computed))),
+                GesComputedEmitter.UsesMath(types.ConvertAll(type => type.Layout.Computed)),
+                GesComputedEmitter.UsesSpatial(types.ConvertAll(type => type.Layout.Computed)))));
         return document;
     }
 
@@ -1639,13 +1645,26 @@ internal static partial class GesCSharpEmitter
         if (isClient)
         {
             Method("The session is established.", "OnConnected(GesNetworkSecurity security)", "/// <param name=\"security\">The reached security.</param>");
-            Method("The connection closed.", "OnDisconnected(string code, string detail, bool byPeer)", "/// <param name=\"code\">The close code.</param>", "/// <param name=\"detail\">The detail.</param>", "/// <param name=\"byPeer\">Whether the server closed it.</param>");
+            Method(
+                "The connection closed.",
+                "OnDisconnected(string code, string detail, bool byPeer)",
+                "/// <param name=\"code\">The close code.</param>",
+                "/// <param name=\"detail\">The detail.</param>",
+                "/// <param name=\"byPeer\">Whether the server closed it.</param>");
         }
         else
         {
-            Method("A client asks to connect; refuse it with <see cref=\"Server.Refuse\"/> before the method returns, or it is accepted.", "OnConnecting(int client, ReadOnlySpan<byte> token)", "/// <param name=\"token\">The client's token, valid until the method returns.</param>");
+            Method(
+                "A client asks to connect; refuse it with <see cref=\"Server.Refuse\"/> before the method returns, or it is accepted.",
+                "OnConnecting(int client, ReadOnlySpan<byte> token)",
+                "/// <param name=\"token\">The client's token, valid until the method returns.</param>");
             Method("A client is connected.", "OnClientConnected(int client, GesNetworkSecurity security)", "/// <param name=\"security\">The reached security.</param>");
-            Method("A client's connection closed; the client leaves the end.", "OnClientDisconnected(int client, string code, string detail, bool byPeer)", "/// <param name=\"code\">The close code.</param>", "/// <param name=\"detail\">The detail.</param>", "/// <param name=\"byPeer\">Whether the client closed it.</param>");
+            Method(
+                "A client's connection closed; the client leaves the end.",
+                "OnClientDisconnected(int client, string code, string detail, bool byPeer)",
+                "/// <param name=\"code\">The close code.</param>",
+                "/// <param name=\"detail\">The detail.</param>",
+                "/// <param name=\"byPeer\">Whether the client closed it.</param>");
         }
 
         foreach (var (route, name) in end.Incoming)
@@ -1658,8 +1677,19 @@ internal static partial class GesCSharpEmitter
         }
 
         Method("A tick is complete; the events of its changed members precede it.", $"OnTick({client}int number)", "/// <param name=\"number\">The tick number.</param>");
-        Method("A transfer on a bulk route advanced.", $"OnTransferProgress({client}int route, int transferId, long bytes, long total)", "/// <param name=\"route\">The route index.</param>", "/// <param name=\"transferId\">The transfer.</param>", "/// <param name=\"bytes\">The bytes received so far.</param>", "/// <param name=\"total\">The total bytes.</param>");
-        Method("A transfer was cancelled; the session continues.", $"OnTransferCancelled({client}int route, int transferId, string code)", "/// <param name=\"route\">The route index.</param>", "/// <param name=\"transferId\">The transfer.</param>", "/// <param name=\"code\">The cancel code.</param>");
+        Method(
+            "A transfer on a bulk route advanced.",
+            $"OnTransferProgress({client}int route, int transferId, long bytes, long total)",
+            "/// <param name=\"route\">The route index.</param>",
+            "/// <param name=\"transferId\">The transfer.</param>",
+            "/// <param name=\"bytes\">The bytes received so far.</param>",
+            "/// <param name=\"total\">The total bytes.</param>");
+        Method(
+            "A transfer was cancelled; the session continues.",
+            $"OnTransferCancelled({client}int route, int transferId, string code)",
+            "/// <param name=\"route\">The route index.</param>",
+            "/// <param name=\"transferId\">The transfer.</param>",
+            "/// <param name=\"code\">The cancel code.</param>");
         if (end.HasStores)
             Method("A store the other side owns changed in this side's receiver store.", $"OnStoreUpdated({client}int store)", "/// <param name=\"store\">The store index.</param>");
 

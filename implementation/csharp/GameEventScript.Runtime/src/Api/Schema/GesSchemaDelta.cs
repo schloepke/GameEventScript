@@ -33,7 +33,8 @@ public static class GesSchemaDelta
     /// <param name="schema">The bound schema, of the kind <c>schema</c>.</param>
     /// <param name="record">The full record to send.</param>
     /// <param name="baseline">The full record the receiver holds.</param>
-    /// <param name="buffer">The buffer that receives the delta, separate from both records; <see cref="GesBoundSchema.MaxByteCount"/> always suffices. Encoding also uses it as scratch space, so a smaller buffer can fail with <c>wire.bufferTooSmall</c> even when the delta would fit.</param>
+    /// <param name="buffer">The buffer that receives the delta, separate from both records; <see cref="GesBoundSchema.MaxByteCount"/> always suffices.
+    /// Encoding also uses it as scratch space, so a smaller buffer can fail with <c>wire.bufferTooSmall</c> even when the delta would fit.</param>
     /// <returns>The number of bytes written.</returns>
     /// <exception cref="GesWireException">A record is invalid, their keys differ, the buffer overlaps a record, or the schema is no <c>schema</c>.</exception>
     public static int Encode(GesBoundSchema schema, ReadOnlySpan<byte> record, ReadOnlySpan<byte> baseline, Span<byte> buffer)

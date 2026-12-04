@@ -599,7 +599,12 @@ internal static class GesSchemaBinder
         if (bits > MaximumByteCount * 8) throw declaration.Scope.Error(Code.TooLarge, declaration.Offset, $"The largest encoding of '{declaration.Name}' exceeds {MaximumByteCount} bytes.");
         var labels = new string[declaration.Fields.Length];
         for (var index = 0; index < labels.Length; index++) labels[index] = declaration.Fields[index].Unlabeled ? "_" : declaration.Fields[index].Name;
-        return new GesBoundSchema(declaration.Public, declaration.Name, declaration.Kind, nodes, [], 0, (bits + 7) / 8, hash, bindingHash) { Labels = labels, DeltaFieldCount = CountFields(nodes, nodes.Length > 0 && nodes[0].Key ? nodes[0].Next : 0, nodes.Length), MaxBitCount = bits };
+        return new GesBoundSchema(declaration.Public, declaration.Name, declaration.Kind, nodes, [], 0, (bits + 7) / 8, hash, bindingHash)
+        {
+            Labels = labels,
+            DeltaFieldCount = CountFields(nodes, nodes.Length > 0 && nodes[0].Key ? nodes[0].Next : 0, nodes.Length),
+            MaxBitCount = bits
+        };
     }
 
     private static int CountFields(GesSchemaNode[] nodes, int start, int end)

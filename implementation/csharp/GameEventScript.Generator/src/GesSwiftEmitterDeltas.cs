@@ -134,10 +134,12 @@ internal static partial class GesSwiftEmitter
                 code.Line($"return UInt64(bitPattern: value) &- {lower}");
                 break;
             case GesLayoutKind.Quantized when encoding.Wrapping:
-                code.Line($"try GesWireRules.wrappedQuantizedIndex(value, tenPower: {Double(encoding.TenPower)}, numerator: {Double(encoding.Numerator)}, lower: {Long(encoding.Lower)}, period: {Unsigned(encoding.MaxIndex + 1)}, path: {Path(value)})");
+                code.Line($"try GesWireRules.wrappedQuantizedIndex(value, tenPower: {Double(encoding.TenPower)}, numerator: {Double(encoding.Numerator)}, "
+                    + $"lower: {Long(encoding.Lower)}, period: {Unsigned(encoding.MaxIndex + 1)}, path: {Path(value)})");
                 break;
             case GesLayoutKind.Quantized:
-                code.Line($"try GesWireRules.quantizedIndex(value, lowerValue: {Bits(encoding.LowerValue)}, upperValue: {Bits(encoding.UpperValue)}, tenPower: {Double(encoding.TenPower)}, numerator: {Double(encoding.Numerator)}, lower: {Long(encoding.Lower)}, path: {Path(value)})");
+                code.Line($"try GesWireRules.quantizedIndex(value, lowerValue: {Bits(encoding.LowerValue)}, upperValue: {Bits(encoding.UpperValue)}, "
+                    + $"tenPower: {Double(encoding.TenPower)}, numerator: {Double(encoding.Numerator)}, lower: {Long(encoding.Lower)}, path: {Path(value)})");
                 break;
             case GesLayoutKind.Float:
                 code.Line($"if value.isNaN {{ {Throw("notRepresentable", value)} }}");
@@ -182,7 +184,8 @@ internal static partial class GesSwiftEmitter
             GesLayoutKind.Boolean => $"private static func __value{node}(_ wire: UInt64) -> Bool {{ wire != 0 }}",
             GesLayoutKind.Integer when !encoding.Range => $"private static func __value{node}(_ wire: UInt64) -> Int64 {{ Int64(bitPattern: wire) }}",
             GesLayoutKind.Integer => $"private static func __value{node}(_ wire: UInt64) -> Int64 {{ Int64(bitPattern: {Unsigned(unchecked((ulong)encoding.Lower))} &+ wire) }}",
-            GesLayoutKind.Quantized => $"private static func __value{node}(_ wire: UInt64) -> Double {{ GesWireRules.quantizedValue(wire, lower: {Long(encoding.Lower)}, numerator: {Long(encoding.Numerator)}, tenPower: {Double(encoding.TenPower)}) }}",
+            GesLayoutKind.Quantized => $"private static func __value{node}(_ wire: UInt64) -> Double {{ GesWireRules.quantizedValue(wire, lower: {Long(encoding.Lower)}, "
+                + $"numerator: {Long(encoding.Numerator)}, tenPower: {Double(encoding.TenPower)}) }}",
             GesLayoutKind.Float => $"private static func __value{node}(_ wire: UInt64) -> Double {{ Double(bitPattern: wire) }}",
             GesLayoutKind.Flags => $"private static func __value{node}(_ wire: UInt64) -> {type} {{ {type}(rawValue: wire) }}",
             _ => $"private static func __value{node}(_ wire: UInt64) -> {type} {{ {type}(rawValue: {Underlying(encoding.Tags.Count)}(wire))! }}"
@@ -739,7 +742,8 @@ internal static partial class GesSwiftEmitter
                 code.Open($"if value{node} != held{node} {{");
                 code.Line(encoding.DeltaRange == 0
                     ? $"try writer.write(value{node}, width: {width})"
-                    : $"try GesWireRules.writeDeltaRange(&writer, index: value{node}, held: held{node}, maxIndex: {Unsigned(encoding.MaxIndex)}, wrapping: {(encoding.Wrapping ? "true" : "false")}, deltaRange: {Unsigned(encoding.DeltaRange)}, deltaWidth: {encoding.DeltaWidth.ToString(CultureInfo.InvariantCulture)}, width: {width})");
+                    : $"try GesWireRules.writeDeltaRange(&writer, index: value{node}, held: held{node}, maxIndex: {Unsigned(encoding.MaxIndex)}, wrapping: {(encoding.Wrapping ? "true" : "false")}, "
+                        + $"deltaRange: {Unsigned(encoding.DeltaRange)}, deltaWidth: {encoding.DeltaWidth.ToString(CultureInfo.InvariantCulture)}, width: {width})");
                 code.Line($"{set} = true");
                 code.Close();
                 code.Close();

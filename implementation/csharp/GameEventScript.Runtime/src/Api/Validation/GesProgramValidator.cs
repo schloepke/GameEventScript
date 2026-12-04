@@ -465,7 +465,8 @@ internal static class GesProgramValidator
             if (names.Length > GameEventScript.Syntax.GesLiteralForms.MaxParameters) InvalidOperand("Invalid data constructor type or argument shape.", instructionIndex);
             var labels = new string[names.Length];
             for (var index = 0; index < labels.Length; index++) labels[index] = program.StringConstants.Resolve(names[index]);
-            if (type is "vector" or "point" || !GameEventScript.Runtime.GesDataConstruction.IsType(type) || GameEventScript.Runtime.GesDataConstruction.Positions(type, labels) is null || names.Length != program.UInt16IndexLists.Resolve(instruction.ListIndex).Length)
+            if (type is "vector" or "point" || !GameEventScript.Runtime.GesDataConstruction.IsType(type) || GameEventScript.Runtime.GesDataConstruction.Positions(type, labels) is null
+                || names.Length != program.UInt16IndexLists.Resolve(instruction.ListIndex).Length)
                 InvalidOperand("Invalid data constructor type or argument shape.", instructionIndex);
         }
     }

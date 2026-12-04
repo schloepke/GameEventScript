@@ -165,10 +165,13 @@ static void ValidateCase(JsonElement test, IReadOnlyCollection<string> capabilit
     }
     else CaseFields("id", "kind", "sources", "compile", "requires");
     _ = Text(test, "id");
-    if (Text(test, "kind") is not ("bytecodeSnapshot" or "compileError" or "bytecode" or "compileMetadata" or "programBinary" or "scriptApi" or "loadError" or "externalTypeApi" or "valueApi" or "messageApi" or "documentApi" or "schemaApi" or "networkApi"))
+    if (Text(test, "kind") is not ("bytecodeSnapshot" or "compileError" or "bytecode" or "compileMetadata" or "programBinary" or "scriptApi" or "loadError"
+        or "externalTypeApi" or "valueApi" or "messageApi" or "documentApi" or "schemaApi" or "networkApi"))
         throw new ArgumentException("Unsupported test kind.");
     var sources = test.GetProperty("sources");
-    if (sources.ValueKind != JsonValueKind.Array || (!binary && Text(test, "kind") is not ("scriptApi" or "externalTypeApi" or "valueApi" or "messageApi" or "documentApi" or "schemaApi" or "networkApi") && sources.GetArrayLength() == 0)) throw new ArgumentException("Sources required.");
+    if (sources.ValueKind != JsonValueKind.Array
+        || (!binary && Text(test, "kind") is not ("scriptApi" or "externalTypeApi" or "valueApi" or "messageApi" or "documentApi" or "schemaApi" or "networkApi") && sources.GetArrayLength() == 0))
+        throw new ArgumentException("Sources required.");
     string? program = null;
     foreach (var source in sources.EnumerateArray())
     {

@@ -23,7 +23,16 @@ internal static class TestRepositoryPaths
 
     internal static string NetworkSocketsProjectDirectory { get; } = Path.Combine(CSharpDirectory, "GameEventScript.Network.Sockets", "src");
 
-    internal static IReadOnlyList<string> ProductProjectDirectories { get; } = [LibraryProjectDirectory, CompilerProjectDirectory, CSharpBridgeProjectDirectory, SyntaxProjectDirectory, GeneratorProjectDirectory, NetworkProjectDirectory, NetworkSocketsProjectDirectory];
+    internal static IReadOnlyList<string> ProductProjectDirectories { get; } =
+    [
+        LibraryProjectDirectory,
+        CompilerProjectDirectory,
+        CSharpBridgeProjectDirectory,
+        SyntaxProjectDirectory,
+        GeneratorProjectDirectory,
+        NetworkProjectDirectory,
+        NetworkSocketsProjectDirectory
+    ];
 
     internal static string RepositoryTestDirectory { get; } = Path.Combine(Root, "implementation", "csharp", "verification", "GameEventScript.Repository.Tests");
 

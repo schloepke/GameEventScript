@@ -182,7 +182,10 @@ public sealed class GameEventScriptCheckRunCommandTests
         Write("game.ges", "on Main(args) { emit after 0.001s Later(); publish after 0.002s Out() }\non Later {}\n");
         var result = Run("run", "game.ges", "--verbose");
         Assert.AreEqual(0, result.ExitCode, result.StandardError);
-        StringAssert.Matches(result.StandardError, new Regex(@"dispatch #1 Main\(args\) <- Main\(args: \[\]\)\r?\nschedule #2 emit Later at (\d{4}-\d{2}-\d{2} )?\d{2}:\d{2}:\d{2}\.\d{3}\r?\nemit #2 Later\r?\nschedule #3 publish Out at (\d{4}-\d{2}-\d{2} )?\d{2}:\d{2}:\d{2}\.\d{3}"));
+        StringAssert.Matches(
+            result.StandardError,
+            new Regex(@"dispatch #1 Main\(args\) <- Main\(args: \[\]\)\r?\nschedule #2 emit Later at (\d{4}-\d{2}-\d{2} )?\d{2}:\d{2}:\d{2}\.\d{3}\r?\nemit #2 Later\r?\n"
+                + @"schedule #3 publish Out at (\d{4}-\d{2}-\d{2} )?\d{2}:\d{2}:\d{2}\.\d{3}"));
     }
 
     /// <summary>Verifies that trace deadlines are shown as local wall-clock times, with the date when not today.</summary>
@@ -280,10 +283,14 @@ public sealed class GameEventScriptCheckRunCommandTests
     [TestMethod]
     public void SchemaFormatBreaksLongUnions()
     {
-        Write("union.gess", "schema :Unit as {\n  shape: point: :Point(m) { x between 0m and 2000m step 0.1m, y between 0m and 2000m step 0.1m }\n    | box: :Box(m) { x between 0m and 2000m step 0.1m }\n    // a comment\n    | id: :Text max 64 optional\n  name: :Text max 8 |\n    :Number\n}\n");
+        Write("union.gess", "schema :Unit as {\n  shape: point: :Point(m) { x between 0m and 2000m step 0.1m, y between 0m and 2000m step 0.1m }\n    | box: :Box(m) { x between 0m and 2000m step 0.1m }\n"
+            + "    // a comment\n    | id: :Text max 64 optional\n  name: :Text max 8 |\n    :Number\n}\n");
         var format = Run("schema", "format", "union.gess");
         Assert.AreEqual(0, format.ExitCode, format.StandardError);
-        Assert.AreEqual("schema :Unit as {\n  shape: point: :Point(m) {\n      x between 0m and 2000m step 0.1m\n      y between 0m and 2000m step 0.1m\n    }\n    | box: :Box(m) {\n      x between 0m and 2000m step 0.1m\n    }\n    | id: :Text max 64 optional\n  name: :Text max 8 | :Number\n}\n", format.StandardOutput.Replace("\r\n", "\n"));
+        Assert.AreEqual(
+            "schema :Unit as {\n  shape: point: :Point(m) {\n      x between 0m and 2000m step 0.1m\n      y between 0m and 2000m step 0.1m\n    }\n    | box: :Box(m) {\n      x between 0m and 2000m step 0.1m\n    }\n"
+                + "    | id: :Text max 64 optional\n  name: :Text max 8 | :Number\n}\n",
+            format.StandardOutput.Replace("\r\n", "\n"));
     }
 
     /// <summary>Verifies the schema layout command: several roots, all roots, parameters, output files and usage errors.</summary>

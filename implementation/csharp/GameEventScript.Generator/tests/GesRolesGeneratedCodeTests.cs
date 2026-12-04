@@ -66,7 +66,9 @@ public sealed class GesRolesGeneratedCodeTests
         var value = report.ToValue();
         Assert.AreEqual("Panel_Report", value.CustomTypeName);
         var fields = value.AsMap()!;
-        CollectionAssert.AreEqual(new[] { "title", "status", "load", "spot", "note", "entries", "reading", "alarms" }, Enumerable.Range(0, fields.Length).Select(fields.KeyAt).OrderBy(key => Array.IndexOf(new[] { "title", "status", "load", "spot", "note", "entries", "reading", "alarms" }, key)).ToArray());
+        CollectionAssert.AreEqual(
+            new[] { "title", "status", "load", "spot", "note", "entries", "reading", "alarms" },
+            Enumerable.Range(0, fields.Length).Select(fields.KeyAt).OrderBy(key => Array.IndexOf(new[] { "title", "status", "load", "spot", "note", "entries", "reading", "alarms" }, key)).ToArray());
         Assert.AreEqual("Panel_Entry", fields.Get("entries")!.Value.AsList()[0].CustomTypeName, "A nested record is a Record, not an external value.");
         Assert.IsTrue(fields.Get("note")!.Value.IsNothing, "An absent optional is nothing.");
         Assert.AreEqual(42L, fields.Get("reading")!.Value.AsInteger(), "A union holds its alternative's value.");
@@ -407,8 +409,11 @@ public sealed class GesRolesBindingTests
           let bot be view.bots[1]
           let made be :World_Body(fields: [mass: 90kg, hull: #light])
           let radar be :RadarView(fields: [range: 300m, contacts: [1, 2]])
-          let built be :BotView(fields: [bot: 7, name: 'Bo', alive: true, health: 50%, speed: 2.5, heading: 90°, mood: #angry, team: 'blue', position: :Point(3m, 4m), velocity: :Vector(1m, 0m), body: made, radar: radar, facing: #north, marks: [:Point(1m, 1m)], units: ['x', made], grid: [[1, 2]], rolls: :Dice[6, 3], seal: :Bytes("a0ff"), chunks: [:Bytes[1], :Bytes[]], status: [armed:, cloaked: false], ranks: [[gold:, silver:], [:]], hints: [#left, #right]])
-          emit Seen(name: bot.name, x: bot.position.x, mass: bot.body.mass, radar: bot.radar, facing: bot.facing, units: bot.units[:count], hint: bot.hints[1], built: built, bad: :World_Body(fields: [mass: 90m, hull: #light]), unknown: :World_Body(fields: [mass: 1kg, hull: #light, extra: 1]), copied: :World_Body(fields: made.fields))
+          let built be :BotView(fields: [bot: 7, name: 'Bo', alive: true, health: 50%, speed: 2.5, heading: 90°, mood: #angry, team: 'blue', position: :Point(3m, 4m),
+            velocity: :Vector(1m, 0m), body: made, radar: radar, facing: #north, marks: [:Point(1m, 1m)], units: ['x', made], grid: [[1, 2]], rolls: :Dice[6, 3],
+            seal: :Bytes("a0ff"), chunks: [:Bytes[1], :Bytes[]], status: [armed:, cloaked: false], ranks: [[gold:, silver:], [:]], hints: [#left, #right]])
+          emit Seen(name: bot.name, x: bot.position.x, mass: bot.body.mass, radar: bot.radar, facing: bot.facing, units: bot.units[:count], hint: bot.hints[1], built: built,
+            bad: :World_Body(fields: [mass: 90m, hull: #light]), unknown: :World_Body(fields: [mass: 1kg, hull: #light, extra: 1]), copied: :World_Body(fields: made.fields))
         }
         """;
 
@@ -478,6 +483,8 @@ public sealed class GesRolesBindingTests
     {
         var first = new Bound.GesTypes();
         Assert.ThrowsExactly<ArgumentException>(() => new Bound.GesTypes(first));
-        CollectionAssert.AreEqual(new[] { "World_Body", "RadarView", "BotView", "GearPreset", "GearView", "Panel_Badge", "Panel_Entry", "Panel_Report", "RadarEcho", "Tuning", "Rig", "WorldView" }, new Bound.GesTypes().Types.Select(type => type.Name).ToArray());
+        CollectionAssert.AreEqual(
+            new[] { "World_Body", "RadarView", "BotView", "GearPreset", "GearView", "Panel_Badge", "Panel_Entry", "Panel_Report", "RadarEcho", "Tuning", "Rig", "WorldView" },
+            new Bound.GesTypes().Types.Select(type => type.Name).ToArray());
     }
 }

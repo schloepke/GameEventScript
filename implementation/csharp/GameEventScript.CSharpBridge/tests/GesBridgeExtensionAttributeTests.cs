@@ -92,7 +92,13 @@ public sealed class GesBridgeExtensionAttributeTests
         public static long Only(GesRandomGenerator random) => random.NextInclusiveInteger(1, 1000);
 
         [GesFunction("withCall")]
-        public static bool WithCall(GesExtensionCall call, [GesParam("_", GesBytecodeTypeKind.Float)] int a, [GesParam("_", GesBytecodeTypeKind.Float)] int b, [GesParam("_", GesBytecodeTypeKind.Float)] int c, GesRandomGenerator random, [GesParam("_", GesBytecodeTypeKind.Float)] int d)
+        public static bool WithCall(
+            GesExtensionCall call,
+            [GesParam("_", GesBytecodeTypeKind.Float)] int a,
+            [GesParam("_", GesBytecodeTypeKind.Float)] int b,
+            [GesParam("_", GesBytecodeTypeKind.Float)] int c,
+            GesRandomGenerator random,
+            [GesParam("_", GesBytecodeTypeKind.Float)] int d)
             => ReferenceEquals(call.Random, random) && a + b + c + d == 10;
 
         public static string Draw(GesRandomGenerator random, int count, double offset)
@@ -158,7 +164,8 @@ public sealed class GesBridgeExtensionAttributeTests
     {
         var registry = GesBridgeExtensionRegistry.Create(typeof(NavigationExtensions));
         var (seen, result) = Run(
-            "emit Seen(a: :navigation.destination(from: :Point(1m, 2m), bearing: 90, distance: 10m), b: :navigation.gap(:Point(0m, 0m), :Point(3m, 4m)), c: :navigation.destination(from: :Point(1, 2), bearing: 90, distance: 10m), d: 150m is :navigation.isFar)",
+            "emit Seen(a: :navigation.destination(from: :Point(1m, 2m), bearing: 90, distance: 10m), b: :navigation.gap(:Point(0m, 0m), :Point(3m, 4m)), "
+                + "c: :navigation.destination(from: :Point(1, 2), bearing: 90, distance: 10m), d: 150m is :navigation.isFar)",
             registry);
         Assert.AreEqual(GesExecutionState.Completed, result.State);
         var arguments = seen!.Arguments;

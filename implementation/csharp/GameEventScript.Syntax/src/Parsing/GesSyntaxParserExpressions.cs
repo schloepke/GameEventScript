@@ -774,7 +774,8 @@ internal sealed partial class GesSyntaxParser
     {
         var start = CurrentIndex;
         SkipNewLines();
-        if (MatchSelector(":foreach") || Match(SelectorAny, SelectorAll) || Match(SelectorFilter) || Match(SelectorSelect)) return Selected(Previous.Kind == SelectorSelect || Previous.Text == ":foreach" ? ParseBoundProjection() : ParseBoundWhere(), start);
+        if (MatchSelector(":foreach") || Match(SelectorAny, SelectorAll) || Match(SelectorFilter) || Match(SelectorSelect))
+            return Selected(Previous.Kind == SelectorSelect || Previous.Text == ":foreach" ? ParseBoundProjection() : ParseBoundWhere(), start);
 
         if (Match(SelectorHas))
         {

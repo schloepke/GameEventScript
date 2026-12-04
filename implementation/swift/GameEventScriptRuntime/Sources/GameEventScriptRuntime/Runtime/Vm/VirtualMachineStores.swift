@@ -463,7 +463,7 @@ extension GesVirtualMachine {
         }
 
         // Ends an enumeration whose type a commit changed: a reader that reaches past the entries already read fails
-        // instead of stopping early.
+        // instead of stopping early, also when the source had none left, since an ended source is asked nothing more.
         func endChanged() {
             if source == nil { return }
             changed = true

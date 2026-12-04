@@ -103,7 +103,8 @@ final class StoreEnumerationTests: XCTestCase {
         let source = Entries(3)
         let (host, seen, errors) = try start("on Go { for target in @Target[:values] { emit Out(value: target.label) } }", source)
         XCTAssertTrue(try host.receive(.init(name: "Go")))
-        while source.taken == 0 { _ = try host.executeFrame(opcodeBudget: 1) }
+        for _ in 0..<1000 where source.taken == 0 { _ = try host.executeFrame(opcodeBudget: 1) }
+        XCTAssertEqual(source.taken, 1)
 
         // No public path commits while a handler is paused; the VM hook stands in for a commit to the type.
         host.vm!.forgetHandleState(try target(1), -1, false)

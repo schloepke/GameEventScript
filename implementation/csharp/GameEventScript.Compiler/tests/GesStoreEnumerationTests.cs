@@ -116,7 +116,8 @@ public sealed class GesStoreEnumerationTests
         var source = new Entries(3);
         var (host, seen, codes) = Start("on Go { for target in @Target[:values] { emit Out(value: target.label) } }", source);
         Assert.IsTrue(host.Receive(GameEventScriptMessage.Create("Go", [])));
-        while (source.Taken == 0) host.ExecuteFrame(1);
+        for (var frame = 0; frame < 1000 && source.Taken == 0; frame++) host.ExecuteFrame(1);
+        Assert.AreEqual(1, source.Taken);
 
         // No public path commits while a handler is paused; the VM hook stands in for a commit to the type.
         host.VirtualMachine!.ForgetHandleState(Target(1), -1, false);

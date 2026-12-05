@@ -19,6 +19,15 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   subscription covers it. `GesHandleAccess.Cached` marks a cache at compile time. Opcodes `Subscribe` (0xF0) and
   `Unsubscribe` (0xF1), `validate.invalidSubscription` (specs/Language.md#subscriptions,
   specs/HostRuntime.md#subscriptions).
+- Network store subscriptions: a connection's change route sends subscribe and unsubscribe frames (store frame kinds
+  9 to 12); the owner answers with the initial state and then pushes each covered change after a commit through the
+  connection's or server end's `StoreListener` (Swift `storeListener`), within the new options `MaxSubscriptions` and
+  `MaxSubscribedBytes`. Refusals (`GesSubscriptionRefusal`: limit, not visible, not enumerable) arrive as the event
+  `SubscriptionRefused` and end the subscription host-wide through `GameEventScriptHost.RefuseSubscription` and the
+  observer's `SubscriptionRefused`. `StoreUpdated` events carry the cache `Changes`, which `ReportChanges` now accepts
+  for cached types to fire the watches of a cache. Subscribed entries are current and never evicted; a full cache
+  refuses its newest subscription first. `Own` takes an optional host that counts the other side's subscriptions as
+  watches of its source (specs/Network.md#store-subscriptions, specs/HostRuntime.md#subscriptions).
 - Store listeners: `GesHostBuilder.WithStoreListener(type, listener)` (Swift `withStoreListener(_:for:)`) with
   `IGesStoreListener.StoreChanged` (Swift `GesStoreListener.storeChanged`) hears the entries each commit created,
   changed and removed in a type the host owns, in application order and before the watchers fire: blocks, accepted

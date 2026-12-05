@@ -20,7 +20,8 @@ tags: [portable-api, network]
 This suite verifies [stores](../../../specs/Network.md#stores), [sending state](../../../specs/Network.md#sending-state)
 and [store frames](../../../specs/Network.md#store-frames) with the [entry deltas](../../../specs/Schemas.md#entry-deltas)
 they carry. Traces follow the [session suite](sessions.md); a store adds `<side> store <index>` for an updated store,
-`<side> fetch <status>` and `<side> resolve <status>` for the calls, and for a read step `<side> cache <type> <count>`
+followed by `<side> storeChange changed <id>[ <part>]` per entry a fill changed (see the
+[subscription suite](subscriptions.md)), `<side> fetch <status>` and `<side> resolve <status>` for the calls, and for a read step `<side> cache <type> <count>`
 followed by `<side> entry <id>[ <part>] <version> <value JSON>` per entry, where the version is the native version or `-`.
 [Change requests](../../../specs/Network.md#change-requests) add `<side> change sent` for a sent request,
 `<side> changeRequested <index> <author> <transaction> <count>[ overwrite]` followed by
@@ -82,6 +83,7 @@ network:
     - "client entry fleet.beta e1a443788de3d6d91b6a6d7aa58e7df8f793246c02638fabf8a088daf6db921f {\"value\":{\"entries\":[{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"beta\"}}],\"name\":\"UnitPublic\",\"type\":\"Record\"},\"version\":1}"
     - "client fetch queued"
     - "client store 4"
+    - "client storeChange changed fleet.beta"
     - "client cache Unit 2"
     - "client entry fleet.alpha 711ee0a1ee95cc4dd290d4d8e5629853eca0d2e26033ab5d1fc4ff87c82fd47a {\"value\":{\"entries\":[{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"alpha\"}}],\"name\":\"UnitPublic\",\"type\":\"Record\"},\"version\":1}"
     - "client entry fleet.beta 8957f3d71b74cff6ba74a55921cd42aa55d7ccfc607941c1b07d3c4f752a2b7f {\"value\":{\"entries\":[{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"bravo\"}}],\"name\":\"UnitPublic\",\"type\":\"Record\"},\"version\":1}"
@@ -182,6 +184,7 @@ network:
     - "client message 0 0604"
     - "server send queued"
     - "client store 0"
+    - "client storeChange changed 2"
     - "client message 0 0604"
     - "client cache Drone 2"
     - "client entry 1 1 {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"1\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"one\"}}],\"name\":\"Composition\",\"type\":\"Record\"},\"version\":1}"
@@ -930,7 +933,7 @@ network:
 
 ## Test: A store frame of an unknown kind is malformed
 
-The index request of the previous case with kind 9 instead of 0 is `network.malformed`.
+The index request of the previous case with kind 13 instead of 0 is `network.malformed`.
 
 ### Case description
 
@@ -951,7 +954,7 @@ networkApi:
     - {"own": {"side": "server", "type": "Unit", "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
     - {"fetch": {"side": "client", "type": "Unit", "module": ""}}
     - {"transmit": "client"}
-    - {"receive": {"side": "server", "bytes": "050200000800000002020900"}}
+    - {"receive": {"side": "server", "bytes": "050200000800000002020d00"}}
 ```
 
 ### Expectation

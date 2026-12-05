@@ -225,10 +225,27 @@ of a type with state, outside a running instance, or during an active random-sco
 **Release.** Detaching an instance, also after a failed initialization, releases its targets as `unsubscribe` does. A
 [reset](#host-reset) releases every target of every instance; a route's exception is ignored there too.
 
+**Refusal.** The owner may refuse a subscription it accepted to ask for, and a cache may give one up when it has no room
+for the entries it covers ([store subscriptions](Network.md#store-subscriptions)). The embedding passes such a refusal
+to `RefuseSubscription(target, reason)` (Swift `refuseSubscription(_:reason:)`), with a `GesSubscriptionRefusal` of
+`Limit` (a limit of the owner or of the cache), `NotVisible` (the owner does not show the target to this side) or
+`NotEnumerable` (the owner cannot list the entries of a store or root target). Every instance gives the target up, its
+count becomes 0, and the observer hears `SubscriptionRefused(target, reason)` (Swift `subscriptionRefused(_:reason:)`);
+the route hears no unsubscription. It yields whether the host held the target; a target it does not hold changes
+nothing. A later `subscribe` of the target asks the route again.
+
+**Owned subscriptions.** A network connection counts the accepted subscriptions of the other side on a store this host
+owns as holders of their targets while they last, so the store's native source [watches](#sources) them as it watches
+the host's own subscriptions; a closed connection releases them.
+
 **Watches.** A watch of a type the host caches through a route ([Deferred sends](#deferred-sends)) is set up only
 while a subscription of the host covers it: a store subscription covers every watch of the type, a root subscription the
 watches of that root's parts and of its entries, and an entry subscription a watch of that entry. A watch through a
-filtered [projection](Schemas.md#projections) on a cache is not set up.
+filtered [projection](Schemas.md#projections) on a cache is not set up, since the cache holds whole entries only.
+The cache's changes reach the watches through `ReportChanges` (Swift `reportChanges(_:)`): the embedding reports the
+changes a connection applied to a cache of a type the host caches through a route, and the next frame forgets the
+states read of those entries and fires the watches of the cache, sends in setup order and entries in key order, as for a
+commit of an owned store, without a transaction log entry.
 
 ### Host reset
 
@@ -574,7 +591,7 @@ SHA digests.
   `reportChanges(_:)`), one batch per call, from the host's serial path. The next frame applies the batches in report
   order between messages: it forgets the states the host read of their entries and fires the watchers of each batch once,
   as one committed block does, without a transaction log entry. An empty batch fires nothing, and a change of a type
-  without a native source is an argument error. Between reports a native source reads unchanged: a source that changes
+  that has neither a native source nor a change route ([cache changes](#subscriptions)) is an argument error. Between reports a native source reads unchanged: a source that changes
   an entry reports it before the host's next frame, so the reads and watchers of one frame see one state. The host keeps
   the states it read for one handler invocation and asks the source again after a report.
 - **Watches.** When a [deferred send](Language.md#deferred-sends) starts or stops watching a type with a native source,

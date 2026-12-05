@@ -66,8 +66,38 @@ public sealed partial class GameEventScriptHost
         return true;
     }
 
+    /// <summary>
+    /// Ends a subscription the owner or the cache refused (specs/HostRuntime.md#subscriptions): every instance of this host
+    /// gives it up, its count becomes 0 and the observer hears <see cref="IGesRuntimeObserver.SubscriptionRefused"/>; the
+    /// change route does not hear an unsubscription. A network connection reports its refusals through its events, and the
+    /// embedding passes them here.
+    /// </summary>
+    /// <param name="target">The refused target.</param>
+    /// <param name="reason">Why it was refused.</param>
+    /// <returns>Whether the host held the target at a change route.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="target"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="reason"/> is not defined.</exception>
+    public bool RefuseSubscription(GesSubscriptionTarget target, GesSubscriptionRefusal reason)
+    {
+        if (target is null) throw new ArgumentNullException(nameof(target));
+        if (reason is not (GesSubscriptionRefusal.Limit or GesSubscriptionRefusal.NotVisible or GesSubscriptionRefusal.NotEnumerable))
+            throw new ArgumentOutOfRangeException(nameof(reason), reason, "The refusal reason is not defined.");
+        if (_subscriptionCounts is null || !_subscriptionCounts.Remove(target)) return false;
+        if (_instanceSubscriptions is { Count: > 0 } instances)
+        {
+            List<long>? emptied = null;
+            foreach (var pair in instances)
+                if (pair.Value.Remove(target) && pair.Value.Count == 0) (emptied ??= []).Add(pair.Key);
+            if (emptied is not null)
+                foreach (var instance in emptied) instances.Remove(instance);
+        }
+
+        _observer?.SubscriptionRefused(target, reason);
+        return true;
+    }
+
     // Counts one holder more of a target of a store the host owns; the first tells the store's native source that its
-    // watches changed. Phase C connections hold their subscribers' targets here as well.
+    // watches changed. Network connections hold their subscribers' targets here as well.
     internal void HoldOwned(GesSubscriptionTarget target)
     {
         var counts = _ownedSubscriptions ??= new();

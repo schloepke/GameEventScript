@@ -48,9 +48,35 @@ extension GameEventScriptHost {
         return true
     }
 
-    // Counts one holder more of a target of a store the host owns; the first tells the store's native source that its
-    // watches changed. Phase C connections hold their subscribers' targets here as well.
-    func holdOwned(_ target: GesSubscriptionTarget) {
+    /// Ends a subscription the owner or the cache refused (specs/HostRuntime.md#subscriptions): every instance of this host
+    /// gives it up, its count becomes 0 and the observer hears `GesRuntimeObserver.subscriptionRefused(_:reason:)`; the
+    /// change route does not hear an unsubscription. A network connection reports its refusals through its events, and the
+    /// embedding passes them here.
+    ///
+    /// - Parameters:
+    ///   - target: The refused target.
+    ///   - reason: Why it was refused.
+    /// - Returns: Whether the host held the target at a change route.
+    @discardableResult
+    public func refuseSubscription(_ target: GesSubscriptionTarget, reason: GesSubscriptionRefusal) -> Bool {
+        guard subscriptionCounts.removeValue(forKey: target) != nil else { return false }
+        if !instanceSubscriptions.isEmpty {
+            var emptied: [Int64] = []
+            for (instance, var targets) in instanceSubscriptions where targets.remove(target) != nil {
+                if targets.isEmpty { emptied.append(instance) } else { instanceSubscriptions[instance] = targets }
+            }
+            for instance in emptied { instanceSubscriptions[instance] = nil }
+        }
+        observer?.subscriptionRefused(target, reason: reason)
+        return true
+    }
+
+    /// Counts one holder more of a target of a store the host owns; the first tells the store's native source that its
+    /// watches changed. Network connections hold their subscribers' targets here as well.
+    ///
+    /// - Parameter target: The target a subscriber holds.
+    @_spi(Network)
+    public func holdOwned(_ target: GesSubscriptionTarget) {
         let count = ownedSubscriptions[target] ?? 0
         ownedSubscriptions[target] = count + 1
         guard count == 0, let store = storage.store(target.typeName) else { return }
@@ -58,8 +84,11 @@ extension GameEventScriptHost {
         notifyWatches(store)
     }
 
-    // Counts one holder less of a target of a store the host owns; the last tells the store's native source.
-    func releaseOwned(_ target: GesSubscriptionTarget) {
+    /// Counts one holder less of a target of a store the host owns; the last tells the store's native source.
+    ///
+    /// - Parameter target: The target a subscriber gave up.
+    @_spi(Network)
+    public func releaseOwned(_ target: GesSubscriptionTarget) {
         guard let count = ownedSubscriptions[target] else { return }
         if count > 1 {
             ownedSubscriptions[target] = count - 1

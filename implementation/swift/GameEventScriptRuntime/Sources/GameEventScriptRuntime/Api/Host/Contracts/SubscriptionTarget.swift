@@ -13,6 +13,18 @@ public enum GesSubscriptionKind: Sendable {
     case entry
 }
 
+/// Why the owner or the cache refused a subscription (specs/HostRuntime.md#subscriptions).
+public enum GesSubscriptionRefusal: Sendable {
+    /// The subscription would exceed a subscription limit of the owner or the byte limit of the cache.
+    case limit
+
+    /// The owner does not show the target to the subscriber.
+    case notVisible
+
+    /// The owner cannot list the entries of a store or root target.
+    case notEnumerable
+}
+
 /// The target of a store subscription that a host sends over a change route (specs/HostRuntime.md#subscriptions): a whole
 /// store, a root's parts or one entry. Two targets are equal when they cover the same entries.
 public struct GesSubscriptionTarget: Hashable, Sendable, CustomStringConvertible {

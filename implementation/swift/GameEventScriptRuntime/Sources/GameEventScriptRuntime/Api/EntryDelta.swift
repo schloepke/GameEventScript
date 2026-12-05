@@ -272,6 +272,19 @@ public enum GesEntryDelta {
         return GesHandle.fromWire(typeName: type.name, id: id, version: .nothing, part: part, isKeyed: type.isKeyed)
     }
 
+    /// Reads the identity of a root of a type with a part, as ``writeIdentity(_:_:)`` writes a partless handle: the root's id
+    /// and no part.
+    /// - Parameters:
+    ///   - cursor: The cursor.
+    ///   - type: The handle type with a part.
+    /// - Throws: A ``GesWireError`` for malformed data or a type without a part.
+    public static func readRoot(_ cursor: inout GesWireCursor, _ type: GesHandleType) throws(GesWireError) -> GesHandle {
+        guard type.part != nil else { throw GesWireError(code: GesWireError.typeMismatch, path: "part") }
+        let id = try readKey(&cursor, try cursor.readByte(), idForm(type))
+        guard try cursor.readByte() == noPart else { throw GesWireError(code: GesWireError.typeMismatch, path: "part") }
+        return GesHandle.fromWire(typeName: type.name, id: id, version: .nothing, part: .nothing, isKeyed: type.isKeyed)
+    }
+
     /// The form of a type's id: its own, or its root's for a type with a part.
     /// - Parameter type: The handle type.
     public static func idForm(_ type: GesHandleType) -> GesHandleKey {

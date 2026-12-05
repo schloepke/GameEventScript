@@ -21,12 +21,15 @@ public sealed partial class GameEventScriptHost
     /// <see cref="ExecuteFrame"/>, between messages, forgets the states the host read of these entries and fires the
     /// deferred sends that watch them, once for the whole batch, as for one committed transaction. It writes no
     /// transaction log entry. A source reports only changes it made itself, never those it took through
-    /// <see cref="IGesHandleSource.Commit"/>; an empty batch fires nothing.
+    /// <see cref="IGesHandleSource.Commit"/>; an empty batch fires nothing. For a type the host caches through a change
+    /// route, the embedding reports the changes a network connection applied to the cache
+    /// (specs/HostRuntime.md#subscriptions); they fire only the deferred sends that watch the cache.
     /// </summary>
     /// <param name="changes">The changes; versions, refs and projections of their handles are ignored. The host copies them.</param>
     /// <exception cref="ArgumentNullException"><paramref name="changes"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">
-    /// A change has no handle or an undefined kind, or names a type the host does not read from a native source.
+    /// A change has no handle or an undefined kind, or names a type the host neither reads from a native source nor caches
+    /// through a change route.
     /// </exception>
     public void ReportChanges(IReadOnlyList<GesHandleChange> changes)
     {
@@ -39,8 +42,8 @@ public sealed partial class GameEventScriptHost
             if (change.Handle is not { } handle) throw new ArgumentException("A reported change needs a handle.", nameof(changes));
             if (change.Kind is not (GesHandleChangeKind.Created or GesHandleChangeKind.Changed or GesHandleChangeKind.Removed))
                 throw new ArgumentException($"The change kind {change.Kind} is not defined.", nameof(changes));
-            if (Storage.Store(handle.TypeName) is not { Source: not null })
-                throw new ArgumentException($"The handle type {handle.TypeName} has no native source in this host.", nameof(changes));
+            if (Storage.Store(handle.TypeName) is not { Source: not null } && (Storage.Store(handle.TypeName) is not null || Storage.Routed(handle.TypeName) is null))
+                throw new ArgumentException($"The handle type {handle.TypeName} has neither a native source nor a change route in this host.", nameof(changes));
             var key = handle.HasVersion || !handle.Ref.IsNothing || handle.Projection.Length > 0 ? handle.WithView(default, "") : handle;
             batch[index] = new GesHandleChange(change.Kind, key);
         }
@@ -129,9 +132,17 @@ public sealed partial class GameEventScriptHost
         var reports = _reports!;
         for (var index = 0; index < reports.Count; index++)
         {
+            var cached = false;
             foreach (var change in reports[index])
             {
-                if (Storage.Store(change.Handle.TypeName) is not { } store) continue;
+                if (Storage.Store(change.Handle.TypeName) is not { } store)
+                {
+                    // A change of a cache forgets the read state and fires the sends that watch the cache.
+                    _vm?.ForgetHandleState(change.Handle, -1, change.Kind != GesHandleChangeKind.Changed);
+                    cached = true;
+                    continue;
+                }
+
                 store.Reported = true;
                 _vm?.ForgetHandleState(change.Handle, -1, change.Kind != GesHandleChangeKind.Changed);
                 if (!store.RecordsEvents) continue;
@@ -145,6 +156,7 @@ public sealed partial class GameEventScriptHost
             }
 
             FireStoreWatchers();
+            if (cached) FireCacheWatchers(reports[index]);
         }
 
         reports.Clear();

@@ -87,6 +87,10 @@ public enum GesNetworkEndEventKind: Sendable, Equatable {
     /// The owner answered a compensation this side sent: `GesNetworkEndEvent.transaction` and `GesNetworkEndEvent.reason`
     /// tell the answer.
     case compensationAnswered
+    /// The owner or this side's cache refused a store subscription this side sent, which has ended
+    /// (specs/Network.md#store-subscriptions): `GesNetworkEndEvent.subscription` and `GesNetworkEndEvent.refusal` tell which
+    /// and why. The embedding passes both to `GameEventScriptHost.refuseSubscription(_:reason:)`.
+    case subscriptionRefused
     /// The last event of a poll that reported at least one message or tick.
     case received
 }
@@ -132,6 +136,14 @@ public struct GesNetworkEndEvent {
     /// The number of conflicts the owner parked a `GesNetworkEndEventKind.changeAnswered` event's request with, whose
     /// reason is then `GesTransactionReason.conflict`; 0 for other answers and events.
     public let conflicts: Int
+    /// The target of a `GesNetworkEndEventKind.subscriptionRefused` event; nil for other events.
+    public let subscription: GesSubscriptionTarget?
+    /// Why a `GesNetworkEndEventKind.subscriptionRefused` event's subscription was refused; `GesSubscriptionRefusal.limit`
+    /// for other events.
+    public let refusal: GesSubscriptionRefusal
+    /// The changes of a `GesNetworkEndEventKind.storeUpdated` event's cache in handle order, for the cache watchers of the
+    /// receiving host (specs/Network.md#store-subscriptions); empty for other events.
+    public let changes: [GesHandleChange]
 
     init(_ kind: GesNetworkEndEventKind, client: Int, source: GesNetworkEvent, security: GesNetworkSecurity) {
         self.kind = kind
@@ -151,6 +163,9 @@ public struct GesNetworkEndEvent {
         transaction = source.transaction
         reason = source.reason
         conflicts = source.conflicts
+        subscription = source.subscription
+        refusal = source.refusal
+        changes = source.changes
     }
 
     init(_ kind: GesNetworkEndEventKind, client: Int, security: GesNetworkSecurity) {
@@ -171,6 +186,9 @@ public struct GesNetworkEndEvent {
         transaction = 0
         reason = .none
         conflicts = 0
+        subscription = nil
+        refusal = .limit
+        changes = []
     }
 
     // Translates a connection event kind into an end event kind.
@@ -187,6 +205,7 @@ public struct GesNetworkEndEvent {
         case .changeAnswered: .changeAnswered
         case .compensationRequested: .compensationRequested
         case .compensationAnswered: .compensationAnswered
+        case .subscriptionRefused: .subscriptionRefused
         case .none, .transferCancelled: .transferCancelled
         }
     }

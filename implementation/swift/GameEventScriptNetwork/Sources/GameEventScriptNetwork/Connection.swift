@@ -57,6 +57,13 @@ public final class GesNetworkConnection {
     // Stores, see ConnectionStore.swift.
     let storeLinks: [GesNetworkStoreLink]
     let maxStoreBytes: Int64
+    // Store subscriptions, see ConnectionSubscriptions.swift: the owner's limits, the accepted subscriptions of the other
+    // side on every store and the bytes of their initial states, and the receiver's number of the last subscribe frame.
+    let maxSubscriptions: Int
+    let maxSubscribedBytes: Int64
+    var subscriberCount = 0
+    var subscribedBytes: Int64 = 0
+    var subscriptionNumber: UInt64 = 0
     // The reliable serial behind the last queued store frame: a latest message set now waits until it is written.
     var storeBarrier: Int64 = 0
     // The bytes of deferred owner requests and the encoded bytes all receiver caches hold.
@@ -78,7 +85,7 @@ public final class GesNetworkConnection {
     var storeCount = 0
     // While a send queues its companion state, the changes of what the receiver holds, so that a send whose message and
     // frames do not fit the send queue can take them back (sendState).
-    var stateUndo: [(link: GesNetworkStoreLink, id: GesNetworkStoreLink.Key, holding: (version: GesHash32, encoded: [UInt8])?)] = []
+    var stateUndo: [(link: GesNetworkStoreLink, id: GesNetworkStoreLink.Key, holding: (identity: GesHandle, version: GesHash32, encoded: [UInt8])?)] = []
     var sendingState = false
 
     let token: [UInt8]
@@ -366,6 +373,8 @@ public final class GesNetworkConnection {
         channelCount = routeCount + network.stores.count
         self.storeLinks = storeLinks
         maxStoreBytes = options.maxStoreBytes
+        maxSubscriptions = options.maxSubscriptions
+        maxSubscribedBytes = options.maxSubscribedBytes
         self.classes = classes
         self.localSends = localSends
         self.maxBytes = maxBytes
@@ -708,6 +717,8 @@ public final class GesNetworkConnection {
         // A taken event keeps no request alive.
         if entry.item != nil { events[eventHead - 1].item = nil }
         if entry.compensation != nil { events[eventHead - 1].compensation = nil }
+        if entry.subscription != nil { events[eventHead - 1].subscription = nil }
+        if entry.changes != nil { events[eventHead - 1].changes = nil }
         return GesNetworkEvent(
             kind: entry.kind,
             route: entry.route,
@@ -717,13 +728,16 @@ public final class GesNetworkConnection {
             byPeer: entry.byPeer,
             transferId: entry.kind == .tick || answer ? -1 : entry.transferId,
             bytes: answer ? 0 : entry.bytes,
-            total: answer ? 0 : entry.total,
+            total: answer || entry.kind == .subscriptionRefused ? 0 : entry.total,
             tickNumber: entry.kind == .tick ? entry.transferId : -1,
             changeRequest: entry.item,
             transaction: answer ? entry.bytes : 0,
             reason: answer ? GesTransactionReason(rawValue: UInt16(entry.total)) ?? .none : .none,
             conflicts: entry.kind == .changeAnswered ? entry.transferId : 0,
-            compensationRequest: entry.compensation
+            compensationRequest: entry.compensation,
+            subscription: entry.subscription,
+            refusal: entry.kind == .subscriptionRefused ? Self.refusal(entry.total) : .limit,
+            changes: entry.changes ?? []
         )
     }
 
@@ -750,7 +764,9 @@ public final class GesNetworkConnection {
                 bytes: entry.bytes,
                 total: entry.total,
                 item: entry.item,
-                compensation: entry.compensation
+                compensation: entry.compensation,
+                subscription: entry.subscription,
+                changes: entry.changes
             )
         }
         events.removeLast(eventHead)
@@ -761,6 +777,7 @@ public final class GesNetworkConnection {
         state = .closed
         dropSending()
         notifyStoreWaiters()
+        endStoreSubscriptions()
         var reported = ""
         if sendPacket {
             closePending = true
@@ -821,7 +838,9 @@ public final class GesNetworkConnection {
         _ bytes: Int64,
         _ total: Int64,
         _ item: GesChangeRequest? = nil,
-        _ compensation: GesCompensationRequest? = nil
+        _ compensation: GesCompensationRequest? = nil,
+        subscription: GesSubscriptionTarget? = nil,
+        changes: [GesHandleChange]? = nil
     ) -> UnsafeMutableRawBufferPointer? {
         if events.count - eventHead >= GesNetworkConnection.maxPendingEvents && kind != .closed { return nil }
         if counter == .pending {
@@ -855,7 +874,9 @@ public final class GesNetworkConnection {
                 bytes: bytes,
                 total: total,
                 item: item,
-                compensation: compensation
+                compensation: compensation,
+                subscription: subscription,
+                changes: changes
             )
         )
         let reserved = UnsafeMutableRawBufferPointer(start: length == 0 ? nil : arena! + arenaLength, count: length)
@@ -919,5 +940,9 @@ public final class GesNetworkConnection {
         var item: GesChangeRequest? = nil
         // The compensation request of a compensation requested event.
         var compensation: GesCompensationRequest? = nil
+        // The target of a subscription refused event.
+        var subscription: GesSubscriptionTarget? = nil
+        // The changes of a store updated event.
+        var changes: [GesHandleChange]? = nil
     }
 }

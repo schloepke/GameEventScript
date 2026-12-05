@@ -81,6 +81,15 @@ public protocol GesRuntimeObserver {
     ///   - reason: `GesTransactionReason.conflict`, `.expired`, `.notFound`, `.notCompensable`, `.ownerLimit` or
     ///     `.unreachable`.
     func compensationFailed(id: Int64, part: Int, reason: GesTransactionReason)
+
+    /// Observes the refusal of a subscription this host held at a change route (specs/HostRuntime.md#subscriptions): the
+    /// owner refused it, or the cache had no room for it. The refusal ended the subscription host-wide; no instance holds it
+    /// any longer, and the route did not hear an unsubscription. The default implementation does nothing.
+    ///
+    /// - Parameters:
+    ///   - target: The refused target; its type is `GesSubscriptionTarget.typeName`.
+    ///   - reason: Why the subscription was refused.
+    func subscriptionRefused(_ target: GesSubscriptionTarget, reason: GesSubscriptionRefusal)
 }
 
 extension GesRuntimeObserver {
@@ -123,4 +132,7 @@ extension GesRuntimeObserver {
 
     /// Observes a compensation that did not undo a transaction; the default implementation does nothing.
     public func compensationFailed(id: Int64, part: Int, reason: GesTransactionReason) {}
+
+    /// Observes the refusal of a subscription; the default implementation does nothing.
+    public func subscriptionRefused(_ target: GesSubscriptionTarget, reason: GesSubscriptionRefusal) {}
 }

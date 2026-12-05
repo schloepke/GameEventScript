@@ -241,6 +241,15 @@ internal static class GesEntryDelta
         return GesHandle.FromWire(type.Name, id, default, part, type.IsKeyed);
     }
 
+    // Reads the identity of a root of a type with a part, as WriteIdentity writes a partless handle: the root's id and no part.
+    internal static GesHandle ReadRoot(ref GesWireCursor cursor, GesHandleType type)
+    {
+        if (type.Part is null) throw new GesWireException(GesWireException.TypeMismatch, "part");
+        var id = ReadKey(ref cursor, cursor.ReadByte(), IdForm(type));
+        if (cursor.ReadByte() != NoPart) throw new GesWireException(GesWireException.TypeMismatch, "part");
+        return GesHandle.FromWire(type.Name, id, default, default, type.IsKeyed);
+    }
+
     // The form of a type's id: its own, or its root's for a type with a part.
     internal static GesHandleKey IdForm(GesHandleType type)
     {

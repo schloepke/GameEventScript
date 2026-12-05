@@ -8,7 +8,8 @@ import GameEventScriptRuntime
 enum NetworkApiObservations {
     private static let steps: Set<String> = [
         "advance", "accept", "refuse", "close", "send", "publish", "subscribe", "unsubscribe", "receive", "transmit", "transportClosed", "budget", "deliver", "cookie", "cancel", "beginTick", "include", "endTick", "own", "fetch", "resolve", "read",
-        "list", "change", "answer", "compensate", "compensationAnswer",
+        "list", "change", "answer", "compensate", "compensationAnswer", "storeSubscribe",
+        "storeUnsubscribe", "storeChanged",
     ]
     private static let verbs: [GesChangeVerb] = [.set, .add, .subtract, .scale, .raise, .lower, .append, .removeFirst, .remove, .removeAll]
 
@@ -62,6 +63,7 @@ enum NetworkApiObservations {
         var now: Int64 = 0
         var requests: [String: GesChangeRequest] = [:]
         var compensations: [String: GesCompensationRequest] = [:]
+        var owners: [String: Objects] = [:]
         for step in input.values("steps") {
             let action = try step.text("action")
             let connection = step["side"]?.stringValue == "client" ? client : server
@@ -131,7 +133,30 @@ enum NetworkApiObservations {
                 case "transportClosed": connection.transportClosed()
                 case "own":
                     let owned = try handleType(set, step.text("type"))
-                    try connection.own(owned, resolver: Objects(owned, step.values("objects")), party: Int(try step["party"].map(integer) ?? 0))
+                    let objects = try Objects(owned, step.values("objects"), enumerable: try step["enumerable"].map(boolean) ?? true)
+                    owners[name + " " + owned.name] = objects
+                    try connection.own(owned, resolver: objects, party: Int(try step["party"].map(integer) ?? 0))
+                case "storeSubscribe": trace.append("\(name) storeSubscribe \(try connection.changeRoute.subscribe(target(set, step)))")
+                case "storeUnsubscribe":
+                    try connection.changeRoute.unsubscribe(target(set, step))
+                    trace.append("\(name) storeUnsubscribe")
+                case "storeChanged":
+                    let changedType = try handleType(set, step.text("type"))
+                    guard let changedObjects = owners[name + " " + changedType.name] else { throw GesApiError.invalidArgument("The side owns no objects of the type.") }
+                    var created: [GesHandle] = []
+                    var changed: [GesHandle] = []
+                    var removed: [GesHandle] = []
+                    for raw in step.values("set") {
+                        let handle = try handle(changedType, raw)
+                        if try changedObjects.set(changedType, raw) { created.append(handle) } else { changed.append(handle) }
+                    }
+                    for raw in step.values("remove") {
+                        let handle = try handle(changedType, raw)
+                        changedObjects.remove(handle)
+                        removed.append(handle)
+                    }
+                    try connection.storeListener.storeChanged(changedType.name, created: created, changed: changed, removed: removed)
+                    trace.append("\(name) storeChanged")
                 case "fetch": trace.append("\(name) fetch \(try connection.fetch(handleType(set, step.text("type")), module: step.text("module")))")
                 case "resolve":
                     let handles = try step.values("handles").map { try handle(handleType(set, $0.text("type")), $0) }
@@ -274,24 +299,47 @@ enum NetworkApiObservations {
         return hexadecimal(value.bytesValue ?? [])
     }
 
+    private static func boolean(_ raw: Input) throws -> Bool {
+        guard let value = raw.boolValue else { throw ConformanceExecutionError.invalidInput("Expected a Boolean") }
+        return value
+    }
+
+    // The target of a store subscription step: {"type"} for the store, with "root" for a root's parts or "handle" for one entry.
+    private static func target(_ set: GesSchemaSet, _ step: Input) throws -> GesSubscriptionTarget {
+        let type = try handleType(set, step.text("type"))
+        if let raw = step["handle"] { return try GesSubscriptionTarget.forHandle(handle(type, raw), root: false) }
+        if let raw = step["root"], let rootType = type.root {
+            let rootHandle = try GesHandle(typeName: rootType.name, id: keyValue(raw))
+            let handle = type.isKeyed ? try GesHandle(typeName: type.name, keyedBy: rootHandle) : try GesHandle(typeName: type.name, attachedTo: rootHandle)
+            return try GesSubscriptionTarget.forHandle(handle, root: true)
+        }
+        return try GesSubscriptionTarget.forStore(type.name)
+    }
+
     // The objects of an owner: states parsed from GES literals, an optional revision, and objects the receiver may not read.
+    // An owner that is not enumerable cannot list them.
     private final class Objects: GesHandleResolver {
         private var order: [GesHandle] = []
         private var objects: [GesHandle: (state: GesValue, revision: Int64?, visible: Bool)] = [:]
+        private let enumerable: Bool
 
-        init(_ type: GesHandleType, _ raw: [Input]) throws {
-            for item in raw {
-                let handle = try NetworkApiObservations.handle(type, item)
-                order.append(handle)
-                let visible: Bool
-                if let flag = item["visible"] {
-                    guard let value = flag.boolValue else { throw ConformanceExecutionError.invalidInput("Expected a Boolean") }
-                    visible = value
-                } else {
-                    visible = true
-                }
-                objects[handle] = (try GesValue(literal: item.text("state")), try item["revision"].map(NetworkApiObservations.integer), visible)
-            }
+        init(_ type: GesHandleType, _ raw: [Input], enumerable: Bool) throws {
+            self.enumerable = enumerable
+            for item in raw { _ = try set(type, item) }
+        }
+
+        // Sets an object; true when it is new.
+        func set(_ type: GesHandleType, _ item: Input) throws -> Bool {
+            let handle = try NetworkApiObservations.handle(type, item)
+            let created = objects[handle] == nil
+            if created { order.append(handle) }
+            let visible = try item["visible"].map(NetworkApiObservations.boolean) ?? true
+            objects[handle] = (try GesValue(literal: item.text("state")), try item["revision"].map(NetworkApiObservations.integer), visible)
+            return created
+        }
+
+        func remove(_ handle: GesHandle) {
+            if objects.removeValue(forKey: handle) != nil { order.removeAll { $0 == handle } }
         }
 
         func resolve(_ call: GesHandleResolveCall) throws {
@@ -301,7 +349,7 @@ enum NetworkApiObservations {
             try call.setState(entry.state)
         }
 
-        func handles(root: GesHandle?) throws -> [GesHandle]? { order }
+        func handles(root: GesHandle?) throws -> [GesHandle]? { enumerable ? order : nil }
     }
 
     private static func options(_ raw: Input) throws -> GesNetworkOptions {
@@ -325,6 +373,8 @@ enum NetworkApiObservations {
             case "sendBudgetBytesPerSecond": options.sendBudgetBytesPerSecond = try integer(entry.value)
             case "maxTransferBytes": options.maxTransferBytes = try integer(entry.value)
             case "maxStoreBytes": options.maxStoreBytes = try integer(entry.value)
+            case "maxSubscriptions": options.maxSubscriptions = Int(try integer(entry.value))
+            case "maxSubscribedBytes": options.maxSubscribedBytes = try integer(entry.value)
             case "deflateTransfers":
                 guard let value = entry.value.boolValue else { throw ConformanceExecutionError.invalidInput("Expected a Boolean") }
                 options.deflateTransfers = value
@@ -395,7 +445,12 @@ enum NetworkApiObservations {
             case .transferProgress: trace.append("\(name) progress \(next.route) \(next.transferId) \(next.bytes)/\(next.total)")
             case .transferCancelled: trace.append("\(name) cancelled \(next.route) \(next.transferId) \(next.code) \(next.byPeer ? "peer" : "local")")
             case .tick: trace.append("\(name) tick \(next.tickNumber)")
-            case .storeUpdated: trace.append("\(name) store \(next.route)")
+            case .storeUpdated:
+                trace.append("\(name) store \(next.route)")
+                for change in next.changes { trace.append("\(name) storeChange \(change.kind) \(key(change.handle.id))\(change.handle.hasPart ? " " + key(change.handle.part) : "")") }
+            case .subscriptionRefused:
+                guard let subscription = next.subscription else { break }
+                trace.append("\(name) subscriptionRefused \(next.route) \(targetText(subscription)) \(next.refusal)")
             case .changeRequested:
                 guard let request = next.changeRequest else { break }
                 requests[name] = request
@@ -414,6 +469,15 @@ enum NetworkApiObservations {
             case .compensationAnswered:
                 trace.append("\(name) compensationAnswered \(next.route) \(next.transaction) \(next.reason == .none ? "compensated" : "\(next.reason)")")
             }
+        }
+    }
+
+    // A subscription target in a trace line: `store <type>`, `root <type> <id>` or `entry <type> <id>[ <part>]`.
+    private static func targetText(_ target: GesSubscriptionTarget) -> String {
+        switch target.kind {
+        case .store: "store \(target.typeName)"
+        case .root: "root \(target.typeName) \(key(target.handle!.id))"
+        case .entry: "entry \(target.typeName) \(key(target.handle!.id))\(target.handle!.hasPart ? " " + key(target.handle!.part) : "")"
         }
     }
 

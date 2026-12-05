@@ -578,6 +578,61 @@ transaction id and the reason (`None` when compensated); its host passes them to
 compensation is sent once: the connection does not repeat it after a lost connection, and an unanswered one is settled
 by the host.
 
+#### Store subscriptions
+
+A receiver keeps a cache current through [subscriptions](HostRuntime.md#subscriptions): the owner sends the initial
+state of what a subscription covers and then pushes each change of a covered entry. The connection's `ChangeRoute`
+(Swift `changeRoute`) carries them; its `Subscribe(target)` queues a subscribe frame on the channel of the target type's
+store with a subscription number one above the last of the connection, the target kind and the root or entry identity,
+regardless of the send queue's byte limit. It answers false, and sends nothing, when the connection is not connected, the
+type has no store this side receives, a root target names a type without a part, an entry target's handle has a part
+exactly when its type has none, or the send queue holds its largest number of messages. `Unsubscribe(target)` ends the
+subscription at once and queues an unsubscribe frame with its number while the connection is connected; when the queue
+holds its largest number of messages it closes the connection with `network.queueFull`.
+
+The owner answers a subscribe frame in arrival order:
+
+1. Without a registered resolver, and for an entry its resolver answers `notVisible`, it refuses with `notVisible`.
+2. For a store or root target it lists the objects of its resolver's `handles` that the target covers, together with the
+   covered entries the receiver holds, in identity order without repeats; a resolver that cannot list (`handles` none)
+   refuses with `notEnumerable`. A store target covers every entry, a root target the parts of its root, an entry target
+   its entry.
+3. It resolves them in one batch. The initial state is the visible entries and, for entries the receiver holds, the
+   `missing` or `notVisible` markers; its bytes are the encodings of the visible states in the view.
+4. It refuses with `limit` when the other side holds as many accepted subscriptions on the stores this side owns as the
+   [subscription limit](#limits) allows, or the initial state would take the bytes of their initial states past the
+   subscribed bytes limit. Later growth of a subscription is never refused.
+5. Otherwise it queues the initial state as entries frames, as it answers a resolve request, and then the answer
+   `accepted`. A host passed to `Own(type, resolver, party, host)` (Swift `own(_:resolver:party:host:)`) counts the
+   target as an [owned subscription](HostRuntime.md#subscriptions) while it lasts.
+
+An unsubscribe frame ends the subscription with that number; a number without one, such as a refused subscription's,
+is ignored.
+
+**Pushing.** The owner host registers the connection's `StoreListener` (Swift `storeListener`) for each store this side
+owns with `WithStoreListener`; a [server end](#ends) has one listener that hands every change to each client's
+connection. After each commit the listener collects the created, changed and removed entries any subscription of the
+other side covers, resolves them in one batch and queues them, in identity order, as one pushed frame of one or more
+pages: entries in full, as deltas, `missing`, `notVisible` or `removed`, as an answer sends them. A push that does not
+fit the send queue or whose resolver fails closes the connection as an answer does.
+
+**Receiving.** The receiver reports an accepted answer by nothing; a refusal ends the subscription and reports
+`subscriptionRefused` with the store index, the target and the refusal (`limit`, `notVisible` or `notEnumerable`), which
+its host passes to `RefuseSubscription`. An answer to a subscription the receiver ended already is ignored. The receiver
+counts the pages of a pushed frame toward the store bytes and applies the final page as one state. The `storeUpdated`
+event of an apply carries the *changes* its host reports to `ReportChanges` for the watches of the cache, in handle
+order: a pushed frame creates, changes and removes entries; any other arrival changes only an entry the cache held at
+another content hash, and an eviction changes nothing.
+
+While a subscription the owner accepted covers an entry, the cache is current for it: the resolver answers from the
+cache, and a handle the cache lacks is missing without a request. [Eviction](#cache-eviction) keeps every entry a
+subscription covers, also one still unanswered. When the remaining entries do not free enough bytes, the receiver
+refuses its newest subscription with `limit`: it queues the unsubscribe frame and reports `subscriptionRefused`, and
+repeats this until the entries fit; only without a subscription left does it close with `network.queueFull`.
+
+A closed connection ends every subscription without an event: the owner releases its owned subscriptions, and the
+receiver forgets its own.
+
 ### Sending state
 
 > **Since: Unreleased**
@@ -637,7 +692,9 @@ the largest encodings of the roots of the bound network:
 | keepalive after the last sent packet, 0 to 1 h, 0 for none | 1 s | |
 | delay of an acknowledgement, 0 to 1 h | 10 ms | |
 | send budget in bytes per second, 0 to 1073741824, 0 for none | 0 | sending waits |
-| store bytes: encoded entries of all receiver caches and unfinished indexes, 1 to 1073741824 *(Since: Unreleased)* | 67108864 | `network.queueFull` |
+| store bytes: encoded entries of all receiver caches, unfinished indexes and pushed frames, 1 to 1073741824 *(Since: Unreleased)* | 67108864 | newest subscription refused; `network.queueFull` |
+| subscriptions the other side holds on the stores this side owns, 0 to 1048576 *(Since: Unreleased)* | 256 | subscription refused with `limit` |
+| subscribed bytes: encoded initial states of those subscriptions, 0 to 1073741824, checked at subscribe *(Since: Unreleased)* | 67108864 | subscription refused with `limit` |
 
 A message is longer than its route allows when its total length exceeds the
 [largest encoding](Schemas.md#largest-encoding) of the route's bound root, plus the mode
@@ -888,11 +945,12 @@ connection ignores received data and sends nothing beyond its `close` packet.
 | `closed` | code, detail and whether the peer sent it |
 | `transferProgress` | route index, transfer id, bytes and total of the transfer's message |
 | `transferCancelled` | route index, transfer id, code and whether the peer cancelled it |
-| `storeUpdated` | store index; a receiver cache changed *(Since: Unreleased)* |
+| `storeUpdated` | store index and the [changes](#store-subscriptions) for the cache's watches; a receiver cache changed *(Since: Unreleased)* |
 | `changeRequested` | store index and the [change request](#change-requests); owner only *(Since: Unreleased)* |
 | `changeAnswered` | store index, transaction id, reason, detail and parked conflicts of an answer; receiver only *(Since: Unreleased)* |
 | `compensationRequested` | store index and the [compensation request](#change-requests); owner only *(Since: Unreleased)* |
 | `compensationAnswered` | store index, transaction id and reason of a compensation answer; receiver only *(Since: Unreleased)* |
+| `subscriptionRefused` | store index, target and refusal of an ended [subscription](#store-subscriptions); receiver only *(Since: Unreleased)* |
 
 A connection reports events in the order they arise. A `message` event's payload is valid
 until the next event is taken.
@@ -1087,6 +1145,10 @@ byte:
 | `6` change answer | owner | varint transaction id; the reason tag without `#`, empty when applied; the detail tag without `#`, empty for none; varint number of [parked conflicts](HostRuntime.md#parked-conflicts), 0 unless the reason is `conflict` |
 | `7` compensation | receiver | varint transaction id of the request to compensate, at least 1 |
 | `8` compensation answer | owner | varint transaction id; the reason tag without `#`, empty when compensated: `conflict`, `expired`, `notFound`, `notCompensable`, `ownerLimit` or `unreachable` |
+| `9` subscribe | receiver | varint subscription number, above every earlier one of the direction; the target byte (`0` store, `1` root, `2` entry); for a root the identity of the root, written as a partless identity, for an entry its identity |
+| `10` unsubscribe | receiver | varint subscription number |
+| `11` subscription answer | owner | varint subscription number; the answer byte: `0` accepted, `1` limit, `2` notVisible, `3` notEnumerable |
+| `12` pushed | owner | 1 byte, `1` on the final page, else `0`; varint count; per object an [entry](Schemas.md#entry-deltas) |
 
 A page fills a frame up to the store frame limit. The receiver closes with `network.malformed` when a kind is unknown or
 sent by the wrong side, an index answer names another module than the oldest unanswered index request or lists an
@@ -1103,6 +1165,12 @@ a transaction id of 0, or a detail that is no tag name or comes with an applicat
 a transaction id of 0 or bytes left over closes the owner with `network.malformed`, and a compensation answer with a
 transaction id of 0, a reason no compensation answers with or bytes left over closes the receiver. A change request or
 compensation frame sent by the owner or an answer sent by the receiver is a kind sent by the wrong side.
+A subscribe frame whose number is not above every earlier one, with an unknown target byte, a root target on a type
+without a part, a malformed identity or bytes left over, and an unsubscribe frame with a number above every subscribe
+frame's or bytes left over close the owner with `network.malformed`. A subscription answer with a number of 0 or above
+every subscribe frame's, an unknown answer or bytes left over, and a pushed frame without its final byte or with one
+other than `0` and `1` close the receiver with `network.malformed`; the entries of a pushed frame follow the rules of
+an entries frame.
 
 ### Transports
 
@@ -1486,7 +1554,9 @@ exceeds the limits of some client, and then no client receives it, else `queueFu
 tick that includes a topic gives a client that has not received that state the state
 itself, so a client that joined later holds the complete world after its first tick. A
 client that connects while a tick is open joins it. A closed client leaves the end after
-its `clientDisconnected` event.
+its `clientDisconnected` event. The server end's `StoreListener` (Swift `storeListener`) hands each commit of a store
+the server owns to every client's connection, which pushes what that client's [subscriptions](#store-subscriptions)
+cover *(Since: Unreleased)*.
 
 **Events.** An end reports the events of its connections, named by side, and adds
 `received`:
@@ -1501,7 +1571,7 @@ its `clientDisconnected` event.
 | `message` | client id on the server; route index and payload, borrowed until the handler returns |
 | `tick` | client id on the server; tick number |
 | `transferProgress`, `transferCancelled` | client id on the server; as the connection's events |
-| `storeUpdated`, `changeRequested`, `changeAnswered`, `compensationRequested`, `compensationAnswered` | client id on the server; as the connection's events *(Since: Unreleased)* |
+| `storeUpdated`, `changeRequested`, `changeAnswered`, `compensationRequested`, `compensationAnswered`, `subscriptionRefused` | client id on the server; as the connection's events *(Since: Unreleased)* |
 | `received` | the last event of every `poll` that reported at least one `message` or `tick` |
 
 After `received` every state of the latest complete tick and every message of the `poll`

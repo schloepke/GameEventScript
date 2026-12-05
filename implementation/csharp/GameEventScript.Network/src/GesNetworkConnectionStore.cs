@@ -40,7 +40,7 @@ public sealed partial class GesNetworkConnection
 
     // While a send queues its companion state, the changes of what the receiver holds, so that a send whose message and
     // frames do not fit the send queue can take them back (SendState).
-    private readonly List<(Link Link, string Id, bool Held, (GesHash32 Version, byte[] Encoded) Holding)> _stateUndo = [];
+    private readonly List<(Link Link, string Id, bool Held, (GesHandle Identity, GesHash32 Version, byte[] Encoded) Holding)> _stateUndo = [];
     private bool _sendingState;
 
     // For tests: the store link of the store with index.
@@ -56,13 +56,18 @@ public sealed partial class GesNetworkConnection
     /// <param name="type">The handle type of a store this side owns.</param>
     /// <param name="resolver">The resolver; its <see cref="IGesHandleResolver.Handles"/> lists the store's objects.</param>
     /// <param name="party">The party passed to every resolve call.</param>
+    /// <param name="host">
+    /// The host that keeps the store, or <see langword="null"/>. The other side's accepted store subscriptions count as
+    /// owned subscriptions of this host while they last (specs/Network.md#store-subscriptions). Pass it on the first call:
+    /// a later call does not move the subscriptions already counted.
+    /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="type"/> or <paramref name="resolver"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">
     /// The network has no store of the type that this side owns, or the resolver is a cache
     /// (<see cref="GesHandleAuthority.Cache"/>), which never makes a side the owner (specs/Language.md#ownership), or the
     /// store accepts changes and the party is less than 1, since it authors the other side's change requests.
     /// </exception>
-    public void Own(GesHandleType type, IGesHandleResolver resolver, int party = 0)
+    public void Own(GesHandleType type, IGesHandleResolver resolver, int party = 0, GameEventScriptHost? host = null)
     {
         if (resolver is null) throw new ArgumentNullException(nameof(resolver));
         if (resolver.Authority != GesHandleAuthority.Authoritative)
@@ -72,6 +77,7 @@ public sealed partial class GesNetworkConnection
             throw new ArgumentException("A store that accepts changes names the other side's party, at least 1, as their author.", nameof(party));
         link.Binding = new GesHandleBinding(link.Type, resolver);
         link.Party = party;
+        if (link.Subscribers.Count == 0) link.Host = host;
     }
 
     /// <summary>
@@ -190,8 +196,9 @@ public sealed partial class GesNetworkConnection
         }
 
         if (kind is Link.ChangeRequest or Link.ChangeAnswer or Link.Compensate or Link.CompensationAnswer) return ReceiveChangeFrame(index, link, message);
-        var request = kind is Link.IndexRequest or Link.ResolveRequest;
-        var answer = kind is Link.IndexAnswer or Link.Entries;
+        // Subscribe and unsubscribe frames wait behind deferred requests like them, so the owner keeps their order.
+        var request = kind is Link.IndexRequest or Link.ResolveRequest or Link.Subscribe or Link.Unsubscribe;
+        var answer = kind is Link.IndexAnswer or Link.Entries or Link.SubscriptionAnswer or Link.Pushed;
         if (!(request && link.Owner) && !(answer && !link.Owner)) return Fail(GesNetworkCodes.Malformed);
         if (request && (link.Deferred.Count > 0 || _sendReliable.Bytes >= _maxSendQueue))
         {
@@ -204,7 +211,13 @@ public sealed partial class GesNetworkConnection
 
         try
         {
-            return request ? ServeRequest(index, link, message) : kind == Link.IndexAnswer ? ReceiveIndex(index, link, message) : ReceiveEntries(index, link, message);
+            return request ? ServeRequest(index, link, message) : kind switch
+            {
+                Link.IndexAnswer => ReceiveIndex(index, link, message),
+                Link.SubscriptionAnswer => ReceiveSubscriptionAnswer(index, link, message),
+                Link.Pushed => ReceivePushed(index, link, message),
+                _ => ReceiveEntries(index, link, message)
+            };
         }
         catch (GesWireException exception)
         {
@@ -248,6 +261,8 @@ public sealed partial class GesNetworkConnection
     // Owner: reads a request and answers it.
     private bool ServeRequest(int index, Link link, ReadOnlySpan<byte> message)
     {
+        if (message[0] == Link.Subscribe) return ServeSubscribe(index, link, message);
+        if (message[0] == Link.Unsubscribe) return ServeUnsubscribe(link, message);
         var cursor = new GesWireCursor(message.Slice(1));
         if (message[0] == Link.IndexRequest)
         {
@@ -352,12 +367,13 @@ public sealed partial class GesNetworkConnection
     }
 
     // Owner: answers identities with entries: their states in full or as deltas against what the receiver holds, or markers.
-    // Sending state writes only entries the receiver lacks or holds at another version, and markers only for entries it holds.
-    private bool ServeEntries(int index, Link link, List<GesHandle> identities, bool changedOnly)
+    // Sending state and pushes write only entries the receiver lacks or holds at another version, and markers only for entries
+    // it holds. A push writes pushed pages (kind 12), whose last is final; resolved tells that _storeStates holds the states.
+    private bool ServeEntries(int index, Link link, List<GesHandle> identities, bool changedOnly, byte kind = Link.Entries, bool resolved = false)
     {
         if (identities.Count == 0) return true;
-        if (link.Binding is { } binding) ResolveStates(link, binding, identities);
-        else
+        if (!resolved && link.Binding is { } binding) ResolveStates(link, binding, identities);
+        else if (!resolved)
         {
             _storeStates.Clear();
             for (var position = 0; position < identities.Count; position++) _storeStates.Add(default);
@@ -366,6 +382,7 @@ public sealed partial class GesNetworkConnection
         var view = link.Store.View.Declaration;
         _storeBody.Clear();
         _storeCount = 0;
+        var written = false;
         for (var position = 0; position < identities.Count; position++)
         {
             var identity = identities[position];
@@ -395,23 +412,25 @@ public sealed partial class GesNetworkConnection
                     var item = new GesEntryItem(identity, version, GesEntryDelta.NativeVersion(link.Type, state.Version), encoded);
                     GesEntryDelta.WriteEntry(_storeEntry, link.Store.BoundView, in item, held ? holding.Encoded : null, link.DeltaScratch);
                     if (_sendingState) _stateUndo.Add((link, id, held, holding));
-                    link.Held[id] = (version, encoded);
+                    link.Held[id] = (identity, version, encoded);
                 }
             }
 
             if (_storeEntry.Length + Link.HeaderBytes > link.FrameLimit) return Fail(GesNetworkCodes.StoreFailed, link.Type.Name);
-            if (_storeBody.Length + _storeEntry.Length + Link.HeaderBytes > link.FrameLimit && !WriteEntriesPage(index)) return false;
+            if (_storeBody.Length + _storeEntry.Length + Link.HeaderBytes > link.FrameLimit && !WriteEntriesPage(index, kind, false)) return false;
             _storeBody.WriteBytes(_storeEntry.Span);
             _storeCount++;
+            written = true;
         }
 
-        return _storeCount == 0 || WriteEntriesPage(index);
+        return _storeCount == 0 && (kind == Link.Entries || !written) || WriteEntriesPage(index, kind, true);
     }
 
-    private bool WriteEntriesPage(int index)
+    private bool WriteEntriesPage(int index, byte kind, bool final)
     {
         _storeFrame.Clear();
-        _storeFrame.WriteByte(Link.Entries);
+        _storeFrame.WriteByte(kind);
+        if (kind == Link.Pushed) _storeFrame.WriteByte(final ? (byte)1 : (byte)0);
         _storeFrame.WriteVarint((ulong)_storeCount);
         _storeFrame.WriteBytes(_storeBody.Span);
         _storeBody.Clear();
@@ -514,34 +533,50 @@ public sealed partial class GesNetworkConnection
     // Receiver: applies a page of entries to the cache.
     private bool ReceiveEntries(int index, Link link, ReadOnlySpan<byte> message)
     {
-        var cursor = new GesWireCursor(message.Slice(1));
-        var count = cursor.ReadCount(message.Length);
-        var view = link.Store.View.Declaration;
-        var puts = new Dictionary<string, GesStoreEntry>(StringComparer.Ordinal);
-        var removes = new HashSet<string>(StringComparer.Ordinal);
-        var arrived = false;
+        var received = new ReceivedEntries();
         link.Misses.Clear();
         link.MissIds.Clear();
+        return ReadEntries(link, message.Slice(1), received) && ApplyEntries(index, link, received, false);
+    }
+
+    // The entries of one entries frame or of the pages of one pushed frame, applied to the cache at once.
+    private sealed class ReceivedEntries
+    {
+        internal Dictionary<string, GesStoreEntry> Puts { get; } = new(StringComparer.Ordinal);
+
+        internal Dictionary<string, GesHandle> Removes { get; } = new(StringComparer.Ordinal);
+
+        internal bool Arrived { get; set; }
+    }
+
+    // Receiver: reads the count and the entries of a page into the received entries. False when it closed the connection.
+    private bool ReadEntries(Link link, ReadOnlySpan<byte> body, ReceivedEntries received)
+    {
+        var cursor = new GesWireCursor(body);
+        var count = cursor.ReadCount(body.Length);
+        var view = link.Store.View.Declaration;
+        var puts = received.Puts;
+        var removes = received.Removes;
         for (var position = 0; position < count; position++)
         {
             var entry = GesEntryDelta.ReadEntry(ref cursor, link.Type, link.FrameLimit);
             var id = GesStore.EntryId(entry.Identity);
             link.Requested.Remove(id);
-            arrived |= link.Awaited.Contains(id);
+            received.Arrived |= link.Awaited.Contains(id);
             switch (entry.Form)
             {
                 case GesEntryForm.Unchanged:
                     // The owner sent it before it read a forget frame: the receiver requests the entry again.
-                    if (!puts.ContainsKey(id) && (removes.Contains(id) || link.Cache[id] is null)) AddMiss(link, entry.Identity);
+                    if (!puts.ContainsKey(id) && (removes.ContainsKey(id) || link.Cache[id] is null)) AddMiss(link, entry.Identity);
                     break;
                 case GesEntryForm.Removed or GesEntryForm.Missing or GesEntryForm.NotVisible:
                     puts.Remove(id);
-                    removes.Add(id);
+                    removes[id] = entry.Identity;
                     link.Forgotten.Remove(id);
                     break;
                 default:
                 {
-                    var baseline = puts.TryGetValue(id, out var put) ? put.Encoded : removes.Contains(id) ? null : link.Cache[id]?.Encoded;
+                    var baseline = puts.TryGetValue(id, out var put) ? put.Encoded : removes.ContainsKey(id) ? null : link.Cache[id]?.Encoded;
                     if (entry.Form == GesEntryForm.Delta && baseline is null && link.Forgotten.Contains(id))
                     {
                         // A delta against an evicted entry, sent before the owner read the forget frame: requested again.
@@ -561,13 +596,35 @@ public sealed partial class GesNetworkConnection
             }
         }
 
-        if (!cursor.AtEnd) return Fail(GesNetworkCodes.Malformed);
-        if (link.Misses.Count > 0 && RequestEntries(index, link, false) != GesNetworkSendStatus.Queued) return Fail(GesNetworkCodes.QueueFull);
-        if (arrived) NotifyWaiters(link);
-        if (puts.Count == 0 && removes.Count == 0) return true;
-        return ApplyCache(link, [.. puts.Values], removes)
-            && (AddEvent(GesNetworkEventKind.StoreUpdated, index, default, Counter.None, string.Empty, string.Empty, false) || Fail(GesNetworkCodes.QueueFull));
+        return cursor.AtEnd || Fail(GesNetworkCodes.Malformed);
     }
+
+    // Receiver: requests what the entries left missing, applies them to the cache and reports the update with the changes
+    // the cache watchers hear (specs/Network.md#store-subscriptions): a pushed frame creates, changes and removes entries, a
+    // fill only changes entries whose content hash differs.
+    private bool ApplyEntries(int index, Link link, ReceivedEntries received, bool pushed)
+    {
+        if (link.Misses.Count > 0 && RequestEntries(index, link, false) != GesNetworkSendStatus.Queued) return Fail(GesNetworkCodes.QueueFull);
+        if (received.Arrived) NotifyWaiters(link);
+        if (received.Puts.Count == 0 && received.Removes.Count == 0) return true;
+        List<GesHandleChange>? changes = null;
+        foreach (var put in received.Puts.Values)
+        {
+            var cached = link.Cache[put.Id];
+            if (cached is not null ? cached.ContentVersion != put.ContentVersion : pushed)
+                (changes ??= []).Add(new GesHandleChange(cached is null ? GesHandleChangeKind.Created : GesHandleChangeKind.Changed, put.Handle.WithView(default, "")));
+        }
+
+        if (pushed)
+            foreach (var pair in received.Removes)
+                if (link.Cache[pair.Key] is not null) (changes ??= []).Add(new GesHandleChange(GesHandleChangeKind.Removed, pair.Value));
+        changes?.Sort(static (left, right) => left.Handle.CompareTo(right.Handle));
+        return ApplyCache(link, [.. received.Puts.Values], [.. received.Removes.Keys]) && AddStoreUpdated(index, changes?.ToArray());
+    }
+
+    // Reports a receiver store's update with the changes of its entries, if any.
+    private bool AddStoreUpdated(int index, GesHandleChange[]? changes)
+        => ReserveEvent(GesNetworkEventKind.StoreUpdated, index, 0, Counter.None, string.Empty, string.Empty, false, -1, 0, 0, out _, changes) || Fail(GesNetworkCodes.QueueFull);
 
     // Receiver: tells the waiters of held messages that answers have arrived; each asks again at its host's next frame.
     private static void NotifyWaiters(Link link)
@@ -589,13 +646,20 @@ public sealed partial class GesNetworkConnection
     }
 
     // Replaces the cache by one with the entries put and removed, within the limit of the cache bytes.
-    private bool ApplyCache(Link link, IReadOnlyList<GesStoreEntry> puts, HashSet<string> removes)
+    private bool ApplyCache(Link link, IReadOnlyList<GesStoreEntry> puts, IReadOnlyCollection<string> removes)
     {
         var bytes = 0L;
         foreach (var put in puts) bytes += put.Encoded!.Length - (link.Cache[put.Id]?.Encoded?.Length ?? 0);
         foreach (var id in removes) bytes -= link.Cache[id]?.Encoded?.Length ?? 0;
-        var excess = _storeBytes + _storeIndexBytes + bytes - _maxStoreBytes;
-        if (excess > 0 && !Evict(link, puts, removes, excess)) return Fail(GesNetworkCodes.QueueFull, "The store caches exceed their limit.");
+        var removed = removes as HashSet<string> ?? new HashSet<string>(removes, StringComparer.Ordinal);
+        // When only subscribed entries could free the bytes, the newest subscription is refused with limit and eviction tried again.
+        for (var excess = _storeBytes + _storeIndexBytes + bytes - _maxStoreBytes; excess > 0 && !Evict(link, puts, removed, excess);
+             excess = _storeBytes + _storeIndexBytes + bytes - _maxStoreBytes)
+        {
+            if (State != GesNetworkState.Connected) return false;
+            if (!RefuseNewestSubscription()) return State == GesNetworkState.Connected && Fail(GesNetworkCodes.QueueFull, "The store caches exceed their limit.");
+        }
+
         _storeBytes += bytes;
         link.Bytes += bytes;
         link.Cache = link.Cache.Apply(puts, removes);
@@ -606,7 +670,8 @@ public sealed partial class GesNetworkConnection
 
     // Receiver: evicts the least recently read or received cache entries until the bytes fit the limit again
     // (specs/Network.md#cache-eviction) and forgets them towards the owner. Entries a held message waits for, entries
-    // requested and not yet answered, and the entries being put are kept. False when that does not free enough.
+    // requested and not yet answered, entries a subscription covers and the entries being put are kept. False when that
+    // does not free enough.
     private bool Evict(Link current, IReadOnlyList<GesStoreEntry> puts, HashSet<string> removes, long excess)
     {
         var kept = new HashSet<string>(StringComparer.Ordinal);
@@ -619,6 +684,7 @@ public sealed partial class GesNetworkConnection
             foreach (var entry in link.Cache.Entries)
             {
                 if (link.Awaited.Contains(entry.Id) || link.Requested.Contains(entry.Id)) continue;
+                if (link.Subscriptions.Count > 0 && Subscribed(link, entry.Handle.WithView(default, ""), false)) continue;
                 if (ReferenceEquals(link, current) && (kept.Contains(entry.Id) || removes.Contains(entry.Id))) continue;
                 candidates.Add((link.Uses.TryGetValue(entry.Id, out var use) ? use : 0, index, entry));
             }
@@ -909,6 +975,8 @@ public sealed partial class GesNetworkConnection
                 var id = GesStore.EntryId(call.Handle);
                 if (link.Requested.Contains(id) || call.Repeated || Contains(call.Handle) == true && !call.Handle.Version.IsNothing) continue;
                 if (link.Store.SendsState && !link.Forgotten.Contains(id)) continue;
+                // An accepted subscription keeps the entry current: the owner pushes each change before later messages.
+                if (link.Subscriptions.Count > 0 && !link.Forgotten.Contains(id) && Subscribed(link, call.Handle.WithView(default, ""), true)) continue;
                 AddMiss(link, call.Handle);
             }
 

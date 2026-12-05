@@ -16,6 +16,15 @@ final class GesNetworkStoreLink {
     static let changeAnswer: UInt8 = 6
     static let compensate: UInt8 = 7
     static let compensationAnswer: UInt8 = 8
+    static let subscribe: UInt8 = 9
+    static let unsubscribe: UInt8 = 10
+    static let subscriptionAnswer: UInt8 = 11
+    static let pushed: UInt8 = 12
+
+    // The target kinds of a subscribe frame.
+    static let storeTarget: UInt8 = 0
+    static let rootTarget: UInt8 = 1
+    static let entryTarget: UInt8 = 2
 
     // The longest module name of an index request, in UTF-8 bytes.
     static let maxModuleBytes = 256
@@ -53,8 +62,24 @@ final class GesNetworkStoreLink {
     var binding: GesHandleBinding?
     var party = 0
 
-    // Owner: the version and encoding of every entry the receiver holds, by entry id.
-    var held: [Key: (version: GesHash32, encoded: [UInt8])] = [:]
+    // Owner: the identity, version and encoding of every entry the receiver holds, by entry id.
+    var held: [Key: (identity: GesHandle, version: GesHash32, encoded: [UInt8])] = [:]
+
+    // Owner: the host that counts the subscribed targets as watches of its store; nil when own named none.
+    weak var host: GameEventScriptHost?
+
+    // Owner: the accepted subscriptions of the receiver by their number, with the encoded bytes of their initial state.
+    var subscribers: [UInt64: (target: GesSubscriptionTarget, bytes: Int64)] = [:]
+
+    // Owner: the highest subscription number the receiver used; each subscribe frame names a higher one.
+    var lastNumber: UInt64 = 0
+
+    // Receiver: the subscriptions sent to the owner by number, accepted or still unanswered.
+    var subscriptions: [UInt64: (target: GesSubscriptionTarget, accepted: Bool)] = [:]
+
+    // Receiver: the pages of a pushed frame received so far, and their bytes.
+    var pushedPages: [[UInt8]] = []
+    var pushedBytes: Int64 = 0
 
     // Owner: requests that wait for room in the send queue, in arrival order.
     var deferred: [[UInt8]] = []
@@ -149,6 +174,16 @@ final class GesNetworkStoreLink {
             limit = max(limit, entry + 512)
         }
         return min(limit, GesNetworkOptions.maximumBytes)
+    }
+
+    // Whether a subscription target covers an entry: a store target every entry, a root target the parts with its id, an
+    // entry target its own entry.
+    static func covers(_ target: GesSubscriptionTarget, _ identity: GesHandle) -> Bool {
+        switch target.kind {
+        case .store: true
+        case .root: GesHandle.keyEquals(target.handle!.id, identity.id)
+        case .entry: target.handle! == identity
+        }
     }
 
     // Whether an entry id lies in a module: every id for the empty module name.

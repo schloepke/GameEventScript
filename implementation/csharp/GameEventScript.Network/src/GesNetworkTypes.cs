@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System;
+using System.Collections.Generic;
 using GameEventScript.Api;
 
 namespace GameEventScript.Network;
@@ -157,8 +158,10 @@ public enum GesNetworkEventKind
     Tick,
 
     /// <summary>
-    /// A receiver store changed: entries of a fetch, a resolve or sending state arrived. <see cref="GesNetworkEvent.Route"/>
-    /// tells the store's index in <see cref="GameEventScript.Api.GesBoundNetwork.Stores"/>.
+    /// A receiver store changed: entries of a fetch, a resolve, sending state or a store subscription arrived.
+    /// <see cref="GesNetworkEvent.Route"/> tells the store's index in <see cref="GameEventScript.Api.GesBoundNetwork.Stores"/>;
+    /// <see cref="GesNetworkEvent.Changes"/> holds the changes a host passes to
+    /// <see cref="GameEventScript.Api.GameEventScriptHost.ReportChanges"/> for its cache watchers.
     /// </summary>
     StoreUpdated,
 
@@ -192,7 +195,16 @@ public enum GesNetworkEventKind
     /// <see cref="GameEventScript.Api.GameEventScriptHost.ReceiveCompensationAnswer"/>. <see cref="GesNetworkEvent.Route"/>
     /// tells the store index of the request's first operation.
     /// </summary>
-    CompensationAnswered
+    CompensationAnswered,
+
+    /// <summary>
+    /// The owner or this side's cache refused a store subscription this side sent through
+    /// <see cref="GesNetworkConnection.ChangeRoute"/> (specs/Network.md#store-subscriptions): <see cref="GesNetworkEvent.Subscription"/>
+    /// and <see cref="GesNetworkEvent.Refusal"/> are the arguments of
+    /// <see cref="GameEventScript.Api.GameEventScriptHost.RefuseSubscription"/>. <see cref="GesNetworkEvent.Route"/> tells the
+    /// store index of the target's type.
+    /// </summary>
+    SubscriptionRefused
 }
 
 /// <summary>
@@ -218,8 +230,14 @@ public readonly ref struct GesNetworkEvent
         long transaction = 0,
         GesTransactionReason reason = GesTransactionReason.None,
         int conflicts = 0,
-        GesCompensationRequest? compensationRequest = null)
+        GesCompensationRequest? compensationRequest = null,
+        GesSubscriptionTarget? subscription = null,
+        GesSubscriptionRefusal refusal = GesSubscriptionRefusal.Limit,
+        IReadOnlyList<GesHandleChange>? changes = null)
     {
+        Subscription = subscription;
+        Refusal = refusal;
+        Changes = changes ?? Array.Empty<GesHandleChange>();
         Conflicts = conflicts;
         CompensationRequest = compensationRequest;
         TickNumber = tickNumber;
@@ -295,6 +313,22 @@ public readonly ref struct GesNetworkEvent
     /// whose reason is then <see cref="GesTransactionReason.Conflict"/>; 0 for other answers and events.
     /// </summary>
     public int Conflicts { get; }
+
+    /// <summary>Gets the target of a <see cref="GesNetworkEventKind.SubscriptionRefused"/> event; <see langword="null"/> for other events.</summary>
+    public GesSubscriptionTarget? Subscription { get; }
+
+    /// <summary>
+    /// Gets why a <see cref="GesNetworkEventKind.SubscriptionRefused"/> event's subscription was refused;
+    /// <see cref="GesSubscriptionRefusal.Limit"/> for other events.
+    /// </summary>
+    public GesSubscriptionRefusal Refusal { get; }
+
+    /// <summary>
+    /// Gets the changes of a <see cref="GesNetworkEventKind.StoreUpdated"/> event's cache in handle order, for the cache
+    /// watchers (specs/Network.md#store-subscriptions): a pushed frame creates, changes and removes entries; other entries
+    /// that arrive change an entry the cache held at another version; an eviction changes nothing. Empty for other events.
+    /// </summary>
+    public IReadOnlyList<GesHandleChange> Changes { get; }
 }
 
 /// <summary>The limits and transport of one connection. Values are checked when a connection is created.</summary>
@@ -398,6 +432,18 @@ public sealed class GesNetworkOptions
     /// </summary>
     public long MaxStoreBytes { get; set; } = DefaultStoreBytes;
 
+    /// <summary>
+    /// Gets or sets how many store subscriptions the other side may hold at once on the stores this side owns, 0 to 1048576
+    /// (specs/Network.md#store-subscriptions). The default is 256.
+    /// </summary>
+    public int MaxSubscriptions { get; set; } = DefaultSubscriptions;
+
+    /// <summary>
+    /// Gets or sets the encoded entry bytes the initial states of the other side's store subscriptions may hold together,
+    /// 0 to 1073741824, checked when a subscription arrives; later growth is never refused. The default is 67108864.
+    /// </summary>
+    public long MaxSubscribedBytes { get; set; } = DefaultStoreBytes;
+
     // A copy whose changes leave these options alone.
     internal GesNetworkOptions Copy() => (GesNetworkOptions)MemberwiseClone();
 
@@ -444,6 +490,8 @@ public sealed class GesNetworkOptions
     internal const long DefaultBaselineBytes = 65536;
     internal const long DefaultTransferBytes = 67108864;
     internal const long DefaultStoreBytes = 67108864;
+    internal const int DefaultSubscriptions = 256;
+    internal const int MaximumSubscriptions = 1_048_576;
 
     // The largest byte limits and send budget, frame rate and time interval in microseconds.
     internal const long MaximumBytes = 1 << 30;
@@ -461,6 +509,8 @@ public sealed class GesNetworkOptions
         if (MaxFramesPerSecond is < 1 or > MaximumFramesPerSecond) throw new ArgumentOutOfRangeException(nameof(MaxFramesPerSecond));
         if (MaxSendQueueBytes is < 1 or > MaximumBytes) throw new ArgumentOutOfRangeException(nameof(MaxSendQueueBytes));
         if (MaxStoreBytes is < 1 or > MaximumBytes) throw new ArgumentOutOfRangeException(nameof(MaxStoreBytes));
+        if (MaxSubscriptions is < 0 or > MaximumSubscriptions) throw new ArgumentOutOfRangeException(nameof(MaxSubscriptions));
+        if (MaxSubscribedBytes is < 0 or > MaximumBytes) throw new ArgumentOutOfRangeException(nameof(MaxSubscribedBytes));
         if (TimeoutMicroseconds is < 0 or > MaximumInterval) throw new ArgumentOutOfRangeException(nameof(TimeoutMicroseconds));
         if (KeepaliveMicroseconds is < 0 or > MaximumInterval) throw new ArgumentOutOfRangeException(nameof(KeepaliveMicroseconds));
         if (AckDelayMicroseconds is < 0 or > MaximumInterval) throw new ArgumentOutOfRangeException(nameof(AckDelayMicroseconds));

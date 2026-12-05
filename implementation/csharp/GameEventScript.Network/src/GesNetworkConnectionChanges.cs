@@ -387,19 +387,22 @@ public sealed partial class GesNetworkConnection
     }
 
     // The route and the answer sink of a connection.
-    private sealed class ChangeEnd(GesNetworkConnection connection) : IGesChangeRoute, IGesChangeAnswerSink, IGesCompensationSink
+    private sealed class ChangeEnd(GesNetworkConnection connection) : IGesChangeRoute, IGesChangeAnswerSink, IGesCompensationSink, IGesStoreListener
     {
         public void Send(long transactionId, GesValue key, IReadOnlyList<GesChangeOperation> operations, bool overwrite)
             => connection.SendChangeRequest(transactionId, key, operations, overwrite);
 
         public void Compensate(long transactionId, string typeName) => connection.SendCompensation(transactionId, typeName);
 
-        // Subscription frames come with the network phase of subscriptions; until then the owner cannot be asked.
-        public bool Subscribe(GesSubscriptionTarget target) => false;
+        public bool Subscribe(GesSubscriptionTarget target) => target is not null && connection.SendSubscribe(target);
 
         public void Unsubscribe(GesSubscriptionTarget target)
         {
+            if (target is not null) connection.SendUnsubscribe(target);
         }
+
+        public void StoreChanged(string typeName, IReadOnlyList<GesHandle> created, IReadOnlyList<GesHandle> changed, IReadOnlyList<GesHandle> removed)
+            => connection.PushChanges(typeName, created, changed, removed);
 
         public void CompensationAnswered(GesCompensationRequest request, GesTransactionReason reason)
         {

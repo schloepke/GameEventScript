@@ -1,0 +1,643 @@
+---
+formatVersion: 1
+suiteId: network.subscriptions
+title: GES network store subscriptions
+kind: networkApi
+level: atomic
+categories: [conformance]
+tags: [portable-api, network]
+---
+
+# GES network store subscriptions
+
+> [!CAUTION]
+> **Executable Conformance Test Markdown**
+>
+> - This file controls executable conformance tests; it is not free-form documentation.
+> - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
+> - Validate every edit with a conforming parser and runner.
+
+This suite verifies [store subscriptions](../../../specs/Network.md#store-subscriptions) over the
+[store frames](../../../specs/Network.md#store-frames). Traces follow the [store suite](stores.md); a subscription adds
+`<side> storeSubscribe true|false` for a subscribe call through the change route, `<side> storeUnsubscribe` for an
+unsubscribe call and `<side> storeChanged` for a commit reported to the owner's store listener. A store update lists the
+changes its cache watchers hear as `<side> storeChange created|changed|removed <id>[ <part>]`, and a refused subscription
+adds `<side> subscriptionRefused <store index> store <type>|root <type> <id>|entry <type> <id>[ <part>] limit|notVisible|notEnumerable`.
+
+---
+
+## Test: A store subscription sends the initial state and answers accepted
+
+The receiver holds `fleet.alpha` from a resolve and subscribes to the whole store. On the store's channel the subscribe frame of kind 9 carries the number `1` and the store target `0`. The owner sends `fleet.alpha` as unchanged against what the receiver holds and `fleet.beta` in full in one entries frame, then the answer frame of kind 11 with the number `1` and `0` for accepted. The initial state is a fill, so the receiver's watchers hear no change.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: subscribe-store
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Ping as { value: :Number integer between 0 and 9 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Crew of :Contact with id :Text max 32\nhandle @Slot of :Contact keyed by @Crew with part :Number integer between 0 and 15\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Game as {\n  server sends :Note reliable\n  server owns @Unit sending state\n  server owns @Slot\n}\n"]
+  network: "Game"
+  token: ""
+  link: "none"
+  steps:
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"accept": true}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"own": {"side": "server", "type": "Unit", "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}, {"id": "fleet.beta", "state": ":Record(\"Composition\", [name: \"beta\"])"}]}}
+    - {"resolve": {"side": "client", "handles": [{"type": "Unit", "id": "fleet.alpha"}]}}
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"storeSubscribe": {"side": "client", "type": "Unit"}}
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"read": {"side": "client", "type": "Unit"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "client packet 014745534e01cc923d8cf65a11df011e18ffd98d4da9a08080018080048080802001000000"
+    - "server connecting -"
+    - "server connected"
+    - "server packet 03018080018080048080802001"
+    - "client connected"
+    - "client resolve queued"
+    - "client packet 050200000300000010100201000b666c6565742e616c70686102"
+    - "server packet 05030000000000000000030000003a3a0301000b666c6565742e616c7068610200d16c73ef9413685807249baa5432fa6a5a19d4f46f3d459a7588883323c8371b0007258c0d0e2dac00"
+    - "client store 1"
+    - "client storeSubscribe true"
+    - "client packet 05030100000000000000030100000303090100"
+    - "server packet 050301000100010000000301000047470302000b666c6565742e616c7068610202000a666c6565742e626574610200b8db5896a6622b62202da4e3732f4d392533b9ec83f289ef4735acf5387eda67000644ac8c2eac000302000003030b0100"
+    - "client store 1"
+    - "client cache Unit 2"
+    - "client entry fleet.alpha d16c73ef9413685807249baa5432fa6a5a19d4f46f3d459a7588883323c8371b {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"5\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"alpha\"}}],\"name\":\"Composition\",\"type\":\"Record\"},\"version\":1}"
+    - "client entry fleet.beta b8db5896a6622b62202da4e3732f4d392533b9ec83f289ef4735acf5387eda67 {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"5\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"beta\"}}],\"name\":\"Composition\",\"type\":\"Record\"},\"version\":1}"
+```
+
+---
+
+## Test: One pushed frame per commit creates, changes and removes entries
+
+After the store subscription a commit sets `fleet.beta` anew, creates `fleet.gamma` and removes `fleet.alpha`. The owner pushes one frame of kind 12 and the receiver applies it as one state: one store update with the three changes.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: subscribe-push
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Ping as { value: :Number integer between 0 and 9 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Crew of :Contact with id :Text max 32\nhandle @Slot of :Contact keyed by @Crew with part :Number integer between 0 and 15\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Game as {\n  server sends :Note reliable\n  server owns @Unit sending state\n  server owns @Slot\n}\n"]
+  network: "Game"
+  token: ""
+  link: "none"
+  steps:
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"accept": true}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"own": {"side": "server", "type": "Unit", "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}, {"id": "fleet.beta", "state": ":Record(\"Composition\", [name: \"beta\"])"}]}}
+    - {"storeSubscribe": {"side": "client", "type": "Unit"}}
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"storeChanged": {"side": "server", "type": "Unit", "set": [{"id": "fleet.beta", "state": ":Record(\"Composition\", [name: \"bravo\"])"}, {"id": "fleet.gamma", "state": ":Record(\"Composition\", [name: \"gamma\"])"}], "remove": [{"id": "fleet.alpha"}]}}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"read": {"side": "client", "type": "Unit"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "client packet 014745534e01cc923d8cf65a11df011e18ffd98d4da9a08080018080048080802001000000"
+    - "server connecting -"
+    - "server connected"
+    - "server packet 03018080018080048080802001"
+    - "client connected"
+    - "client storeSubscribe true"
+    - "client packet 05020000030000000303090100"
+    - "server packet 050300000000000000000300000070700302000b666c6565742e616c7068610200d16c73ef9413685807249baa5432fa6a5a19d4f46f3d459a7588883323c8371b0007258c0d0e2dac00000a666c6565742e626574610200b8db5896a6622b62202da4e3732f4d392533b9ec83f289ef4735acf5387eda67000644ac8c2eac000301000003030b0100"
+    - "client store 1"
+    - "server storeChanged"
+    - "server packet 0503010000000000000003020000800180010c0103000b666c6565742e616c7068610204000a666c6565742e626574610201855c036caaad838cf96f19718633cf27286f85a96e7e3f3bb1a9b901804ff7ec00061531b930bb37000b666c6565742e67616d6d610200140adaef96bfb5eb60c1f58d718fb3e21f7ea67fe3e7cd309f0bc634c33bb0b90007e52cacad2dac00"
+    - "client store 1"
+    - "client storeChange removed fleet.alpha"
+    - "client storeChange changed fleet.beta"
+    - "client storeChange created fleet.gamma"
+    - "client cache Unit 2"
+    - "client entry fleet.beta 855c036caaad838cf96f19718633cf27286f85a96e7e3f3bb1a9b901804ff7ec {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"5\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"bravo\"}}],\"name\":\"Composition\",\"type\":\"Record\"},\"version\":1}"
+    - "client entry fleet.gamma 140adaef96bfb5eb60c1f58d718fb3e21f7ea67fe3e7cd309f0bc634c33bb0b9 {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"5\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"gamma\"}}],\"name\":\"Composition\",\"type\":\"Record\"},\"version\":1}"
+```
+
+---
+
+## Test: A pushed frame arrives before a later message
+
+A commit pushed right before a reliable message reaches the receiver's store before the message.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: subscribe-push-order
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Ping as { value: :Number integer between 0 and 9 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Crew of :Contact with id :Text max 32\nhandle @Slot of :Contact keyed by @Crew with part :Number integer between 0 and 15\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Game as {\n  server sends :Note reliable\n  server owns @Unit sending state\n  server owns @Slot\n}\n"]
+  network: "Game"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Unit", "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
+    - {"storeSubscribe": {"side": "client", "type": "Unit"}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"storeChanged": {"side": "server", "type": "Unit", "set": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"bravo\"])"}]}}
+    - {"send": {"side": "server", "route": 0, "payload": "05"}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "client storeSubscribe true"
+    - "client store 1"
+    - "server storeChanged"
+    - "server send queued"
+    - "client store 1"
+    - "client storeChange changed fleet.alpha"
+    - "client message 0 05"
+```
+
+---
+
+## Test: An entry the receiver may not see refuses with notVisible
+
+A subscription to an invisible entry is refused with `notVisible`; a commit of the visible entry pushes nothing to a receiver that subscribed to nothing else, and losing visibility of a subscribed entry removes it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: subscribe-entry-visibility
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Ping as { value: :Number integer between 0 and 9 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Crew of :Contact with id :Text max 32\nhandle @Slot of :Contact keyed by @Crew with part :Number integer between 0 and 15\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Game as {\n  server sends :Note reliable\n  server owns @Unit sending state\n  server owns @Slot\n}\n"]
+  network: "Game"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Unit", "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}, {"id": "fleet.hidden", "state": ":Record(\"Composition\", [name: \"hidden\"])", "visible": false}]}}
+    - {"storeSubscribe": {"side": "client", "type": "Unit", "handle": {"id": "fleet.hidden"}}}
+    - {"storeSubscribe": {"side": "client", "type": "Unit", "handle": {"id": "fleet.alpha"}}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"storeChanged": {"side": "server", "type": "Unit", "set": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])", "visible": false}]}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"read": {"side": "client", "type": "Unit"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "client storeSubscribe true"
+    - "client storeSubscribe true"
+    - "client subscriptionRefused 1 entry Unit fleet.hidden notVisible"
+    - "client store 1"
+    - "server storeChanged"
+    - "client store 1"
+    - "client storeChange removed fleet.alpha"
+    - "client cache Unit 0"
+```
+
+---
+
+## Test: An owner that cannot list refuses store and root targets with notEnumerable
+
+An owner whose resolver lists no handles refuses a store subscription and a root subscription with `notEnumerable` and accepts an entry subscription.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: subscribe-not-enumerable
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Ping as { value: :Number integer between 0 and 9 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Crew of :Contact with id :Text max 32\nhandle @Slot of :Contact keyed by @Crew with part :Number integer between 0 and 15\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Game as {\n  server sends :Note reliable\n  server owns @Unit sending state\n  server owns @Slot\n}\n"]
+  network: "Game"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Slot", "objects": [{"id": "fleet.alpha", "part": 1, "state": ":Record(\"Contact\", [label: \"one\"])"}], "enumerable": false}}
+    - {"storeSubscribe": {"side": "client", "type": "Slot"}}
+    - {"storeSubscribe": {"side": "client", "type": "Slot", "root": "fleet.alpha"}}
+    - {"storeSubscribe": {"side": "client", "type": "Slot", "handle": {"id": "fleet.alpha", "part": 1}}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"read": {"side": "client", "type": "Slot"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "client storeSubscribe true"
+    - "client storeSubscribe true"
+    - "client storeSubscribe true"
+    - "client subscriptionRefused 0 store Slot notEnumerable"
+    - "client subscriptionRefused 0 root Slot fleet.alpha notEnumerable"
+    - "client store 0"
+    - "client cache Slot 1"
+    - "client entry fleet.alpha 1 - {\"value\":{\"entries\":[{\"key\":\"label\",\"value\":{\"type\":\"Text\",\"value\":\"one\"}}],\"name\":\"Contact\",\"type\":\"Record\"},\"version\":1}"
+```
+
+---
+
+## Test: A root subscription covers the root's parts
+
+A root subscription sends the parts of `fleet.alpha` and not those of `fleet.beta`; a later commit pushes only the covered part.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: subscribe-root
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Ping as { value: :Number integer between 0 and 9 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Crew of :Contact with id :Text max 32\nhandle @Slot of :Contact keyed by @Crew with part :Number integer between 0 and 15\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Game as {\n  server sends :Note reliable\n  server owns @Unit sending state\n  server owns @Slot\n}\n"]
+  network: "Game"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Slot", "objects": [{"id": "fleet.alpha", "part": 1, "state": ":Record(\"Contact\", [label: \"one\"])"}, {"id": "fleet.alpha", "part": 2, "state": ":Record(\"Contact\", [label: \"two\"])"}, {"id": "fleet.beta", "part": 1, "state": ":Record(\"Contact\", [label: \"other\"])"}]}}
+    - {"storeSubscribe": {"side": "client", "type": "Slot", "root": "fleet.alpha"}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"storeChanged": {"side": "server", "type": "Slot", "set": [{"id": "fleet.alpha", "part": 3, "state": ":Record(\"Contact\", [label: \"three\"])"}, {"id": "fleet.beta", "part": 2, "state": ":Record(\"Contact\", [label: \"skip\"])"}]}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"read": {"side": "client", "type": "Slot"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "client storeSubscribe true"
+    - "client store 0"
+    - "server storeChanged"
+    - "client store 0"
+    - "client storeChange created fleet.alpha 3"
+    - "client cache Slot 3"
+    - "client entry fleet.alpha 1 - {\"value\":{\"entries\":[{\"key\":\"label\",\"value\":{\"type\":\"Text\",\"value\":\"one\"}}],\"name\":\"Contact\",\"type\":\"Record\"},\"version\":1}"
+    - "client entry fleet.alpha 2 - {\"value\":{\"entries\":[{\"key\":\"label\",\"value\":{\"type\":\"Text\",\"value\":\"two\"}}],\"name\":\"Contact\",\"type\":\"Record\"},\"version\":1}"
+    - "client entry fleet.alpha 3 - {\"value\":{\"entries\":[{\"key\":\"label\",\"value\":{\"type\":\"Text\",\"value\":\"three\"}}],\"name\":\"Contact\",\"type\":\"Record\"},\"version\":1}"
+```
+
+---
+
+## Test: The owner refuses a subscription beyond its count
+
+With `maxSubscriptions` 1 on the owner the second subscription is refused with `limit`; an unsubscribe frees the place for a third.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: subscribe-owner-count-limit
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Ping as { value: :Number integer between 0 and 9 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Crew of :Contact with id :Text max 32\nhandle @Slot of :Contact keyed by @Crew with part :Number integer between 0 and 15\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Game as {\n  server sends :Note reliable\n  server owns @Unit sending state\n  server owns @Slot\n}\n"]
+  network: "Game"
+  token: ""
+  options: {"maxSubscriptions": 1}
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Unit", "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}, {"id": "fleet.beta", "state": ":Record(\"Composition\", [name: \"beta\"])"}]}}
+    - {"storeSubscribe": {"side": "client", "type": "Unit", "handle": {"id": "fleet.alpha"}}}
+    - {"storeSubscribe": {"side": "client", "type": "Unit", "handle": {"id": "fleet.beta"}}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"storeUnsubscribe": {"side": "client", "type": "Unit", "handle": {"id": "fleet.alpha"}}}
+    - {"storeSubscribe": {"side": "client", "type": "Unit", "handle": {"id": "fleet.beta"}}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "client storeSubscribe true"
+    - "client storeSubscribe true"
+    - "client store 1"
+    - "client subscriptionRefused 1 entry Unit fleet.beta limit"
+    - "client storeUnsubscribe"
+    - "client storeSubscribe true"
+    - "client store 1"
+```
+
+---
+
+## Test: The owner refuses a subscription beyond its bytes
+
+With `maxSubscribedBytes` 12 on the owner a store subscription of two entries is refused with `limit` and one of a single entry accepted; later growth is not refused.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: subscribe-owner-bytes-limit
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Ping as { value: :Number integer between 0 and 9 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Crew of :Contact with id :Text max 32\nhandle @Slot of :Contact keyed by @Crew with part :Number integer between 0 and 15\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Game as {\n  server sends :Note reliable\n  server owns @Unit sending state\n  server owns @Slot\n}\n"]
+  network: "Game"
+  token: ""
+  options: {"maxSubscribedBytes": 12}
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Unit", "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}, {"id": "fleet.beta", "state": ":Record(\"Composition\", [name: \"beta\"])"}]}}
+    - {"storeSubscribe": {"side": "client", "type": "Unit"}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"storeSubscribe": {"side": "client", "type": "Unit", "handle": {"id": "fleet.alpha"}}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"storeChanged": {"side": "server", "type": "Unit", "set": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha and more\"])"}]}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "client storeSubscribe true"
+    - "client subscriptionRefused 1 store Unit limit"
+    - "client storeSubscribe true"
+    - "client store 1"
+    - "server storeChanged"
+    - "client store 1"
+    - "client storeChange changed fleet.alpha"
+```
+
+---
+
+## Test: A cache that can only free subscribed entries refuses the newest subscription
+
+With `maxStoreBytes` 10 the receiver's cache holds one entry. It subscribes to `fleet.alpha` and then resolves `fleet.beta`: only the subscribed entry could free the bytes, so the receiver refuses its subscription with `limit`, unsubscribes it at the owner and evicts the entry.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: subscribe-receiver-limit
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Ping as { value: :Number integer between 0 and 9 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Crew of :Contact with id :Text max 32\nhandle @Slot of :Contact keyed by @Crew with part :Number integer between 0 and 15\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Game as {\n  server sends :Note reliable\n  server owns @Unit sending state\n  server owns @Slot\n}\n"]
+  network: "Game"
+  token: ""
+  clientOptions: {"maxStoreBytes": 10}
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Unit", "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}, {"id": "fleet.beta", "state": ":Record(\"Composition\", [name: \"beta\"])"}]}}
+    - {"storeSubscribe": {"side": "client", "type": "Unit", "handle": {"id": "fleet.alpha"}}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"resolve": {"side": "client", "handles": [{"type": "Unit", "id": "fleet.beta"}]}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"read": {"side": "client", "type": "Unit"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "client storeSubscribe true"
+    - "client store 1"
+    - "client resolve queued"
+    - "client subscriptionRefused 1 entry Unit fleet.alpha limit"
+    - "client store 1"
+    - "client cache Unit 1"
+    - "client entry fleet.beta b8db5896a6622b62202da4e3732f4d392533b9ec83f289ef4735acf5387eda67 {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"5\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"beta\"}}],\"name\":\"Composition\",\"type\":\"Record\"},\"version\":1}"
+```
+
+---
+
+## Test: Eviction keeps subscribed entries
+
+With `maxStoreBytes` 20 the receiver's cache holds two entries. The subscribed `fleet.alpha` is the least recently used, yet resolving `fleet.gamma` evicts `fleet.beta` instead.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: subscribe-eviction-exempt
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Ping as { value: :Number integer between 0 and 9 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Crew of :Contact with id :Text max 32\nhandle @Slot of :Contact keyed by @Crew with part :Number integer between 0 and 15\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Game as {\n  server sends :Note reliable\n  server owns @Unit sending state\n  server owns @Slot\n}\n"]
+  network: "Game"
+  token: ""
+  clientOptions: {"maxStoreBytes": 14}
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Unit", "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}, {"id": "fleet.beta", "state": ":Record(\"Composition\", [name: \"beta\"])"}, {"id": "fleet.gamma", "state": ":Record(\"Composition\", [name: \"gamma\"])"}]}}
+    - {"storeSubscribe": {"side": "client", "type": "Unit", "handle": {"id": "fleet.alpha"}}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"resolve": {"side": "client", "handles": [{"type": "Unit", "id": "fleet.beta"}]}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"resolve": {"side": "client", "handles": [{"type": "Unit", "id": "fleet.gamma"}]}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"read": {"side": "client", "type": "Unit"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "client storeSubscribe true"
+    - "client store 1"
+    - "client resolve queued"
+    - "client store 1"
+    - "client resolve queued"
+    - "client store 1"
+    - "client cache Unit 2"
+    - "client entry fleet.alpha d16c73ef9413685807249baa5432fa6a5a19d4f46f3d459a7588883323c8371b {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"5\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"alpha\"}}],\"name\":\"Composition\",\"type\":\"Record\"},\"version\":1}"
+    - "client entry fleet.gamma 140adaef96bfb5eb60c1f58d718fb3e21f7ea67fe3e7cd309f0bc634c33bb0b9 {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"5\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"gamma\"}}],\"name\":\"Composition\",\"type\":\"Record\"},\"version\":1}"
+```
+
+---
+
+## Test: Fills report changed entries, never created ones
+
+Without a subscription a resolve fill reports no change of a new entry; a second fill after the owner changed the entry reports it changed, and a fill with the same content hash reports nothing.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: subscribe-fill-changes
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Ping as { value: :Number integer between 0 and 9 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Crew of :Contact with id :Text max 32\nhandle @Slot of :Contact keyed by @Crew with part :Number integer between 0 and 15\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Game as {\n  server sends :Note reliable\n  server owns @Unit sending state\n  server owns @Slot\n}\n"]
+  network: "Game"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Unit", "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
+    - {"resolve": {"side": "client", "handles": [{"type": "Unit", "id": "fleet.alpha"}]}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"own": {"side": "server", "type": "Unit", "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"bravo\"])"}]}}
+    - {"fetch": {"side": "client", "type": "Unit", "module": "fleet"}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"fetch": {"side": "client", "type": "Unit", "module": "fleet"}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "client resolve queued"
+    - "client store 1"
+    - "client fetch queued"
+    - "client store 1"
+    - "client storeChange changed fleet.alpha"
+    - "client fetch queued"
+    - "client store 1"
+```
+
+---
+
+## Test: The owner cannot subscribe to its own store
+
+A subscribe call on the side that owns the store returns false and sends nothing.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: subscribe-wrong-side
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Ping as { value: :Number integer between 0 and 9 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Crew of :Contact with id :Text max 32\nhandle @Slot of :Contact keyed by @Crew with part :Number integer between 0 and 15\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Game as {\n  server sends :Note reliable\n  server owns @Unit sending state\n  server owns @Slot\n}\n"]
+  network: "Game"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Unit", "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
+    - {"storeSubscribe": {"side": "server", "type": "Unit"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "server storeSubscribe false"
+```
+

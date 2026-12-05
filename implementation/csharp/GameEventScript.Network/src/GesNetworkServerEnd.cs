@@ -97,6 +97,25 @@ public sealed class GesNetworkServerEnd : IDisposable
     public GesNetworkConnection Connection(int client) => Find(client).Link.Connection;
 
     /// <summary>
+    /// Gets the listener an owner host registers with <see cref="GesHostBuilder.WithStoreListener"/> for each store the
+    /// server owns: it hands each commit's or report's changes to every client's
+    /// <see cref="GesNetworkConnection.StoreListener"/>, which pushes what that client's store subscriptions cover.
+    /// </summary>
+    public IGesStoreListener StoreListener => _storeListener ??= new ClientsListener(this);
+
+    private ClientsListener? _storeListener;
+
+    // Hands store changes to the connection of every client; one a push closes leaves the end at the next poll.
+    private sealed class ClientsListener(GesNetworkServerEnd end) : IGesStoreListener
+    {
+        public void StoreChanged(string typeName, IReadOnlyList<GesHandle> created, IReadOnlyList<GesHandle> changed, IReadOnlyList<GesHandle> removed)
+        {
+            foreach (var client in end._clients) client.Link.Connection.StoreListener.StoreChanged(typeName, created, changed, removed);
+            end._transmitDue = true;
+        }
+    }
+
+    /// <summary>
     /// Publishes a state on a topic the server publishes to every subscribed client. In an open tick a latest state is
     /// a member of it.
     /// </summary>

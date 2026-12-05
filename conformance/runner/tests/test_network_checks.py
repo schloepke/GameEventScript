@@ -148,6 +148,34 @@ class NetworkInputTests(unittest.TestCase):
             with self.assertRaises(InvalidDocument, msg=step):
                 prepare(self.case('handshake-loopback', steps=[step]))
 
+    def test_subscription_steps_reach_the_adapter(self):
+        request = prepare(self.case('handshake-loopback', options={'maxSubscriptions': 2, 'maxSubscribedBytes': 64}, steps=[
+            {'own': {'side': 'server', 'type': 'Unit', 'objects': [], 'enumerable': False}},
+            {'storeSubscribe': {'side': 'client', 'type': 'Unit'}},
+            {'storeSubscribe': {'side': 'client', 'type': 'Slot', 'root': 'a'}},
+            {'storeUnsubscribe': {'side': 'client', 'type': 'Slot', 'handle': {'id': 'a', 'part': 1}}},
+            {'storeChanged': {'side': 'server', 'type': 'Unit', 'set': [{'id': 'a', 'state': 'nothing'}], 'remove': [{'id': 'b'}]}}]))
+        self.assertEqual(2, request['options']['maxSubscriptions'])
+        self.assertEqual(64, request['options']['maxSubscribedBytes'])
+        steps = request['steps']
+        self.assertFalse(steps[0]['enumerable'])
+        self.assertEqual({'action': 'storeSubscribe', 'side': 'client', 'type': 'Unit'}, steps[1])
+        self.assertEqual({'action': 'storeSubscribe', 'side': 'client', 'type': 'Slot', 'root': 'a'}, steps[2])
+        self.assertEqual({'action': 'storeUnsubscribe', 'side': 'client', 'type': 'Slot', 'handle': {'id': 'a', 'part': 1}}, steps[3])
+        self.assertEqual({'action': 'storeChanged', 'side': 'server', 'type': 'Unit', 'set': [{'id': 'a', 'state': 'nothing'}],
+                          'remove': [{'id': 'b'}]}, steps[4])
+        for step in ({'own': {'side': 'server', 'type': 'Unit', 'objects': [], 'enumerable': 0}},
+                     {'storeSubscribe': {'side': 'client'}}, {'storeSubscribe': {'side': 'client', 'type': 'Unit', 'root': 1.5}},
+                     {'storeSubscribe': {'side': 'client', 'type': 'Unit', 'root': 'a', 'handle': {'id': 'a'}}},
+                     {'storeUnsubscribe': {'side': 'client', 'type': 'Unit', 'handle': {'id': 'a', 'type': 'Unit'}}},
+                     {'storeChanged': {'side': 'server', 'type': 'Unit', 'set': [{'id': 'a'}]}},
+                     {'storeChanged': {'side': 'server', 'type': 'Unit', 'remove': 'a'}}):
+            with self.assertRaises(InvalidDocument, msg=step):
+                prepare(self.case('handshake-loopback', steps=[step]))
+        for options in ({'maxSubscriptions': -1}, {'maxSubscribedBytes': 'x'}):
+            with self.assertRaises(InvalidDocument, msg=options):
+                prepare(self.case('handshake-loopback', options=options))
+
     def test_send_count_reaches_the_adapter(self):
         steps = prepare(self.cases['send-queue-message-limit'])['steps']
         self.assertEqual({'action': 'send', 'side': 'server', 'route': 0, 'payload': {'hex': ''}, 'count': 65537}, steps[3])

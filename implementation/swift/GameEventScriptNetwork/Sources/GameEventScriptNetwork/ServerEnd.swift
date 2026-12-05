@@ -109,6 +109,30 @@ public final class GesNetworkServerEnd {
         return after(status)
     }
 
+    /// The listener an owner host registers with `withStoreListener` for each store the server owns: it hands each
+    /// commit's or report's changes to every client's ``GesNetworkConnection/storeListener``, which pushes what that
+    /// client's store subscriptions cover.
+    public var storeListener: any GesStoreListener {
+        if let listener = storeListenerStorage { return listener }
+        let listener = ClientsListener(self)
+        storeListenerStorage = listener
+        return listener
+    }
+
+    private var storeListenerStorage: ClientsListener?
+
+    // Hands store changes to the connection of every client; one a push closes leaves the end at the next poll.
+    private final class ClientsListener: GesStoreListener {
+        private unowned let end: GesNetworkServerEnd
+
+        init(_ end: GesNetworkServerEnd) { self.end = end }
+
+        func storeChanged(_ typeName: String, created: [GesHandle], changed: [GesHandle], removed: [GesHandle]) throws {
+            for client in end.clients { try client.link.connection.storeListener.storeChanged(typeName, created: created, changed: changed, removed: removed) }
+            end.transmitDue = true
+        }
+    }
+
     /// Publishes a state on a topic the server publishes to every subscribed client, as `publish(route:payload:)` with
     /// borrowed bytes.
     /// - Parameters:

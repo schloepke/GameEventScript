@@ -43,7 +43,7 @@ extension GesNetworkConnection {
     /// `network.queueFull`; on a connection that is no longer connected it is dropped.
     public var compensationAnswers: any GesCompensationSink { changeEnd }
 
-    private var changeEnd: ChangeEnd {
+    var changeEnd: ChangeEnd {
         if let end = changeEndStorage { return end }
         let end = ChangeEnd(self)
         changeEndStorage = end
@@ -337,7 +337,7 @@ extension GesNetworkConnection {
 
 // The route and the answer sink of a connection; it holds the connection unowned, since the connection keeps it.
 extension GesNetworkConnection {
-    final class ChangeEnd: GesChangeRoute, GesChangeAnswerSink, GesCompensationSink {
+    final class ChangeEnd: GesChangeRoute, GesChangeAnswerSink, GesCompensationSink, GesStoreListener {
         private unowned let connection: GesNetworkConnection
 
         init(_ connection: GesNetworkConnection) { self.connection = connection }
@@ -348,10 +348,13 @@ extension GesNetworkConnection {
 
         func compensate(_ transactionId: Int64, typeName: String) throws { try connection.sendCompensation(transactionId, typeName) }
 
-        // Subscription frames come with the network phase of subscriptions; until then the owner cannot be asked.
-        func subscribe(_ target: GesSubscriptionTarget) throws -> Bool { false }
+        func subscribe(_ target: GesSubscriptionTarget) throws -> Bool { connection.sendSubscribe(target) }
 
-        func unsubscribe(_ target: GesSubscriptionTarget) throws {}
+        func unsubscribe(_ target: GesSubscriptionTarget) throws { connection.sendUnsubscribe(target) }
+
+        func storeChanged(_ typeName: String, created: [GesHandle], changed: [GesHandle], removed: [GesHandle]) throws {
+            connection.pushChanges(typeName, created, changed, removed)
+        }
 
         func compensationAnswered(_ request: GesCompensationRequest, reason: GesTransactionReason) {
             // A reason that answers no compensation is a programming error of the embedding, which the C# port rejects with an

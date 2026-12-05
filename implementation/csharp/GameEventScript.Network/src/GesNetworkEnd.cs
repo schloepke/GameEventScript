@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System;
+using System.Collections.Generic;
 using GameEventScript.Api;
 
 namespace GameEventScript.Network;
@@ -110,6 +111,14 @@ public enum GesNetworkEndEventKind
     /// </summary>
     CompensationAnswered,
 
+    /// <summary>
+    /// The owner or this side's cache refused a store subscription this side sent, which has ended
+    /// (specs/Network.md#store-subscriptions): <see cref="GesNetworkEndEvent.Subscription"/> and
+    /// <see cref="GesNetworkEndEvent.Refusal"/> tell which and why. The embedding passes both to
+    /// <see cref="GameEventScriptHost.RefuseSubscription"/>.
+    /// </summary>
+    SubscriptionRefused,
+
     /// <summary>The last event of a poll that reported at least one message or tick.</summary>
     Received
 }
@@ -139,6 +148,9 @@ public readonly ref struct GesNetworkEndEvent
         Transaction = source.Transaction;
         Reason = source.Reason;
         Conflicts = source.Conflicts;
+        Subscription = source.Subscription;
+        Refusal = source.Refusal;
+        Changes = source.Changes;
     }
 
     internal GesNetworkEndEvent(GesNetworkEndEventKind kind, int client, GesNetworkSecurity security)
@@ -149,6 +161,7 @@ public readonly ref struct GesNetworkEndEvent
         Security = security;
         TickNumber = -1;
         TransferId = -1;
+        Changes = [];
     }
 
     /// <summary>Gets the event kind.</summary>
@@ -211,6 +224,21 @@ public readonly ref struct GesNetworkEndEvent
     /// with, whose reason is then <see cref="GesTransactionReason.Conflict"/>; 0 for other answers and events.
     /// </summary>
     public int Conflicts { get; }
+
+    /// <summary>Gets the target of a <see cref="GesNetworkEndEventKind.SubscriptionRefused"/> event; <see langword="null"/> for other events.</summary>
+    public GesSubscriptionTarget? Subscription { get; }
+
+    /// <summary>
+    /// Gets why a <see cref="GesNetworkEndEventKind.SubscriptionRefused"/> event's subscription was refused;
+    /// <see cref="GesSubscriptionRefusal.Limit"/> for other events.
+    /// </summary>
+    public GesSubscriptionRefusal Refusal { get; }
+
+    /// <summary>
+    /// Gets the changes of a <see cref="GesNetworkEndEventKind.StoreUpdated"/> event's cache in handle order, for the cache
+    /// watchers of the receiving host (specs/Network.md#store-subscriptions); empty for other events.
+    /// </summary>
+    public IReadOnlyList<GesHandleChange> Changes { get; }
 }
 
 /// <summary>Receives the events of an end during its poll.</summary>
@@ -237,6 +265,7 @@ internal static class GesNetworkEnds
         GesNetworkEventKind.ChangeAnswered => GesNetworkEndEventKind.ChangeAnswered,
         GesNetworkEventKind.CompensationRequested => GesNetworkEndEventKind.CompensationRequested,
         GesNetworkEventKind.CompensationAnswered => GesNetworkEndEventKind.CompensationAnswered,
+        GesNetworkEventKind.SubscriptionRefused => GesNetworkEndEventKind.SubscriptionRefused,
         _ => GesNetworkEndEventKind.TransferCancelled,
     };
 

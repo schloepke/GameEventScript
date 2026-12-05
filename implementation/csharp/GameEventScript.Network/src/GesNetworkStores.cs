@@ -22,6 +22,15 @@ internal sealed class GesNetworkStoreLink
     internal const byte ChangeAnswer = 6;
     internal const byte Compensate = 7;
     internal const byte CompensationAnswer = 8;
+    internal const byte Subscribe = 9;
+    internal const byte Unsubscribe = 10;
+    internal const byte SubscriptionAnswer = 11;
+    internal const byte Pushed = 12;
+
+    // The target kinds of a subscribe frame.
+    internal const byte StoreTarget = 0;
+    internal const byte RootTarget = 1;
+    internal const byte EntryTarget = 2;
 
     // The longest module name of an index request, in UTF-8 bytes.
     internal const int MaxModuleBytes = 256;
@@ -59,8 +68,25 @@ internal sealed class GesNetworkStoreLink
 
     internal int Party { get; set; }
 
-    // Owner: the version and encoding of every entry the receiver holds, by entry id.
-    internal Dictionary<string, (GesHash32 Version, byte[] Encoded)> Held { get; } = new(StringComparer.Ordinal);
+    // Owner: the identity, version and encoding of every entry the receiver holds, by entry id.
+    internal Dictionary<string, (GesHandle Identity, GesHash32 Version, byte[] Encoded)> Held { get; } = new(StringComparer.Ordinal);
+
+    // Owner: the host that counts the subscribed targets as watches of its store; null when Own named none.
+    internal GameEventScriptHost? Host { get; set; }
+
+    // Owner: the accepted subscriptions of the receiver by their number, with the encoded bytes of their initial state.
+    internal SortedDictionary<ulong, (GesSubscriptionTarget Target, long Bytes)> Subscribers { get; } = new();
+
+    // Owner: the highest subscription number the receiver used; each subscribe frame names a higher one.
+    internal ulong LastNumber { get; set; }
+
+    // Receiver: the subscriptions sent to the owner by number, accepted or still unanswered.
+    internal SortedDictionary<ulong, (GesSubscriptionTarget Target, bool Accepted)> Subscriptions { get; } = new();
+
+    // Receiver: the pages of a pushed frame received so far, and their bytes.
+    internal List<byte[]> PushedPages { get; } = [];
+
+    internal long PushedBytes { get; set; }
 
     // Owner: requests that wait for room in the send queue, in arrival order.
     internal Queue<byte[]> Deferred { get; } = new();
@@ -127,6 +153,15 @@ internal sealed class GesNetworkStoreLink
 
         return Math.Min(limit, GesNetworkOptions.MaximumBytes);
     }
+
+    // Whether a subscription target covers an entry: a store target every entry, a root target the parts with its id, an
+    // entry target its own entry.
+    internal static bool Covers(GesSubscriptionTarget target, GesHandle identity) => target.Kind switch
+    {
+        GesSubscriptionKind.Store => true,
+        GesSubscriptionKind.Root => GesHandle.KeyEquals(target.Handle!.Id, identity.Id),
+        _ => target.Handle!.Equals(identity)
+    };
 
     // Whether an entry id lies in a module: every id for the empty module name.
     internal static bool InModule(string id, string module)

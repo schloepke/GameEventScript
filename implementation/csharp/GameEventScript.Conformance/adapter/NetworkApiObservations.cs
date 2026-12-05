@@ -39,7 +39,10 @@ internal static class NetworkApiObservations
         "change",
         "answer",
         "compensate",
-        "compensationAnswer"
+        "compensationAnswer",
+        "storeSubscribe",
+        "storeUnsubscribe",
+        "storeChanged"
     ];
 
     internal static void Validate(JsonElement input)
@@ -87,6 +90,7 @@ internal static class NetworkApiObservations
         var now = 0L;
         var requests = new Dictionary<string, GesChangeRequest>(StringComparer.Ordinal);
         var compensations = new Dictionary<string, GesCompensationRequest>(StringComparer.Ordinal);
+        var owners = new Dictionary<string, Objects>(StringComparer.Ordinal);
         foreach (var step in input.GetProperty("steps").EnumerateArray())
         {
             var action = step.GetProperty("action").GetString()!;
@@ -175,7 +179,35 @@ internal static class NetworkApiObservations
                         break;
                     case "own":
                         var owned = HandleType(connection == client ? clientSet : serverSet, step.GetProperty("type").GetString()!);
-                        connection.Own(owned, new Objects(owned, step.GetProperty("objects")), step.TryGetProperty("party", out var party) ? party.GetInt32() : 0);
+                        var objects = new Objects(owned, step.GetProperty("objects"), !step.TryGetProperty("enumerable", out var enumerable) || enumerable.GetBoolean());
+                        owners[name + " " + owned.Name] = objects;
+                        connection.Own(owned, objects, step.TryGetProperty("party", out var party) ? party.GetInt32() : 0);
+                        break;
+                    case "storeSubscribe":
+                        trace.Add($"{name} storeSubscribe {(connection.ChangeRoute.Subscribe(Target(connection == client ? clientSet : serverSet, step)) ? "true" : "false")}");
+                        break;
+                    case "storeUnsubscribe":
+                        connection.ChangeRoute.Unsubscribe(Target(connection == client ? clientSet : serverSet, step));
+                        trace.Add($"{name} storeUnsubscribe");
+                        break;
+                    case "storeChanged":
+                        var changedType = HandleType(connection == client ? clientSet : serverSet, step.GetProperty("type").GetString()!);
+                        if (!owners.TryGetValue(name + " " + changedType.Name, out var changedObjects)) throw new ArgumentException("The side owns no objects of the type.");
+                        var created = new List<GesHandle>();
+                        var changedHandles = new List<GesHandle>();
+                        var removed = new List<GesHandle>();
+                        if (step.TryGetProperty("set", out var setObjects))
+                            foreach (var raw in setObjects.EnumerateArray()) (changedObjects.Set(changedType, raw) ? created : changedHandles).Add(Handle(changedType, raw));
+                        if (step.TryGetProperty("remove", out var removeObjects))
+                            foreach (var raw in removeObjects.EnumerateArray())
+                            {
+                                var handle = Handle(changedType, raw);
+                                changedObjects.Remove(handle);
+                                removed.Add(handle);
+                            }
+
+                        connection.StoreListener.StoreChanged(changedType.Name, created, changedHandles, removed);
+                        trace.Add($"{name} storeChanged");
                         break;
                     case "fetch":
                         var fetched = HandleType(connection == client ? clientSet : serverSet, step.GetProperty("type").GetString()!);
@@ -319,23 +351,50 @@ internal static class NetworkApiObservations
             ? version.AsInteger().ToString(System.Globalization.CultureInfo.InvariantCulture)
             : Convert.ToHexString(version.AsBytes()).ToLowerInvariant();
 
+    // The target of a store subscription step: {"type"} for the store, with "root" for a root's parts or "handle" for one entry.
+    private static GesSubscriptionTarget Target(GesSchemaSet set, JsonElement step)
+    {
+        var type = HandleType(set, step.GetProperty("type").GetString()!);
+        if (step.TryGetProperty("handle", out var handle)) return GesSubscriptionTarget.ForHandle(Handle(type, handle), false);
+        if (step.TryGetProperty("root", out var root) && type.Root is { } rootType)
+        {
+            var rootHandle = GesHandle.Create(rootType.Name, KeyValue(root));
+            return GesSubscriptionTarget.ForHandle(type.IsKeyed ? GesHandle.CreateKeyed(type.Name, rootHandle) : GesHandle.CreateAttached(type.Name, rootHandle), true);
+        }
+
+        return GesSubscriptionTarget.ForStore(type.Name);
+    }
+
     // The objects of an owner: states parsed from GES literals, an optional revision, and objects the receiver may not read.
+    // An owner that is not enumerable cannot list them.
     private sealed class Objects : IGesHandleResolver
     {
         private readonly List<GesHandle> _handles = [];
         private readonly Dictionary<GesHandle, (GesValue State, long? Revision, bool Visible)> _objects = [];
+        private readonly bool _enumerable;
 
-        internal Objects(GesHandleType type, JsonElement objects)
+        internal Objects(GesHandleType type, JsonElement objects, bool enumerable)
         {
-            foreach (var raw in objects.EnumerateArray())
-            {
-                var handle = Handle(type, raw);
-                _handles.Add(handle);
-                _objects[handle] = (
-                    GesValue.ParseLiteral(raw.GetProperty("state").GetString()!),
-                    raw.TryGetProperty("revision", out var revision) ? revision.GetInt64() : null,
-                    !raw.TryGetProperty("visible", out var visible) || visible.GetBoolean());
-            }
+            _enumerable = enumerable;
+            foreach (var raw in objects.EnumerateArray()) Set(type, raw);
+        }
+
+        // Sets an object; true when it is new.
+        internal bool Set(GesHandleType type, JsonElement raw)
+        {
+            var handle = Handle(type, raw);
+            var created = !_objects.ContainsKey(handle);
+            if (created) _handles.Add(handle);
+            _objects[handle] = (
+                GesValue.ParseLiteral(raw.GetProperty("state").GetString()!),
+                raw.TryGetProperty("revision", out var revision) ? revision.GetInt64() : null,
+                !raw.TryGetProperty("visible", out var visible) || visible.GetBoolean());
+            return created;
+        }
+
+        internal void Remove(GesHandle handle)
+        {
+            if (_objects.Remove(handle)) _handles.Remove(handle);
         }
 
         public void Resolve(GesHandleResolveCall call)
@@ -346,7 +405,7 @@ internal static class NetworkApiObservations
             else call.SetState(entry.State);
         }
 
-        public IReadOnlyList<GesHandle>? Handles(GesHandle? root) => _handles;
+        public IReadOnlyList<GesHandle>? Handles(GesHandle? root) => _enumerable ? _handles : null;
     }
 
     private static GesNetworkOptions Options(JsonElement raw)
@@ -376,6 +435,8 @@ internal static class NetworkApiObservations
                 case "maxTransferBytes": options.MaxTransferBytes = property.Value.GetInt64(); break;
                 case "deflateTransfers": options.DeflateTransfers = property.Value.GetBoolean(); break;
                 case "maxStoreBytes": options.MaxStoreBytes = property.Value.GetInt64(); break;
+                case "maxSubscriptions": options.MaxSubscriptions = checked((int)property.Value.GetInt64()); break;
+                case "maxSubscribedBytes": options.MaxSubscribedBytes = property.Value.GetInt64(); break;
                 case "clientSecurity":
                     options.ClientSecurity = property.Value.GetString() switch
                     {
@@ -500,6 +561,11 @@ internal static class NetworkApiObservations
                     break;
                 case GesNetworkEventKind.StoreUpdated:
                     trace.Add($"{name} store {next.Route}");
+                    foreach (var change in next.Changes)
+                        trace.Add($"{name} storeChange {Camel(change.Kind.ToString())} {Key(change.Handle.Id)}{(change.Handle.HasPart ? " " + Key(change.Handle.Part) : "")}");
+                    break;
+                case GesNetworkEventKind.SubscriptionRefused:
+                    trace.Add($"{name} subscriptionRefused {next.Route} {TargetText(next.Subscription!)} {Camel(next.Refusal.ToString())}");
                     break;
                 case GesNetworkEventKind.ChangeRequested:
                     var request = next.ChangeRequest!;
@@ -528,6 +594,14 @@ internal static class NetworkApiObservations
             }
         }
     }
+
+    // A subscription target in a trace line: `store <type>`, `root <type> <id>` or `entry <type> <id>[ <part>]`.
+    private static string TargetText(GesSubscriptionTarget target) => target.Kind switch
+    {
+        GesSubscriptionKind.Store => "store " + target.TypeName,
+        GesSubscriptionKind.Root => $"root {target.TypeName} {Key(target.Handle!.Id)}",
+        _ => $"entry {target.TypeName} {Key(target.Handle!.Id)}{(target.Handle!.HasPart ? " " + Key(target.Handle.Part) : "")}"
+    };
 
     // Up to 32 bytes as hexadecimal, longer payloads as their length and FNV-1a 64 hash.
     private static string Bytes(ReadOnlySpan<byte> bytes)

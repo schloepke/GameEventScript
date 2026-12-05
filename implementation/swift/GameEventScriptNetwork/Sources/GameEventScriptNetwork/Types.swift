@@ -116,8 +116,9 @@ public enum GesNetworkEventKind: Sendable, Equatable {
     /// A tick is complete: the message events of its changed members precede it. `GesNetworkEvent.tickNumber` tells
     /// its number.
     case tick
-    /// A receiver store changed: entries of a fetch, a resolve or sending state arrived. `GesNetworkEvent.route` tells the
-    /// store's index in `GesBoundNetwork.stores`.
+    /// A receiver store changed: entries of a fetch, a resolve, sending state or a store subscription arrived.
+    /// `GesNetworkEvent.route` tells the store's index in `GesBoundNetwork.stores`; `GesNetworkEvent.changes` holds the
+    /// changes a host passes to `GameEventScriptHost.reportChanges(_:_:)` for its cache watchers.
     case storeUpdated
     /// The other side sent a change request to stores this side owns and accepts changes for: `GesNetworkEvent.changeRequest`
     /// holds it, for `GameEventScriptHost.submitChangeRequest(_:sink:)` with `GesNetworkConnection.changeAnswers`.
@@ -137,6 +138,11 @@ public enum GesNetworkEventKind: Sendable, Equatable {
     /// `GameEventScriptHost.receiveCompensationAnswer(_:reason:)`. `GesNetworkEvent.route` tells the store index of the
     /// request's first operation.
     case compensationAnswered
+    /// The owner or this side's cache refused a store subscription this side sent through `GesNetworkConnection.changeRoute`
+    /// (specs/Network.md#store-subscriptions): `GesNetworkEvent.subscription` and `GesNetworkEvent.refusal` are the
+    /// arguments of `GameEventScriptHost.refuseSubscription(_:reason:)`. `GesNetworkEvent.route` tells the store index of
+    /// the target's type.
+    case subscriptionRefused
 }
 
 /// One event of a connection.
@@ -178,6 +184,15 @@ public struct GesNetworkEvent {
     public var conflicts = 0
     /// The request of a `GesNetworkEventKind.compensationRequested` event; nil for other events.
     public var compensationRequest: GesCompensationRequest? = nil
+    /// The target of a `GesNetworkEventKind.subscriptionRefused` event; nil for other events.
+    public var subscription: GesSubscriptionTarget? = nil
+    /// Why a `GesNetworkEventKind.subscriptionRefused` event's subscription was refused; `GesSubscriptionRefusal.limit`
+    /// for other events.
+    public var refusal: GesSubscriptionRefusal = .limit
+    /// The changes of a `GesNetworkEventKind.storeUpdated` event's cache in handle order, for the cache watchers
+    /// (specs/Network.md#store-subscriptions): a pushed frame creates, changes and removes entries; other entries that
+    /// arrive change an entry the cache held at another version; an eviction changes nothing. Empty for other events.
+    public var changes: [GesHandleChange] = []
 }
 
 /// The limits and timings of a connection. Times are microseconds.
@@ -206,6 +221,12 @@ public struct GesNetworkOptions: Sendable, Equatable {
     /// The limit of the encoded entry bytes all receiver stores of a connection hold together, 1 to 1073741824. The
     /// default is 67108864.
     public var maxStoreBytes: Int64 = GesNetworkOptions.defaultStoreBytes
+    /// How many store subscriptions the other side may hold at once on the stores this side owns, 0 to 1048576
+    /// (specs/Network.md#store-subscriptions). The default is 256.
+    public var maxSubscriptions = GesNetworkOptions.defaultSubscriptions
+    /// The encoded entry bytes the initial states of the other side's store subscriptions may hold together, 0 to
+    /// 1073741824, checked when a subscription arrives; later growth is never refused. The default is 67108864.
+    public var maxSubscribedBytes: Int64 = GesNetworkOptions.defaultStoreBytes
     /// The bytes per second this side sends, 0 to 1073741824; 0 sends without a budget.
     public var sendBudgetBytesPerSecond: Int64 = 0
     /// The baseline limit this side announces, 0 to 1073741824: the full record bytes a topic's ring of recent states
@@ -288,6 +309,8 @@ public struct GesNetworkOptions: Sendable, Equatable {
     static let defaultBaselineBytes: Int64 = 65536
     static let defaultTransferBytes: Int64 = 67_108_864
     static let defaultStoreBytes: Int64 = 67_108_864
+    static let defaultSubscriptions = 256
+    static let maximumSubscriptions = 1_048_576
 
     // The largest byte limits and send budget, frame rate and time interval in microseconds.
     static let maximumBytes: Int64 = 1 << 30
@@ -305,6 +328,8 @@ public struct GesNetworkOptions: Sendable, Equatable {
         if !(1...Self.maximumFramesPerSecond).contains(maxFramesPerSecond) { throw GesApiError.invalidArgument("The frame rate is 1 to 1000000 frames per second.") }
         if let maxSendQueueBytes, !(1...Self.maximumBytes).contains(maxSendQueueBytes) { throw GesApiError.invalidArgument("The send queue limit is 1 to 1073741824 bytes.") }
         if !(1...Self.maximumBytes).contains(maxStoreBytes) { throw GesApiError.invalidArgument("The store limit is 1 to 1073741824 bytes.") }
+        if !(0...Self.maximumSubscriptions).contains(maxSubscriptions) { throw GesApiError.invalidArgument("The subscription limit is 0 to 1048576.") }
+        if !(0...Self.maximumBytes).contains(maxSubscribedBytes) { throw GesApiError.invalidArgument("The subscribed bytes limit is 0 to 1073741824 bytes.") }
         if !(0...Self.maximumInterval).contains(timeoutMicroseconds) { throw GesApiError.invalidArgument("The timeout is 0 to 3600000000 microseconds.") }
         if !(0...Self.maximumInterval).contains(keepaliveMicroseconds) { throw GesApiError.invalidArgument("The keepalive is 0 to 3600000000 microseconds.") }
         if !(0...Self.maximumInterval).contains(ackDelayMicroseconds) { throw GesApiError.invalidArgument("The acknowledgement delay is 0 to 3600000000 microseconds.") }

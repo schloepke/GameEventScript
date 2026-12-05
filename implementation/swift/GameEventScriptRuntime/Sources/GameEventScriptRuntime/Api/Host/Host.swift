@@ -1796,6 +1796,39 @@ extension GameEventScriptHost {
         storage.events.removeAll(keepingCapacity: true)
     }
 
+    // Fires the deferred sends that watch a cache with the changes the embedding reported of it: sends in setup order,
+    // entries in key order, like the commits of an owned store (specs/HostRuntime.md#subscriptions).
+    fileprivate func fireCacheWatchers(_ changes: [GesHandleChange]) {
+        if watchers.isEmpty { return }
+        var ordered = changes.filter { storage.store($0.handle.typeName) == nil }
+        if ordered.count > 1 { ordered.sort { GesHandle.compare($0.handle, $1.handle) < 0 } }
+        firingWatchers.removeAll(keepingCapacity: true)
+        firingWatchers.append(contentsOf: watchers)
+        for position in firingWatchers.indices {
+            let watcher = firingWatchers[position]
+            if watcher.store != nil || watcher.mode == .transaction { continue }
+            var index = 0
+            while index < ordered.count && watcher.watching {
+                let change = ordered[index]
+                index += 1
+                if change.handle.typeName != watcher.typeName || !Self.matches(watcher, change.handle) { continue }
+                let removal = change.kind == .removed
+                let fires: Bool =
+                    switch watcher.condition {
+                    case .change: !removal
+                    case .creation: change.kind == .created
+                    default: removal
+                    }
+                if fires {
+                    fire(watcher, change.handle, removal: removal)
+                } else if removal && watcher.every && watcher.mode == .entry && watcher.condition == .change {
+                    endWatching(watcher)
+                }
+            }
+        }
+        firingWatchers.removeAll(keepingCapacity: true)
+    }
+
     // Through a filtered projection an entry enters the view with a creation, leaves it with a removal and changes while it
     // stays a member (specs/HostRuntime.md#deferred-sends). An entry whose state the source hides keeps its membership.
     private func fireView(_ watcher: GesWatcher, _ store: GesInternalStore, _ view: GesSchema, _ change: GesStoreEvent) {
@@ -2042,18 +2075,22 @@ extension GameEventScriptHost {
     /// `executeFrame`, between messages, forgets the states the host read of these entries and fires the deferred sends
     /// that watch them, once for the whole batch, as for one committed transaction. It writes no transaction log entry.
     /// A source reports only changes it made itself, never those it took through `GesHandleSource.commit(_:)`; an empty
-    /// batch fires nothing.
+    /// batch fires nothing. For a type the host caches through a change route, the embedding reports the changes a network
+    /// connection applied to the cache (specs/HostRuntime.md#subscriptions); they fire only the deferred sends that watch the
+    /// cache.
     ///
     /// - Parameter changes: The changes; versions, refs and projections of their handles are ignored. The host copies them.
-    /// - Throws: ``GesApiError/invalidArgument(_:)`` when a change names a type the host does not read from a native source.
+    /// - Throws: ``GesApiError/invalidArgument(_:)`` when a change names a type the host neither reads from a native source
+    ///   nor caches through a change route.
     public func reportChanges(_ changes: [GesHandleChange]) throws(GesApiError) {
         if changes.isEmpty { return }
         var batch: [GesHandleChange] = []
         batch.reserveCapacity(changes.count)
         for change in changes {
             let handle = change.handle
-            guard storage.store(handle.typeName)?.source != nil else {
-                throw GesApiError.invalidArgument("The handle type \(handle.typeName) has no native source in this host.")
+            let store = storage.store(handle.typeName)
+            guard store?.source != nil || (store == nil && storage.routed(handle.typeName) != nil) else {
+                throw GesApiError.invalidArgument("The handle type \(handle.typeName) has neither a native source nor a change route in this host.")
             }
             let key = handle.hasVersion || !handle.ref.isNothing || !handle.projection.isEmpty ? handle.withView(.nothing, "") : handle
             batch.append(GesHandleChange(kind: change.kind, handle: key))
@@ -2125,8 +2162,14 @@ extension GameEventScriptHost {
         let batches = reports
         reports.removeAll()
         for batch in batches {
+            var cached = false
             for change in batch {
-                guard let store = storage.store(change.handle.typeName) else { continue }
+                guard let store = storage.store(change.handle.typeName) else {
+                    // A change of a cache forgets the read state and fires the sends that watch the cache.
+                    vm?.forgetHandleState(change.handle, -1, change.kind != .changed)
+                    cached = true
+                    continue
+                }
                 store.reported = true
                 vm?.forgetHandleState(change.handle, -1, change.kind != .changed)
                 if !store.recordsEvents { continue }
@@ -2139,6 +2182,7 @@ extension GameEventScriptHost {
                 storage.events.append(.init(store: store, key: change.handle, kind: kind))
             }
             fireStoreWatchers()
+            if cached { fireCacheWatchers(batch) }
         }
     }
 

@@ -253,6 +253,40 @@ public sealed partial class GameEventScriptHost
         events.Clear();
     }
 
+    // Fires the deferred sends that watch a cache with the changes the embedding reported of it: sends in setup order,
+    // entries in key order, like the commits of an owned store (specs/HostRuntime.md#subscriptions).
+    private void FireCacheWatchers(GesHandleChange[] changes)
+    {
+        if (_watchers is not { Count: > 0 } watchers) return;
+        var ordered = new List<GesHandleChange>(changes.Length);
+        foreach (var change in changes)
+            if (Storage.Store(change.Handle.TypeName) is null) ordered.Add(change);
+        if (ordered.Count > 1) ordered.Sort(static (left, right) => left.Handle.CompareTo(right.Handle));
+        var snapshot = _firingWatchers;
+        snapshot.Clear();
+        snapshot.AddRange(watchers);
+        foreach (var watcher in snapshot)
+        {
+            if (watcher.Store is not null || watcher.Mode == GesWatchMode.Transaction) continue;
+            for (var index = 0; index < ordered.Count && watcher.Watching; index++)
+            {
+                var change = ordered[index];
+                if (!string.Equals(change.Handle.TypeName, watcher.TypeName, StringComparison.Ordinal) || !Matches(watcher, change.Handle)) continue;
+                var removal = change.Kind == GesHandleChangeKind.Removed;
+                var fires = watcher.Condition switch
+                {
+                    GesWatchCondition.Change => !removal,
+                    GesWatchCondition.Creation => change.Kind == GesHandleChangeKind.Created,
+                    _ => removal
+                };
+                if (fires) Fire(watcher, change.Handle, removal);
+                else if (removal && watcher.Every && watcher.Mode == GesWatchMode.Entry && watcher.Condition == GesWatchCondition.Change) EndWatching(watcher);
+            }
+        }
+
+        snapshot.Clear();
+    }
+
     // Through a filtered projection an entry enters the view with a creation, leaves it with a removal and changes while it
     // stays a member (specs/HostRuntime.md#deferred-sends). An entry whose state the source hides keeps its membership.
     private void FireView(GesWatcher watcher, GesInternalStore store, GesSchema view, GesStoreEvent change)

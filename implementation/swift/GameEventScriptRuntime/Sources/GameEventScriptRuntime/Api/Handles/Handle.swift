@@ -204,7 +204,13 @@ public final class GesHandle: Hashable, Comparable, @unchecked Sendable, CustomS
         return version
     }
 
-    static func keyEquals(_ left: GesValue, _ right: GesValue) -> Bool {
+    /// Whether two handle keys are equal: integers by value, Texts by Unicode scalars.
+    /// - Parameters:
+    ///   - left: One id or part.
+    ///   - right: The other id or part.
+    /// - Returns: Whether they name the same key.
+    @_spi(Network)
+    public static func keyEquals(_ left: GesValue, _ right: GesValue) -> Bool {
         guard left.valueKind == right.valueKind else { return false }
         switch left.valueKind {
         case .integer: return left.asInteger == right.asInteger

@@ -10,7 +10,7 @@ SIDES = ('client', 'server')
 STATES = {'hello', 'awaitHello', 'awaitAccept', 'connected', 'closed'}
 OPTIONS = {'transport', 'maxPacketBytes', 'maxPendingReceiveBytes', 'maxFramesPerSecond', 'maxSendQueueBytes',
            'timeoutMicroseconds', 'keepaliveMicroseconds', 'ackDelayMicroseconds', 'sendBudgetBytesPerSecond', 'maxBaselineBytes',
-           'maxTransferBytes', 'maxStoreBytes', 'deflateTransfers', 'clientSecurity', 'serverSecurity', 'key', 'serverPublicKey', 'testKeySeed'}
+           'maxTransferBytes', 'maxStoreBytes', 'maxSubscriptions', 'maxSubscribedBytes', 'deflateTransfers', 'clientSecurity', 'serverSecurity', 'key', 'serverPublicKey', 'testKeySeed'}
 # The corpus default: a case states the security it tests, while the API requires one on each side.
 DEFAULT_SECURITY = 'none'
 SECURITY = ('none', 'encrypted', 'verified')
@@ -18,7 +18,8 @@ CLIENT_SECURITY = ('none', 'development', 'pinned')
 SERVER_SECURITY = ('none', 'key')
 STEPS = {'advance', 'accept', 'refuse', 'close', 'send', 'receive', 'transmit', 'transportClosed', 'budget',
          'publish', 'subscribe', 'unsubscribe', 'deliver', 'cookie', 'cancel', 'beginTick', 'include', 'endTick',
-         'own', 'fetch', 'resolve', 'read', 'list', 'change', 'answer', 'compensate', 'compensationAnswer'}
+         'own', 'fetch', 'resolve', 'read', 'list', 'change', 'answer', 'compensate', 'compensationAnswer',
+         'storeSubscribe', 'storeUnsubscribe', 'storeChanged'}
 TRANSPORTS = ('message', 'stream', 'datagram')
 LINK_FIELDS = {'seed', 'latencyMicroseconds', 'jitterMicroseconds', 'lossPerMille', 'duplicatePerMille', 'reorder'}
 SIDE_FIELDS = {'state', 'security', 'roundTripMicroseconds', 'queuedSendBytes', 'pendingReceiveBytes'}
@@ -55,6 +56,22 @@ def side(raw):
     if raw not in SIDES:
         raise InvalidDocument('Expected client or server')
     return raw
+
+
+def owned_objects(objects):
+    if not isinstance(objects, list):
+        raise InvalidDocument('An own step lists objects')
+    for item in objects:
+        closed(item, {'id', 'part', 'state', 'revision', 'visible'}, 'owned object')
+        key(item.get('id'), 'object id')
+        if 'part' in item:
+            key(item['part'], 'object part')
+        text(item.get('state'), 'object state')
+        if 'revision' in item:
+            integer(item['revision'], 'revision', -2**63, 2**63 - 1)
+        if 'visible' in item and type(item['visible']) is not bool:
+            raise InvalidDocument('visible is true or false')
+    return objects
 
 
 def sources(raw, label):
@@ -144,24 +161,47 @@ def step(raw):
         return result
     if name == 'own':
         # Registers an owner's objects of a store: GES literal states, a revision for revision types, invisible objects.
-        closed(value, {'side', 'type', 'objects', 'party'}, 'own step')
-        objects = value.get('objects')
-        if not isinstance(objects, list):
-            raise InvalidDocument('An own step lists objects')
-        for item in objects:
-            closed(item, {'id', 'part', 'state', 'revision', 'visible'}, 'owned object')
-            key(item.get('id'), 'object id')
-            if 'part' in item:
-                key(item['part'], 'object part')
-            text(item.get('state'), 'object state')
-            if 'revision' in item:
-                integer(item['revision'], 'revision', -2**63, 2**63 - 1)
-            if 'visible' in item and type(item['visible']) is not bool:
-                raise InvalidDocument('visible is true or false')
-        result = {'action': name, 'side': side(value.get('side')), 'type': text(value.get('type'), 'handle type'), 'objects': objects}
+        # An owner that is not enumerable cannot list its entries.
+        closed(value, {'side', 'type', 'objects', 'party', 'enumerable'}, 'own step')
+        result = {'action': name, 'side': side(value.get('side')), 'type': text(value.get('type'), 'handle type'), 'objects': owned_objects(value.get('objects'))}
         if 'party' in value:
             # The party of the resolve calls and, for a store that accepts changes, the author of the other side's requests.
             result['party'] = integer(value['party'], 'party', -2**31, 2**31 - 1)
+        if 'enumerable' in value:
+            if type(value['enumerable']) is not bool:
+                raise InvalidDocument('enumerable is true or false')
+            result['enumerable'] = value['enumerable']
+        return result
+    if name in ('storeSubscribe', 'storeUnsubscribe'):
+        # A store subscription through the side's change route: the whole store, a root's parts or one entry.
+        closed(value, {'side', 'type', 'root', 'handle'}, name + ' step')
+        result = {'action': name, 'side': side(value.get('side')), 'type': text(value.get('type'), 'handle type')}
+        if 'root' in value and 'handle' in value:
+            raise InvalidDocument('A subscription step names a root or a handle')
+        if 'root' in value:
+            result['root'] = key(value['root'], 'root id')
+        if 'handle' in value:
+            closed(value['handle'], {'id', 'part'}, 'subscribed handle')
+            key(value['handle'].get('id'), 'handle id')
+            if 'part' in value['handle']:
+                key(value['handle']['part'], 'handle part')
+            result['handle'] = value['handle']
+        return result
+    if name == 'storeChanged':
+        # A commit of the owner's store: objects set and handles removed, reported to the side's store listener.
+        closed(value, {'side', 'type', 'set', 'remove'}, 'storeChanged step')
+        result = {'action': name, 'side': side(value.get('side')), 'type': text(value.get('type'), 'handle type')}
+        if 'set' in value:
+            result['set'] = owned_objects(value['set'])
+        if 'remove' in value:
+            if not isinstance(value['remove'], list):
+                raise InvalidDocument('A storeChanged step lists removed handles')
+            for item in value['remove']:
+                closed(item, {'id', 'part'}, 'removed handle')
+                key(item.get('id'), 'handle id')
+                if 'part' in item:
+                    key(item['part'], 'handle part')
+            result['remove'] = value['remove']
         return result
     if name == 'fetch':
         closed(value, {'side', 'type', 'module'}, 'fetch step')

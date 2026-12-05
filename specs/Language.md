@@ -1121,7 +1121,8 @@ A subscription is an expression of type `:Boolean` and may stand as a statement.
 subscription afterwards (for `unsubscribe`: when the instance held it), and false otherwise, without effect. A
 subscription belongs to the subscribing Program instance and ends with it. The host's own store needs none: a
 subscription of a type the host owns does nothing and yields true. Version, reference and projection of a handle are
-ignored, since a subscription always covers whole entries.
+ignored, since a subscription always covers whole entries. The owner may refuse a subscription, for example at a
+limit; a refusal ends it for every instance of the host, and a later `subscribe` asks again.
 
 Where the compiler knows the operand's type and it cannot be subscribed (a value that is not a handle, `@Transaction`
 or `@Conflict`, a type without state, or the store form with a projection such as `@Target(:Named)`), the subscription

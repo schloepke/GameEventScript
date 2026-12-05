@@ -199,6 +199,8 @@ public sealed partial class GesNetworkConnection
         }
 
         _maxStoreBytes = options.MaxStoreBytes;
+        _maxSubscriptions = options.MaxSubscriptions;
+        _maxSubscribedBytes = options.MaxSubscribedBytes;
         _lastRecords = new byte[]?[_routeCount];
         _lastLengths = new int[_routeCount];
         _hasLast = new bool[_routeCount];
@@ -539,13 +541,16 @@ public sealed partial class GesNetworkConnection
             entry.ByPeer,
             entry.Kind == GesNetworkEventKind.Tick || answer ? -1 : entry.TransferId,
             answer ? 0 : entry.Bytes,
-            answer ? 0 : entry.Total,
+            answer || entry.Kind == GesNetworkEventKind.SubscriptionRefused ? 0 : entry.Total,
             entry.Kind == GesNetworkEventKind.Tick ? entry.TransferId : -1,
             entry.Item as GameEventScript.Api.GesChangeRequest,
             answer ? entry.Bytes : 0,
             answer ? (GameEventScript.Api.GesTransactionReason)entry.Total : GameEventScript.Api.GesTransactionReason.None,
             entry.Kind == GesNetworkEventKind.ChangeAnswered ? entry.TransferId : 0,
-            entry.Item as GameEventScript.Api.GesCompensationRequest);
+            entry.Item as GameEventScript.Api.GesCompensationRequest,
+            entry.Item as GameEventScript.Api.GesSubscriptionTarget,
+            entry.Kind == GesNetworkEventKind.SubscriptionRefused ? (GameEventScript.Api.GesSubscriptionRefusal)entry.Total : GameEventScript.Api.GesSubscriptionRefusal.Limit,
+            entry.Item as GameEventScript.Api.GesHandleChange[]);
         // A taken event keeps no request alive.
         if (entry.Item is not null) _events[_eventHead - 1] = default;
         return next;
@@ -576,6 +581,7 @@ public sealed partial class GesNetworkConnection
         State = GesNetworkState.Closed;
         DropSending();
         NotifyStoreWaiters();
+        EndStoreSubscriptions();
         string reported = string.Empty;
         if (sendPacket)
         {

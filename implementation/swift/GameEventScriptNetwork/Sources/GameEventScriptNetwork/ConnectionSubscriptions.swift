@@ -1,0 +1,280 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+
+@_spi(Network) import GameEventScriptRuntime
+
+// Store subscriptions across a connection (specs/Network.md#store-subscriptions): the receiver asks the owner to keep a
+// target of its cache current; the owner answers with the initial state and then pushes each change of a covered entry.
+extension GesNetworkConnection {
+    private typealias Link = GesNetworkStoreLink
+
+    // The answers of a subscribe frame on the wire.
+    private static let subscriptionAccepted: UInt8 = 0
+    private static let subscriptionLimit: UInt8 = 1
+    private static let subscriptionNotVisible: UInt8 = 2
+    private static let subscriptionNotEnumerable: UInt8 = 3
+
+    /// The listener an owner host registers with `withStoreListener` for each store this side owns: after each commit or
+    /// report it pushes the changed entries the other side's store subscriptions cover as one pushed frame
+    /// (specs/Network.md#store-subscriptions). A push that does not fit the send queue or a resolver that fails closes the
+    /// connection as an answer does.
+    public var storeListener: any GesStoreListener { changeEnd }
+
+    // Receiver: sends a subscribe frame for a target of a store this side receives. False when the owner cannot be asked.
+    func sendSubscribe(_ target: GesSubscriptionTarget) -> Bool {
+        guard state == .connected, let store = network.findStore(target.typeName) else { return false }
+        let link = storeLinks[store.index]
+        if link.owner { return false }
+        let kind = target.kind == .store ? Link.storeTarget : target.kind == .root ? Link.rootTarget : Link.entryTarget
+        // A root needs a type with a part, an entry the part its type has; the owner would close the connection otherwise.
+        if kind == Link.rootTarget && link.type.part == nil || kind == Link.entryTarget && target.handle!.hasPart != (link.type.part != nil) { return false }
+        let number = subscriptionNumber + 1
+        storeFrame.clear()
+        storeFrame.writeByte(Link.subscribe)
+        storeFrame.writeVarint(number)
+        storeFrame.writeByte(kind)
+        if let handle = target.handle { GesEntryDelta.writeIdentity(storeFrame, handle) }
+        if !hasStoreRoom(storeFrame.length, true) { return false }
+        enqueueStoreFrame(store.index)
+        subscriptionNumber = number
+        link.subscriptions[number] = (target, false)
+        return true
+    }
+
+    // Receiver: ends a subscription and tells the owner, if it can still be told.
+    func sendUnsubscribe(_ target: GesSubscriptionTarget) {
+        guard let store = network.findStore(target.typeName) else { return }
+        let link = storeLinks[store.index]
+        guard let number = link.subscriptions.keys.sorted().first(where: { link.subscriptions[$0]!.target == target }) else { return }
+        link.subscriptions.removeValue(forKey: number)
+        if state == .connected && !writeUnsubscribe(store.index, number) { _ = fail(GesNetworkCodes.queueFull) }
+    }
+
+    private func writeUnsubscribe(_ index: Int, _ number: UInt64) -> Bool {
+        storeFrame.clear()
+        storeFrame.writeByte(Link.unsubscribe)
+        storeFrame.writeVarint(number)
+        if !hasStoreRoom(storeFrame.length, false) { return false }
+        enqueueStoreFrame(index)
+        return true
+    }
+
+    // Owner: reads a subscribe frame and answers it with the initial state and the answer frame.
+    func serveSubscribe(_ index: Int, _ link: GesNetworkStoreLink, _ message: [UInt8]) throws(GesWireError) -> Bool {
+        var cursor = GesWireCursor(Array(message[1...]))
+        let number = try cursor.readVarint()
+        if number <= link.lastNumber { return fail(GesNetworkCodes.malformed) }
+        link.lastNumber = number
+        let target: GesSubscriptionTarget?
+        switch try cursor.readByte() {
+        case Link.storeTarget: target = try? GesSubscriptionTarget.forStore(link.type.name)
+        case Link.rootTarget: target = try? GesSubscriptionTarget.forHandle(try GesEntryDelta.readRoot(&cursor, link.type), root: true)
+        case Link.entryTarget: target = try? GesSubscriptionTarget.forHandle(try GesEntryDelta.readIdentity(&cursor, link.type), root: false)
+        default: target = nil
+        }
+
+        guard let target, cursor.atEnd else { return fail(GesNetworkCodes.malformed) }
+        return serving(link) { try subscribe(index, link, number, target) }
+    }
+
+    private func subscribe(_ index: Int, _ link: GesNetworkStoreLink, _ number: UInt64, _ target: GesSubscriptionTarget) throws -> Bool {
+        guard let binding = link.binding else { return writeSubscriptionAnswer(index, number, Self.subscriptionNotVisible) }
+        var identities: [GesHandle] = []
+        if target.kind == .entry {
+            identities.append(target.handle!)
+        } else {
+            guard let handles = try GesHandleStates.handles(binding, nil) else { return writeSubscriptionAnswer(index, number, Self.subscriptionNotEnumerable) }
+            for handle in handles {
+                if handle.typeName != link.type.name { throw GesHandleStates.invalidHandles(link.type, "a handle of another type") }
+                let identity = handle.withView(.nothing, "")
+                if Link.covers(target, identity) { identities.append(identity) }
+            }
+
+            // What the receiver holds and the owner no longer lists is removed by the initial state.
+            for holding in link.held.values where Link.covers(target, holding.identity) { identities.append(holding.identity) }
+            identities = Self.sortedUnique(identities)
+        }
+
+        try resolveStates(link, binding, identities)
+        if target.kind == .entry && storeStates[0].notVisible { return writeSubscriptionAnswer(index, number, Self.subscriptionNotVisible) }
+        if target.kind != .entry {
+            // The initial state lists the visible entries and markers only for what the receiver holds.
+            var kept = 0
+            for position in 0..<identities.count {
+                if storeStates[position].state.isNothing && link.held[.init(GesStore.entryId(identities[position]))] == nil { continue }
+                identities[kept] = identities[position]
+                storeStates[kept] = storeStates[position]
+                kept += 1
+            }
+
+            identities.removeSubrange(kept...)
+            storeStates.removeSubrange(kept...)
+        }
+
+        var bytes: Int64 = 0
+        for state in storeStates where !state.state.isNothing {
+            bytes += Int64(try GesSchemaValues.encode(link.store.boundView, state.state, bufferSize: link.scratchLength).count)
+        }
+
+        if subscriberCount >= maxSubscriptions || subscribedBytes + bytes > maxSubscribedBytes { return writeSubscriptionAnswer(index, number, Self.subscriptionLimit) }
+        guard try serveEntries(index, link, identities, false, Link.entries, resolved: true), writeSubscriptionAnswer(index, number, Self.subscriptionAccepted) else { return false }
+        link.subscribers[number] = (target, bytes)
+        subscriberCount += 1
+        subscribedBytes += bytes
+        link.host?.holdOwned(target)
+        return true
+    }
+
+    private static func sortedUnique(_ identities: [GesHandle]) -> [GesHandle] {
+        var sorted = identities
+        sorted.sort { GesEntryDelta.compare($0, $1) < 0 }
+        var kept = 0
+        for position in 0..<sorted.count where kept == 0 || GesEntryDelta.compare(sorted[kept - 1], sorted[position]) != 0 {
+            sorted[kept] = sorted[position]
+            kept += 1
+        }
+        sorted.removeSubrange(kept...)
+        return sorted
+    }
+
+    private func writeSubscriptionAnswer(_ index: Int, _ number: UInt64, _ answer: UInt8) -> Bool {
+        storeFrame.clear()
+        storeFrame.writeByte(Link.subscriptionAnswer)
+        storeFrame.writeVarint(number)
+        storeFrame.writeByte(answer)
+        return enqueueOwnerFrame(index)
+    }
+
+    // Owner: ends a subscription; a number without one, such as a refused subscription's, is ignored.
+    func serveUnsubscribe(_ link: GesNetworkStoreLink, _ message: [UInt8]) throws(GesWireError) -> Bool {
+        var cursor = GesWireCursor(Array(message[1...]))
+        let number = try cursor.readVarint()
+        if !cursor.atEnd || number > link.lastNumber { return fail(GesNetworkCodes.malformed) }
+        if let subscriber = link.subscribers.removeValue(forKey: number) { releaseSubscriber(link, subscriber) }
+        return true
+    }
+
+    private func releaseSubscriber(_ link: GesNetworkStoreLink, _ subscriber: (target: GesSubscriptionTarget, bytes: Int64)) {
+        subscriberCount -= 1
+        subscribedBytes -= subscriber.bytes
+        link.host?.releaseOwned(subscriber.target)
+    }
+
+    // Owner: pushes the changed entries of a store that the receiver's subscriptions cover as one pushed frame.
+    func pushChanges(_ typeName: String, _ created: [GesHandle], _ changed: [GesHandle], _ removed: [GesHandle]) {
+        guard state == .connected, let store = network.findStore(typeName) else { return }
+        let index = store.index
+        let link = storeLinks[index]
+        if !link.owner || link.binding == nil || link.subscribers.isEmpty { return }
+        var identities: [GesHandle] = []
+        Self.addCovered(link, created, &identities)
+        Self.addCovered(link, changed, &identities)
+        Self.addCovered(link, removed, &identities)
+        if identities.isEmpty { return }
+        let unique = Self.sortedUnique(identities)
+        _ = serving(link) { try serveEntries(index, link, unique, true, Link.pushed) }
+    }
+
+    private static func addCovered(_ link: GesNetworkStoreLink, _ handles: [GesHandle], _ identities: inout [GesHandle]) {
+        for handle in handles where handle.typeName == link.type.name {
+            let identity = handle.withView(.nothing, "")
+            if link.subscribers.values.contains(where: { Link.covers($0.target, identity) }) { identities.append(identity) }
+        }
+    }
+
+    // Receiver: reads the owner's answer to a subscription; a refusal ends it and is reported.
+    func receiveSubscriptionAnswer(_ index: Int, _ link: GesNetworkStoreLink, _ message: [UInt8]) throws(GesWireError) -> Bool {
+        var cursor = GesWireCursor(Array(message[1...]))
+        let number = try cursor.readVarint()
+        let answer = try cursor.readByte()
+        if !cursor.atEnd || answer > Self.subscriptionNotEnumerable || number == 0 || number > subscriptionNumber { return fail(GesNetworkCodes.malformed) }
+        // An answer to a subscription this side ended already is ignored.
+        guard let subscription = link.subscriptions[number] else { return true }
+        if answer == Self.subscriptionAccepted {
+            link.subscriptions[number] = (subscription.target, true)
+            return true
+        }
+
+        link.subscriptions.removeValue(forKey: number)
+        let refusal: GesSubscriptionRefusal = answer == Self.subscriptionLimit ? .limit : answer == Self.subscriptionNotVisible ? .notVisible : .notEnumerable
+        return addSubscriptionRefused(index, subscription.target, refusal)
+    }
+
+    private func addSubscriptionRefused(_ index: Int, _ target: GesSubscriptionTarget, _ refusal: GesSubscriptionRefusal) -> Bool {
+        reserveEvent(.subscriptionRefused, index, 0, .none, "", "", false, -1, 0, Self.refusalCode(refusal), subscription: target) != nil || fail(GesNetworkCodes.queueFull)
+    }
+
+    // The refusal of a subscriptionRefused event travels in its total, as the C# port's enum value.
+    private static func refusalCode(_ refusal: GesSubscriptionRefusal) -> Int64 {
+        switch refusal {
+        case .limit: 0
+        case .notVisible: 1
+        case .notEnumerable: 2
+        }
+    }
+
+    static func refusal(_ total: Int64) -> GesSubscriptionRefusal {
+        switch total {
+        case 1: .notVisible
+        case 2: .notEnumerable
+        default: .limit
+        }
+    }
+
+    // Receiver: collects the pages of a pushed frame, counted against the cache bytes; the final one applies them as one state.
+    func receivePushed(_ index: Int, _ link: GesNetworkStoreLink, _ message: [UInt8]) throws -> Bool {
+        if message.count < 2 || message[1] > 1 { return fail(GesNetworkCodes.malformed) }
+        link.pushedPages.append(message)
+        link.pushedBytes += Int64(message.count)
+        storeIndexBytes += Int64(message.count)
+        if storeBytes + storeIndexBytes > maxStoreBytes { return fail(GesNetworkCodes.queueFull) }
+        if message[1] == 0 { return true }
+
+        let pages = link.pushedPages
+        link.pushedPages.removeAll()
+        storeIndexBytes -= link.pushedBytes
+        link.pushedBytes = 0
+        let received = ReceivedEntries()
+        link.misses.removeAll(keepingCapacity: true)
+        link.missIds.removeAll(keepingCapacity: true)
+        for page in pages where try !readEntries(link, page, 2, received) { return false }
+        return applyEntries(index, link, received, true)
+    }
+
+    // Receiver: whether a subscription covers an entry; accepted only counts the ones the owner accepted.
+    static func subscribed(_ link: GesNetworkStoreLink, _ identity: GesHandle, _ accepted: Bool) -> Bool {
+        link.subscriptions.values.contains { ($0.accepted || !accepted) && Link.covers($0.target, identity) }
+    }
+
+    // Receiver: when the cache cannot free enough bytes, refuses the newest subscription with limit, which makes the entries
+    // it alone covered evictable. False when there is none left to refuse or the connection closed.
+    func refuseNewestSubscription() -> Bool {
+        var newest: UInt64 = 0
+        var found = -1
+        for index in 0..<storeLinks.count {
+            let link = storeLinks[index]
+            if link.owner { continue }
+            for number in link.subscriptions.keys where number > newest {
+                newest = number
+                found = index
+            }
+        }
+
+        if found < 0 { return false }
+        let target = storeLinks[found].subscriptions.removeValue(forKey: newest)!.target
+        if !writeUnsubscribe(found, newest) { return fail(GesNetworkCodes.queueFull) }
+        return addSubscriptionRefused(found, target, .limit)
+    }
+
+    // A closed connection ends every subscription: the owner releases what its host counts, the receiver forgets them.
+    func endStoreSubscriptions() {
+        for link in storeLinks {
+            for number in link.subscribers.keys.sorted() { releaseSubscriber(link, link.subscribers[number]!) }
+            link.subscribers.removeAll()
+            link.subscriptions.removeAll()
+            link.pushedPages.removeAll()
+            storeIndexBytes -= link.pushedBytes
+            link.pushedBytes = 0
+        }
+    }
+}

@@ -18,6 +18,19 @@ public enum GesSubscriptionKind
     Entry
 }
 
+/// <summary>Why the owner or the cache refused a subscription (specs/HostRuntime.md#subscriptions).</summary>
+public enum GesSubscriptionRefusal
+{
+    /// <summary>The subscription would exceed a subscription limit of the owner or the byte limit of the cache.</summary>
+    Limit,
+
+    /// <summary>The owner does not show the target to the subscriber.</summary>
+    NotVisible,
+
+    /// <summary>The owner cannot list the entries of a store or root target.</summary>
+    NotEnumerable
+}
+
 /// <summary>
 /// The target of a store subscription that a host sends over a change route (specs/HostRuntime.md#subscriptions): a whole
 /// store, a root's parts or one entry. Two targets are equal when they cover the same entries.

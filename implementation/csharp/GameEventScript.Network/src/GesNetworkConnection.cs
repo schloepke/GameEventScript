@@ -551,7 +551,7 @@ public sealed partial class GesNetworkConnection
             entry.Item as GameEventScript.Api.GesCompensationRequest,
             entry.Item as GameEventScript.Api.GesSubscriptionTarget,
             entry.Kind == GesNetworkEventKind.SubscriptionRefused ? (GameEventScript.Api.GesSubscriptionRefusal)entry.Total : GameEventScript.Api.GesSubscriptionRefusal.Limit,
-            entry.Item as GameEventScript.Api.GesHandleChange[]);
+            entry.Item as GesNetworkStoreUpdate);
         // A taken event keeps no request alive.
         if (entry.Item is not null) _events[_eventHead - 1] = default;
         return next;

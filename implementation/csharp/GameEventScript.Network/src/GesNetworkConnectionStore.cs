@@ -36,6 +36,9 @@ public sealed partial class GesNetworkConnection
     private readonly GesHandleResolveBatch _storeBatch = new();
     private readonly List<GesHandleState> _storeStates = [];
     private readonly List<GesEntryChange> _storeChanges = [];
+
+    // The entries of the applied store that the last apply evicted, in identity order, for its update event.
+    private readonly List<GesHandle> _storeEvicted = [];
     private readonly List<GesHandle> _storeIdentities = [];
     private int _storeCount;
 
@@ -518,18 +521,20 @@ public sealed partial class GesNetworkConnection
         link.IndexItems.Clear();
 
         var removes = new HashSet<string>(StringComparer.Ordinal);
+        List<GesHandle>? removed = null;
         link.Misses.Clear();
         foreach (var change in _storeChanges)
         {
-            if (change.Kind == GesEntryChangeKind.Removed) removes.Add(GesStore.EntryId(change.Baseline.Identity));
-            else AddMiss(link, change.Current.Identity);
+            if (change.Kind != GesEntryChangeKind.Removed) AddMiss(link, change.Current.Identity);
+            else if (removes.Add(GesStore.EntryId(change.Baseline.Identity))) (removed ??= []).Add(change.Baseline.Identity);
         }
 
         var requested = link.Misses.Count;
         if (RequestEntries(index, link, false) != GesNetworkSendStatus.Queued) return Fail(GesNetworkCodes.QueueFull);
         if (removes.Count > 0 && !ApplyCache(link, [], removes)) return false;
         if (removes.Count == 0 && requested > 0) return true;
-        return AddEvent(GesNetworkEventKind.StoreUpdated, index, default, Counter.None, string.Empty, string.Empty, false) || Fail(GesNetworkCodes.QueueFull);
+        removed?.Sort(static (left, right) => left.CompareTo(right));
+        return AddStoreUpdated(index, null, null, null, removed);
     }
 
     // Receiver: applies a page of entries to the cache.
@@ -610,23 +615,43 @@ public sealed partial class GesNetworkConnection
         if (received.Arrived) NotifyWaiters(link);
         if (received.Puts.Count == 0 && received.Removes.Count == 0) return true;
         List<GesHandleChange>? changes = null;
+        List<GesHandle>? added = null;
+        List<GesHandle>? changed = null;
+        List<GesHandle>? removed = null;
         foreach (var put in received.Puts.Values)
         {
             var cached = link.Cache[put.Id];
+            var identity = put.Handle.WithView(default, "");
+            if (cached is null) (added ??= []).Add(identity);
+            else if (cached.ContentVersion != put.ContentVersion) (changed ??= []).Add(identity);
             if (cached is not null ? cached.ContentVersion != put.ContentVersion : pushed)
-                (changes ??= []).Add(new GesHandleChange(cached is null ? GesHandleChangeKind.Created : GesHandleChangeKind.Changed, put.Handle.WithView(default, "")));
+                (changes ??= []).Add(new GesHandleChange(cached is null ? GesHandleChangeKind.Created : GesHandleChangeKind.Changed, identity));
         }
 
-        if (pushed)
-            foreach (var pair in received.Removes)
-                if (link.Cache[pair.Key] is not null) (changes ??= []).Add(new GesHandleChange(GesHandleChangeKind.Removed, pair.Value));
+        foreach (var pair in received.Removes)
+        {
+            if (link.Cache[pair.Key] is null) continue;
+            (removed ??= []).Add(pair.Value);
+            if (pushed) (changes ??= []).Add(new GesHandleChange(GesHandleChangeKind.Removed, pair.Value));
+        }
+
         changes?.Sort(static (left, right) => left.Handle.CompareTo(right.Handle));
-        return ApplyCache(link, [.. received.Puts.Values], [.. received.Removes.Keys]) && AddStoreUpdated(index, changes?.ToArray());
+        added?.Sort(static (left, right) => left.CompareTo(right));
+        changed?.Sort(static (left, right) => left.CompareTo(right));
+        removed?.Sort(static (left, right) => left.CompareTo(right));
+        return ApplyCache(link, [.. received.Puts.Values], [.. received.Removes.Keys]) && AddStoreUpdated(index, changes, added, changed, removed);
     }
 
-    // Reports a receiver store's update with the changes of its entries, if any.
-    private bool AddStoreUpdated(int index, GesHandleChange[]? changes)
-        => ReserveEvent(GesNetworkEventKind.StoreUpdated, index, 0, Counter.None, string.Empty, string.Empty, false, -1, 0, 0, out _, changes) || Fail(GesNetworkCodes.QueueFull);
+    // Reports a receiver store's update with the changes its watchers hear and the cache view
+    // (specs/Network.md#cache-updates), whose evicted entries the last apply left in _storeEvicted.
+    private bool AddStoreUpdated(int index, List<GesHandleChange>? changes, List<GesHandle>? added, List<GesHandle>? changed, List<GesHandle>? removed)
+    {
+        var update = changes is null && added is null && changed is null && removed is null && _storeEvicted.Count == 0
+            ? null
+            : new GesNetworkStoreUpdate([.. changes ?? []], [.. added ?? []], [.. changed ?? []], [.. removed ?? []], [.. _storeEvicted]);
+        _storeEvicted.Clear();
+        return ReserveEvent(GesNetworkEventKind.StoreUpdated, index, 0, Counter.None, string.Empty, string.Empty, false, -1, 0, 0, out _, update) || Fail(GesNetworkCodes.QueueFull);
+    }
 
     // Receiver: tells the waiters of held messages that answers have arrived; each asks again at its host's next frame.
     private static void NotifyWaiters(Link link)
@@ -654,6 +679,7 @@ public sealed partial class GesNetworkConnection
         foreach (var put in puts) bytes += put.Encoded!.Length - (link.Cache[put.Id]?.Encoded?.Length ?? 0);
         foreach (var id in removes) bytes -= link.Cache[id]?.Encoded?.Length ?? 0;
         var removed = removes as HashSet<string> ?? new HashSet<string>(removes, StringComparer.Ordinal);
+        _storeEvicted.Clear();
         // When only subscribed entries could free the bytes, the newest subscription is refused with limit and eviction tried again.
         for (var excess = _storeBytes + _storeIndexBytes + bytes - _maxStoreBytes; excess > 0 && !Evict(link, puts, removed, excess);
              excess = _storeBytes + _storeIndexBytes + bytes - _maxStoreBytes)
@@ -733,6 +759,7 @@ public sealed partial class GesNetworkConnection
 
             if (evicted.Count == 0) continue;
             _storeIdentities.Sort((left, right) => left.CompareTo(right));
+            var identities = _storeIdentities.ToArray();
             if (!WriteForget(index, link)) return false;
             var bytes = 0L;
             foreach (var id in evicted)
@@ -745,7 +772,10 @@ public sealed partial class GesNetworkConnection
             _storeBytes -= bytes;
             link.Bytes -= bytes;
             link.Cache = link.Cache.Apply([], evicted);
-            if (!ReferenceEquals(link, current) && !AddEvent(GesNetworkEventKind.StoreUpdated, index, default, Counter.None, string.Empty, string.Empty, false)) return false;
+            if (ReferenceEquals(link, current))
+                _storeEvicted.AddRange(identities);
+            else if (!ReserveEvent(GesNetworkEventKind.StoreUpdated, index, 0, Counter.None, string.Empty, string.Empty, false, -1, 0, 0, out _, new GesNetworkStoreUpdate([], [], [], [], identities)))
+                return false;
         }
 
         return true;

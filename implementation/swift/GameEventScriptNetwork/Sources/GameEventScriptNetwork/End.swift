@@ -144,6 +144,18 @@ public struct GesNetworkEndEvent {
     /// The changes of a `GesNetworkEndEventKind.storeUpdated` event's cache in handle order, for the cache watchers of the
     /// receiving host (specs/Network.md#store-subscriptions); empty for other events.
     public let changes: [GesHandleChange]
+    /// The identities a `GesNetworkEndEventKind.storeUpdated` event's cache gained, in handle order, whatever brought them
+    /// (specs/Network.md#cache-updates); empty for other events.
+    public let added: [GesHandle]
+    /// The identities a `GesNetworkEndEventKind.storeUpdated` event's cache now holds at another content hash, in handle
+    /// order; empty for other events.
+    public let changed: [GesHandle]
+    /// The identities the owner removed from a `GesNetworkEndEventKind.storeUpdated` event's cache, in handle order; empty
+    /// for other events.
+    public let removed: [GesHandle]
+    /// The identities this side evicted from a `GesNetworkEndEventKind.storeUpdated` event's cache, in handle order; empty
+    /// for other events.
+    public let evicted: [GesHandle]
 
     init(_ kind: GesNetworkEndEventKind, client: Int, source: GesNetworkEvent, security: GesNetworkSecurity) {
         self.kind = kind
@@ -166,6 +178,10 @@ public struct GesNetworkEndEvent {
         subscription = source.subscription
         refusal = source.refusal
         changes = source.changes
+        added = source.added
+        changed = source.changed
+        removed = source.removed
+        evicted = source.evicted
     }
 
     init(_ kind: GesNetworkEndEventKind, client: Int, security: GesNetworkSecurity) {
@@ -189,6 +205,10 @@ public struct GesNetworkEndEvent {
         subscription = nil
         refusal = .limit
         changes = []
+        added = []
+        changed = []
+        removed = []
+        evicted = []
     }
 
     // Translates a connection event kind into an end event kind.

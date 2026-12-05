@@ -1299,7 +1299,7 @@ enum GesSwiftEmitter {
         code.line("    try handler(.transferCancelled(\(client)route: event.route, transferId: event.transferId, code: event.code))")
         if end.hasStores {
             code.line("case .storeUpdated:")
-            code.line("    try handler(.storeUpdated(\(client)store: event.route))")
+            code.line("    try handler(.storeUpdated(\(client)store: event.route, added: event.added, changed: event.changed, removed: event.removed, evicted: event.evicted))")
         }
         if end.requests {
             code.line("case .changeRequested:")
@@ -1436,7 +1436,12 @@ enum GesSwiftEmitter {
             "transferProgress(\(client)route: Int, transferId: Int, bytes: Int64, total: Int64)"
         )
         event("A transfer was cancelled, with the route index, the transfer and the cancel code; the session continues.", "transferCancelled(\(client)route: Int, transferId: Int, code: String)")
-        if end.hasStores { event("A store the other side owns changed in this side's receiver store, with the store index.", "storeUpdated(\(client)store: Int)") }
+        if end.hasStores {
+            event(
+                "A store the other side owns changed in this side's receiver store, with the store index and its cache view in handle order: the entries the cache gained, holds at another content hash, lost to the owner and evicted.",
+                "storeUpdated(\(client)store: Int, added: [GesHandle], changed: [GesHandle], removed: [GesHandle], evicted: [GesHandle])"
+            )
+        }
         if end.requests {
             event(
                 "The other side sent a change request to a store this side owns, with the store index of its first operation; answer it on the end's connection.",

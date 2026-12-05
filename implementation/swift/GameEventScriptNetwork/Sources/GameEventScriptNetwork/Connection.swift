@@ -82,6 +82,8 @@ public final class GesNetworkConnection {
     var storeStates: [GesHandleState] = []
     var storeChanges: [GesEntryChange] = []
     var storeIdentities: [GesHandle] = []
+    // The entries of the applied store that the last apply evicted, in identity order, for its update event.
+    var storeEvicted: [GesHandle] = []
     var storeCount = 0
     // While a send queues its companion state, the changes of what the receiver holds, so that a send whose message and
     // frames do not fit the send queue can take them back (sendState).
@@ -719,7 +721,7 @@ public final class GesNetworkConnection {
         if entry.item != nil { events[eventHead - 1].item = nil }
         if entry.compensation != nil { events[eventHead - 1].compensation = nil }
         if entry.subscription != nil { events[eventHead - 1].subscription = nil }
-        if entry.changes != nil { events[eventHead - 1].changes = nil }
+        if entry.update != nil { events[eventHead - 1].update = nil }
         return GesNetworkEvent(
             kind: entry.kind,
             route: entry.route,
@@ -738,7 +740,11 @@ public final class GesNetworkConnection {
             compensationRequest: entry.compensation,
             subscription: entry.subscription,
             refusal: entry.kind == .subscriptionRefused ? Self.refusal(entry.total) : .limit,
-            changes: entry.changes ?? []
+            changes: entry.update?.changes ?? [],
+            added: entry.update?.added ?? [],
+            changed: entry.update?.changed ?? [],
+            removed: entry.update?.removed ?? [],
+            evicted: entry.update?.evicted ?? []
         )
     }
 
@@ -767,7 +773,7 @@ public final class GesNetworkConnection {
                 item: entry.item,
                 compensation: entry.compensation,
                 subscription: entry.subscription,
-                changes: entry.changes
+                update: entry.update
             )
         }
         events.removeLast(eventHead)
@@ -841,7 +847,7 @@ public final class GesNetworkConnection {
         _ item: GesChangeRequest? = nil,
         _ compensation: GesCompensationRequest? = nil,
         subscription: GesSubscriptionTarget? = nil,
-        changes: [GesHandleChange]? = nil
+        update: GesNetworkStoreUpdate? = nil
     ) -> UnsafeMutableRawBufferPointer? {
         if events.count - eventHead >= GesNetworkConnection.maxPendingEvents && kind != .closed { return nil }
         if counter == .pending {
@@ -877,7 +883,7 @@ public final class GesNetworkConnection {
                 item: item,
                 compensation: compensation,
                 subscription: subscription,
-                changes: changes
+                update: update
             )
         )
         let reserved = UnsafeMutableRawBufferPointer(start: length == 0 ? nil : arena! + arenaLength, count: length)
@@ -944,6 +950,23 @@ public final class GesNetworkConnection {
         // The target of a subscription refused event.
         var subscription: GesSubscriptionTarget? = nil
         // The changes of a store updated event.
-        var changes: [GesHandleChange]? = nil
+        var update: GesNetworkStoreUpdate? = nil
+    }
+}
+
+// The changes of a store updated event: the watchers' changes and the cache view.
+final class GesNetworkStoreUpdate {
+    let changes: [GesHandleChange]
+    let added: [GesHandle]
+    let changed: [GesHandle]
+    let removed: [GesHandle]
+    let evicted: [GesHandle]
+
+    init(_ changes: [GesHandleChange], _ added: [GesHandle], _ changed: [GesHandle], _ removed: [GesHandle], _ evicted: [GesHandle]) {
+        self.changes = changes
+        self.added = added
+        self.changed = changed
+        self.removed = removed
+        self.evicted = evicted
     }
 }

@@ -21,7 +21,9 @@ This suite verifies [stores](../../../specs/Network.md#stores), [sending state](
 and [store frames](../../../specs/Network.md#store-frames) with the [entry deltas](../../../specs/Schemas.md#entry-deltas)
 they carry. Traces follow the [session suite](sessions.md); a store adds `<side> store <index>` for an updated store,
 followed by `<side> storeChange changed <id>[ <part>]` per entry a fill changed (see the
-[subscription suite](subscriptions.md)), `<side> fetch <status>` and `<side> resolve <status>` for the calls, and for a read step `<side> cache <type> <count>`
+[subscription suite](subscriptions.md)) and by the [cache view](../../../specs/Network.md#cache-updates) as
+`<side> cacheAdded|cacheChanged|cacheRemoved|cacheEvicted <id>[ <part>]`, one line per entry in that order of lists,
+`<side> fetch <status>` and `<side> resolve <status>` for the calls, and for a read step `<side> cache <type> <count>`
 followed by `<side> entry <id>[ <part>] <version> <value JSON>` per entry, where the version is the native version or `-`.
 [Change requests](../../../specs/Network.md#change-requests) add `<side> change sent` for a sent request,
 `<side> changeRequested <index> <author> <transaction> <count>[ overwrite]` followed by
@@ -78,12 +80,15 @@ network:
     - "client connected"
     - "client fetch queued"
     - "client store 4"
+    - "client cacheAdded fleet.alpha"
+    - "client cacheAdded fleet.beta"
     - "client cache Unit 2"
     - "client entry fleet.alpha 711ee0a1ee95cc4dd290d4d8e5629853eca0d2e26033ab5d1fc4ff87c82fd47a {\"value\":{\"entries\":[{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"alpha\"}}],\"name\":\"UnitPublic\",\"type\":\"Record\"},\"version\":1}"
     - "client entry fleet.beta e1a443788de3d6d91b6a6d7aa58e7df8f793246c02638fabf8a088daf6db921f {\"value\":{\"entries\":[{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"beta\"}}],\"name\":\"UnitPublic\",\"type\":\"Record\"},\"version\":1}"
     - "client fetch queued"
     - "client store 4"
     - "client storeChange changed fleet.beta"
+    - "client cacheChanged fleet.beta"
     - "client cache Unit 2"
     - "client entry fleet.alpha 711ee0a1ee95cc4dd290d4d8e5629853eca0d2e26033ab5d1fc4ff87c82fd47a {\"value\":{\"entries\":[{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"alpha\"}}],\"name\":\"UnitPublic\",\"type\":\"Record\"},\"version\":1}"
     - "client entry fleet.beta 8957f3d71b74cff6ba74a55921cd42aa55d7ccfc607941c1b07d3c4f752a2b7f {\"value\":{\"entries\":[{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"bravo\"}}],\"name\":\"UnitPublic\",\"type\":\"Record\"},\"version\":1}"
@@ -127,6 +132,7 @@ network:
     - "client connected"
     - "client resolve queued"
     - "client store 4"
+    - "client cacheAdded fleet.alpha"
     - "client cache Unit 1"
     - "client entry fleet.alpha 711ee0a1ee95cc4dd290d4d8e5629853eca0d2e26033ab5d1fc4ff87c82fd47a {\"value\":{\"entries\":[{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"alpha\"}}],\"name\":\"UnitPublic\",\"type\":\"Record\"},\"version\":1}"
 ```
@@ -176,6 +182,8 @@ network:
     - "client connected"
     - "server send queued"
     - "client store 0"
+    - "client cacheAdded 1"
+    - "client cacheAdded 2"
     - "client message 0 0604"
     - "client cache Drone 2"
     - "client entry 1 1 {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"1\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"one\"}}],\"name\":\"Composition\",\"type\":\"Record\"},\"version\":1}"
@@ -185,6 +193,7 @@ network:
     - "server send queued"
     - "client store 0"
     - "client storeChange changed 2"
+    - "client cacheChanged 2"
     - "client message 0 0604"
     - "client cache Drone 2"
     - "client entry 1 1 {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"1\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"one\"}}],\"name\":\"Composition\",\"type\":\"Record\"},\"version\":1}"
@@ -314,7 +323,9 @@ network:
     - "client connected"
     - "server send queued"
     - "client store 2"
+    - "client cacheAdded 4 1"
     - "client store 4"
+    - "client cacheAdded fleet.alpha"
     - "client message 1 8b195b59199d4b181b1c5a586031632b2ba373096383430b130280200000"
     - "client cache Unit 1"
     - "client entry fleet.alpha 711ee0a1ee95cc4dd290d4d8e5629853eca0d2e26033ab5d1fc4ff87c82fd47a {\"value\":{\"entries\":[{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"alpha\"}}],\"name\":\"UnitPublic\",\"type\":\"Record\"},\"version\":1}"
@@ -363,6 +374,7 @@ network:
     - "client connected"
     - "server send queued"
     - "client store 0"
+    - "client cacheAdded 1"
     - "client message 3 058600"
     - "client cache Unit 0"
     - "client cache Drone 1"
@@ -408,6 +420,7 @@ network:
     - "client connected"
     - "server send queued"
     - "client store 4"
+    - "client cacheAdded fleet.alpha"
     - "client message 3 2400b098b19595d1b984b1c1a18505"
     - "client cache Unit 1"
     - "client entry fleet.alpha 711ee0a1ee95cc4dd290d4d8e5629853eca0d2e26033ab5d1fc4ff87c82fd47a {\"value\":{\"entries\":[{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"alpha\"}}],\"name\":\"UnitPublic\",\"type\":\"Record\"},\"version\":1}"
@@ -453,6 +466,7 @@ network:
     - "client connected"
     - "server send queued"
     - "client store 0"
+    - "client cacheAdded 1"
     - "client message 3 2000"
     - "client cache Unit 0"
     - "client cache Drone 1"
@@ -498,6 +512,7 @@ network:
     - "client connected"
     - "server send queued"
     - "client store 4"
+    - "client cacheAdded fleet.alpha"
     - "client message 3 f062c6565646e712c606871606"
     - "client cache Unit 1"
     - "client entry fleet.alpha 711ee0a1ee95cc4dd290d4d8e5629853eca0d2e26033ab5d1fc4ff87c82fd47a {\"value\":{\"entries\":[{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"alpha\"}}],\"name\":\"UnitPublic\",\"type\":\"Record\"},\"version\":1}"
@@ -543,6 +558,7 @@ network:
     - "client connected"
     - "server send queued"
     - "client store 0"
+    - "client cacheAdded 1"
     - "client message 3 d000"
     - "client cache Unit 0"
     - "client cache Drone 1"
@@ -589,6 +605,7 @@ network:
     - "server send queued"
     - "server publish queued"
     - "client store 0"
+    - "client cacheAdded 1"
     - "client message 0 0500"
     - "client message 2 01"
 ```
@@ -759,6 +776,9 @@ network:
     - "client connected"
     - "client resolve queued"
     - "client store 0"
+    - "client cacheAdded alpha 1"
+    - "client cacheAdded alpha 2"
+    - "client cacheAdded beta 1"
     - "client list 2"
     - "client listed alpha 1"
     - "client listed alpha 2"
@@ -853,6 +873,7 @@ network:
     - "client packet 050301000000000000000801000010100201000b666c6565742e616c70686102"
     - "server packet 050301000100010000000801000039390301000b666c6565742e616c7068610200711ee0a1ee95cc4dd290d4d8e5629853eca0d2e26033ab5d1fc4ff87c82fd47a0006258c0d0e2d0c"
     - "client store 4"
+    - "client cacheAdded fleet.alpha"
 ```
 
 ---
@@ -916,10 +937,13 @@ network:
     - "client packet 050200000800000010100201000b666c6565742e616c70686102"
     - "server packet 050300000000000000000800000039390301000b666c6565742e616c7068610200711ee0a1ee95cc4dd290d4d8e5629853eca0d2e26033ab5d1fc4ff87c82fd47a0006258c0d0e2d0c"
     - "client store 4"
+    - "client cacheAdded fleet.alpha"
     - "client resolve queued"
     - "client packet 05030100000000000000080100000f0f0201000a666c6565742e6265746102"
     - "server packet 050301000100010000000801000037370301000a666c6565742e626574610200e1a443788de3d6d91b6a6d7aa58e7df8f793246c02638fabf8a088daf6db921f000544ac8c2e0c"
     - "client store 4"
+    - "client cacheAdded fleet.beta"
+    - "client cacheEvicted fleet.alpha"
     - "client packet 050302000100010000000802000010100401000b666c6565742e616c70686102"
     - "client cache Unit 1"
     - "client entry fleet.beta e1a443788de3d6d91b6a6d7aa58e7df8f793246c02638fabf8a088daf6db921f {\"value\":{\"entries\":[{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"beta\"}}],\"name\":\"UnitPublic\",\"type\":\"Record\"},\"version\":1}"
@@ -927,6 +951,8 @@ network:
     - "client packet 050303000100010000000803000010100201000b666c6565742e616c70686102"
     - "server packet 050302000300070000000802000039390301000b666c6565742e616c7068610200711ee0a1ee95cc4dd290d4d8e5629853eca0d2e26033ab5d1fc4ff87c82fd47a0006258c0d0e2d0c"
     - "client store 4"
+    - "client cacheAdded fleet.alpha"
+    - "client cacheEvicted fleet.beta"
 ```
 
 ---
@@ -1691,6 +1717,7 @@ network:
     - "client connected"
     - "client fetch queued"
     - "client store 0"
+    - "client cacheAdded 1"
     - "client cache Drone 1"
     - "client entry 1 1 {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"20\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"one\"}}],\"name\":\"Heavy\",\"type\":\"Record\"},\"version\":1}"
 ```
@@ -1797,18 +1824,22 @@ network:
     - "server send queued"
     - "server packet 05020000020000002e2e0301010202004e39e7132ead9f1c7ea987075b415eeb9115b8a63d4e8403c76ec2481510eb5a010205e3cdad8c020101000002020604"
     - "client store 0"
+    - "client cacheAdded 1"
     - "client message 0 0604"
     - "client cache Drone 1"
     - "client entry 1 1 {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"20\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"one\"}}],\"name\":\"Heavy\",\"type\":\"Record\"},\"version\":1}"
     - "server send queued"
     - "server packet 050201000202000032320302010202050104020011263c60ea5cd4f9beaefff010827feb8930512d7f9e12d43c33651a505b933c01040583eeeecd030103000002020604"
     - "client store 0"
+    - "client cacheAdded 2"
+    - "client cacheRemoved 1"
     - "client message 0 0604"
     - "client cache Drone 1"
     - "client entry 2 2 {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"30\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"two\"}}],\"name\":\"Heavy\",\"type\":\"Record\"},\"version\":1}"
     - "server send queued"
     - "server packet 05020200020400002e2e03010102020060495d0e97c1bacc9169dde5091d3be0254da6dc393a21d1e0c199d7b30fad1a010605e3cdad0c050105000002020604"
     - "client store 0"
+    - "client cacheAdded 1"
     - "client message 0 0604"
     - "client cache Drone 2"
     - "client entry 1 3 {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"40\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"one\"}}],\"name\":\"Heavy\",\"type\":\"Record\"},\"version\":1}"

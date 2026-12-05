@@ -413,12 +413,16 @@ extension GesNetworkConnection {
         link.indexItems.removeAll(keepingCapacity: true)
 
         var removes: [String] = []
-        var removed = Set<GesNetworkStoreLink.Key>()
+        var removedIds = Set<GesNetworkStoreLink.Key>()
+        var removed: [GesHandle] = []
         link.misses.removeAll(keepingCapacity: true)
         for change in storeChanges {
             if change.kind == .removed {
                 let id = GesStore.entryId(change.baseline!.identity)
-                if removed.insert(.init(id)).inserted { removes.append(id) }
+                if removedIds.insert(.init(id)).inserted {
+                    removes.append(id)
+                    removed.append(change.baseline!.identity)
+                }
             } else {
                 Self.addMiss(link, change.current!.identity)
             }
@@ -428,7 +432,8 @@ extension GesNetworkConnection {
         if requestEntries(index, link, false) != .queued { return fail(GesNetworkCodes.queueFull) }
         if !removes.isEmpty && !applyCache(link, [], removes) { return false }
         if removes.isEmpty && requested > 0 { return true }
-        return addEvent(.storeUpdated, index, UnsafeRawBufferPointer(start: nil, count: 0), .none, "", "", false) || fail(GesNetworkCodes.queueFull)
+        removed.sort { GesEntryDelta.compare($0, $1) < 0 }
+        return addStoreUpdated(index, [], [], [], removed)
     }
 
     // Receiver: applies a page of entries to the cache.
@@ -509,22 +514,39 @@ extension GesNetworkConnection {
         let entries = received.puts.compactMap { $0 }
         if entries.isEmpty && received.removes.isEmpty { return true }
         var changes: [GesHandleChange] = []
+        var added: [GesHandle] = []
+        var changed: [GesHandle] = []
+        var removed: [GesHandle] = []
         for put in entries {
             let cached = link.cache[put.id]
+            let identity = put.handle.withView(.nothing, "")
+            if cached == nil {
+                added.append(identity)
+            } else if cached!.contentVersion != put.contentVersion {
+                changed.append(identity)
+            }
             if cached.map({ $0.contentVersion != put.contentVersion }) ?? pushed {
-                changes.append(GesHandleChange(kind: cached == nil ? .created : .changed, handle: put.handle.withView(.nothing, "")))
+                changes.append(GesHandleChange(kind: cached == nil ? .created : .changed, handle: identity))
             }
         }
-        if pushed {
-            for (id, identity) in received.removes where link.cache[id.text] != nil { changes.append(GesHandleChange(kind: .removed, handle: identity)) }
+        for (id, identity) in received.removes where link.cache[id.text] != nil {
+            removed.append(identity)
+            if pushed { changes.append(GesHandleChange(kind: .removed, handle: identity)) }
         }
         changes.sort { GesEntryDelta.compare($0.handle, $1.handle) < 0 }
-        return applyCache(link, entries, received.removes.keys.map(\.text)) && addStoreUpdated(index, changes)
+        added.sort { GesEntryDelta.compare($0, $1) < 0 }
+        changed.sort { GesEntryDelta.compare($0, $1) < 0 }
+        removed.sort { GesEntryDelta.compare($0, $1) < 0 }
+        return applyCache(link, entries, received.removes.keys.map(\.text)) && addStoreUpdated(index, changes, added, changed, removed)
     }
 
-    // Reports a receiver store's update with the changes of its entries, if any.
-    func addStoreUpdated(_ index: Int, _ changes: [GesHandleChange]) -> Bool {
-        reserveEvent(.storeUpdated, index, 0, .none, "", "", false, -1, 0, 0, changes: changes.isEmpty ? nil : changes) != nil || fail(GesNetworkCodes.queueFull)
+    // Reports a receiver store's update with the changes its watchers hear and the cache view
+    // (specs/Network.md#cache-updates), whose evicted entries the last apply left in storeEvicted.
+    func addStoreUpdated(_ index: Int, _ changes: [GesHandleChange], _ added: [GesHandle], _ changed: [GesHandle], _ removed: [GesHandle]) -> Bool {
+        let empty = changes.isEmpty && added.isEmpty && changed.isEmpty && removed.isEmpty && storeEvicted.isEmpty
+        let update = empty ? nil : GesNetworkStoreUpdate(changes, added, changed, removed, storeEvicted)
+        storeEvicted.removeAll(keepingCapacity: true)
+        return reserveEvent(.storeUpdated, index, 0, .none, "", "", false, -1, 0, 0, update: update) != nil || fail(GesNetworkCodes.queueFull)
     }
 
     // Replaces the cache by one with the entries put and removed, within the limit of the cache bytes.
@@ -532,6 +554,7 @@ extension GesNetworkConnection {
         var bytes: Int64 = 0
         for put in puts { bytes += Int64(put.encoded!.count - (link.cache[put.id]?.encoded?.count ?? 0)) }
         for id in removes { bytes -= Int64(link.cache[id]?.encoded?.count ?? 0) }
+        storeEvicted.removeAll(keepingCapacity: true)
         // When only subscribed entries could free the bytes, the newest subscription is refused with limit and eviction
         // tried again.
         var excess = storeBytes + storeIndexBytes + bytes - maxStoreBytes
@@ -626,6 +649,7 @@ extension GesNetworkConnection {
 
             if evicted.isEmpty { continue }
             storeIdentities.sort()
+            let identities = storeIdentities
             if !writeForget(index, link) { return false }
             var bytes: Int64 = 0
             for id in evicted {
@@ -637,7 +661,11 @@ extension GesNetworkConnection {
             storeBytes -= bytes
             link.bytes -= bytes
             link.cache = link.cache.apply([], evicted)
-            if link !== current && !addEvent(.storeUpdated, index, UnsafeRawBufferPointer(start: nil, count: 0), .none, "", "", false) { return false }
+            if link === current {
+                storeEvicted.append(contentsOf: identities)
+            } else if reserveEvent(.storeUpdated, index, 0, .none, "", "", false, -1, 0, 0, update: GesNetworkStoreUpdate([], [], [], [], identities)) == nil {
+                return false
+            }
         }
 
         return true

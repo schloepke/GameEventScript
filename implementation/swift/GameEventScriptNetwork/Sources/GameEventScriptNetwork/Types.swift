@@ -193,6 +193,18 @@ public struct GesNetworkEvent {
     /// (specs/Network.md#store-subscriptions): a pushed frame creates, changes and removes entries; other entries that
     /// arrive change an entry the cache held at another version; an eviction changes nothing. Empty for other events.
     public var changes: [GesHandleChange] = []
+    /// The identities a `GesNetworkEventKind.storeUpdated` event's cache gained, in handle order, whatever brought them: an
+    /// answer, a pushed frame or the state sent with a message (specs/Network.md#cache-updates). Empty for other events.
+    public var added: [GesHandle] = []
+    /// The identities a `GesNetworkEventKind.storeUpdated` event's cache held before and now holds at another content hash,
+    /// in handle order. Empty for other events.
+    public var changed: [GesHandle] = []
+    /// The identities the owner removed from a `GesNetworkEventKind.storeUpdated` event's cache, in handle order: removed,
+    /// missing or no longer visible entries and entries an index no longer lists. Empty for other events.
+    public var removed: [GesHandle] = []
+    /// The identities this side evicted from a `GesNetworkEventKind.storeUpdated` event's cache, in handle order
+    /// (specs/Network.md#cache-eviction). Empty for other events.
+    public var evicted: [GesHandle] = []
 }
 
 /// The limits and timings of a connection. Times are microseconds.

@@ -528,6 +528,12 @@ internal static class NetworkApiObservations
 
     private static string Camel(string name) => char.ToLowerInvariant(name[0]) + name[1..];
 
+    // Traces one cache-view list of a store updated event, one line per identity.
+    private static void CacheTrace(List<string> trace, string name, string label, IReadOnlyList<GesHandle> handles)
+    {
+        foreach (var handle in handles) trace.Add($"{name} {label} {Key(handle.Id)}{(handle.HasPart ? " " + Key(handle.Part) : "")}");
+    }
+
     private static void Drain(GesNetworkConnection connection, string name, List<string> trace, Dictionary<string, GesChangeRequest> requests,
         Dictionary<string, GesCompensationRequest> compensations)
     {
@@ -563,6 +569,10 @@ internal static class NetworkApiObservations
                     trace.Add($"{name} store {next.Route}");
                     foreach (var change in next.Changes)
                         trace.Add($"{name} storeChange {Camel(change.Kind.ToString())} {Key(change.Handle.Id)}{(change.Handle.HasPart ? " " + Key(change.Handle.Part) : "")}");
+                    CacheTrace(trace, name, "cacheAdded", next.Added);
+                    CacheTrace(trace, name, "cacheChanged", next.Changed);
+                    CacheTrace(trace, name, "cacheRemoved", next.Removed);
+                    CacheTrace(trace, name, "cacheEvicted", next.Evicted);
                     break;
                 case GesNetworkEventKind.SubscriptionRefused:
                     trace.Add($"{name} subscriptionRefused {next.Route} {TargetText(next.Subscription!)} {Camel(next.Refusal.ToString())}");

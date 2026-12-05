@@ -647,6 +647,9 @@ Without `sending state` the cache fills only on request. `Fetch(type, module)` a
 part of an id before a dot, or of every entry with `""`; the client then drops entries the index no longer lists and
 requests only those that are new or changed. `Resolve(handles)` requests single entries. Both return a send status,
 and the connection reports `StoreUpdated` (Swift `storeUpdated`) with the store index in `Route` after each change.
+The event also tells what changed in the cache: `Added` lists the entries it gained, however they came, `Changed` those
+it now holds at another content hash, `Removed` those the owner removed and `Evicted` those the client dropped to stay
+within its byte limit, each in handle order. A typed end passes the four lists to `OnStoreUpdated`.
 
 To let scripts read the cache, register the connection's resolver with the client's host. It answers from the cache;
 a handle the cache lacks reads as missing at first and is requested, so a later read finds it:

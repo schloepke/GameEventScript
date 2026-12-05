@@ -2203,6 +2203,10 @@ struct GameEventScript.Network.GesNetworkEndEvent
   property GameEventScript.Network.GesNetworkEndEventKind Kind { get }
   property GameEventScript.Network.GesNetworkSecurity Security { get }
   property System.Boolean ByPeer { get }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> Added { get }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> Changed { get }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> Evicted { get }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> Removed { get }
   property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandleChange> Changes { get }
   property System.Int32 Client { get }
   property System.Int32 Conflicts { get }
@@ -2240,6 +2244,10 @@ struct GameEventScript.Network.GesNetworkEvent
   property GameEventScript.Api.GesTransactionReason Reason { get }
   property GameEventScript.Network.GesNetworkEventKind Kind { get }
   property System.Boolean ByPeer { get }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> Added { get }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> Changed { get }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> Evicted { get }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> Removed { get }
   property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandleChange> Changes { get }
   property System.Int32 Conflicts { get }
   property System.Int32 Route { get }

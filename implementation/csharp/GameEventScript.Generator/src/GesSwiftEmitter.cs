@@ -1480,7 +1480,7 @@ internal static partial class GesSwiftEmitter
         if (end.HasStores)
         {
             code.Line("case .storeUpdated:");
-            code.Line($"    try handler(.storeUpdated({client}store: event.route))");
+            code.Line($"    try handler(.storeUpdated({client}store: event.route, added: event.added, changed: event.changed, removed: event.removed, evicted: event.evicted))");
         }
 
         if (end.Requests)
@@ -1556,7 +1556,12 @@ internal static partial class GesSwiftEmitter
         Case("A tick is complete; the events of its changed members precede it.", $"tick({client}number: Int)");
         Case("A transfer on a bulk route advanced, with the route index, the transfer, the bytes received so far and the total bytes.", $"transferProgress({client}route: Int, transferId: Int, bytes: Int64, total: Int64)");
         Case("A transfer was cancelled, with the route index, the transfer and the cancel code; the session continues.", $"transferCancelled({client}route: Int, transferId: Int, code: String)");
-        if (end.HasStores) Case("A store the other side owns changed in this side's receiver store, with the store index.", $"storeUpdated({client}store: Int)");
+        if (end.HasStores)
+        {
+            Case(
+                "A store the other side owns changed in this side's receiver store, with the store index and its cache view in handle order: the entries the cache gained, holds at another content hash, lost to the owner and evicted.",
+                $"storeUpdated({client}store: Int, added: [GesHandle], changed: [GesHandle], removed: [GesHandle], evicted: [GesHandle])");
+        }
         if (end.Requests)
         {
             Case("The other side sent a change request to a store this side owns, with the store index of its first operation; answer it on the end's connection.", $"changeRequested({client}store: Int, request: GesChangeRequest)");

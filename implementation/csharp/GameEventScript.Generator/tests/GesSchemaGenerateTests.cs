@@ -115,7 +115,12 @@ public sealed class GesSchemaGenerateTests
         var plain = schemas + "network :Game as {\n  server publishes :World latest\n}\n";
 
         var csharp = Generate(owned, "Game", GesSchemaLanguage.CSharp);
-        foreach (var member in new[] { "void OnStoreUpdated(int store)", "void OnChangeRequested(", "void OnCompensationRequested(", "void OnChangeAnswered(long transaction", "void OnCompensationAnswered(long transaction" })
+        string[] members =
+        [
+            "void OnStoreUpdated(int store, IReadOnlyList<GesHandle> added, IReadOnlyList<GesHandle> changed, IReadOnlyList<GesHandle> removed, IReadOnlyList<GesHandle> evicted)",
+            "void OnChangeRequested(", "void OnCompensationRequested(", "void OnChangeAnswered(long transaction", "void OnCompensationAnswered(long transaction",
+        ];
+        foreach (var member in members)
             StringAssert.Contains(csharp, member);
         var swift = Generate(owned, "Game", GesSchemaLanguage.Swift);
         foreach (var member in new[] { "case storeUpdated(", "case changeRequested(", "case compensationRequested(", "case changeAnswered(", "case compensationAnswered(" })

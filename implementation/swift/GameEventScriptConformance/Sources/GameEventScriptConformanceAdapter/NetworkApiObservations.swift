@@ -448,6 +448,9 @@ enum NetworkApiObservations {
             case .storeUpdated:
                 trace.append("\(name) store \(next.route)")
                 for change in next.changes { trace.append("\(name) storeChange \(change.kind) \(key(change.handle.id))\(change.handle.hasPart ? " " + key(change.handle.part) : "")") }
+                for (label, handles) in [("cacheAdded", next.added), ("cacheChanged", next.changed), ("cacheRemoved", next.removed), ("cacheEvicted", next.evicted)] {
+                    for handle in handles { trace.append("\(name) \(label) \(key(handle.id))\(handle.hasPart ? " " + key(handle.part) : "")") }
+                }
             case .subscriptionRefused:
                 guard let subscription = next.subscription else { break }
                 trace.append("\(name) subscriptionRefused \(next.route) \(targetText(subscription)) \(next.refusal)")

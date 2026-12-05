@@ -21,7 +21,8 @@ This suite verifies [store subscriptions](../../../specs/Network.md#store-subscr
 [store frames](../../../specs/Network.md#store-frames). Traces follow the [store suite](stores.md); a subscription adds
 `<side> storeSubscribe true|false` for a subscribe call through the change route, `<side> storeUnsubscribe` for an
 unsubscribe call and `<side> storeChanged` for a commit reported to the owner's store listener. A store update lists the
-changes its cache watchers hear as `<side> storeChange created|changed|removed <id>[ <part>]`, and a refused subscription
+changes its cache watchers hear as `<side> storeChange created|changed|removed <id>[ <part>]`, followed by its cache view as
+in the store suite, and a refused subscription
 adds `<side> subscriptionRefused <store index> store <type>|root <type> <id>|entry <type> <id>[ <part>] limit|notVisible|notEnumerable`.
 
 ---
@@ -75,10 +76,12 @@ network:
     - "client packet 050200000300000010100201000b666c6565742e616c70686102"
     - "server packet 05030000000000000000030000003a3a0301000b666c6565742e616c7068610200d16c73ef9413685807249baa5432fa6a5a19d4f46f3d459a7588883323c8371b0007258c0d0e2dac00"
     - "client store 1"
+    - "client cacheAdded fleet.alpha"
     - "client storeSubscribe true"
     - "client packet 05030100000000000000030100000303090100"
     - "server packet 050301000100010000000301000047470302000b666c6565742e616c7068610202000a666c6565742e626574610200b8db5896a6622b62202da4e3732f4d392533b9ec83f289ef4735acf5387eda67000644ac8c2eac000302000003030b0100"
     - "client store 1"
+    - "client cacheAdded fleet.beta"
     - "client cache Unit 2"
     - "client entry fleet.alpha d16c73ef9413685807249baa5432fa6a5a19d4f46f3d459a7588883323c8371b {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"5\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"alpha\"}}],\"name\":\"Composition\",\"type\":\"Record\"},\"version\":1}"
     - "client entry fleet.beta b8db5896a6622b62202da4e3732f4d392533b9ec83f289ef4735acf5387eda67 {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"5\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"beta\"}}],\"name\":\"Composition\",\"type\":\"Record\"},\"version\":1}"
@@ -133,12 +136,17 @@ network:
     - "client packet 05020000030000000303090100"
     - "server packet 050300000000000000000300000070700302000b666c6565742e616c7068610200d16c73ef9413685807249baa5432fa6a5a19d4f46f3d459a7588883323c8371b0007258c0d0e2dac00000a666c6565742e626574610200b8db5896a6622b62202da4e3732f4d392533b9ec83f289ef4735acf5387eda67000644ac8c2eac000301000003030b0100"
     - "client store 1"
+    - "client cacheAdded fleet.alpha"
+    - "client cacheAdded fleet.beta"
     - "server storeChanged"
     - "server packet 0503010000000000000003020000800180010c0103000b666c6565742e616c7068610204000a666c6565742e626574610201855c036caaad838cf96f19718633cf27286f85a96e7e3f3bb1a9b901804ff7ec00061531b930bb37000b666c6565742e67616d6d610200140adaef96bfb5eb60c1f58d718fb3e21f7ea67fe3e7cd309f0bc634c33bb0b90007e52cacad2dac00"
     - "client store 1"
     - "client storeChange removed fleet.alpha"
     - "client storeChange changed fleet.beta"
     - "client storeChange created fleet.gamma"
+    - "client cacheAdded fleet.gamma"
+    - "client cacheChanged fleet.beta"
+    - "client cacheRemoved fleet.alpha"
     - "client cache Unit 2"
     - "client entry fleet.beta 855c036caaad838cf96f19718633cf27286f85a96e7e3f3bb1a9b901804ff7ec {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"5\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"bravo\"}}],\"name\":\"Composition\",\"type\":\"Record\"},\"version\":1}"
     - "client entry fleet.gamma 140adaef96bfb5eb60c1f58d718fb3e21f7ea67fe3e7cd309f0bc634c33bb0b9 {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"5\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"gamma\"}}],\"name\":\"Composition\",\"type\":\"Record\"},\"version\":1}"
@@ -186,10 +194,12 @@ network:
     - "client connected"
     - "client storeSubscribe true"
     - "client store 1"
+    - "client cacheAdded fleet.alpha"
     - "server storeChanged"
     - "server send queued"
     - "client store 1"
     - "client storeChange changed fleet.alpha"
+    - "client cacheChanged fleet.alpha"
     - "client message 0 05"
 ```
 
@@ -238,9 +248,11 @@ network:
     - "client storeSubscribe true"
     - "client subscriptionRefused 1 entry Unit fleet.hidden notVisible"
     - "client store 1"
+    - "client cacheAdded fleet.alpha"
     - "server storeChanged"
     - "client store 1"
     - "client storeChange removed fleet.alpha"
+    - "client cacheRemoved fleet.alpha"
     - "client cache Unit 0"
 ```
 
@@ -288,6 +300,7 @@ network:
     - "client subscriptionRefused 0 store Slot notEnumerable"
     - "client subscriptionRefused 0 root Slot fleet.alpha notEnumerable"
     - "client store 0"
+    - "client cacheAdded fleet.alpha 1"
     - "client cache Slot 1"
     - "client entry fleet.alpha 1 - {\"value\":{\"entries\":[{\"key\":\"label\",\"value\":{\"type\":\"Text\",\"value\":\"one\"}}],\"name\":\"Contact\",\"type\":\"Record\"},\"version\":1}"
 ```
@@ -334,9 +347,12 @@ network:
     - "client connected"
     - "client storeSubscribe true"
     - "client store 0"
+    - "client cacheAdded fleet.alpha 1"
+    - "client cacheAdded fleet.alpha 2"
     - "server storeChanged"
     - "client store 0"
     - "client storeChange created fleet.alpha 3"
+    - "client cacheAdded fleet.alpha 3"
     - "client cache Slot 3"
     - "client entry fleet.alpha 1 - {\"value\":{\"entries\":[{\"key\":\"label\",\"value\":{\"type\":\"Text\",\"value\":\"one\"}}],\"name\":\"Contact\",\"type\":\"Record\"},\"version\":1}"
     - "client entry fleet.alpha 2 - {\"value\":{\"entries\":[{\"key\":\"label\",\"value\":{\"type\":\"Text\",\"value\":\"two\"}}],\"name\":\"Contact\",\"type\":\"Record\"},\"version\":1}"
@@ -388,10 +404,12 @@ network:
     - "client storeSubscribe true"
     - "client storeSubscribe true"
     - "client store 1"
+    - "client cacheAdded fleet.alpha"
     - "client subscriptionRefused 1 entry Unit fleet.beta limit"
     - "client storeUnsubscribe"
     - "client storeSubscribe true"
     - "client store 1"
+    - "client cacheAdded fleet.beta"
 ```
 
 ---
@@ -442,9 +460,11 @@ network:
     - "client subscriptionRefused 1 store Unit limit"
     - "client storeSubscribe true"
     - "client store 1"
+    - "client cacheAdded fleet.alpha"
     - "server storeChanged"
     - "client store 1"
     - "client storeChange changed fleet.alpha"
+    - "client cacheChanged fleet.alpha"
 ```
 
 ---
@@ -490,9 +510,12 @@ network:
     - "client connected"
     - "client storeSubscribe true"
     - "client store 1"
+    - "client cacheAdded fleet.alpha"
     - "client resolve queued"
     - "client subscriptionRefused 1 entry Unit fleet.alpha limit"
     - "client store 1"
+    - "client cacheAdded fleet.beta"
+    - "client cacheEvicted fleet.alpha"
     - "client cache Unit 1"
     - "client entry fleet.beta b8db5896a6622b62202da4e3732f4d392533b9ec83f289ef4735acf5387eda67 {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"5\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"beta\"}}],\"name\":\"Composition\",\"type\":\"Record\"},\"version\":1}"
 ```
@@ -540,11 +563,14 @@ network:
     - "client connected"
     - "client storeSubscribe true"
     - "client store 1"
+    - "client cacheAdded fleet.alpha"
     - "server storeChanged"
     - "client subscriptionRefused 1 store Unit limit"
     - "client store 1"
+    - "client cacheEvicted fleet.alpha"
     - "client store 1"
     - "client storeChange created fleet.gamma"
+    - "client cacheAdded fleet.gamma"
     - "client cache Unit 1"
     - "client entry fleet.gamma 140adaef96bfb5eb60c1f58d718fb3e21f7ea67fe3e7cd309f0bc634c33bb0b9 {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"5\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"gamma\"}}],\"name\":\"Composition\",\"type\":\"Record\"},\"version\":1}"
 ```
@@ -596,10 +622,14 @@ network:
     - "client connected"
     - "client storeSubscribe true"
     - "client store 1"
+    - "client cacheAdded fleet.alpha"
     - "client resolve queued"
     - "client store 1"
+    - "client cacheAdded fleet.beta"
     - "client resolve queued"
     - "client store 1"
+    - "client cacheAdded fleet.gamma"
+    - "client cacheEvicted fleet.beta"
     - "client cache Unit 2"
     - "client entry fleet.alpha d16c73ef9413685807249baa5432fa6a5a19d4f46f3d459a7588883323c8371b {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"5\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"alpha\"}}],\"name\":\"Composition\",\"type\":\"Record\"},\"version\":1}"
     - "client entry fleet.gamma 140adaef96bfb5eb60c1f58d718fb3e21f7ea67fe3e7cd309f0bc634c33bb0b9 {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"5\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"gamma\"}}],\"name\":\"Composition\",\"type\":\"Record\"},\"version\":1}"
@@ -651,9 +681,11 @@ network:
     - "client connected"
     - "client resolve queued"
     - "client store 1"
+    - "client cacheAdded fleet.alpha"
     - "client fetch queued"
     - "client store 1"
     - "client storeChange changed fleet.alpha"
+    - "client cacheChanged fleet.alpha"
     - "client fetch queued"
     - "client store 1"
 ```
@@ -731,6 +763,8 @@ network:
     - "server send queued"
     - "client connected"
     - "client store 1"
+    - "client cacheAdded fleet.alpha"
+    - "client cacheAdded fleet.beta"
     - "client message 0 05"
     - "client cache Unit 2"
     - "client entry fleet.alpha d16c73ef9413685807249baa5432fa6a5a19d4f46f3d459a7588883323c8371b {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"5\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"alpha\"}}],\"name\":\"Composition\",\"type\":\"Record\"},\"version\":1}"
@@ -778,10 +812,12 @@ network:
     - "client connected"
     - "server send queued"
     - "client store 1"
+    - "client cacheAdded fleet.alpha"
     - "client message 0 05"
     - "server storeChanged"
     - "client store 1"
     - "client storeChange changed fleet.alpha"
+    - "client cacheChanged fleet.alpha"
 ```
 
 ---
@@ -867,10 +903,13 @@ network:
     - "server connected"
     - "client connected"
     - "client store 1"
+    - "client cacheAdded fleet.alpha"
     - "client resolve queued"
     - "client subscriptionRefused 1 store Unit limit"
     - "client store 1"
+    - "client cacheEvicted fleet.alpha"
     - "client store 0"
+    - "client cacheAdded fleet.alpha 1"
     - "client cache Unit 0"
 ```
 
@@ -911,6 +950,7 @@ network:
     - "server connected"
     - "client connected"
     - "server store 0"
+    - "server cacheAdded crew.one"
     - "client send queued"
     - "server message 0 05"
     - "server cache Crew 1"

@@ -477,7 +477,7 @@ of that store reads. The resolver is authoritative: a writable or read-only nati
 store read from files or any other authoritative resolver; registering a cache (authority `cache`) is an argument
 error, since a cache never makes a side the owner ([ownership](Language.md#ownership)). The receiver keeps a *cache*: a store of the same type and view behind the same read API, which
 the receiver reads but does not own. Each change replaces the cache by a new store, and the connection reports
-`storeUpdated` with the store index. The cache is the receiver's only copy; a host registers the connection's
+`storeUpdated` with the store index and the [cache view](#cache-updates) of the change. The cache is the receiver's only copy; a host registers the connection's
 resolver of the store to let scripts read it. That resolver answers from the cache; a handle the cache lacks answers
 *missing* and, while the connection is connected, queues a resolve request for it, so a later read finds it. Its
 authority is `cache`, and it answers `contains` for a handle the cache holds, a pinned handle only in exactly its version.
@@ -519,6 +519,25 @@ reports `queueFull`, and the host repeats it; the receiver's own resolve request
 queue regardless of its byte limit. An owner request that arrives while the send queue holds its byte limit waits, in
 arrival order, until the queue has room; waiting requests count toward the pending received bytes.
 
+#### Cache updates
+
+> **Since: Unreleased**
+
+Each `storeUpdated` event carries the *cache view* of its change: four lists of identities, each in handle order, that
+tell what the cache holds now against what it held before.
+
+| List | Holds |
+|---|---|
+| `added` | entries the cache did not hold, whatever brought them: an answer to a fetch or resolve, the initial state or a pushed frame of a [subscription](#store-subscriptions) or the [state sent](#sending-state) with a message |
+| `changed` | entries the cache held and now holds at another content hash |
+| `removed` | entries the cache held that the owner answered or pushed `missing`, `notVisible` or `removed`, or that an index no longer lists |
+| `evicted` | entries this side [evicted](#cache-eviction) to make room |
+
+An entry arriving with the content hash the cache holds is in no list. An eviction reports its entries only in
+`evicted`: in the event of the apply that needed the room for entries of the same store, and in an event of its own
+for each other store. The cache view is independent of the *changes* the cache watchers hear (below), which leave out
+what a fill brings for the first time and what an eviction drops.
+
 #### Cache eviction
 
 When an apply would take the store bytes past their [limit](#limits), the receiver evicts the least recently used
@@ -526,7 +545,8 @@ entries of all its caches first, until the new entries fit: an entry is used whe
 of equal use go in store index and then entry id order. It keeps the entries it is applying, entries a held message
 waits for and entries it has requested and not yet received. A snapshot of a held message and the states a running
 handler reads are copies, so eviction never changes them. For the evicted entries of each store the receiver queues
-forget frames in identity order and reports `storeUpdated` for every other store it changed. Only when the entries it
+forget frames in identity order and reports `storeUpdated` for every other store it changed, with its evicted
+entries in the [cache view](#cache-updates). Only when the entries it
 may evict do not free enough bytes does it close with `network.queueFull`.
 
 The owner drops what it remembers of a forgotten entry, so its next answer sends the entry in full. A delta against an
@@ -975,7 +995,7 @@ connection ignores received data and sends nothing beyond its `close` packet.
 | `closed` | code, detail and whether the peer sent it |
 | `transferProgress` | route index, transfer id, bytes and total of the transfer's message |
 | `transferCancelled` | route index, transfer id, code and whether the peer cancelled it |
-| `storeUpdated` | store index and the [changes](#store-subscriptions) for the cache's watches; a receiver cache changed *(Since: Unreleased)* |
+| `storeUpdated` | store index, the [changes](#store-subscriptions) for the cache's watches and the [cache view](#cache-updates) `added`, `changed`, `removed`, `evicted`; a receiver cache changed *(Since: Unreleased)* |
 | `changeRequested` | store index and the [change request](#change-requests); owner only *(Since: Unreleased)* |
 | `changeAnswered` | store index, transaction id, reason, detail and parked conflicts of an answer; receiver only *(Since: Unreleased)* |
 | `compensationRequested` | store index and the [compensation request](#change-requests); owner only *(Since: Unreleased)* |

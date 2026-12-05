@@ -151,6 +151,10 @@ public readonly ref struct GesNetworkEndEvent
         Subscription = source.Subscription;
         Refusal = source.Refusal;
         Changes = source.Changes;
+        Added = source.Added;
+        Changed = source.Changed;
+        Removed = source.Removed;
+        Evicted = source.Evicted;
     }
 
     internal GesNetworkEndEvent(GesNetworkEndEventKind kind, int client, GesNetworkSecurity security)
@@ -162,6 +166,10 @@ public readonly ref struct GesNetworkEndEvent
         TickNumber = -1;
         TransferId = -1;
         Changes = [];
+        Added = [];
+        Changed = [];
+        Removed = [];
+        Evicted = [];
     }
 
     /// <summary>Gets the event kind.</summary>
@@ -239,6 +247,30 @@ public readonly ref struct GesNetworkEndEvent
     /// watchers of the receiving host (specs/Network.md#store-subscriptions); empty for other events.
     /// </summary>
     public IReadOnlyList<GesHandleChange> Changes { get; }
+
+    /// <summary>
+    /// Gets the identities a <see cref="GesNetworkEndEventKind.StoreUpdated"/> event's cache gained, in handle order, whatever
+    /// brought them (specs/Network.md#cache-updates); empty for other events.
+    /// </summary>
+    public IReadOnlyList<GesHandle> Added { get; }
+
+    /// <summary>
+    /// Gets the identities a <see cref="GesNetworkEndEventKind.StoreUpdated"/> event's cache now holds at another content
+    /// hash, in handle order; empty for other events.
+    /// </summary>
+    public IReadOnlyList<GesHandle> Changed { get; }
+
+    /// <summary>
+    /// Gets the identities the owner removed from a <see cref="GesNetworkEndEventKind.StoreUpdated"/> event's cache, in
+    /// handle order; empty for other events.
+    /// </summary>
+    public IReadOnlyList<GesHandle> Removed { get; }
+
+    /// <summary>
+    /// Gets the identities this side evicted from a <see cref="GesNetworkEndEventKind.StoreUpdated"/> event's cache, in
+    /// handle order; empty for other events.
+    /// </summary>
+    public IReadOnlyList<GesHandle> Evicted { get; }
 }
 
 /// <summary>Receives the events of an end during its poll.</summary>

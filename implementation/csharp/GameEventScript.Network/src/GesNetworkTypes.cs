@@ -233,11 +233,15 @@ public readonly ref struct GesNetworkEvent
         GesCompensationRequest? compensationRequest = null,
         GesSubscriptionTarget? subscription = null,
         GesSubscriptionRefusal refusal = GesSubscriptionRefusal.Limit,
-        IReadOnlyList<GesHandleChange>? changes = null)
+        GesNetworkStoreUpdate? update = null)
     {
         Subscription = subscription;
         Refusal = refusal;
-        Changes = changes ?? Array.Empty<GesHandleChange>();
+        Changes = update?.Changes ?? Array.Empty<GesHandleChange>();
+        Added = update?.Added ?? Array.Empty<GesHandle>();
+        Changed = update?.Changed ?? Array.Empty<GesHandle>();
+        Removed = update?.Removed ?? Array.Empty<GesHandle>();
+        Evicted = update?.Evicted ?? Array.Empty<GesHandle>();
         Conflicts = conflicts;
         CompensationRequest = compensationRequest;
         TickNumber = tickNumber;
@@ -329,6 +333,50 @@ public readonly ref struct GesNetworkEvent
     /// that arrive change an entry the cache held at another version; an eviction changes nothing. Empty for other events.
     /// </summary>
     public IReadOnlyList<GesHandleChange> Changes { get; }
+
+    /// <summary>
+    /// Gets the identities a <see cref="GesNetworkEventKind.StoreUpdated"/> event's cache gained, in handle order, whatever
+    /// brought them: an answer, a pushed frame or the state sent with a message (specs/Network.md#cache-updates). Empty for
+    /// other events.
+    /// </summary>
+    public IReadOnlyList<GesHandle> Added { get; }
+
+    /// <summary>
+    /// Gets the identities a <see cref="GesNetworkEventKind.StoreUpdated"/> event's cache held before and now holds at
+    /// another content hash, in handle order. Empty for other events.
+    /// </summary>
+    public IReadOnlyList<GesHandle> Changed { get; }
+
+    /// <summary>
+    /// Gets the identities the owner removed from a <see cref="GesNetworkEventKind.StoreUpdated"/> event's cache, in handle
+    /// order: removed, missing or no longer visible entries and entries an index no longer lists. Empty for other events.
+    /// </summary>
+    public IReadOnlyList<GesHandle> Removed { get; }
+
+    /// <summary>
+    /// Gets the identities this side evicted from a <see cref="GesNetworkEventKind.StoreUpdated"/> event's cache, in
+    /// handle order (specs/Network.md#cache-eviction). Empty for other events.
+    /// </summary>
+    public IReadOnlyList<GesHandle> Evicted { get; }
+}
+
+// The changes of a store updated event: the watchers' changes and the cache view.
+internal sealed class GesNetworkStoreUpdate(
+    GesHandleChange[] changes,
+    GesHandle[] added,
+    GesHandle[] changed,
+    GesHandle[] removed,
+    GesHandle[] evicted)
+{
+    internal GesHandleChange[] Changes { get; } = changes;
+
+    internal GesHandle[] Added { get; } = added;
+
+    internal GesHandle[] Changed { get; } = changed;
+
+    internal GesHandle[] Removed { get; } = removed;
+
+    internal GesHandle[] Evicted { get; } = evicted;
 }
 
 /// <summary>The limits and transport of one connection. Values are checked when a connection is created.</summary>

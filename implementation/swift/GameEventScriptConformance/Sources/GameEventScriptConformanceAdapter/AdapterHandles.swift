@@ -149,7 +149,7 @@ struct AdapterHandles {
         return true
     }
 
-    // Checks one accepted subscription: its target as `@Type` or a handle text, and the initial state it fills.
+    // Checks one accepted subscription: its target as `@Type`, `root <handle>` or a handle text, and the initial state it fills.
     static func validateAccept(_ accepted: Input) throws {
         try Validation.fields(accepted, ["target", "fill"])
         _ = try target(accepted.text("target"))
@@ -171,8 +171,9 @@ struct AdapterHandles {
         return host.acceptSubscription(try Self.target(accepted.text("target")))
     }
 
-    // A target text without a key names a store; otherwise the handle names an entry.
+    // A target text `root <handle>` names a root's parts, one without a key a store; otherwise the handle names an entry.
     private static func target(_ text: String) throws -> GesSubscriptionTarget {
+        if text.hasPrefix("root ") { return try GesSubscriptionTarget.forHandle(GesHandle(parsing: String(text.dropFirst(5))), root: true) }
         if text.contains(":") { return try GesSubscriptionTarget.forHandle(GesHandle(parsing: text), root: false) }
         guard text.hasPrefix("@") else { throw ConformanceExecutionError.invalidInput("Invalid target.") }
         return try GesSubscriptionTarget.forStore(String(text.dropFirst()))

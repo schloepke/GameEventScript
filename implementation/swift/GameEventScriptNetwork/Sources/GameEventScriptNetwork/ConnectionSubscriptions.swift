@@ -308,6 +308,11 @@ extension GesNetworkConnection {
         link.subscriptions.values.contains { ($0.accepted || !accepted) && Link.covers($0.target, identity) }
     }
 
+    // Receiver: whether a subscription the owner has not answered yet covers an entry, whose initial state it may be.
+    static func unanswered(_ link: GesNetworkStoreLink, _ identity: GesHandle) -> Bool {
+        !link.subscriptions.isEmpty && link.subscriptions.values.contains { !$0.accepted && Link.covers($0.target, identity) }
+    }
+
     // Receiver: when the cache cannot free enough bytes, refuses the newest subscription with limit, which makes the entries
     // it alone covered evictable. False when there is none left to refuse or the connection closed.
     func refuseNewestSubscription() -> Bool {

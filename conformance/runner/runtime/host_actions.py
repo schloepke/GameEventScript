@@ -112,12 +112,14 @@ def changes(raw):
 
 
 def accepted(raw):
-    # An accepted subscription: its target, `@Type` for a store or a handle text, and the initial state the cache applied
+    # An accepted subscription: its target, `@Type` for a store, `root <handle>` for a root's parts or a handle text, and the initial state the cache applied
     # before the answer, without reporting it, as handles with record literals.
     closed(raw, {'target', 'fill'}, 'accepted subscription')
     target = raw.get('target')
+    if isinstance(target, str) and target.startswith('root '):
+        target = target[5:]
     if not isinstance(target, str) or not (HANDLE.fullmatch(target) or TYPE.fullmatch(target)):
-        raise InvalidDocument('An accepted subscription names a store or a handle')
+        raise InvalidDocument('An accepted subscription names a store, a root or a handle')
     fill = raw.get('fill')
     if not isinstance(fill, list):
         raise InvalidDocument('An accepted subscription lists its initial state')

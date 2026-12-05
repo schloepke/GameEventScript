@@ -528,9 +528,10 @@ starts, so all its changes fire each watcher at most once.
 
 `acceptSubscription` reports an owner's acceptance of a subscription, as a network connection's call of
 [`AcceptSubscription`](../HostRuntime.md#subscriptions) does. Its target is a map: `target` names the subscription as
-`@Target` for a store or as a handle text for an entry, and `fill` lists the initial state the cache applied before the
-answer as `{ handle: "@Target:3", record: "..." }` with `record` a strict literal. The adapter's cache resolver then holds
-those handles and answers later reads with their states without reporting changes, and the host takes the membership of
+`@Target` for a store, as `root @Ship:1` for the parts of a root, written as the part type's handle without a part, or
+as a handle text for an entry, and `fill` lists the initial state the cache applied before the answer as
+`{ handle: "@Target:3", record: "..." }` with `record` a strict literal. The adapter's cache resolver then holds those
+handles and answers later reads with their states without reporting changes, and the host takes the membership of
 covered filtered watches from them. It is allowed in `stepActions` and native-handler actions, accepts `expectResult`
 and reports the host's result.
 

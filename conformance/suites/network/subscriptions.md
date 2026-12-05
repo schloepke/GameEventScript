@@ -692,6 +692,54 @@ network:
 
 ---
 
+## Test: The initial state of a subscription reports no change of a held entry
+
+The receiver holds `fleet.alpha` from a resolve when the owner changes it, then subscribes to the entry. The initial state brings the new content hash; the cache view lists the entry as changed, but the receiver's watchers hear no change, because the acceptance takes their membership from the initial state.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: subscribe-initial-state-no-change
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Ping as { value: :Number integer between 0 and 9 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Crew of :Contact with id :Text max 32\nhandle @Slot of :Contact keyed by @Crew with part :Number integer between 0 and 15\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Game as {\n  server sends :Note reliable\n  server owns @Unit sending state\n  server owns @Slot\n}\n"]
+  network: "Game"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Unit", "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
+    - {"resolve": {"side": "client", "handles": [{"type": "Unit", "id": "fleet.alpha"}]}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"own": {"side": "server", "type": "Unit", "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"bravo\"])"}]}}
+    - {"storeSubscribe": {"side": "client", "type": "Unit", "handle": {"id": "fleet.alpha"}}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "client resolve queued"
+    - "client store 1"
+    - "client cacheAdded fleet.alpha"
+    - "client storeSubscribe true"
+    - "client store 1"
+    - "client cacheChanged fleet.alpha"
+```
+
+---
+
 ## Test: The owner cannot subscribe to its own store
 
 A subscribe call on the side that owns the store returns false and sends nothing.

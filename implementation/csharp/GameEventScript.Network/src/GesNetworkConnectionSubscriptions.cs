@@ -348,6 +348,15 @@ public sealed partial class GesNetworkConnection
         return false;
     }
 
+    // Receiver: whether a subscription the owner has not answered yet covers an entry, whose initial state it may be.
+    private static bool Unanswered(Link link, GesHandle identity)
+    {
+        if (link.Subscriptions.Count == 0) return false;
+        foreach (var subscription in link.Subscriptions.Values)
+            if (!subscription.Accepted && Link.Covers(subscription.Target, identity)) return true;
+        return false;
+    }
+
     // Receiver: when the cache cannot free enough bytes, refuses the newest subscription with limit, which makes the entries
     // it alone covered evictable. False when there is none left to refuse or the connection closed.
     private bool RefuseNewestSubscription()

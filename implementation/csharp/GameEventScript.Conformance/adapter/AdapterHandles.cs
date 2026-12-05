@@ -191,7 +191,7 @@ internal sealed class AdapterHandles
         return true;
     }
 
-    // Checks one accepted subscription: its target as `@Type` or a handle text, and the initial state it fills.
+    // Checks one accepted subscription: its target as `@Type`, `root <handle>` or a handle text, and the initial state it fills.
     internal static void ValidateAccept(JsonElement accepted)
     {
         Fields(accepted, "target", "fill");
@@ -218,9 +218,12 @@ internal sealed class AdapterHandles
         return host.AcceptSubscription(Target(accepted.GetProperty("target").GetString()!));
     }
 
-    // A target text without a key names a store; otherwise the handle names an entry.
+    // A target text `root <handle>` names a root's parts, one without a key a store; otherwise the handle names an entry.
     private static GesSubscriptionTarget Target(string text)
-        => text.Contains(':') ? GesSubscriptionTarget.ForHandle(GesHandle.Parse(text), false) : GesSubscriptionTarget.ForStore(text.StartsWith('@') ? text.Substring(1) : throw new ArgumentException("Invalid target."));
+    {
+        if (text.StartsWith("root ", StringComparison.Ordinal)) return GesSubscriptionTarget.ForHandle(GesHandle.Parse(text.Substring(5)), true);
+        return text.Contains(':') ? GesSubscriptionTarget.ForHandle(GesHandle.Parse(text), false) : GesSubscriptionTarget.ForStore(text.StartsWith('@') ? text.Substring(1) : throw new ArgumentException("Invalid target."));
+    }
 
     // Writes the proposed states an accepting participant applies and reports them to the host: an entry without a current
     // state is created, one without a proposed state removed.

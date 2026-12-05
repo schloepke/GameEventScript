@@ -507,7 +507,8 @@ extension GesNetworkConnection {
 
     // Receiver: requests what the entries left missing, applies them to the cache and reports the update with the changes
     // the cache watchers hear (specs/Network.md#store-subscriptions): a pushed frame creates, changes and removes entries,
-    // a fill only changes entries whose content hash differs.
+    // a fill only changes entries whose content hash differs and that no unanswered subscription covers, whose acceptance
+    // takes the watches' membership from the initial state instead.
     func applyEntries(_ index: Int, _ link: GesNetworkStoreLink, _ received: ReceivedEntries, _ pushed: Bool) -> Bool {
         if !link.misses.isEmpty && requestEntries(index, link, false) != .queued { return fail(GesNetworkCodes.queueFull) }
         if received.arrived { Self.notifyWaiters(link) }
@@ -525,7 +526,7 @@ extension GesNetworkConnection {
             } else if cached!.contentVersion != put.contentVersion {
                 changed.append(identity)
             }
-            if cached.map({ $0.contentVersion != put.contentVersion }) ?? pushed {
+            if cached.map({ $0.contentVersion != put.contentVersion && (pushed || !Self.unanswered(link, identity)) }) ?? pushed {
                 changes.append(GesHandleChange(kind: cached == nil ? .created : .changed, handle: identity))
             }
         }

@@ -608,7 +608,8 @@ public sealed partial class GesNetworkConnection
 
     // Receiver: requests what the entries left missing, applies them to the cache and reports the update with the changes
     // the cache watchers hear (specs/Network.md#store-subscriptions): a pushed frame creates, changes and removes entries, a
-    // fill only changes entries whose content hash differs.
+    // fill only changes entries whose content hash differs and that no unanswered subscription covers, whose acceptance
+    // takes the watches' membership from the initial state instead.
     private bool ApplyEntries(int index, Link link, ReceivedEntries received, bool pushed)
     {
         if (link.Misses.Count > 0 && RequestEntries(index, link, false) != GesNetworkSendStatus.Queued) return Fail(GesNetworkCodes.QueueFull);
@@ -624,7 +625,7 @@ public sealed partial class GesNetworkConnection
             var identity = put.Handle.WithView(default, "");
             if (cached is null) (added ??= []).Add(identity);
             else if (cached.ContentVersion != put.ContentVersion) (changed ??= []).Add(identity);
-            if (cached is not null ? cached.ContentVersion != put.ContentVersion : pushed)
+            if (cached is not null ? cached.ContentVersion != put.ContentVersion && (pushed || !Unanswered(link, identity)) : pushed)
                 (changes ??= []).Add(new GesHandleChange(cached is null ? GesHandleChangeKind.Created : GesHandleChangeKind.Changed, identity));
         }
 

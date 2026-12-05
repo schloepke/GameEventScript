@@ -629,6 +629,90 @@ steps:
 
 ---
 
+## Test: an acceptance names a root target apart from an entry of its parts
+
+A root target and an entry target are separate subscriptions. The instance subscribes to the parts of `@Fleet:1`, so
+the host accepts the root target `@Ship:1` and refuses the entry target `@Ship:1/2` it does not hold. The fill applies
+without reporting a change; a later report changes the watched part.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: accepted-root-target
+sources:
+  - name: main.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Fleet of :Contact with id :Number integer between 0 and 255\nhandle @Ship of :Contact attached to @Fleet with part :Number integer between 0 and 15\n"]
+  resolvers: [Ship]
+  caches: [Ship]
+  held: ["@Ship:1/2"]
+  access: { Fleet: cached, Ship: acceptsChanges }
+  routes: { Ship: owner }
+  lists: []
+  answers:
+    - { handle: "@Ship:1/2", record: ":Record('Contact', [label: 'Alpha', strength: 20])" }
+stepActions:
+  accept:
+    - acceptSubscription:
+        target: "root @Ship:1"
+        fill:
+          - { handle: "@Ship:1/2", record: ":Record('Contact', [label: 'Alpha', strength: 80])" }
+      expectResult: true
+    - acceptSubscription:
+        target: "@Ship:1/2"
+        fill: []
+      expectResult: false
+  report:
+    - reportChanges:
+        - { handle: "@Ship:1/2", kind: changed, record: ":Record('Contact', [label: 'Alpha', strength: 90])" }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on Go(fleet as @Fleet, ship as @Ship) {
+  subscribe @Ship(fleet)
+  let change be emit on every change of ship named 'change' Changed()
+  emit Out(change: change)
+}
+on Tick {}
+on Changed {}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| go | Go | completion | |
+| accept | Tick | completion | |
+| report | Tick | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  go:
+    input:
+      args:
+        - { name: fleet, value: { type: ":Handle", value: "@Fleet:1" } }
+        - { name: ship, value: { type: ":Handle", value: "@Ship:1/2" } }
+    local: [{ name: Out, args: [{ name: change, value: { type: ":Boolean", value: true } }] }]
+    subscriptions: [{ event: subscribe, route: owner, type: Ship, target: "@Ship:1" }]
+  accept:
+    local: []
+    subscriptions: []
+  report:
+    local: [{ name: Changed, args: [] }]
+    subscriptions: []
+```
+
+---
+
 ## Test: a creation watch of a held member of a cached filtered projection waits
 
 A cache fires nothing at setup: an entry that already belongs to the view waits for a later creation. `@Target:4` is in

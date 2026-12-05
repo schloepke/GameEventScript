@@ -261,7 +261,7 @@ extension GesNetworkConnection {
         link.pushedPages.append(message)
         link.pushedBytes += Int64(message.count)
         storeIndexBytes += Int64(message.count)
-        if storeBytes + storeIndexBytes > maxStoreBytes { return fail(GesNetworkCodes.queueFull) }
+        if storeBytes + storeIndexBytes > maxStoreBytes && !fitPendingStoreBytes() { return false }
         if message[1] == 0 { return true }
 
         let pages = link.pushedPages

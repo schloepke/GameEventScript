@@ -571,7 +571,19 @@ extension GesNetworkConnection {
     // (specs/Network.md#cache-eviction) and forgets them towards the owner. Entries a held message waits for, entries
     // requested and not yet answered, entries a subscription covers and the entries being put are kept. False when that
     // does not free enough.
-    private func evict(_ current: GesNetworkStoreLink, _ puts: [GesStoreEntry], _ removes: [String], _ excess: Int64) -> Bool {
+    // Receiver: makes room for the pending pages counted against the cache bytes, as an apply does: evicts entries and, when
+    // only subscribed entries could free the bytes, refuses the newest subscription with limit. False when the connection closed.
+    func fitPendingStoreBytes() -> Bool {
+        var excess = storeBytes + storeIndexBytes - maxStoreBytes
+        while excess > 0 && !evict(nil, [], [], excess) {
+            if state != .connected { return false }
+            if !refuseNewestSubscription() { return state == .connected && fail(GesNetworkCodes.queueFull, "The store caches exceed their limit.") }
+            excess = storeBytes + storeIndexBytes - maxStoreBytes
+        }
+        return true
+    }
+
+    private func evict(_ current: GesNetworkStoreLink?, _ puts: [GesStoreEntry], _ removes: [String], _ excess: Int64) -> Bool {
         var kept = Set<GesNetworkStoreLink.Key>()
         for put in puts { kept.insert(.init(put.id)) }
         for id in removes { kept.insert(.init(id)) }

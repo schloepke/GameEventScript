@@ -499,6 +499,58 @@ network:
 
 ---
 
+## Test: A pushed frame beyond the cache bytes refuses the newest subscription
+
+With `maxStoreBytes` 62 the receiver's cache holds the subscribed `fleet.alpha` when the owner pushes the new `fleet.gamma`. The pages of the pushed frame count toward the store bytes and only the subscribed entry could free them, so the receiver refuses its store subscription with `limit`, evicts `fleet.alpha` and applies the pushed frame instead of closing.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: subscribe-receiver-pushed-limit
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Ping as { value: :Number integer between 0 and 9 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Crew of :Contact with id :Text max 32\nhandle @Slot of :Contact keyed by @Crew with part :Number integer between 0 and 15\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Game as {\n  server sends :Note reliable\n  server owns @Unit sending state\n  server owns @Slot\n}\n"]
+  network: "Game"
+  token: ""
+  clientOptions: {"maxStoreBytes": 62}
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Unit", "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
+    - {"storeSubscribe": {"side": "client", "type": "Unit"}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"storeChanged": {"side": "server", "type": "Unit", "set": [{"id": "fleet.gamma", "state": ":Record(\"Composition\", [name: \"gamma\"])"}]}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"read": {"side": "client", "type": "Unit"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "client storeSubscribe true"
+    - "client store 1"
+    - "server storeChanged"
+    - "client subscriptionRefused 1 store Unit limit"
+    - "client store 1"
+    - "client store 1"
+    - "client storeChange created fleet.gamma"
+    - "client cache Unit 1"
+    - "client entry fleet.gamma 140adaef96bfb5eb60c1f58d718fb3e21f7ea67fe3e7cd309f0bc634c33bb0b9 {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"5\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"gamma\"}}],\"name\":\"Composition\",\"type\":\"Record\"},\"version\":1}"
+```
+
+---
+
 ## Test: Eviction keeps subscribed entries
 
 With `maxStoreBytes` 20 the receiver's cache holds two entries. The subscribed `fleet.alpha` is the least recently used, yet resolving `fleet.gamma` evicts `fleet.beta` instead.

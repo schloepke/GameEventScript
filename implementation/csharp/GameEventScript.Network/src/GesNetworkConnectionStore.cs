@@ -16,6 +16,7 @@ namespace GameEventScript.Network;
 public sealed partial class GesNetworkConnection
 {
     private static readonly GesSourceLocation NetworkOrigin = new("network");
+    private static readonly HashSet<string> NoIds = new(StringComparer.Ordinal);
 
     private readonly Link[] _storeLinks;
     private readonly long _maxStoreBytes;
@@ -669,11 +670,25 @@ public sealed partial class GesNetworkConnection
         return true;
     }
 
+    // Receiver: makes room for the pending pages counted against the cache bytes, as an apply does: evicts entries and, when
+    // only subscribed entries could free the bytes, refuses the newest subscription with limit. False when the connection closed.
+    private bool FitPendingStoreBytes()
+    {
+        for (var excess = _storeBytes + _storeIndexBytes - _maxStoreBytes; excess > 0 && !Evict(null, [], NoIds, excess);
+             excess = _storeBytes + _storeIndexBytes - _maxStoreBytes)
+        {
+            if (State != GesNetworkState.Connected) return false;
+            if (!RefuseNewestSubscription()) return State == GesNetworkState.Connected && Fail(GesNetworkCodes.QueueFull, "The store caches exceed their limit.");
+        }
+
+        return true;
+    }
+
     // Receiver: evicts the least recently read or received cache entries until the bytes fit the limit again
     // (specs/Network.md#cache-eviction) and forgets them towards the owner. Entries a held message waits for, entries
     // requested and not yet answered, entries a subscription covers and the entries being put are kept. False when that
     // does not free enough.
-    private bool Evict(Link current, IReadOnlyList<GesStoreEntry> puts, HashSet<string> removes, long excess)
+    private bool Evict(Link? current, IReadOnlyList<GesStoreEntry> puts, HashSet<string> removes, long excess)
     {
         var kept = new HashSet<string>(StringComparer.Ordinal);
         foreach (var put in puts) kept.Add(put.Id);

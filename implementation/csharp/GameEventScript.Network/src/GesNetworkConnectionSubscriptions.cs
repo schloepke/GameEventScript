@@ -286,7 +286,7 @@ public sealed partial class GesNetworkConnection
         link.PushedPages.Add(message.ToArray());
         link.PushedBytes += message.Length;
         _storeIndexBytes += message.Length;
-        if (_storeBytes + _storeIndexBytes > _maxStoreBytes) return Fail(GesNetworkCodes.QueueFull);
+        if (_storeBytes + _storeIndexBytes > _maxStoreBytes && !FitPendingStoreBytes()) return false;
         if (message[1] == 0) return true;
 
         var pages = link.PushedPages.ToArray();

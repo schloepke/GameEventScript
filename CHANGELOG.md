@@ -25,8 +25,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `MaxSubscribedBytes`. Refusals (`GesSubscriptionRefusal`: limit, not visible, not enumerable) arrive as the event
   `SubscriptionRefused` and end the subscription host-wide through `GameEventScriptHost.RefuseSubscription` and the
   observer's `SubscriptionRefused`. `StoreUpdated` events carry the cache `Changes`, which `ReportChanges` now accepts
-  for cached types to fire the watches of a cache. Subscribed entries are current and never evicted; a full cache
-  refuses its newest subscription first. `Own` takes an optional host that counts the other side's subscriptions as
+  for cached types to fire the watches of a cache. Subscribed entries are current and never evicted; a full cache,
+  also one the pages of a pushed frame fill, refuses its newest subscription before it closes. `Own` takes an optional host that counts the other side's subscriptions as
   watches of its source (specs/Network.md#store-subscriptions, specs/HostRuntime.md#subscriptions).
 - Static subscriptions: `client subscribes @X` and `server subscribes @X` in a `.gess` network subscribe the whole
   store the other side owns after every handshake, with its `owns` view and outside the host count; they enter the

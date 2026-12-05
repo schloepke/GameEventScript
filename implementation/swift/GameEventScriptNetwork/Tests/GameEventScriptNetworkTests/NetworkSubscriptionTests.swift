@@ -1,0 +1,186 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+
+@_spi(Network) import GameEventScriptRuntime
+import XCTest
+
+@testable import GameEventScriptNetwork
+
+// Store subscriptions on a connection through the embedding API (specs/Network.md#subscriptions), which the Markdown
+// transport cannot drive: the limit options, the owner's holds in its host, the route's store coverage before the
+// handshake and a static subscription waiting for the owner's source.
+final class NetworkSubscriptionTests: XCTestCase {
+    private static let source = """
+        schema :Contact as { label: :Text max 16 }
+        handle @Unit of :Contact with id :Text max 32 versioned by hash(#ges)
+        handle @Drone of :Contact with id :Number integer between 0 and 99
+        handle @Target of :Contact with id :Number integer between 0 and 65535
+        wire schema :Note as { value: :Number integer between 0 and 9 }
+        network :Game as {
+          server sends :Note reliable
+          server owns @Unit sending state
+          server owns @Drone
+          client owns @Target
+          client subscribes @Unit
+        }
+        """
+
+    private func drones() throws -> GesSubscriptionTarget { try .forStore("Drone") }
+
+    func testTheLimitsHaveDefaultsAndRanges() throws {
+        let defaults = GesNetworkOptions()
+        XCTAssertEqual(defaults.maxSubscriptions, 256)
+        XCTAssertEqual(defaults.maxSubscribedBytes, 67_108_864)
+
+        let network = try GesSchemaSet(parsing: Self.source).network("Game").bind()
+        for invalid in [-1, 1_048_577] {
+            XCTAssertThrowsError(try GesNetworkConnection.makeServer(network: network, now: 0, options: options { $0.maxSubscriptions = invalid }))
+        }
+        for invalid: Int64 in [-1, (1 << 30) + 1] {
+            XCTAssertThrowsError(try GesNetworkConnection.makeServer(network: network, now: 0, options: options { $0.maxSubscribedBytes = invalid }))
+        }
+        _ = try GesNetworkConnection.makeServer(
+            network: network,
+            now: 0,
+            options: options {
+                $0.maxSubscriptions = 0
+                $0.maxSubscribedBytes = 0
+            }
+        )
+    }
+
+    func testAnOwnerLimitOfTheEmbeddingRefusesTheSubscription() throws {
+        let set = try GesSchemaSet(parsing: Self.source)
+        let loop = try connected(set.network("Game").bind(), options { $0.maxSubscriptions = 0 })
+        try loop.server.own(type(set, "Drone"), resolver: Objects())
+        var now: Int64 = 0
+        try settle(loop, &now)
+        _ = drain(loop.client)
+
+        XCTAssertTrue(try loop.client.changeRoute.subscribe(drones()))
+        try settle(loop, &now)
+
+        XCTAssertEqual(drain(loop.client), ["refused @Drone limit"])
+    }
+
+    func testTheOwnersSubscribersAreWatchesOfItsHostUntilTheConnectionCloses() throws {
+        let set = try GesSchemaSet(parsing: Self.source)
+        let drone = type(set, "Drone")
+        let objects = Objects()
+        let host = try GameEventScriptHost.makeBuilder().withHandleResolver(objects, for: drone).build()
+        XCTAssertEqual(try host.start().state, .ready)
+        let loop = try connected(set.network("Game").bind())
+        try loop.server.own(drone, resolver: objects, party: 0, host: host)
+        var now: Int64 = 0
+
+        XCTAssertTrue(try loop.client.changeRoute.subscribe(drones()))
+        try settle(loop, &now)
+        XCTAssertTrue(host.isWatched("Drone"))
+        XCTAssertNil(host.watchedHandles("Drone"))
+        XCTAssertEqual(objects.watchChanges, 1)
+
+        try loop.client.changeRoute.unsubscribe(drones())
+        try settle(loop, &now)
+        XCTAssertFalse(host.isWatched("Drone"))
+        XCTAssertEqual(objects.watchChanges, 2)
+
+        XCTAssertTrue(try loop.client.changeRoute.subscribe(drones()))
+        try settle(loop, &now)
+        XCTAssertTrue(host.isWatched("Drone"))
+        loop.server.close("done")
+        XCTAssertFalse(host.isWatched("Drone"))
+        XCTAssertEqual(objects.watchChanges, 4)
+    }
+
+    func testTheRouteCoversAStaticallySubscribedStoreFromTheStart() throws {
+        let network = try GesSchemaSet(parsing: Self.source).network("Game").bind()
+        let client = try GesNetworkConnection.makeClient(network: network, token: Array("t".utf8), now: 0, options: .plain)
+        XCTAssertTrue(try client.changeRoute.subscribesStore("Unit"))
+        XCTAssertFalse(try client.changeRoute.subscribesStore("Drone"))
+
+        let loop = try connected(network)
+        XCTAssertTrue(try loop.client.changeRoute.subscribesStore("Unit"))
+        XCTAssertFalse(try loop.server.changeRoute.subscribesStore("Unit"), "The owner subscribes to none of its own stores.")
+        loop.client.close("done")
+        XCTAssertFalse(try loop.client.changeRoute.subscribesStore("Unit"))
+    }
+
+    func testAStaticSubscriptionWaitsForTheOwnersSource() throws {
+        let set = try GesSchemaSet(parsing: Self.source)
+        let network = try set.network("Game").bind()
+        let loop = try connected(network)
+        var now: Int64 = 0
+        try settle(loop, &now)
+        XCTAssertEqual(drain(loop.client), [])
+
+        let objects = Objects()
+        objects.states[try GesHandle(typeName: "Unit", id: .text("alpha"))] = .record(typeName: "Contact", [("label", .text("A"))])
+        try loop.server.own(type(set, "Unit"), resolver: objects)
+        try settle(loop, &now)
+
+        XCTAssertEqual(drain(loop.client), ["store \(network.findStore("Unit")!.index)"])
+        XCTAssertTrue(try loop.client.changeRoute.subscribesStore("Unit"))
+    }
+
+    private func options(_ change: (inout GesNetworkOptions) -> Void) -> GesNetworkOptions {
+        var options = GesNetworkOptions.plain
+        change(&options)
+        return options
+    }
+
+    private func type(_ set: GesSchemaSet, _ name: String) -> GesHandleType { set.handleTypes.first { $0.name == name }! }
+
+    private func connected(_ network: GesBoundNetwork, _ options: GesNetworkOptions = .plain) throws -> GesNetworkSimulator {
+        let client = try GesNetworkConnection.makeClient(network: network, token: Array("t".utf8), now: 0, options: options)
+        let server = try GesNetworkConnection.makeServer(network: network, now: 0, options: options)
+        let loop = try GesNetworkSimulator(client: client, server: server, seed: 0, latencyMicroseconds: 1000, jitterMicroseconds: 0, lossPerMille: 0)
+        var now: Int64 = 0
+        while server.state != .awaitAccept && now < 10_000_000 {
+            now += 1_000
+            try loop.advance(now)
+        }
+        XCTAssertEqual(server.nextEvent().kind, .connecting)
+        try server.accept()
+        while client.state != .connected && now < 10_000_000 {
+            now += 1_000
+            try loop.advance(now)
+        }
+        XCTAssertEqual(client.nextEvent().kind, .connected)
+        XCTAssertEqual(server.nextEvent().kind, .connected)
+        return loop
+    }
+
+    private func settle(_ loop: GesNetworkSimulator, _ now: inout Int64) throws {
+        for _ in 0..<400 {
+            now += 10_000
+            try loop.advance(now)
+        }
+    }
+
+    private func drain(_ connection: GesNetworkConnection) -> [String] {
+        var events: [String] = []
+        while true {
+            let next = connection.nextEvent()
+            switch next.kind {
+            case .none: return events
+            case .storeUpdated: events.append("store \(next.route)")
+            case .subscriptionRefused: events.append("refused \(next.subscription.map { "\($0)" } ?? "nil") \(next.refusal)")
+            default: events.append("\(next.kind)")
+            }
+        }
+    }
+
+    // An owner's objects by identity; counts how often its host told it that the watches changed.
+    private final class Objects: GesHandleResolver {
+        var states: [GesHandle: GesValue] = [:]
+        private(set) var watchChanges = 0
+
+        func resolve(_ call: GesHandleResolveCall) throws {
+            if let state = states[call.handle] { try call.setState(state) } else { try call.setMissing() }
+        }
+
+        func handles(root: GesHandle?) throws -> [GesHandle]? { Array(states.keys) }
+
+        func watchesChanged(_ host: GameEventScriptHost) throws { watchChanges += 1 }
+    }
+}

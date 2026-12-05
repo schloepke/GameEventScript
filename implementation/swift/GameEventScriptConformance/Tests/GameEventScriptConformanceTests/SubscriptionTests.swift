@@ -1,0 +1,239 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+
+import GameEventScriptCompiler
+import GameEventScriptRuntime
+import XCTest
+
+/// Host subscription counting and its lifecycle through the embedding API (specs/HostRuntime.md#subscriptions), which the
+/// Markdown transport cannot drive: an embedding's refusal, a failed initialization, a reset, and the builder's rules for
+/// routes and store listeners, as in the C# tests.
+final class SubscriptionTests: XCTestCase {
+    private static let schemas = """
+        schema :Contact as { label: :Text max 16 }
+        handle @Target of :Contact with id :Number integer between 0 and 65535
+        """
+
+    private static let counter = """
+        module main
+        on Sub { emit Out(value: subscribe @Target) }
+        on Un { emit Out(value: unsubscribe @Target) }
+        """
+
+    private static func handleTypes() throws -> [GesHandleType] { try GesSchemaSet(sources: [GesSchemaSource(name: "targets.gess", text: schemas)]).handleTypes }
+
+    private static func store() throws -> GesSubscriptionTarget { try .forStore("Target") }
+
+    func testTheRouteHearsOnlyTheFirstAndTheLastHolder() throws {
+        let started = try start(Self.counter, Self.counter)
+
+        try send(started.host, "Sub")
+        XCTAssertEqual(started.seen.seen, ["true", "true"])
+        XCTAssertEqual(started.route.events, ["subscribe @Target"])
+
+        try send(started.host, "Un")
+        XCTAssertEqual(started.route.events, ["subscribe @Target", "unsubscribe @Target"])
+    }
+
+    func testDetachReleasesTheInstancesSubscriptions() throws {
+        let started = try start(Self.counter, Self.counter)
+        try send(started.host, "Sub")
+
+        XCTAssertTrue(started.instances[0].detach())
+        XCTAssertEqual(started.route.events, ["subscribe @Target"])
+        XCTAssertTrue(started.instances[1].detach())
+        XCTAssertEqual(started.route.events, ["subscribe @Target", "unsubscribe @Target"])
+    }
+
+    func testARefusalEndsTheTargetHostWideWithoutTellingTheRoute() throws {
+        let started = try start(Self.counter, Self.counter)
+        try send(started.host, "Sub")
+
+        XCTAssertTrue(started.host.refuseSubscription(try Self.store(), reason: .limit))
+        XCTAssertEqual(started.observer.refused, ["@Target limit"])
+        XCTAssertEqual(started.route.events, ["subscribe @Target"])
+        XCTAssertFalse(started.host.refuseSubscription(try Self.store(), reason: .limit), "The refused target has no holder left.")
+
+        started.seen.seen.removeAll()
+        try send(started.host, "Un")
+        XCTAssertEqual(started.seen.seen, ["false", "false"])
+        XCTAssertEqual(started.route.events, ["subscribe @Target"])
+
+        try send(started.host, "Sub")
+        XCTAssertEqual(started.route.events, ["subscribe @Target", "subscribe @Target"])
+    }
+
+    func testRefusingAnUnheldTargetChangesNothing() throws {
+        let started = try start(Self.counter)
+
+        XCTAssertFalse(started.host.refuseSubscription(try Self.store(), reason: .notVisible))
+        XCTAssertEqual(started.observer.refused, [])
+        XCTAssertEqual(started.route.events, [])
+    }
+
+    func testAFailedLaterInitializationReleasesItsSubscriptions() throws {
+        let started = try start()
+        let instance = try started.host.load(compile("module late\non initialization {\n  subscribe @Target\n  emit Out(value: @Target[:count])\n}"))
+        _ = try started.host.runToCompletion()
+
+        XCTAssertEqual(instance.startResult?.state, .runtimeError)
+        XCTAssertEqual(started.route.events, ["subscribe @Target", "unsubscribe @Target"])
+        XCTAssertFalse(started.host.refuseSubscription(try Self.store(), reason: .limit))
+    }
+
+    func testAFailedInitialGroupReleasesEverySubscription() throws {
+        let route = Route()
+        let host = try build(route, Errors())
+        _ = try host.load(compile("module first\non initialization { subscribe @Target }"))
+        _ = try host.load(compile("module second\non initialization { emit Out(value: @Target[:count]) }"))
+
+        XCTAssertEqual(try host.start().state, .runtimeError)
+        XCTAssertEqual(route.events, ["subscribe @Target", "unsubscribe @Target"])
+    }
+
+    func testResetEndsTheSubscriptionsAtTheRoute() throws {
+        let started = try start(Self.counter)
+        try send(started.host, "Sub")
+
+        try started.host.reset()
+
+        XCTAssertEqual(started.route.events, ["subscribe @Target", "unsubscribe @Target"])
+        XCTAssertFalse(started.host.refuseSubscription(try Self.store(), reason: .limit))
+    }
+
+    func testTheBuilderKeepsListenersOnOwnedTypesAndRoutesOnOthers() throws {
+        let type = try Self.handleTypes()[0]
+        XCTAssertThrowsError(try GameEventScriptHost.makeBuilder().withChangeRoute(Route(), for: type).withStoreListener(Listener(), for: "Target"))
+        XCTAssertThrowsError(try GameEventScriptHost.makeBuilder().withStoreListener(Listener(), for: "Target").withChangeRoute(Route(), for: type))
+        XCTAssertThrowsError(try GameEventScriptHost.makeBuilder().withHandleResolver(Failing(), for: type).withStoreListener(Listener(), for: "Target"))
+        XCTAssertThrowsError(try GameEventScriptHost.makeBuilder().withStoreListener(Listener(), for: "Target").withHandleResolver(Failing(), for: type))
+        XCTAssertThrowsError(try GameEventScriptHost.makeBuilder().withStoreListener(Listener(), for: "Transaction"))
+        XCTAssertThrowsError(try GameEventScriptHost.makeBuilder().withStoreListener(Listener(), for: "Target").withStoreListener(Listener(), for: "Target"))
+
+        _ = try GameEventScriptHost.makeBuilder().withHandleResolver(Owner(), for: type).withStoreListener(Listener(), for: "Target").build()
+        _ = try GameEventScriptHost.makeBuilder().withStoreListener(Listener(), for: "Target").withHandleResolver(Owner(), for: type).build()
+        _ = try GameEventScriptHost.makeBuilder().withHandleResolver(Failing(), for: type).withChangeRoute(Route(), for: type).build()
+    }
+
+    func testAFailingListenerIsReportedAndTheCommitStands() throws {
+        let observer = Errors()
+        let listener = Listener(fails: true)
+        let host = try GameEventScriptHost.makeBuilder().withStoreListener(listener, for: "Unit").withRuntimeObserver(observer).build()
+        _ = try host.load(
+            GesProgramBuilder().addScript(
+                """
+                module main
+                record :Unit as { hp: :Number default 50 }
+                handle @Unit of :Unit with id :Number integer between 1 and 99
+                on Set { transaction { set @Unit(1).hp to 7 } }
+                on Read { emit Out(value: @Unit(1).hp) }
+                """
+            ).compile()
+        )
+        _ = try host.startForTest()
+        let seen = try listen(host)
+
+        try send(host, "Set")
+        try send(host, "Read")
+
+        XCTAssertEqual(listener.calls, 1)
+        XCTAssertEqual(observer.codes, [GesDiagnosticCodes.runtimeStoreListenerFailure])
+        XCTAssertEqual(seen.seen, ["7"])
+    }
+
+    private struct Started {
+        let host: GameEventScriptHost
+        let route: Route
+        let observer: Errors
+        let instances: [GesProgramInstance]
+        let seen: SeenHandler
+    }
+
+    private func start(_ scripts: String...) throws -> Started {
+        let route = Route()
+        let observer = Errors()
+        let host = try build(route, observer)
+        let instances = try scripts.map { try host.load(compile($0)) }
+        _ = try host.startForTest()
+        return Started(host: host, route: route, observer: observer, instances: instances, seen: try listen(host))
+    }
+
+    private func build(_ route: Route, _ observer: Errors) throws -> GameEventScriptHost {
+        let type = try Self.handleTypes()[0]
+        return try GameEventScriptHost.makeBuilder().withHandleResolver(Failing(), for: type).withChangeRoute(route, for: type).withRuntimeObserver(observer).build()
+    }
+
+    private func compile(_ script: String) throws -> GameEventScriptProgram {
+        try GesProgramBuilder().withHandleTypes(Self.handleTypes(), access: .cached).addScript(script).compile()
+    }
+
+    private func listen(_ host: GameEventScriptHost) throws -> SeenHandler {
+        let seen = SeenHandler()
+        _ = try host.subscribe(.init(name: "Out", parameters: ["value"]), handler: seen)
+        return seen
+    }
+
+    private func send(_ host: GameEventScriptHost, _ name: String) throws {
+        XCTAssertTrue(try host.receive(.init(name: name)))
+        _ = try host.runToCompletion()
+    }
+
+    private struct Offline: Error {}
+
+    private final class Route: GesChangeRoute {
+        var events: [String] = []
+
+        func send(_ transactionId: Int64, key: GesValue?, operations: [GesChangeOperation], overwrite: Bool) throws { throw Offline() }
+
+        func compensate(_ transactionId: Int64, typeName: String) throws { throw Offline() }
+
+        func subscribe(_ target: GesSubscriptionTarget) throws -> Bool {
+            events.append("subscribe \(target)")
+            return true
+        }
+
+        func unsubscribe(_ target: GesSubscriptionTarget) throws { events.append("unsubscribe \(target)") }
+
+        func subscribesStore(_ typeName: String) throws -> Bool { false }
+    }
+
+    // A network cache that cannot reach the owner: every read fails the reading handler.
+    private final class Failing: GesHandleResolver {
+        var authority: GesHandleAuthority { .cache }
+
+        func resolve(_ call: GesHandleResolveCall) throws { throw Offline() }
+
+        func handles(root: GesHandle?) throws -> [GesHandle]? { throw Offline() }
+    }
+
+    private final class Owner: GesHandleResolver {
+        func resolve(_ call: GesHandleResolveCall) throws { try call.setMissing() }
+    }
+
+    private final class Listener: GesStoreListener {
+        let fails: Bool
+        private(set) var calls = 0
+
+        init(fails: Bool = false) { self.fails = fails }
+
+        func storeChanged(_ typeName: String, created: [GesHandle], changed: [GesHandle], removed: [GesHandle]) throws {
+            calls += 1
+            if fails { throw Offline() }
+        }
+    }
+
+    private final class Errors: GesRuntimeObserver {
+        var codes: [String] = []
+        var refused: [String] = []
+
+        func runtimeError(_ diagnostic: GesDiagnostic) { codes.append(diagnostic.code) }
+
+        func subscriptionRefused(_ target: GesSubscriptionTarget, reason: GesSubscriptionRefusal) { refused.append("\(target) \(reason)") }
+    }
+
+    private final class SeenHandler: GesNativeMessageHandler {
+        var seen: [String] = []
+
+        func handle(_ message: GameEventScriptMessage, context: GesContext) throws { seen.append(message.arguments.getAsText(0)) }
+    }
+}

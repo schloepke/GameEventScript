@@ -53,13 +53,20 @@ public final class GameEventScriptHost {
     private var watchers: [GesWatcher] = []
     // Named deferred sends, keyed like named timers; a name names either a timer or a deferred send.
     private var namedWatchers: [GesNamedTimer.Key: GesWatcher] = [:]
-    // The targets each instance subscribed, keyed by its registration id (specs/HostRuntime.md#subscriptions).
-    var instanceSubscriptions: [Int64: Set<GesSubscriptionTarget>] = [:]
-    // The host-wide count of instances per target, with the route that accepted it.
-    var subscriptionCounts: [GesSubscriptionTarget: (route: any GesChangeRoute, count: Int)] = [:]
-    // The host-wide count of holders per target of a store the host owns; its native source hears 0→1 and 1→0 as a change
-    // of its watches.
-    var ownedSubscriptions: [GesSubscriptionTarget: Int] = [:]
+    // The targets each instance subscribed, keyed by its registration id, each with the sequence number of its subscription
+    // (specs/HostRuntime.md#subscriptions).
+    var instanceSubscriptions: [Int64: [GesSubscriptionTarget: Int64]] = [:]
+    // The host-wide count of instances per target, with the route that accepted it and the sequence number of its first
+    // subscription; the route hears only 0→1 and 1→0.
+    var subscriptionCounts: [GesSubscriptionTarget: (route: any GesChangeRoute, count: Int, order: Int64)] = [:]
+    // The targets of subscriptionCounts by type name, so that a watch of a cached type looks only at its own targets.
+    var subscriptionTypes: [String: [GesSubscriptionTarget]] = [:]
+    // The host-wide count of holders per target of a store the host owns, apart for its instances and for network
+    // connections (which a reset keeps), with the sequence number of its first hold; its native source hears 0→1 and 1→0
+    // as a change of its watches.
+    var ownedSubscriptions: [GesSubscriptionTarget: (instances: Int, connections: Int, order: Int64)] = [:]
+    // The last sequence number a subscription or hold received; detach and reset release in this order.
+    var subscriptionSequence: Int64 = 0
     // The watchers one commit fires, reused so that a commit allocates no copy of the watcher list.
     private var firingWatchers: [GesWatcher] = []
     // The resolvers by handle type name: those the builder registered, the transaction log and the internal store of each

@@ -157,7 +157,8 @@ public interface IGesRuntimeObserver
     /// <summary>
     /// Observes the refusal of a subscription this host held at a change route (specs/HostRuntime.md#subscriptions): the
     /// owner refused it, or the cache had no room for it. The refusal ended the subscription host-wide; no instance holds it
-    /// any longer, and the route did not hear an unsubscription.
+    /// any longer, and the route did not hear an unsubscription. A refusal of a target no instance held, such as a route's
+    /// static subscription, is reported too when the target's type has a route.
     /// </summary>
     /// <param name="target">The refused target; its type is <see cref="GesSubscriptionTarget.TypeName"/>.</param>
     /// <param name="reason">Why the subscription was refused.</param>

@@ -139,9 +139,9 @@ public enum GesNetworkEventKind: Sendable, Equatable {
     /// request's first operation.
     case compensationAnswered
     /// The owner or this side's cache refused a store subscription this side sent through `GesNetworkConnection.changeRoute`
-    /// (specs/Network.md#store-subscriptions): `GesNetworkEvent.subscription` and `GesNetworkEvent.refusal` are the
-    /// arguments of `GameEventScriptHost.refuseSubscription(_:reason:)`. `GesNetworkEvent.route` tells the store index of
-    /// the target's type.
+    /// (specs/Network.md#store-subscriptions): `GesNetworkEvent.subscription` and `GesNetworkEvent.refusal` tell which and
+    /// why. The connection has already ended it in its `GesNetworkConnection.receivingHost`; the event only informs the
+    /// embedding, which does not pass it on. `GesNetworkEvent.route` tells the store index of the target's type.
     case subscriptionRefused
 }
 

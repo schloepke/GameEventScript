@@ -8,7 +8,8 @@ import XCTest
 
 // Store subscriptions on a connection through the embedding API (specs/Network.md#subscriptions), which the Markdown
 // transport cannot drive: the limit options, the owner's holds in its host, the route's store coverage before the
-// handshake and a static subscription waiting for the owner's source.
+// handshake, a static or script subscription waiting for the owner's source, refusals ending in the receiving host and
+// the owner's holds surviving a host reset.
 final class NetworkSubscriptionTests: XCTestCase {
     private static let source = """
         schema :Contact as { label: :Text max 16 }
@@ -122,6 +123,95 @@ final class NetworkSubscriptionTests: XCTestCase {
         XCTAssertTrue(try loop.client.changeRoute.subscribesStore("Unit"))
     }
 
+    func testAStaticRefusalReachesTheReceivingHostsObserver() throws {
+        let set = try GesSchemaSet(parsing: Self.source)
+        let loop = try connected(set.network("Game").bind(), options { $0.maxSubscriptions = 0 })
+        let observer = Refusals()
+        let host = try GameEventScriptHost.makeBuilder().withChangeRoute(loop.client.changeRoute, for: type(set, "Unit")).withRuntimeObserver(observer).build()
+        XCTAssertEqual(try host.start().state, .ready)
+        loop.client.receivingHost = host
+        let objects = Objects()
+        objects.states[try GesHandle(typeName: "Unit", id: .text("alpha"))] = .record(typeName: "Contact", [("label", .text("A"))])
+        try loop.server.own(type(set, "Unit"), resolver: objects)
+        var now: Int64 = 0
+        try settle(loop, &now)
+
+        XCTAssertEqual(observer.seen, ["@Unit limit"])
+        XCTAssertEqual(drain(loop.client), ["refused @Unit limit"])
+        XCTAssertFalse(try loop.client.changeRoute.subscribesStore("Unit"))
+        XCTAssertFalse(host.refuseSubscription(try .forStore("Unit"), reason: .limit), "The host counted no static subscription.")
+    }
+
+    func testASubscriptionBeforeTheOwnersSourceWaitsForIt() throws {
+        let set = try GesSchemaSet(parsing: Self.source)
+        let drone = type(set, "Drone")
+        let network = try set.network("Game").bind()
+        let loop = try connected(network)
+        var now: Int64 = 0
+        try settle(loop, &now)
+        _ = drain(loop.client)
+
+        XCTAssertTrue(try loop.client.changeRoute.subscribe(drones()))
+        try settle(loop, &now)
+        XCTAssertEqual(drain(loop.client), [], "The subscription waits instead of being refused.")
+
+        let objects = Objects()
+        objects.states[try GesHandle(typeName: "Drone", id: .integer(7))] = .record(typeName: "Contact", [("label", .text("D"))])
+        let host = try GameEventScriptHost.makeBuilder().withHandleResolver(objects, for: drone).build()
+        XCTAssertEqual(try host.start().state, .ready)
+        try loop.server.own(drone, resolver: objects, party: 0, host: host)
+        XCTAssertTrue(host.isWatched("Drone"), "Own serves the waiting subscription.")
+        try settle(loop, &now)
+
+        XCTAssertEqual(drain(loop.client), ["store \(network.findStore("Drone")!.index)"])
+    }
+
+    func testAnUnsubscribeEndsAWaitingSubscription() throws {
+        let set = try GesSchemaSet(parsing: Self.source)
+        let drone = type(set, "Drone")
+        let loop = try connected(set.network("Game").bind(), options { $0.maxSubscriptions = 1 })
+        var now: Int64 = 0
+        try settle(loop, &now)
+        _ = drain(loop.client)
+
+        XCTAssertTrue(try loop.client.changeRoute.subscribe(drones()))
+        XCTAssertTrue(try loop.client.changeRoute.subscribe(.forHandle(GesHandle(typeName: "Drone", id: .integer(7)), root: false)))
+        try settle(loop, &now)
+        XCTAssertEqual(drain(loop.client), ["refused @Drone:7 limit"], "Waiting subscriptions count toward the limit.")
+
+        try loop.client.changeRoute.unsubscribe(drones())
+        try settle(loop, &now)
+        let objects = Objects()
+        let host = try GameEventScriptHost.makeBuilder().withHandleResolver(objects, for: drone).build()
+        XCTAssertEqual(try host.start().state, .ready)
+        try loop.server.own(drone, resolver: objects, party: 0, host: host)
+        try settle(loop, &now)
+        XCTAssertFalse(host.isWatched("Drone"))
+        XCTAssertEqual(drain(loop.client), [])
+    }
+
+    func testAResetKeepsTheConnectionsOwnedSubscriptions() throws {
+        let set = try GesSchemaSet(parsing: Self.source)
+        let drone = type(set, "Drone")
+        let objects = Objects()
+        let host = try GameEventScriptHost.makeBuilder().withHandleResolver(objects, for: drone).build()
+        XCTAssertEqual(try host.start().state, .ready)
+        let loop = try connected(set.network("Game").bind())
+        try loop.server.own(drone, resolver: objects, party: 0, host: host)
+        var now: Int64 = 0
+
+        XCTAssertTrue(try loop.client.changeRoute.subscribe(drones()))
+        try settle(loop, &now)
+        XCTAssertTrue(host.isWatched("Drone"))
+
+        try host.reset()
+        XCTAssertTrue(host.isWatched("Drone"), "A reset keeps the holds of the connection.")
+
+        try loop.client.changeRoute.unsubscribe(drones())
+        try settle(loop, &now)
+        XCTAssertFalse(host.isWatched("Drone"))
+    }
+
     private func options(_ change: (inout GesNetworkOptions) -> Void) -> GesNetworkOptions {
         var options = GesNetworkOptions.plain
         change(&options)
@@ -168,6 +258,13 @@ final class NetworkSubscriptionTests: XCTestCase {
             default: events.append("\(next.kind)")
             }
         }
+    }
+
+    // Records the refusals the host's observer hears.
+    private final class Refusals: GesRuntimeObserver {
+        var seen: [String] = []
+
+        func subscriptionRefused(_ target: GesSubscriptionTarget, reason: GesSubscriptionRefusal) { seen.append("\(target) \(reason)") }
     }
 
     // An owner's objects by identity; counts how often its host told it that the watches changed.

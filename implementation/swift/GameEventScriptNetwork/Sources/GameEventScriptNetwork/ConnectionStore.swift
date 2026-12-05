@@ -33,7 +33,7 @@ extension GesNetworkConnection {
         link.binding = GesHandleBinding(type: link.type, resolver: resolver)
         link.party = party
         if link.subscribers.isEmpty { link.host = host }
-        if link.staticPending && state == .connected { serveStaticSubscription(try storeIndex(type.name, true), link) }
+        serveWaitingSubscriptions(try storeIndex(type.name, true), link)
     }
 
     /// Asks the owner for the index of a module of a store this side receives: the identity and version of each object.

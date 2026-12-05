@@ -63,6 +63,8 @@ public final class GesNetworkConnection {
     let maxSubscribedBytes: Int64
     var subscriberCount = 0
     var subscribedBytes: Int64 = 0
+    // The owner's subscriptions on every store that wait for own; they count against the subscription limit.
+    var pendingSubscriberCount = 0
     var subscriptionNumber: UInt64 = 0
     // The reliable serial behind the last queued store frame: a latest message set now waits until it is written.
     var storeBarrier: Int64 = 0
@@ -75,6 +77,14 @@ public final class GesNetworkConnection {
     var storeClock: Int64 = 0
     // The change route and answer sink, made on first use; it holds the connection unowned.
     var changeEndStorage: ChangeEnd?
+
+    /// The host that registered `changeRoute` for the stores this side receives, or nil; held weakly, since the host holds
+    /// the route. When the owner refuses a store subscription, or this side refuses its newest one because its cache cannot
+    /// free enough bytes, the connection ends it in this host itself with `GameEventScriptHost.refuseSubscription(_:reason:)`,
+    /// so that every instance gives it up and the host's observer hears it, static subscriptions included
+    /// (specs/Network.md#store-subscriptions). The `GesNetworkEventKind.subscriptionRefused` event that follows only informs
+    /// the embedding, which does not pass it on.
+    public weak var receivingHost: GameEventScriptHost?
     let storeFrame = GesWireBuffer()
     let storeBody = GesWireBuffer()
     let storeEntry = GesWireBuffer()

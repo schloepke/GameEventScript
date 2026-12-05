@@ -114,8 +114,8 @@ public enum GesNetworkEndEventKind
     /// <summary>
     /// The owner or this side's cache refused a store subscription this side sent, which has ended
     /// (specs/Network.md#store-subscriptions): <see cref="GesNetworkEndEvent.Subscription"/> and
-    /// <see cref="GesNetworkEndEvent.Refusal"/> tell which and why. The embedding passes both to
-    /// <see cref="GameEventScriptHost.RefuseSubscription"/>.
+    /// <see cref="GesNetworkEndEvent.Refusal"/> tell which and why. The connection has already ended it in its
+    /// <see cref="GesNetworkConnection.ReceivingHost"/>; the event only informs the embedding, which does not pass it on.
     /// </summary>
     SubscriptionRefused,
 

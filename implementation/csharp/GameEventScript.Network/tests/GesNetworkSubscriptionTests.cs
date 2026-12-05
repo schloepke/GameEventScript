@@ -9,7 +9,8 @@ namespace GameEventScript.Tests.Native.Network;
 
 // Store subscriptions on a connection through the embedding API (specs/Network.md#subscriptions), which the Markdown
 // transport cannot drive: the limit options, the owner's holds in its host, the route's store coverage before the
-// handshake and a static subscription waiting for the owner's source.
+// handshake, a static or script subscription waiting for the owner's source, refusals ending in the receiving host and
+// the owner's holds surviving a host reset.
 [TestClass]
 public sealed class GesNetworkSubscriptionTests
 {
@@ -129,6 +130,103 @@ public sealed class GesNetworkSubscriptionTests
         Assert.IsTrue(loop.Client.ChangeRoute.SubscribesStore("Unit"));
     }
 
+    [TestMethod]
+    public void AStaticRefusalReachesTheReceivingHostsObserver()
+    {
+        var set = GesSchemaSet.Parse(Source);
+        var loop = Connected(set.Network("Game").Bind(), Options(o => { o.MaxSubscriptions = 0; }));
+        var observer = new Refusals();
+        var host = GameEventScriptHost.CreateBuilder().WithChangeRoute(Type(set, "Unit"), loop.Client.ChangeRoute).WithRuntimeObserver(observer).Build();
+        Assert.AreEqual(GesStartState.Ready, host.Start().State);
+        loop.Client.ReceivingHost = host;
+        var objects = new Objects();
+        objects.States[GesHandle.Create("Unit", GesValue.GesText("alpha"))] = GesValue.GesRecord("Contact", ("label", GesValue.GesText("A")));
+        loop.Server.Own(Type(set, "Unit"), objects);
+        var now = 0L;
+        Settle(loop, ref now);
+
+        CollectionAssert.AreEqual(new[] { "@Unit Limit" }, observer.Seen);
+        CollectionAssert.AreEqual(new[] { "refused @Unit Limit" }, Drain(loop.Client));
+        Assert.IsFalse(loop.Client.ChangeRoute.SubscribesStore("Unit"));
+        Assert.IsFalse(host.RefuseSubscription(GesSubscriptionTarget.ForStore("Unit"), GesSubscriptionRefusal.Limit), "The host counted no static subscription.");
+    }
+
+    [TestMethod]
+    public void ASubscriptionBeforeTheOwnersSourceWaitsForIt()
+    {
+        var set = GesSchemaSet.Parse(Source);
+        var drone = Type(set, "Drone");
+        var network = set.Network("Game").Bind();
+        var loop = Connected(network);
+        var now = 0L;
+        Settle(loop, ref now);
+        Drain(loop.Client);
+
+        Assert.IsTrue(loop.Client.ChangeRoute.Subscribe(Drones));
+        Settle(loop, ref now);
+        CollectionAssert.AreEqual(Array.Empty<string>(), Drain(loop.Client), "The subscription waits instead of being refused.");
+
+        var objects = new Objects();
+        objects.States[GesHandle.Create("Drone", GesValue.GesInteger(7))] = GesValue.GesRecord("Contact", ("label", GesValue.GesText("D")));
+        var host = GameEventScriptHost.CreateBuilder().WithHandleResolver(drone, objects).Build();
+        Assert.AreEqual(GesStartState.Ready, host.Start().State);
+        loop.Server.Own(drone, objects, 0, host);
+        Assert.IsTrue(host.IsWatched("Drone"), "Own serves the waiting subscription.");
+        Settle(loop, ref now);
+
+        CollectionAssert.AreEqual(new[] { $"store {network.FindStore("Drone")!.Index}" }, Drain(loop.Client));
+    }
+
+    [TestMethod]
+    public void AnUnsubscribeEndsAWaitingSubscription()
+    {
+        var set = GesSchemaSet.Parse(Source);
+        var drone = Type(set, "Drone");
+        var loop = Connected(set.Network("Game").Bind(), Options(o => { o.MaxSubscriptions = 1; }));
+        var now = 0L;
+        Settle(loop, ref now);
+        Drain(loop.Client);
+
+        Assert.IsTrue(loop.Client.ChangeRoute.Subscribe(Drones));
+        Assert.IsTrue(loop.Client.ChangeRoute.Subscribe(GesSubscriptionTarget.ForHandle(GesHandle.Create("Drone", GesValue.GesInteger(7)), false)));
+        Settle(loop, ref now);
+        CollectionAssert.AreEqual(new[] { "refused @Drone:7 Limit" }, Drain(loop.Client), "Waiting subscriptions count toward the limit.");
+
+        loop.Client.ChangeRoute.Unsubscribe(Drones);
+        Settle(loop, ref now);
+        var objects = new Objects();
+        var host = GameEventScriptHost.CreateBuilder().WithHandleResolver(drone, objects).Build();
+        Assert.AreEqual(GesStartState.Ready, host.Start().State);
+        loop.Server.Own(drone, objects, 0, host);
+        Settle(loop, ref now);
+        Assert.IsFalse(host.IsWatched("Drone"));
+        CollectionAssert.AreEqual(Array.Empty<string>(), Drain(loop.Client));
+    }
+
+    [TestMethod]
+    public void AResetKeepsTheConnectionsOwnedSubscriptions()
+    {
+        var set = GesSchemaSet.Parse(Source);
+        var drone = Type(set, "Drone");
+        var objects = new Objects();
+        var host = GameEventScriptHost.CreateBuilder().WithHandleResolver(drone, objects).Build();
+        Assert.AreEqual(GesStartState.Ready, host.Start().State);
+        var loop = Connected(set.Network("Game").Bind());
+        loop.Server.Own(drone, objects, 0, host);
+        var now = 0L;
+
+        Assert.IsTrue(loop.Client.ChangeRoute.Subscribe(Drones));
+        Settle(loop, ref now);
+        Assert.IsTrue(host.IsWatched("Drone"));
+
+        host.Reset();
+        Assert.IsTrue(host.IsWatched("Drone"), "A reset keeps the holds of the connection.");
+
+        loop.Client.ChangeRoute.Unsubscribe(Drones);
+        Settle(loop, ref now);
+        Assert.IsFalse(host.IsWatched("Drone"));
+    }
+
     private static GesNetworkOptions Options(Action<GesNetworkOptions> change)
     {
         var options = new GesNetworkOptions { ClientSecurity = GesNetworkClientSecurity.None, ServerSecurity = GesNetworkServerSecurity.None };
@@ -172,6 +270,14 @@ public sealed class GesNetworkSubscriptionTests
         }
 
         return events;
+    }
+
+    // Records the refusals the host's observer hears.
+    private sealed class Refusals : IGesRuntimeObserver
+    {
+        public List<string> Seen { get; } = [];
+
+        public void SubscriptionRefused(GesSubscriptionTarget target, GesSubscriptionRefusal reason) => Seen.Add($"{target} {reason}");
     }
 
     // An owner's objects by identity; counts how often its host told it that the watches changed.

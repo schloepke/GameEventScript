@@ -10,13 +10,20 @@ namespace GameEventScript.Api;
 
 public sealed partial class GameEventScriptHost
 {
-    // The targets each instance subscribed, keyed by its registration id (specs/HostRuntime.md#subscriptions).
-    private Dictionary<long, HashSet<GesSubscriptionTarget>>? _instanceSubscriptions;
-    // The host-wide count of instances per target, with the route that accepted it; the route hears only 0→1 and 1→0.
-    private Dictionary<GesSubscriptionTarget, (IGesChangeRoute Route, int Count)>? _subscriptionCounts;
-    // The host-wide count of holders per target of a store the host owns; its native source hears 0→1 and 1→0 as a change
-    // of its watches.
-    private Dictionary<GesSubscriptionTarget, int>? _ownedSubscriptions;
+    // The targets each instance subscribed, keyed by its registration id, each with the sequence number of its subscription
+    // (specs/HostRuntime.md#subscriptions).
+    private Dictionary<long, Dictionary<GesSubscriptionTarget, long>>? _instanceSubscriptions;
+    // The host-wide count of instances per target, with the route that accepted it and the sequence number of its first
+    // subscription; the route hears only 0→1 and 1→0.
+    private Dictionary<GesSubscriptionTarget, (IGesChangeRoute Route, int Count, long Order)>? _subscriptionCounts;
+    // The targets of _subscriptionCounts by type name, so that a watch of a cached type looks only at its own targets.
+    private Dictionary<string, List<GesSubscriptionTarget>>? _subscriptionTypes;
+    // The host-wide count of holders per target of a store the host owns, apart for its instances and for network
+    // connections (which a reset keeps), with the sequence number of its first hold; its native source hears 0→1 and 1→0
+    // as a change of its watches.
+    private Dictionary<GesSubscriptionTarget, (int Instances, int Connections, long Order)>? _ownedSubscriptions;
+    // The last sequence number a subscription or hold received; detach and reset release in this order.
+    private long _subscriptionSequence;
 
     // Runs a `subscribe` or `unsubscribe` of the running instance: a store target has no handle, an entry target names
     // its handle, and a root target (`@X(root)`) names the type and the root's handle.
@@ -40,10 +47,10 @@ public sealed partial class GameEventScriptHost
     private bool Subscribe(long instance, GesSubscriptionTarget target, IGesChangeRoute? route)
     {
         var targets = (_instanceSubscriptions ??= new()).TryGetValue(instance, out var held) ? held : null;
-        if (targets?.Contains(target) == true) return true;
+        if (targets?.ContainsKey(target) == true) return true;
         if (route is null)
         {
-            HoldOwned(target);
+            Hold(target, connection: false);
         }
         else
         {
@@ -55,23 +62,30 @@ public sealed partial class GameEventScriptHost
                 catch (GesFatalRuntimeException) { throw; }
                 catch (Exception) { accepted = false; }
                 if (!accepted) return false;
-                entry = (route, 0);
+                entry = (route, 0, ++_subscriptionSequence);
+                var types = _subscriptionTypes ??= new(StringComparer.Ordinal);
+                if (!types.TryGetValue(target.TypeName, out var typed)) types[target.TypeName] = typed = [];
+                typed.Add(target);
             }
 
-            counts[target] = (entry.Route, entry.Count + 1);
+            counts[target] = (entry.Route, entry.Count + 1, entry.Order);
         }
 
         if (targets is null) _instanceSubscriptions[instance] = targets = [];
-        targets.Add(target);
+        targets[target] = ++_subscriptionSequence;
         return true;
     }
 
     /// <summary>
     /// Ends a subscription the owner or the cache refused (specs/HostRuntime.md#subscriptions): every instance of this host
     /// gives it up, its count becomes 0 and the observer hears <see cref="IGesRuntimeObserver.SubscriptionRefused"/>; the
-    /// change route does not hear an unsubscription. A network connection reports its refusals through its events, and the
-    /// embedding passes them here.
+    /// change route does not hear an unsubscription. A network connection ends its refusals in its receiving host itself
+    /// (<c>GesNetworkConnection.ReceivingHost</c>); its event only informs the embedding, which does not pass it on.
     /// </summary>
+    /// <remarks>
+    /// The observer also hears a refusal of a target no instance holds, such as a network's static subscription, when this
+    /// host routes the target's type.
+    /// </remarks>
     /// <param name="target">The refused target.</param>
     /// <param name="reason">Why it was refused.</param>
     /// <returns>Whether the host held the target at a change route.</returns>
@@ -82,7 +96,14 @@ public sealed partial class GameEventScriptHost
         if (target is null) throw new ArgumentNullException(nameof(target));
         if (reason is not (GesSubscriptionRefusal.Limit or GesSubscriptionRefusal.NotVisible or GesSubscriptionRefusal.NotEnumerable))
             throw new ArgumentOutOfRangeException(nameof(reason), reason, "The refusal reason is not defined.");
-        if (_subscriptionCounts is null || !_subscriptionCounts.Remove(target)) return false;
+        if (_subscriptionCounts is null || !_subscriptionCounts.Remove(target))
+        {
+            if (Storage.Routed(target.TypeName) is null) return false;
+            _observer?.SubscriptionRefused(target, reason);
+            return false;
+        }
+
+        Unindex(target);
         if (_instanceSubscriptions is { Count: > 0 } instances)
         {
             List<long>? emptied = null;
@@ -96,25 +117,37 @@ public sealed partial class GameEventScriptHost
         return true;
     }
 
+    // Counts one network connection more that holds a target of a store the host owns for its subscriber; a reset keeps it.
+    internal void HoldOwned(GesSubscriptionTarget target) => Hold(target, connection: true);
+
+    // Counts one network connection less that holds a target of a store the host owns.
+    internal void ReleaseOwned(GesSubscriptionTarget target) => ReleaseHold(target, connection: true);
+
     // Counts one holder more of a target of a store the host owns; the first tells the store's native source that its
-    // watches changed. Network connections hold their subscribers' targets here as well.
-    internal void HoldOwned(GesSubscriptionTarget target)
+    // watches changed.
+    private void Hold(GesSubscriptionTarget target, bool connection)
     {
         var counts = _ownedSubscriptions ??= new();
-        counts.TryGetValue(target, out var count);
-        counts[target] = count + 1;
-        if (count > 0 || Storage.Store(target.TypeName) is not { } store) return;
+        var found = counts.TryGetValue(target, out var entry);
+        if (!found) entry.Order = ++_subscriptionSequence;
+        if (connection) entry.Connections++;
+        else entry.Instances++;
+        counts[target] = entry;
+        if (found || Storage.Store(target.TypeName) is not { } store) return;
         store.Subscriptions++;
         NotifyWatches(store);
     }
 
     // Counts one holder less of a target of a store the host owns; the last tells the store's native source.
-    internal void ReleaseOwned(GesSubscriptionTarget target)
+    private void ReleaseHold(GesSubscriptionTarget target, bool connection)
     {
-        if (_ownedSubscriptions is null || !_ownedSubscriptions.TryGetValue(target, out var count)) return;
-        if (count > 1)
+        if (_ownedSubscriptions is null || !_ownedSubscriptions.TryGetValue(target, out var entry)) return;
+        if (connection ? entry.Connections == 0 : entry.Instances == 0) return;
+        if (connection) entry.Connections--;
+        else entry.Instances--;
+        if (entry.Instances + entry.Connections > 0)
         {
-            _ownedSubscriptions[target] = count - 1;
+            _ownedSubscriptions[target] = entry;
             return;
         }
 
@@ -132,25 +165,31 @@ public sealed partial class GameEventScriptHost
         return true;
     }
 
-    // Counts one holder less and ends the target at the route when none is left.
+    // Counts one instance less and ends the target at the route when none is left.
     private void Release(GesSubscriptionTarget target)
     {
-        if (_ownedSubscriptions?.ContainsKey(target) == true)
+        if (_subscriptionCounts is null || !_subscriptionCounts.TryGetValue(target, out var entry))
         {
-            ReleaseOwned(target);
+            ReleaseHold(target, connection: false);
             return;
         }
 
-        var counts = _subscriptionCounts!;
-        var entry = counts[target];
         if (entry.Count > 1)
         {
-            counts[target] = (entry.Route, entry.Count - 1);
+            _subscriptionCounts[target] = (entry.Route, entry.Count - 1, entry.Order);
             return;
         }
 
-        counts.Remove(target);
+        _subscriptionCounts.Remove(target);
+        Unindex(target);
         EndAtRoute(entry.Route, target);
+    }
+
+    private void Unindex(GesSubscriptionTarget target)
+    {
+        if (_subscriptionTypes is null || !_subscriptionTypes.TryGetValue(target.TypeName, out var typed)) return;
+        typed.Remove(target);
+        if (typed.Count == 0) _subscriptionTypes.Remove(target.TypeName);
     }
 
     private static void EndAtRoute(IGesChangeRoute route, GesSubscriptionTarget target)
@@ -160,33 +199,72 @@ public sealed partial class GameEventScriptHost
         catch (Exception) { }
     }
 
-    // A detached or failed instance gives up its subscriptions.
+    // A detached or failed instance gives up its subscriptions in the order it subscribed them; every one is released, and
+    // the first fatal error of a route or a native source is thrown afterwards.
     private void DetachSubscriptions(GesProgramInstance instance)
     {
-        if (_instanceSubscriptions is null || !_instanceSubscriptions.Remove(instance.RegistrationId, out var targets)) return;
-        foreach (var target in targets) Release(target);
+        if (_instanceSubscriptions is null || !_instanceSubscriptions.Remove(instance.RegistrationId, out var held)) return;
+        var targets = new List<KeyValuePair<GesSubscriptionTarget, long>>(held);
+        targets.Sort(static (left, right) => left.Value.CompareTo(right.Value));
+        GesFatalRuntimeException? fault = null;
+        foreach (var pair in targets)
+        {
+            try { Release(pair.Key); }
+            catch (GesFatalRuntimeException exception) { fault ??= exception; }
+        }
+
+        if (fault is not null) throw fault;
     }
 
-    // A reset ends every subscription at its route and tells the native sources of owned stores that nothing is subscribed.
+    // A reset ends the instances' subscriptions in the order they began: holds of owned stores that no network connection
+    // keeps end first, each affected native source hearing once, then the targets at their routes. Every one is released,
+    // and the first fatal error is thrown afterwards.
     private void ClearSubscriptions()
     {
         _instanceSubscriptions?.Clear();
+        GesFatalRuntimeException? fault = null;
         if (_ownedSubscriptions is { Count: > 0 } owned)
         {
-            var targets = new List<GesSubscriptionTarget>(owned.Keys);
-            owned.Clear();
-            foreach (var target in targets)
+            var entries = new List<KeyValuePair<GesSubscriptionTarget, (int Instances, int Connections, long Order)>>(owned);
+            entries.Sort(static (left, right) => left.Value.Order.CompareTo(right.Value.Order));
+            List<GesInternalStore>? changed = null;
+            foreach (var pair in entries)
             {
-                if (Storage.Store(target.TypeName) is not { Subscriptions: > 0 } store) continue;
-                store.Subscriptions = 0;
-                NotifyWatches(store);
+                if (pair.Value.Instances == 0) continue;
+                if (pair.Value.Connections > 0)
+                {
+                    owned[pair.Key] = (0, pair.Value.Connections, pair.Value.Order);
+                    continue;
+                }
+
+                owned.Remove(pair.Key);
+                if (Storage.Store(pair.Key.TypeName) is not { Subscriptions: > 0 } store) continue;
+                store.Subscriptions--;
+                if (!(changed ??= []).Contains(store)) changed.Add(store);
+            }
+
+            if (changed is not null)
+                foreach (var store in changed)
+                {
+                    try { NotifyWatches(store); }
+                    catch (GesFatalRuntimeException exception) { fault ??= exception; }
+                }
+        }
+
+        if (_subscriptionCounts is { Count: > 0 } counts)
+        {
+            var ended = new List<KeyValuePair<GesSubscriptionTarget, (IGesChangeRoute Route, int Count, long Order)>>(counts);
+            ended.Sort(static (left, right) => left.Value.Order.CompareTo(right.Value.Order));
+            counts.Clear();
+            _subscriptionTypes?.Clear();
+            foreach (var pair in ended)
+            {
+                try { EndAtRoute(pair.Value.Route, pair.Key); }
+                catch (GesFatalRuntimeException exception) { fault ??= exception; }
             }
         }
 
-        if (_subscriptionCounts is not { Count: > 0 } counts) return;
-        var ended = new List<KeyValuePair<GesSubscriptionTarget, (IGesChangeRoute Route, int Count)>>(counts);
-        counts.Clear();
-        foreach (var pair in ended) EndAtRoute(pair.Value.Route, pair.Key);
+        if (fault is not null) throw fault;
     }
 
     // Whether the route keeps the whole store of a cached type current on its own (a static subscription of a network); a
@@ -202,10 +280,10 @@ public sealed partial class GameEventScriptHost
     // subscription the root's parts and entries, an entry subscription the entry.
     private bool SubscriptionCovers(string typeName, GesWatchMode mode, GesHandle? key)
     {
-        if (_subscriptionCounts is not { Count: > 0 } counts) return false;
-        foreach (var target in counts.Keys)
+        if (_subscriptionTypes is null || !_subscriptionTypes.TryGetValue(typeName, out var targets)) return false;
+        for (var index = 0; index < targets.Count; index++)
         {
-            if (!string.Equals(target.TypeName, typeName, StringComparison.Ordinal)) continue;
+            var target = targets[index];
             if (target.Kind == GesSubscriptionKind.Store) return true;
             if (mode == GesWatchMode.Store) continue;
             if (target.Kind == GesSubscriptionKind.Root ? GesHandle.KeyEquals(target.Handle!.Id, key!.Id) : mode == GesWatchMode.Entry && target.Handle!.Equals(key)) return true;

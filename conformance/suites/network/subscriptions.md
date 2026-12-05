@@ -822,6 +822,56 @@ network:
 
 ---
 
+## Test: A subscription before the owner's resolver waits for it
+
+The receiver subscribes to the whole store before the owner names its resolver. The subscription waits for `own` instead of being refused with `notVisible`, and `own` serves its initial state and later pushes.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: subscribe-own-later
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Ping as { value: :Number integer between 0 and 9 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Crew of :Contact with id :Text max 32\nhandle @Slot of :Contact keyed by @Crew with part :Number integer between 0 and 15\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Game as {\n  server sends :Note reliable\n  server owns @Unit sending state\n  server owns @Slot\n}\n"]
+  network: "Game"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"storeSubscribe": {"side": "client", "type": "Unit"}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"own": {"side": "server", "type": "Unit", "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"storeChanged": {"side": "server", "type": "Unit", "set": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"bravo\"])"}]}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "client storeSubscribe true"
+    - "client store 1"
+    - "client cacheAdded fleet.alpha"
+    - "server storeChanged"
+    - "client store 1"
+    - "client storeChange changed fleet.alpha"
+    - "client cacheChanged fleet.alpha"
+```
+
+---
+
 ## Test: The owner refuses a static subscription beyond its bytes
 
 With `maxSubscribedBytes` 12 on the owner the static subscription of two entries is refused with `limit` once and never retried; later commits push nothing.

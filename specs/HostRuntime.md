@@ -222,17 +222,21 @@ call. The host counts the distinct targets of each own type; a target's first an
 [watches](#sources) its native source reads. A type without a route yields false, as does an operand that is no handle
 of a type with state, outside a running instance, or during an active random-scope fault.
 
-**Release.** Detaching an instance, also after a failed initialization, releases its targets as `unsubscribe` does. A
-[reset](#host-reset) releases every target of every instance; a route's exception is ignored there too.
+**Release.** Detaching an instance, also after a failed initialization, releases its targets as `unsubscribe` does, in
+the order the instance subscribed them. A [reset](#host-reset) releases every target of every instance, in the order
+the targets were first counted, while [owned subscriptions](#subscriptions) of network connections stay. A route's
+non-fatal exception is ignored there too; a fatal one is raised after every target is released, the first one when
+several fail.
 
 **Refusal.** The owner may refuse a subscription it accepted to ask for, and a cache may give one up when it has no room
-for the entries it covers ([store subscriptions](Network.md#store-subscriptions)). The embedding passes such a refusal
-to `RefuseSubscription(target, reason)` (Swift `refuseSubscription(_:reason:)`), with a `GesSubscriptionRefusal` of
+for the entries it covers ([store subscriptions](Network.md#store-subscriptions)). A network connection passes such a
+refusal to its receiving host itself; another route's embedding passes it to `RefuseSubscription(target, reason)` (Swift `refuseSubscription(_:reason:)`), with a `GesSubscriptionRefusal` of
 `Limit` (a limit of the owner or of the cache), `NotVisible` (the owner does not show the target to this side) or
 `NotEnumerable` (the owner cannot list the entries of a store or root target). Every instance gives the target up, its
 count becomes 0, and the observer hears `SubscriptionRefused(target, reason)` (Swift `subscriptionRefused(_:reason:)`);
-the route hears no unsubscription. It yields whether the host held the target; a target it does not hold changes
-nothing. A later `subscribe` of the target asks the route again.
+the route hears no unsubscription. It yields whether the host held the target. A target it does not hold changes
+nothing and yields false; the observer still hears the refusal when the type has a route, as for a
+[static subscription](#subscriptions). A later `subscribe` of the target asks the route again.
 
 **Static subscriptions.** A route may keep a whole store current on its own, as a network connection does for a
 [`subscribes` route](Network.md#static-subscriptions), without any instance holding the store target. Its
@@ -241,7 +245,7 @@ asks it for watches only. A thrown non-fatal exception counts as false.
 
 **Owned subscriptions.** A network connection counts the accepted subscriptions of the other side on a store this host
 owns as holders of their targets while they last, so the store's native source [watches](#sources) them as it watches
-the host's own subscriptions; a closed connection releases them.
+the host's own subscriptions; a closed connection releases them. A [reset](#host-reset) keeps them.
 
 **Watches.** A watch of a type the host caches through a route ([Deferred sends](#deferred-sends)) is set up only
 while a subscription of the host covers it: a store subscription covers every watch of the type, a root subscription the

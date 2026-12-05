@@ -6,8 +6,8 @@ import GameEventScriptRuntime
 import XCTest
 
 /// Host subscription counting and its lifecycle through the embedding API (specs/HostRuntime.md#subscriptions), which the
-/// Markdown transport cannot drive: an embedding's refusal, a failed initialization, a reset, and the builder's rules for
-/// routes and store listeners, as in the C# tests.
+/// Markdown transport cannot drive: an embedding's refusal, a failed initialization, a reset, the release order and a
+/// route's fatal error, and the builder's rules for routes and store listeners, as in the C# tests.
 final class SubscriptionTests: XCTestCase {
     private static let schemas = """
         schema :Contact as { label: :Text max 16 }
@@ -18,6 +18,12 @@ final class SubscriptionTests: XCTestCase {
         module main
         on Sub { emit Out(value: subscribe @Target) }
         on Un { emit Out(value: unsubscribe @Target) }
+        """
+
+    private static let entries = """
+        module main
+        on Sub(target as @Target) { subscribe target }
+        on Drop(target as @Target) { unsubscribe target }
         """
 
     private static func handleTypes() throws -> [GesHandleType] { try GesSchemaSet(sources: [GesSchemaSource(name: "targets.gess", text: schemas)]).handleTypes }
@@ -63,11 +69,11 @@ final class SubscriptionTests: XCTestCase {
         XCTAssertEqual(started.route.events, ["subscribe @Target", "subscribe @Target"])
     }
 
-    func testRefusingAnUnheldTargetChangesNothing() throws {
+    func testRefusingAnUnheldTargetOnlyReportsIt() throws {
         let started = try start(Self.counter)
 
         XCTAssertFalse(started.host.refuseSubscription(try Self.store(), reason: .notVisible))
-        XCTAssertEqual(started.observer.refused, [])
+        XCTAssertEqual(started.observer.refused, ["@Target notVisible"])
         XCTAssertEqual(started.route.events, [])
     }
 
@@ -99,6 +105,34 @@ final class SubscriptionTests: XCTestCase {
 
         XCTAssertEqual(started.route.events, ["subscribe @Target", "unsubscribe @Target"])
         XCTAssertFalse(started.host.refuseSubscription(try Self.store(), reason: .limit))
+    }
+
+    func testDetachAndResetReleaseInSubscriptionOrder() throws {
+        for detach in [false, true] {
+            let started = try start(Self.entries)
+            try send(started.host, "Sub", 3, 1, 2)
+            try send(started.host, "Drop", 3)
+            try send(started.host, "Sub", 4)
+            started.route.events.removeAll()
+
+            if detach { XCTAssertTrue(started.instances[0].detach()) } else { try started.host.reset() }
+
+            XCTAssertEqual(started.route.events, ["unsubscribe @Target:1", "unsubscribe @Target:2", "unsubscribe @Target:4"], detach ? "detach" : "reset")
+        }
+    }
+
+    // Swift's detach cannot throw: the first fatal error of a route reaches the observer after every target is released,
+    // where the C# port throws it from the detach.
+    func testDetachReleasesEveryTargetBeforeItReportsTheFirstFatalRouteError() throws {
+        let started = try start(Self.entries)
+        try send(started.host, "Sub", 3, 1, 2)
+        started.route.events.removeAll()
+        started.route.fatalOn = true
+
+        XCTAssertTrue(started.instances[0].detach())
+
+        XCTAssertEqual(started.route.events, ["unsubscribe @Target:3", "unsubscribe @Target:1", "unsubscribe @Target:2"])
+        XCTAssertEqual(started.observer.codes, ["route.fault"])
     }
 
     func testTheBuilderKeepsListenersOnOwnedTypesAndRoutesOnOthers() throws {
@@ -178,10 +212,19 @@ final class SubscriptionTests: XCTestCase {
         _ = try host.runToCompletion()
     }
 
+    private func send(_ host: GameEventScriptHost, _ name: String, _ targets: Int64...) throws {
+        for id in targets {
+            let handle = try GesHandle(typeName: "Target", id: .integer(id))
+            XCTAssertTrue(try host.receive(GameEventScriptMessage(name: name, arguments: [.init(name: "target", value: .handle(handle))])))
+            _ = try host.runToCompletion()
+        }
+    }
+
     private struct Offline: Error {}
 
     private final class Route: GesChangeRoute {
         var events: [String] = []
+        var fatalOn = false
 
         func send(_ transactionId: Int64, key: GesValue?, operations: [GesChangeOperation], overwrite: Bool) throws { throw Offline() }
 
@@ -192,7 +235,10 @@ final class SubscriptionTests: XCTestCase {
             return true
         }
 
-        func unsubscribe(_ target: GesSubscriptionTarget) throws { events.append("unsubscribe \(target)") }
+        func unsubscribe(_ target: GesSubscriptionTarget) throws {
+            events.append("unsubscribe \(target)")
+            if fatalOn { throw try GesExtensionFaultError(code: "route.fault", message: "The route fails.") }
+        }
 
         func subscribesStore(_ typeName: String) throws -> Bool { false }
     }

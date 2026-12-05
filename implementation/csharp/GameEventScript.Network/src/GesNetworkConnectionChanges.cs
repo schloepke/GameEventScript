@@ -43,6 +43,17 @@ public sealed partial class GesNetworkConnection
     public IGesChangeRoute ChangeRoute => _changeEnd ??= new ChangeEnd(this);
 
     /// <summary>
+    /// Gets or sets the host that registered <see cref="ChangeRoute"/> for the stores this side receives, or
+    /// <see langword="null"/>. When the owner refuses a store subscription, or this side refuses its newest one because its
+    /// cache cannot free enough bytes, the connection ends it in this host itself with
+    /// <see cref="GameEventScriptHost.RefuseSubscription"/>, so that every instance gives it up and the host's observer hears
+    /// it, static subscriptions included (specs/Network.md#store-subscriptions). The
+    /// <see cref="GesNetworkEventKind.SubscriptionRefused"/> event that follows only informs the embedding, which does not
+    /// pass it on.
+    /// </summary>
+    public GameEventScriptHost? ReceivingHost { get; set; }
+
+    /// <summary>
     /// Gets the sink an owner host passes to <see cref="GameEventScriptHost.SubmitChangeRequest"/> with the request of a
     /// <see cref="GesNetworkEventKind.ChangeRequested"/> event; it sends the answer as <see cref="AnswerChange"/> does.
     /// </summary>

@@ -7,8 +7,8 @@ using GameEventScript.Runtime.Values;
 namespace GameEventScript.Tests.Native.Compiler;
 
 // Host subscription counting and its lifecycle through the embedding API (specs/HostRuntime.md#subscriptions), which the
-// Markdown transport cannot drive: an embedding's refusal, a failed initialization, a reset, and the builder's rules for
-// routes and store listeners.
+// Markdown transport cannot drive: an embedding's refusal, a failed initialization, a reset, the release order and fatal
+// route errors, and the builder's rules for routes and store listeners.
 [TestClass]
 public sealed class GesSubscriptionTests
 {
@@ -21,6 +21,12 @@ public sealed class GesSubscriptionTests
         module main
         on Sub { emit Out(value: subscribe @Target) }
         on Un { emit Out(value: unsubscribe @Target) }
+        """;
+
+    private const string Entries = """
+        module main
+        on Sub(target as @Target) { subscribe target }
+        on Drop(target as @Target) { unsubscribe target }
         """;
 
     private static readonly IReadOnlyList<GesHandleType> HandleTypes = GesSchemaSet.Parse([new GesSchemaSource("targets.gess", Schemas)]).HandleTypes;
@@ -73,15 +79,50 @@ public sealed class GesSubscriptionTests
     }
 
     [TestMethod]
-    public void RefusingAnUnheldTargetChangesNothing()
+    public void RefusingAnUnheldTargetOnlyReportsIt()
     {
         var (host, route, observer, _, _) = Start(Counter);
 
         Assert.IsFalse(host.RefuseSubscription(Store, GesSubscriptionRefusal.NotVisible));
-        Assert.IsEmpty(observer.Refused);
+        CollectionAssert.AreEqual(new[] { "@Target NotVisible" }, observer.Refused, "A route's own subscription, such as a static one, is still reported.");
         Assert.IsEmpty(route.Events);
         Assert.ThrowsExactly<ArgumentNullException>(() => host.RefuseSubscription(null!, GesSubscriptionRefusal.Limit));
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => host.RefuseSubscription(Store, (GesSubscriptionRefusal)99));
+    }
+
+    [TestMethod]
+    public void DetachAndResetReleaseInSubscriptionOrder()
+    {
+        var (host, route, _, instances, _) = Start(Entries);
+        Send(host, "Sub", 3, 1, 2);
+        Send(host, "Drop", 3);
+        Send(host, "Sub", 4);
+        route.Events.Clear();
+
+        host.Reset();
+        CollectionAssert.AreEqual(new[] { "unsubscribe @Target:1", "unsubscribe @Target:2", "unsubscribe @Target:4" }, route.Events);
+
+        (host, route, _, instances, _) = Start(Entries);
+        Send(host, "Sub", 3, 1, 2);
+        Send(host, "Drop", 3);
+        Send(host, "Sub", 4);
+        route.Events.Clear();
+
+        Assert.IsTrue(instances[0].Detach());
+        CollectionAssert.AreEqual(new[] { "unsubscribe @Target:1", "unsubscribe @Target:2", "unsubscribe @Target:4" }, route.Events);
+    }
+
+    [TestMethod]
+    public void DetachReleasesEveryTargetBeforeItRaisesTheFirstFatalRouteError()
+    {
+        var (host, route, _, instances, _) = Start(Entries);
+        Send(host, "Sub", 3, 1, 2);
+        route.Events.Clear();
+        route.FatalOn = "@Target:3";
+
+        Assert.ThrowsExactly<Fatal>(() => instances[0].Detach());
+        CollectionAssert.AreEqual(new[] { "unsubscribe @Target:3", "unsubscribe @Target:1", "unsubscribe @Target:2" }, route.Events);
+        Assert.IsFalse(host.RefuseSubscription(GesSubscriptionTarget.ForHandle(GesHandle.Create("Target", GesValue.GesInteger(1)), false), GesSubscriptionRefusal.Limit));
     }
 
     [TestMethod]
@@ -183,6 +224,16 @@ public sealed class GesSubscriptionTests
         return seen;
     }
 
+    private static void Send(GameEventScriptHost host, string name, params long[] targets)
+    {
+        foreach (var target in targets)
+        {
+            var handle = GesValue.GesHandle(GesHandle.Create("Target", GesValue.GesInteger(target)));
+            Assert.IsTrue(host.Receive(GameEventScriptMessage.Create(name, [new GesMessageArgument("target", handle)])));
+            host.RunToCompletion();
+        }
+    }
+
     private static void Send(GameEventScriptHost host, string name)
     {
         Assert.IsTrue(host.Receive(GameEventScriptMessage.Create(name, [])));
@@ -203,7 +254,13 @@ public sealed class GesSubscriptionTests
             return true;
         }
 
-        public void Unsubscribe(GesSubscriptionTarget target) => Events.Add("unsubscribe " + target);
+        public string? FatalOn { get; set; }
+
+        public void Unsubscribe(GesSubscriptionTarget target)
+        {
+            Events.Add("unsubscribe " + target);
+            if (target.ToString() == FatalOn) throw new Fatal(new GesDiagnostic(GesDiagnosticPhase.Runtime, "route.fault", "The route fails."));
+        }
 
         public bool SubscribesStore(string typeName) => false;
     }
@@ -235,6 +292,8 @@ public sealed class GesSubscriptionTests
             if (Fails) throw new InvalidOperationException("The listener fails.");
         }
     }
+
+    private sealed class Fatal(GesDiagnostic diagnostic) : GesFatalRuntimeException(diagnostic);
 
     private sealed class Errors : IGesRuntimeObserver
     {

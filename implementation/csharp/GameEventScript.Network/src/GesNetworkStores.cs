@@ -80,6 +80,9 @@ internal sealed class GesNetworkStoreLink
     // Owner: whether the static subscription of the store waits for Own to name a resolver.
     internal bool StaticPending { get; set; }
 
+    // Owner: the receiver's subscriptions that arrived before Own named a resolver, in arrival order; Own serves them.
+    internal List<(ulong Number, GesSubscriptionTarget Target)> Pending { get; } = [];
+
     // Owner: the highest subscription number the receiver used; each subscribe frame names a higher one.
     internal ulong LastNumber { get; set; }
 

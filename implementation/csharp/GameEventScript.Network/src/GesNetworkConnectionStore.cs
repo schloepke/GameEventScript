@@ -82,7 +82,7 @@ public sealed partial class GesNetworkConnection
         link.Binding = new GesHandleBinding(link.Type, resolver);
         link.Party = party;
         if (link.Subscribers.Count == 0) link.Host = host;
-        if (link.StaticPending && State == GesNetworkState.Connected) ServeStaticSubscription(StoreIndex(type.Name, true), link);
+        ServeWaitingSubscriptions(StoreIndex(type.Name, true), link);
     }
 
     /// <summary>

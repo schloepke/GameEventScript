@@ -619,7 +619,11 @@ holds its largest number of messages it closes the connection with `network.queu
 
 The owner answers a subscribe frame in arrival order:
 
-1. Without a registered resolver, and for an entry its resolver answers `notVisible`, it refuses with `notVisible`.
+1. Without a registered resolver the subscription waits for `Own` (Swift `own`): it counts toward the
+   [subscription limit](#limits) at once, which refuses it with `limit` when the other side already holds as many, and
+   `Own` serves the waiting subscriptions in arrival order, after a [static subscription](#static-subscriptions) of the
+   store. An unsubscribe frame ends a waiting subscription. For an entry its resolver answers `notVisible`, the owner
+   refuses with `notVisible`.
 2. For a store or root target it lists the objects of its resolver's `handles` that the target covers, together with the
    covered entries the receiver holds, in identity order without repeats; a resolver that cannot list (`handles` none)
    refuses with `notEnumerable`. A store target covers every entry, a root target the parts of its root, an entry target
@@ -644,8 +648,9 @@ pages: entries in full, as deltas, `missing`, `notVisible` or `removed`, as an a
 fit the send queue or whose resolver fails closes the connection as an answer does.
 
 **Receiving.** The receiver reports an accepted answer by nothing; a refusal ends the subscription and reports
-`subscriptionRefused` with the store index, the target and the refusal (`limit`, `notVisible` or `notEnumerable`), which
-its host passes to `RefuseSubscription`. An answer to a subscription the receiver ended already is ignored. The receiver
+`subscriptionRefused` with the store index, the target and the refusal (`limit`, `notVisible` or `notEnumerable`). The
+connection has already passed the refusal to `RefuseSubscription` of its `ReceivingHost` (Swift `receivingHost`, held
+weakly), the host whose change route it is, so the event only informs the embedding, which does not pass it on. An answer to a subscription the receiver ended already is ignored. The receiver
 counts the pages of a pushed frame toward the store bytes, making room for each page as an apply does (below), and
 applies the final page as one state. The `storeUpdated`
 event of an apply carries the *changes* its host reports to `ReportChanges` for the watches of the cache, in handle
@@ -655,7 +660,7 @@ another content hash, and an eviction changes nothing.
 While a subscription the owner accepted covers an entry, the cache is current for it: the resolver answers from the
 cache, and a handle the cache lacks is missing without a request. [Eviction](#cache-eviction) keeps every entry a
 subscription covers, also one still unanswered. When the remaining entries do not free enough bytes for an apply or
-a page of a pushed frame, the receiver refuses its newest subscription with `limit`: it queues the unsubscribe frame and reports `subscriptionRefused`, and
+a page of a pushed frame, the receiver refuses its newest subscription with `limit`: it queues the unsubscribe frame, ends the subscription in its receiving host and reports `subscriptionRefused`, and
 repeats this until the entries fit; only without a subscription left does it close with `network.queueFull`.
 
 A closed connection ends every subscription without an event: the owner releases its owned subscriptions, and the

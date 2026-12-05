@@ -74,6 +74,9 @@ final class GesNetworkStoreLink {
     // Owner: whether the static subscription of the store waits for own to name a resolver.
     var staticPending = false
 
+    // Owner: the receiver's subscriptions that arrived before own named a resolver, in arrival order; own serves them.
+    var pending: [(number: UInt64, target: GesSubscriptionTarget)] = []
+
     // Owner: the highest subscription number the receiver used; each subscribe frame names a higher one.
     var lastNumber: UInt64 = 0
 

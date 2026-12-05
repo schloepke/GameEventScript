@@ -335,3 +335,4 @@ symbol {"access":"public","declaration":"var transaction: Int64","kind":"swift.p
 symbol {"access":"public","declaration":"var transport: GesNetworkTransport { get }","kind":"swift.property","path":"GameEventScriptNetwork.GesNetworkConnector.transport"}
 symbol {"access":"public","declaration":"var transport: GesNetworkTransport","kind":"swift.property","path":"GameEventScriptNetwork.GesNetworkOptions.transport"}
 symbol {"access":"public","declaration":"var usesInsecureTestKeys: Bool { get }","kind":"swift.property","path":"GameEventScriptNetwork.GesNetworkConnection.usesInsecureTestKeys"}
+symbol {"access":"public","declaration":"weak var receivingHost: GameEventScriptHost?","kind":"swift.property","path":"GameEventScriptNetwork.GesNetworkConnection.receivingHost"}

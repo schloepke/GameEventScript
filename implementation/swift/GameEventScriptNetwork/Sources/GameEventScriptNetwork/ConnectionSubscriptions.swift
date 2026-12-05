@@ -45,6 +45,19 @@ extension GesNetworkConnection {
         _ = serving(link) { try subscribe(index, link, 0, try GesSubscriptionTarget.forStore(link.type.name)) }
     }
 
+    // Owner: once own names the resolver, serves the static subscription and then the waiting ones in arrival order.
+    func serveWaitingSubscriptions(_ index: Int, _ link: GesNetworkStoreLink) {
+        if state != .connected { return }
+        if link.staticPending { serveStaticSubscription(index, link) }
+        if link.pending.isEmpty { return }
+        let waiting = link.pending
+        link.pending.removeAll()
+        pendingSubscriberCount -= waiting.count
+        for (number, target) in waiting {
+            if state != .connected || !serving(link, { try subscribe(index, link, number, target) }) { return }
+        }
+    }
+
     // Receiver: whether the static subscription of a store keeps it current: declared before the handshake, afterwards while
     // the owner has not refused it and the connection lasts.
     func subscribesStore(_ typeName: String) -> Bool {
@@ -112,7 +125,13 @@ extension GesNetworkConnection {
     }
 
     private func subscribe(_ index: Int, _ link: GesNetworkStoreLink, _ number: UInt64, _ target: GesSubscriptionTarget) throws -> Bool {
-        guard let binding = link.binding else { return writeSubscriptionAnswer(index, number, Self.subscriptionNotVisible) }
+        guard let binding = link.binding else {
+            // Before own the subscription waits, as a static one does; the waiting ones count against the limit.
+            if subscriberCount + pendingSubscriberCount >= maxSubscriptions { return writeSubscriptionAnswer(index, number, Self.subscriptionLimit) }
+            link.pending.append((number, target))
+            pendingSubscriberCount += 1
+            return true
+        }
         var identities: [GesHandle] = []
         if target.kind == .entry {
             identities.append(target.handle!)
@@ -150,7 +169,7 @@ extension GesNetworkConnection {
             bytes += Int64(try GesSchemaValues.encode(link.store.boundView, state.state, bufferSize: link.scratchLength).count)
         }
 
-        if subscriberCount >= maxSubscriptions || subscribedBytes + bytes > maxSubscribedBytes { return writeSubscriptionAnswer(index, number, Self.subscriptionLimit) }
+        if subscriberCount + pendingSubscriberCount >= maxSubscriptions || subscribedBytes + bytes > maxSubscribedBytes { return writeSubscriptionAnswer(index, number, Self.subscriptionLimit) }
         guard try serveEntries(index, link, identities, false, Link.entries, resolved: true), writeSubscriptionAnswer(index, number, Self.subscriptionAccepted) else { return false }
         link.subscribers[number] = (target, bytes)
         subscriberCount += 1
@@ -184,7 +203,12 @@ extension GesNetworkConnection {
         var cursor = GesWireCursor(Array(message[1...]))
         let number = try cursor.readVarint()
         if !cursor.atEnd || number > link.lastNumber { return fail(GesNetworkCodes.malformed) }
-        if let subscriber = link.subscribers.removeValue(forKey: number) { releaseSubscriber(link, subscriber) }
+        if let subscriber = link.subscribers.removeValue(forKey: number) {
+            releaseSubscriber(link, subscriber)
+        } else if let position = link.pending.firstIndex(where: { $0.number == number }) {
+            link.pending.remove(at: position)
+            pendingSubscriberCount -= 1
+        }
         return true
     }
 
@@ -234,8 +258,10 @@ extension GesNetworkConnection {
         return addSubscriptionRefused(index, subscription.target, refusal)
     }
 
+    // Receiver: a refusal ends the subscription in the receiving host itself; the event informs the embedding.
     private func addSubscriptionRefused(_ index: Int, _ target: GesSubscriptionTarget, _ refusal: GesSubscriptionRefusal) -> Bool {
-        reserveEvent(.subscriptionRefused, index, 0, .none, "", "", false, -1, 0, Self.refusalCode(refusal), subscription: target) != nil || fail(GesNetworkCodes.queueFull)
+        receivingHost?.refuseSubscription(target, reason: refusal)
+        return reserveEvent(.subscriptionRefused, index, 0, .none, "", "", false, -1, 0, Self.refusalCode(refusal), subscription: target) != nil || fail(GesNetworkCodes.queueFull)
     }
 
     // The refusal of a subscriptionRefused event travels in its total, as the C# port's enum value.
@@ -306,10 +332,12 @@ extension GesNetworkConnection {
         for link in storeLinks {
             for number in link.subscribers.keys.sorted() { releaseSubscriber(link, link.subscribers[number]!) }
             link.subscribers.removeAll()
+            link.pending.removeAll()
             link.subscriptions.removeAll()
             link.pushedPages.removeAll()
             storeIndexBytes -= link.pushedBytes
             link.pushedBytes = 0
         }
+        pendingSubscriberCount = 0
     }
 }

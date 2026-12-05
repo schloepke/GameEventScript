@@ -89,7 +89,8 @@ public enum GesNetworkEndEventKind: Sendable, Equatable {
     case compensationAnswered
     /// The owner or this side's cache refused a store subscription this side sent, which has ended
     /// (specs/Network.md#store-subscriptions): `GesNetworkEndEvent.subscription` and `GesNetworkEndEvent.refusal` tell which
-    /// and why. The embedding passes both to `GameEventScriptHost.refuseSubscription(_:reason:)`.
+    /// and why. The connection has already ended it in its `GesNetworkConnection.receivingHost`; the event only informs the
+    /// embedding, which does not pass it on.
     case subscriptionRefused
     /// The last event of a poll that reported at least one message or tick.
     case received

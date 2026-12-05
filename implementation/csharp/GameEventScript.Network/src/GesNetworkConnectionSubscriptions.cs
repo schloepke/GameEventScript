@@ -26,6 +26,8 @@ public sealed partial class GesNetworkConnection
     // Owner: the accepted subscriptions of the other side on every store and the bytes of their initial states.
     private int _subscriberCount;
     private long _subscribedBytes;
+    // Owner: the subscriptions on every store that wait for Own; they count against the subscription limit.
+    private int _pendingSubscriberCount;
 
     // Receiver: the number of the last subscribe frame; numbers rise across the stores of the connection.
     private ulong _subscriptionNumber;
@@ -57,6 +59,19 @@ public sealed partial class GesNetworkConnection
     {
         link.StaticPending = false;
         Serving(link, () => Subscribe(index, link, 0, GesSubscriptionTarget.ForStore(link.Type.Name)));
+    }
+
+    // Owner: once Own names the resolver, serves the static subscription and then the waiting ones in arrival order.
+    private void ServeWaitingSubscriptions(int index, Link link)
+    {
+        if (State != GesNetworkState.Connected) return;
+        if (link.StaticPending) ServeStaticSubscription(index, link);
+        if (link.Pending.Count == 0) return;
+        var waiting = link.Pending.ToArray();
+        link.Pending.Clear();
+        _pendingSubscriberCount -= waiting.Length;
+        foreach (var (number, target) in waiting)
+            if (State != GesNetworkState.Connected || !Serving(link, () => Subscribe(index, link, number, target))) return;
     }
 
     // Receiver: whether the static subscription of a store keeps it current: declared before the handshake, afterwards while
@@ -136,7 +151,15 @@ public sealed partial class GesNetworkConnection
 
     private bool Subscribe(int index, Link link, ulong number, GesSubscriptionTarget target)
     {
-        if (link.Binding is not { } binding) return WriteSubscriptionAnswer(index, number, SubscriptionNotVisible);
+        if (link.Binding is not { } binding)
+        {
+            // Before Own the subscription waits, as a static one does; the waiting ones count against the limit.
+            if (_subscriberCount + _pendingSubscriberCount >= _maxSubscriptions) return WriteSubscriptionAnswer(index, number, SubscriptionLimit);
+            link.Pending.Add((number, target));
+            _pendingSubscriberCount++;
+            return true;
+        }
+
         var identities = new List<GesHandle>();
         if (target.Kind == GesSubscriptionKind.Entry) identities.Add(target.Handle!);
         else
@@ -179,7 +202,7 @@ public sealed partial class GesNetworkConnection
         var bytes = 0L;
         foreach (var state in _storeStates)
             if (!state.State.IsNothing) bytes += GesSchemaValues.Encode(link.Store.BoundView, state.State, link.Scratch);
-        if (_subscriberCount >= _maxSubscriptions || _subscribedBytes + bytes > _maxSubscribedBytes) return WriteSubscriptionAnswer(index, number, SubscriptionLimit);
+        if (_subscriberCount + _pendingSubscriberCount >= _maxSubscriptions || _subscribedBytes + bytes > _maxSubscribedBytes) return WriteSubscriptionAnswer(index, number, SubscriptionLimit);
         if (!ServeEntries(index, link, identities, false, Link.Entries, resolved: true) || !WriteSubscriptionAnswer(index, number, SubscriptionAccepted)) return false;
         link.Subscribers[number] = (target, bytes);
         _subscriberCount++;
@@ -207,6 +230,16 @@ public sealed partial class GesNetworkConnection
         {
             link.Subscribers.Remove(number);
             ReleaseSubscriber(link, subscriber);
+        }
+        else
+        {
+            for (var position = 0; position < link.Pending.Count; position++)
+            {
+                if (link.Pending[position].Number != number) continue;
+                link.Pending.RemoveAt(position);
+                _pendingSubscriberCount--;
+                break;
+            }
         }
 
         return true;
@@ -275,9 +308,13 @@ public sealed partial class GesNetworkConnection
         return AddSubscriptionRefused(index, subscription.Target, refusal);
     }
 
+    // Receiver: a refusal ends the subscription in the receiving host itself; the event informs the embedding.
     private bool AddSubscriptionRefused(int index, GesSubscriptionTarget target, GesSubscriptionRefusal refusal)
-        => ReserveEvent(GesNetworkEventKind.SubscriptionRefused, index, 0, Counter.None, string.Empty, string.Empty, false, -1, 0, (long)refusal, out _, target)
+    {
+        ReceivingHost?.RefuseSubscription(target, refusal);
+        return ReserveEvent(GesNetworkEventKind.SubscriptionRefused, index, 0, Counter.None, string.Empty, string.Empty, false, -1, 0, (long)refusal, out _, target)
             || Fail(GesNetworkCodes.QueueFull);
+    }
 
     // Receiver: collects the pages of a pushed frame, counted against the cache bytes; the final one applies them as one state.
     private bool ReceivePushed(int index, Link link, ReadOnlySpan<byte> message)
@@ -342,10 +379,13 @@ public sealed partial class GesNetworkConnection
         {
             foreach (var subscriber in link.Subscribers.Values) ReleaseSubscriber(link, subscriber);
             link.Subscribers.Clear();
+            link.Pending.Clear();
             link.Subscriptions.Clear();
             link.PushedPages.Clear();
             _storeIndexBytes -= link.PushedBytes;
             link.PushedBytes = 0;
         }
+
+        _pendingSubscriberCount = 0;
     }
 }

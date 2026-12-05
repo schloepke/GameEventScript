@@ -200,9 +200,9 @@ public enum GesNetworkEventKind
     /// <summary>
     /// The owner or this side's cache refused a store subscription this side sent through
     /// <see cref="GesNetworkConnection.ChangeRoute"/> (specs/Network.md#store-subscriptions): <see cref="GesNetworkEvent.Subscription"/>
-    /// and <see cref="GesNetworkEvent.Refusal"/> are the arguments of
-    /// <see cref="GameEventScript.Api.GameEventScriptHost.RefuseSubscription"/>. <see cref="GesNetworkEvent.Route"/> tells the
-    /// store index of the target's type.
+    /// and <see cref="GesNetworkEvent.Refusal"/> tell which and why. The connection has already ended it in its
+    /// <see cref="GesNetworkConnection.ReceivingHost"/>; the event only informs the embedding, which does not pass it on.
+    /// <see cref="GesNetworkEvent.Route"/> tells the store index of the target's type.
     /// </summary>
     SubscriptionRefused
 }

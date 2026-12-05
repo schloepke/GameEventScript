@@ -649,7 +649,8 @@ other side covers, resolves them in one batch and queues them, in identity order
 pages: entries in full, as deltas, `missing`, `notVisible` or `removed`, as an answer sends them. A push that does not
 fit the send queue or whose resolver fails closes the connection as an answer does.
 
-**Receiving.** The receiver reports an accepted answer by nothing; a refusal ends the subscription and reports
+**Receiving.** The receiver reports an accepted answer by no event and passes it to `AcceptSubscription` of its
+`ReceivingHost`, after the initial state it answers; a refusal ends the subscription and reports
 `subscriptionRefused` with the store index, the target and the refusal (`limit`, `notVisible` or `notEnumerable`). The
 connection has already passed the refusal to `RefuseSubscription` of its `ReceivingHost` (Swift `receivingHost`, held
 weakly), the host whose change route it is, so the event only informs the embedding, which does not pass it on. An answer to a subscription the receiver ended already is ignored. The receiver

@@ -14,6 +14,8 @@ struct AdapterHandles {
     private let states = ScriptedStates()
     // What the store listeners heard and what the scripted sources read of their watches, in call order, for one phase.
     private let records = ScriptedRecords()
+    // The handle texts the cache resolvers hold: the case's held handles and the initial states accepted subscriptions filled.
+    private let held = ScriptedHeld()
 
     private init(_ store: Input) { self.store = store }
 
@@ -97,7 +99,7 @@ struct AdapterHandles {
         let shared = ScriptedAnswers(answers, refAnswers, lists)
         let caches = Set(try Validation.strings(store.required("caches")))
         // Handle equality ignores the version, so a pinned handle is held only in exactly the text form's version.
-        let held = Set(try Validation.strings(store.required("held")).map { String(describing: try GesHandle(parsing: $0)) })
+        held.handles = Set(try Validation.strings(store.required("held")).map { String(describing: try GesHandle(parsing: $0)) })
         let sources = Set(try Validation.strings(store.required("sources")))
         let streams = Set(try Validation.strings(store.required("streams")))
         let routed = Set((try store.required("routes").objectValue ?? []).map(\.key))
@@ -145,6 +147,35 @@ struct AdapterHandles {
         }
         for change in batch { states.values[change.handle] = change.kind == .removed ? .nothing : change.state }
         return true
+    }
+
+    // Checks one accepted subscription: its target as `@Type` or a handle text, and the initial state it fills.
+    static func validateAccept(_ accepted: Input) throws {
+        try Validation.fields(accepted, ["target", "fill"])
+        _ = try target(accepted.text("target"))
+        for entry in try Validation.array(accepted.required("fill")) {
+            try Validation.fields(entry, ["handle", "record"])
+            _ = try GesHandle(parsing: entry.text("handle"))
+            guard try GesValue(strictLiteral: entry.text("record")) != nil else { throw ConformanceExecutionError.invalidInput("The filled record is no data literal.") }
+        }
+    }
+
+    // Fills the caches with an accepted subscription's initial state without reporting it, as a network applies an answer,
+    // then reports the acceptance to the host.
+    func accept(_ host: GameEventScriptHost, _ accepted: Input) throws -> Bool {
+        for entry in try Validation.array(accepted.required("fill")) {
+            let handle = try GesHandle(parsing: entry.text("handle"))
+            held.handles.insert(String(describing: handle))
+            states.values[handle] = try GesValue(strictLiteral: entry.text("record"))!
+        }
+        return host.acceptSubscription(try Self.target(accepted.text("target")))
+    }
+
+    // A target text without a key names a store; otherwise the handle names an entry.
+    private static func target(_ text: String) throws -> GesSubscriptionTarget {
+        if text.contains(":") { return try GesSubscriptionTarget.forHandle(GesHandle(parsing: text), root: false) }
+        guard text.hasPrefix("@") else { throw ConformanceExecutionError.invalidInput("Invalid target.") }
+        return try GesSubscriptionTarget.forStore(String(text.dropFirst()))
     }
 
     // Writes the proposed states an accepting participant applies and reports them to the host: an entry without a current
@@ -228,6 +259,11 @@ private final class ScriptedWaiters {
     var list: [any GesHandleWaiter] = []
 }
 
+// The handle texts the cache resolvers hold, which accepted subscriptions extend.
+private final class ScriptedHeld {
+    var handles: Set<String> = []
+}
+
 // The committed and reported states, which the resolvers and sources of all types share.
 private final class ScriptedStates {
     var values: [GesHandle: GesValue] = [:]
@@ -259,13 +295,13 @@ private final class ScriptedAnswers {
 private final class ScriptedResolver: GesHandleResolver {
     private let type: String
     private let shared: ScriptedAnswers
-    private let held: Set<String>?
+    private let held: ScriptedHeld?
     private let waiters: ScriptedWaiters
     private let states: ScriptedStates
     private let records: ScriptedRecords
     private let streams: Bool
 
-    init(_ type: String, _ shared: ScriptedAnswers, _ held: Set<String>?, _ waiters: ScriptedWaiters, _ states: ScriptedStates, _ records: ScriptedRecords, streams: Bool) {
+    init(_ type: String, _ shared: ScriptedAnswers, _ held: ScriptedHeld?, _ waiters: ScriptedWaiters, _ states: ScriptedStates, _ records: ScriptedRecords, streams: Bool) {
         self.type = type
         self.shared = shared
         self.held = held
@@ -285,7 +321,7 @@ private final class ScriptedResolver: GesHandleResolver {
     var authority: GesHandleAuthority { held == nil ? .authoritative : .cache }
 
     // A cache holds the case's held handles in exactly their versions; an authoritative resolver answers through a state read.
-    func contains(_ handle: GesHandle) throws -> Bool? { held.map { $0.contains(String(describing: handle)) } }
+    func contains(_ handle: GesHandle) throws -> Bool? { held.map { $0.handles.contains(String(describing: handle)) } }
 
     // Lists the case's scripted handles of this type, or of one root's parts, as the committed and reported states changed
     // them; without a listing the type does not enumerate.

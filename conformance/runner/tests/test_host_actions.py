@@ -39,6 +39,20 @@ class HostActionTests(unittest.TestCase):
             with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
                 actions([{'reportChanges': broken}], {'main'}, [], set())
 
+    def test_accept_subscription_takes_a_target_and_its_initial_state(self):
+        for accepted in ({'target': '@Target', 'fill': []},
+                         {'target': '@Target:4', 'fill': [{'handle': '@Target:4', 'record': ":Record('Contact', [strength: 9])"}]}):
+            self.assertEqual([{'operation': 'acceptSubscription', 'target': accepted}],
+                             actions([{'acceptSubscription': accepted, 'expectResult': True}], {'main'}, [], set()))
+        for broken in ('@Target', {'target': '@Target'}, {'fill': []}, {'target': 'Target', 'fill': []},
+                       {'target': '@target', 'fill': []}, {'target': '@Target', 'fill': {}},
+                       {'target': '@Target', 'fill': [{'handle': '@Target:4'}]},
+                       {'target': '@Target', 'fill': [{'handle': 'Target:4', 'record': 'x'}]},
+                       {'target': '@Target', 'fill': [{'handle': '@Target:4', 'record': 1}]},
+                       {'target': '@Target', 'fill': [], 'extra': 1}):
+            with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
+                actions([{'acceptSubscription': broken}], {'main'}, [], set())
+
     def test_load_stores_takes_a_document_and_types(self):
         load = {'document': ':Store of @Unit\n', 'types': ['Unit']}
         self.assertEqual([{'operation': 'loadStores', 'target': load}],

@@ -234,6 +234,10 @@ enum Validation {
                     try AdapterHandles.validateReport(action.required("target"))
                     continue
                 }
+                if try action.text("operation") == "acceptSubscription" {
+                    try AdapterHandles.validateAccept(action.required("target"))
+                    continue
+                }
                 let operation = try action.text("operation")
                 if operation == "submitChangeRequest" {
                     try AdapterChanges.validateSubmit(action.required("target"))

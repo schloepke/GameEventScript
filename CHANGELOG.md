@@ -25,7 +25,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `MaxSubscribedBytes`. Refusals (`GesSubscriptionRefusal`: limit, not visible, not enumerable) arrive as the event
   `SubscriptionRefused`; the connection itself ends the subscription in its `ReceivingHost` (Swift `receivingHost`)
   through `GameEventScriptHost.RefuseSubscription`, whose observer hears `SubscriptionRefused`, also for static
-  subscriptions. A subscription that arrives before `Own` waits for it instead of being refused. A host reset keeps the
+  subscriptions. An accepted answer reaches `GameEventScriptHost.AcceptSubscription` (Swift `acceptSubscription(_:)`),
+  which takes the membership of covered filtered cache watches from the initial state without firing. A subscription that arrives before `Own` waits for it instead of being refused. A host reset keeps the
   other side's owned subscriptions; detach and reset release in subscription order and raise the first fatal route
   error after releasing everything. `StoreUpdated` events carry the cache `Changes`, which `ReportChanges` now accepts
   for cached types to fire the watches of a cache. Subscribed entries are current and never evicted; a full cache,

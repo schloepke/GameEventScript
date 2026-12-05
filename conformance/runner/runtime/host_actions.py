@@ -8,10 +8,11 @@ from checks.compiler_checks import LINK_NULLABLE, diagnostic
 from checks.lifecycle_checks import duration
 from checks import change_checks
 
-OPERATIONS = {'loadProgram', 'detachProgram', 'subscribeHandler', 'unsubscribeHandler', 'advanceMicroseconds', 'resetHost', 'startHost', 'setStorageLimit', 'reportChanges', 'loadStores', 'printStores', 'submitChangeRequest', 'answerChangeRequest', 'receiveChangeAnswer', 'compensateChangeRequest', 'receiveCompensationAnswer'}
+OPERATIONS = {'loadProgram', 'detachProgram', 'subscribeHandler', 'unsubscribeHandler', 'advanceMicroseconds', 'resetHost', 'startHost', 'setStorageLimit', 'reportChanges', 'acceptSubscription', 'loadStores', 'printStores', 'submitChangeRequest', 'answerChangeRequest', 'receiveChangeAnswer', 'compensateChangeRequest', 'receiveCompensationAnswer'}
 CHANGE_KINDS = ('created', 'changed', 'removed')
 # A Program load fails while linking; a store load fails while reading its document.
 ERROR_PHASES = {'loadProgram': ('link',), 'loadStores': ('store',)}
+TYPE = re.compile(r'@[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*')
 HANDLE = re.compile(r'@[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*:.+', re.S)
 
 
@@ -32,6 +33,8 @@ def actions(raw, programs, deferred, handlers):
             duration(target)
         elif operation == 'reportChanges':
             changes(target)
+        elif operation == 'acceptSubscription':
+            accepted(target)
         elif operation == 'loadStores':
             stores(target)
         elif operation == 'printStores':
@@ -106,6 +109,22 @@ def changes(raw):
             raise InvalidDocument('A reported change is created, changed or removed')
         if (change['kind'] == 'removed') == ('record' in change) or ('record' in change and not isinstance(change['record'], str)):
             raise InvalidDocument('A created or changed entry reports its record text, a removed one none')
+
+
+def accepted(raw):
+    # An accepted subscription: its target, `@Type` for a store or a handle text, and the initial state the cache applied
+    # before the answer, without reporting it, as handles with record literals.
+    closed(raw, {'target', 'fill'}, 'accepted subscription')
+    target = raw.get('target')
+    if not isinstance(target, str) or not (HANDLE.fullmatch(target) or TYPE.fullmatch(target)):
+        raise InvalidDocument('An accepted subscription names a store or a handle')
+    fill = raw.get('fill')
+    if not isinstance(fill, list):
+        raise InvalidDocument('An accepted subscription lists its initial state')
+    for entry in fill:
+        closed(entry, {'handle', 'record'}, 'initial state')
+        if not isinstance(entry.get('handle'), str) or not HANDLE.fullmatch(entry['handle']) or not isinstance(entry.get('record'), str):
+            raise InvalidDocument('An initial state names a handle and its record text')
 
 
 def prepare(case, native):

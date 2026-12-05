@@ -524,6 +524,16 @@ The adapter's scripted resolver and source answer later reads with the reported 
 and native-handler actions, accepts `expectResult` and reports true; the batch is applied when the host's next pump
 starts, so all its changes fire each watcher at most once.
 
+> **Since: Unreleased** — accepted subscription action
+
+`acceptSubscription` reports an owner's acceptance of a subscription, as a network connection's call of
+[`AcceptSubscription`](../HostRuntime.md#subscriptions) does. Its target is a map: `target` names the subscription as
+`@Target` for a store or as a handle text for an entry, and `fill` lists the initial state the cache applied before the
+answer as `{ handle: "@Target:3", record: "..." }` with `record` a strict literal. The adapter's cache resolver then holds
+those handles and answers later reads with their states without reporting changes, and the host takes the membership of
+covered filtered watches from them. It is allowed in `stepActions` and native-handler actions, accepts `expectResult`
+and reports the host's result.
+
 > **Since: Unreleased** — store load action
 
 `loadStores` loads a store document into the host's stores, as an embedding's

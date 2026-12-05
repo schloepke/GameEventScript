@@ -317,6 +317,27 @@ public sealed partial class GameEventScriptHost
         else if (!now && watcher.Every && watcher.Mode == GesWatchMode.Entry && watcher.Condition == GesWatchCondition.Change) EndWatching(watcher);
     }
 
+    // Re-derives the membership of the filtered watches of a cached type that an accepted subscription covers, from what the
+    // cache holds after the initial state arrived; it fires nothing (specs/HostRuntime.md#subscriptions).
+    private void ReseedCacheViews(GesSubscriptionTarget target)
+    {
+        if (_watchers is not { Count: > 0 } watchers) return;
+        var snapshot = _firingWatchers;
+        snapshot.Clear();
+        snapshot.AddRange(watchers);
+        foreach (var watcher in snapshot)
+        {
+            if (!watcher.Watching || watcher.Store is not null || watcher.View is not { } view || !string.Equals(watcher.TypeName, target.TypeName, StringComparison.Ordinal)) continue;
+            if (watcher.Mode == GesWatchMode.Store)
+            {
+                if (target.Kind == GesSubscriptionKind.Store && StoreMembers(watcher.TypeName, view) is { } listed) watcher.Members = listed;
+            }
+            else if (watcher.Mode == GesWatchMode.Entry && Covers(target, watcher.Key!) && InView(watcher.TypeName, view, watcher.Key!) is { } known) watcher.Member = known;
+        }
+
+        snapshot.Clear();
+    }
+
     // Whether an entry passes a filtered projection's rules with its current state: null when the source hides it or fails,
     // which a runtime error reports. A cache answers from what it holds; an entry it does not hold is no member and is not
     // requested.

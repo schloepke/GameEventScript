@@ -78,6 +78,20 @@ extension GameEventScriptHost {
         return true
     }
 
+    /// Reports that the owner accepted a subscription after its initial state arrived (specs/HostRuntime.md#subscriptions):
+    /// the filtered watches of the cached type that the target covers take their membership from what the cache now holds,
+    /// without firing. A network connection reports its accepted answers to its receiving host itself
+    /// (`GesNetworkConnection.receivingHost`).
+    ///
+    /// - Parameter target: The accepted target.
+    /// - Returns: Whether the host held the target at a change route.
+    @discardableResult
+    public func acceptSubscription(_ target: GesSubscriptionTarget) -> Bool {
+        guard storage.routed(target.typeName) != nil else { return false }
+        reseedCacheViews(target)
+        return subscriptionCounts[target] != nil
+    }
+
     /// Counts one network connection more that holds a target of a store the host owns for its subscriber; the first holder
     /// tells the store's native source that its watches changed, and a reset keeps the hold.
     ///
@@ -219,5 +233,15 @@ extension GameEventScriptHost {
             if target.kind == .root ? GesHandle.keyEquals(target.handle!.id, key!.id) : mode == .entry && target.handle! == key! { return true }
         }
         return false
+    }
+
+    // Whether a target covers one entry: a store target every entry, a root target the root's parts and entries, an entry
+    // target the entry.
+    static func covers(_ target: GesSubscriptionTarget, _ key: GesHandle) -> Bool {
+        switch target.kind {
+        case .store: true
+        case .root: GesHandle.keyEquals(target.handle!.id, key.id)
+        case .entry: target.handle! == key
+        }
     }
 }

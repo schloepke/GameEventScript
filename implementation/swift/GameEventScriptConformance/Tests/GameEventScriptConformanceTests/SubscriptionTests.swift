@@ -254,6 +254,47 @@ final class SubscriptionTests: XCTestCase {
         XCTAssertEqual(seen.seen, ["leave"])
     }
 
+    func testAnAcceptanceTakesAFilteredCacheWatchsMembershipWithoutFiring() throws {
+        let types = try GesSchemaSet(sources: [GesSchemaSource(name: "strong.gess", text: Self.strong)]).handleTypes
+        let cache = Cache()
+        let host = try GameEventScriptHost.makeBuilder().withHandleResolver(cache, for: types[0]).withChangeRoute(Route(), for: types[0]).build()
+        _ = try host.load(
+            GesProgramBuilder().withHandleTypes(types, access: .cached).addScript(
+                """
+                module main
+                on Go {
+                  subscribe @Target
+                  emit on every creation of @Target(:Strong) as entered named 'enter' Entered(target: entered)
+                  emit on every removal of @Target(:Strong) as left named 'leave' Left(target: left)
+                  emit on every change of @Target(:Strong) as changed named 'change' Changed(target: changed)
+                }
+                on Entered(target as @Target(:Strong) resolved) { emit Out(value: 'enter ' + target.label) }
+                on Left(target as @Target(:Strong)) { emit Out(value: 'leave') }
+                on Changed(target as @Target(:Strong) resolved) { emit Out(value: 'change ' + target.label) }
+                """
+            ).compile()
+        )
+        _ = try host.startForTest()
+        let seen = try listen(host)
+        try send(host, "Go")
+
+        // The initial state fills the cache unreported; the acceptance takes the members from it and fires nothing.
+        cache.held[try target(4)] = contact("Bravo", 80)
+        cache.held[try target(5)] = contact("Gamma", 60)
+        XCTAssertTrue(host.acceptSubscription(try Self.store()))
+        _ = try host.runToCompletion()
+        XCTAssertEqual(seen.seen, [])
+
+        cache.held[try target(4)] = contact("Bravo", 90)
+        cache.held[try target(5)] = nil
+        try host.reportChanges([.init(kind: .changed, handle: target(4)), .init(kind: .removed, handle: target(5))])
+        _ = try host.runToCompletion()
+        XCTAssertEqual(seen.seen, ["leave", "change Bravo"])
+
+        XCTAssertFalse(host.acceptSubscription(try .forHandle(target(9), root: false)), "No instance holds the entry target.")
+        XCTAssertFalse(try GameEventScriptHost.makeBuilder().build().acceptSubscription(try Self.store()), "A type without a route is not accepted.")
+    }
+
     private func target(_ id: Int64) throws -> GesHandle { try GesHandle(typeName: "Target", id: .integer(id)) }
 
     private func contact(_ label: String, _ strength: Int64) -> GesValue { .record(typeName: "Contact", [("label", .text(label)), ("strength", .integer(strength))]) }

@@ -159,6 +159,10 @@ final class HostScenario {
                     results.append(["result": try handles?.report(host, action.required("target")) ?? false, "errors": [Any]()])
                     continue
                 }
+                if operation == "acceptSubscription" {
+                    results.append(["result": try handles?.accept(host, action.required("target")) ?? false, "errors": [Any]()])
+                    continue
+                }
                 if operation == "loadStores" {
                     results.append(["result": try loadStores(action.required("target")), "errors": [Any]()])
                     continue

@@ -238,6 +238,13 @@ the route hears no unsubscription. It yields whether the host held the target. A
 nothing and yields false; the observer still hears the refusal when the type has a route, as for a
 [static subscription](#subscriptions). A later `subscribe` of the target asks the route again.
 
+**Acceptance.** The owner accepts a subscription after it sent the target's initial state, which a cache applies without
+reporting changes. A network connection passes the acceptance to its receiving host itself; another route's embedding
+passes it to `AcceptSubscription(target)` (Swift `acceptSubscription(_:)`) once the initial state is in the cache. The
+covered [watches](#subscriptions) of the type through a filtered projection then take their membership from what the
+cache holds, as at setup, and fire nothing: a store watch only for a store target, an entry watch for a target that
+covers its entry. It yields whether the host holds the target; a type without a route changes nothing and yields false.
+
 **Static subscriptions.** A route may keep a whole store current on its own, as a network connection does for a
 [`subscribes` route](Network.md#static-subscriptions), without any instance holding the store target. Its
 `SubscribesStore(typeName)` (Swift `subscribesStore(_:)`) answers whether it does; the host counts nothing for it and
@@ -250,13 +257,14 @@ the host's own subscriptions; a closed connection releases them. A [reset](#host
 **Watches.** A watch of a type the host caches through a route ([Deferred sends](#deferred-sends)) is set up only
 while a subscription of the host covers it: a store subscription covers every watch of the type, a root subscription the
 watches of that root's parts and of its entries, and an entry subscription a watch of that entry. A covered watch
-through a filtered [projection](Schemas.md#projections) keeps its [membership](#deferred-sends) from what the cache holds
-and never asks the owner: an entry the cache does not hold (`Contains` answers false) is outside the view, so a store watch
+through a filtered [projection](Schemas.md#projections) keeps its [membership](#deferred-sends) from what the cache holds:
+an entry the cache does not hold (`Contains` answers false) is outside the view without a request, so a store watch
 starts with the listed entries the cache holds that pass the rules, a reported change tests the rules on the cached state,
-and a reported removal, which also stands for an owner's `notVisible`, leaves the view. An eviction is not reported,
+and a reported removal, which also stands for an owner's `notVisible`, leaves the view. An
+[acceptance](#subscriptions) takes the membership afresh from the initial state. An eviction is not reported,
 fires nothing and leaves the membership as it was: a later reported creation of the entry enters the view afresh, and a
-reported change compares with the membership from before the eviction. Testing the rules does not count as a use of
-the cache entry, which a covering subscription keeps from eviction anyway.
+reported change compares with the membership from before the eviction. Testing the rules reads a held entry through the
+resolver as a handler's read does, a use of the cache entry, which a covering subscription keeps from eviction anyway.
 The cache's changes reach the watches through `ReportChanges` (Swift `reportChanges(_:)`): the embedding reports the
 changes a connection applied to a cache of a type the host caches through a route, and the next frame forgets the
 states read of those entries and fires the watches of the cache, sends in setup order and entries in key order, as for a

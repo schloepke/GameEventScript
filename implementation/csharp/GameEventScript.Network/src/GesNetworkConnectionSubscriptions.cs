@@ -300,6 +300,8 @@ public sealed partial class GesNetworkConnection
         if (answer == SubscriptionAccepted)
         {
             link.Subscriptions[number] = (subscription.Target, true);
+            // The initial state arrived before the answer; the receiving host takes its filtered watches' membership from it.
+            ReceivingHost?.AcceptSubscription(subscription.Target);
             return true;
         }
 

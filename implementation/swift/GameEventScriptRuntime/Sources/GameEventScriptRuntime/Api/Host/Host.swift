@@ -1910,6 +1910,24 @@ extension GameEventScriptHost {
         return members
     }
 
+    // Re-derives the membership of the filtered watches of a cached type that an accepted subscription covers, from what the
+    // cache holds after the initial state arrived; it fires nothing (specs/HostRuntime.md#subscriptions).
+    func reseedCacheViews(_ target: GesSubscriptionTarget) {
+        if watchers.isEmpty { return }
+        firingWatchers.removeAll(keepingCapacity: true)
+        firingWatchers.append(contentsOf: watchers)
+        for position in firingWatchers.indices {
+            let watcher = firingWatchers[position]
+            guard watcher.watching, watcher.store == nil, let view = watcher.view, watcher.typeName == target.typeName else { continue }
+            if watcher.mode == .store {
+                if target.kind == .store, let listed = storeMembers(watcher.typeName, view) { watcher.members = listed }
+            } else if watcher.mode == .entry, Self.covers(target, watcher.key!), let known = inView(watcher.typeName, view, watcher.key!) {
+                watcher.member = known
+            }
+        }
+        firingWatchers.removeAll(keepingCapacity: true)
+    }
+
     // A parked transaction is a failure with conflicts (specs/Language.md#parked-conflicts).
     private static func outcomeHolds(_ condition: GesWatchCondition, _ reason: GesTransactionReason, _ conflicts: Int) -> Bool {
         switch condition {

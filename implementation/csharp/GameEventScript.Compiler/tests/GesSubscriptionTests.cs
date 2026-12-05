@@ -278,6 +278,46 @@ public sealed class GesSubscriptionTests
         CollectionAssert.AreEqual(new[] { "leave" }, seen);
     }
 
+    [TestMethod]
+    public void AnAcceptanceTakesAFilteredCacheWatchsMembershipWithoutFiring()
+    {
+        var types = GesSchemaSet.Parse([new GesSchemaSource("strong.gess", Strong)]).HandleTypes;
+        var cache = new Cache();
+        var host = GameEventScriptHost.CreateBuilder().WithHandleResolver(types[0], cache).WithChangeRoute(types[0], new Route()).Build();
+        host.Load(new GesProgramBuilder().WithHandleTypes(types, GesHandleAccess.Cached).AddScript("""
+            module main
+            on Go {
+              subscribe @Target
+              emit on every creation of @Target(:Strong) as entered named 'enter' Entered(target: entered)
+              emit on every removal of @Target(:Strong) as left named 'leave' Left(target: left)
+              emit on every change of @Target(:Strong) as changed named 'change' Changed(target: changed)
+            }
+            on Entered(target as @Target(:Strong) resolved) { emit Out(value: 'enter ' + target.label) }
+            on Left(target as @Target(:Strong)) { emit Out(value: 'leave') }
+            on Changed(target as @Target(:Strong) resolved) { emit Out(value: 'change ' + target.label) }
+            """).Compile());
+        Assert.AreEqual(GesStartState.Ready, host.Start().State);
+        var seen = Listen(host);
+        Send(host, "Go");
+
+        // The initial state fills the cache unreported; the acceptance takes the members from it and fires nothing.
+        cache.Held[Id(4)] = Contact("Bravo", 80);
+        cache.Held[Id(5)] = Contact("Gamma", 60);
+        Assert.IsTrue(host.AcceptSubscription(Store));
+        host.RunToCompletion();
+        Assert.IsEmpty(seen);
+
+        cache.Held[Id(4)] = Contact("Bravo", 90);
+        cache.Held.Remove(Id(5));
+        host.ReportChanges([new(GesHandleChangeKind.Changed, Target(4)), new(GesHandleChangeKind.Removed, Target(5))]);
+        host.RunToCompletion();
+        CollectionAssert.AreEqual(new[] { "leave", "change Bravo" }, seen);
+
+        Assert.IsFalse(host.AcceptSubscription(GesSubscriptionTarget.ForHandle(Target(9), false)), "No instance holds the entry target.");
+        Assert.ThrowsExactly<ArgumentNullException>(() => host.AcceptSubscription(null!));
+        Assert.IsFalse(GameEventScriptHost.CreateBuilder().Build().AcceptSubscription(Store), "A type without a route is not accepted.");
+    }
+
     private static GesHandle Target(long id) => GesHandle.Create("Target", Id(id));
 
     private static GesValue Id(long id) => GesValue.GesInteger(id);

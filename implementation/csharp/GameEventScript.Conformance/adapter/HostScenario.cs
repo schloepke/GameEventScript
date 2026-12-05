@@ -28,7 +28,7 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
         foreach (var action in actions.EnumerateArray())
         {
             var operation = action.GetProperty("operation").GetString();
-            var target = operation is "reportChanges" or "loadStores" or "printStores" or "submitChangeRequest" or "answerChangeRequest"
+            var target = operation is "reportChanges" or "acceptSubscription" or "loadStores" or "printStores" or "submitChangeRequest" or "answerChangeRequest"
                 or "receiveChangeAnswer" or "compensateChangeRequest" or "receiveCompensationAnswer"
                 ? ""
                 : action.GetProperty("target").GetString()!;
@@ -37,6 +37,7 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
                 var result = operation switch
                 {
                     "reportChanges" => handles is not null && handles.Report(host, action.GetProperty("target")),
+                    "acceptSubscription" => handles is not null && handles.Accept(host, action.GetProperty("target")),
                     "advanceMicroseconds" => clock.Advance(target),
                     "loadProgram" => Load(target),
                     "detachProgram" => _instances.TryGetValue(target, out var instance) && instance.Detach(),
@@ -212,6 +213,12 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
                 if (operation == "reportChanges")
                 {
                     AdapterHandles.ValidateReport(action.GetProperty("target"));
+                    continue;
+                }
+
+                if (operation == "acceptSubscription")
+                {
+                    AdapterHandles.ValidateAccept(action.GetProperty("target"));
                     continue;
                 }
 

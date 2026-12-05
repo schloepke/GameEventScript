@@ -250,6 +250,8 @@ extension GesNetworkConnection {
         guard let subscription = link.subscriptions[number] else { return true }
         if answer == Self.subscriptionAccepted {
             link.subscriptions[number] = (subscription.target, true)
+            // The initial state arrived before the answer; the receiving host takes its filtered watches' membership from it.
+            receivingHost?.acceptSubscription(subscription.target)
             return true
         }
 

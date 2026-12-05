@@ -117,6 +117,23 @@ public sealed partial class GameEventScriptHost
         return true;
     }
 
+    /// <summary>
+    /// Reports that the owner accepted a subscription after its initial state arrived (specs/HostRuntime.md#subscriptions):
+    /// the filtered watches of the cached type that the target covers take their membership from what the cache now holds,
+    /// without firing. A network connection reports its accepted answers to its receiving host itself
+    /// (<c>GesNetworkConnection.ReceivingHost</c>).
+    /// </summary>
+    /// <param name="target">The accepted target.</param>
+    /// <returns>Whether the host held the target at a change route.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="target"/> is <see langword="null"/>.</exception>
+    public bool AcceptSubscription(GesSubscriptionTarget target)
+    {
+        if (target is null) throw new ArgumentNullException(nameof(target));
+        if (Storage.Routed(target.TypeName) is null) return false;
+        ReseedCacheViews(target);
+        return _subscriptionCounts?.ContainsKey(target) == true;
+    }
+
     // Counts one network connection more that holds a target of a store the host owns for its subscriber; a reset keeps it.
     internal void HoldOwned(GesSubscriptionTarget target) => Hold(target, connection: true);
 
@@ -291,4 +308,13 @@ public sealed partial class GameEventScriptHost
 
         return false;
     }
+
+    // Whether a target covers one entry: a store target every entry, a root target the root's parts and entries, an entry
+    // target the entry.
+    private static bool Covers(GesSubscriptionTarget target, GesHandle key) => target.Kind switch
+    {
+        GesSubscriptionKind.Store => true,
+        GesSubscriptionKind.Root => GesHandle.KeyEquals(target.Handle!.Id, key.Id),
+        _ => target.Handle!.Equals(key)
+    };
 }

@@ -17,6 +17,8 @@ internal sealed class AdapterHandles
     // What the store listeners heard and what the scripted sources read of their watches, in call order, for one phase.
     private readonly List<object> _storeChanges = new();
     private readonly List<object> _sourceWatches = new();
+    // The handle texts the cache resolvers hold: the case's held handles and the initial states accepted subscriptions filled.
+    private HashSet<string> _held = new(StringComparer.Ordinal);
 
     private AdapterHandles(JsonElement store) => _store = store;
 
@@ -130,7 +132,7 @@ internal sealed class AdapterHandles
         var calls = new Dictionary<GesHandle, int>();
         var caches = _store.GetProperty("caches").EnumerateArray().Select(name => name.GetString()!).ToHashSet(StringComparer.Ordinal);
         // Handle equality ignores the version, so a pinned handle is held only in exactly the text form's version.
-        var held = _store.GetProperty("held").EnumerateArray().Select(handle => GesHandle.Parse(handle.GetString()!).ToString()).ToHashSet(StringComparer.Ordinal);
+        var held = _held = _store.GetProperty("held").EnumerateArray().Select(handle => GesHandle.Parse(handle.GetString()!).ToString()).ToHashSet(StringComparer.Ordinal);
         var sources = _store.GetProperty("sources").EnumerateArray().Select(name => name.GetString()!).ToHashSet(StringComparer.Ordinal);
         var streams = _store.GetProperty("streams").EnumerateArray().Select(name => name.GetString()!).ToHashSet(StringComparer.Ordinal);
         var routed = _store.GetProperty("routes");
@@ -188,6 +190,37 @@ internal sealed class AdapterHandles
         foreach (var change in batch) _states[change.Handle] = change.Kind == GesHandleChangeKind.Removed ? default : change.State;
         return true;
     }
+
+    // Checks one accepted subscription: its target as `@Type` or a handle text, and the initial state it fills.
+    internal static void ValidateAccept(JsonElement accepted)
+    {
+        Fields(accepted, "target", "fill");
+        _ = Target(accepted.GetProperty("target").GetString()!);
+        foreach (var entry in accepted.GetProperty("fill").EnumerateArray())
+        {
+            Fields(entry, "handle", "record");
+            _ = GesHandle.Parse(entry.GetProperty("handle").GetString()!);
+            _ = GesValue.ParseLiteralStrict(entry.GetProperty("record").GetString()!) ?? throw new ArgumentException("The filled record is no data literal.");
+        }
+    }
+
+    // Fills the caches with an accepted subscription's initial state without reporting it, as a network applies an answer,
+    // then reports the acceptance to the host.
+    internal bool Accept(GameEventScriptHost host, JsonElement accepted)
+    {
+        foreach (var entry in accepted.GetProperty("fill").EnumerateArray())
+        {
+            var handle = GesHandle.Parse(entry.GetProperty("handle").GetString()!);
+            _held.Add(handle.ToString());
+            _states[handle] = GesValue.ParseLiteralStrict(entry.GetProperty("record").GetString()!)!.Value;
+        }
+
+        return host.AcceptSubscription(Target(accepted.GetProperty("target").GetString()!));
+    }
+
+    // A target text without a key names a store; otherwise the handle names an entry.
+    private static GesSubscriptionTarget Target(string text)
+        => text.Contains(':') ? GesSubscriptionTarget.ForHandle(GesHandle.Parse(text), false) : GesSubscriptionTarget.ForStore(text.StartsWith('@') ? text.Substring(1) : throw new ArgumentException("Invalid target."));
 
     // Writes the proposed states an accepting participant applies and reports them to the host: an entry without a current
     // state is created, one without a proposed state removed.

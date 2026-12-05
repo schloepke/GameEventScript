@@ -300,14 +300,28 @@ public sealed partial class GesNetworkConnection
         if (answer == SubscriptionAccepted)
         {
             link.Subscriptions[number] = (subscription.Target, true);
-            // The initial state arrived before the answer; the receiving host takes its filtered watches' membership from it.
-            ReceivingHost?.AcceptSubscription(subscription.Target);
-            return true;
+            // The initial state arrived before the answer; the receiving host takes its filtered watches' membership from it
+            // once the embedding took the events before, so that their changes still fire against the membership they changed.
+            if (_eventHead == _eventCount)
+            {
+                ReceivingHost?.AcceptSubscription(subscription.Target);
+                return true;
+            }
+
+            return ReserveEvent(GesNetworkEventKind.None, index, 0, Counter.None, string.Empty, string.Empty, false, -1, 0, 0, out _, new AcceptedSubscription(subscription.Target))
+                || Fail(GesNetworkCodes.QueueFull);
         }
 
         link.Subscriptions.Remove(number);
         var refusal = answer switch { SubscriptionLimit => GesSubscriptionRefusal.Limit, SubscriptionNotVisible => GesSubscriptionRefusal.NotVisible, _ => GesSubscriptionRefusal.NotEnumerable };
         return AddSubscriptionRefused(index, subscription.Target, refusal);
+    }
+
+    // An accepted answer that waits in the event queue behind the events received before it; taking it reports it to the
+    // receiving host and yields no event.
+    private sealed class AcceptedSubscription(GesSubscriptionTarget target)
+    {
+        public GesSubscriptionTarget Target { get; } = target;
     }
 
     // Receiver: a refusal ends the subscription in the receiving host itself; the event informs the embedding.

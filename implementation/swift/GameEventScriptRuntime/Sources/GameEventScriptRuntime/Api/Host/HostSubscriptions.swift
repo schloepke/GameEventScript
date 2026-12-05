@@ -79,16 +79,16 @@ extension GameEventScriptHost {
     }
 
     /// Reports that the owner accepted a subscription after its initial state arrived (specs/HostRuntime.md#subscriptions):
-    /// the filtered watches of the cached type that the target covers take their membership from what the cache now holds,
-    /// without firing. A network connection reports its accepted answers to its receiving host itself
-    /// (`GesNetworkConnection.receivingHost`).
+    /// when the next pump starts, after the changes reported before, the filtered watches of the cached type that the target
+    /// covers take their membership from what the cache then holds, without firing. A network connection reports its
+    /// accepted answers to its receiving host itself, in order with its events (`GesNetworkConnection.receivingHost`).
     ///
     /// - Parameter target: The accepted target.
     /// - Returns: Whether the host held the target at a change route.
     @discardableResult
     public func acceptSubscription(_ target: GesSubscriptionTarget) -> Bool {
         guard storage.routed(target.typeName) != nil else { return false }
-        reseedCacheViews(target)
+        queueAcceptance(target)
         return subscriptionCounts[target] != nil
     }
 

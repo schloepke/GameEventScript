@@ -649,7 +649,8 @@ pages: entries in full, as deltas, `missing`, `notVisible` or `removed`, as an a
 fit the send queue or whose resolver fails closes the connection as an answer does.
 
 **Receiving.** The receiver reports an accepted answer by no event and passes it to `AcceptSubscription` of its
-`ReceivingHost`, after the initial state it answers; a refusal ends the subscription and reports `subscriptionRefused`
+`ReceivingHost`, after the initial state it answers, once the embedding has taken the events received before it, so that
+the changes they carry fire before the acceptance; a refusal ends the subscription and reports `subscriptionRefused`
 with the store index, the target and the refusal (`limit`, `notVisible` or `notEnumerable`). The connection has already
 passed the refusal to `RefuseSubscription` of its `ReceivingHost` (Swift `receivingHost`, held weakly), the host whose
 change route it is, so the event only informs the embedding, which does not pass it on. An answer to a subscription the
@@ -658,7 +659,7 @@ for each page as an apply does (below), and applies the final page as one state.
 carries the *changes* its host reports to `ReportChanges` for the watches of the cache, in handle order: a pushed frame
 creates, changes and removes entries; any other arrival changes only an entry the cache held at another content hash
 that no unanswered subscription covers, whose acceptance takes the membership of the filtered watches from the initial
-state instead, and an eviction changes nothing.
+state instead, so a watch without a filter hears no change the initial state brought, and an eviction changes nothing.
 
 While a subscription the owner accepted covers an entry, the cache is current for it: the resolver answers from the
 cache, and a handle the cache lacks is missing without a request. [Eviction](#cache-eviction) keeps every entry a

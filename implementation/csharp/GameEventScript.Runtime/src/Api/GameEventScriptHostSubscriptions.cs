@@ -119,9 +119,9 @@ public sealed partial class GameEventScriptHost
 
     /// <summary>
     /// Reports that the owner accepted a subscription after its initial state arrived (specs/HostRuntime.md#subscriptions):
-    /// the filtered watches of the cached type that the target covers take their membership from what the cache now holds,
-    /// without firing. A network connection reports its accepted answers to its receiving host itself
-    /// (<c>GesNetworkConnection.ReceivingHost</c>).
+    /// when the next pump starts, after the changes reported before, the filtered watches of the cached type that the target
+    /// covers take their membership from what the cache then holds, without firing. A network connection reports its
+    /// accepted answers to its receiving host itself, in order with its events (<c>GesNetworkConnection.ReceivingHost</c>).
     /// </summary>
     /// <param name="target">The accepted target.</param>
     /// <returns>Whether the host held the target at a change route.</returns>
@@ -130,7 +130,8 @@ public sealed partial class GameEventScriptHost
     {
         if (target is null) throw new ArgumentNullException(nameof(target));
         if (Storage.Routed(target.TypeName) is null) return false;
-        ReseedCacheViews(target);
+        // After the changes reported before it, so that they still fire against the membership they changed.
+        if (_watchers is { Count: > 0 }) (_reports ??= []).Add((null, target));
         return _subscriptionCounts?.ContainsKey(target) == true;
     }
 

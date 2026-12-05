@@ -11,8 +11,9 @@ namespace GameEventScript.Api;
 
 public sealed partial class GameEventScriptHost
 {
-    // The batches native sources reported and the next pump applies, in report order (specs/HostRuntime.md#sources).
-    private List<GesHandleChange[]>? _reports;
+    // The batches native sources reported and the acceptances of subscriptions, which the next pump applies in report order
+    // (specs/HostRuntime.md#sources, specs/HostRuntime.md#subscriptions).
+    private List<(GesHandleChange[]? Changes, GesSubscriptionTarget? Accepted)>? _reports;
 
     private int ReportCount => _reports?.Count ?? 0;
 
@@ -48,7 +49,7 @@ public sealed partial class GameEventScriptHost
             batch[index] = new GesHandleChange(change.Kind, key);
         }
 
-        (_reports ??= []).Add(batch);
+        (_reports ??= []).Add((batch, null));
     }
 
     /// <summary>
@@ -132,8 +133,15 @@ public sealed partial class GameEventScriptHost
         var reports = _reports!;
         for (var index = 0; index < reports.Count; index++)
         {
+            if (reports[index].Changes is not { } batch)
+            {
+                // An acceptance takes the membership after the changes reported before it.
+                ReseedCacheViews(reports[index].Accepted!);
+                continue;
+            }
+
             var cached = false;
-            foreach (var change in reports[index])
+            foreach (var change in batch)
             {
                 if (Storage.Store(change.Handle.TypeName) is not { } store)
                 {
@@ -156,7 +164,7 @@ public sealed partial class GameEventScriptHost
             }
 
             FireStoreWatchers();
-            if (cached) FireCacheWatchers(reports[index]);
+            if (cached) FireCacheWatchers(batch);
         }
 
         reports.Clear();

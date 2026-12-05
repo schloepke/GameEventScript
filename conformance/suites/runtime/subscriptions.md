@@ -629,6 +629,89 @@ steps:
 
 ---
 
+## Test: an acceptance waits behind the changes reported before it
+
+The host applies reported changes when the next pump starts. An acceptance reported after them takes the membership
+only then, so the removal of `@Target:5` reported before it still leaves the filtered view, although the cache no
+longer holds the entry when the acceptance is reported.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: cache-watch-acceptance-after-report
+sources:
+  - name: main.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nprojection :Strong of :Contact as { label, strength } where strength > 50\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  resolvers: [Target]
+  caches: [Target]
+  held: []
+  access: { Target: acceptsChanges }
+  routes: { Target: owner }
+  lists:
+    - type: "Target"
+      handles: ["@Target:4", "@Target:5"]
+  answers: []
+stepActions:
+  accept:
+    - acceptSubscription:
+        target: "@Target"
+        fill:
+          - { handle: "@Target:4", record: ":Record('Contact', [label: 'Beta', strength: 80])" }
+          - { handle: "@Target:5", record: ":Record('Contact', [label: 'Gamma', strength: 60])" }
+      expectResult: true
+  report:
+    - reportChanges:
+        - { handle: "@Target:5", kind: removed }
+      expectResult: true
+    - acceptSubscription:
+        target: "@Target"
+        fill: []
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on Go {
+  subscribe @Target
+  let leave be emit on every removal of @Target(:Strong) as left named 'leave' Left(target: left)
+  emit Out(leave: leave)
+}
+on Tick {}
+on Left(target as @Target) {}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| go | Go | completion | |
+| accept | Tick | completion | |
+| report | Tick | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  go:
+    local: [{ name: Out, args: [{ name: leave, value: { type: ":Boolean", value: true } }] }]
+    subscriptions: [{ event: subscribe, route: owner, type: Target, target: "@Target" }]
+  accept:
+    local: []
+    subscriptions: []
+  report:
+    local:
+      - { name: Left, args: [{ name: target, value: { type: ":Handle", value: "@Target:5" } }] }
+    subscriptions: []
+```
+
+---
+
 ## Test: an acceptance names a root target apart from an entry of its parts
 
 A root target and an entry target are separate subscriptions. The instance subscribes to the parts of `@Fleet:1`, so

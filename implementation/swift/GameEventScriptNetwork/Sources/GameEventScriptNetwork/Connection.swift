@@ -720,6 +720,11 @@ public final class GesNetworkConnection {
         compactEvents()
         let entry = events[eventHead]
         eventHead += 1
+        if entry.kind == .none, let accepted = entry.subscription {
+            events[eventHead - 1].subscription = nil
+            receivingHost?.acceptSubscription(accepted)
+            return nextEvent()
+        }
         if entry.counter == .pending {
             pending -= Int64(entry.length)
         } else if entry.counter == .bulk {

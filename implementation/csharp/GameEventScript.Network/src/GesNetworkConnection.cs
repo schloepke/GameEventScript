@@ -530,6 +530,13 @@ public sealed partial class GesNetworkConnection
         CompactEvents();
 
         ref readonly var entry = ref _events[_eventHead++];
+        if (entry.Item is AcceptedSubscription accepted)
+        {
+            _events[_eventHead - 1] = default;
+            ReceivingHost?.AcceptSubscription(accepted.Target);
+            return NextEvent();
+        }
+
         if (entry.Counter == Counter.Pending) _pending -= entry.Length;
         else if (entry.Counter == Counter.Bulk) _pendingBulk -= entry.Length;
         var answer = entry.Kind is GesNetworkEventKind.ChangeAnswered or GesNetworkEventKind.CompensationAnswered;

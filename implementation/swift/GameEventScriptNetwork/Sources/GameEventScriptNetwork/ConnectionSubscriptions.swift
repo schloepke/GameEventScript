@@ -250,9 +250,14 @@ extension GesNetworkConnection {
         guard let subscription = link.subscriptions[number] else { return true }
         if answer == Self.subscriptionAccepted {
             link.subscriptions[number] = (subscription.target, true)
-            // The initial state arrived before the answer; the receiving host takes its filtered watches' membership from it.
-            receivingHost?.acceptSubscription(subscription.target)
-            return true
+            // The initial state arrived before the answer; the receiving host takes its filtered watches' membership from it
+            // once the embedding took the events before, so that their changes still fire against the membership they changed.
+            if eventHead == events.count {
+                receivingHost?.acceptSubscription(subscription.target)
+                return true
+            }
+            // An accepted answer waits in the event queue as an event of kind none; taking it reports it and yields no event.
+            return reserveEvent(.none, index, 0, .none, "", "", false, -1, 0, 0, subscription: subscription.target) != nil || fail(GesNetworkCodes.queueFull)
         }
 
         link.subscriptions.removeValue(forKey: number)

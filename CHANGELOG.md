@@ -26,8 +26,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `SubscriptionRefused`; the connection itself ends the subscription in its `ReceivingHost` (Swift `receivingHost`)
   through `GameEventScriptHost.RefuseSubscription`, whose observer hears `SubscriptionRefused`, also for static
   subscriptions. An accepted answer reaches `GameEventScriptHost.AcceptSubscription` (Swift `acceptSubscription(_:)`),
-  which takes the membership of covered filtered cache watches from the initial state without firing. The initial state
-  reports no change of an entry the cache already held, so watches see the acceptance, not the fill. A subscription that
+  which takes the membership of covered filtered cache watches from the initial state without firing, at the next pump
+  after the changes reported before it; a connection reports it once the embedding has taken the events received before
+  it. The initial state reports no change of an entry an unanswered subscription covers, so a watch without a filter
+  hears no change it brought. A subscription that
   arrives before `Own` waits for it instead of being refused. A host reset keeps the
   other side's owned subscriptions; detach and reset release in subscription order and raise the first fatal route
   error after releasing everything. `StoreUpdated` events carry the cache `Changes`, which `ReportChanges` now accepts

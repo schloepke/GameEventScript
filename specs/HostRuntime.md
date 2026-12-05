@@ -240,10 +240,12 @@ nothing and yields false; the observer still hears the refusal when the type has
 
 **Acceptance.** The owner accepts a subscription after it sent the target's initial state, which a cache applies without
 reporting changes. A network connection passes the acceptance to its receiving host itself; another route's embedding
-passes it to `AcceptSubscription(target)` (Swift `acceptSubscription(_:)`) once the initial state is in the cache. The
-covered [watches](#subscriptions) of the type through a filtered projection then take their membership from what the
-cache holds, as at setup, and fire nothing: a store watch only for a store target, an entry watch for a target that
-covers its entry. It yields whether the host holds the target; a type without a route changes nothing and yields false.
+passes it to `AcceptSubscription(target)` (Swift `acceptSubscription(_:)`) once the initial state is in the cache. When
+the next pump starts, after the changes [reported](#sources) before the acceptance have fired, the covered
+[watches](#subscriptions) of the type through a filtered projection take their membership from what the cache then holds,
+as at setup, and fire nothing: a store watch only for a store target, an entry watch for a target that covers its entry.
+A watch without a filter hears no change the initial state brought. It yields whether the host holds the target; a type
+without a route changes nothing and yields false.
 
 **Static subscriptions.** A route may keep a whole store current on its own, as a network connection does for a
 [`subscribes` route](Network.md#static-subscriptions), without any instance holding the store target. Its

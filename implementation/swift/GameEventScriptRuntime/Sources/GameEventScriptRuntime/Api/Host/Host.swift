@@ -95,8 +95,9 @@ public final class GameEventScriptHost {
     var compensationValues: [(field: Int, value: Int64)] = []
     // A fault a native publish raised; the typed-throwing publish API cannot carry it, so it ends the handler afterwards.
     var pendingFault: GesRuntimeError?
-    // The batches native sources reported and the next pump applies, in report order (specs/HostRuntime.md#sources).
-    private var reports: [[GesHandleChange]] = []
+    // The batches native sources reported and the accepted subscriptions, which the next pump applies in report order
+    // (specs/HostRuntime.md#sources).
+    private var reports: [(changes: [GesHandleChange]?, accepted: GesSubscriptionTarget?)] = []
     private var reportCount: Int { reports.count }
     // Held messages per route in arrival order; messages without a route wait on their own
     // (specs/HostRuntime.md#resolved-arguments).
@@ -2123,7 +2124,7 @@ extension GameEventScriptHost {
             let key = handle.hasVersion || !handle.ref.isNothing || !handle.projection.isEmpty ? handle.withView(.nothing, "") : handle
             batch.append(GesHandleChange(kind: change.kind, handle: key))
         }
-        reports.append(batch)
+        reports.append((batch, nil))
     }
 
     /// Returns whether a deferred send of this host watches the store of a handle type now, or a subscription holds it
@@ -2185,11 +2186,21 @@ extension GameEventScriptHost {
         handleResolvers[type.name] = binding
     }
 
+    // Queues an accepted subscription behind the reported batches, so that they still fire against the membership they changed.
+    func queueAcceptance(_ target: GesSubscriptionTarget) {
+        if !watchers.isEmpty { reports.append((nil, target)) }
+    }
+
     // Applies the reported batches; each fires its watchers once.
     fileprivate func applyReports() {
         let batches = reports
         reports.removeAll()
-        for batch in batches {
+        for report in batches {
+            guard let batch = report.changes else {
+                // An acceptance takes the membership after the changes reported before it.
+                reseedCacheViews(report.accepted!)
+                continue
+            }
             var cached = false
             for change in batch {
                 guard let store = storage.store(change.handle.typeName) else {

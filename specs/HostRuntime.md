@@ -398,7 +398,13 @@ receives the handle, with its version if it carries one, and answers synchronous
 - *missing*: the object does not exist, so every state read gives `nothing` and `h as :State` gives `nothing`.
 
 The host checks the answer against the state schema as [document checking](Schemas.md#document-checking) does, with
-defaults applied. A state that does not fit, a document that does not read or names another schema, and an answer
+defaults applied. *Since: Unreleased —* A Record answer may hold the [geometry library's](PublicApi.md#geometry-library)
+`:Box`, `:Poly` and `:Disc` values wherever the schema declares that shape, at any depth; each is checked as the document
+form of that field, so a unit, an axis or a radius outside the field's block fails like a document, and a shape where the
+schema declares none fails. The host then adds the state's [computed fields](Schemas.md#computed-fields) in declaration
+order, as decoding does, so `h.field` and `h as :State` read them; an answer that sets one fails, and the
+[content hash](Schemas.md#content-hash) stays over the stored fields. This holds for every state that is not the host's
+own: resolvers, store files and external stores. A state that does not fit, a document that does not read or names another schema, and an answer
 without a result fail with `runtime.invalidHandleState`. A resolver that throws or reports a failure fails with
 `runtime.handleResolveFailed`. Both stop the handler like an extension fault. A resolver failure is classified like an
 [extension failure](PublicApi.md#diagnostics-and-failure-transport): a fatal runtime failure (C#

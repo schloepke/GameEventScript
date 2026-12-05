@@ -251,17 +251,18 @@ public enum GesHandleStates {
 
     // A Record answer as document text, so it is checked exactly like a document answer.
     private static func print(_ type: GesHandleType, _ projection: GesSchema?, _ record: GesValue, _ symbol: String) throws -> String {
-        guard record.kind == .record, answerDeclaration(type, projection, record.customTypeName) != nil else {
+        guard record.kind == .record, let declaration = answerDeclaration(type, projection, record.customTypeName) else {
             throw fault(GesDiagnosticCodes.runtimeInvalidHandleState, "The state of \(symbol) is no \(expected(type, projection)) Record.", symbol)
         }
         do {
-            return try GesDocument(record).text()
+            return try GesDocument(GesSchemaValues.shapeDocuments(declaration, record, type.declarations)).text()
         } catch {
             throw fault(GesDiagnosticCodes.runtimeInvalidHandleState, "The state of \(symbol) is no valid :\(record.customTypeName!) Record.", symbol, error)
         }
     }
 
-    // The document read and checked against the schema it names, as a Record with defaults applied, with that schema.
+    // The document read and checked against the schema it names, as a Record with defaults applied and computed fields
+    // added, with that schema.
     private static func checkedState(_ type: GesHandleType, _ projection: GesSchema?, _ text: String, _ symbol: String) throws -> (GesResolvedDeclaration, GesValue) {
         do {
             let syntax = GesDocumentReader.read(text)
@@ -273,7 +274,7 @@ public enum GesHandleStates {
             }
             let (failure, chosen) = try GesSchemaDocumentCheck.choosing(syntax, declaration, nil)
             if let failure { throw fault(GesDiagnosticCodes.runtimeInvalidHandleState, "The state of \(symbol) does not fit :\(declaration.name).", symbol, failure) }
-            return (declaration, try GesSchemaValues.normalizeState(declaration, GesSchemaValues.documentShapes(declaration, value, chosen: chosen), "", type.declarations))
+            return (declaration, try GesSchemaValues.normalizeState(declaration, GesSchemaValues.documentShapes(declaration, value, chosen: chosen), "", type.declarations, derive: true))
         } catch let error as GesDocumentError {
             throw fault(GesDiagnosticCodes.runtimeInvalidHandleState, "The state document of \(symbol) does not read.", symbol, error)
         } catch let error as GesWireError {

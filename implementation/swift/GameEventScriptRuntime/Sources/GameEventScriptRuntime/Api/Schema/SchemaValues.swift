@@ -733,6 +733,67 @@ public enum GesSchemaValues {
         return value
     }
 
+    // The Box, Poly and Disc values of a Record where its schema declares that shape, written as the document forms
+    // documentShapes reads back, so that a state answer holding them prints and is checked like a document
+    // (specs/HostRuntime.md#resolvers); a shape where the schema declares none stays external, which a document cannot print.
+    static func shapeDocuments(_ schema: GesResolvedDeclaration, _ value: GesValue, _ declarations: [String: GesResolvedDeclaration]) -> GesValue {
+        guard value.externalValue == nil, let map = value.asMap else { return value }
+        var keys: [String] = []
+        var values: [GesValue] = []
+        keys.reserveCapacity(map.length)
+        values.reserveCapacity(map.length)
+        for index in 0..<map.length {
+            let key = map.key(at: index)
+            let entry = map.value(at: index)
+            keys.append(key)
+            values.append(schema.fields.first { GesText.scalarEqual($0.name, key) }.map { shapeDocument($0.alternatives, entry, declarations) } ?? entry)
+        }
+        if let name = value.customTypeName { return .record(typeName: name, keys: keys, values: values) }
+        return .map(keys: keys, values: values)
+    }
+
+    private static func shapeDocument(_ alternatives: [GesResolvedType], _ value: GesValue, _ declarations: [String: GesResolvedDeclaration]) -> GesValue {
+        if let external = value.externalValue {
+            for type in alternatives {
+                if let box = external as? GesGeometryLibrary.BoxValue, type.kind == .box {
+                    return .map(keys: ["lower", "upper"], values: [box.box.min.value(unit: box.unit), box.box.max.value(unit: box.unit)])
+                }
+                if let poly = external as? GesGeometryLibrary.PolyValue, type.kind == .poly { return .list(poly.poly.points.map { $0.value(unit: poly.unit) }) }
+                if let disc = external as? GesGeometryLibrary.DiscValue, type.kind == .disc {
+                    return .map(keys: ["center", "radius"], values: [disc.disc.center.value(unit: disc.unit), .float(disc.disc.radius, unit: disc.unit)])
+                }
+            }
+            return value
+        }
+        for type in alternatives {
+            switch type.kind {
+            case .reference:
+                guard let reference = type.reference, value.asMap != nil else { continue }
+                var declaration = reference
+                if let name = value.customTypeName, name != reference.name, let named = declarations[name] { declaration = named }
+                return shapeDocuments(declaration, value, declarations)
+            case .list:
+                guard let element = type.element, value.valueKind == .list else { continue }
+                return .list(value.asList.map { shapeDocument(element, $0, declarations) })
+            case .map:
+                guard let element = type.element, value.customTypeName == nil, let entries = value.asMap else { continue }
+                var keys: [GesValue] = []
+                var shaped: [GesValue] = []
+                keys.reserveCapacity(entries.length)
+                shaped.reserveCapacity(entries.length)
+                for index in 0..<entries.length {
+                    keys.append(entries.keyValue(at: index))
+                    shaped.append(shapeDocument(element, entries.value(at: index), declarations))
+                }
+                // The keys are those of a Map, so they stay distinct.
+                if let map = try? GesValue.map(keyValues: keys, values: shaped) { return map }
+            default:
+                continue
+            }
+        }
+        return value
+    }
+
     // The components of a Point, Vector, Box corner, Poly point or Disc centre; an axis that the block leaves out must be zero.
     private static func encodePoint(_ writer: inout GesSchemaWriter, _ schema: GesBoundSchema, _ index: Int, _ x: Double, _ y: Double, _ z: Double) throws {
         let node = schema.nodes[index]
@@ -1139,8 +1200,15 @@ public enum GesSchemaValues {
     }
 
     /// The Record of a schema with defaults applied and absent or nothing optional fields, computed fields and undeclared
-    /// keys left out.
-    static func normalizeState(_ schema: GesResolvedDeclaration, _ value: GesValue, _ path: String, _ declarations: [String: GesResolvedDeclaration]) throws -> GesValue {
+    /// keys left out; `derive` then adds the computed fields of every Record in declaration order, as decoding does, for a
+    /// state a script reads (specs/HostRuntime.md#resolvers).
+    static func normalizeState(
+        _ schema: GesResolvedDeclaration,
+        _ value: GesValue,
+        _ path: String,
+        _ declarations: [String: GesResolvedDeclaration],
+        derive derived: Bool = false
+    ) throws -> GesValue {
         guard let fields = value.asMap else { throw GesWireError(code: GesWireError.typeMismatch, path: path) }
         var keys: [String] = []
         var values: [GesValue] = []
@@ -1154,8 +1222,9 @@ public enum GesSchemaValues {
             }
             if held.isNothing && field.marker == .optional { continue }
             keys.append(field.name)
-            values.append(try stateElement(field.alternatives, fillState(field, held), fieldPath, declarations))
+            values.append(try stateElement(field.alternatives, fillState(field, held), fieldPath, declarations, derived))
         }
+        if derived && !schema.computed.isEmpty { derive(schema.computed.map(GesSchemaComputedFieldInfo.init), &keys, &values) }
         return .record(typeName: schema.name, keys: keys, values: values)
     }
 
@@ -1204,7 +1273,13 @@ public enum GesSchemaValues {
 
     /// Nested Records normalize against their schema, chosen by the Record's name among the alternatives; Lists and Map
     /// values normalize element by element.
-    private static func stateElement(_ alternatives: [GesResolvedType], _ value: GesValue, _ path: String, _ declarations: [String: GesResolvedDeclaration]) throws -> GesValue {
+    private static func stateElement(
+        _ alternatives: [GesResolvedType],
+        _ value: GesValue,
+        _ path: String,
+        _ declarations: [String: GesResolvedDeclaration],
+        _ derived: Bool
+    ) throws -> GesValue {
         if value.isNothing { return value }
         for type in alternatives {
             switch type.kind {
@@ -1212,10 +1287,10 @@ public enum GesSchemaValues {
                 guard let reference = type.reference, value.asMap != nil else { break }
                 var declaration = reference
                 if let name = value.customTypeName, name != reference.name, let named = declarations[name] { declaration = named }
-                if declaration.kind == .schema && !declaration.isAbstract { return try normalizeState(declaration, value, path, declarations) }
+                if declaration.kind == .schema && !declaration.isAbstract { return try normalizeState(declaration, value, path, declarations, derive: derived) }
             case .list:
                 guard let element = type.element, let items = value.listValue else { break }
-                return .list(try items.map { try stateElement(element, $0, path + "[]", declarations) })
+                return .list(try items.map { try stateElement(element, $0, path + "[]", declarations, derived) })
             case .map:
                 guard let element = type.element, value.customTypeName == nil, let map = value.asMap else { break }
                 var keys: [GesValue] = []
@@ -1224,7 +1299,7 @@ public enum GesSchemaValues {
                 values.reserveCapacity(map.length)
                 for index in 0..<map.length {
                     keys.append(map.keyValue(at: index))
-                    values.append(try stateElement(element, map.value(at: index), path + "[]", declarations))
+                    values.append(try stateElement(element, map.value(at: index), path + "[]", declarations, derived))
                 }
                 return try .map(keyValues: keys, values: values)
             default:

@@ -402,6 +402,8 @@ schema :Zone as {
 - Their values are the external values `:Box`, `:Poly` and `:Disc` of the library with the field's unit; another value or
   unit is `wire.typeMismatch`. A Box, Poly or Disc cannot be a key, has no default literal and cannot be read by a computed
   field.
+- A [handle resolver's](HostRuntime.md#resolvers) Record answer may hold these values in such a field (*Since: Unreleased*);
+  the host checks each as its document form below, with the field's unit and block.
 
 ### Defaults
 
@@ -618,8 +620,8 @@ schema :SoundMade as {
   against the fields of the schema that takes them, with the lets and constants of where they were written; `without` may
   leave one out, and leaving out a field one reads is `schema.unknownName`. `all optional` makes a taken number optional.
 - **Not encoded.** The wire, deltas, the largest encoding and the binding hash ignore computed fields, and a document that
-  sets one fails with `document.unknownField`. Decoding a [value](#record-values) adds them, encoding ignores them, and
-  they belong to the [canonical form](#canonical-form) and the schema hash, since both sides derive the same values.
+  sets one fails with `document.unknownField`. Decoding a [value](#record-values) adds them, as does the host to a
+  [resolved handle state](HostRuntime.md#resolvers) (*Since: Unreleased*), encoding ignores them, and they belong to the [canonical form](#canonical-form) and the schema hash, since both sides derive the same values.
 - **Not included:** the vector and point functions of GES other than `abs`, such as `distance`, `dot`, `normalize`,
   `cross` or `angle between`, and the functions `:geometry.*` of boxes, discs and polygons, such as `contains`; `wrap
   degree` and `chance`; the index of a tag in its set, which a script cannot compute; text; and functions with parameters,

@@ -296,11 +296,11 @@ internal static class GesHandleStates
     // A Record answer as document text, so it is checked exactly like a document answer.
     private static string Print(GesHandleType type, GesSchema? projection, GesValue record, string symbol)
     {
-        if (record.ObjectValue is not GesCustomObject || AnswerDeclaration(type, projection, record.CustomTypeName) is null)
+        if (record.ObjectValue is not GesCustomObject || AnswerDeclaration(type, projection, record.CustomTypeName) is not { } declaration)
             throw Fault(GesDiagnosticCodes.RuntimeInvalidHandleState, $"The state of {symbol} is no {Expected(type, projection)} Record.", symbol);
         try
         {
-            return new GesDocument(record).Print();
+            return new GesDocument(GesSchemaValues.ShapeDocuments(declaration, record, type.Declarations)).Print();
         }
         catch (ArgumentException exception)
         {
@@ -308,7 +308,8 @@ internal static class GesHandleStates
         }
     }
 
-    // The document read and checked against the schema it names, as a Record with defaults applied; returns that schema.
+    // The document read and checked against the schema it names, as a Record with defaults applied and computed fields added;
+    // returns that schema.
     private static GesResolvedDeclaration CheckedState(GesHandleType type, GesSchema? projection, string text, string symbol, out GesValue state)
     {
         try
@@ -320,7 +321,7 @@ internal static class GesHandleStates
                 throw Fault(GesDiagnosticCodes.RuntimeInvalidHandleState, $"The state document of {symbol} does not name {Expected(type, projection)}.", symbol);
             if (GesSchemaDocumentCheck.Failing(text, syntax.Root!, declaration, null, out var chosen) is { } failure)
                 throw Fault(GesDiagnosticCodes.RuntimeInvalidHandleState, $"The state of {symbol} does not fit :{declaration.Name}.", symbol, failure);
-            state = GesSchemaValues.NormalizeState(declaration, GesSchemaValues.DocumentShapes(declaration, value, chosen), "", type.Declarations);
+            state = GesSchemaValues.NormalizeState(declaration, GesSchemaValues.DocumentShapes(declaration, value, chosen), "", type.Declarations, true);
             return declaration;
         }
         catch (GesDocumentException exception)

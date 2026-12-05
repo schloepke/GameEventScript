@@ -806,6 +806,82 @@ public static class GesSchemaValues
         return value;
     }
 
+    // The Box, Poly and Disc values of a Record where its schema declares that shape, written as the document forms DocumentShapes
+    // reads back, so that a state answer holding them prints and is checked like a document (specs/HostRuntime.md#resolvers);
+    // a shape where the schema declares none stays external, which a document cannot print.
+    internal static GesValue ShapeDocuments(GesResolvedDeclaration schema, GesValue value, IReadOnlyDictionary<string, GesResolvedDeclaration> declarations)
+    {
+        if (value.ExternalValue is not null || value.AsMap() is not { } map) return value;
+        var keys = new string[map.Length];
+        var values = new GesValue[map.Length];
+        for (var index = 0; index < map.Length; index++)
+        {
+            keys[index] = map.KeyAt(index);
+            var entry = map.ValueAt(index);
+            var field = Array.Find(schema.Fields, candidate => candidate.Name == keys[index]);
+            values[index] = field is null ? entry : ShapeDocument(field.Alternatives, entry, declarations);
+        }
+
+        return value.CustomTypeName is { } name ? GesValue.GesRecord(name, keys, values) : GesValue.GesMap(keys, values);
+    }
+
+    private static GesValue ShapeDocument(GesResolvedType[] alternatives, GesValue value, IReadOnlyDictionary<string, GesResolvedDeclaration> declarations)
+    {
+        if (value.ExternalValue is { } external)
+        {
+            foreach (var type in alternatives)
+            {
+                switch (external)
+                {
+                    case GesGeometryLibrary.BoxValue box when type.Kind == GesSchemaTypeKind.Box:
+                        return GesValue.GesMap(["lower", "upper"], [box.Box.Min.ToValue(box.Unit), box.Box.Max.ToValue(box.Unit)]);
+                    case GesGeometryLibrary.PolyValue poly when type.Kind == GesSchemaTypeKind.Poly:
+                        var points = new GesValue[poly.Poly.Points.Count];
+                        for (var index = 0; index < points.Length; index++) points[index] = poly.Poly.Points[index].ToValue(poly.Unit);
+                        return GesValue.GesList(points);
+                    case GesGeometryLibrary.DiscValue disc when type.Kind == GesSchemaTypeKind.Disc:
+                        return GesValue.GesMap(["center", "radius"], [disc.Disc.Center.ToValue(disc.Unit), GesValue.GesFloat(disc.Disc.Radius, disc.Unit)]);
+                }
+            }
+
+            return value;
+        }
+
+        foreach (var type in alternatives)
+        {
+            switch (type.Kind)
+            {
+                case GesSchemaTypeKind.Reference when type.Reference is { } reference && value.AsMap() is not null:
+                {
+                    var declaration = reference;
+                    if (value.CustomTypeName is { } name && name != reference.Name && declarations.TryGetValue(name, out var named)) declaration = named;
+                    return ShapeDocuments(declaration, value, declarations);
+                }
+                case GesSchemaTypeKind.List when type.Element is { } element && value.ValueKind == GesBytecodeTypeKind.List:
+                {
+                    var items = value.AsList();
+                    var shaped = new GesValue[items.Length];
+                    for (var index = 0; index < shaped.Length; index++) shaped[index] = ShapeDocument(element, items[index], declarations);
+                    return GesValue.GesList(shaped);
+                }
+                case GesSchemaTypeKind.Map when type.Element is { } element && value.AsMap() is { } entries && value.CustomTypeName is null:
+                {
+                    var keys = new GesValue[entries.Length];
+                    var shaped = new GesValue[entries.Length];
+                    for (var index = 0; index < keys.Length; index++)
+                    {
+                        keys[index] = entries.KeyValueAt(index);
+                        shaped[index] = ShapeDocument(element, entries.ValueAt(index), declarations);
+                    }
+
+                    return GesValue.GesMapOfKeys(keys, shaped);
+                }
+            }
+        }
+
+        return value;
+    }
+
     // The Points of a document Poly in the field's unit, or null when an item is no such Point.
     private static GesPoint[]? Points(GesValueSlice items, GesQuantityUnit unit)
     {
@@ -1327,8 +1403,10 @@ public static class GesSchemaValues
         return hash;
     }
 
-    // The Record of a schema with defaults applied and absent or nothing optional fields, computed fields and undeclared keys left out.
-    internal static GesValue NormalizeState(GesResolvedDeclaration schema, GesValue value, string path, IReadOnlyDictionary<string, GesResolvedDeclaration> declarations)
+    // The Record of a schema with defaults applied and absent or nothing optional fields, computed fields and undeclared keys
+    // left out; `derive` then adds the computed fields of every Record in declaration order, as decoding does, for a state a
+    // script reads (specs/HostRuntime.md#resolvers).
+    internal static GesValue NormalizeState(GesResolvedDeclaration schema, GesValue value, string path, IReadOnlyDictionary<string, GesResolvedDeclaration> declarations, bool derive = false)
     {
         if (value.AsMap() is not { } fields) throw new GesWireException(GesWireException.TypeMismatch, path);
         var keys = new List<string>(schema.Fields.Length);
@@ -1344,9 +1422,10 @@ public static class GesSchemaValues
 
             if (held.Kind == GesBytecodeTypeKind.Nothing && field.Marker == GesSchemaFieldMarker.Optional) continue;
             keys.Add(field.Name);
-            values.Add(StateElement(field.Alternatives, FillState(field, held), fieldPath, declarations));
+            values.Add(StateElement(field.Alternatives, FillState(field, held), fieldPath, declarations, derive));
         }
 
+        if (derive && schema.Computed.Length > 0) Derive(schema.Computed, keys, values);
         return GesValue.GesRecord(schema.Name, keys.ToArray(), values.ToArray());
     }
 
@@ -1416,7 +1495,7 @@ public static class GesSchemaValues
 
     // Nested Records normalize against their schema, chosen by the Record's name among the alternatives; Lists and Map
     // values normalize element by element.
-    private static GesValue StateElement(GesResolvedType[] alternatives, GesValue value, string path, IReadOnlyDictionary<string, GesResolvedDeclaration> declarations)
+    private static GesValue StateElement(GesResolvedType[] alternatives, GesValue value, string path, IReadOnlyDictionary<string, GesResolvedDeclaration> declarations, bool derive)
     {
         if (value.Kind == GesBytecodeTypeKind.Nothing) return value;
         foreach (var type in alternatives)
@@ -1427,14 +1506,14 @@ public static class GesSchemaValues
                 {
                     var declaration = reference;
                     if (value.CustomTypeName is { } name && name != reference.Name && declarations.TryGetValue(name, out var named)) declaration = named;
-                    if (declaration.Kind == GesSchemaKind.Schema && !declaration.Abstract) return NormalizeState(declaration, value, path, declarations);
+                    if (declaration.Kind == GesSchemaKind.Schema && !declaration.Abstract) return NormalizeState(declaration, value, path, declarations, derive);
                     break;
                 }
                 case GesSchemaTypeKind.List when type.Element is { } element && value.Kind == GesBytecodeTypeKind.List && value.ObjectValue is GesValue[] items:
                 {
                     var normalized = new GesValue[items.Length];
                     for (var index = 0; index < items.Length; index++)
-                        normalized[index] = StateElement(element, items[index], path + "[]", declarations);
+                        normalized[index] = StateElement(element, items[index], path + "[]", declarations, derive);
                     return GesValue.GesList(normalized);
                 }
                 case GesSchemaTypeKind.Map when type.Element is { } mapElement && value.AsMap() is { } map && value.CustomTypeName is null:
@@ -1444,7 +1523,7 @@ public static class GesSchemaValues
                     for (var index = 0; index < map.Length; index++)
                     {
                         keys[index] = map.KeyValueAt(index);
-                        values[index] = StateElement(mapElement, map.ValueAt(index), path + "[]", declarations);
+                        values[index] = StateElement(mapElement, map.ValueAt(index), path + "[]", declarations, derive);
                     }
 
                     return GesValue.GesMapOfKeys(keys, values);

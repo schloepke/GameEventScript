@@ -404,7 +404,8 @@ form of that field, so a unit, an axis or a radius outside the field's block fai
 schema declares none fails. The host then adds the state's [computed fields](Schemas.md#computed-fields) in declaration
 order, as decoding does, so `h.field` and `h as :State` read them; an answer that sets one fails, and the
 [content hash](Schemas.md#content-hash) stays over the stored fields. This holds for every state that is not the host's
-own: resolvers, store files and external stores. A state that does not fit, a document that does not read or names another schema, and an answer
+own: resolvers, store files and external stores. A writable source's `Commit` takes, and an external store keeps, only
+the stored fields at every depth. A state that does not fit, a document that does not read or names another schema, and an answer
 without a result fail with `runtime.invalidHandleState`. A resolver that throws or reports a failure fails with
 `runtime.handleResolveFailed`. Both stop the handler like an extension fault. A resolver failure is classified like an
 [extension failure](PublicApi.md#diagnostics-and-failure-transport): a fatal runtime failure (C#

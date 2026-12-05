@@ -417,8 +417,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 - Host states: a resolver, store file or external store may answer a Record holding the geometry library's `:Box`,
   `:Poly` and `:Disc` values where the state schema declares them, checked like their document forms (unit, axes,
   radius), instead of failing with `runtime.invalidHandleState`; the host adds the state's computed fields, which read as
-  `nothing` before, also after `h as :State`, while the content hash stays over the stored fields
-  (specs/HostRuntime.md#resolvers).
+  `nothing` before, also after `h as :State`, while the content hash stays over the stored fields and a writable source
+  commits only the stored fields at every depth (specs/HostRuntime.md#resolvers).
 - `a default b` evaluates `b` only when `a` has no value, and a chain stops at the first operand with a value, so an
   unchosen fallback no longer draws random numbers, sends, or calls extensions or functions; the guarded choice and its
   `otherwise` were already lazy (specs/Language.md#presence-and-emptiness). A literal fallback, a negated number literal

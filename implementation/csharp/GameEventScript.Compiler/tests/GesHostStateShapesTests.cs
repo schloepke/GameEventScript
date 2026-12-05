@@ -101,6 +101,75 @@ public sealed class GesHostStateShapesTests
         Assert.HasCount(8, seen);
     }
 
+    private const string SquadSchemas = """
+        schema :Member as {
+          power: :Number integer between 0 and 100
+          doubled: :Number computed by power * 2
+        }
+        schema :Squad as {
+          rank: :Number integer between 0 and 9
+          lead: :Member
+          members: :List(:Member) max 4
+          total: :Number computed by members[:sum member => member.doubled]
+        }
+        handle @Squad of :Squad with id :Number integer between 0 and 65535
+        """;
+
+    private const string SquadScript = """
+        module main
+        on Read(squad as @Squad) {
+          emit Out(value: squad.lead.doubled as :Text)
+          emit Out(value: squad.members[:sum member => member.doubled] as :Text)
+          emit Out(value: squad.total as :Text)
+        }
+        on Raise(squad as @Squad, rank as :Number) { transaction { set squad.rank to rank } }
+        """;
+
+    // A nested Record in a field and in a List gets its computed fields when a script reads it, while a writable source
+    // takes only the stored fields at every depth, so that a second commit, which prints the stored state again, passes
+    // the document check.
+    [TestMethod]
+    public void NestedComputedFieldsReadAndStayOutOfCommits()
+    {
+        var set = GesSchemaSet.Parse([new GesSchemaSource("squads.gess", SquadSchemas)]);
+        var type = set.HandleTypes.Single(handle => handle.Name == "Squad");
+        var squad = GesHandle.Create("Squad", GesValue.GesInteger(1));
+        var source = new Squads();
+        source.States[squad] = GesValue.GesRecord("Squad", ("rank", GesValue.GesInteger(1)), ("lead", Member(3)),
+            ("members", GesValue.GesList([Member(1), Member(2)])));
+        var program = new GesProgramBuilder().WithHandleTypes(set.HandleTypes, GesHandleAccess.Writable).AddScript(SquadScript).Compile();
+        var seen = new List<string>();
+        var codes = new List<string>();
+        var host = GameEventScriptHost.CreateBuilder().WithHandleSource(type, source).WithRuntimeObserver(new Errors(codes)).Build();
+        host.Load(program);
+        Assert.AreEqual(GesStartState.Ready, host.Start().State);
+        host.Subscribe(GesMessageSignature.Create("Out", ["value"]), new SeenHandler(seen));
+
+        foreach (var rank in new long[] { 2, 3 })
+        {
+            Assert.IsTrue(host.Receive(GameEventScriptMessage.Create("Raise", [new("squad", GesValue.GesHandle(squad)), new("rank", GesValue.GesInteger(rank))])));
+            host.RunToCompletion();
+        }
+
+        Assert.IsTrue(host.Receive(GameEventScriptMessage.Create("Read", [new("squad", GesValue.GesHandle(squad))])));
+        host.RunToCompletion();
+        Assert.IsEmpty(codes, string.Join("|", codes));
+        CollectionAssert.AreEqual(new[] { "6", "6", "6" }, seen, string.Join("|", seen));
+        Assert.HasCount(2, source.Commits);
+        foreach (var state in source.Commits)
+        {
+            Assert.IsFalse(state.AsMap()!.ContainsKey("total"));
+            Assert.IsFalse(state["lead"].AsMap()!.ContainsKey("doubled"));
+            var members = state["members"].AsList();
+            Assert.AreEqual(2, members.Length);
+            for (var index = 0; index < members.Length; index++) Assert.IsFalse(members[index].AsMap()!.ContainsKey("doubled"));
+        }
+
+        Assert.AreEqual(3L, source.Commits[1]["rank"].AsInteger());
+    }
+
+    private static GesValue Member(long power) => GesValue.GesRecord("Member", ("power", GesValue.GesInteger(power)));
+
     private static GesValue Bytes(GesHash32 hash)
     {
         var bytes = new byte[GesHash32.Length];
@@ -156,6 +225,38 @@ public sealed class GesHostStateShapesTests
         }
 
         public IReadOnlyList<GesHandle>? Handles(GesHandle? root) => null;
+    }
+
+    private sealed class Squads : IGesHandleSource
+    {
+        public Dictionary<GesHandle, GesValue> States { get; } = [];
+
+        public List<GesValue> Commits { get; } = [];
+
+        public GesHandleAuthority Authority => GesHandleAuthority.Authoritative;
+
+        public bool? Contains(GesHandle handle) => null;
+
+        public void Resolve(GesHandleResolveCall call)
+        {
+            if (States.TryGetValue(call.Handle, out var state)) call.SetState(state);
+            else call.SetMissing();
+        }
+
+        public IReadOnlyList<GesHandle>? Handles(GesHandle? root) => [.. States.Keys];
+
+        public void WatchesChanged(GameEventScriptHost host)
+        {
+        }
+
+        public void Commit(IReadOnlyList<GesHandleChange> changes)
+        {
+            foreach (var change in changes)
+            {
+                Commits.Add(change.State);
+                States[change.Handle] = change.State;
+            }
+        }
     }
 
     private sealed class Errors(List<string> codes) : IGesRuntimeObserver

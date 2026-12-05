@@ -21,6 +21,9 @@ final class GesInternalStore: GesHandleResolver {
     private(set) var defaults: [GesValue] = []
     // The element bound of each list field of an external store's schema; 0 for none.
     private var listBounds: [Int64] = []
+    // Whether a schema of an external store's state declares computed fields, which a resolved state carries and the
+    // stored fields leave out.
+    private var derived = false
 
     let type: GesHandleType
     // The canonical hash of the declaration the store was created for; a Program that declares the type again must match it.
@@ -87,6 +90,7 @@ final class GesInternalStore: GesHandleResolver {
             let alternatives = schema.fields.first { $0.name == name }!.alternatives
             return alternatives.count == 1 && alternatives[0].kind == .list ? alternatives[0].max ?? 0 : 0
         }
+        derived = type.declarations.values.contains { !$0.computed.isEmpty }
         columns = [[GesValue]](repeating: [], count: names.count)
         hasDefaults = true
     }
@@ -237,9 +241,12 @@ final class GesInternalStore: GesHandleResolver {
         return GesValue.record(typeName: type.stateName, fields: GesValueMap(canonicalKeys: keys, values: values))
     }
 
-    // Reads the fields of a state Record by name into canonical order from `start`; an absent field is Nothing.
+    // Reads the fields of a state Record by name into canonical order from `start`; an absent field is Nothing. The computed
+    // fields of a resolved state stay out, at every depth, so that the stored fields print and check like an answer again.
     func readState(_ state: GesValue, into fields: inout [GesValue], _ start: Int) {
-        let map = state.asMap
+        var stored = state
+        if derived && state.asMap != nil, let normalized = try? GesSchemaValues.normalizeState(type.resolved.state!, state, "", type.declarations) { stored = normalized }
+        let map = stored.asMap
         for field in 0..<fieldNames.count { fields[start + field] = map?.get(fieldNames[field]) ?? .nothing }
     }
 

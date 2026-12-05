@@ -84,6 +84,70 @@ final class HostStateShapesTests: XCTestCase {
         XCTAssertEqual(seen.count, 8)
     }
 
+    private static let squadSchemas = """
+        schema :Member as {
+          power: :Number integer between 0 and 100
+          doubled: :Number computed by power * 2
+        }
+        schema :Squad as {
+          rank: :Number integer between 0 and 9
+          lead: :Member
+          members: :List(:Member) max 4
+          total: :Number computed by members[:sum member => member.doubled]
+        }
+        handle @Squad of :Squad with id :Number integer between 0 and 65535
+        """
+
+    private static let squadScript = """
+        module main
+        on Read(squad as @Squad) {
+          emit Out(value: squad.lead.doubled as :Text)
+          emit Out(value: squad.members[:sum member => member.doubled] as :Text)
+          emit Out(value: squad.total as :Text)
+        }
+        on Raise(squad as @Squad, rank as :Number) { transaction { set squad.rank to rank } }
+        """
+
+    // A nested Record in a field and in a List gets its computed fields when a script reads it, while a writable source
+    // takes only the stored fields at every depth, so that a second commit, which prints the stored state again, passes
+    // the document check.
+    func testNestedComputedFieldsReadAndStayOutOfCommits() throws {
+        let set = try GesSchemaSet(parsing: Self.squadSchemas)
+        let type = try XCTUnwrap(set.handleTypes.first { $0.name == "Squad" })
+        let squad = try GesHandle(typeName: "Squad", id: .integer(1))
+        let source = Squads()
+        source.states[squad] = .record(typeName: "Squad", [("rank", .integer(1)), ("lead", member(3)), ("members", .list([member(1), member(2)]))])
+        let program = try GesProgramBuilder().withHandleTypes(set.handleTypes, access: .writable).addScript(Self.squadScript).compile()
+        let seen = SeenHandler()
+        let errors = Errors()
+        let host = try GameEventScriptHost.makeBuilder().withHandleSource(source, for: type).withRuntimeObserver(errors).build()
+        _ = try host.load(program)
+        _ = try host.startForTest()
+        _ = try host.subscribe(.init(name: "Out", parameters: ["value"]), handler: seen)
+
+        for rank: Int64 in [2, 3] {
+            let arguments = [try GesMessageArgument(name: "squad", value: .handle(squad)), try GesMessageArgument(name: "rank", value: .integer(rank))]
+            XCTAssertTrue(try host.receive(GameEventScriptMessage(name: "Raise", arguments: arguments)))
+            _ = try host.runToCompletion()
+        }
+
+        XCTAssertTrue(try host.receive(GameEventScriptMessage(name: "Read", arguments: [try GesMessageArgument(name: "squad", value: .handle(squad))])))
+        _ = try host.runToCompletion()
+        XCTAssertEqual(errors.codes, [])
+        XCTAssertEqual(seen.seen, ["6", "6", "6"])
+        XCTAssertEqual(source.commits.count, 2)
+        for state in source.commits {
+            XCTAssertEqual(state.asMap?.containsKey("total"), false)
+            XCTAssertEqual(state["lead"].asMap?.containsKey("doubled"), false)
+            XCTAssertEqual(state["members"].asList.count, 2)
+            for member in state["members"].asList { XCTAssertEqual(member.asMap?.containsKey("doubled"), false) }
+        }
+
+        XCTAssertEqual(source.commits.last?["rank"], .integer(3))
+    }
+
+    private func member(_ power: Int64) -> GesValue { .record(typeName: "Member", [("power", .integer(power))]) }
+
     private static func type(_ name: String) throws -> GesHandleType {
         try XCTUnwrap(try GesSchemaSet(parsing: schemas).handleTypes.first { $0.name == name })
     }
@@ -139,6 +203,24 @@ final class HostStateShapesTests: XCTestCase {
         func resolve(_ call: GesHandleResolveCall) throws { try call.setState(state, version: version) }
 
         func handles(root: GesHandle?) throws -> [GesHandle]? { nil }
+    }
+
+    private final class Squads: GesHandleSource {
+        var states: [GesHandle: GesValue] = [:]
+        var commits: [GesValue] = []
+
+        func resolve(_ call: GesHandleResolveCall) throws {
+            if let state = states[call.handle] { try call.setState(state) } else { try call.setMissing() }
+        }
+
+        func handles(root: GesHandle?) throws -> [GesHandle]? { Array(states.keys) }
+
+        func commit(_ changes: [GesHandleChange]) throws {
+            for change in changes {
+                commits.append(change.state)
+                states[change.handle] = change.state
+            }
+        }
     }
 
     private final class Errors: GesRuntimeObserver {

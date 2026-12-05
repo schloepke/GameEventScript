@@ -146,7 +146,7 @@ internal static class GesHandleStates
 
         var projection = call.Projection;
         var text = answer == GesHandleResolveCall.AnswerKind.Document ? call.Text! : Print(type, projection, call.Record, symbol);
-        var delivered = CheckedState(type, projection, text, symbol, out var state);
+        var delivered = CheckedState(type, projection, text, symbol, true, out var state);
         var view = projection?.Declaration ?? type.Resolved.State!;
         var projected = ReferenceEquals(delivered, view) ? state : Project(view, state, symbol);
         var full = ReferenceEquals(delivered, type.Resolved.State) && projection is not null ? state : default;
@@ -284,7 +284,7 @@ internal static class GesHandleStates
         var symbol = "@" + type.Name;
         try
         {
-            CheckedState(type, null, Print(type, null, record, symbol), symbol, out var state);
+            CheckedState(type, null, Print(type, null, record, symbol), symbol, false, out var state);
             return state;
         }
         catch (GesVmException)
@@ -308,9 +308,9 @@ internal static class GesHandleStates
         }
     }
 
-    // The document read and checked against the schema it names, as a Record with defaults applied and computed fields added;
-    // returns that schema.
-    private static GesResolvedDeclaration CheckedState(GesHandleType type, GesSchema? projection, string text, string symbol, out GesValue state)
+    // The document read and checked against the schema it names, as a Record with defaults applied and, for a state a script
+    // reads, computed fields added; returns that schema. A committed state keeps only its stored fields.
+    private static GesResolvedDeclaration CheckedState(GesHandleType type, GesSchema? projection, string text, string symbol, bool derive, out GesValue state)
     {
         try
         {
@@ -321,7 +321,7 @@ internal static class GesHandleStates
                 throw Fault(GesDiagnosticCodes.RuntimeInvalidHandleState, $"The state document of {symbol} does not name {Expected(type, projection)}.", symbol);
             if (GesSchemaDocumentCheck.Failing(text, syntax.Root!, declaration, null, out var chosen) is { } failure)
                 throw Fault(GesDiagnosticCodes.RuntimeInvalidHandleState, $"The state of {symbol} does not fit :{declaration.Name}.", symbol, failure);
-            state = GesSchemaValues.NormalizeState(declaration, GesSchemaValues.DocumentShapes(declaration, value, chosen), "", type.Declarations, true);
+            state = GesSchemaValues.NormalizeState(declaration, GesSchemaValues.DocumentShapes(declaration, value, chosen), "", type.Declarations, derive);
             return declaration;
         }
         catch (GesDocumentException exception)

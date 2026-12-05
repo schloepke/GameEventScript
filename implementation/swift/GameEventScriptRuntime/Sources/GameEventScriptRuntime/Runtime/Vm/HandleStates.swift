@@ -113,7 +113,7 @@ public enum GesHandleStates {
 
         let projection = call.projection
         let text = answer == .document ? call.text! : try print(type, projection, call.record, symbol)
-        let (delivered, state) = try checkedState(type, projection, text, symbol)
+        let (delivered, state) = try checkedState(type, projection, text, symbol, derive: true)
         let view = projection?.declaration ?? type.resolved.state!
         let projected = delivered === view ? state : try project(view, state, symbol)
         let full = delivered === type.resolved.state && projection != nil ? state : .nothing
@@ -243,7 +243,7 @@ public enum GesHandleStates {
     static func normalized(_ type: GesHandleType, _ record: GesValue) -> GesValue? {
         let symbol = "@" + type.name
         do {
-            return try checkedState(type, nil, print(type, nil, record, symbol), symbol).1
+            return try checkedState(type, nil, print(type, nil, record, symbol), symbol, derive: false).1
         } catch {
             return nil
         }
@@ -261,9 +261,15 @@ public enum GesHandleStates {
         }
     }
 
-    // The document read and checked against the schema it names, as a Record with defaults applied and computed fields
-    // added, with that schema.
-    private static func checkedState(_ type: GesHandleType, _ projection: GesSchema?, _ text: String, _ symbol: String) throws -> (GesResolvedDeclaration, GesValue) {
+    // The document read and checked against the schema it names, as a Record with defaults applied and, for a state a
+    // script reads, computed fields added, with that schema. A committed state keeps only its stored fields.
+    private static func checkedState(
+        _ type: GesHandleType,
+        _ projection: GesSchema?,
+        _ text: String,
+        _ symbol: String,
+        derive: Bool
+    ) throws -> (GesResolvedDeclaration, GesValue) {
         do {
             let syntax = GesDocumentReader.read(text)
             let value = try GesDocumentReading.read(syntax).0
@@ -274,7 +280,7 @@ public enum GesHandleStates {
             }
             let (failure, chosen) = try GesSchemaDocumentCheck.choosing(syntax, declaration, nil)
             if let failure { throw fault(GesDiagnosticCodes.runtimeInvalidHandleState, "The state of \(symbol) does not fit :\(declaration.name).", symbol, failure) }
-            return (declaration, try GesSchemaValues.normalizeState(declaration, GesSchemaValues.documentShapes(declaration, value, chosen: chosen), "", type.declarations, derive: true))
+            return (declaration, try GesSchemaValues.normalizeState(declaration, GesSchemaValues.documentShapes(declaration, value, chosen: chosen), "", type.declarations, derive: derive))
         } catch let error as GesDocumentError {
             throw fault(GesDiagnosticCodes.runtimeInvalidHandleState, "The state document of \(symbol) does not read.", symbol, error)
         } catch let error as GesWireError {

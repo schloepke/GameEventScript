@@ -39,7 +39,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 - Watches through a filtered projection of a cached type: `emit on every creation of @Target(:Strong) …` and the other
   change, creation and removal watches are set up while a subscription covers them, and follow what the cache applies:
   entering the view is a creation, leaving it, a removal or `notVisible` a removal, a change inside it a change; an
-  eviction never fires (specs/Language.md#deferred-sends, specs/HostRuntime.md#subscriptions).
+  eviction never fires and keeps the membership, and a later creation enters afresh; such a watch never fires as it is
+  set up (specs/Language.md#deferred-sends, specs/HostRuntime.md#subscriptions).
 - Static subscriptions: `client subscribes @X` and `server subscribes @X` in a `.gess` network subscribe the whole
   store the other side owns after every handshake, with its `owns` view and outside the host count; they enter the
   canonical form and the network hash, `schema.invalidRoute` rejects one the other side does not own, and the layout

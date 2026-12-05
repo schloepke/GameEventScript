@@ -228,6 +228,7 @@ public sealed class GesSubscriptionTests
               emit Out(value: enter and leave and change)
             }
             on Early {}
+            on Probe(target as @Target(:Strong)) { emit Out(value: emit on creation of target Out(value: 'born')) }
             on Entered(target as @Target(:Strong) resolved) { emit Out(value: 'enter ' + target.label) }
             on Left(target as @Target(:Strong)) { emit Out(value: 'leave') }
             on Changed(target as @Target(:Strong) resolved) { emit Out(value: 'change ' + target.label) }
@@ -239,6 +240,11 @@ public sealed class GesSubscriptionTests
         Send(host, "Go");
         CollectionAssert.AreEqual(new[] { "false", "true" }, seen);
 
+        // A cached entry watch holds nothing as it is set up: a member's creation waits for a reported one.
+        seen.Clear();
+        Send(host, "Probe", 4);
+        CollectionAssert.AreEqual(new[] { "true" }, seen);
+
         // Entering the view is a creation, a change inside it a change, a removal by the owner leaving it.
         seen.Clear();
         cache.Held[Id(3)] = Contact("Alpha", 70);
@@ -248,7 +254,7 @@ public sealed class GesSubscriptionTests
         host.RunToCompletion();
         CollectionAssert.AreEqual(new[] { "enter Alpha", "leave", "change Bravo" }, seen);
 
-        // An eviction reports nothing and never leaves the view; the evicted entry is no member of a later change either.
+        // An eviction reports nothing and keeps the membership; a later creation of the evicted entry enters afresh.
         seen.Clear();
         cache.Held.Remove(Id(4));
         host.ReportChanges([]);
@@ -258,6 +264,11 @@ public sealed class GesSubscriptionTests
         host.ReportChanges([new(GesHandleChangeKind.Changed, Target(3))]);
         host.RunToCompletion();
         CollectionAssert.AreEqual(new[] { "change Able" }, seen);
+        seen.Clear();
+        cache.Held[Id(4)] = Contact("Bravo", 95);
+        host.ReportChanges([new(GesHandleChangeKind.Created, Target(4))]);
+        host.RunToCompletion();
+        CollectionAssert.AreEqual(new[] { "born", "enter Bravo" }, seen);
 
         // Leaving the filter by a change is a removal.
         seen.Clear();

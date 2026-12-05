@@ -979,26 +979,4 @@ final class GesNetworkStoreUpdate {
         self.removed = removed
         self.evicted = evicted
     }
-
-    // Makes a net cache view (specs/Network.md#cache-updates): the lists compare the cache before the apply with after it, so
-    // an identity is in one list at most. An entry added and evicted by the same apply was never held, a changed entry that
-    // is evicted is evicted only, and a removed one is removed only. The lists other than evicted are in handle order.
-    static func net(_ changes: [GesHandleChange], _ added: [GesHandle], _ changed: [GesHandle], _ removed: [GesHandle], _ evicted: [GesHandle]) -> GesNetworkStoreUpdate {
-        if evicted.isEmpty { return GesNetworkStoreUpdate(changes, added, changed, removed, evicted) }
-        let sorted = evicted.sorted { GesEntryDelta.compare($0, $1) < 0 }
-        let kept = sorted.filter { !holds(added, $0) && !holds(removed, $0) }
-        return GesNetworkStoreUpdate(changes, added.filter { !holds(sorted, $0) }, changed.filter { !holds(sorted, $0) }, removed, kept)
-    }
-
-    private static func holds(_ sorted: [GesHandle], _ handle: GesHandle) -> Bool {
-        var low = 0
-        var high = sorted.count - 1
-        while low <= high {
-            let middle = (low + high) / 2
-            let order = GesEntryDelta.compare(sorted[middle], handle)
-            if order == 0 { return true }
-            if order < 0 { low = middle + 1 } else { high = middle - 1 }
-        }
-        return false
-    }
 }

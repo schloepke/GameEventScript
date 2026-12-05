@@ -202,6 +202,7 @@ final class SubscriptionTests: XCTestCase {
                   emit Out(value: enter and leave and change)
                 }
                 on Early {}
+                on Probe(target as @Target(:Strong)) { emit Out(value: emit on creation of target Out(value: 'born')) }
                 on Entered(target as @Target(:Strong) resolved) { emit Out(value: 'enter ' + target.label) }
                 on Left(target as @Target(:Strong)) { emit Out(value: 'leave') }
                 on Changed(target as @Target(:Strong) resolved) { emit Out(value: 'change ' + target.label) }
@@ -215,6 +216,11 @@ final class SubscriptionTests: XCTestCase {
         try send(host, "Go")
         XCTAssertEqual(seen.seen, ["false", "true"])
 
+        // A cached entry watch holds nothing as it is set up: a member's creation waits for a reported one.
+        seen.seen.removeAll()
+        try send(host, "Probe", 4)
+        XCTAssertEqual(seen.seen, ["true"])
+
         // Entering the view is a creation, a change inside it a change, a removal by the owner leaving it.
         seen.seen.removeAll()
         cache.held[try target(3)] = contact("Alpha", 70)
@@ -224,7 +230,7 @@ final class SubscriptionTests: XCTestCase {
         _ = try host.runToCompletion()
         XCTAssertEqual(seen.seen, ["enter Alpha", "leave", "change Bravo"])
 
-        // An eviction reports nothing and never leaves the view; the evicted entry is no member of a later change either.
+        // An eviction reports nothing and keeps the membership; a later creation of the evicted entry enters afresh.
         seen.seen.removeAll()
         cache.held[try target(4)] = nil
         try host.reportChanges([])
@@ -234,6 +240,11 @@ final class SubscriptionTests: XCTestCase {
         try host.reportChanges([.init(kind: .changed, handle: target(3))])
         _ = try host.runToCompletion()
         XCTAssertEqual(seen.seen, ["change Able"])
+        seen.seen.removeAll()
+        cache.held[try target(4)] = contact("Bravo", 95)
+        try host.reportChanges([.init(kind: .created, handle: target(4))])
+        _ = try host.runToCompletion()
+        XCTAssertEqual(seen.seen, ["born", "enter Bravo"])
 
         // Leaving the filter by a change is a removal.
         seen.seen.removeAll()

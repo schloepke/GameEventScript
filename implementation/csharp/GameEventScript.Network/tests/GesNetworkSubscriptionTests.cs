@@ -49,23 +49,6 @@ public sealed class GesNetworkSubscriptionTests
     }
 
     [TestMethod]
-    public void TheCacheViewIsNet()
-    {
-        GesHandle Unit(string id) => GesHandle.Create("Unit", GesValue.GesText(id));
-        string Names(GesHandle[] handles) => string.Join(",", handles.Select(handle => handle.Id.AsText()));
-
-        // Added and evicted: never held. Changed and evicted: evicted only. Removed and evicted: removed only.
-        var update = GesNetworkStoreUpdate.Net([], [Unit("a"), Unit("b")], [Unit("c"), Unit("d")], [Unit("e")], [Unit("e"), Unit("c"), Unit("a"), Unit("f")]);
-        Assert.AreEqual("b", Names(update.Added));
-        Assert.AreEqual("d", Names(update.Changed));
-        Assert.AreEqual("e", Names(update.Removed));
-        Assert.AreEqual("c,f", Names(update.Evicted));
-
-        var plain = GesNetworkStoreUpdate.Net([], [Unit("a")], [Unit("b")], [Unit("c")], []);
-        Assert.AreEqual("a|b|c|", $"{Names(plain.Added)}|{Names(plain.Changed)}|{Names(plain.Removed)}|{Names(plain.Evicted)}");
-    }
-
-    [TestMethod]
     public void AnOwnerLimitOfTheEmbeddingRefusesTheSubscription()
     {
         var set = GesSchemaSet.Parse(Source);

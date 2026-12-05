@@ -85,7 +85,7 @@ public sealed partial class GameEventScriptHost
             }
             else if (!Storage.Log.IsPending(key.Id.AsInteger())) return false;
         }
-        else if (view is not null && mode == GesWatchMode.Entry) holds = condition == GesWatchCondition.Removal ? !member : condition == GesWatchCondition.Creation && member;
+        else if (view is not null && mode == GesWatchMode.Entry && store is not null) holds = condition == GesWatchCondition.Removal ? !member : condition == GesWatchCondition.Creation && member;
         else if (mode == GesWatchMode.Entry && store is not null)
         {
             // A native source is asked like a read of the handler; an entry it hides holds neither condition yet.
@@ -227,7 +227,7 @@ public sealed partial class GameEventScriptHost
                 if (!ReferenceEquals(change.Store, store) || !Matches(watcher, change.Key)) continue;
                 if (watcher.View is { } view)
                 {
-                    FireView(watcher, store.Type.Name, view, change.Key, change.Kind == GesStoreEventKind.Remove);
+                    FireView(watcher, store.Type.Name, view, change.Key, change.Kind == GesStoreEventKind.Remove, change.Kind == GesStoreEventKind.Insert);
                     continue;
                 }
 
@@ -270,7 +270,7 @@ public sealed partial class GameEventScriptHost
                 var removal = change.Kind == GesHandleChangeKind.Removed;
                 if (watcher.View is { } view)
                 {
-                    FireView(watcher, watcher.TypeName, view, change.Handle, removal);
+                    FireView(watcher, watcher.TypeName, view, change.Handle, removal, change.Kind == GesHandleChangeKind.Created);
                     continue;
                 }
 
@@ -290,10 +290,10 @@ public sealed partial class GameEventScriptHost
 
     // Through a filtered projection an entry enters the view with a creation, leaves it with a removal and changes while it
     // stays a member (specs/HostRuntime.md#deferred-sends). An entry whose state the source hides keeps its membership. A
-    // cache's membership follows what the cache applied; an eviction reports nothing, so it never leaves the view.
-    private void FireView(GesWatcher watcher, string typeName, GesSchema view, GesHandle key, bool removed)
+    // cache's membership follows what the cache applied; an eviction reports nothing, so a creation always enters afresh.
+    private void FireView(GesWatcher watcher, string typeName, GesSchema view, GesHandle key, bool removed, bool created)
     {
-        var was = watcher.Members is { } members ? members.Contains(key) : watcher.Member;
+        var was = !created && (watcher.Members is { } members ? members.Contains(key) : watcher.Member);
         bool now;
         if (removed) now = false;
         else if (InView(typeName, view, key) is { } known) now = known;

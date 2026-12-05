@@ -253,8 +253,10 @@ watches of that root's parts and of its entries, and an entry subscription a wat
 through a filtered [projection](Schemas.md#projections) keeps its [membership](#deferred-sends) from what the cache holds
 and never asks the owner: an entry the cache does not hold (`Contains` answers false) is outside the view, so a store watch
 starts with the listed entries the cache holds that pass the rules, a reported change tests the rules on the cached state,
-and a reported removal, which also stands for an owner's `notVisible`, leaves the view. An eviction is not reported and
-fires nothing; the evicted entry simply is no member when a later report names it again.
+and a reported removal, which also stands for an owner's `notVisible`, leaves the view. An eviction is not reported,
+fires nothing and leaves the membership as it was: a later reported creation of the entry enters the view afresh, and a
+reported change compares with the membership from before the eviction. Testing the rules does not count as a use of
+the cache entry, which a covering subscription keeps from eviction anyway.
 The cache's changes reach the watches through `ReportChanges` (Swift `reportChanges(_:)`): the embedding reports the
 changes a connection applied to a cache of a type the host caches through a route, and the next frame forgets the
 states read of those entries and fires the watches of the cache, sends in setup order and entries in key order, as for a
@@ -1618,9 +1620,11 @@ current state, as a read of the full state without a party, and applies the rule
 membership before and after: a creation enters the view, a removal leaves it or removes a member, a change modifies a
 member that stays inside; a recorded entry outside the view before and after fires nothing. A source that hides the
 entry (`NotVisible`) or fails leaves the membership unchanged and fires nothing; a failure is also reported as
-`runtime.handleResolveFailed`. An entry a cache evicts is not a removal. The bound entry is the handle through the
-projection. As the send runs, an entry watch through a filtered projection holds a creation when the entry is a member
-and a removal when it is not; a store watch holds nothing.
+`runtime.handleResolveFailed`. An entry a cache evicts is not a removal and keeps its membership; a recorded creation
+always enters the view, whatever the membership before. The bound entry is the handle through the projection. As the
+send runs, an entry watch through a filtered projection of a type whose store the host keeps holds a creation when the
+entry is a member and a removal when it is not; a store watch, and a watch of a type the host caches or resolves, holds
+nothing, as without a projection.
 
 **Coalescing.** Per watcher, at most one firing per entry waits: an event for an entry whose firing has not yet started
 dispatch queues nothing more. An `every` watcher of a store or of a root's parts sends one firing per distinct entry.

@@ -544,7 +544,7 @@ extension GesNetworkConnection {
     // (specs/Network.md#cache-updates), whose evicted entries the last apply left in storeEvicted.
     func addStoreUpdated(_ index: Int, _ changes: [GesHandleChange], _ added: [GesHandle], _ changed: [GesHandle], _ removed: [GesHandle]) -> Bool {
         let empty = changes.isEmpty && added.isEmpty && changed.isEmpty && removed.isEmpty && storeEvicted.isEmpty
-        let update = empty ? nil : GesNetworkStoreUpdate.net(changes, added, changed, removed, storeEvicted)
+        let update = empty ? nil : GesNetworkStoreUpdate(changes, added, changed, removed, storeEvicted)
         storeEvicted.removeAll(keepingCapacity: true)
         return reserveEvent(.storeUpdated, index, 0, .none, "", "", false, -1, 0, 0, update: update) != nil || fail(GesNetworkCodes.queueFull)
     }

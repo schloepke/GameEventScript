@@ -109,6 +109,7 @@ public final class GameEventScriptHost {
     private var heldAsks: [(binding: GesHandleBinding, handle: GesHandle)] = []
     private lazy var heldBatch = GesHandleResolveBatch()
     private lazy var heldCall = GesHandleResolveCall()
+    private lazy var watchResolveCall = GesHandleResolveCall()
     /// The number of handler dispatches skipped because a `resolved` argument was missing or its resolver failed. Each skip is also reported
     /// through `GesRuntimeObserver.dispatchSkipped(_:id:signatureID:argument:)`; the count survives `reset()`.
     public private(set) var skippedDispatchCount: Int64 = 0
@@ -1644,7 +1645,7 @@ extension GameEventScriptHost {
             } else if !storage.log.isPending(key!.id.asInteger) {
                 return false
             }
-        } else if view != nil && mode == .entry {
+        } else if view != nil && mode == .entry && store != nil {
             holds = condition == .removal ? !member : condition == .creation && member
         } else if mode == .entry, let store {
             let present: Bool?
@@ -1777,7 +1778,7 @@ extension GameEventScriptHost {
                 index += 1
                 if change.store !== store || !Self.matches(watcher, change.key) { continue }
                 if let view = watcher.view {
-                    fireView(watcher, store.type.name, view, change.key, change.kind == .remove)
+                    fireView(watcher, store.type.name, view, change.key, change.kind == .remove, change.kind == .insert)
                     continue
                 }
                 let removal = change.kind == .remove
@@ -1817,7 +1818,7 @@ extension GameEventScriptHost {
                 if change.handle.typeName != watcher.typeName || !Self.matches(watcher, change.handle) { continue }
                 let removal = change.kind == .removed
                 if let view = watcher.view {
-                    fireView(watcher, watcher.typeName, view, change.handle, removal)
+                    fireView(watcher, watcher.typeName, view, change.handle, removal, change.kind == .created)
                     continue
                 }
                 let fires: Bool =
@@ -1838,9 +1839,9 @@ extension GameEventScriptHost {
 
     // Through a filtered projection an entry enters the view with a creation, leaves it with a removal and changes while it
     // stays a member (specs/HostRuntime.md#deferred-sends). An entry whose state the source hides keeps its membership. A
-    // cache's membership follows what the cache applied; an eviction reports nothing, so it never leaves the view.
-    private func fireView(_ watcher: GesWatcher, _ typeName: String, _ view: GesSchema, _ key: GesHandle, _ removed: Bool) {
-        let was = watcher.members.map { $0.contains(key) } ?? watcher.member
+    // cache's membership follows what the cache applied; an eviction reports nothing, so a creation always enters afresh.
+    private func fireView(_ watcher: GesWatcher, _ typeName: String, _ view: GesSchema, _ key: GesHandle, _ removed: Bool, _ created: Bool) {
+        let was = !created && (watcher.members.map { $0.contains(key) } ?? watcher.member)
         let now: Bool
         if removed {
             now = false
@@ -1877,7 +1878,7 @@ extension GameEventScriptHost {
         guard let binding = handleResolvers[typeName] else { return nil }
         do {
             if binding.resolver.authority == .cache, try binding.resolver.contains(key.withView(.nothing, "")) == false { return false }
-            let state = try GesHandleStates.resolve(binding, GesHandleResolveCall(), key.withView(.nothing, ""), nil, 0)
+            let state = try GesHandleStates.resolve(binding, watchResolveCall, key.withView(.nothing, ""), nil, 0)
             if state.notVisible { return nil }
             return try !state.state.isNothing && !GesSchemaValues.project(view.declaration, state.state).isNothing
         } catch let fault as any GesFatalRuntimeError {

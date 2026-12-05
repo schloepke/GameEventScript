@@ -28,6 +28,12 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   for cached types to fire the watches of a cache. Subscribed entries are current and never evicted; a full cache
   refuses its newest subscription first. `Own` takes an optional host that counts the other side's subscriptions as
   watches of its source (specs/Network.md#store-subscriptions, specs/HostRuntime.md#subscriptions).
+- Static subscriptions: `client subscribes @X` and `server subscribes @X` in a `.gess` network subscribe the whole
+  store the other side owns after every handshake, with its `owns` view and outside the host count; they enter the
+  canonical form and the network hash, `schema.invalidRoute` rejects one the other side does not own, and the layout
+  lists them as `subscriptions`. The limits and the refusal of store subscriptions apply; the new route member
+  `IGesChangeRoute.SubscribesStore` (Swift `subscribesStore(_:)`) lets a watch of such a cache count as covered
+  (specs/Network.md#static-subscriptions, specs/Schemas.md#generation-layout).
 - Store listeners: `GesHostBuilder.WithStoreListener(type, listener)` (Swift `withStoreListener(_:for:)`) with
   `IGesStoreListener.StoreChanged` (Swift `GesStoreListener.storeChanged`) hears the entries each commit created,
   changed and removed in a type the host owns, in application order and before the watchers fire: blocks, accepted

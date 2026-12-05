@@ -18,7 +18,7 @@ internal static class GesSchemaHighlighting
         "default", "true", "false", "abstract", "packed", "with", "all", "without", "computed", "by", "when", "otherwise", "or", "not", "of",
         "min", "clamp", "abs", "has", "sqrt", "cbrt", "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "hypot", "exp", "ln",
         "floor", "ceil", "truncate", "round", "rad", "deg", "network", "client", "server", "sends", "publishes", "reliable",
-        "latest", "bulk", "at", "most", "every", "handle", "attached", "keyed", "versioned", "owns", "projection", "sending", "accepting", "conflicts", "where"
+        "latest", "bulk", "at", "most", "every", "handle", "attached", "keyed", "versioned", "owns", "subscribes", "projection", "sending", "accepting", "conflicts", "where"
     };
 
     internal static void Highlight(string text, GesSpanBuilder spans, List<GesHighlightDiagnostic> diagnostics)

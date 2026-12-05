@@ -229,6 +229,7 @@ extension GesNetworkConnection {
         state = .connected
         security = !encrypted ? .none : pinned ? .verified : .encrypted
         _ = addEvent(.connected, -1, UnsafeRawBufferPointer(start: nil, count: 0), .none, "", "", false)
+        startStaticSubscriptions()
     }
 
     private func readVersion(_ packet: UnsafeRawBufferPointer, _ position: inout Int) -> Bool {

@@ -408,3 +408,52 @@ steps:
       - { event: subscribe, route: owner, type: Target, target: "@Target:3" }
       - { event: subscribe, route: owner, type: Target, target: "@Target" }
 ```
+
+## Test: a static subscription of the route covers every watch of the store
+
+A route whose connection keeps the whole store subscribed, as a static network subscription does, covers both entry and store watches without any `subscribe` statement of the host.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: cache-watch-static-subscription
+sources:
+  - name: main.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  resolvers: []
+  access: { Target: acceptsChanges }
+  routes: { Target: subscribed }
+```
+
+### Source code under test
+
+```ges
+module main
+on Go(target as @Target) {
+  let w1 be emit on change of target Changed()
+  let w2 be emit on creation of @Target Changed()
+  emit Out(w1: w1, w2: w2)
+}
+on Changed {}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| go | Go | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  go:
+    input:
+      args:
+        - { name: target, value: { type: ":Handle", value: "@Target:3" } }
+    local: [{ name: Out, args: [{ name: w1, value: { type: ":Boolean", value: true } }, { name: w2, value: { type: ":Boolean", value: true } }] }]
+```

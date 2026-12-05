@@ -641,3 +641,226 @@ network:
     - "server storeSubscribe false"
 ```
 
+
+---
+
+## Test: A static subscription sends the initial state before a later message
+
+With `client subscribes @Unit` the owner serves the whole store at the handshake under the reserved number `0`. Its initial state reaches the receiver before a message the owner sends after the handshake, and the receiver's host counts no subscription.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: static-initial-state
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Ping as { value: :Number integer between 0 and 9 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Crew of :Contact with id :Text max 32\nhandle @Slot of :Contact keyed by @Crew with part :Number integer between 0 and 15\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Game as {\n  server sends :Note reliable\n  server owns @Unit sending state\n  server owns @Slot\n  client subscribes @Unit\n}\n"]
+  network: "Game"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Unit", "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}, {"id": "fleet.beta", "state": ":Record(\"Composition\", [name: \"beta\"])"}]}}
+    - {"accept": true}
+    - {"send": {"side": "server", "route": 0, "payload": "05"}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"read": {"side": "client", "type": "Unit"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "server send queued"
+    - "client connected"
+    - "client store 1"
+    - "client message 0 05"
+    - "client cache Unit 2"
+    - "client entry fleet.alpha d16c73ef9413685807249baa5432fa6a5a19d4f46f3d459a7588883323c8371b {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"5\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"alpha\"}}],\"name\":\"Composition\",\"type\":\"Record\"},\"version\":1}"
+    - "client entry fleet.beta b8db5896a6622b62202da4e3732f4d392533b9ec83f289ef4735acf5387eda67 {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"5\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"beta\"}}],\"name\":\"Composition\",\"type\":\"Record\"},\"version\":1}"
+```
+
+---
+
+## Test: A static subscription waits for the owner's resolver
+
+The owner names its resolver only after the handshake. The static subscription waits for it instead of refusing, and its initial state still arrives before the following message.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: static-own-later
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Ping as { value: :Number integer between 0 and 9 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Crew of :Contact with id :Text max 32\nhandle @Slot of :Contact keyed by @Crew with part :Number integer between 0 and 15\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Game as {\n  server sends :Note reliable\n  server owns @Unit sending state\n  server owns @Slot\n  client subscribes @Unit\n}\n"]
+  network: "Game"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Unit", "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
+    - {"send": {"side": "server", "route": 0, "payload": "05"}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"storeChanged": {"side": "server", "type": "Unit", "set": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"bravo\"])"}]}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "server send queued"
+    - "client store 1"
+    - "client message 0 05"
+    - "server storeChanged"
+    - "client store 1"
+    - "client storeChange changed fleet.alpha"
+```
+
+---
+
+## Test: The owner refuses a static subscription beyond its bytes
+
+With `maxSubscribedBytes` 12 on the owner the static subscription of two entries is refused with `limit` once and never retried; later commits push nothing.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: static-owner-limit
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Ping as { value: :Number integer between 0 and 9 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Crew of :Contact with id :Text max 32\nhandle @Slot of :Contact keyed by @Crew with part :Number integer between 0 and 15\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Game as {\n  server sends :Note reliable\n  server owns @Unit sending state\n  server owns @Slot\n  client subscribes @Unit\n}\n"]
+  network: "Game"
+  token: ""
+  options: {"maxSubscribedBytes": 12}
+  steps:
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Unit", "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}, {"id": "fleet.beta", "state": ":Record(\"Composition\", [name: \"beta\"])"}]}}
+    - {"accept": true}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"storeChanged": {"side": "server", "type": "Unit", "set": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"bravo\"])"}]}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "client subscriptionRefused 1 store Unit limit"
+    - "server storeChanged"
+```
+
+---
+
+## Test: A cache that can only free statically subscribed entries refuses the static subscription
+
+With `maxStoreBytes` 10 the receiver's cache holds one entry, `fleet.alpha` from the static subscription's initial state. Resolving a `@Slot` entry could only free that subscribed entry, so the receiver refuses the static subscription with `limit` and evicts `fleet.alpha`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: static-receiver-limit
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Ping as { value: :Number integer between 0 and 9 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Crew of :Contact with id :Text max 32\nhandle @Slot of :Contact keyed by @Crew with part :Number integer between 0 and 15\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Game as {\n  server sends :Note reliable\n  server owns @Unit sending state\n  server owns @Slot\n  client subscribes @Unit\n}\n"]
+  network: "Game"
+  token: ""
+  clientOptions: {"maxStoreBytes": 10}
+  steps:
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Unit", "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
+    - {"own": {"side": "server", "type": "Slot", "objects": [{"id": "fleet.alpha", "part": 1, "state": ":Record(\"Contact\", [label: \"one\"])"}]}}
+    - {"accept": true}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"resolve": {"side": "client", "handles": [{"type": "Slot", "id": "fleet.alpha", "part": 1}]}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"read": {"side": "client", "type": "Unit"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "client store 1"
+    - "client resolve queued"
+    - "client subscriptionRefused 1 store Unit limit"
+    - "client store 1"
+    - "client store 0"
+    - "client cache Unit 0"
+```
+
+---
+
+## Test: A server subscribes to a store the client owns
+
+With `server subscribes @Crew` the client serves its store to the server after the handshake, before its later message.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: static-server-side
+networkApi:
+  sources: ["schema :Contact as { label: :Text max 16 }\nhandle @Crew of :Contact with id :Text max 32\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Game as {\n  client sends :Note reliable\n  client owns @Crew\n  server subscribes @Crew\n}\n"]
+  network: "Game"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"own": {"side": "client", "type": "Crew", "objects": [{"id": "crew.one", "state": ":Record(\"Contact\", [label: \"one\"])"}]}}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"send": {"side": "client", "route": 0, "payload": "05"}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"read": {"side": "server", "type": "Crew"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "server store 0"
+    - "client send queued"
+    - "server message 0 05"
+    - "server cache Crew 1"
+    - "server entry crew.one - {\"value\":{\"entries\":[{\"key\":\"label\",\"value\":{\"type\":\"Text\",\"value\":\"one\"}}],\"name\":\"Contact\",\"type\":\"Record\"},\"version\":1}"
+```

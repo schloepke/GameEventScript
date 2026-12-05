@@ -77,6 +77,9 @@ internal sealed class GesNetworkStoreLink
     // Owner: the accepted subscriptions of the receiver by their number, with the encoded bytes of their initial state.
     internal SortedDictionary<ulong, (GesSubscriptionTarget Target, long Bytes)> Subscribers { get; } = new();
 
+    // Owner: whether the static subscription of the store waits for Own to name a resolver.
+    internal bool StaticPending { get; set; }
+
     // Owner: the highest subscription number the receiver used; each subscribe frame names a higher one.
     internal ulong LastNumber { get; set; }
 

@@ -36,6 +36,14 @@ struct GesLayoutNetwork {
     var routes: [GesLayoutRoute]
     // The `owns` routes in ascending scalar order of the handle type's name.
     var owners: [GesLayoutOwner] = []
+    // The `subscribes` routes in ascending scalar order of the handle type's name.
+    var subscriptions: [GesLayoutSubscription] = []
+}
+
+// One `subscribes` route: the subscribing side, `client` or `server`, and the handle type's name without `@`.
+struct GesLayoutSubscription {
+    var side: String
+    var handle: String
 }
 
 // One `owns` route: the side, `client` or `server`, the handle type's name without `@`, the projection the other side
@@ -344,6 +352,7 @@ enum GesSchemaLayoutBuilder {
                     self.root(route.root, &reached, &handles, &parameterInfos)
                 }
                 for owner in network.owners { reach(owner.handle, &reached, &handles) }
+                for type in network.subscriptions { reach(type, &reached, &handles) }
                 continue
             }
             let schema = try set.schema(root)
@@ -414,7 +423,15 @@ enum GesSchemaLayoutBuilder {
         }
         var owners = network.owners.map { GesLayoutOwner(side: $0.side == .client ? "client" : "server", handle: $0.handle.name, projection: $0.projection?.name ?? "", sendingState: $0.sendsState, acceptingChanges: $0.acceptsChanges) }
         owners.sort { ordinal($0.handle, $1.handle) }
-        return GesLayoutNetwork(name: network.name, hash: try network.bind(parameters: parameters).hash, routes: routes, owners: owners)
+        var subscriptions: [GesLayoutSubscription] = []
+        for type in network.subscriptions {
+            // The side that does not own the store, or the root of an attached type, subscribes to it.
+            let owned = type.isKeyed ? type.name : type.root?.name ?? type.name
+            for owner in network.owners where owner.handle.name == owned {
+                subscriptions.append(GesLayoutSubscription(side: owner.side == .client ? "server" : "client", handle: type.name))
+            }
+        }
+        return GesLayoutNetwork(name: network.name, hash: try network.bind(parameters: parameters).hash, routes: routes, owners: owners, subscriptions: subscriptions)
     }
 
     // Names order by their UTF-16 code units, as the C# port's ordinal comparison does.

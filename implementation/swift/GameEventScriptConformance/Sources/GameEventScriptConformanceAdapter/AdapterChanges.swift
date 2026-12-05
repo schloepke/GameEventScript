@@ -285,7 +285,8 @@ private struct ScriptedChangeError: Error, CustomStringConvertible {
     let description: String
 }
 
-// Records each sent request with its operations, copied during the call; a route named `fail` throws.
+// Records each sent request with its operations, copied during the call; a route named `fail` throws, and a route named
+// `subscribed` keeps the whole store of each of its types current, like a static network subscription.
 private final class ScriptedRoute: GesChangeRoute {
     private unowned let owner: AdapterChanges
     private let name: String
@@ -318,6 +319,8 @@ private final class ScriptedRoute: GesChangeRoute {
         record("unsubscribe", target)
         if name == "fail" { throw ScriptedChangeError(description: "The scripted route fails.") }
     }
+
+    func subscribesStore(_ typeName: String) throws -> Bool { name == "subscribed" }
 
     private func record(_ kind: String, _ target: GesSubscriptionTarget) {
         owner.subscriptions.append(["event": kind, "route": name, "type": target.typeName, "target": target.description])

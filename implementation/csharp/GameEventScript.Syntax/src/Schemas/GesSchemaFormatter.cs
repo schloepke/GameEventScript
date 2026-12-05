@@ -84,6 +84,12 @@ internal static class GesSchemaFormatter
                     builder.Append("network :").Append(declaration.Name).Append(" as {\n");
                     foreach (var route in declaration.Routes)
                     {
+                        if (route.Subscribes)
+                        {
+                            builder.Append("  ").Append(route.Server ? "server" : "client").Append(" subscribes @").Append(route.Root).Append('\n');
+                            continue;
+                        }
+
                         if (route.Owns)
                         {
                             builder.Append("  ").Append(route.Server ? "server" : "client").Append(" owns @").Append(route.Root);

@@ -352,6 +352,8 @@ extension GesNetworkConnection {
 
         func unsubscribe(_ target: GesSubscriptionTarget) throws { connection.sendUnsubscribe(target) }
 
+        func subscribesStore(_ typeName: String) throws -> Bool { connection.subscribesStore(typeName) }
+
         func storeChanged(_ typeName: String, created: [GesHandle], changed: [GesHandle], removed: [GesHandle]) throws {
             connection.pushChanges(typeName, created, changed, removed)
         }

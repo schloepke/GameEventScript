@@ -490,6 +490,7 @@ public sealed partial class GesNetworkConnection
         _security = _encrypted ? GesNetworkSecurity.Encrypted : GesNetworkSecurity.None;
         _welcomePending = true;
         AddEvent(GesNetworkEventKind.Connected, -1, default, Counter.None, string.Empty, string.Empty, false);
+        StartStaticSubscriptions();
     }
 
     /// <summary>Refuses the client of a <c>connecting</c> event; the connection closes with <c>network.refused</c>.</summary>

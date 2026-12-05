@@ -189,6 +189,15 @@ public sealed partial class GameEventScriptHost
         foreach (var pair in ended) EndAtRoute(pair.Value.Route, pair.Key);
     }
 
+    // Whether the route keeps the whole store of a cached type current on its own (a static subscription of a network); a
+    // failing route counts as false.
+    private static bool RouteSubscribesStore(IGesChangeRoute route, string typeName)
+    {
+        try { return route.SubscribesStore(typeName); }
+        catch (GesFatalRuntimeException) { throw; }
+        catch (Exception) { return false; }
+    }
+
     // Whether a subscription the host holds covers a watch of a cached type: a store subscription covers everything, a root
     // subscription the root's parts and entries, an entry subscription the entry.
     private bool SubscriptionCovers(string typeName, GesWatchMode mode, GesHandle? key)

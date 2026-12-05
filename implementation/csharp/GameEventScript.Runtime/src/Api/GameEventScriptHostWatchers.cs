@@ -50,7 +50,7 @@ public sealed partial class GameEventScriptHost
             : GesWatchMode.Entry;
         // A cached type fires only from the owner's pushes, so the host must hold a subscription that covers the watch
         // (specs/HostRuntime.md#subscriptions).
-        if (cached is not null && !SubscriptionCovers(typeName, mode, key)) return false;
+        if (cached is not null && !SubscriptionCovers(typeName, mode, key) && !RouteSubscribesStore(cached.Route, typeName)) return false;
         // Only a filtered projection changes what fires; an unfiltered one sees every entry.
         GesSchema? view = null;
         if (projection.Length > 0)

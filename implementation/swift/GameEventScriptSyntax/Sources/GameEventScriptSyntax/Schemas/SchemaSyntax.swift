@@ -156,6 +156,8 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     @_spi(Syntax) public var rate: GesSchemaValueSyntax?
     /// `server owns @Target`: the root names the handle type, and the route has no class or rate.
     @_spi(Syntax) public var owns = false
+    /// `client subscribes @Target`: the root names the handle type, and the route has no class, rate or other part.
+    @_spi(Syntax) public var subscribes = false
     /// The projection of `owns @Unit as :UnitPublic`, which the other side reads, without `:`; empty without one.
     @_spi(Syntax) public var projection = ""
     @_spi(Syntax) public var projectionOffset = 0

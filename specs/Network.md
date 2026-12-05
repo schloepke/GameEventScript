@@ -55,7 +55,8 @@ The [schema grammar](Schemas.md#grammar) reads it:
 network = "network" ":" TypeName "as" "{" route { route } "}"
 route   = ( "client" | "server" ) ( ( "sends" | "publishes" ) ( ":" TypeName | MessageName )
           ( "reliable" | "latest" | "bulk" ) [ "at" "most" "every" value ] | "owns" "@" TypeName
-          [ "as" ":" TypeName ] [ "sending" "state" ] [ "accepting" "changes" "from" ( "client" | "server" ) ] )
+          [ "as" ":" TypeName ] [ "sending" "state" ] [ "accepting" "changes" "from" ( "client" | "server" ) ]
+          | "subscribes" "@" TypeName )
 ```
 
 Routes are separated by commas or line breaks; repeated and trailing separators are
@@ -97,6 +98,11 @@ allowed. Each route stays on one line.
   with state. Without it the owner answers every change request to the store with `#noRight`; with it, the owner's
   change validator and change request handlers decide. An attached type's store follows its root's route.
   *Since: Unreleased.*
+- **`subscribes`** names a handle type with state whose store the other side owns, directly or through its root:
+  `client subscribes @Unit`. The connection of that side keeps the whole store current through a
+  [static subscription](#static-subscriptions). Like `owns` it carries no payload, has no class, rate, route index or
+  channel and does not count towards the route limit; a network names a handle type in at most one `subscribes` route.
+  *Since: Unreleased.*
 - A side names a root at most once per verb.
 - A network holds 1 to 64 routes that send or publish. The position of a route, counting from 0, is its
   route index; its channel on the wire is the index plus 1. A network without such a route, even with `owns` routes, is `schema.syntax`, like an
@@ -110,9 +116,9 @@ nowhere in a network.
 | Code | Condition |
 | --- | --- |
 | `schema.unknownName` | a route names no declared handle type with `@` or no declared projection after `owns ... as`, no declared message or message set without `:`, no declared schema with it, or a rate names no constant of its file; a set named with `:`, the spelling of 0.6.0, adds a hint to the spelling without it |
-| `schema.invalidRoute` | a route names a declaration of the wrong kind or without a `wire` role, an abstract schema, a class its verb does not take, a rate on `sends`, or a rate that is no time, not positive or above `3600s`; or `accepting changes from` names the owning side itself (reported at the side) |
-| `schema.duplicateRoute` | a side names the same root twice with the same verb, or two `owns` routes name the same handle type |
-| `schema.invalidHandle` | an `owns` route names an attached handle type or accepts changes to a type without state, or a route from the owner of a projected handle type pins a handle of it with a revision version (`@X(:P)~`); reported at the route's root |
+| `schema.invalidRoute` | a route names a declaration of the wrong kind or without a `wire` role, an abstract schema, a class its verb does not take, a rate on `sends`, or a rate that is no time, not positive or above `3600s`; `accepting changes from` names the owning side itself (reported at the side); or a `subscribes` route names a type no side owns or one its own side owns |
+| `schema.duplicateRoute` | a side names the same root twice with the same verb, or two `owns` or two `subscribes` routes name the same handle type |
+| `schema.invalidHandle` | an `owns` route names an attached handle type or accepts changes to a type without state, a `subscribes` route names a type without state, or a route from the owner of a projected handle type pins a handle of it with a revision version (`@X(:P)~`); reported at the route's root |
 | `schema.invalidProjection` | the projection of an `owns` route does not narrow the handle type's state (reported at the projection), or a route from the owner carries a handle of that type in a view that is not the projection or one that narrows it (reported at the route's root) |
 | `schema.tooLarge` | a network has more than 64 routes |
 
@@ -148,12 +154,13 @@ each as 16 lowercase hexadecimal digits, so both sides agree on the identity and
 `accepting` only with `accepting changes from`, so an `owns` route without them keeps its line. One `store` line per [store](#stores) follows in store order:
 
 ```text
-store <HandleName> <client|server> <ViewName> <view binding hash> [sending] [accepting]
+store <HandleName> <client|server> <ViewName> <view binding hash> [sending] [accepting] [subscribed]
 ```
 
 `<ViewName>` is the projection or the state schema the other side reads, `<view binding hash>` its binding hash with
-the network's parameter values, `sending` marks a store whose owner sends state and `accepting` one whose owner accepts change requests. A network without `owns` routes
-keeps its hash.
+the network's parameter values, `sending` marks a store whose owner sends state, `accepting` one whose owner accepts change requests
+and `subscribed` one the other side subscribes to with a `subscribes` route *(Since: Unreleased)*. A network without `owns` routes
+keeps its hash, and one without `subscribes` routes its hash of before.
 
  `<class>` is `reliable`, `latest` or
 `bulk`; `<rate>` is the interval in microseconds as a decimal integer, `0` without a
@@ -632,6 +639,28 @@ repeats this until the entries fit; only without a subscription left does it clo
 
 A closed connection ends every subscription without an event: the owner releases its owned subscriptions, and the
 receiver forgets its own.
+
+#### Static subscriptions
+
+> **Since: Unreleased**
+
+A store that the network marks `subscribed` with a [`subscribes` route](#declaration) is subscribed by the connection
+itself, under the reserved subscription number `0` with the store target, without a subscribe frame and without
+counting in the receiver's host. When a connection becomes connected:
+
+- The receiver holds the subscription as unanswered at once. Its change route's `SubscribesStore(type)` (Swift
+  `subscribesStore(_:)`) answers true for the store's type from the connection's creation until the subscription ends,
+  so its host counts every [watch](HostRuntime.md#subscriptions) of the store as covered.
+- The owner serves the subscription as it answers a subscribe frame of a store target, before it queues any message of
+  its own: the initial state and the answer `accepted` arrive before every message the owner sends after the handshake.
+  Without a registered resolver it waits for `Own` (Swift `own`) instead of refusing with `notVisible`, and serves it
+  there. A host passed to `Own` counts it as an owned subscription.
+
+The subscription follows the rules of the other subscriptions: the same [limits](#limits) on the owner, which refuse it
+with `limit`; the same pushing, current cache and [eviction](#cache-eviction) exemption; the same refusal by the
+receiver when only subscribed entries could free the store bytes. A refusal ends it for that connection with a
+`subscriptionRefused` event; it is not repeated. A store subscription of the receiver's own on the same store is held
+beside it.
 
 ### Sending state
 

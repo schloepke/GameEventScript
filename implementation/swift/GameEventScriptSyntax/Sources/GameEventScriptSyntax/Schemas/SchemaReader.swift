@@ -257,12 +257,12 @@
             try expect(123)
             skipSeparators()
             if position < bytes.count && bytes[position] == 125 { throw failure("A network has at least one route.") }
-            // Owns routes carry no payload and do not count towards the route limit.
+            // Owns and subscribes routes carry no payload and do not count towards the route limit.
             var carrying = 0
             while !consume(125) {
                 let routeOffset = position
                 let route = try route()
-                if !route.owns {
+                if !route.owns && !route.subscribes {
                     carrying += 1
                     if carrying > Self.maximumRoutes { throw Failure(offset: routeOffset, message: "A network has at most 64 routes.", code: Code.tooLarge) }
                 }
@@ -560,7 +560,8 @@
     }
 
     /// `client|server sends|publishes :Root|Message reliable|latest|bulk [at most every value]` or
-    /// `client|server owns @Handle [as :Projection] [sending state] [accepting changes from client|server]` on one line.
+    /// `client|server owns @Handle [as :Projection] [sending state] [accepting changes from client|server]` or
+    /// `client|server subscribes @Handle` on one line.
     private mutating func route() throws -> GesSchemaRouteSyntax {
         var result = GesSchemaRouteSyntax()
         result.offset = position
@@ -569,6 +570,15 @@
         skipSpaces()
         let verbOffset = position
         let verb = word()
+        if verb == "subscribes" {
+            skipSpaces()
+            result.rootOffset = position
+            result.root = try handleName()
+            skipSpaces()
+            result.server = side == "server"
+            result.subscribes = true
+            return result
+        }
         if verb == "owns" {
             skipSpaces()
             result.rootOffset = position
@@ -604,7 +614,7 @@
             result.owns = true
             return result
         }
-        if verb != "sends" && verb != "publishes" { throw Failure(offset: verbOffset, message: "Expected 'sends', 'publishes' or 'owns'.") }
+        if verb != "sends" && verb != "publishes" { throw Failure(offset: verbOffset, message: "Expected 'sends', 'publishes', 'owns' or 'subscribes'.") }
         skipSpaces()
         result.rootOffset = position
         result.isMessage = position < bytes.count && bytes[position] != 58

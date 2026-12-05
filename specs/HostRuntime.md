@@ -234,6 +234,11 @@ count becomes 0, and the observer hears `SubscriptionRefused(target, reason)` (S
 the route hears no unsubscription. It yields whether the host held the target; a target it does not hold changes
 nothing. A later `subscribe` of the target asks the route again.
 
+**Static subscriptions.** A route may keep a whole store current on its own, as a network connection does for a
+[`subscribes` route](Network.md#static-subscriptions), without any instance holding the store target. Its
+`SubscribesStore(typeName)` (Swift `subscribesStore(_:)`) answers whether it does; the host counts nothing for it and
+asks it for watches only. A thrown non-fatal exception counts as false.
+
 **Owned subscriptions.** A network connection counts the accepted subscriptions of the other side on a store this host
 owns as holders of their targets while they last, so the store's native source [watches](#sources) them as it watches
 the host's own subscriptions; a closed connection releases them.
@@ -1584,7 +1589,8 @@ whole store or one transaction. A watcher needs a type the host [owns](Language.
 external type in the host's own storage, or one a writable or authoritative read-only [source](#sources) serves. Its
 commits and the batches its source reports fire the watchers. On a type the host does not own (a cache, no source, no
 state) the send yields false and registers nothing, because no commit or report would ever reach it; a type the host
-caches through a route counts as watchable only while a [subscription](#subscriptions) covers the watch.
+caches through a route counts as watchable only while a [subscription](#subscriptions) covers the watch, or while its
+route keeps the whole store current with a [static subscription](#subscriptions).
 
 **Firing.** A [commit](#transactions) records which entries it inserted, modified with a changed field, and removed.
 When the commit is complete, the host fires the watchers it concerns: watchers in setup order, and for each watcher the

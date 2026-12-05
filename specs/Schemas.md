@@ -123,7 +123,8 @@ network     = "network" ":" TypeName "as" "{" route { route } "}"
 route       = ( "client" | "server" ) ( ( "sends" | "publishes" ) ( ":" TypeName | MessageName )
               ( "reliable" | "latest" | "bulk" ) [ "at" "most" "every" value ]
               | "owns" "@" TypeName [ "as" ":" TypeName ] [ "sending" "state" ]
-                [ "accepting" "changes" "from" ( "client" | "server" ) ] )
+                [ "accepting" "changes" "from" ( "client" | "server" ) ]
+              | "subscribes" "@" TypeName )
 handle      = "handle" "@" TypeName [ "of" ":" TypeName ]
               ( "with" "id" handleid [ versioned ]
               | "attached" "to" "@" TypeName [ "with" "part" handleid ]
@@ -898,7 +899,8 @@ wire. An [internal store](Language.md#internal-stores) declared in a `.ges` sour
 `server owns @Target`. At most one `owns` route names a type per network; an attached type has no route of its own,
 since its root's owner owns it; a keyed type has its own. `server owns @Unit as :UnitPublic` lets the other side read the state only as that
 [projection](#projections), `sending state` declares that the owner sends the state along with its handles, and `accepting changes from client`
-that the owner takes change requests from the other side; the
+that the owner takes change requests from the other side; `client subscribes @Unit` lets the other side keep the whole
+store current through a [static subscription](Network.md#static-subscriptions); the
 [network declaration](Network.md#declaration) owns their rules; a session synchronizes the [store](Network.md#stores)
 of such a type with [entry deltas](#entry-deltas).
 
@@ -1200,7 +1202,7 @@ Source errors use the phase `schema` with line and column, in the manner of
 | `schema.computedMayBeAbsent` | a required [computed field](#computed-fields) or the rule of a [filtered projection](#filtered-projections) reads an optional field that may be absent without `has value` or `default` |
 | `schema.invalidExpression` | a [computed field](#computed-fields) has another type than its expression, constraints, a key or optional Boolean, reads a type or name it cannot (a later computed field, a union, a reserved GES name without backticks, an optional list in an aggregate), gives `hypot` or `atan2` another number of arguments, combines operands without a value, or a sum of quantities or percentages stands inside arithmetic; the rule of a [filtered projection](#filtered-projections) gives no Boolean |
 | `schema.invalidRoute` | a [network route](Network.md#declaration) breaks its rules |
-| `schema.duplicateRoute` | a [network route](Network.md#declaration) repeats a root with the same side and verb, or a second `owns` names the same handle type |
+| `schema.duplicateRoute` | a [network route](Network.md#declaration) repeats a root with the same side and verb, or a second `owns` or `subscribes` names the same handle type |
 | `schema.invalidHandle` | a [handle declaration](#handles) has a bound that is no literal or constant, a revision `max` that is no literal or constant, a hash other than `#ges`, `#sha256` or `#sha1`, a state that is not a declared non-abstract schema, a root that is no declared handle type or has a root itself, `versioned by hash(#ges)` without a state, or a role; a `~` on a type without a version; a Map key other than one handle type without `~`; an `owns` route of an attached type |
 | `schema.invalidProjection` | a [projection](#projections) names a source that is no declared non-abstract, unpacked schema or projection, a field the source or a Record on a path lacks, a path through anything but a Record or into a handle, a field twice, a computed field or a field of a recursive List, or projections form a cycle; `@Name(:P)` names no projection of the handle type, an attached or stateless type, or stands beside `@Name` of the same type in one union; in a network, an `owns ... as :P` whose `:P` does not narrow the state, or a route from the owner that carries the type in another view ([Network](Network.md#declaration)) *Since: Unreleased.* |
 | `schema.invalidDefault` | a [default](#defaults) lies outside its field's range or off its step, is fractional for an `integer` field, is no tag of the set or longer than `max`, has another kind than its field, stands on a key, a union or an optional field or argument with a literal, is no literal on an argument, names a sibling of another type or optionality, or names one for a type that generated code declares per field; a default of a [fixed List](#fixed-lists) that is no literal or record default of its single element type, a record literal on a field that is not one schema, or that names an unknown or computed field, a field twice, a field without a literal, a let or a parameter, or leaves out a required field without a default |
@@ -3151,7 +3153,8 @@ any, then `members` and `memberWidth`; a schema
   handle type's name, each with `side` and `handle`, the handle type's name without `@`, `projection`, the name of
   the projection after `as`, only with one, `sendingState: true` only with `sending state` and `acceptingChanges: true` only with `accepting changes from`; they
   have no index.
-  *Since: Unreleased.*
+  *Since: Unreleased.* A network with `subscribes` routes adds `subscriptions` after `owners`, in ascending scalar order
+  of the handle type's name, each with `side`, the subscribing side, and `handle`. *Since: Unreleased.*
 - An encoding has `kind` and the members of its kind:
   - `boolean`: none.
   - `integer`, `quantized` and `float`: `type`, `unit`, `range`; `integer` and `quantized` add

@@ -66,6 +66,9 @@ internal sealed class GesSchemaRouteSyntax
     // `server owns @Target`: Root names the handle type, and the route has no class or rate.
     internal bool Owns { get; init; }
 
+    // `client subscribes @Target`: Root names the handle type, and the route has no class, rate or other part.
+    internal bool Subscribes { get; init; }
+
     // The projection of `owns @Unit as :UnitPublic`, which the other side reads, without `:`; empty without one.
     internal string Projection { get; init; } = "";
 

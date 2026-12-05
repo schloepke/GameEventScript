@@ -1106,6 +1106,7 @@ sealed class GameEventScript.Api.GesMessageSignature
   property System.String SignatureId { get }
 sealed class GameEventScript.Api.GesNetwork
   method GameEventScript.Api.GesBoundNetwork Bind(GameEventScript.Api.GesSchemaParameters parameters)
+  property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesHandleType> Subscriptions { get }
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesNetworkOwner> Owners { get }
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesNetworkRoute> Routes { get }
   property System.String Name { get }
@@ -1137,6 +1138,7 @@ sealed class GameEventScript.Api.GesNetworkStore
   property GameEventScript.Api.GesSchema View { get }
   property System.Boolean AcceptsChanges { get }
   property System.Boolean SendsState { get }
+  property System.Boolean Subscribed { get }
   property System.Int32 Channel { get }
   property System.Int32 Index { get }
 enum GameEventScript.Api.GesNetworkVerb
@@ -1892,6 +1894,7 @@ interface GameEventScript.Api.IGesChangeParticipant
   method GameEventScript.Api.GesChangeDecision Decide(GameEventScript.Api.GesChangeProposal proposal)
 interface GameEventScript.Api.IGesChangeRoute
   method System.Boolean Subscribe(GameEventScript.Api.GesSubscriptionTarget target)
+  method System.Boolean SubscribesStore(System.String typeName)
   method System.Void Compensate(System.Int64 transactionId, System.String typeName)
   method System.Void Send(System.Int64 transactionId, GameEventScript.Runtime.Values.GesValue key, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesChangeOperation> operations, System.Boolean overwrite)
   method System.Void Unsubscribe(GameEventScript.Api.GesSubscriptionTarget target)

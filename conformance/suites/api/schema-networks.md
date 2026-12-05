@@ -926,6 +926,121 @@ schema: {"error": {"code": "schema.syntax", "line": 9, "column": 44}}
 
 ---
 
+## Test: subscribes routes mark their stores
+
+A `subscribes` route adds `subscribed` to the line of the store the other side owns, also of an attached type whose root it owns, which the route adds as a store; the `owns` lines and a network without `subscribes` keep their form.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-subscribes
+schemaApi:
+  sources: ["wire schema :World as { tick: :Number integer between 0 and 65535 }\nschema :Contact as { label: :Text max 16 }\nschema :Composition as { name: :Text max 64 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Unit of :Composition with id :Text max 64 versioned by hash(#ges)\nhandle @UnitSlot of :Contact attached to @Unit with part :Number integer between 0 and 15\nhandle @Ping with id :Number integer between 0 and 99\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Unit\n  client owns @Target\n  client subscribes @Unit\n  client subscribes @UnitSlot\n  server subscribes @Target\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"network": {"canonical": "gesn1\nnetwork Game\nroute server publishes World latest 0 777b346c4d18936f\nowns client Target a804d14c26ff9903 5d824ec98db00017\nowns server Unit c937254224118591 a40cb19f52bc920b\nstore Target client Contact 534e5f9c8c947dcf subscribed\nstore Unit server Composition 7e58af6d17025c20 subscribed\nstore UnitSlot server Contact 534e5f9c8c947dcf subscribed\n", "hash": "ad44d77850d150c4"}}
+```
+
+---
+
+## Test: a side subscribes only to the other side's store
+
+A `subscribes` route of the side that owns the type is `schema.invalidRoute`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-subscribes-own-side
+schemaApi:
+  sources: ["wire schema :World as { tick: :Number integer between 0 and 65535 }\nschema :Contact as { label: :Text max 16 }\nschema :Composition as { name: :Text max 64 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Unit of :Composition with id :Text max 64 versioned by hash(#ges)\nhandle @UnitSlot of :Contact attached to @Unit with part :Number integer between 0 and 15\nhandle @Ping with id :Number integer between 0 and 99\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Unit\n  server subscribes @Unit\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidRoute", "line": 11, "column": 21}}
+```
+
+---
+
+## Test: a side subscribes only to an owned store
+
+A `subscribes` route of a type no side owns is `schema.invalidRoute`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-subscribes-unowned
+schemaApi:
+  sources: ["wire schema :World as { tick: :Number integer between 0 and 65535 }\nschema :Contact as { label: :Text max 16 }\nschema :Composition as { name: :Text max 64 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Unit of :Composition with id :Text max 64 versioned by hash(#ges)\nhandle @UnitSlot of :Contact attached to @Unit with part :Number integer between 0 and 15\nhandle @Ping with id :Number integer between 0 and 99\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Unit\n  client subscribes @Target\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidRoute", "line": 11, "column": 21}}
+```
+
+---
+
+## Test: a stateless type has no store to subscribe to
+
+A `subscribes` route of a type without state is `schema.invalidHandle`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-subscribes-stateless
+schemaApi:
+  sources: ["wire schema :World as { tick: :Number integer between 0 and 65535 }\nschema :Contact as { label: :Text max 16 }\nschema :Composition as { name: :Text max 64 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Unit of :Composition with id :Text max 64 versioned by hash(#ges)\nhandle @UnitSlot of :Contact attached to @Unit with part :Number integer between 0 and 15\nhandle @Ping with id :Number integer between 0 and 99\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Ping\n  client subscribes @Ping\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidHandle", "line": 11, "column": 21}}
+```
+
+---
+
+## Test: a type subscribed twice
+
+A second `subscribes` of the same type is `schema.duplicateRoute`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: network-subscribes-twice
+schemaApi:
+  sources: ["wire schema :World as { tick: :Number integer between 0 and 65535 }\nschema :Contact as { label: :Text max 16 }\nschema :Composition as { name: :Text max 64 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Unit of :Composition with id :Text max 64 versioned by hash(#ges)\nhandle @UnitSlot of :Contact attached to @Unit with part :Number integer between 0 and 15\nhandle @Ping with id :Number integer between 0 and 99\nnetwork :Game as {\n  server publishes :World latest\n  server owns @Unit\n  client subscribes @Unit\n  client subscribes @Unit\n}\n"]
+  network: "Game"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.duplicateRoute", "line": 12, "column": 3}}
+```
+
+---
+
 ## Test: the owner sends a full view to a projected side
 
 A handle of the owned type in a route from its owner that reads more than the other side's projection is `schema.invalidProjection` at the route's root, also inside a List.

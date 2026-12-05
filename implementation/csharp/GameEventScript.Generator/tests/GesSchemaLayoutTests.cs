@@ -56,6 +56,29 @@ public sealed class GesSchemaLayoutTests
     }
 
     [TestMethod]
+    public void SubscriptionsNameTheSubscribingSide()
+    {
+        var set = GesSchemaSet.Parse("""
+            schema :Composition as { name: :Text max 8 }
+            schema :Contact as { label: :Text max 8 }
+            handle @Unit of :Composition with id :Text max 8 versioned by hash(#ges)
+            handle @Slot of :Contact attached to @Unit with part :Number integer between 0 and 3
+            handle @Target of :Contact with id :Number integer between 0 and 9
+            wire schema :World as { tick: :Number integer between 0 and 9 }
+            network :Game as {
+              server publishes :World latest
+              server owns @Unit
+              client owns @Target
+              client subscribes @Slot
+              server subscribes @Target
+            }
+            """);
+        var text = GesSchemaGenerator.Layout(set, ["Game"], new GesSchemaParameters());
+        Assert.Contains("\"subscriptions\": [\n        {\n          \"side\": \"client\",\n          \"handle\": \"Slot\"\n        },\n        {\n          \"side\": \"server\",\n          \"handle\": \"Target\"\n        }\n      ]", text);
+        Assert.Contains("\"name\": \"Slot\"", text);
+    }
+
+    [TestMethod]
     public void TheLayoutIsCanonicalJson()
     {
         var set = GesSchemaSet.Parse("schema :S as {\n  on: :Boolean\n}\n");

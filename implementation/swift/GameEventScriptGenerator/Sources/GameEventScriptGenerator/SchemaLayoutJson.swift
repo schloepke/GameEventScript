@@ -88,6 +88,16 @@ enum GesSchemaLayoutJson {
                     }
                     json.endArray()
                 }
+                if !network.subscriptions.isEmpty {
+                    json.beginArray("subscriptions")
+                    for subscription in network.subscriptions {
+                        json.beginObject()
+                        json.string("side", subscription.side)
+                        json.string("handle", subscription.handle)
+                        json.endObject()
+                    }
+                    json.endArray()
+                }
                 json.endObject()
             }
             json.endArray()

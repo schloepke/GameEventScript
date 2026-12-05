@@ -243,6 +243,7 @@ public sealed partial class GesNetworkConnection
         State = GesNetworkState.Connected;
         _security = !_encrypted ? GesNetworkSecurity.None : _pinned ? GesNetworkSecurity.Verified : GesNetworkSecurity.Encrypted;
         AddEvent(GesNetworkEventKind.Connected, -1, default, Counter.None, string.Empty, string.Empty, false);
+        StartStaticSubscriptions();
     }
 
     private bool ReadVersion(ReadOnlySpan<byte> packet, ref int position)

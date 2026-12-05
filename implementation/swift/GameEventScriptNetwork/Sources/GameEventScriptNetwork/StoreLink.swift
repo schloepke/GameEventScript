@@ -71,6 +71,9 @@ final class GesNetworkStoreLink {
     // Owner: the accepted subscriptions of the receiver by their number, with the encoded bytes of their initial state.
     var subscribers: [UInt64: (target: GesSubscriptionTarget, bytes: Int64)] = [:]
 
+    // Owner: whether the static subscription of the store waits for own to name a resolver.
+    var staticPending = false
+
     // Owner: the highest subscription number the receiver used; each subscribe frame names a higher one.
     var lastNumber: UInt64 = 0
 

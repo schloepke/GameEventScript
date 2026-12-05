@@ -657,6 +657,7 @@ public final class GesNetworkConnection {
         security = encrypted ? .encrypted : .none
         welcomePending = true
         _ = addEvent(.connected, -1, UnsafeRawBufferPointer(start: nil, count: 0), .none, "", "", false)
+        startStaticSubscriptions()
     }
 
     /// Refuses a connecting client with `network.refused`.

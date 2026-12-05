@@ -384,6 +384,15 @@ public protocol GesChangeRoute: AnyObject {
     /// - Throws: Any error, which is ignored: the target counts as ended. A `GesFatalRuntimeError` ends the frame, except
     ///   during a detach, which cannot fail.
     func unsubscribe(_ target: GesSubscriptionTarget) throws
+
+    /// Tells whether the route keeps the whole store of a type current without a subscription of the host, as the static
+    /// `subscribes` route of a network does (specs/Network.md#static-subscriptions); called when a script watches the cached
+    /// type.
+    ///
+    /// - Parameter typeName: The cached type the watch names.
+    /// - Returns: Whether the owner pushes every change of the store; such a store covers every watch of the type.
+    /// - Throws: Any error, which counts as false; a `GesFatalRuntimeError` ends the handler.
+    func subscribesStore(_ typeName: String) throws -> Bool
 }
 
 /// A writer's request that the owner undo a change request it applied (specs/HostRuntime.md#compensation), named by the

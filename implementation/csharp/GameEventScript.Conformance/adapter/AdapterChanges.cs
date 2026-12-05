@@ -280,7 +280,8 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink, IGesCompensationSin
         }).ToArray(),
     };
 
-    // Records each sent request with its operations, copied during the call; a route named `fail` throws.
+    // Records each sent request with its operations, copied during the call; a route named `fail` throws, and a route named
+    // `subscribed` keeps the whole store of each of its types current, like a static network subscription.
     private sealed class ScriptedRoute(AdapterChanges owner, string name) : IGesChangeRoute
     {
         public void Send(long transactionId, GesValue key, IReadOnlyList<GesChangeOperation> operations, bool overwrite)
@@ -315,6 +316,8 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink, IGesCompensationSin
             Record("unsubscribe", target);
             if (name == "fail") throw new InvalidOperationException("The scripted route fails.");
         }
+
+        public bool SubscribesStore(string typeName) => name == "subscribed";
 
         private void Record(string kind, GesSubscriptionTarget target)
             => owner._subscriptions.Add(new Dictionary<string, object> { ["event"] = kind, ["route"] = name, ["type"] = target.TypeName, ["target"] = target.ToString() });

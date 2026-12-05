@@ -401,6 +401,8 @@ public sealed partial class GesNetworkConnection
             if (target is not null) connection.SendUnsubscribe(target);
         }
 
+        public bool SubscribesStore(string typeName) => typeName is not null && connection.SubscribesStore(typeName);
+
         public void StoreChanged(string typeName, IReadOnlyList<GesHandle> created, IReadOnlyList<GesHandle> changed, IReadOnlyList<GesHandle> removed)
             => connection.PushChanges(typeName, created, changed, removed);
 

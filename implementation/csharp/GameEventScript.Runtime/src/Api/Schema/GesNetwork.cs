@@ -113,11 +113,12 @@ public sealed class GesNetworkOwner
 /// <summary>A network declaration: the routes of one client–server pair. Immutable; it can be bound any number of times.</summary>
 public sealed class GesNetwork
 {
-    internal GesNetwork(string name, GesNetworkRoute[] routes, GesNetworkOwner[] owners)
+    internal GesNetwork(string name, GesNetworkRoute[] routes, GesNetworkOwner[] owners, GesHandleType[] subscriptions)
     {
         Name = name;
         Routes = new GesReadOnlyArray<GesNetworkRoute>(routes);
         Owners = new GesReadOnlyArray<GesNetworkOwner>(owners);
+        Subscriptions = new GesReadOnlyArray<GesHandleType>(subscriptions);
     }
 
     /// <summary>Gets the declared name without the leading <c>:</c>.</summary>
@@ -128,6 +129,13 @@ public sealed class GesNetwork
 
     /// <summary>Gets the <c>owns</c> routes in ascending scalar order of the handle type's name; they have no route index.</summary>
     public GesReadOnlyArray<GesNetworkOwner> Owners { get; }
+
+    /// <summary>
+    /// Gets the handle types of the <c>subscribes</c> routes in ascending scalar order of their names: the stores the side
+    /// that does not own them subscribes to as a whole on every connection (specs/Network.md#static-subscriptions). They have
+    /// no route index.
+    /// </summary>
+    public GesReadOnlyArray<GesHandleType> Subscriptions { get; }
 
     /// <summary>Binds every route root with the same parameter values.</summary>
     /// <param name="parameters">The values of the parameters the roots reach, if they reach any.</param>
@@ -148,9 +156,11 @@ public sealed class GesNetwork
 /// </summary>
 public sealed class GesNetworkStore
 {
-    internal GesNetworkStore(int index, int channel, GesHandleType type, GesNetworkSide side, GesSchema view, GesBoundSchema boundView, bool sendsState, bool acceptsChanges)
+    internal GesNetworkStore(int index, int channel, GesHandleType type, GesNetworkSide side, GesSchema view, GesBoundSchema boundView, bool sendsState, bool acceptsChanges,
+        bool subscribed)
     {
         AcceptsChanges = acceptsChanges;
+        Subscribed = subscribed;
         Index = index;
         Channel = channel;
         Type = type;
@@ -185,17 +195,30 @@ public sealed class GesNetworkStore
     /// (<c>accepting changes from</c> on the route of the type or of its root).</summary>
     public bool AcceptsChanges { get; }
 
+    /// <summary>Gets whether the side that does not own the store subscribes to it as a whole on every connection
+    /// (<c>subscribes</c>, specs/Network.md#static-subscriptions).</summary>
+    public bool Subscribed { get; }
+
     // The stores of a network: every owned type with state in the order of the owns routes, then every type with state attached
-    // to an owned root that a route root or a store view reaches, by name. Each view is bound with the network's parameters.
+    // to an owned root that a route root, a store view or a subscribes route reaches, by name. Each view is bound with the
+    // network's parameters.
     internal static GesNetworkStore[] Collect(GesNetwork network, GesSchemaParameters parameters)
     {
         var owned = new Dictionary<GesResolvedHandle, GesNetworkOwner>();
         foreach (var owner in network.Owners) owned[owner.Handle.Resolved] = owner;
+        var subscribed = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var type in network.Subscriptions) subscribed.Add(type.Name);
         var declarations = new List<GesResolvedDeclaration>();
         foreach (var route in network.Routes) declarations.Add(route.Root.Declaration);
         foreach (var owner in network.Owners)
             if (owner.Handle.Resolved.State is { } state) declarations.Add(owner.Projection?.Declaration ?? state);
         var attached = new SortedDictionary<string, GesResolvedHandle>(StringComparer.Ordinal);
+        foreach (var type in network.Subscriptions)
+        {
+            var handle = type.Resolved;
+            if (handle.Attached && attached.TryAdd(handle.Name, handle)) declarations.Add(handle.State!);
+        }
+
         var visited = new HashSet<GesResolvedDeclaration>();
         for (var next = 0; next < declarations.Count; next++)
         {
@@ -212,14 +235,16 @@ public sealed class GesNetworkStore
         {
             if (owner.Handle.Resolved.State is not { } state) continue;
             var view = owner.Projection ?? state.Public;
-            stores.Add(new GesNetworkStore(stores.Count, routeCount + stores.Count + 1, owner.Handle, owner.Side, view, view.Bind(parameters), owner.SendsState, owner.AcceptsChanges));
+            stores.Add(new GesNetworkStore(stores.Count, routeCount + stores.Count + 1, owner.Handle, owner.Side, view, view.Bind(parameters), owner.SendsState, owner.AcceptsChanges,
+                subscribed.Contains(owner.Handle.Name)));
         }
 
         foreach (var handle in attached.Values)
         {
             var root = owned[handle.Root!];
             var view = handle.State!.Public;
-            stores.Add(new GesNetworkStore(stores.Count, routeCount + stores.Count + 1, handle.Public, root.Side, view, view.Bind(parameters), root.SendsState, root.AcceptsChanges));
+            stores.Add(new GesNetworkStore(stores.Count, routeCount + stores.Count + 1, handle.Public, root.Side, view, view.Bind(parameters), root.SendsState, root.AcceptsChanges,
+                subscribed.Contains(handle.Name)));
         }
 
         return stores.ToArray();
@@ -348,6 +373,7 @@ public sealed class GesBoundNetwork
                 .Append(GesSchemaCanonical.Hex(store.BoundView.BindingHash));
             if (store.SendsState) text.Append(" sending");
             if (store.AcceptsChanges) text.Append(" accepting");
+            if (store.Subscribed) text.Append(" subscribed");
             text.Append('\n');
         }
 
@@ -378,6 +404,7 @@ internal sealed partial class GesFileScope
             var seen = new HashSet<(bool, bool, GesResolvedDeclaration)>();
             foreach (var route in syntax.Routes)
             {
+                if (route.Subscribes) continue;
                 if (route.Owns)
                 {
                     var handle = Handle(route.Root, route.RootOffset);
@@ -448,8 +475,33 @@ internal sealed partial class GesFileScope
             }
 
             owners.Sort((left, right) => string.CompareOrdinal(left.Handle.Name, right.Handle.Name));
-            networks.Add(new GesNetwork(syntax.Name, routes.ToArray(), owners.ToArray()));
+            var subscriptions = Subscriptions(syntax, owners);
+            networks.Add(new GesNetwork(syntax.Name, routes.ToArray(), owners.ToArray(), subscriptions));
         }
+    }
+
+    // The handle types of the subscribes routes by name: each has state and the other side owns it, directly or through its root.
+    private GesHandleType[] Subscriptions(GesSchemaDeclarationSyntax syntax, List<GesNetworkOwner> owners)
+    {
+        var subscriptions = new List<GesHandleType>();
+        foreach (var route in syntax.Routes)
+        {
+            if (!route.Subscribes) continue;
+            var handle = Handle(route.Root, route.RootOffset);
+            var side = route.Server ? "server" : "client";
+            var owned = handle.Attached ? handle.Root! : handle;
+            if (owners.Find(owner => owner.Handle.Resolved == owned) is not { } owner)
+                throw Error(Code.InvalidRoute, route.RootOffset, $"No side owns '@{route.Root}'; a side subscribes only to a store the other side owns.");
+            if (owner.Side == (route.Server ? GesNetworkSide.Server : GesNetworkSide.Client))
+                throw Error(Code.InvalidRoute, route.RootOffset, $"The {side} owns '@{route.Root}'; it subscribes only to a store the other side owns.");
+            if (handle.State is null) throw Error(Code.InvalidHandle, route.RootOffset, $"'@{route.Root}' has no state to subscribe to.");
+            if (subscriptions.Exists(type => type.Name == route.Root))
+                throw Error(Code.DuplicateRoute, route.Offset, $"The network names '@{route.Root}' in two subscribes routes.");
+            subscriptions.Add(handle.Public);
+        }
+
+        subscriptions.Sort((left, right) => string.CompareOrdinal(left.Name, right.Name));
+        return subscriptions.ToArray();
     }
 
     // Every handle of the owned type the declaration reaches, at any depth, reads the party's projection or one that narrows

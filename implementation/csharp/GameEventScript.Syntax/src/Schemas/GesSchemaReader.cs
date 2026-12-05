@@ -306,13 +306,13 @@ internal sealed partial class GesSchemaSourceReader
                 var routes = new List<GesSchemaRouteSyntax>();
                 SkipSeparators();
                 if (_position < _text.Length && _text[_position] == '}') throw Failure("A network has at least one route.");
-                // Owns routes carry no payload and do not count towards the route limit.
+                // Owns and subscribes routes carry no payload and do not count towards the route limit.
                 var carrying = 0;
                 while (!Consume('}'))
                 {
                     var routeOffset = _position;
                     var route = ReadRoute();
-                    if (!route.Owns && ++carrying > MaximumRoutes) throw new SyntaxFailure(routeOffset, "A network has at most 64 routes.", Code.TooLarge);
+                    if (!route.Owns && !route.Subscribes && ++carrying > MaximumRoutes) throw new SyntaxFailure(routeOffset, "A network has at most 64 routes.", Code.TooLarge);
                     routes.Add(route);
                     EndEntry('}');
                     SkipSeparators();
@@ -654,7 +654,8 @@ internal sealed partial class GesSchemaSourceReader
     }
 
     // `client|server sends|publishes :Root|Message reliable|latest|bulk [at most every value]` or
-    // `client|server owns @Handle [as :Projection] [sending state] [accepting changes from client|server]` on one line.
+    // `client|server owns @Handle [as :Projection] [sending state] [accepting changes from client|server]` or
+    // `client|server subscribes @Handle` on one line.
     private GesSchemaRouteSyntax ReadRoute()
     {
         var offset = _position;
@@ -663,6 +664,15 @@ internal sealed partial class GesSchemaSourceReader
         SkipSpaces();
         var verbOffset = _position;
         var verb = ReadWord();
+        if (verb == "subscribes")
+        {
+            SkipSpaces();
+            var handleOffset = _position;
+            var handle = ReadHandleName();
+            SkipSpaces();
+            return new GesSchemaRouteSyntax { Server = side == "server", Subscribes = true, Root = handle, RootOffset = handleOffset, Offset = offset };
+        }
+
         if (verb == "owns")
         {
             SkipSpaces();
@@ -720,7 +730,7 @@ internal sealed partial class GesSchemaSourceReader
             };
         }
 
-        if (verb is not ("sends" or "publishes")) throw new SyntaxFailure(verbOffset, "Expected 'sends', 'publishes' or 'owns'.");
+        if (verb is not ("sends" or "publishes")) throw new SyntaxFailure(verbOffset, "Expected 'sends', 'publishes', 'owns' or 'subscribes'.");
         SkipSpaces();
         var rootOffset = _position;
         var isMessage = _position < _text.Length && _text[_position] != ':';

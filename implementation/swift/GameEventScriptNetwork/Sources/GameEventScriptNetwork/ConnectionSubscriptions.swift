@@ -20,6 +20,40 @@ extension GesNetworkConnection {
     /// connection as an answer does.
     public var storeListener: any GesStoreListener { changeEnd }
 
+    // Both sides once connected: each store of a subscribes route is subscribed as a whole under the reserved number 0
+    // (specs/Network.md#static-subscriptions). The owner serves it at once, or once own names the resolver; its initial state
+    // thus precedes every message the owner sends afterwards. The receiver's host counts nothing.
+    func startStaticSubscriptions() {
+        var index = 0
+        while index < storeLinks.count && state == .connected {
+            let link = storeLinks[index]
+            if link.store.subscribed {
+                if !link.owner {
+                    link.subscriptions[0] = (try! GesSubscriptionTarget.forStore(link.type.name), false)
+                } else if link.binding == nil {
+                    link.staticPending = true
+                } else {
+                    serveStaticSubscription(index, link)
+                }
+            }
+            index += 1
+        }
+    }
+
+    func serveStaticSubscription(_ index: Int, _ link: GesNetworkStoreLink) {
+        link.staticPending = false
+        _ = serving(link) { try subscribe(index, link, 0, try GesSubscriptionTarget.forStore(link.type.name)) }
+    }
+
+    // Receiver: whether the static subscription of a store keeps it current: declared before the handshake, afterwards while
+    // the owner has not refused it and the connection lasts.
+    func subscribesStore(_ typeName: String) -> Bool {
+        guard let store = network.findStore(typeName) else { return false }
+        let link = storeLinks[store.index]
+        if link.owner || !link.store.subscribed { return false }
+        return state != .connected && state != .closed || link.subscriptions[0] != nil
+    }
+
     // Receiver: sends a subscribe frame for a target of a store this side receives. False when the owner cannot be asked.
     func sendSubscribe(_ target: GesSubscriptionTarget) -> Bool {
         guard state == .connected, let store = network.findStore(target.typeName) else { return false }
@@ -187,7 +221,7 @@ extension GesNetworkConnection {
         var cursor = GesWireCursor(Array(message[1...]))
         let number = try cursor.readVarint()
         let answer = try cursor.readByte()
-        if !cursor.atEnd || answer > Self.subscriptionNotEnumerable || number == 0 || number > subscriptionNumber { return fail(GesNetworkCodes.malformed) }
+        if !cursor.atEnd || answer > Self.subscriptionNotEnumerable || number == 0 && !link.store.subscribed || number > subscriptionNumber { return fail(GesNetworkCodes.malformed) }
         // An answer to a subscription this side ended already is ignored.
         guard let subscription = link.subscriptions[number] else { return true }
         if answer == Self.subscriptionAccepted {
@@ -254,7 +288,8 @@ extension GesNetworkConnection {
         for index in 0..<storeLinks.count {
             let link = storeLinks[index]
             if link.owner { continue }
-            for number in link.subscriptions.keys where number > newest {
+            // Numbers above 0 rise across the stores; the static subscriptions share 0, the later store's counts as newer.
+            for number in link.subscriptions.keys where found < 0 || number >= newest {
                 newest = number
                 found = index
             }

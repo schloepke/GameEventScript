@@ -118,6 +118,20 @@ internal static class GesSchemaLayoutJson
                     json.EndArray();
                 }
 
+                if (network.Subscriptions.Count > 0)
+                {
+                    json.BeginArray("subscriptions");
+                    foreach (var subscription in network.Subscriptions)
+                    {
+                        json.BeginObject();
+                        json.String("side", subscription.Side);
+                        json.String("handle", subscription.Handle);
+                        json.EndObject();
+                    }
+
+                    json.EndArray();
+                }
+
                 json.EndObject();
             }
 

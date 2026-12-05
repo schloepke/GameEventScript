@@ -92,17 +92,22 @@ public final class GesNetwork: @unchecked Sendable {
     public let routes: [GesNetworkRoute]
     /// The `owns` routes in ascending scalar order of the handle type's name; they have no route index.
     public let owners: [GesNetworkOwner]
+    /// The handle types of the `subscribes` routes in ascending scalar order of their names: the stores the side that does
+    /// not own them subscribes to as a whole on every connection (specs/Network.md#static-subscriptions). They have no route
+    /// index.
+    public let subscriptions: [GesHandleType]
     // The state of each owner and the stores, taken while the schema set exists. The resolved declarations hold their
     // public descriptions only weakly, so these strong references keep a network bindable without its set.
     let ownerStates: [GesSchema?]
     let storePlans: [GesNetworkStore.Plan]
 
-    init(name: String, routes: [GesNetworkRoute], owners: [GesNetworkOwner]) {
+    init(name: String, routes: [GesNetworkRoute], owners: [GesNetworkOwner], subscriptions: [GesHandleType]) {
         self.name = name
         self.routes = routes
         self.owners = owners
+        self.subscriptions = subscriptions
         ownerStates = owners.map { $0.handle.resolved.state?.schema }
-        storePlans = GesNetworkStore.plan(routes, owners)
+        storePlans = GesNetworkStore.plan(routes, owners, subscriptions)
     }
 
     /// Binds every route root with the same parameter values.
@@ -134,9 +139,23 @@ public final class GesNetworkStore: @unchecked Sendable {
     /// Whether the owner takes change requests to the store's entries from the other side (`accepting changes from` on the
     /// route of the type or of its root).
     public let acceptsChanges: Bool
+    /// Whether the side that does not own the store subscribes to it as a whole on every connection (`subscribes`,
+    /// specs/Network.md#static-subscriptions).
+    public let subscribed: Bool
 
-    init(index: Int, channel: Int, type: GesHandleType, side: GesNetworkSide, view: GesSchema, boundView: GesBoundSchema, sendsState: Bool, acceptsChanges: Bool) {
+    init(
+        index: Int,
+        channel: Int,
+        type: GesHandleType,
+        side: GesNetworkSide,
+        view: GesSchema,
+        boundView: GesBoundSchema,
+        sendsState: Bool,
+        acceptsChanges: Bool,
+        subscribed: Bool
+    ) {
         self.acceptsChanges = acceptsChanges
+        self.subscribed = subscribed
         self.index = index
         self.channel = channel
         self.type = type
@@ -153,23 +172,42 @@ public final class GesNetworkStore: @unchecked Sendable {
         let view: GesSchema
         let sendsState: Bool
         let acceptsChanges: Bool
+        let subscribed: Bool
 
         func bind(_ index: Int, _ routeCount: Int, _ parameters: GesSchemaParameters) throws -> GesNetworkStore {
-            GesNetworkStore(index: index, channel: routeCount + index + 1, type: type, side: side, view: view, boundView: try view.bind(parameters: parameters), sendsState: sendsState, acceptsChanges: acceptsChanges)
+            GesNetworkStore(
+                index: index,
+                channel: routeCount + index + 1,
+                type: type,
+                side: side,
+                view: view,
+                boundView: try view.bind(parameters: parameters),
+                sendsState: sendsState,
+                acceptsChanges: acceptsChanges,
+                subscribed: subscribed
+            )
         }
     }
 
     // The stores of a network: every owned type with state in the order of the owns routes, then every type with state attached
-    // to an owned root that a route root or a store view reaches, by name. Runs while the schema set exists.
-    static func plan(_ routes: [GesNetworkRoute], _ owners: [GesNetworkOwner]) -> [Plan] {
+    // to an owned root that a route root, a store view or a subscribes route reaches, by name. Runs while the schema set exists.
+    static func plan(_ routes: [GesNetworkRoute], _ owners: [GesNetworkOwner], _ subscriptions: [GesHandleType]) -> [Plan] {
         var owned: [ObjectIdentifier: GesNetworkOwner] = [:]
         for owner in owners { owned[ObjectIdentifier(owner.handle.resolved)] = owner }
+        let subscribed = Set(subscriptions.map { $0.name })
         var declarations = routes.map { $0.root.declaration }
         for owner in owners {
             if let state = owner.handle.resolved.state { declarations.append(owner.projection?.declaration ?? state) }
         }
         var attached: [GesResolvedHandle] = []
         var attachedNames = Set<[UInt16]>()
+        for type in subscriptions {
+            let handle: GesResolvedHandle = type.resolved
+            if handle.attached, let state = handle.state, attachedNames.insert(Array(handle.name.utf16)).inserted {
+                attached.append(handle)
+                declarations.append(state)
+            }
+        }
         var visited = Set<ObjectIdentifier>()
         var next = 0
         while next < declarations.count {
@@ -185,11 +223,29 @@ public final class GesNetworkStore: @unchecked Sendable {
         var plans: [Plan] = []
         for owner in owners {
             guard let state = owner.handle.resolved.state else { continue }
-            plans.append(Plan(type: owner.handle, side: owner.side, view: owner.projection ?? state.schema!, sendsState: owner.sendsState, acceptsChanges: owner.acceptsChanges))
+            plans.append(
+                Plan(
+                    type: owner.handle,
+                    side: owner.side,
+                    view: owner.projection ?? state.schema!,
+                    sendsState: owner.sendsState,
+                    acceptsChanges: owner.acceptsChanges,
+                    subscribed: subscribed.contains(owner.handle.name)
+                )
+            )
         }
         for handle in attached {
             let root = owned[ObjectIdentifier(handle.root!)]!
-            plans.append(Plan(type: handle.publicType!, side: root.side, view: handle.state!.schema!, sendsState: root.sendsState, acceptsChanges: root.acceptsChanges))
+            plans.append(
+                Plan(
+                    type: handle.publicType!,
+                    side: root.side,
+                    view: handle.state!.schema!,
+                    sendsState: root.sendsState,
+                    acceptsChanges: root.acceptsChanges,
+                    subscribed: subscribed.contains(handle.name)
+                )
+            )
         }
         return plans
     }
@@ -264,6 +320,7 @@ public final class GesBoundNetwork: @unchecked Sendable {
             text += "store \(store.type.name) \(store.side == .client ? "client" : "server") \(store.view.name) \(GesSchemaCanonical.hex(store.boundView.bindingHash))"
             if store.sendsState { text += " sending" }
             if store.acceptsChanges { text += " accepting" }
+            if store.subscribed { text += " subscribed" }
             text += "\n"
         }
         canonicalForm = text
@@ -302,6 +359,7 @@ extension GesFileScope {
             var carried: [(syntax: GesSchemaRouteSyntax, root: GesResolvedDeclaration)] = []
             var seen: Set<String> = []
             for route in syntax.routes {
+                if route.subscribes { continue }
                 if route.owns {
                     let handle = try handle(route.root, route.rootOffset)
                     if handle.attached {
@@ -381,8 +439,31 @@ extension GesFileScope {
                 }
             }
             owners.sort { Array($0.handle.name.utf8).lexicographicallyPrecedes(Array($1.handle.name.utf8)) }
-            networks.append(GesNetwork(name: syntax.name, routes: routes, owners: owners))
+            networks.append(GesNetwork(name: syntax.name, routes: routes, owners: owners, subscriptions: try subscriptions(syntax, owners)))
         }
+    }
+
+    /// The handle types of the subscribes routes by name: each has state and the other side owns it, directly or through its root.
+    private func subscriptions(_ syntax: GesSchemaDeclarationSyntax, _ owners: [GesNetworkOwner]) throws -> [GesHandleType] {
+        var subscriptions: [GesHandleType] = []
+        for route in syntax.routes where route.subscribes {
+            let handle = try handle(route.root, route.rootOffset)
+            let side = route.server ? "server" : "client"
+            let owned = handle.attached ? handle.root! : handle
+            guard let owner = owners.first(where: { $0.handle.resolved === owned }) else {
+                throw error(Code.invalidRoute, route.rootOffset, "No side owns '@\(route.root)'; a side subscribes only to a store the other side owns.")
+            }
+            if owner.side == (route.server ? .server : .client) {
+                throw error(Code.invalidRoute, route.rootOffset, "The \(side) owns '@\(route.root)'; it subscribes only to a store the other side owns.")
+            }
+            if handle.state == nil { throw error(Code.invalidHandle, route.rootOffset, "'@\(route.root)' has no state to subscribe to.") }
+            if subscriptions.contains(where: { $0.name == route.root }) {
+                throw error(Code.duplicateRoute, route.offset, "The network names '@\(route.root)' in two subscribes routes.")
+            }
+            subscriptions.append(handle.publicType!)
+        }
+        subscriptions.sort { Array($0.name.utf8).lexicographicallyPrecedes(Array($1.name.utf8)) }
+        return subscriptions
     }
 
     /// Every handle of the owned type the declaration reaches, at any depth, reads the party's projection or one that

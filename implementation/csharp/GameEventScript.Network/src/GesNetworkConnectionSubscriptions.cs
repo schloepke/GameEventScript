@@ -38,6 +38,37 @@ public sealed partial class GesNetworkConnection
     /// </summary>
     public IGesStoreListener StoreListener => _changeEnd ??= new ChangeEnd(this);
 
+    // Both sides once connected: each store of a subscribes route is subscribed as a whole under the reserved number 0
+    // (specs/Network.md#static-subscriptions). The owner serves it at once, or once Own names the resolver; its initial state
+    // thus precedes every message the owner sends afterwards. The receiver's host counts nothing.
+    private void StartStaticSubscriptions()
+    {
+        for (var index = 0; index < _storeLinks.Length && State == GesNetworkState.Connected; index++)
+        {
+            var link = _storeLinks[index];
+            if (!link.Store.Subscribed) continue;
+            if (!link.Owner) link.Subscriptions[0] = (GesSubscriptionTarget.ForStore(link.Type.Name), false);
+            else if (link.Binding is null) link.StaticPending = true;
+            else ServeStaticSubscription(index, link);
+        }
+    }
+
+    private void ServeStaticSubscription(int index, Link link)
+    {
+        link.StaticPending = false;
+        Serving(link, () => Subscribe(index, link, 0, GesSubscriptionTarget.ForStore(link.Type.Name)));
+    }
+
+    // Receiver: whether the static subscription of a store keeps it current: declared before the handshake, afterwards while
+    // the owner has not refused it and the connection lasts.
+    private bool SubscribesStore(string typeName)
+    {
+        if (Network.FindStore(typeName) is not { } store) return false;
+        var link = _storeLinks[store.Index];
+        if (link.Owner || !link.Store.Subscribed) return false;
+        return State < GesNetworkState.Connected || link.Subscriptions.ContainsKey(0);
+    }
+
     // Receiver: sends a subscribe frame for a target of a store this side receives. False when the owner cannot be asked.
     private bool SendSubscribe(GesSubscriptionTarget target)
     {
@@ -230,7 +261,7 @@ public sealed partial class GesNetworkConnection
         var cursor = new GesWireCursor(message.Slice(1));
         var number = cursor.ReadVarint();
         var answer = cursor.ReadByte();
-        if (!cursor.AtEnd || answer > SubscriptionNotEnumerable || number == 0 || number > _subscriptionNumber) return Fail(GesNetworkCodes.Malformed);
+        if (!cursor.AtEnd || answer > SubscriptionNotEnumerable || number == 0 && !link.Store.Subscribed || number > _subscriptionNumber) return Fail(GesNetworkCodes.Malformed);
         // An answer to a subscription this side ended already is ignored.
         if (!link.Subscriptions.TryGetValue(number, out var subscription)) return true;
         if (answer == SubscriptionAccepted)
@@ -290,7 +321,8 @@ public sealed partial class GesNetworkConnection
             if (link.Owner || link.Subscriptions.Count == 0) continue;
             foreach (var number in link.Subscriptions.Keys)
             {
-                if (number <= newest) continue;
+                // Numbers above 0 rise across the stores; the static subscriptions share 0, the later store's counts as newer.
+                if (found >= 0 && number < newest) continue;
                 newest = number;
                 found = index;
             }

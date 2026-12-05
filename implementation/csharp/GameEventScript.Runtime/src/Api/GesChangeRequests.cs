@@ -474,6 +474,16 @@ public interface IGesChangeRoute
     /// <param name="target">The target the route accepted in <see cref="Subscribe"/>.</param>
     /// <remarks>An exception other than <see cref="GesFatalRuntimeException"/> is ignored; the target counts as ended.</remarks>
     void Unsubscribe(GesSubscriptionTarget target);
+
+    /// <summary>
+    /// Gets whether the route keeps the whole store of a type current without a subscription of the host, as the static
+    /// <c>subscribes</c> route of a network does (specs/Network.md#static-subscriptions); called when a script watches the
+    /// cached type.
+    /// </summary>
+    /// <param name="typeName">The cached type the watch names.</param>
+    /// <returns>Whether the owner pushes every change of the store; such a store covers every watch of the type.</returns>
+    /// <remarks>An exception other than <see cref="GesFatalRuntimeException"/> counts as <see langword="false"/>.</remarks>
+    bool SubscribesStore(string typeName);
 }
 
 /// <summary>

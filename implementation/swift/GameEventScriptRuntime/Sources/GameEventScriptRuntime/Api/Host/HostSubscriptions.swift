@@ -150,6 +150,12 @@ extension GameEventScriptHost {
         for (target, entry) in ended { try Self.endAtRoute(entry.route, target) }
     }
 
+    // Whether the route keeps the whole store of a cached type current on its own (a static subscription of a network); a
+    // failing route counts as false.
+    static func routeSubscribesStore(_ route: any GesChangeRoute, _ typeName: String) throws(GesRuntimeError) -> Bool {
+        do { return try route.subscribesStore(typeName) } catch let fault as any GesFatalRuntimeError { throw GesRuntimeError(diagnostic: fault.diagnostic) } catch { return false }
+    }
+
     // Whether a subscription the host holds covers a watch of a cached type: a store subscription covers everything, a root
     // subscription the root's parts and entries, an entry subscription the entry.
     func subscriptionCovers(_ typeName: String, _ mode: GesWatchMode, _ key: GesHandle?) -> Bool {

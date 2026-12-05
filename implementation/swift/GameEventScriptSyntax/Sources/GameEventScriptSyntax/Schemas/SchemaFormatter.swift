@@ -82,6 +82,10 @@
             case .network:
                 output += "network :\(declaration.name) as {\n"
                 for route in declaration.routes {
+                    if route.subscribes {
+                        output += "  \(route.server ? "server" : "client") subscribes @\(route.root)\n"
+                        continue
+                    }
                     if route.owns {
                         output += "  \(route.server ? "server" : "client") owns @\(route.root)"
                         if !route.projection.isEmpty { output += " as :\(route.projection)" }

@@ -1606,7 +1606,7 @@ extension GameEventScriptHost {
                     : .entry
         // A cached type fires only from the owner's pushes, so the host must hold a subscription that covers the watch
         // (specs/HostRuntime.md#subscriptions).
-        if cached != nil && !subscriptionCovers(typeName, mode, key) { return false }
+        if let cached, !subscriptionCovers(typeName, mode, key), try !Self.routeSubscribesStore(cached.route, typeName) { return false }
         // Only a filtered projection changes what fires; an unfiltered one sees every entry.
         var view: GesSchema?
         if !projection.isEmpty {

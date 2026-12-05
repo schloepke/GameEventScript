@@ -297,6 +297,8 @@ public sealed partial class GesNetworkConnection
         if (!cursor.AtEnd || answer > SubscriptionNotEnumerable || number == 0 && !link.Store.Subscribed || number > _subscriptionNumber) return Fail(GesNetworkCodes.Malformed);
         // An answer to a subscription this side ended already is ignored.
         if (!link.Subscriptions.TryGetValue(number, out var subscription)) return true;
+        // The owner answers each subscription once; a second answer to an accepted one is malformed.
+        if (subscription.Accepted) return Fail(GesNetworkCodes.Malformed);
         if (answer == SubscriptionAccepted)
         {
             link.Subscriptions[number] = (subscription.Target, true);
@@ -308,7 +310,7 @@ public sealed partial class GesNetworkConnection
                 return true;
             }
 
-            return ReserveEvent(GesNetworkEventKind.None, index, 0, Counter.None, string.Empty, string.Empty, false, -1, 0, 0, out _, new AcceptedSubscription(subscription.Target))
+            return ReserveEvent(GesNetworkEventKind.None, index, 0, Counter.None, string.Empty, string.Empty, false, -1, 0, 0, out _, new AcceptedSubscription(number, subscription.Target))
                 || Fail(GesNetworkCodes.QueueFull);
         }
 
@@ -318,10 +320,19 @@ public sealed partial class GesNetworkConnection
     }
 
     // An accepted answer that waits in the event queue behind the events received before it; taking it reports it to the
-    // receiving host and yields no event.
-    private sealed class AcceptedSubscription(GesSubscriptionTarget target)
+    // receiving host and yields no event, unless the subscription ended in the meantime.
+    private sealed class AcceptedSubscription(ulong number, GesSubscriptionTarget target)
     {
+        public ulong Number { get; } = number;
+
         public GesSubscriptionTarget Target { get; } = target;
+    }
+
+    // Receiver: takes a waiting acceptance from the event queue and reports it when its subscription still lasts.
+    private void TakeAcceptedSubscription(int index, AcceptedSubscription accepted)
+    {
+        if (_storeLinks[index].Subscriptions.TryGetValue(accepted.Number, out var subscription) && subscription.Accepted)
+            ReceivingHost?.AcceptSubscription(accepted.Target);
     }
 
     // Receiver: a refusal ends the subscription in the receiving host itself; the event informs the embedding.

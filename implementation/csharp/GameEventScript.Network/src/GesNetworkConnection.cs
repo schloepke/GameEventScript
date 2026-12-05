@@ -520,6 +520,14 @@ public sealed partial class GesNetworkConnection
     /// <returns>The event, or one of kind <see cref="GesNetworkEventKind.None"/> when none is pending.</returns>
     public GesNetworkEvent NextEvent()
     {
+        // A waiting acceptance yields no event: it is reported to the receiving host and the next entry is taken.
+        while (_eventHead < _eventCount && _events[_eventHead].Item is AcceptedSubscription accepted)
+        {
+            var route = _events[_eventHead].Route;
+            _events[_eventHead++] = default;
+            TakeAcceptedSubscription(route, accepted);
+        }
+
         if (_eventHead == _eventCount)
         {
             _eventHead = _eventCount = 0;
@@ -530,12 +538,6 @@ public sealed partial class GesNetworkConnection
         CompactEvents();
 
         ref readonly var entry = ref _events[_eventHead++];
-        if (entry.Item is AcceptedSubscription accepted)
-        {
-            _events[_eventHead - 1] = default;
-            ReceivingHost?.AcceptSubscription(accepted.Target);
-            return NextEvent();
-        }
 
         if (entry.Counter == Counter.Pending) _pending -= entry.Length;
         else if (entry.Counter == Counter.Bulk) _pendingBulk -= entry.Length;

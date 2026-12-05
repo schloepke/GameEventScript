@@ -248,6 +248,8 @@ extension GesNetworkConnection {
         if !cursor.atEnd || answer > Self.subscriptionNotEnumerable || number == 0 && !link.store.subscribed || number > subscriptionNumber { return fail(GesNetworkCodes.malformed) }
         // An answer to a subscription this side ended already is ignored.
         guard let subscription = link.subscriptions[number] else { return true }
+        // The owner answers each subscription once; a second answer to an accepted one is malformed.
+        if subscription.accepted { return fail(GesNetworkCodes.malformed) }
         if answer == Self.subscriptionAccepted {
             link.subscriptions[number] = (subscription.target, true)
             // The initial state arrived before the answer; the receiving host takes its filtered watches' membership from it
@@ -256,13 +258,19 @@ extension GesNetworkConnection {
                 receivingHost?.acceptSubscription(subscription.target)
                 return true
             }
-            // An accepted answer waits in the event queue as an event of kind none; taking it reports it and yields no event.
-            return reserveEvent(.none, index, 0, .none, "", "", false, -1, 0, 0, subscription: subscription.target) != nil || fail(GesNetworkCodes.queueFull)
+            // An accepted answer waits in the event queue as an event of kind none whose total holds the subscription number;
+            // taking it reports it, unless the subscription ended in the meantime, and yields no event.
+            return reserveEvent(.none, index, 0, .none, "", "", false, -1, 0, Int64(bitPattern: number), subscription: subscription.target) != nil || fail(GesNetworkCodes.queueFull)
         }
 
         link.subscriptions.removeValue(forKey: number)
         let refusal: GesSubscriptionRefusal = answer == Self.subscriptionLimit ? .limit : answer == Self.subscriptionNotVisible ? .notVisible : .notEnumerable
         return addSubscriptionRefused(index, subscription.target, refusal)
+    }
+
+    // Receiver: takes a waiting acceptance from the event queue and reports it when its subscription still lasts.
+    func takeAcceptedSubscription(_ index: Int, _ number: UInt64, _ target: GesSubscriptionTarget) {
+        if storeLinks[index].subscriptions[number]?.accepted == true { receivingHost?.acceptSubscription(target) }
     }
 
     // Receiver: a refusal ends the subscription in the receiving host itself; the event informs the embedding.

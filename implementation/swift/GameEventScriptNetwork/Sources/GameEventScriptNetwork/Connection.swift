@@ -700,6 +700,14 @@ public final class GesNetworkConnection {
             retired.deallocate()
             retiredArena = nil
         }
+        // A waiting acceptance yields no event: it is reported to the receiving host and the next entry is taken.
+        while eventHead < events.count, events[eventHead].kind == .none, let accepted = events[eventHead].subscription {
+            let route = events[eventHead].route
+            let number = UInt64(bitPattern: events[eventHead].total)
+            events[eventHead].subscription = nil
+            eventHead += 1
+            takeAcceptedSubscription(route, number, accepted)
+        }
         if eventHead == events.count {
             eventHead = 0
             events.removeAll(keepingCapacity: true)
@@ -720,11 +728,6 @@ public final class GesNetworkConnection {
         compactEvents()
         let entry = events[eventHead]
         eventHead += 1
-        if entry.kind == .none, let accepted = entry.subscription {
-            events[eventHead - 1].subscription = nil
-            receivingHost?.acceptSubscription(accepted)
-            return nextEvent()
-        }
         if entry.counter == .pending {
             pending -= Int64(entry.length)
         } else if entry.counter == .bulk {

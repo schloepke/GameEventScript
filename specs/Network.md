@@ -654,7 +654,8 @@ the changes they carry fire before the acceptance; a refusal ends the subscripti
 with the store index, the target and the refusal (`limit`, `notVisible` or `notEnumerable`). The connection has already
 passed the refusal to `RefuseSubscription` of its `ReceivingHost` (Swift `receivingHost`, held weakly), the host whose
 change route it is, so the event only informs the embedding, which does not pass it on. An answer to a subscription the
-receiver ended already is ignored. The receiver counts the pages of a pushed frame toward the store bytes, making room
+receiver ended already is ignored, and an acceptance still waiting in the event queue when its subscription ends is
+dropped. The receiver counts the pages of a pushed frame toward the store bytes, making room
 for each page as an apply does (below), and applies the final page as one state. The `storeUpdated` event of an apply
 carries the *changes* its host reports to `ReportChanges` for the watches of the cache, in handle order: a pushed frame
 creates, changes and removes entries; any other arrival changes only an entry the cache held at another content hash
@@ -1228,7 +1229,7 @@ compensation frame sent by the owner or an answer sent by the receiver is a kind
 A subscribe frame whose number is not above every earlier one, with an unknown target byte, a root target on a type
 without a part, a malformed identity or bytes left over, and an unsubscribe frame with a number above every subscribe
 frame's or bytes left over close the owner with `network.malformed`. A subscription answer with a number of 0 or above
-every subscribe frame's, an unknown answer or bytes left over, and a pushed frame without its final byte or with one
+every subscribe frame's or of a subscription the owner accepted already, an unknown answer or bytes left over, and a pushed frame without its final byte or with one
 other than `0` and `1` close the receiver with `network.malformed`; the entries of a pushed frame follow the rules of
 an entries frame.
 

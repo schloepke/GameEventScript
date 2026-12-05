@@ -28,6 +28,28 @@ final class NetworkSubscriptionTests: XCTestCase {
 
     private func drones() throws -> GesSubscriptionTarget { try .forStore("Drone") }
 
+    func testTheCacheViewIsNet() throws {
+        func unit(_ id: String) throws -> GesHandle { try GesHandle(typeName: "Unit", id: .text(id)) }
+
+        func names(_ handles: [GesHandle]) -> String { handles.map { $0.id.asText }.joined(separator: ",") }
+
+        // Added and evicted: never held. Changed and evicted: evicted only. Removed and evicted: removed only.
+        let update = GesNetworkStoreUpdate.net(
+            [],
+            [try unit("a"), try unit("b")],
+            [try unit("c"), try unit("d")],
+            [try unit("e")],
+            [try unit("e"), try unit("c"), try unit("a"), try unit("f")]
+        )
+        XCTAssertEqual(names(update.added), "b")
+        XCTAssertEqual(names(update.changed), "d")
+        XCTAssertEqual(names(update.removed), "e")
+        XCTAssertEqual(names(update.evicted), "c,f")
+
+        let plain = GesNetworkStoreUpdate.net([], [try unit("a")], [try unit("b")], [try unit("c")], [])
+        XCTAssertEqual("\(names(plain.added))|\(names(plain.changed))|\(names(plain.removed))|\(names(plain.evicted))", "a|b|c|")
+    }
+
     func testTheLimitsHaveDefaultsAndRanges() throws {
         let defaults = GesNetworkOptions()
         XCTAssertEqual(defaults.maxSubscriptions, 256)

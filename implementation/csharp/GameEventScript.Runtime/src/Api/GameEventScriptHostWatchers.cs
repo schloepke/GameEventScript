@@ -56,12 +56,7 @@ public sealed partial class GameEventScriptHost
         if (projection.Length > 0)
         {
             if (transaction || mode == GesWatchMode.Parts || type!.FindProjection(projection) is not { } found) return false;
-            if (found.Declaration.IsFiltered)
-            {
-                // Membership in a filtered view of a cache is not tracked yet.
-                if (store is null) return false;
-                view = found;
-            }
+            if (found.Declaration.IsFiltered) view = found;
         }
 
         SortedSet<GesHandle>? members = null;
@@ -71,10 +66,10 @@ public sealed partial class GameEventScriptHost
             if (mode == GesWatchMode.Store)
             {
                 // The members at watch start, from the entries the store lists; a store that lists none cannot be watched.
-                if (StoreMembers(store!, view) is not { } listed) return false;
+                if (StoreMembers(typeName, view) is not { } listed) return false;
                 members = listed;
             }
-            else member = InView(store!, view, key!) == true;
+            else member = InView(typeName, view, key!) == true;
         }
 
         // What already holds: a transaction's outcome, an absent entry's removal, a present entry's creation.
@@ -232,7 +227,7 @@ public sealed partial class GameEventScriptHost
                 if (!ReferenceEquals(change.Store, store) || !Matches(watcher, change.Key)) continue;
                 if (watcher.View is { } view)
                 {
-                    FireView(watcher, store, view, change);
+                    FireView(watcher, store.Type.Name, view, change.Key, change.Kind == GesStoreEventKind.Remove);
                     continue;
                 }
 
@@ -273,6 +268,12 @@ public sealed partial class GameEventScriptHost
                 var change = ordered[index];
                 if (!string.Equals(change.Handle.TypeName, watcher.TypeName, StringComparison.Ordinal) || !Matches(watcher, change.Handle)) continue;
                 var removal = change.Kind == GesHandleChangeKind.Removed;
+                if (watcher.View is { } view)
+                {
+                    FireView(watcher, watcher.TypeName, view, change.Handle, removal);
+                    continue;
+                }
+
                 var fires = watcher.Condition switch
                 {
                     GesWatchCondition.Change => !removal,
@@ -288,14 +289,14 @@ public sealed partial class GameEventScriptHost
     }
 
     // Through a filtered projection an entry enters the view with a creation, leaves it with a removal and changes while it
-    // stays a member (specs/HostRuntime.md#deferred-sends). An entry whose state the source hides keeps its membership.
-    private void FireView(GesWatcher watcher, GesInternalStore store, GesSchema view, GesStoreEvent change)
+    // stays a member (specs/HostRuntime.md#deferred-sends). An entry whose state the source hides keeps its membership. A
+    // cache's membership follows what the cache applied; an eviction reports nothing, so it never leaves the view.
+    private void FireView(GesWatcher watcher, string typeName, GesSchema view, GesHandle key, bool removed)
     {
-        var key = change.Key;
         var was = watcher.Members is { } members ? members.Contains(key) : watcher.Member;
         bool now;
-        if (change.Kind == GesStoreEventKind.Remove) now = false;
-        else if (InView(store, view, key) is { } known) now = known;
+        if (removed) now = false;
+        else if (InView(typeName, view, key) is { } known) now = known;
         else return;
         if (!was && !now) return;
         if (watcher.Members is { } kept)
@@ -317,12 +318,14 @@ public sealed partial class GameEventScriptHost
     }
 
     // Whether an entry passes a filtered projection's rules with its current state: null when the source hides it or fails,
-    // which a runtime error reports.
-    private bool? InView(GesInternalStore store, GesSchema view, GesHandle key)
+    // which a runtime error reports. A cache answers from what it holds; an entry it does not hold is no member and is not
+    // requested.
+    private bool? InView(string typeName, GesSchema view, GesHandle key)
     {
-        if (!HandleResolvers.TryGetValue(store.Type.Name, out var binding)) return null;
+        if (!HandleResolvers.TryGetValue(typeName, out var binding)) return null;
         try
         {
+            if (binding.Resolver.Authority == GesHandleAuthority.Cache && binding.Resolver.Contains(key.WithView(default, "")) == false) return false;
             var state = GesHandleStates.Resolve(binding, _watchResolveCall ??= new GesHandleResolveCall(), key.WithView(default, ""), null, 0);
             if (state.NotVisible) return null;
             return !state.State.IsNothing && !GesSchemaValues.Project(view.Declaration, state.State).IsNothing;
@@ -337,9 +340,9 @@ public sealed partial class GameEventScriptHost
     }
 
     // The entries of a store that pass a filtered projection's rules; null when the store cannot list its entries.
-    private SortedSet<GesHandle>? StoreMembers(GesInternalStore store, GesSchema view)
+    private SortedSet<GesHandle>? StoreMembers(string typeName, GesSchema view)
     {
-        if (!HandleResolvers.TryGetValue(store.Type.Name, out var binding)) return null;
+        if (!HandleResolvers.TryGetValue(typeName, out var binding)) return null;
         IReadOnlyList<GesHandle>? handles;
         try { handles = GesHandleStates.Handles(binding, null); }
         catch (GesFatalRuntimeException) { throw; }
@@ -347,7 +350,7 @@ public sealed partial class GameEventScriptHost
         if (handles is null) return null;
         var members = new SortedSet<GesHandle>();
         for (var index = 0; index < handles.Count; index++)
-            if (InView(store, view, handles[index]) == true) members.Add(handles[index].WithView(default, ""));
+            if (InView(typeName, view, handles[index]) == true) members.Add(handles[index].WithView(default, ""));
         return members;
     }
 

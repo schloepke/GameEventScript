@@ -457,3 +457,83 @@ steps:
         - { name: target, value: { type: ":Handle", value: "@Target:3" } }
     local: [{ name: Out, args: [{ name: w1, value: { type: ":Boolean", value: true } }, { name: w2, value: { type: ":Boolean", value: true } }] }]
 ```
+
+---
+
+## Test: a watch through a filtered projection of a cache follows what the cache applies
+
+A filtered projection of a cached type is watched like the type: the watch reports `true` only while a subscription
+covers it, and the changes the embedding reports of the cache move entries into and out of the view. `@Target:3` rises
+into `:Strong` and is a creation, `@Target:4` changes inside it, and `@Target:5`, removed by the owner, leaves it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: cache-watch-filtered-projection
+sources:
+  - name: main.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nprojection :Strong of :Contact as { label, strength } where strength > 50\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  resolvers: [Target]
+  caches: [Target]
+  held: ["@Target:3", "@Target:4", "@Target:5"]
+  access: { Target: acceptsChanges }
+  routes: { Target: owner }
+  lists:
+    - type: "Target"
+      handles: ["@Target:3", "@Target:4", "@Target:5"]
+  answers:
+    - { handle: "@Target:3", record: ":Record('Contact', [label: 'Alpha', strength: 20])" }
+    - { handle: "@Target:4", record: ":Record('Contact', [label: 'Beta', strength: 80])" }
+    - { handle: "@Target:5", record: ":Record('Contact', [label: 'Gamma', strength: 60])" }
+stepActions:
+  report:
+    - reportChanges:
+        - { handle: "@Target:3", kind: changed, record: ":Record('Contact', [label: 'Alpha', strength: 70])" }
+        - { handle: "@Target:4", kind: changed, record: ":Record('Contact', [label: 'Beta', strength: 90])" }
+        - { handle: "@Target:5", kind: removed }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on Go {
+  let before be emit on creation of @Target(:Strong) Entered()
+  subscribe @Target
+  let enter be emit on every creation of @Target(:Strong) as entered named 'enter' Entered(target: entered)
+  let leave be emit on every removal of @Target(:Strong) as left named 'leave' Left(target: left)
+  let change be emit on every change of @Target(:Strong) as changed named 'change' Changed(target: changed)
+  emit Out(before: before, enter: enter, leave: leave, change: change)
+}
+on Tick {}
+on Entered(target as @Target) {}
+on Left(target as @Target) {}
+on Changed(target as @Target) {}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| go | Go | completion | |
+| report | Tick | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  go:
+    local: [{ name: Out, args: [{ name: before, value: { type: ":Boolean", value: false } }, { name: enter, value: { type: ":Boolean", value: true } }, { name: leave, value: { type: ":Boolean", value: true } }, { name: change, value: { type: ":Boolean", value: true } }] }]
+    subscriptions: [{ event: subscribe, route: owner, type: Target, target: "@Target" }]
+  report:
+    local:
+      - { name: Entered, args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }] }
+      - { name: Left, args: [{ name: target, value: { type: ":Handle", value: "@Target:5" } }] }
+      - { name: Changed, args: [{ name: target, value: { type: ":Handle", value: "@Target:4" } }] }
+    subscriptions: []
+```

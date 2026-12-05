@@ -648,7 +648,7 @@ public sealed partial class GesNetworkConnection
     {
         var update = changes is null && added is null && changed is null && removed is null && _storeEvicted.Count == 0
             ? null
-            : new GesNetworkStoreUpdate([.. changes ?? []], [.. added ?? []], [.. changed ?? []], [.. removed ?? []], [.. _storeEvicted]);
+            : GesNetworkStoreUpdate.Net([.. changes ?? []], [.. added ?? []], [.. changed ?? []], [.. removed ?? []], [.. _storeEvicted]);
         _storeEvicted.Clear();
         return ReserveEvent(GesNetworkEventKind.StoreUpdated, index, 0, Counter.None, string.Empty, string.Empty, false, -1, 0, 0, out _, update) || Fail(GesNetworkCodes.QueueFull);
     }

@@ -249,8 +249,12 @@ the host's own subscriptions; a closed connection releases them. A [reset](#host
 
 **Watches.** A watch of a type the host caches through a route ([Deferred sends](#deferred-sends)) is set up only
 while a subscription of the host covers it: a store subscription covers every watch of the type, a root subscription the
-watches of that root's parts and of its entries, and an entry subscription a watch of that entry. A watch through a
-filtered [projection](Schemas.md#projections) on a cache is not set up, since the cache holds whole entries only.
+watches of that root's parts and of its entries, and an entry subscription a watch of that entry. A covered watch
+through a filtered [projection](Schemas.md#projections) keeps its [membership](#deferred-sends) from what the cache holds
+and never asks the owner: an entry the cache does not hold (`Contains` answers false) is outside the view, so a store watch
+starts with the listed entries the cache holds that pass the rules, a reported change tests the rules on the cached state,
+and a reported removal, which also stands for an owner's `notVisible`, leaves the view. An eviction is not reported and
+fires nothing; the evicted entry simply is no member when a later report names it again.
 The cache's changes reach the watches through `ReportChanges` (Swift `reportChanges(_:)`): the embedding reports the
 changes a connection applied to a cache of a type the host caches through a route, and the next frame forgets the
 states read of those entries and fires the watches of the cache, sends in setup order and entries in key order, as for a

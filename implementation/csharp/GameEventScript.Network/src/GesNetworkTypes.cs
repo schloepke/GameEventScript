@@ -377,6 +377,19 @@ internal sealed class GesNetworkStoreUpdate(
     internal GesHandle[] Removed { get; } = removed;
 
     internal GesHandle[] Evicted { get; } = evicted;
+
+    // Makes a net cache view (specs/Network.md#cache-updates): the lists compare the cache before the apply with after it, so
+    // an identity is in one list at most. An entry added and evicted by the same apply was never held, a changed entry that
+    // is evicted is evicted only, and a removed one is removed only. The lists other than evicted are in handle order.
+    internal static GesNetworkStoreUpdate Net(GesHandleChange[] changes, GesHandle[] added, GesHandle[] changed, GesHandle[] removed, GesHandle[] evicted)
+    {
+        if (evicted.Length == 0) return new GesNetworkStoreUpdate(changes, added, changed, removed, evicted);
+        Array.Sort(evicted);
+        var kept = Array.FindAll(evicted, handle => !Holds(added, handle) && !Holds(removed, handle));
+        return new GesNetworkStoreUpdate(changes, Array.FindAll(added, handle => !Holds(evicted, handle)), Array.FindAll(changed, handle => !Holds(evicted, handle)), removed, kept);
+    }
+
+    private static bool Holds(GesHandle[] sorted, GesHandle handle) => Array.BinarySearch(sorted, handle) >= 0;
 }
 
 /// <summary>The limits and transport of one connection. Values are checked when a connection is created.</summary>

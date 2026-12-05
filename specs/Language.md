@@ -745,8 +745,10 @@ cache, a type with no source and a type without a state are not owned.
 **Cached stores.** A type served by a cache behind a route to its owner can be watched only while the host holds a
 [subscription](#subscriptions) that covers the watch, since only the owner's pushes change the cache: a store
 subscription covers every watch of the type, a root subscription the watches of that root's parts and of each of its
-entries, and an entry subscription the watches of that entry. Otherwise, and through a filtered projection, the send
-yields false.
+entries, and an entry subscription the watches of that entry. Otherwise the send yields false. Through a filtered
+projection a covered watch follows what the cache applies: an entry that enters the view is a creation, one that leaves
+it, is removed or becomes invisible to the host is a removal, and a change inside the view is a change; an eviction never
+fires.
 
 Where the compiler knows the operand's type and it is wrong (an outcome of a non-`@Transaction`, `change`, `creation`
 or `removal` of a non-handle, of `@Transaction` or of a type without a state), the send is `validate.invalidWatch`; after `let y be x` the type is not known

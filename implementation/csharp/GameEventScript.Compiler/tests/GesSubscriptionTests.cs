@@ -17,6 +17,12 @@ public sealed class GesSubscriptionTests
         handle @Target of :Contact with id :Number integer between 0 and 65535
         """;
 
+    private const string Strong = """
+        schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }
+        handle @Target of :Contact with id :Number integer between 0 and 65535
+        projection :Strong of :Contact as { label, strength } where strength > 50
+        """;
+
     private const string Counter = """
         module main
         on Sub { emit Out(value: subscribe @Target) }
@@ -201,6 +207,72 @@ public sealed class GesSubscriptionTests
         CollectionAssert.AreEqual(new[] { "7" }, seen);
     }
 
+    [TestMethod]
+    public void AFilteredWatchOfACacheFollowsWhatTheCacheApplies()
+    {
+        var types = GesSchemaSet.Parse([new GesSchemaSource("strong.gess", Strong)]).HandleTypes;
+        var cache = new Cache();
+        cache.Held[Id(3)] = Contact("Alpha", 20);
+        cache.Held[Id(4)] = Contact("Bravo", 80);
+        cache.Held[Id(5)] = Contact("Gamma", 60);
+        var host = GameEventScriptHost.CreateBuilder().WithHandleResolver(types[0], cache).WithChangeRoute(types[0], new Route()).Build();
+        host.Load(new GesProgramBuilder().WithHandleTypes(types, GesHandleAccess.Cached).AddScript("""
+            module main
+            on Go {
+              let before be emit on creation of @Target(:Strong) Early()
+              subscribe @Target
+              let enter be emit on every creation of @Target(:Strong) as entered named 'enter' Entered(target: entered)
+              let leave be emit on every removal of @Target(:Strong) as left named 'leave' Left(target: left)
+              let change be emit on every change of @Target(:Strong) as changed named 'change' Changed(target: changed)
+              emit Out(value: before)
+              emit Out(value: enter and leave and change)
+            }
+            on Early {}
+            on Entered(target as @Target(:Strong) resolved) { emit Out(value: 'enter ' + target.label) }
+            on Left(target as @Target(:Strong)) { emit Out(value: 'leave') }
+            on Changed(target as @Target(:Strong) resolved) { emit Out(value: 'change ' + target.label) }
+            """).Compile());
+        Assert.AreEqual(GesStartState.Ready, host.Start().State);
+        var seen = Listen(host);
+
+        // Without a covering subscription the watch is not set up; with one it is.
+        Send(host, "Go");
+        CollectionAssert.AreEqual(new[] { "false", "true" }, seen);
+
+        // Entering the view is a creation, a change inside it a change, a removal by the owner leaving it.
+        seen.Clear();
+        cache.Held[Id(3)] = Contact("Alpha", 70);
+        cache.Held[Id(4)] = Contact("Bravo", 90);
+        cache.Held.Remove(Id(5));
+        host.ReportChanges([new(GesHandleChangeKind.Changed, Target(3)), new(GesHandleChangeKind.Changed, Target(4)), new(GesHandleChangeKind.Removed, Target(5))]);
+        host.RunToCompletion();
+        CollectionAssert.AreEqual(new[] { "enter Alpha", "leave", "change Bravo" }, seen);
+
+        // An eviction reports nothing and never leaves the view; the evicted entry is no member of a later change either.
+        seen.Clear();
+        cache.Held.Remove(Id(4));
+        host.ReportChanges([]);
+        host.RunToCompletion();
+        Assert.IsEmpty(seen);
+        cache.Held[Id(3)] = Contact("Able", 75);
+        host.ReportChanges([new(GesHandleChangeKind.Changed, Target(3))]);
+        host.RunToCompletion();
+        CollectionAssert.AreEqual(new[] { "change Able" }, seen);
+
+        // Leaving the filter by a change is a removal.
+        seen.Clear();
+        cache.Held[Id(3)] = Contact("Able", 10);
+        host.ReportChanges([new(GesHandleChangeKind.Changed, Target(3))]);
+        host.RunToCompletion();
+        CollectionAssert.AreEqual(new[] { "leave" }, seen);
+    }
+
+    private static GesHandle Target(long id) => GesHandle.Create("Target", Id(id));
+
+    private static GesValue Id(long id) => GesValue.GesInteger(id);
+
+    private static GesValue Contact(string label, long strength) => GesValue.GesRecord("Contact", ("label", GesValue.GesText(label)), ("strength", GesValue.GesInteger(strength)));
+
     private static (GameEventScriptHost Host, Route Route, Errors Observer, List<GesProgramInstance> Instances, List<string> Seen) Start(params string[] scripts)
     {
         var route = new Route();
@@ -273,6 +345,24 @@ public sealed class GesSubscriptionTests
         public void Resolve(GesHandleResolveCall call) => throw new InvalidOperationException("The owner is offline.");
 
         public IReadOnlyList<GesHandle>? Handles(GesHandle? root) => throw new InvalidOperationException("The owner is offline.");
+    }
+
+    // A network cache: it answers only the entries it holds, whatever view a read names, and lists them.
+    private sealed class Cache : IGesHandleResolver
+    {
+        public Dictionary<GesValue, GesValue> Held { get; } = [];
+
+        public GesHandleAuthority Authority => GesHandleAuthority.Cache;
+
+        public void Resolve(GesHandleResolveCall call)
+        {
+            if (Held.TryGetValue(call.Handle.Id, out var state)) call.SetState(state);
+            else call.SetMissing();
+        }
+
+        public bool? Contains(GesHandle handle) => Held.ContainsKey(handle.Id);
+
+        public IReadOnlyList<GesHandle>? Handles(GesHandle? root) => [.. Held.Keys.Select(id => GesHandle.Create("Target", id))];
     }
 
     private sealed class Owner : IGesHandleResolver

@@ -14,6 +14,12 @@ final class SubscriptionTests: XCTestCase {
         handle @Target of :Contact with id :Number integer between 0 and 65535
         """
 
+    private static let strong = """
+        schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }
+        handle @Target of :Contact with id :Number integer between 0 and 65535
+        projection :Strong of :Contact as { label, strength } where strength > 50
+        """
+
     private static let counter = """
         module main
         on Sub { emit Out(value: subscribe @Target) }
@@ -175,6 +181,72 @@ final class SubscriptionTests: XCTestCase {
         XCTAssertEqual(seen.seen, ["7"])
     }
 
+    func testAFilteredWatchOfACacheFollowsWhatTheCacheApplies() throws {
+        let types = try GesSchemaSet(sources: [GesSchemaSource(name: "strong.gess", text: Self.strong)]).handleTypes
+        let cache = Cache()
+        cache.held[try target(3)] = contact("Alpha", 20)
+        cache.held[try target(4)] = contact("Bravo", 80)
+        cache.held[try target(5)] = contact("Gamma", 60)
+        let host = try GameEventScriptHost.makeBuilder().withHandleResolver(cache, for: types[0]).withChangeRoute(Route(), for: types[0]).build()
+        _ = try host.load(
+            GesProgramBuilder().withHandleTypes(types, access: .cached).addScript(
+                """
+                module main
+                on Go {
+                  let before be emit on creation of @Target(:Strong) Early()
+                  subscribe @Target
+                  let enter be emit on every creation of @Target(:Strong) as entered named 'enter' Entered(target: entered)
+                  let leave be emit on every removal of @Target(:Strong) as left named 'leave' Left(target: left)
+                  let change be emit on every change of @Target(:Strong) as changed named 'change' Changed(target: changed)
+                  emit Out(value: before)
+                  emit Out(value: enter and leave and change)
+                }
+                on Early {}
+                on Entered(target as @Target(:Strong) resolved) { emit Out(value: 'enter ' + target.label) }
+                on Left(target as @Target(:Strong)) { emit Out(value: 'leave') }
+                on Changed(target as @Target(:Strong) resolved) { emit Out(value: 'change ' + target.label) }
+                """
+            ).compile()
+        )
+        _ = try host.startForTest()
+        let seen = try listen(host)
+
+        // Without a covering subscription the watch is not set up; with one it is.
+        try send(host, "Go")
+        XCTAssertEqual(seen.seen, ["false", "true"])
+
+        // Entering the view is a creation, a change inside it a change, a removal by the owner leaving it.
+        seen.seen.removeAll()
+        cache.held[try target(3)] = contact("Alpha", 70)
+        cache.held[try target(4)] = contact("Bravo", 90)
+        cache.held[try target(5)] = nil
+        try host.reportChanges([.init(kind: .changed, handle: target(3)), .init(kind: .changed, handle: target(4)), .init(kind: .removed, handle: target(5))])
+        _ = try host.runToCompletion()
+        XCTAssertEqual(seen.seen, ["enter Alpha", "leave", "change Bravo"])
+
+        // An eviction reports nothing and never leaves the view; the evicted entry is no member of a later change either.
+        seen.seen.removeAll()
+        cache.held[try target(4)] = nil
+        try host.reportChanges([])
+        _ = try host.runToCompletion()
+        XCTAssertEqual(seen.seen, [])
+        cache.held[try target(3)] = contact("Able", 75)
+        try host.reportChanges([.init(kind: .changed, handle: target(3))])
+        _ = try host.runToCompletion()
+        XCTAssertEqual(seen.seen, ["change Able"])
+
+        // Leaving the filter by a change is a removal.
+        seen.seen.removeAll()
+        cache.held[try target(3)] = contact("Able", 10)
+        try host.reportChanges([.init(kind: .changed, handle: target(3))])
+        _ = try host.runToCompletion()
+        XCTAssertEqual(seen.seen, ["leave"])
+    }
+
+    private func target(_ id: Int64) throws -> GesHandle { try GesHandle(typeName: "Target", id: .integer(id)) }
+
+    private func contact(_ label: String, _ strength: Int64) -> GesValue { .record(typeName: "Contact", [("label", .text(label)), ("strength", .integer(strength))]) }
+
     private struct Started {
         let host: GameEventScriptHost
         let route: Route
@@ -250,6 +322,25 @@ final class SubscriptionTests: XCTestCase {
         func resolve(_ call: GesHandleResolveCall) throws { throw Offline() }
 
         func handles(root: GesHandle?) throws -> [GesHandle]? { throw Offline() }
+    }
+
+    // A network cache: it answers only the entries it holds, whatever view a read names, and lists them.
+    private final class Cache: GesHandleResolver {
+        var held: [GesHandle: GesValue] = [:]
+
+        var authority: GesHandleAuthority { .cache }
+
+        func resolve(_ call: GesHandleResolveCall) throws {
+            if let state = held[try GesHandle(typeName: "Target", id: call.handle.id)] {
+                try call.setState(state)
+            } else {
+                try call.setMissing()
+            }
+        }
+
+        func contains(_ handle: GesHandle) throws -> Bool? { held[try GesHandle(typeName: "Target", id: handle.id)] != nil }
+
+        func handles(root: GesHandle?) throws -> [GesHandle]? { held.keys.sorted() }
     }
 
     private final class Owner: GesHandleResolver {

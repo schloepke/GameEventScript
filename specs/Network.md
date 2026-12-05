@@ -533,7 +533,10 @@ tell what the cache holds now against what it held before.
 | `removed` | entries the cache held that the owner answered or pushed `missing`, `notVisible` or `removed`, or that an index no longer lists |
 | `evicted` | entries this side [evicted](#cache-eviction) to make room |
 
-An entry arriving with the content hash the cache holds is in no list. An eviction reports its entries only in
+An entry arriving with the content hash the cache holds is in no list. The view is net: an identity stands in at most
+one list of an event, which compares the cache before the apply with the cache after it, so an entry added and evicted by
+the same apply is in no list, a changed one that is evicted is only in `evicted` and a removed one only in `removed`. An
+eviction reports its entries only in
 `evicted`: in the event of the apply that needed the room for entries of the same store, and in an event of its own
 for each other store. The cache view is independent of the *changes* the cache watchers hear (below), which leave out
 what a fill brings for the first time and what an eviction drops.

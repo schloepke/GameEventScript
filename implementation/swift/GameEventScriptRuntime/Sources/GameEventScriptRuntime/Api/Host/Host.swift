@@ -1618,11 +1618,7 @@ extension GameEventScriptHost {
         var view: GesSchema?
         if !projection.isEmpty {
             guard !transaction, mode != .parts, let found = type!.findProjection(projection) else { return false }
-            if found.declaration.isFiltered {
-                // Membership in a filtered view of a cache is not tracked yet.
-                if store == nil { return false }
-                view = found
-            }
+            if found.declaration.isFiltered { view = found }
         }
 
         var members: Set<GesHandle>?
@@ -1630,10 +1626,10 @@ extension GameEventScriptHost {
         if let view {
             if mode == .store {
                 // The members at watch start, from the entries the store lists; a store that lists none cannot be watched.
-                guard let listed = storeMembers(store!, view) else { return false }
+                guard let listed = storeMembers(typeName, view) else { return false }
                 members = listed
             } else {
-                member = inView(store!, view, key!) == true
+                member = inView(typeName, view, key!) == true
             }
         }
 
@@ -1781,7 +1777,7 @@ extension GameEventScriptHost {
                 index += 1
                 if change.store !== store || !Self.matches(watcher, change.key) { continue }
                 if let view = watcher.view {
-                    fireView(watcher, store, view, change)
+                    fireView(watcher, store.type.name, view, change.key, change.kind == .remove)
                     continue
                 }
                 let removal = change.kind == .remove
@@ -1820,6 +1816,10 @@ extension GameEventScriptHost {
                 index += 1
                 if change.handle.typeName != watcher.typeName || !Self.matches(watcher, change.handle) { continue }
                 let removal = change.kind == .removed
+                if let view = watcher.view {
+                    fireView(watcher, watcher.typeName, view, change.handle, removal)
+                    continue
+                }
                 let fires: Bool =
                     switch watcher.condition {
                     case .change: !removal
@@ -1837,14 +1837,14 @@ extension GameEventScriptHost {
     }
 
     // Through a filtered projection an entry enters the view with a creation, leaves it with a removal and changes while it
-    // stays a member (specs/HostRuntime.md#deferred-sends). An entry whose state the source hides keeps its membership.
-    private func fireView(_ watcher: GesWatcher, _ store: GesInternalStore, _ view: GesSchema, _ change: GesStoreEvent) {
-        let key = change.key
+    // stays a member (specs/HostRuntime.md#deferred-sends). An entry whose state the source hides keeps its membership. A
+    // cache's membership follows what the cache applied; an eviction reports nothing, so it never leaves the view.
+    private func fireView(_ watcher: GesWatcher, _ typeName: String, _ view: GesSchema, _ key: GesHandle, _ removed: Bool) {
         let was = watcher.members.map { $0.contains(key) } ?? watcher.member
         let now: Bool
-        if change.kind == .remove {
+        if removed {
             now = false
-        } else if let known = inView(store, view, key) {
+        } else if let known = inView(typeName, view, key) {
             now = known
         } else {
             return
@@ -1871,10 +1871,12 @@ extension GameEventScriptHost {
     }
 
     // Whether an entry passes a filtered projection's rules with its current state: nil when the source hides it or fails,
-    // which a runtime error reports.
-    private func inView(_ store: GesInternalStore, _ view: GesSchema, _ key: GesHandle) -> Bool? {
-        guard let binding = handleResolvers[store.type.name] else { return nil }
+    // which a runtime error reports. A cache answers from what it holds; an entry it does not hold is no member and is not
+    // requested.
+    private func inView(_ typeName: String, _ view: GesSchema, _ key: GesHandle) -> Bool? {
+        guard let binding = handleResolvers[typeName] else { return nil }
         do {
+            if binding.resolver.authority == .cache, try binding.resolver.contains(key.withView(.nothing, "")) == false { return false }
             let state = try GesHandleStates.resolve(binding, GesHandleResolveCall(), key.withView(.nothing, ""), nil, 0)
             if state.notVisible { return nil }
             return try !state.state.isNothing && !GesSchemaValues.project(view.declaration, state.state).isNothing
@@ -1900,10 +1902,10 @@ extension GameEventScriptHost {
     }
 
     // The entries of a store that pass a filtered projection's rules; nil when the store cannot list its entries.
-    private func storeMembers(_ store: GesInternalStore, _ view: GesSchema) -> Set<GesHandle>? {
-        guard let binding = handleResolvers[store.type.name], let handles = try? GesHandleStates.handles(binding, nil) else { return nil }
+    private func storeMembers(_ typeName: String, _ view: GesSchema) -> Set<GesHandle>? {
+        guard let binding = handleResolvers[typeName], let handles = try? GesHandleStates.handles(binding, nil) else { return nil }
         var members = Set<GesHandle>()
-        for handle in handles where inView(store, view, handle) == true { members.insert(handle.withView(.nothing, "")) }
+        for handle in handles where inView(typeName, view, handle) == true { members.insert(handle.withView(.nothing, "")) }
         return members
     }
 

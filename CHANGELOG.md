@@ -33,8 +33,13 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   watches of its source (specs/Network.md#store-subscriptions, specs/HostRuntime.md#subscriptions).
 - `StoreUpdated` network events carry the cache view `Added`, `Changed`, `Removed` and `Evicted` (Swift `added`,
   `changed`, `removed`, `evicted`): the entries the cache gained from any source, holds at another content hash, lost to
-  the owner and evicted, in handle order. Generated ends pass them to `OnStoreUpdated` (Swift `.storeUpdated`), whose
-  signature changes accordingly (specs/Network.md#cache-updates).
+  the owner and evicted, in handle order. The view is net: an identity stands in at most one list per event. Generated
+  ends pass them to `OnStoreUpdated` (Swift `.storeUpdated`), whose signature changes accordingly
+  (specs/Network.md#cache-updates).
+- Watches through a filtered projection of a cached type: `emit on every creation of @Target(:Strong) …` and the other
+  change, creation and removal watches are set up while a subscription covers them, and follow what the cache applies:
+  entering the view is a creation, leaving it, a removal or `notVisible` a removal, a change inside it a change; an
+  eviction never fires (specs/Language.md#deferred-sends, specs/HostRuntime.md#subscriptions).
 - Static subscriptions: `client subscribes @X` and `server subscribes @X` in a `.gess` network subscribe the whole
   store the other side owns after every handshake, with its `owns` view and outside the host count; they enter the
   canonical form and the network hash, `schema.invalidRoute` rejects one the other side does not own, and the layout

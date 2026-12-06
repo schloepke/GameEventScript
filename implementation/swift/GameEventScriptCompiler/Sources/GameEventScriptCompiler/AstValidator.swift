@@ -21,6 +21,9 @@ final class GesAstValidator {
     // Callables by signature; a predicate wins over a function of the same signature, as in C#.
     private(set) var definitions: [String: GesDefinition] = [:]
     private(set) var records: [String: GesRecord] = [:]
+    // The schema types the declared handle types make known (specs/Schemas.md#schema-types-in-scripts): a script names them
+    // like records and the validator knows their fields, but they have no constructor and never enter the Program.
+    private(set) var schemaTypes: [String: GesRecord] = [:]
     private var diagnostics: [GesDiagnostic] = []
     // The handle types the host enumerates, or nil when the compilation does not know; a store read of any other
     // declared type warns.
@@ -88,6 +91,32 @@ final class GesAstValidator {
         }
         for type in catalog?.types ?? [] {
             if let record = records[type.name] { report("validate.duplicateType", record.location, symbol: type.name, kind: .type) }
+        }
+        let known = GesHandleType.schemaTypes(handleTypes)
+        for name in known.keys.sorted(by: { Array($0.utf8).lexicographicallyPrecedes(Array($1.utf8)) }) {
+            if let record = records[name] {
+                report("validate.duplicateType", record.location, symbol: name, kind: .type)
+            } else if catalog?.types.contains(where: { $0.name == name }) == true {
+                report("validate.duplicateType", GesSourceLocation(sourceName: "UnknownSource"), symbol: name, kind: .type)
+            } else {
+                let location = GesSourceLocation(sourceName: "UnknownSource")
+                let fields = known[name]!.map {
+                    GesField(
+                        name: $0.name,
+                        type: $0.type.isEmpty ? "unknown" : $0.type,
+                        label: nil,
+                        minimum: nil,
+                        maximum: nil,
+                        computed: nil,
+                        fallback: nil,
+                        elementType: $0.element,
+                        listBound: $0.bound,
+                        listExact: $0.exact,
+                        location: location
+                    )
+                }
+                schemaTypes[name] = GesRecord(name: name, fields: fields, location: location)
+            }
         }
         var predicates: [String: GesDefinition] = [:]
         var functions: [String: GesDefinition] = [:]
@@ -346,7 +375,7 @@ final class GesAstValidator {
     // A parameter hint names a type a value can be converted to, as in C#: a built-in constructor type, a quantity with
     // a known unit, a script record or a catalog type; `:Record` and the numeric helpers are no conversion targets.
     func parameterType(_ type: String) -> Bool {
-        Self.builtinConstructorType(type) || records[type] != nil || catalog?.types.contains { $0.name == type } == true
+        Self.builtinConstructorType(type) || records[type] != nil || schemaTypes[type] != nil || catalog?.types.contains { $0.name == type } == true
     }
 
     // A built-in constructor type or a quantity with a known unit.
@@ -358,7 +387,7 @@ final class GesAstValidator {
     func knownType(_ type: String) -> Bool {
         ["record", "number", "numeric", "nothing", "boolean", "percentage", "vector", "point", "series", "tag", "text", "list", "range", "message", "handler", "map", "dice", "bytes", "unit", "integer", "fractional"].contains(type)
             || type.hasPrefix("quantity:")
-            || records[type] != nil || catalog?.types.contains { $0.name == type } == true
+            || records[type] != nil || schemaTypes[type] != nil || catalog?.types.contains { $0.name == type } == true
     }
 
     // MARK: Statements
@@ -1053,6 +1082,8 @@ final class GesAstValidator {
             labels = record.fields.compactMap(\.label)
         } else if let external = catalog?.types.first(where: { $0.name == type }) {
             labels = external.fields.map(\.name)
+        } else if schemaTypes[type] != nil {
+            return report("validate.invalidTypeConstructor", e.location, symbol: type, kind: .type, message: "Schema type ':\(type)' has no constructor.")
         } else {
             return report("validate.invalidTypeConstructor", e.location, symbol: type, kind: .type, message: "Unknown type ':\(type)' in this program.")
         }

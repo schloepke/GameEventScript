@@ -1084,6 +1084,29 @@ is, `MatchesHot` in C# and `matchesHot` in Swift, that tests the projection's ow
 field; a projection of a projection is tested on the inner projection's model. Their names take part in the collision
 check of the type's members. Wire code has no rule tests.
 
+### Schema types in scripts
+
+> **Since: Unreleased**
+
+A program compiled with declared [handle types](#handles) knows their schema types by name: the state schema of each
+handle type that is not internal, its projections, and, transitively, every schema a field of these names, also as a List
+element or a Map value. A script names a known schema type like a script record: as a parameter hint, in `as` and in
+`is` ([Language](Language.md#casts)). A hint or cast passes a Record of that type and gives `nothing` for a Record of
+another type, a Number or any other value; `is` tests the Record's type. The validator knows the type's fields, stored
+and computed, with their script types, and checks a field read as for a script record; a field whose type has several
+alternatives or no script type name reads as unknown.
+
+A schema type has no constructor: `:SensorContact(range: 1m)` is `validate.invalidTypeConstructor`, and so is a schema
+type that no declared handle type reaches, which the program does not know. A script record or catalog type with the
+name of a known schema type is `validate.duplicateType`. A program declares no schema type without a handle type, and the
+compiled Program holds only the name, as for a cast to a script record.
+
+```ges
+on Seen(contact as :SensorContact) {
+  if contact.hostile { emit Alarm(range: contact.range) }
+}
+```
+
 ### Constraints
 
 In this order, all optional:

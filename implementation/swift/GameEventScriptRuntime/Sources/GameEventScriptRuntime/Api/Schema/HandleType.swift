@@ -197,6 +197,81 @@ public final class GesHandleType: @unchecked Sendable {
         }
     }
 
+    /// The schema types the given external types make known to a script (specs/Schemas.md#schema-types-in-scripts): their
+    /// state schemas and projections and, transitively, every schema a field names, also as a List element or Map value,
+    /// each with its stored and computed fields as compiler type names. A field type without a script type name, such as a
+    /// union or a shape, is empty, which the validator treats as unknown. Internal types and types without state add none.
+    @_spi(Compiler) public static func schemaTypes(
+        _ types: [String: GesHandleType]
+    ) -> [String: [(name: String, type: String, element: String?, bound: Int64, exact: Bool)]] {
+        var result: [String: [(name: String, type: String, element: String?, bound: Int64, exact: Bool)]] = [:]
+        var pending: [GesResolvedDeclaration] = []
+        for name in types.keys.sorted(by: { Array($0.utf8).lexicographicallyPrecedes(Array($1.utf8)) }) {
+            guard let type = types[name], !type.isInternal, let state = type.resolved.state else { continue }
+            pending.append(state)
+            for projection in type.projections { pending.append(projection.declaration) }
+        }
+
+        func reach(_ type: GesResolvedType) {
+            if type.kind == .reference, let reference = type.reference { pending.append(reference) }
+            for alternative in type.element ?? [] { reach(alternative) }
+        }
+
+        while let declaration = pending.popLast() {
+            guard declaration.kind == .schema, !declaration.isAbstract, result[declaration.name] == nil else { continue }
+            var fields: [(name: String, type: String, element: String?, bound: Int64, exact: Bool)] = []
+            for field in declaration.fields {
+                for alternative in field.alternatives { reach(alternative) }
+                let single = field.alternatives.count == 1 ? field.alternatives[0] : nil
+                if let single, single.kind == .list, let element = single.element, element.count == 1, !scriptTypeName(element[0]).isEmpty {
+                    fields.append((field.name, "list", scriptTypeName(element[0]), single.max ?? 0, single.exact))
+                } else {
+                    fields.append((field.name, single.map(scriptTypeName) ?? "", nil, 0, false))
+                }
+            }
+            for computed in declaration.computed where !fields.contains(where: { $0.name == computed.name }) {
+                fields.append((computed.name, computedTypeName(computed), nil, 0, false))
+            }
+            result[declaration.name] = fields
+        }
+        return result
+    }
+
+    // The script type of a schema type; empty where no script type name says the same.
+    private static func scriptTypeName(_ type: GesResolvedType) -> String {
+        switch type.kind {
+        case .boolean: "boolean"
+        case .number: "number"
+        case .percentage: "percentage"
+        case .quantity: "quantity:" + type.unit.suffix
+        case .point: "point"
+        case .vector: "vector"
+        case .tag: "tag"
+        case .text: "text"
+        case .list: "list"
+        case .map: "map"
+        case .range: "range"
+        case .series: "series"
+        case .dice: "dice"
+        case .bytes: "bytes"
+        case .reference:
+            if let reference = type.reference, reference.kind == .schema, !reference.isAbstract { reference.name } else { "" }
+        default: ""
+        }
+    }
+
+    private static func computedTypeName(_ computed: GesResolvedComputed) -> String {
+        switch computed.kind {
+        case .boolean: "boolean"
+        case .number: "number"
+        case .percentage: "percentage"
+        case .quantity: "quantity:" + computed.unit.suffix
+        case .point: "point"
+        case .vector: "vector"
+        default: ""
+        }
+    }
+
     /// The projection of this type's state with a name, or nil when none of that name narrows it.
     @_spi(Compiler) public func findProjection(_ name: String) -> GesSchema? { projections.first { $0.name == name } }
 

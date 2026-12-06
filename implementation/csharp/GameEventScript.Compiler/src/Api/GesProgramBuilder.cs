@@ -188,7 +188,7 @@ public sealed class GesProgramBuilder
         errors.AddRange(sourceDiagnostics);
         var constants = BuildConstantDefinitionMap(modules, errors);
         var typeDefinitions = BuildTypeDefinitionMap(modules, errors);
-        var validationTypeDefinitions = BuildValidationTypeDefinitionMap(typeDefinitions, _externalTypeCatalog, modules, errors);
+        var validationTypeDefinitions = BuildValidationTypeDefinitionMap(typeDefinitions, _externalTypeCatalog, _handleTypes, modules, errors, out var schemaTypeNames);
         var predicateDefinitions = BuildPredicateDefinitionMap(modules, errors);
         var functionDefinitions = BuildFunctionDefinitionMap(modules, errors);
         var callables = BuildCallableDefinitionMap(predicateDefinitions, functionDefinitions);
@@ -213,7 +213,7 @@ public sealed class GesProgramBuilder
         }
 
         var handleTypes = BuildHandleTypeMap(modules, typeDefinitions, errors);
-        GesAstValidator.ValidateModules(modules, callables, validationTypeDefinitions, constants, handleTypes, _enumerableHandleTypes, _handleAccess, GesHostLibrary.IsOffered(_externalTypeCatalog), errors);
+        GesAstValidator.ValidateModules(modules, callables, validationTypeDefinitions, constants, handleTypes, _enumerableHandleTypes, _handleAccess, GesHostLibrary.IsOffered(_externalTypeCatalog), schemaTypeNames, errors);
         _warnings = errors.Warnings.Count == 0 ? [] : [.. errors.Warnings];
 
         errors.ThrowIfAny();
@@ -335,10 +335,15 @@ public sealed class GesProgramBuilder
         return map;
     }
 
+    // The script records, the catalog's external types and the schema types the declared handle types make known; a name of
+    // two kinds is validate.duplicateType. The schema type names come out separately, because none has a constructor.
     private static IReadOnlyDictionary<string, GesTypeDefinitionNode> BuildValidationTypeDefinitionMap(IReadOnlyDictionary<string, GesTypeDefinitionNode> scriptTypes, IGesExternalTypeCatalog externalTypes,
-        IReadOnlyList<GesParsedScript> modules, GesValidationErrors errors)
+        IReadOnlyDictionary<string, GesHandleType> handleTypes, IReadOnlyList<GesParsedScript> modules, GesValidationErrors errors, out HashSet<string> schemaTypeNames)
     {
-        if (externalTypes.Types.Count == 0) return scriptTypes;
+        var schemaTypes = GesSchemaTypeDefinitions.Build(handleTypes);
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        schemaTypeNames = names;
+        if (externalTypes.Types.Count == 0 && schemaTypes.Count == 0) return scriptTypes;
         var map = new Dictionary<string, GesTypeDefinitionNode>(scriptTypes, StringComparer.Ordinal);
         for (var externalTypeIndex = 0; externalTypeIndex < externalTypes.Types.Count; externalTypeIndex++)
         {
@@ -358,6 +363,22 @@ public sealed class GesProgramBuilder
             }
 
             map[externalType.Name] = new GesTypeDefinitionNode(externalType.Name, fields);
+        }
+
+        var schemaNames = new List<string>(schemaTypes.Keys);
+        schemaNames.Sort(StringComparer.Ordinal);
+        foreach (var name in schemaNames)
+        {
+            if (map.ContainsKey(name))
+            {
+                var module = FindModuleWithType(modules, name);
+                var kind = module is null ? "an external type" : "a script record";
+                errors.Add(module, $"Type '{name}' is defined both as {kind} and a schema type of a declared handle type", name, GesDiagnosticSymbolKind.Type, ValidateDuplicateType);
+                continue;
+            }
+
+            map[name] = schemaTypes[name];
+            names.Add(name);
         }
 
         return map;

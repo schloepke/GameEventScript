@@ -38,7 +38,7 @@ extension GesAstValidator {
             let target = child(value)
             // `h.@root` of attached or keyed types with one root type is a handle of that root type.
             if name == "@root" && GesHandleTypeNames.isHandleType(target) { return GesHandleTypeNames.commonRoot(target, handleTypes).map { "@" + $0.name } ?? "unknown" }
-            return records[target]?.fields.first { $0.name == name }?.type ?? "unknown"
+            return (records[target] ?? schemaTypes[target])?.fields.first { $0.name == name }?.type ?? "unknown"
         case .selector(_, let selection): return ["any", "all", "contains"].contains(selection.operation) ? "boolean" : "unknown"
         case .call(let name, let args):
             let key = callableSignature(name, args.map(\.label))

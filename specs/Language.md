@@ -1551,6 +1551,7 @@ component constructors.
 | `:Bytes` | preserves bytes; converts a list of unitless integers from 0 to 255 and hexadecimal Text as in `:Bytes("…")`; anything else is `nothing` |
 | `:Range`, `:Series`, `:Message`, `:Handler` | preserves the same runtime kind and returns `nothing` for another kind |
 | custom record | preserves the same record type or invokes that record constructor from a map; other values become `nothing` |
+| known schema type | preserves a Record of that type; other values, Maps included, become `nothing` ([Schemas](Schemas.md#schema-types-in-scripts)) |
 
 Tag casts are strict. A runtime tag name is valid only when it matches the same
 shape as `#` tag names: the first character must be a lowercase ASCII letter,
@@ -1715,6 +1716,10 @@ record :Unit as {
   name: :Text
 }
 ```
+
+The schema types a Program knows through its declared handle types are type references
+too, in parameter hints, casts and checks, with fields the validator knows; they have no
+constructor ([Schemas](Schemas.md#schema-types-in-scripts)). *Since: Unreleased.*
 
 ### Numbers
 

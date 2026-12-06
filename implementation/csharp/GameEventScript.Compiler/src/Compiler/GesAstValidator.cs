@@ -73,9 +73,9 @@ internal static class GesAstValidator
     internal static void ValidateModules(IReadOnlyList<GesParsedScript> modules, IReadOnlyDictionary<string, GesCallableDefinition> definitions,
         IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions, IReadOnlyDictionary<string, GesExpressionNode> constants,
         IReadOnlyDictionary<string, GesHandleType> handleTypes, HashSet<string>? enumerableHandleTypes, IReadOnlyDictionary<string, GesHandleAccess>? handleAccess,
-        bool hostLibrary, GesValidationErrors errors)
+        bool hostLibrary, HashSet<string> schemaTypeNames, GesValidationErrors errors)
     {
-        var callables = new ValidationCallables(definitions, handleTypes, enumerableHandleTypes, handleAccess, hostLibrary);
+        var callables = new ValidationCallables(definitions, handleTypes, enumerableHandleTypes, handleAccess, hostLibrary, schemaTypeNames);
         var changeRequestTypes = new HashSet<string>(StringComparer.Ordinal);
         for (var index = 0; index < modules.Count; index++)
         {
@@ -461,8 +461,11 @@ internal static class GesAstValidator
     // only on the callee, so every later classification reuses it instead of classifying the callee again.
     private sealed class ValidationCallables(IReadOnlyDictionary<string, GesCallableDefinition> definitions, IReadOnlyDictionary<string, GesHandleType>? handleTypes = null,
         HashSet<string>? enumerableHandleTypes = null,
-        IReadOnlyDictionary<string, GesHandleAccess>? handleAccess = null, bool hostLibrary = false)
+        IReadOnlyDictionary<string, GesHandleAccess>? handleAccess = null, bool hostLibrary = false, HashSet<string>? schemaTypeNames = null)
     {
+        // The schema types the declared handle types make known, which a script names like a record but cannot construct.
+        public bool IsSchemaType(string name) => schemaTypeNames is not null && schemaTypeNames.Contains(name);
+
         // Whether the compiler catalog offers the standard host library, without which `:host` has no function.
         public bool HostLibrary { get; } = hostLibrary;
 
@@ -1512,6 +1515,12 @@ internal static class GesAstValidator
         if (!typeDefinitions.TryGetValue(constructor.TypeName, out var typeDefinition))
         {
             AddTypeConstructorError(parsedScriptContext, constructor, $"Unknown type constructor ':{constructor.TypeName}'", errors);
+            return;
+        }
+
+        if (callables.IsSchemaType(constructor.TypeName))
+        {
+            AddTypeConstructorError(parsedScriptContext, constructor, $"Schema type ':{constructor.TypeName}' has no constructor", errors);
             return;
         }
 

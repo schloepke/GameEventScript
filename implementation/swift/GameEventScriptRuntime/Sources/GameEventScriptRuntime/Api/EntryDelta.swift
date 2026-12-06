@@ -440,15 +440,17 @@ public enum GesEntryDelta {
         return Array(scratch[0..<decoded.byteCount])
     }
 
-    /// Decodes a full encoding of the view state, which it must fill exactly.
+    /// Decodes a full encoding of the view state, which it must fill exactly, as its stored fields: the cache answers it to a
+    /// host, which adds the computed fields itself.
     /// - Parameters:
     ///   - view: The bound view.
     ///   - encoded: The encoding.
+    /// - Returns: The state without computed fields.
     /// - Throws: `wire.invalidPadding` for trailing bytes, and the errors of the decoder.
     public static func decode(_ view: GesBoundSchema, _ encoded: [UInt8]) throws -> GesValue {
         let decoded = try GesSchemaValues.decode(view, encoded)
         if decoded.byteCount != encoded.count { throw GesWireError(code: GesWireError.invalidPadding) }
-        return decoded.value
+        return GesSchemaValues.storedFields(view, decoded.value)
     }
 
     /// The content hash of a view state, as a receiver checks an entry against it.

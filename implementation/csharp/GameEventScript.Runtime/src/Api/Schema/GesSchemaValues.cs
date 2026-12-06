@@ -951,6 +951,51 @@ public static class GesSchemaValues
         return GesValue.GesRecord(name, keys.ToArray(), values.ToArray());
     }
 
+    // A decoded value without the computed fields its decoding added, at every depth: the stored state a resolver answers,
+    // whose computed fields the host adds itself (specs/HostRuntime.md#resolvers).
+    internal static GesValue StoredFields(GesBoundSchema schema, GesValue value) => schema.Computed.Count == 0 ? value : WithoutComputed(schema.Computed, value);
+
+    // A value without the computed fields of the Records it holds, at every depth, by Record name; it applies no defaults and
+    // checks nothing else.
+    internal static GesValue WithoutComputed(IReadOnlyDictionary<string, GesResolvedComputed[]> computedFields, GesValue value)
+    {
+        if (value.ExternalValue is not null) return value;
+        if (value.ValueKind == GesBytecodeTypeKind.List)
+        {
+            var items = value.AsList();
+            var stored = new GesValue[items.Length];
+            for (var index = 0; index < stored.Length; index++) stored[index] = WithoutComputed(computedFields, items[index]);
+            return GesValue.GesList(stored);
+        }
+
+        if (value.AsMap() is not { } map) return value;
+        if (value.CustomTypeName is not { } name)
+        {
+            var entryKeys = new GesValue[map.Length];
+            var entries = new GesValue[map.Length];
+            for (var index = 0; index < map.Length; index++)
+            {
+                entryKeys[index] = map.KeyValueAt(index);
+                entries[index] = WithoutComputed(computedFields, map.ValueAt(index));
+            }
+
+            return GesValue.GesMapOfKeys(entryKeys, entries);
+        }
+
+        computedFields.TryGetValue(name, out var computed);
+        var keys = new List<string>(map.Length);
+        var values = new List<GesValue>(map.Length);
+        for (var index = 0; index < map.Length; index++)
+        {
+            var key = map.KeyAt(index);
+            if (computed is not null && Array.Exists(computed, field => field.Name == key)) continue;
+            keys.Add(key);
+            values.Add(WithoutComputed(computedFields, map.ValueAt(index)));
+        }
+
+        return GesValue.GesRecord(name, keys.ToArray(), values.ToArray());
+    }
+
     // Adds the computed fields in order, each reading the fields and the computed fields before it, as a script record does.
     private static void Derive(GesResolvedComputed[] computed, List<string> keys, List<GesValue> values)
     {

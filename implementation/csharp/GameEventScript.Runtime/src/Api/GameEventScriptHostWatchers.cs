@@ -351,6 +351,12 @@ public sealed partial class GameEventScriptHost
             if (state.NotVisible) return null;
             return !state.State.IsNothing && !GesSchemaValues.Project(view.Declaration, state.State).IsNothing;
         }
+        catch (GesFatalRuntimeException exception) when (_activeHandler is null)
+        {
+            // Outside a handler, such as while reported changes apply, the fault reaches the observer instead of failing a read.
+            RecordRuntimeError(exception.Diagnostic);
+            return null;
+        }
         catch (GesFatalRuntimeException) { throw; }
         catch (Exception exception)
         {

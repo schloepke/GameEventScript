@@ -14,7 +14,7 @@ namespace GameEventScript.Tests.Native.Compiler;
 public sealed class GesNetworkAcceptanceTests
 {
     private const string Source = """
-        schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }
+        schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100, twice: :Number computed by strength * 2 }
         projection :Strong of :Contact as { label, strength } where strength > 50
         handle @Target of :Contact with id :Number integer between 0 and 65535
         wire schema :Note as { value: :Number integer between 0 and 9 }
@@ -37,6 +37,7 @@ public sealed class GesNetworkAcceptanceTests
         on Entered(target as @Target(:Strong) resolved) { emit Out(value: 'enter ' + target.label) }
         on Left(target as @Target(:Strong)) { emit Out(value: 'leave') }
         on Changed(target as @Target(:Strong) resolved) { emit Out(value: 'change ' + target.label) }
+        on Probe(target as @Target) { emit Out(value: 'twice ' + (target.twice as :Text)) }
         """;
 
     private static readonly GesNetworkOptions Plain = new() { ClientSecurity = GesNetworkClientSecurity.None, ServerSecurity = GesNetworkServerSecurity.None };
@@ -63,6 +64,21 @@ public sealed class GesNetworkAcceptanceTests
         Settle(loop, ref now);
         Take(loop, host, ref now);
         CollectionAssert.AreEquivalent(new[] { "leave", "gone" }, seen, string.Join("|", seen));
+    }
+
+    // The cache keeps an entry's stored fields, so that its answer checks like the owner's, and the receiving host adds the
+    // computed fields (specs/HostRuntime.md#resolvers).
+    [TestMethod]
+    public void AComputedFieldReadsThroughTheCache()
+    {
+        var (loop, host, seen, _) = Start();
+        var now = 0L;
+        Send(host, "Go");
+        Settle(loop, ref now);
+        Take(loop, host, ref now);
+        Send(host, "Probe", 4);
+        Take(loop, host, ref now);
+        CollectionAssert.AreEqual(new[] { "twice 160" }, seen, string.Join("|", seen));
     }
 
     [TestMethod]

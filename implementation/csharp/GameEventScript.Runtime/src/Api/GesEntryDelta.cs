@@ -341,12 +341,13 @@ internal static class GesEntryDelta
         return scratch.AsSpan(0, decoded.ByteCount).ToArray();
     }
 
-    // Decodes a full encoding of the view state, which it must fill exactly.
+    // Decodes a full encoding of the view state, which it must fill exactly, as its stored fields: the cache answers it to a
+    // host, which adds the computed fields itself.
     internal static GesValue Decode(GesBoundSchema view, byte[] encoded)
     {
         var decoded = GesSchemaValues.Decode(view, encoded);
         if (decoded.ByteCount != encoded.Length) throw new GesWireException(GesWireException.InvalidPadding, "");
-        return decoded.Value;
+        return GesSchemaValues.StoredFields(view, decoded.Value);
     }
 
     // Compares two lists sorted by identity: every identity only in the baseline is Removed, only in the current list Added, and in

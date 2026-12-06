@@ -11,7 +11,7 @@ import XCTest
 /// the Markdown network transport has no script host to observe the filtered watches. Mirrors the C# tests.
 final class NetworkAcceptanceTests: XCTestCase {
     private static let source = """
-        schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }
+        schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100, twice: :Number computed by strength * 2 }
         projection :Strong of :Contact as { label, strength } where strength > 50
         handle @Target of :Contact with id :Number integer between 0 and 65535
         wire schema :Note as { value: :Number integer between 0 and 9 }
@@ -34,6 +34,7 @@ final class NetworkAcceptanceTests: XCTestCase {
         on Entered(target as @Target(:Strong) resolved) { emit Out(value: 'enter ' + target.label) }
         on Left(target as @Target(:Strong)) { emit Out(value: 'leave') }
         on Changed(target as @Target(:Strong) resolved) { emit Out(value: 'change ' + target.label) }
+        on Probe(target as @Target) { emit Out(value: 'twice ' + (target.twice as :Text)) }
         """
 
     func testAnAcceptanceWaitsBehindTheEventsReceivedBeforeIt() throws {
@@ -56,6 +57,19 @@ final class NetworkAcceptanceTests: XCTestCase {
         try settle(started.loop, &now)
         try take(started.loop, started.host, &now)
         XCTAssertEqual(started.seen.seen.sorted(), ["gone", "leave"])
+    }
+
+    // The cache keeps an entry's stored fields, so that its answer checks like the owner's, and the receiving host adds the
+    // computed fields (specs/HostRuntime.md#resolvers).
+    func testAComputedFieldReadsThroughTheCache() throws {
+        let started = try start()
+        var now: Int64 = 0
+        try send(started.host, "Go")
+        try settle(started.loop, &now)
+        try take(started.loop, started.host, &now)
+        try send(started.host, "Probe", 4)
+        try take(started.loop, started.host, &now)
+        XCTAssertEqual(started.seen.seen, ["twice 160"])
     }
 
     func testAnAcceptanceOfASubscriptionEndedMeanwhileIsDropped() throws {

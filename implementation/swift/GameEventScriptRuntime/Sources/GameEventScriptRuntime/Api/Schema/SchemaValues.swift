@@ -857,6 +857,42 @@ public enum GesSchemaValues {
         return .record(typeName: name, keys: keys, values: values)
     }
 
+    /// A decoded value without the computed fields its decoding added, at every depth: the stored state a resolver answers,
+    /// whose computed fields the host adds itself (specs/HostRuntime.md#resolvers).
+    static func storedFields(_ schema: GesBoundSchema, _ value: GesValue) -> GesValue { schema.computed.isEmpty ? value : withoutComputed(schema.computed, value) }
+
+    /// A value without the computed fields of the Records it holds, at every depth, by Record name; it applies no defaults
+    /// and checks nothing else.
+    static func withoutComputed(_ computedFields: [String: [GesSchemaComputedFieldInfo]], _ value: GesValue) -> GesValue {
+        if value.externalValue != nil { return value }
+        if value.valueKind == .list { return .list(value.asList.map { withoutComputed(computedFields, $0) }) }
+        guard let map = value.asMap else { return value }
+        guard let name = value.customTypeName else {
+            var entryKeys: [GesValue] = []
+            var entries: [GesValue] = []
+            entryKeys.reserveCapacity(map.length)
+            entries.reserveCapacity(map.length)
+            for index in 0..<map.length {
+                entryKeys.append(map.keyValue(at: index))
+                entries.append(withoutComputed(computedFields, map.value(at: index)))
+            }
+            // The keys are those of a Map, so they stay distinct.
+            return (try? GesValue.map(keyValues: entryKeys, values: entries)) ?? value
+        }
+        let computed = computedFields[name]
+        var keys: [String] = []
+        var values: [GesValue] = []
+        keys.reserveCapacity(map.length)
+        values.reserveCapacity(map.length)
+        for index in 0..<map.length {
+            let key = map.key(at: index)
+            if let computed, computed.contains(where: { GesText.scalarEqual($0.name, key) }) { continue }
+            keys.append(key)
+            values.append(withoutComputed(computedFields, map.value(at: index)))
+        }
+        return .record(typeName: name, keys: keys, values: values)
+    }
+
     /// Adds the computed fields in order, each reading the fields and the computed fields before it, as a script record does.
     private static func derive(_ computed: [GesSchemaComputedFieldInfo], _ keys: inout [String], _ values: inout [GesValue]) {
         for field in computed {

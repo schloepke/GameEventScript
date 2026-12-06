@@ -29,9 +29,9 @@ internal sealed class GesInternalStore : IGesHandleResolver
     private GesValue[] _defaults = [];
     // The element bound of each list field of an external store's schema; 0 for none.
     private long[] _listBounds = [];
-    // Whether a schema of an external store's state declares computed fields, which a resolved state carries and the
-    // stored fields leave out.
-    private bool _derived;
+    // The computed fields of the schemas an external store's state reaches, by name, which a resolved state carries and the
+    // stored fields leave out; null when none has any.
+    private Dictionary<string, GesResolvedComputed[]>? _computed;
 
     internal GesInternalStore(GesHandleType type, ulong hash, long entryBytes)
     {
@@ -78,7 +78,7 @@ internal sealed class GesInternalStore : IGesHandleResolver
         _fieldNames = names;
         _defaults = defaults;
         _listBounds = bounds;
-        foreach (var declaration in type.Declarations.Values) _derived |= declaration.Computed.Length > 0;
+        _computed = ReachedComputed(schema);
         _columns = new GesValue[names.Length][];
         for (var field = 0; field < _columns.Length; field++) _columns[field] = [];
         HasDefaults = true;
@@ -295,8 +295,23 @@ internal sealed class GesInternalStore : IGesHandleResolver
     // resolved state stay out, at every depth, so that the stored fields print and check like an answer again.
     internal void ReadState(in GesValue state, Span<GesValue> fields)
     {
-        var map = (_derived && state.AsMap() is not null ? GesSchemaValues.NormalizeState(Type.Resolved.State!, state, "", Type.Declarations) : state).AsMap();
-        for (var field = 0; field < fields.Length; field++) fields[field] = map?.Get(_fieldNames[field]) ?? default;
+        var map = state.AsMap();
+        for (var field = 0; field < fields.Length; field++)
+        {
+            var value = map?.Get(_fieldNames[field]) ?? default;
+            fields[field] = _computed is null ? value : GesSchemaValues.WithoutComputed(_computed, value);
+        }
+    }
+
+    // The computed fields of the declarations a state schema reaches, by name; null when none has any.
+    private static Dictionary<string, GesResolvedComputed[]>? ReachedComputed(GesResolvedDeclaration schema)
+    {
+        var declarations = new List<GesResolvedDeclaration>();
+        GesSchemaCanonical.Reach(schema, declarations, new SortedDictionary<string, GesSchemaTypeSyntax>(StringComparer.Ordinal));
+        Dictionary<string, GesResolvedComputed[]>? computed = null;
+        foreach (var declaration in declarations)
+            if (declaration.Computed.Length > 0) (computed ??= new(StringComparer.Ordinal))[declaration.Name] = declaration.Computed;
+        return computed;
     }
 
     // A Record of the state type from fields in canonical order, for the normalization of a pending entry.

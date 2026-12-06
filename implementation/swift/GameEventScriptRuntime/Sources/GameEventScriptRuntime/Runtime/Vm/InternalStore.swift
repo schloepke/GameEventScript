@@ -21,9 +21,9 @@ final class GesInternalStore: GesHandleResolver {
     private(set) var defaults: [GesValue] = []
     // The element bound of each list field of an external store's schema; 0 for none.
     private var listBounds: [Int64] = []
-    // Whether a schema of an external store's state declares computed fields, which a resolved state carries and the
-    // stored fields leave out.
-    private var derived = false
+    // The computed fields of the schemas an external store's state reaches, by name, which a resolved state carries and the
+    // stored fields leave out; nil when none has any.
+    private var computed: [String: [GesSchemaComputedFieldInfo]]?
 
     let type: GesHandleType
     // The canonical hash of the declaration the store was created for; a Program that declares the type again must match it.
@@ -90,7 +90,7 @@ final class GesInternalStore: GesHandleResolver {
             let alternatives = schema.fields.first { $0.name == name }!.alternatives
             return alternatives.count == 1 && alternatives[0].kind == .list ? alternatives[0].max ?? 0 : 0
         }
-        derived = type.declarations.values.contains { !$0.computed.isEmpty }
+        computed = Self.reachedComputed(schema)
         columns = [[GesValue]](repeating: [], count: names.count)
         hasDefaults = true
     }
@@ -244,10 +244,21 @@ final class GesInternalStore: GesHandleResolver {
     // Reads the fields of a state Record by name into canonical order from `start`; an absent field is Nothing. The computed
     // fields of a resolved state stay out, at every depth, so that the stored fields print and check like an answer again.
     func readState(_ state: GesValue, into fields: inout [GesValue], _ start: Int) {
-        var stored = state
-        if derived && state.asMap != nil, let normalized = try? GesSchemaValues.normalizeState(type.resolved.state!, state, "", type.declarations) { stored = normalized }
-        let map = stored.asMap
-        for field in 0..<fieldNames.count { fields[start + field] = map?.get(fieldNames[field]) ?? .nothing }
+        let map = state.asMap
+        for field in 0..<fieldNames.count {
+            let value = map?.get(fieldNames[field]) ?? .nothing
+            fields[start + field] = computed.map { GesSchemaValues.withoutComputed($0, value) } ?? value
+        }
+    }
+
+    // The computed fields of the declarations a state schema reaches, by name; nil when none has any.
+    private static func reachedComputed(_ schema: GesResolvedDeclaration) -> [String: [GesSchemaComputedFieldInfo]]? {
+        var declarations: [GesResolvedDeclaration] = []
+        var reached: [String: GesSchemaTypeSyntax] = [:]
+        try? GesSchemaCanonical.reach(schema, &declarations, &reached)
+        var computed: [String: [GesSchemaComputedFieldInfo]] = [:]
+        for declaration in declarations where !declaration.computed.isEmpty { computed[declaration.name] = declaration.computed.map(GesSchemaComputedFieldInfo.init) }
+        return computed.isEmpty ? nil : computed
     }
 
     // A Record of the state type from fields in canonical order, for the normalization of a pending entry.

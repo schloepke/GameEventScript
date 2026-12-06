@@ -419,6 +419,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   radius), instead of failing with `runtime.invalidHandleState`; the host adds the state's computed fields, which read as
   `nothing` before, also after `h as :State`, while the content hash stays over the stored fields and a writable source
   commits only the stored fields at every depth (specs/HostRuntime.md#resolvers).
+- Host states read through a network cache now have their computed fields too: the cache keeps an entry's stored
+  fields and the receiving host adds the computed ones, instead of failing with `runtime.invalidHandleState`. A resolver
+  fault while the host applies reported changes outside a handler reaches the runtime observer in C# as in Swift,
+  instead of escaping the pump.
 - `a default b` evaluates `b` only when `a` has no value, and a chain stops at the first operand with a value, so an
   unchosen fallback no longer draws random numbers, sends, or calls extensions or functions; the guarded choice and its
   `otherwise` were already lazy (specs/Language.md#presence-and-emptiness). A literal fallback, a negated number literal

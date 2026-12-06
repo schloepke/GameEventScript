@@ -256,7 +256,7 @@ internal static partial class GesCSharpModelEmitter
         if (bindings)
             foreach (var reserved in new[] { "ToGesValue", "FromGesValue" }) names.Add((reserved, "the generated member " + reserved));
         if (values is not null)
-            foreach (var reserved in new[] { "ToValue", "FromValue" }) names.Add((reserved, "the generated member " + reserved));
+            foreach (var reserved in new[] { "ToValue", "ToStoredValue", "FromValue" }) names.Add((reserved, "the generated member " + reserved));
         if (documents is not null) names.Add(("FromDocument", "the generated member FromDocument"));
         if (values is not null && type.Conversions.Count > 0) names.Add(("From", "the generated member From"));
         if (messageValues is not null)
@@ -455,7 +455,7 @@ internal static partial class GesCSharpModelEmitter
         if (bindings)
             foreach (var reserved in new[] { "ToGesValue", "FromGesValue" }) names.Add((reserved, "the generated member " + reserved));
         if (values is not null)
-            foreach (var reserved in new[] { "ToValue", "FromValue" }) names.Add((reserved, "the generated member " + reserved));
+            foreach (var reserved in new[] { "ToValue", "ToStoredValue", "FromValue" }) names.Add((reserved, "the generated member " + reserved));
         if (documents is not null) names.Add(("FromDocument", "the generated member FromDocument"));
         if (bindings && fields.Exists(field => field.Field.Name == "fields"))
             throw new GesGeneratorException(GesGeneratorException.NameCollision, $"In '{type.Name}', the field fields and the generated field fields of its bindings share a name.");

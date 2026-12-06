@@ -203,7 +203,8 @@ internal static partial class GesSwiftModelEmitter
         foreach (var constant in type.Constants) names.Add((constant.Name, "the let " + constant.Name));
         GesComputedEmitter.Names(type.Derived, type.Name, swift: true, names);
         if (bindings) names.Add(("gesValue", "the generated member gesValue"));
-        if (values is not null) names.Add(("toValue", "the generated member toValue"));
+        if (values is not null)
+            foreach (var reserved in new[] { "toValue", "toStoredValue" }) names.Add((reserved, "the generated member " + reserved));
         if (messageValues is not null) names.Add(("toMessage", "the generated member toMessage"));
         if (bindings && fields.Exists(field => field.Field.Name == "fields"))
             throw new GesGeneratorException(GesGeneratorException.NameCollision, $"In '{type.Name}', the field fields and the generated field fields of its bindings share a name.");
@@ -346,7 +347,8 @@ internal static partial class GesSwiftModelEmitter
         foreach (var reserved in wireMembers ?? []) names.Add((reserved, "the wire member " + reserved));
         foreach (var constant in type.Constants) names.Add((constant.Name, "the let " + constant.Name));
         if (bindings) names.Add(("gesValue", "the generated member gesValue"));
-        if (values is not null) names.Add(("toValue", "the generated member toValue"));
+        if (values is not null)
+            foreach (var reserved in new[] { "toValue", "toStoredValue" }) names.Add((reserved, "the generated member " + reserved));
         if (bindings && fields.Exists(field => field.Field.Name == "fields"))
             throw new GesGeneratorException(GesGeneratorException.NameCollision, $"In '{type.Name}', the field fields and the generated field fields of its bindings share a name.");
         if ((bindings || values is not null) && fields.Exists(field => field.Field.Default is { Kind: GesSchemaDefaultKind.Record }) && GesModelPlanner.TopLevel(layout, swift: true).Contains(type.Name + "Defaults"))
@@ -978,18 +980,25 @@ internal static partial class GesSwiftModelEmitter
             {
                 // A stored value leaves out the computed fields at every depth, as a store keeps the record.
                 code.Open($"static func value(_ record: {type.Name}, stored: Bool) -> GesValue {{");
-                code.Line(type.Computed.Length == 0 ? $".record(typeName: {typeLiteral}, keys: {keys}, values: [" : "let values: [GesValue] = [");
-                foreach (var field in fields) code.Line("    " + Encode(field.Value, type.Name, "record." + Member(field.Base), name, support, plain: true, stored: "stored") + ",");
-                if (type.Computed.Length > 0)
+                if (type.Computed.Length == 0)
                 {
-                    code.Line("]");
+                    code.Line($".record(typeName: {typeLiteral}, keys: {keys}, values: [");
+                    foreach (var field in fields) code.Line("    " + Encode(field.Value, type.Name, "record." + Member(field.Base), name, support, plain: true, stored: "stored") + ",");
+                    code.Line("])");
+                }
+                else
+                {
+                    // One array of the exact size, without a second one for the computed fields.
+                    var count = fields.Count.ToString(CultureInfo.InvariantCulture);
+                    code.Line("var values: [GesValue] = []");
+                    code.Line($"values.reserveCapacity(stored ? {count} : {(fields.Count + type.Computed.Length).ToString(CultureInfo.InvariantCulture)})");
+                    foreach (var field in fields) code.Line("values.append(" + Encode(field.Value, type.Name, "record." + Member(field.Base), name, support, plain: true, stored: "stored") + ")");
                     code.Line($"if stored {{ return .record(typeName: {typeLiteral}, keys: {names}, values: values) }}");
-                    code.Line($"return .record(typeName: {typeLiteral}, keys: {keys}, values: values + [");
+                    foreach (var field in type.Computed)
+                        code.Line($"values.append({computed.HelperName}.gesValue({computed.ValueOf("record", type.Name, field)}, .{(field.Kind == GesSchemaTypeKind.Quantity || field.IsSpatial ? field.Unit.ToTypeName() : "none")}))");
+                    code.Line($"return .record(typeName: {typeLiteral}, keys: {keys}, values: values)");
                 }
 
-                foreach (var field in type.Computed)
-                    code.Line($"    {computed.HelperName}.gesValue({computed.ValueOf("record", type.Name, field)}, .{(field.Kind == GesSchemaTypeKind.Quantity || field.IsSpatial ? field.Unit.ToTypeName() : "none")}),");
-                code.Line("])");
                 code.Close();
                 code.Blank();
             }

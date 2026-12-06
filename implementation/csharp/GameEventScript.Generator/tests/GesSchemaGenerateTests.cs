@@ -327,6 +327,12 @@ public sealed class GesSchemaGenerateTests
         const string collision = "schema :S as {\n  toValue: :Boolean\n}\n";
         Assert.AreEqual("generate.nameCollision", Code(() => GesSchemaGenerator.Generate(GesSchemaSet.Parse(collision), ["S"], new GesSchemaParameters(), new GesSchemaGenerateOptions { Values = true })));
         Assert.AreEqual("generate.nameCollision", Code(() => GesSchemaGenerator.Generate(GesSchemaSet.Parse(collision), ["S"], new GesSchemaParameters(), new GesSchemaGenerateOptions { Language = GesSchemaLanguage.Swift, Values = true })));
+        // A model with `--values` also declares toStoredValue (C# ToStoredValue), plain or packed.
+        foreach (var stored in new[] { "schema :S as {\n  toStoredValue: :Boolean\n}\n", "packed schema :S as {\n  toStoredValue: :Boolean\n}\n" })
+        {
+            foreach (var language in new[] { GesSchemaLanguage.CSharp, GesSchemaLanguage.Swift })
+                Assert.AreEqual("generate.nameCollision", Code(() => GesSchemaGenerator.GenerateModels(GesSchemaSet.Parse(stored), ["S"], new GesSchemaGenerateOptions { Language = language, Values = true })));
+        }
     }
 
     [TestMethod]

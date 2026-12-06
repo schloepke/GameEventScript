@@ -788,37 +788,36 @@ extension RolesModel {
         static let BotViewKeys = BotViewFields + ["fit", "pace", "traced"]
 
         static func value(_ record: BotView, stored: Bool) -> GesValue {
-            let values: [GesValue] = [
-                .integer(Int64(record.bot), unit: .none),
-                .text(record.name),
-                .boolean(record.alive),
-                .percentage(record.health),
-                .float(record.speed, unit: .none),
-                .float(record.heading, unit: .degree),
-                __GesModels50c3c3e7054686ea.tag(record.mood.rawValue),
-                __GesModels50c3c3e7054686ea.tag(record.team),
-                record.position.value(unit: .meter),
-                record.velocity.value(unit: .meter),
-                (stored ? record.body.toStoredValue() : record.body.toValue()),
-                __GesModels50c3c3e7054686ea.present(record.radar, { (stored ? $0.toStoredValue() : $0.toValue()) }),
-                __GesModels50c3c3e7054686ea.present(record.facing, { __GesModelValues50c3c3e7054686ea.value($0) }),
-                __GesModels50c3c3e7054686ea.present(record.note, { .text($0) }),
-                .list(record.marks.map { $0.value(unit: .meter) }),
-                .list(record.units.map { __GesModelValues50c3c3e7054686ea.value($0, stored: stored) }),
-                .list(record.grid.map { .list($0.map { .integer(Int64($0), unit: .none) }) }),
-                __GesModels50c3c3e7054686ea.dice(record.rolls),
-                .bytes(record.seal),
-                .list(record.chunks.map { .bytes($0) }),
-                __GesModelValues50c3c3e7054686ea.value(record.status),
-                .list(record.ranks.map { __GesModelValues50c3c3e7054686ea.value($0) }),
-                .list(record.hints.map { __GesModels50c3c3e7054686ea.tag($0.rawValue) }),
-            ]
+            var values: [GesValue] = []
+            values.reserveCapacity(stored ? 23 : 26)
+            values.append(.integer(Int64(record.bot), unit: .none))
+            values.append(.text(record.name))
+            values.append(.boolean(record.alive))
+            values.append(.percentage(record.health))
+            values.append(.float(record.speed, unit: .none))
+            values.append(.float(record.heading, unit: .degree))
+            values.append(__GesModels50c3c3e7054686ea.tag(record.mood.rawValue))
+            values.append(__GesModels50c3c3e7054686ea.tag(record.team))
+            values.append(record.position.value(unit: .meter))
+            values.append(record.velocity.value(unit: .meter))
+            values.append((stored ? record.body.toStoredValue() : record.body.toValue()))
+            values.append(__GesModels50c3c3e7054686ea.present(record.radar, { (stored ? $0.toStoredValue() : $0.toValue()) }))
+            values.append(__GesModels50c3c3e7054686ea.present(record.facing, { __GesModelValues50c3c3e7054686ea.value($0) }))
+            values.append(__GesModels50c3c3e7054686ea.present(record.note, { .text($0) }))
+            values.append(.list(record.marks.map { $0.value(unit: .meter) }))
+            values.append(.list(record.units.map { __GesModelValues50c3c3e7054686ea.value($0, stored: stored) }))
+            values.append(.list(record.grid.map { .list($0.map { .integer(Int64($0), unit: .none) }) }))
+            values.append(__GesModels50c3c3e7054686ea.dice(record.rolls))
+            values.append(.bytes(record.seal))
+            values.append(.list(record.chunks.map { .bytes($0) }))
+            values.append(__GesModelValues50c3c3e7054686ea.value(record.status))
+            values.append(.list(record.ranks.map { __GesModelValues50c3c3e7054686ea.value($0) }))
+            values.append(.list(record.hints.map { __GesModels50c3c3e7054686ea.tag($0.rawValue) }))
             if stored { return .record(typeName: "BotView", keys: BotViewFields, values: values) }
-            return .record(typeName: "BotView", keys: BotViewKeys, values: values + [
-                GesComputed.gesValue(GesComputed.read(record.fit), .none),
-                GesComputed.gesValue(GesComputed.read(record.pace), .meterPerSecond),
-                GesComputed.gesValue(GesComputed.read(record.traced), .none),
-            ])
+            values.append(GesComputed.gesValue(GesComputed.read(record.fit), .none))
+            values.append(GesComputed.gesValue(GesComputed.read(record.pace), .meterPerSecond))
+            values.append(GesComputed.gesValue(GesComputed.read(record.traced), .none))
+            return .record(typeName: "BotView", keys: BotViewKeys, values: values)
         }
 
         static func readBotView(_ value: GesValue, _ path: String) throws(GesWireError) -> BotView {
@@ -1139,19 +1138,18 @@ extension RolesModel {
         static let RadarEchoKeys = RadarEchoFields + ["depth"]
 
         static func value(_ record: RadarEcho, stored: Bool) -> GesValue {
-            let values: [GesValue] = [
-                .float(record.range, unit: .meter),
-                .float(record.reach, unit: .meter),
-                .list(record.contacts.map { .integer(Int64($0), unit: .none) }),
-                __GesModels50c3c3e7054686ea.present(record.side, { __GesModels50c3c3e7054686ea.tag($0.rawValue) }),
-                __GesModels50c3c3e7054686ea.present(record.lead, { __GesModels50c3c3e7054686ea.tag($0.rawValue) }),
-                .boolean(record.active),
-                .percentage(record.strength),
-            ]
+            var values: [GesValue] = []
+            values.reserveCapacity(stored ? 7 : 8)
+            values.append(.float(record.range, unit: .meter))
+            values.append(.float(record.reach, unit: .meter))
+            values.append(.list(record.contacts.map { .integer(Int64($0), unit: .none) }))
+            values.append(__GesModels50c3c3e7054686ea.present(record.side, { __GesModels50c3c3e7054686ea.tag($0.rawValue) }))
+            values.append(__GesModels50c3c3e7054686ea.present(record.lead, { __GesModels50c3c3e7054686ea.tag($0.rawValue) }))
+            values.append(.boolean(record.active))
+            values.append(.percentage(record.strength))
             if stored { return .record(typeName: "RadarEcho", keys: RadarEchoFields, values: values) }
-            return .record(typeName: "RadarEcho", keys: RadarEchoKeys, values: values + [
-                GesComputed.gesValue(GesComputed.read(record.depth), .meter),
-            ])
+            values.append(GesComputed.gesValue(GesComputed.read(record.depth), .meter))
+            return .record(typeName: "RadarEcho", keys: RadarEchoKeys, values: values)
         }
 
         static func readRadarEcho(_ value: GesValue, _ path: String) throws(GesWireError) -> RadarEcho {
@@ -1387,14 +1385,13 @@ extension RolesModel {
         static let World_BodyKeys = World_BodyFields + ["burden"]
 
         static func value(_ record: World_Body, stored: Bool) -> GesValue {
-            let values: [GesValue] = [
-                .float(record.mass, unit: .kilogram),
-                __GesModels50c3c3e7054686ea.tag(record.hull.rawValue),
-            ]
+            var values: [GesValue] = []
+            values.reserveCapacity(stored ? 2 : 3)
+            values.append(.float(record.mass, unit: .kilogram))
+            values.append(__GesModels50c3c3e7054686ea.tag(record.hull.rawValue))
             if stored { return .record(typeName: "World_Body", keys: World_BodyFields, values: values) }
-            return .record(typeName: "World_Body", keys: World_BodyKeys, values: values + [
-                GesComputed.gesValue(GesComputed.read(record.burden), .kilogram),
-            ])
+            values.append(GesComputed.gesValue(GesComputed.read(record.burden), .kilogram))
+            return .record(typeName: "World_Body", keys: World_BodyKeys, values: values)
         }
 
         static func readWorld_Body(_ value: GesValue, _ path: String) throws(GesWireError) -> World_Body {

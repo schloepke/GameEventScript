@@ -253,7 +253,7 @@ enum GesCSharpModelEmitter {
         var names: Names = [(type.name, "the type itself")] + reserved.map { ($0, "the inherited member " + $0) }
         names.append(("SchemaHash", "the generated member SchemaHash"))
         if bindings { names += ["ToGesValue", "FromGesValue"].map { ($0, "the generated member " + $0) } }
-        if values != nil { names += ["ToValue", "FromValue"].map { ($0, "the generated member " + $0) } }
+        if values != nil { names += ["ToValue", "ToStoredValue", "FromValue"].map { ($0, "the generated member " + $0) } }
         if documents != nil { names.append(("FromDocument", "the generated member FromDocument")) }
         if values != nil && !type.conversions.isEmpty { names.append(("From", "the generated member From")) }
         if messageValues != nil { names += messageMembers.map { ($0, "the generated member " + $0) } }
@@ -448,7 +448,7 @@ enum GesCSharpModelEmitter {
         // A packed wire root that the wire code declares itself also holds the wire members.
         if members != nil { names += packedWireMembers.map { ($0, "the wire member " + $0) } }
         if bindings { names += ["ToGesValue", "FromGesValue"].map { ($0, "the generated member " + $0) } }
-        if values != nil { names += ["ToValue", "FromValue"].map { ($0, "the generated member " + $0) } }
+        if values != nil { names += ["ToValue", "ToStoredValue", "FromValue"].map { ($0, "the generated member " + $0) } }
         if documents != nil { names.append(("FromDocument", "the generated member FromDocument")) }
         if bindings && fields.contains(where: { $0.field.name == "fields" }) {
             throw GesGeneratorError(GesGeneratorError.nameCollision, "In '\(type.name)', the field fields and the generated field fields of its bindings share a name.")

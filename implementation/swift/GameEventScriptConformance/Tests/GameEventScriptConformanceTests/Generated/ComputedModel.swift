@@ -199,13 +199,12 @@ extension ComputedModel {
         static let CellKeys = CellFields + ["peak"]
 
         static func value(_ record: Cell, stored: Bool) -> GesValue {
-            let values: [GesValue] = [
-                .float(record.draw, unit: .watt),
-            ]
+            var values: [GesValue] = []
+            values.reserveCapacity(stored ? 1 : 2)
+            values.append(.float(record.draw, unit: .watt))
             if stored { return .record(typeName: "Cell", keys: CellFields, values: values) }
-            return .record(typeName: "Cell", keys: CellKeys, values: values + [
-                GesComputed.gesValue(GesComputed.read(record.peak), .watt),
-            ])
+            values.append(GesComputed.gesValue(GesComputed.read(record.peak), .watt))
+            return .record(typeName: "Cell", keys: CellKeys, values: values)
         }
 
         static func readCell(_ value: GesValue, _ path: String) throws(GesWireError) -> Cell {
@@ -228,39 +227,38 @@ extension ComputedModel {
         static let ReactorKeys = ReactorFields + ["power", "boosted", "level", "trimmed", "marked", "load", "cellCount", "steady", "balanced", "doubled", "area", "side", "reach", "lean", "half", "settled", "fallen", "stretched", "paired"]
 
         static func value(_ record: Reactor, stored: Bool) -> GesValue {
-            let values: [GesValue] = [
-                .float(record.energy, unit: .joule),
-                .float(record.duration, unit: .second),
-                .percentage(record.boost),
-                __GesModels09173794bf45943a.present(record.trim, { .float($0, unit: .none) }),
-                .list(record.cells.map { (stored ? $0.toStoredValue() : $0.toValue()) }),
-                .integer(Int64(record.ticks), unit: .none),
-                .float(record.span, unit: .meter),
-                .float(record.heading, unit: .degree),
-                .float(record.length, unit: .none),
-            ]
+            var values: [GesValue] = []
+            values.reserveCapacity(stored ? 9 : 28)
+            values.append(.float(record.energy, unit: .joule))
+            values.append(.float(record.duration, unit: .second))
+            values.append(.percentage(record.boost))
+            values.append(__GesModels09173794bf45943a.present(record.trim, { .float($0, unit: .none) }))
+            values.append(.list(record.cells.map { (stored ? $0.toStoredValue() : $0.toValue()) }))
+            values.append(.integer(Int64(record.ticks), unit: .none))
+            values.append(.float(record.span, unit: .meter))
+            values.append(.float(record.heading, unit: .degree))
+            values.append(.float(record.length, unit: .none))
             if stored { return .record(typeName: "Reactor", keys: ReactorFields, values: values) }
-            return .record(typeName: "Reactor", keys: ReactorKeys, values: values + [
-                GesComputed.gesValue(GesComputed.read(record.power), .watt),
-                GesComputed.gesValue(GesComputed.read(record.boosted), .watt),
-                GesComputed.gesValue(GesComputed.read(record.level), .none),
-                GesComputed.gesValue(GesComputed.read(record.trimmed), .none),
-                GesComputed.gesValue(GesComputed.read(record.marked), .none),
-                GesComputed.gesValue(GesComputed.read(record.load), .watt),
-                GesComputed.gesValue(GesComputed.read(record.cellCount), .none),
-                GesComputed.gesValue(GesComputed.read(record.steady), .none),
-                GesComputed.gesValue(GesComputed.read(record.balanced), .none),
-                GesComputed.gesValue(record.__doubled(), .none),
-                GesComputed.gesValue(GesComputed.read(record.area), .squareMeter),
-                GesComputed.gesValue(GesComputed.read(record.side), .meter),
-                GesComputed.gesValue(GesComputed.read(record.reach), .meter),
-                GesComputed.gesValue(GesComputed.read(record.lean), .none),
-                GesComputed.gesValue(GesComputed.read(record.half), .none),
-                GesComputed.gesValue(record.__settled(), .none),
-                GesComputed.gesValue(GesComputed.read(record.fallen), .none),
-                GesComputed.gesValue(record.__stretched(), .none),
-                GesComputed.gesValue(record.__paired(), .none),
-            ])
+            values.append(GesComputed.gesValue(GesComputed.read(record.power), .watt))
+            values.append(GesComputed.gesValue(GesComputed.read(record.boosted), .watt))
+            values.append(GesComputed.gesValue(GesComputed.read(record.level), .none))
+            values.append(GesComputed.gesValue(GesComputed.read(record.trimmed), .none))
+            values.append(GesComputed.gesValue(GesComputed.read(record.marked), .none))
+            values.append(GesComputed.gesValue(GesComputed.read(record.load), .watt))
+            values.append(GesComputed.gesValue(GesComputed.read(record.cellCount), .none))
+            values.append(GesComputed.gesValue(GesComputed.read(record.steady), .none))
+            values.append(GesComputed.gesValue(GesComputed.read(record.balanced), .none))
+            values.append(GesComputed.gesValue(record.__doubled(), .none))
+            values.append(GesComputed.gesValue(GesComputed.read(record.area), .squareMeter))
+            values.append(GesComputed.gesValue(GesComputed.read(record.side), .meter))
+            values.append(GesComputed.gesValue(GesComputed.read(record.reach), .meter))
+            values.append(GesComputed.gesValue(GesComputed.read(record.lean), .none))
+            values.append(GesComputed.gesValue(GesComputed.read(record.half), .none))
+            values.append(GesComputed.gesValue(record.__settled(), .none))
+            values.append(GesComputed.gesValue(GesComputed.read(record.fallen), .none))
+            values.append(GesComputed.gesValue(record.__stretched(), .none))
+            values.append(GesComputed.gesValue(record.__paired(), .none))
+            return .record(typeName: "Reactor", keys: ReactorKeys, values: values)
         }
 
         static func readReactor(_ value: GesValue, _ path: String) throws(GesWireError) -> Reactor {

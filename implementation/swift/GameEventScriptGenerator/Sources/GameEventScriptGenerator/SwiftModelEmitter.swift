@@ -207,7 +207,7 @@ enum GesSwiftModelEmitter {
         for constant in type.constants { names.append((constant.name, "the let " + constant.name)) }
         GesComputedEmitter.names(type.derived, type.name, swift: true, &names)
         if bindings { names.append(("gesValue", "the generated member gesValue")) }
-        if values != nil { names.append(("toValue", "the generated member toValue")) }
+        if values != nil { names += ["toValue", "toStoredValue"].map { ($0, "the generated member " + $0) } }
         if messageValues != nil { names.append(("toMessage", "the generated member toMessage")) }
         if bindings && fields.contains(where: { $0.field.name == "fields" }) {
             throw GesGeneratorError(GesGeneratorError.nameCollision, "In '\(type.name)', the field fields and the generated field fields of its bindings share a name.")
@@ -347,7 +347,7 @@ enum GesSwiftModelEmitter {
         for reserved in wireMembers { names.append((reserved, "the wire member " + reserved)) }
         for constant in type.constants { names.append((constant.name, "the let " + constant.name)) }
         if bindings { names.append(("gesValue", "the generated member gesValue")) }
-        if values != nil { names.append(("toValue", "the generated member toValue")) }
+        if values != nil { names += ["toValue", "toStoredValue"].map { ($0, "the generated member " + $0) } }
         if bindings && fields.contains(where: { $0.field.name == "fields" }) {
             throw GesGeneratorError(GesGeneratorError.nameCollision, "In '\(type.name)', the field fields and the generated field fields of its bindings share a name.")
         }
@@ -953,17 +953,21 @@ enum GesSwiftModelEmitter {
             if schema {
                 // A stored value leaves out the computed fields at every depth, as a store keeps the record.
                 code.open("static func value(_ record: \(type.name), stored: Bool) -> GesValue {")
-                code.line(type.computed.isEmpty ? ".record(typeName: \(typeLiteral), keys: \(keys), values: [" : "let values: [GesValue] = [")
-                for field in fields { code.line("    " + encode(field.value, type.name, "record." + member(field.base), name, support, plain: true, stored: "stored") + ",") }
-                if !type.computed.isEmpty {
-                    code.line("]")
+                if type.computed.isEmpty {
+                    code.line(".record(typeName: \(typeLiteral), keys: \(keys), values: [")
+                    for field in fields { code.line("    " + encode(field.value, type.name, "record." + member(field.base), name, support, plain: true, stored: "stored") + ",") }
+                    code.line("])")
+                } else {
+                    // One array of the exact size, without a second one for the computed fields.
+                    code.line("var values: [GesValue] = []")
+                    code.line("values.reserveCapacity(stored ? \(fields.count) : \(fields.count + type.computed.count))")
+                    for field in fields { code.line("values.append(" + encode(field.value, type.name, "record." + member(field.base), name, support, plain: true, stored: "stored") + ")") }
                     code.line("if stored { return .record(typeName: \(typeLiteral), keys: \(names), values: values) }")
-                    code.line("return .record(typeName: \(typeLiteral), keys: \(keys), values: values + [")
+                    for field in type.computed {
+                        code.line("values.append(\(computed.helper).gesValue(\(computed.valueOf("record", type.name, field)), .\(field.kind == .quantity || field.isSpatial ? field.unit.rawValue : "none")))")
+                    }
+                    code.line("return .record(typeName: \(typeLiteral), keys: \(keys), values: values)")
                 }
-                for field in type.computed {
-                    code.line("    \(computed.helper).gesValue(\(computed.valueOf("record", type.name, field)), .\(field.kind == .quantity || field.isSpatial ? field.unit.rawValue : "none")),")
-                }
-                code.line("])")
                 code.close()
                 code.blank()
             }

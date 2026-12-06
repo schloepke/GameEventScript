@@ -512,36 +512,35 @@ extension SpatialModel {
         static let GroundKeys = GroundFields + ["size", "bounds", "middle", "area", "diagonal", "shifted", "moved", "drifting", "half", "back", "span", "around", "zone", "ring", "reach", "outline", "path", "fence", "corners", "pick"]
 
         static func value(_ record: Ground, stored: Bool) -> GesValue {
-            let values: [GesValue] = [
-                (stored ? record.arena.toStoredValue() : record.arena.toValue()),
-                record.origin.value(unit: .meter),
-                __GesModels8e3847bedb6a3e80.present(record.drift, { $0.value(unit: .meter) }),
-                .list(record.marks.map { $0.value(unit: .meter) }),
-                .list(record.posts.map { (stored ? $0.toStoredValue() : $0.toValue()) }),
-            ]
+            var values: [GesValue] = []
+            values.reserveCapacity(stored ? 5 : 25)
+            values.append((stored ? record.arena.toStoredValue() : record.arena.toValue()))
+            values.append(record.origin.value(unit: .meter))
+            values.append(__GesModels8e3847bedb6a3e80.present(record.drift, { $0.value(unit: .meter) }))
+            values.append(.list(record.marks.map { $0.value(unit: .meter) }))
+            values.append(.list(record.posts.map { (stored ? $0.toStoredValue() : $0.toValue()) }))
             if stored { return .record(typeName: "Ground", keys: GroundFields, values: values) }
-            return .record(typeName: "Ground", keys: GroundKeys, values: values + [
-                GesComputed.gesValue(record.__size(), .meter),
-                GesComputed.gesValue(record.__bounds(), .meter),
-                GesComputed.gesValue(record.__middle(), .meter),
-                GesComputed.gesValue(record.__area(), .squareMeter),
-                GesComputed.gesValue(record.__diagonal(), .meter),
-                GesComputed.gesValue(record.__shifted(), .meter),
-                GesComputed.gesValue(record.__moved(), .meter),
-                GesComputed.gesValue(record.__drifting(), .none),
-                GesComputed.gesValue(record.__half(), .meter),
-                GesComputed.gesValue(record.__back(), .meter),
-                GesComputed.gesValue(record.__span(), .meter),
-                GesComputed.gesValue(record.__around(), .meter),
-                GesComputed.gesValue(record.__zone(), .meter),
-                GesComputed.gesValue(record.__ring(), .meter),
-                GesComputed.gesValue(record.__reach(), .meter),
-                GesComputed.gesValue(record.__outline(), .meter),
-                GesComputed.gesValue(record.__path(), .meter),
-                GesComputed.gesValue(record.__fence(), .meter),
-                GesComputed.gesValue(record.__corners(), .none),
-                GesComputed.gesValue(record.__pick(), .meter),
-            ])
+            values.append(GesComputed.gesValue(record.__size(), .meter))
+            values.append(GesComputed.gesValue(record.__bounds(), .meter))
+            values.append(GesComputed.gesValue(record.__middle(), .meter))
+            values.append(GesComputed.gesValue(record.__area(), .squareMeter))
+            values.append(GesComputed.gesValue(record.__diagonal(), .meter))
+            values.append(GesComputed.gesValue(record.__shifted(), .meter))
+            values.append(GesComputed.gesValue(record.__moved(), .meter))
+            values.append(GesComputed.gesValue(record.__drifting(), .none))
+            values.append(GesComputed.gesValue(record.__half(), .meter))
+            values.append(GesComputed.gesValue(record.__back(), .meter))
+            values.append(GesComputed.gesValue(record.__span(), .meter))
+            values.append(GesComputed.gesValue(record.__around(), .meter))
+            values.append(GesComputed.gesValue(record.__zone(), .meter))
+            values.append(GesComputed.gesValue(record.__ring(), .meter))
+            values.append(GesComputed.gesValue(record.__reach(), .meter))
+            values.append(GesComputed.gesValue(record.__outline(), .meter))
+            values.append(GesComputed.gesValue(record.__path(), .meter))
+            values.append(GesComputed.gesValue(record.__fence(), .meter))
+            values.append(GesComputed.gesValue(record.__corners(), .none))
+            values.append(GesComputed.gesValue(record.__pick(), .meter))
+            return .record(typeName: "Ground", keys: GroundKeys, values: values)
         }
 
         static func readGround(_ value: GesValue, _ path: String) throws(GesWireError) -> Ground {

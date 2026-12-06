@@ -361,6 +361,13 @@ final class GenerateTests: XCTestCase {
         let collision = try GesSchemaSet(parsing: "schema :S as {\n  toValue: :Boolean\n}\n")
         XCTAssertEqual(code { try GesSchemaGenerator.generate(collision, roots: ["S"], parameters: GesSchemaParameters(), options: GesSchemaGenerateOptions(values: true)) }, "generate.nameCollision")
         XCTAssertEqual(code { try GesSchemaGenerator.generate(collision, roots: ["S"], parameters: GesSchemaParameters(), options: GesSchemaGenerateOptions(language: .swift, values: true)) }, "generate.nameCollision")
+        // A model with `--values` also declares toStoredValue (C# ToStoredValue), plain or packed.
+        for stored in ["schema :S as {\n  toStoredValue: :Boolean\n}\n", "packed schema :S as {\n  toStoredValue: :Boolean\n}\n"] {
+            let set = try GesSchemaSet(parsing: stored)
+            for language in [GesSchemaLanguage.csharp, .swift] {
+                XCTAssertEqual(code { try GesSchemaGenerator.generateModels(set, roots: ["S"], options: GesSchemaGenerateOptions(language: language, values: true)) }, "generate.nameCollision")
+            }
+        }
     }
 
     func testSharedTypesAreGeneratedOnce() throws {

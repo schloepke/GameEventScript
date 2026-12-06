@@ -633,6 +633,10 @@ try wire.read(value: report.toValue())             // fails like a write for a t
 let copy = try Model.Panel_Report(value: wire.toValue())
 ```
 
+That Record holds the computed fields. A model's `toStoredValue()` (C# `ToStoredValue()`) leaves them out at every depth:
+it is the value a handle resolver answers, a writable source commits and a store puts, because the host computes those
+fields itself.
+
 See [Roles](../../specs/Schemas.md#roles) and [Model types](../../specs/Schemas.md#model-types).
 
 ## 15. Pack dense data into words

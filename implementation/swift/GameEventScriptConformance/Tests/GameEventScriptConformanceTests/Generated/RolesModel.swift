@@ -125,8 +125,13 @@ extension RolesModel {
             self.hints = hints
         }
 
-        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record.
-        func toValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self) }
+        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
+        /// computed fields at every depth.
+        func toValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: false) }
+
+        /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
+        /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
+        func toStoredValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: true) }
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
@@ -220,8 +225,13 @@ extension RolesModel {
             self.grade = grade
         }
 
-        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record.
-        func toValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self) }
+        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
+        /// computed fields at every depth.
+        func toValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: false) }
+
+        /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
+        /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
+        func toStoredValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: true) }
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
@@ -265,8 +275,13 @@ extension RolesModel {
             self.grade = grade
         }
 
-        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record.
-        func toValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self) }
+        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
+        /// computed fields at every depth.
+        func toValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: false) }
+
+        /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
+        /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
+        func toStoredValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: true) }
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
@@ -294,8 +309,13 @@ extension RolesModel {
             self.label = label
         }
 
-        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record.
-        func toValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self) }
+        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
+        /// computed fields at every depth.
+        func toValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: false) }
+
+        /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
+        /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
+        func toStoredValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: true) }
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
@@ -319,8 +339,13 @@ extension RolesModel {
             self.level = level
         }
 
-        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record.
-        func toValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self) }
+        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
+        /// computed fields at every depth.
+        func toValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: false) }
+
+        /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
+        /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
+        func toStoredValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: true) }
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
@@ -368,8 +393,13 @@ extension RolesModel {
             self.alarms = alarms
         }
 
-        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record.
-        func toValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self) }
+        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
+        /// computed fields at every depth.
+        func toValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: false) }
+
+        /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
+        /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
+        func toStoredValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: true) }
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
@@ -449,8 +479,13 @@ extension RolesModel {
             self.strength = strength
         }
 
-        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record.
-        func toValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self) }
+        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
+        /// computed fields at every depth.
+        func toValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: false) }
+
+        /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
+        /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
+        func toStoredValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: true) }
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
@@ -490,8 +525,13 @@ extension RolesModel {
             self.active = active
         }
 
-        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record.
-        func toValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self) }
+        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
+        /// computed fields at every depth.
+        func toValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: false) }
+
+        /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
+        /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
+        func toStoredValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: true) }
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
@@ -527,8 +567,13 @@ extension RolesModel {
             self.slot = slot
         }
 
-        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record.
-        func toValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self) }
+        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
+        /// computed fields at every depth.
+        func toValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: false) }
+
+        /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
+        /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
+        func toStoredValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: true) }
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
@@ -560,8 +605,13 @@ extension RolesModel {
             self.cap = cap ?? self.limit
         }
 
-        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record.
-        func toValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self) }
+        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
+        /// computed fields at every depth.
+        func toValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: false) }
+
+        /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
+        /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
+        func toStoredValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: true) }
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
@@ -629,8 +679,13 @@ extension RolesModel {
             self.boost = boost
         }
 
-        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record.
-        func toValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self) }
+        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
+        /// computed fields at every depth.
+        func toValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: false) }
+
+        /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
+        /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
+        func toStoredValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: true) }
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
@@ -661,8 +716,13 @@ extension RolesModel {
             self.hull = hull
         }
 
-        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record.
-        func toValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self) }
+        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
+        /// computed fields at every depth.
+        func toValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: false) }
+
+        /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
+        /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
+        func toStoredValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: true) }
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
@@ -727,8 +787,8 @@ extension RolesModel {
 
         static let BotViewKeys = BotViewFields + ["fit", "pace", "traced"]
 
-        static func value(_ record: BotView) -> GesValue {
-            .record(typeName: "BotView", keys: BotViewKeys, values: [
+        static func value(_ record: BotView, stored: Bool) -> GesValue {
+            let values: [GesValue] = [
                 .integer(Int64(record.bot), unit: .none),
                 .text(record.name),
                 .boolean(record.alive),
@@ -739,12 +799,12 @@ extension RolesModel {
                 __GesModels50c3c3e7054686ea.tag(record.team),
                 record.position.value(unit: .meter),
                 record.velocity.value(unit: .meter),
-                record.body.toValue(),
-                __GesModels50c3c3e7054686ea.present(record.radar, { $0.toValue() }),
+                (stored ? record.body.toStoredValue() : record.body.toValue()),
+                __GesModels50c3c3e7054686ea.present(record.radar, { (stored ? $0.toStoredValue() : $0.toValue()) }),
                 __GesModels50c3c3e7054686ea.present(record.facing, { __GesModelValues50c3c3e7054686ea.value($0) }),
                 __GesModels50c3c3e7054686ea.present(record.note, { .text($0) }),
                 .list(record.marks.map { $0.value(unit: .meter) }),
-                .list(record.units.map { __GesModelValues50c3c3e7054686ea.value($0) }),
+                .list(record.units.map { __GesModelValues50c3c3e7054686ea.value($0, stored: stored) }),
                 .list(record.grid.map { .list($0.map { .integer(Int64($0), unit: .none) }) }),
                 __GesModels50c3c3e7054686ea.dice(record.rolls),
                 .bytes(record.seal),
@@ -752,6 +812,9 @@ extension RolesModel {
                 __GesModelValues50c3c3e7054686ea.value(record.status),
                 .list(record.ranks.map { __GesModelValues50c3c3e7054686ea.value($0) }),
                 .list(record.hints.map { __GesModels50c3c3e7054686ea.tag($0.rawValue) }),
+            ]
+            if stored { return .record(typeName: "BotView", keys: BotViewFields, values: values) }
+            return .record(typeName: "BotView", keys: BotViewKeys, values: values + [
                 GesComputed.gesValue(GesComputed.read(record.fit), .none),
                 GesComputed.gesValue(GesComputed.read(record.pace), .meterPerSecond),
                 GesComputed.gesValue(GesComputed.read(record.traced), .none),
@@ -852,10 +915,10 @@ extension RolesModel {
             return nil
         }
 
-        static func value(_ value: BotView.UnitsItemAlternative) -> GesValue {
+        static func value(_ value: BotView.UnitsItemAlternative, stored: Bool = false) -> GesValue {
             switch value {
             case .text(let alternative): .text(alternative)
-            case .world_Body(let alternative): alternative.toValue()
+            case .world_Body(let alternative): (stored ? alternative.toStoredValue() : alternative.toValue())
             }
         }
 
@@ -879,7 +942,7 @@ extension RolesModel {
 
         static let GearPresetFields = ["label", "side", "weight", "grade"]
 
-        static func value(_ record: GearPreset) -> GesValue {
+        static func value(_ record: GearPreset, stored: Bool) -> GesValue {
             .record(typeName: "GearPreset", keys: GearPresetFields, values: [
                 __GesModels50c3c3e7054686ea.present(record.label, { .text($0) }),
                 __GesModels50c3c3e7054686ea.present(record.side, { __GesModels50c3c3e7054686ea.tag($0.rawValue) }),
@@ -914,7 +977,7 @@ extension RolesModel {
 
         static let GearViewFields = ["slot", "label", "side", "weight", "grade"]
 
-        static func value(_ record: GearView) -> GesValue {
+        static func value(_ record: GearView, stored: Bool) -> GesValue {
             .record(typeName: "GearView", keys: GearViewFields, values: [
                 .integer(Int64(record.slot), unit: .none),
                 .text(record.label),
@@ -953,7 +1016,7 @@ extension RolesModel {
 
         static let Panel_BadgeFields = ["label"]
 
-        static func value(_ record: Panel_Badge) -> GesValue {
+        static func value(_ record: Panel_Badge, stored: Bool) -> GesValue {
             .record(typeName: "Panel_Badge", keys: Panel_BadgeFields, values: [
                 .text(record.label),
             ])
@@ -976,7 +1039,7 @@ extension RolesModel {
 
         static let Panel_EntryFields = ["name", "level"]
 
-        static func value(_ record: Panel_Entry) -> GesValue {
+        static func value(_ record: Panel_Entry, stored: Bool) -> GesValue {
             .record(typeName: "Panel_Entry", keys: Panel_EntryFields, values: [
                 .text(record.name),
                 .percentage(record.level),
@@ -1003,14 +1066,14 @@ extension RolesModel {
 
         static let Panel_ReportFields = ["title", "status", "load", "spot", "note", "entries", "reading", "alarms"]
 
-        static func value(_ record: Panel_Report) -> GesValue {
+        static func value(_ record: Panel_Report, stored: Bool) -> GesValue {
             .record(typeName: "Panel_Report", keys: Panel_ReportFields, values: [
                 .text(record.title),
                 __GesModels50c3c3e7054686ea.tag(record.status.rawValue),
                 .float(record.load, unit: .watt),
                 record.spot.value(unit: .meter),
                 __GesModels50c3c3e7054686ea.present(record.note, { .text($0) }),
-                .list(record.entries.map { $0.toValue() }),
+                .list(record.entries.map { (stored ? $0.toStoredValue() : $0.toValue()) }),
                 __GesModels50c3c3e7054686ea.present(record.reading, { __GesModelValues50c3c3e7054686ea.value($0) }),
                 __GesModelValues50c3c3e7054686ea.value(record.alarms),
             ])
@@ -1075,8 +1138,8 @@ extension RolesModel {
 
         static let RadarEchoKeys = RadarEchoFields + ["depth"]
 
-        static func value(_ record: RadarEcho) -> GesValue {
-            .record(typeName: "RadarEcho", keys: RadarEchoKeys, values: [
+        static func value(_ record: RadarEcho, stored: Bool) -> GesValue {
+            let values: [GesValue] = [
                 .float(record.range, unit: .meter),
                 .float(record.reach, unit: .meter),
                 .list(record.contacts.map { .integer(Int64($0), unit: .none) }),
@@ -1084,6 +1147,9 @@ extension RolesModel {
                 __GesModels50c3c3e7054686ea.present(record.lead, { __GesModels50c3c3e7054686ea.tag($0.rawValue) }),
                 .boolean(record.active),
                 .percentage(record.strength),
+            ]
+            if stored { return .record(typeName: "RadarEcho", keys: RadarEchoFields, values: values) }
+            return .record(typeName: "RadarEcho", keys: RadarEchoKeys, values: values + [
                 GesComputed.gesValue(GesComputed.read(record.depth), .meter),
             ])
         }
@@ -1127,7 +1193,7 @@ extension RolesModel {
 
         static let RadarViewFields = ["range", "reach", "contacts", "side", "lead", "active"]
 
-        static func value(_ record: RadarView) -> GesValue {
+        static func value(_ record: RadarView, stored: Bool) -> GesValue {
             .record(typeName: "RadarView", keys: RadarViewFields, values: [
                 .float(record.range, unit: .meter),
                 .float(record.reach, unit: .meter),
@@ -1174,12 +1240,12 @@ extension RolesModel {
 
         static let RigFields = ["note", "level", "spare", "tuning", "slot"]
 
-        static func value(_ record: Rig) -> GesValue {
+        static func value(_ record: Rig, stored: Bool) -> GesValue {
             .record(typeName: "Rig", keys: RigFields, values: [
                 __GesModels50c3c3e7054686ea.present(record.note, { .text($0) }),
                 .integer(Int64(record.level), unit: .none),
-                record.spare.toValue(),
-                record.tuning.toValue(),
+                (stored ? record.spare.toStoredValue() : record.spare.toValue()),
+                (stored ? record.tuning.toStoredValue() : record.tuning.toValue()),
                 .integer(Int64(record.slot), unit: .none),
             ])
         }
@@ -1213,7 +1279,7 @@ extension RolesModel {
 
         static let TuningFields = ["gain", "mode", "limit", "cap"]
 
-        static func value(_ record: Tuning) -> GesValue {
+        static func value(_ record: Tuning, stored: Bool) -> GesValue {
             .record(typeName: "Tuning", keys: TuningFields, values: [
                 .percentage(record.gain),
                 __GesModels50c3c3e7054686ea.tag(record.mode.rawValue),
@@ -1255,19 +1321,19 @@ extension RolesModel {
             nonisolated(unsafe) static let boost: GesValue = Tuning(gain: 1.5, mode: .hard, limit: 2000).toValue()
         }
 
-        static func value(_ record: WorldView) -> GesValue {
+        static func value(_ record: WorldView, stored: Bool) -> GesValue {
             .record(typeName: "WorldView", keys: WorldViewFields, values: [
                 .integer(Int64(record.tick), unit: .none),
                 .float(record.time, unit: .second),
                 record.arena.value(unit: .meter),
-                .list(record.bots.map { $0.toValue() }),
-                __GesModels50c3c3e7054686ea.present(record.badge, { $0.toValue() }),
-                .list(record.gear.map { $0.toValue() }),
-                __GesModels50c3c3e7054686ea.present(record.preset, { $0.toValue() }),
-                __GesModels50c3c3e7054686ea.present(record.echo, { $0.toValue() }),
-                record.rig.toValue(),
-                record.tuning.toValue(),
-                record.boost.toValue(),
+                .list(record.bots.map { (stored ? $0.toStoredValue() : $0.toValue()) }),
+                __GesModels50c3c3e7054686ea.present(record.badge, { (stored ? $0.toStoredValue() : $0.toValue()) }),
+                .list(record.gear.map { (stored ? $0.toStoredValue() : $0.toValue()) }),
+                __GesModels50c3c3e7054686ea.present(record.preset, { (stored ? $0.toStoredValue() : $0.toValue()) }),
+                __GesModels50c3c3e7054686ea.present(record.echo, { (stored ? $0.toStoredValue() : $0.toValue()) }),
+                (stored ? record.rig.toStoredValue() : record.rig.toValue()),
+                (stored ? record.tuning.toStoredValue() : record.tuning.toValue()),
+                (stored ? record.boost.toStoredValue() : record.boost.toValue()),
             ])
         }
 
@@ -1320,10 +1386,13 @@ extension RolesModel {
 
         static let World_BodyKeys = World_BodyFields + ["burden"]
 
-        static func value(_ record: World_Body) -> GesValue {
-            .record(typeName: "World_Body", keys: World_BodyKeys, values: [
+        static func value(_ record: World_Body, stored: Bool) -> GesValue {
+            let values: [GesValue] = [
                 .float(record.mass, unit: .kilogram),
                 __GesModels50c3c3e7054686ea.tag(record.hull.rawValue),
+            ]
+            if stored { return .record(typeName: "World_Body", keys: World_BodyFields, values: values) }
+            return .record(typeName: "World_Body", keys: World_BodyKeys, values: values + [
                 GesComputed.gesValue(GesComputed.read(record.burden), .kilogram),
             ])
         }

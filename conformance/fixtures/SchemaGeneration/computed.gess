@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The fixture of the checked-in computed code: the static form in plain binary64 and Boolean code, with guards, fallbacks,
 // percentages, sums, three-valued logic, fallbacks evaluated only when needed, functions and a name in backticks, and the dynamic form where whole numbers beyond
-// 2^53 could meet. Two filtered projections give the model of the source their rule tests.
+// 2^53 could meet. Two filtered projections give the model of the source their rule tests, and the cell nests a computed field.
 wire(computed) model(computed) schema :Reactor as {
   energy: :Quantity(J) between 0J and 1MJ step 1J
   duration: :Quantity(s) between 0s and 60s step 1ms
@@ -36,6 +36,7 @@ wire(computed) model(computed) schema :Reactor as {
 
 schema :Cell as {
   draw: :Quantity(W) between 0W and 5kW step 1W
+  peak: :Quantity(W) computed by draw * 2
 }
 
 projection :Charged of :Reactor as { energy, duration } where energy > 1kJ and duration > 0s

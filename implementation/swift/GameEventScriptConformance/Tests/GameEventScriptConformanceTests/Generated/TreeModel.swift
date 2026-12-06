@@ -28,8 +28,13 @@ extension TreeModel {
             self.units = units
         }
 
-        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record.
-        func toValue() -> GesValue { __GesModelValues11c860af28a25901.value(self) }
+        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
+        /// computed fields at every depth.
+        func toValue() -> GesValue { __GesModelValues11c860af28a25901.value(self, stored: false) }
+
+        /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
+        /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
+        func toStoredValue() -> GesValue { __GesModelValues11c860af28a25901.value(self, stored: true) }
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
@@ -53,8 +58,13 @@ extension TreeModel {
             self.units = units
         }
 
-        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record.
-        func toValue() -> GesValue { __GesModelValues11c860af28a25901.value(self) }
+        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
+        /// computed fields at every depth.
+        func toValue() -> GesValue { __GesModelValues11c860af28a25901.value(self, stored: false) }
+
+        /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
+        /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
+        func toStoredValue() -> GesValue { __GesModelValues11c860af28a25901.value(self, stored: true) }
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
@@ -90,8 +100,13 @@ extension TreeModel {
             self.name = name
         }
 
-        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record.
-        func toValue() -> GesValue { __GesModelValues11c860af28a25901.value(self) }
+        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
+        /// computed fields at every depth.
+        func toValue() -> GesValue { __GesModelValues11c860af28a25901.value(self, stored: false) }
+
+        /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
+        /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
+        func toStoredValue() -> GesValue { __GesModelValues11c860af28a25901.value(self, stored: true) }
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
@@ -123,8 +138,13 @@ extension TreeModel {
             self.crew = crew
         }
 
-        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record.
-        func toValue() -> GesValue { __GesModelValues11c860af28a25901.value(self) }
+        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
+        /// computed fields at every depth.
+        func toValue() -> GesValue { __GesModelValues11c860af28a25901.value(self, stored: false) }
+
+        /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
+        /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
+        func toStoredValue() -> GesValue { __GesModelValues11c860af28a25901.value(self, stored: true) }
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
@@ -148,8 +168,13 @@ extension TreeModel {
             self.kids = kids
         }
 
-        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record.
-        func toValue() -> GesValue { __GesModelValues11c860af28a25901.value(self) }
+        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
+        /// computed fields at every depth.
+        func toValue() -> GesValue { __GesModelValues11c860af28a25901.value(self, stored: false) }
+
+        /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
+        /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
+        func toStoredValue() -> GesValue { __GesModelValues11c860af28a25901.value(self, stored: true) }
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
@@ -173,8 +198,13 @@ extension TreeModel {
             self.units = units
         }
 
-        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record.
-        func toValue() -> GesValue { __GesModelValues11c860af28a25901.value(self) }
+        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
+        /// computed fields at every depth.
+        func toValue() -> GesValue { __GesModelValues11c860af28a25901.value(self, stored: false) }
+
+        /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
+        /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
+        func toStoredValue() -> GesValue { __GesModelValues11c860af28a25901.value(self, stored: true) }
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
@@ -194,10 +224,10 @@ extension TreeModel {
     enum __GesModelValues11c860af28a25901 {
         static let BindFields = ["name", "units"]
 
-        static func value(_ record: Bind) -> GesValue {
+        static func value(_ record: Bind, stored: Bool) -> GesValue {
             .record(typeName: "Bind", keys: BindFields, values: [
                 .text(record.name),
-                .list(record.units.map { $0.toValue() }),
+                .list(record.units.map { (stored ? $0.toStoredValue() : $0.toValue()) }),
             ])
         }
 
@@ -221,10 +251,10 @@ extension TreeModel {
 
         static let CrewFields = ["name", "units"]
 
-        static func value(_ record: Crew) -> GesValue {
+        static func value(_ record: Crew, stored: Bool) -> GesValue {
             .record(typeName: "Crew", keys: CrewFields, values: [
                 .text(record.name),
-                .list(record.units.map { __GesModelValues11c860af28a25901.value($0) }),
+                .list(record.units.map { __GesModelValues11c860af28a25901.value($0, stored: stored) }),
             ])
         }
 
@@ -246,10 +276,10 @@ extension TreeModel {
             return Crew(name: field0, units: field1)
         }
 
-        static func value(_ value: Crew.UnitsItemAlternative) -> GesValue {
+        static func value(_ value: Crew.UnitsItemAlternative, stored: Bool = false) -> GesValue {
             switch value {
             case .id(let alternative): .text(alternative)
-            case .crew(let alternative): alternative.toValue()
+            case .crew(let alternative): (stored ? alternative.toStoredValue() : alternative.toValue())
             }
         }
 
@@ -261,10 +291,10 @@ extension TreeModel {
 
         static let LeafFields = ["tag", "kids", "name"]
 
-        static func value(_ record: Leaf) -> GesValue {
+        static func value(_ record: Leaf, stored: Bool) -> GesValue {
             .record(typeName: "Leaf", keys: LeafFields, values: [
                 .text(record.tag),
-                .list(record.kids.map { $0.toValue() }),
+                .list(record.kids.map { (stored ? $0.toStoredValue() : $0.toValue()) }),
                 .text(record.name),
             ])
         }
@@ -292,12 +322,12 @@ extension TreeModel {
 
         static let LoadoutFields = ["root", "team", "leaf", "crew"]
 
-        static func value(_ record: Loadout) -> GesValue {
+        static func value(_ record: Loadout, stored: Bool) -> GesValue {
             .record(typeName: "Loadout", keys: LoadoutFields, values: [
-                record.root.toValue(),
-                record.team.toValue(),
-                record.leaf.toValue(),
-                record.crew.toValue(),
+                (stored ? record.root.toStoredValue() : record.root.toValue()),
+                (stored ? record.team.toStoredValue() : record.team.toValue()),
+                (stored ? record.leaf.toStoredValue() : record.leaf.toValue()),
+                (stored ? record.crew.toStoredValue() : record.crew.toValue()),
             ])
         }
 
@@ -327,10 +357,10 @@ extension TreeModel {
 
         static let NodeFields = ["tag", "kids"]
 
-        static func value(_ record: Node) -> GesValue {
+        static func value(_ record: Node, stored: Bool) -> GesValue {
             .record(typeName: "Node", keys: NodeFields, values: [
                 .text(record.tag),
-                .list(record.kids.map { $0.toValue() }),
+                .list(record.kids.map { (stored ? $0.toStoredValue() : $0.toValue()) }),
             ])
         }
 
@@ -354,10 +384,10 @@ extension TreeModel {
 
         static let UnitFields = ["id", "units"]
 
-        static func value(_ record: Unit) -> GesValue {
+        static func value(_ record: Unit, stored: Bool) -> GesValue {
             .record(typeName: "Unit", keys: UnitFields, values: [
                 .integer(Int64(record.id), unit: .none),
-                .list(record.units.map { $0.toValue() }),
+                .list(record.units.map { (stored ? $0.toStoredValue() : $0.toValue()) }),
             ])
         }
 

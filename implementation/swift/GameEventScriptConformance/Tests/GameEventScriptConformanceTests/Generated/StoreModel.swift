@@ -31,8 +31,13 @@ extension StoreModel {
             self.armor = armor
         }
 
-        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record.
-        func toValue() -> GesValue { __GesModelValues614175444c65c71a.value(self) }
+        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
+        /// computed fields at every depth.
+        func toValue() -> GesValue { __GesModelValues614175444c65c71a.value(self, stored: false) }
+
+        /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
+        /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
+        func toStoredValue() -> GesValue { __GesModelValues614175444c65c71a.value(self, stored: true) }
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
@@ -65,8 +70,13 @@ extension StoreModel {
             self.icon = icon
         }
 
-        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record.
-        func toValue() -> GesValue { __GesModelValues614175444c65c71a.value(self) }
+        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
+        /// computed fields at every depth.
+        func toValue() -> GesValue { __GesModelValues614175444c65c71a.value(self, stored: false) }
+
+        /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
+        /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
+        func toStoredValue() -> GesValue { __GesModelValues614175444c65c71a.value(self, stored: true) }
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
@@ -102,8 +112,13 @@ extension StoreModel {
             self.look = look
         }
 
-        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record.
-        func toValue() -> GesValue { __GesModelValues614175444c65c71a.value(self) }
+        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
+        /// computed fields at every depth.
+        func toValue() -> GesValue { __GesModelValues614175444c65c71a.value(self, stored: false) }
+
+        /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
+        /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
+        func toStoredValue() -> GesValue { __GesModelValues614175444c65c71a.value(self, stored: true) }
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
@@ -144,8 +159,13 @@ extension StoreModel {
             self.icon = icon
         }
 
-        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record.
-        func toValue() -> GesValue { __GesModelValues614175444c65c71a.value(self) }
+        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
+        /// computed fields at every depth.
+        func toValue() -> GesValue { __GesModelValues614175444c65c71a.value(self, stored: false) }
+
+        /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
+        /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
+        func toStoredValue() -> GesValue { __GesModelValues614175444c65c71a.value(self, stored: true) }
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
@@ -182,8 +202,13 @@ extension StoreModel {
             self.name = name
         }
 
-        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record.
-        func toValue() -> GesValue { __GesModelValues614175444c65c71a.value(self) }
+        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
+        /// computed fields at every depth.
+        func toValue() -> GesValue { __GesModelValues614175444c65c71a.value(self, stored: false) }
+
+        /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
+        /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
+        func toStoredValue() -> GesValue { __GesModelValues614175444c65c71a.value(self, stored: true) }
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
@@ -747,7 +772,7 @@ extension StoreModel {
     enum __GesModelValues614175444c65c71a {
         static let HullFields = ["name", "armor"]
 
-        static func value(_ record: Hull) -> GesValue {
+        static func value(_ record: Hull, stored: Bool) -> GesValue {
             .record(typeName: "Hull", keys: HullFields, values: [
                 .text(record.name),
                 .integer(Int64(record.armor), unit: .none),
@@ -774,7 +799,7 @@ extension StoreModel {
 
         static let LookFields = ["icon"]
 
-        static func value(_ record: Look) -> GesValue {
+        static func value(_ record: Look, stored: Bool) -> GesValue {
             .record(typeName: "Look", keys: LookFields, values: [
                 .text(record.icon),
             ])
@@ -797,13 +822,13 @@ extension StoreModel {
 
         static let UnitFields = ["name", "hull", "escorts", "speed", "look"]
 
-        static func value(_ record: Unit) -> GesValue {
+        static func value(_ record: Unit, stored: Bool) -> GesValue {
             .record(typeName: "Unit", keys: UnitFields, values: [
                 .text(record.name),
                 record.hull.toValue(versioned: true),
                 .list(record.escorts.map { $0.toValue(versioned: false) }),
                 .float(record.speed, unit: .meterPerSecond),
-                __GesModels614175444c65c71a.present(record.look, { $0.toValue() }),
+                __GesModels614175444c65c71a.present(record.look, { (stored ? $0.toStoredValue() : $0.toValue()) }),
             ])
         }
 
@@ -836,7 +861,7 @@ extension StoreModel {
 
         static let UnitDisplayFields = ["name", "hull", "icon"]
 
-        static func value(_ record: UnitDisplay) -> GesValue {
+        static func value(_ record: UnitDisplay, stored: Bool) -> GesValue {
             .record(typeName: "UnitDisplay", keys: UnitDisplayFields, values: [
                 .text(record.name),
                 record.hull.toValue(versioned: true),
@@ -869,12 +894,12 @@ extension StoreModel {
 
         static func UnitDisplay__Unit(_ source: Unit) -> UnitDisplay {
             // The source holds valid values, so its fields read back.
-            try! readUnitDisplay(select(value(source), "UnitDisplay", UnitDisplayFields, UnitDisplay__UnitPaths), "")
+            try! readUnitDisplay(select(value(source, stored: false), "UnitDisplay", UnitDisplayFields, UnitDisplay__UnitPaths), "")
         }
 
         static let UnitLabelFields = ["name"]
 
-        static func value(_ record: UnitLabel) -> GesValue {
+        static func value(_ record: UnitLabel, stored: Bool) -> GesValue {
             .record(typeName: "UnitLabel", keys: UnitLabelFields, values: [
                 .text(record.name),
             ])
@@ -899,14 +924,14 @@ extension StoreModel {
 
         static func UnitLabel__UnitDisplay(_ source: UnitDisplay) -> UnitLabel {
             // The source holds valid values, so its fields read back.
-            try! readUnitLabel(select(value(source), "UnitLabel", UnitLabelFields, UnitLabel__UnitDisplayPaths), "")
+            try! readUnitLabel(select(value(source, stored: false), "UnitLabel", UnitLabelFields, UnitLabel__UnitDisplayPaths), "")
         }
 
         static let UnitLabel__UnitPaths = [["name"]]
 
         static func UnitLabel__Unit(_ source: Unit) -> UnitLabel {
             // The source holds valid values, so its fields read back.
-            try! readUnitLabel(select(value(source), "UnitLabel", UnitLabelFields, UnitLabel__UnitPaths), "")
+            try! readUnitLabel(select(value(source, stored: false), "UnitLabel", UnitLabelFields, UnitLabel__UnitPaths), "")
         }
 
         // The taken fields of a projection's source along their paths; a path through an absent Record gives nothing.

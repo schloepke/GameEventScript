@@ -33,6 +33,10 @@ final class GesModelPlanValue {
     var alternatives: [GesModelPlanValue] = []
 
     var closedTag: Bool { kind == .tag && !model.tags.isEmpty }
+
+    // Whether the value holds a schema record, also as a List or Map element or a union alternative: its stored value
+    // (toStoredValue) then differs in how it gives that record.
+    var holdsSchema: Bool { kind == .schema || element?.holdsSchema == true || alternatives.contains { $0.holdsSchema } }
 }
 
 enum GesModelPlanner {

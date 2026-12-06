@@ -807,7 +807,7 @@ public static class GesSchemaValues
     }
 
     // The Box, Poly and Disc values of a Record where its schema declares that shape, written as the document forms DocumentShapes
-    // reads back, so that a state answer holding them prints and is checked like a document (specs/HostRuntime.md#resolvers);
+    // reads back, so that a state answer holding them prints and is checked like a document (specs/HostRuntime.md#handles);
     // a shape where the schema declares none stays external, which a document cannot print. A map with a key that is no Text
     // stays as it is: it holds no fields, and its keys keep their kind for the check that rejects it.
     internal static GesValue ShapeDocuments(GesResolvedDeclaration schema, GesValue value, IReadOnlyDictionary<string, GesResolvedDeclaration> declarations)
@@ -958,7 +958,7 @@ public static class GesSchemaValues
     }
 
     // A decoded value without the computed fields its decoding added, at every depth: the stored state a resolver answers,
-    // whose computed fields the host adds itself (specs/HostRuntime.md#resolvers).
+    // whose computed fields the host adds itself (specs/HostRuntime.md#handles).
     internal static GesValue StoredFields(GesBoundSchema schema, GesValue value) => schema.Computed.Count == 0 ? value : WithoutComputed(schema.Computed, value);
 
     // A value without the computed fields of the Records it holds, at every depth, by Record name; it applies no defaults and
@@ -1484,7 +1484,7 @@ public static class GesSchemaValues
 
     // The Record of a schema with defaults applied and absent or nothing optional fields, computed fields and undeclared keys
     // left out; `derive` then adds the computed fields of every Record in declaration order, as decoding does, for a state a
-    // script reads (specs/HostRuntime.md#resolvers).
+    // script reads (specs/HostRuntime.md#handles).
     internal static GesValue NormalizeState(GesResolvedDeclaration schema, GesValue value, string path, IReadOnlyDictionary<string, GesResolvedDeclaration> declarations, bool derive = false)
     {
         if (value.AsMap() is not { } fields) throw new GesWireException(GesWireException.TypeMismatch, path);

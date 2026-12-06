@@ -117,8 +117,13 @@ namespace GameEventScript.Tests.Generator.Geometry.Model
         public static Reach? FromGesValue(in GesValue value) => value.ExternalValue is GesTypes.ReachValue held ? held.Record : null;
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
-        /// <returns>The Record.</returns>
-        public GesValue ToValue() => __GesModelValues8946028ff0621cf2.Value(this);
+        /// <returns>The Record, with the computed fields at every depth.</returns>
+        public GesValue ToValue() => __GesModelValues8946028ff0621cf2.Value(this, false);
+
+        /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
+        /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
+        /// <returns>The Record, without computed fields.</returns>
+        public GesValue ToStoredValue() => __GesModelValues8946028ff0621cf2.Value(this, true);
 
         /// <summary>Reads a Record of this schema, or a Map of only its fields, as <see cref="GesSchemaValues"/> encodes it.</summary>
         /// <param name="value">The value.</param>
@@ -258,8 +263,13 @@ namespace GameEventScript.Tests.Generator.Geometry.Model
         public static Zone? FromGesValue(in GesValue value) => value.ExternalValue is GesTypes.ZoneValue held ? held.Record : null;
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
-        /// <returns>The Record.</returns>
-        public GesValue ToValue() => __GesModelValues8946028ff0621cf2.Value(this);
+        /// <returns>The Record, with the computed fields at every depth.</returns>
+        public GesValue ToValue() => __GesModelValues8946028ff0621cf2.Value(this, false);
+
+        /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
+        /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
+        /// <returns>The Record, without computed fields.</returns>
+        public GesValue ToStoredValue() => __GesModelValues8946028ff0621cf2.Value(this, true);
 
         /// <summary>Reads a Record of this schema, or a Map of only its fields, as <see cref="GesSchemaValues"/> encodes it.</summary>
         /// <param name="value">The value.</param>
@@ -483,7 +493,7 @@ namespace GameEventScript.Tests.Generator.Geometry.Model
     {
         private static readonly string[] ReachFields = { "zone", "free", "aura", "mark", "pick", "rings" };
 
-        internal static GesValue Value(global::GameEventScript.Tests.Generator.Geometry.Model.Reach record)
+        internal static GesValue Value(global::GameEventScript.Tests.Generator.Geometry.Model.Reach record, bool stored)
         {
             var values = new GesValue[6];
             values[0] = record.Zone.ToValue(GesQuantityUnit.UnitMeter);
@@ -530,7 +540,7 @@ namespace GameEventScript.Tests.Generator.Geometry.Model
 
         private static readonly string[] ZoneFields = { "id", "area", "bounds", "outline", "free", "pick", "rings" };
 
-        internal static GesValue Value(global::GameEventScript.Tests.Generator.Geometry.Model.Zone record)
+        internal static GesValue Value(global::GameEventScript.Tests.Generator.Geometry.Model.Zone record, bool stored)
         {
             var values = new GesValue[7];
             values[0] = GesValue.GesInteger(record.Id, GesQuantityUnit.UnitNone);

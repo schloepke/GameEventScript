@@ -94,8 +94,13 @@ extension SetsModel {
             self.id = id
         }
 
-        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record.
-        func toValue() -> GesValue { __GesModelValuesd234d2ef86ec3341.value(self) }
+        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
+        /// computed fields at every depth.
+        func toValue() -> GesValue { __GesModelValuesd234d2ef86ec3341.value(self, stored: false) }
+
+        /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
+        /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
+        func toStoredValue() -> GesValue { __GesModelValuesd234d2ef86ec3341.value(self, stored: true) }
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
@@ -303,7 +308,7 @@ extension SetsModel {
 
         static let DroneIdFields = ["id"]
 
-        static func value(_ record: DroneId) -> GesValue {
+        static func value(_ record: DroneId, stored: Bool) -> GesValue {
             .record(typeName: "DroneId", keys: DroneIdFields, values: [
                 .integer(Int64(record.id), unit: .none),
             ])

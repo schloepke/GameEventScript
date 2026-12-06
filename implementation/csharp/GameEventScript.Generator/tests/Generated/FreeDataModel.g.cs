@@ -126,8 +126,13 @@ namespace GameEventScript.Tests.Generator.FreeData.Model
         public static Program? FromGesValue(in GesValue value) => value.ExternalValue is GesTypes.ProgramValue held ? held.Record : null;
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
-        /// <returns>The Record.</returns>
-        public GesValue ToValue() => __GesModelValuesde0f9d8828ecec6c.Value(this);
+        /// <returns>The Record, with the computed fields at every depth.</returns>
+        public GesValue ToValue() => __GesModelValuesde0f9d8828ecec6c.Value(this, false);
+
+        /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
+        /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
+        /// <returns>The Record, without computed fields.</returns>
+        public GesValue ToStoredValue() => __GesModelValuesde0f9d8828ecec6c.Value(this, true);
 
         /// <summary>Reads a Record of this schema, or a Map of only its fields, as <see cref="GesSchemaValues"/> encodes it.</summary>
         /// <param name="value">The value.</param>
@@ -308,8 +313,13 @@ namespace GameEventScript.Tests.Generator.FreeData.Model
         public static Scene? FromGesValue(in GesValue value) => value.ExternalValue is GesTypes.SceneValue held ? held.Record : null;
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
-        /// <returns>The Record.</returns>
-        public GesValue ToValue() => __GesModelValuesde0f9d8828ecec6c.Value(this);
+        /// <returns>The Record, with the computed fields at every depth.</returns>
+        public GesValue ToValue() => __GesModelValuesde0f9d8828ecec6c.Value(this, false);
+
+        /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
+        /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
+        /// <returns>The Record, without computed fields.</returns>
+        public GesValue ToStoredValue() => __GesModelValuesde0f9d8828ecec6c.Value(this, true);
 
         /// <summary>Reads a Record of this schema, or a Map of only its fields, as <see cref="GesSchemaValues"/> encodes it.</summary>
         /// <param name="value">The value.</param>
@@ -552,7 +562,7 @@ namespace GameEventScript.Tests.Generator.FreeData.Model
     {
         private static readonly string[] ProgramFields = { "script", "extra", "layers", "pick", "data", "args", "steps" };
 
-        internal static GesValue Value(global::GameEventScript.Tests.Generator.FreeData.Model.Program record)
+        internal static GesValue Value(global::GameEventScript.Tests.Generator.FreeData.Model.Program record, bool stored)
         {
             var values = new GesValue[7];
             values[0] = GesValue.GesText(record.Script);
@@ -628,12 +638,12 @@ namespace GameEventScript.Tests.Generator.FreeData.Model
 
         private static readonly string[] SceneFields = { "name", "notes", "programs" };
 
-        internal static GesValue Value(global::GameEventScript.Tests.Generator.FreeData.Model.Scene record)
+        internal static GesValue Value(global::GameEventScript.Tests.Generator.FreeData.Model.Scene record, bool stored)
         {
             var values = new GesValue[3];
             values[0] = GesValue.GesText(record.Name);
             values[1] = record.Notes is { } value1_0 ? value1_0.ToValue() : GesValue.GesNothing();
-            values[2] = __GesModelsde0f9d8828ecec6c.List(record.Programs, x0 => x0.ToValue());
+            values[2] = __GesModelsde0f9d8828ecec6c.List(record.Programs, x0 => (stored ? x0.ToStoredValue() : x0.ToValue()));
             return GesValue.GesRecord("Scene", SceneFields, values);
         }
 

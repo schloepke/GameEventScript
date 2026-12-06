@@ -370,8 +370,10 @@ enum GesCSharpModelEmitter {
         if let values {
             code.blank()
             code.line("/// <summary>Converts the record into a plain GES Record of its fields, as <see cref=\"GesSchemaValues\"/> decodes the bytes of the record.</summary>")
-            code.line("/// <returns>The Record.</returns>")
-            code.line("public GesValue ToValue() => \(values).Value(this);")
+            code.line("/// <returns>The Record, with the computed fields at every depth.</returns>")
+            code.line("public GesValue ToValue() => \(values).Value(this, false);")
+            code.blank()
+            storedValue(&code, values)
             code.blank()
             code.line("/// <summary>Reads a Record of this schema, or a Map of only its fields, as <see cref=\"GesSchemaValues\"/> encodes it.</summary>")
             code.line("/// <param name=\"value\">The value.</param>")
@@ -593,8 +595,10 @@ enum GesCSharpModelEmitter {
             code.blank()
             code.line("/// <summary>Converts the record into a plain GES Record of its fields, as <see cref=\"GesSchemaValues\"/> decodes the bytes of the record;")
             code.line("/// a List of many packed records is faster through their words.</summary>")
-            code.line("/// <returns>The Record.</returns>")
-            code.line("public GesValue ToValue() => \(values).Value(this);")
+            code.line("/// <returns>The Record, with the computed fields at every depth.</returns>")
+            code.line("public GesValue ToValue() => \(values).Value(this, false);")
+            code.blank()
+            storedValue(&code, values)
             code.blank()
             code.line("/// <summary>Reads a Record of this schema, or a Map of only its fields, as <see cref=\"GesSchemaValues\"/> encodes it.</summary>")
             code.line("/// <param name=\"value\">The value.</param>")
@@ -1033,7 +1037,8 @@ enum GesCSharpModelEmitter {
 
     // Converts a native value to a GES value; nullable values pattern-match a numbered variable.
     // A plain value holds nested records as Records rather than as the external values of the bindings. Pattern variables
-    // start with `pattern`, so that statements in one scope keep them apart.
+    // start with `pattern`, so that statements in one scope keep them apart. `stored` names the Boolean that chooses a nested
+    // record's stored value, without computed fields, in a plain value; nil gives the full value.
     static func encode(
         _ value: GesModelPlanValue,
         _ owner: String,
@@ -1043,10 +1048,11 @@ enum GesCSharpModelEmitter {
         _ depth: Int = 0,
         nullable: Bool = true,
         plain: Bool = false,
-        pattern: String = "v"
+        pattern: String = "v",
+        stored: String? = nil
     ) -> String {
         if nullable && value.nullable {
-            return "\(expression) is { } \(pattern)\(depth) ? \(encode(value, owner, "\(pattern)\(depth)", qualifier, support, depth + 1, nullable: false, plain: plain, pattern: pattern)) : GesValue.GesNothing()"
+            return "\(expression) is { } \(pattern)\(depth) ? \(encode(value, owner, "\(pattern)\(depth)", qualifier, support, depth + 1, nullable: false, plain: plain, pattern: pattern, stored: stored)) : GesValue.GesNothing()"
         }
         switch value.kind {
         case .boolean: return "GesValue.GesBoolean(\(expression))"
@@ -1057,15 +1063,16 @@ enum GesCSharpModelEmitter {
         case .bytes: return "GesValue.GesBytes(\(expression))"
         case .tag where value.closedTag: return "\(support).Tag(Name(\(expression)))"
         case .tag: return "\(support).Tag(\(expression))"
-        case .list: return "\(support).List(\(expression), x\(depth) => \(encode(value.element!, owner, "x\(depth)", qualifier, support, depth + 1, plain: plain, pattern: pattern)))"
+        case .list: return "\(support).List(\(expression), x\(depth) => \(encode(value.element!, owner, "x\(depth)", qualifier, support, depth + 1, plain: plain, pattern: pattern, stored: stored)))"
         case .dice: return "\(support).Dice(\(expression))"
         case .handle: return "\(expression).ToValue(\(value.model.versioned ? "true" : "false"))"
         case .handleMap:
-            return "\(support).HandleMap(\(expression), k\(depth) => k\(depth).ToValue(false), x\(depth) => \(encode(value.element!, owner, "x\(depth)", qualifier, support, depth + 1, plain: plain, pattern: pattern)))"
+            return "\(support).HandleMap(\(expression), k\(depth) => k\(depth).ToValue(false), x\(depth) => \(encode(value.element!, owner, "x\(depth)", qualifier, support, depth + 1, plain: plain, pattern: pattern, stored: stored)))"
         case .map, .values: return "\(expression).ToValue()"
         case .point, .vector, .box, .poly, .disc: return "\(expression).ToValue(\(unitName(value.model.unit)))"
+        case .schema where plain && stored != nil: return "(\(stored!) ? \(expression).ToStoredValue() : \(expression).ToValue())"
         case .schema: return plain ? "\(expression).ToValue()" : "\(expression).ToGesValue()"
-        case .union, .nothing, .flags: return "Value(\(expression))"
+        case .union, .nothing, .flags: return plain && stored != nil && value.holdsSchema ? "Value(\(expression), \(stored!))" : "Value(\(expression))"
         }
     }
 
@@ -1181,19 +1188,26 @@ enum GesCSharpModelEmitter {
             let carried = type.kind != .messages ? "" : !fields.isEmpty ? "message, " : "message"
             if schema {
                 // One statement per field, so that the pattern variables of optional fields stay apart.
-                code.line("internal static GesValue Value(\(record) record)")
+                // A stored value leaves out the computed fields at every depth, as a store keeps the record.
+                code.line("internal static GesValue Value(\(record) record, bool stored)")
                 code.open("{")
-                code.line("var values = new GesValue[\(fields.count + type.computed.count)];")
-                for (index, field) in fields.enumerated() { code.line("values[\(index)] = \(encode(field.value, type.name, "record." + field.base, qualifier, support, plain: true, pattern: "value\(index)_"));") }
+                code.line(type.computed.isEmpty ? "var values = new GesValue[\(fields.count)];" : "var values = new GesValue[stored ? \(fields.count) : \(fields.count + type.computed.count)];")
+                for (index, field) in fields.enumerated() {
+                    code.line("values[\(index)] = \(encode(field.value, type.name, "record." + field.base, qualifier, support, plain: true, pattern: "value\(index)_", stored: "stored"));")
+                }
 
                 // A value also carries the computed fields, as decoding the record's bytes gives them; reading ignores them.
-                for (index, field) in type.computed.enumerated() {
-                    let unit = unitName(field.kind == .quantity || field.isSpatial ? field.unit.rawValue : "none")
-                    code.line("values[\(fields.count + index)] = \(computed.helper).ToGesValue(\(computed.valueOf("record", type.name, field)), \(unit));")
+                if type.computed.isEmpty {
+                    code.line("return GesValue.GesRecord(\(typeLiteral), \(names), values);")
+                } else {
+                    code.line("if (stored) return GesValue.GesRecord(\(typeLiteral), \(names), values);")
+                    for (index, field) in type.computed.enumerated() {
+                        let unit = unitName(field.kind == .quantity || field.isSpatial ? field.unit.rawValue : "none")
+                        code.line("values[\(fields.count + index)] = \(computed.helper).ToGesValue(\(computed.valueOf("record", type.name, field)), \(unit));")
+                    }
+                    let keyNames = fields.map { literal($0.field.name) } + type.computed.map { literal($0.name) }
+                    code.line("return GesValue.GesRecord(\(typeLiteral), new[] { \(keyNames.joined(separator: ", ")) }, values);")
                 }
-                let keyNames = fields.map { literal($0.field.name) } + type.computed.map { literal($0.name) }
-                let keys = type.computed.isEmpty ? names : "new[] { \(keyNames.joined(separator: ", ")) }"
-                code.line("return GesValue.GesRecord(\(typeLiteral), \(keys), values);")
                 code.close()
                 code.blank()
             }
@@ -1254,7 +1268,7 @@ enum GesCSharpModelEmitter {
                 code.line("private static readonly string[][] \(type.name)__\(conversion.source)Paths = { \(paths.joined(separator: ", ")) };")
                 code.blank()
                 code.line("internal static \(record) \(type.name)__\(conversion.source)(\(qualifier)\(conversion.source) source)")
-                code.line("    => Read\(type.name)(Select(Value(source), \(typeLiteral), \(names), \(type.name)__\(conversion.source)Paths), \"\");")
+                code.line("    => Read\(type.name)(Select(Value(source, false), \(typeLiteral), \(names), \(type.name)__\(conversion.source)Paths), \"\");")
             }
             var found: [GesModelPlanValue] = []
             for field in fields { conversions(field.value, &found) }
@@ -1483,6 +1497,14 @@ enum GesCSharpModelEmitter {
         }
     }
 
+    // The record as an internal store keeps it and a resolver answers it (specs/HostRuntime.md#handles).
+    private static func storedValue(_ code: inout Code, _ values: String) {
+        code.line("/// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:")
+        code.line("/// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>")
+        code.line("/// <returns>The Record, without computed fields.</returns>")
+        code.line("public GesValue ToStoredValue() => \(values).Value(this, true);")
+    }
+
     private static func conversion(_ code: inout Code, _ owner: String, _ qualifier: String, _ support: String, _ value: GesModelPlanValue, plain: Bool = false) {
         let name = nested(value, qualifier, owner)
         let decoder = "Decode" + GesModelPlanner.conversionName(owner, value)
@@ -1520,9 +1542,13 @@ enum GesCSharpModelEmitter {
             code.close()
             return
         }
-        code.line("private static GesValue Value(\(name) value) => value switch")
+        // A plain union that holds a record gives its stored value when `stored` is true.
+        let stored = plain && value.holdsSchema
+        code.line("private static GesValue Value(\(name) value\(stored ? ", bool stored = false" : "")) => value switch")
         code.open("{")
-        for alternative in value.alternatives { code.line("\(name).\(alternative.label) alternative => \(encode(alternative, owner, "alternative.Value", qualifier, support, plain: plain)),") }
+        for alternative in value.alternatives {
+            code.line("\(name).\(alternative.label) alternative => \(encode(alternative, owner, "alternative.Value", qualifier, support, plain: plain, stored: stored ? "stored" : nil)),")
+        }
         code.line("_ => GesValue.GesNothing()")
         code.close("};")
         code.blank()

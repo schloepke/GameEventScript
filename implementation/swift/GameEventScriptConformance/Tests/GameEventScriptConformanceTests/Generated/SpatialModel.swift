@@ -42,8 +42,13 @@ extension SpatialModel {
             self = held.record
         }
 
-        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record.
-        func toValue() -> GesValue { __GesModelValues8e3847bedb6a3e80.value(self) }
+        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
+        /// computed fields at every depth.
+        func toValue() -> GesValue { __GesModelValues8e3847bedb6a3e80.value(self, stored: false) }
+
+        /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
+        /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
+        func toStoredValue() -> GesValue { __GesModelValues8e3847bedb6a3e80.value(self, stored: true) }
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
@@ -226,8 +231,13 @@ extension SpatialModel {
             self = held.record
         }
 
-        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record.
-        func toValue() -> GesValue { __GesModelValues8e3847bedb6a3e80.value(self) }
+        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
+        /// computed fields at every depth.
+        func toValue() -> GesValue { __GesModelValues8e3847bedb6a3e80.value(self, stored: false) }
+
+        /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
+        /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
+        func toStoredValue() -> GesValue { __GesModelValues8e3847bedb6a3e80.value(self, stored: true) }
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
@@ -260,8 +270,13 @@ extension SpatialModel {
             self = held.record
         }
 
-        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record.
-        func toValue() -> GesValue { __GesModelValues8e3847bedb6a3e80.value(self) }
+        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
+        /// computed fields at every depth.
+        func toValue() -> GesValue { __GesModelValues8e3847bedb6a3e80.value(self, stored: false) }
+
+        /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
+        /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
+        func toStoredValue() -> GesValue { __GesModelValues8e3847bedb6a3e80.value(self, stored: true) }
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
@@ -463,7 +478,7 @@ extension SpatialModel {
     enum __GesModelValues8e3847bedb6a3e80 {
         static let ArenaFields = ["columns", "rows", "spacing"]
 
-        static func value(_ record: Arena) -> GesValue {
+        static func value(_ record: Arena, stored: Bool) -> GesValue {
             .record(typeName: "Arena", keys: ArenaFields, values: [
                 .integer(Int64(record.columns), unit: .none),
                 .integer(Int64(record.rows), unit: .none),
@@ -496,13 +511,16 @@ extension SpatialModel {
 
         static let GroundKeys = GroundFields + ["size", "bounds", "middle", "area", "diagonal", "shifted", "moved", "drifting", "half", "back", "span", "around", "zone", "ring", "reach", "outline", "path", "fence", "corners", "pick"]
 
-        static func value(_ record: Ground) -> GesValue {
-            .record(typeName: "Ground", keys: GroundKeys, values: [
-                record.arena.toValue(),
+        static func value(_ record: Ground, stored: Bool) -> GesValue {
+            let values: [GesValue] = [
+                (stored ? record.arena.toStoredValue() : record.arena.toValue()),
                 record.origin.value(unit: .meter),
                 __GesModels8e3847bedb6a3e80.present(record.drift, { $0.value(unit: .meter) }),
                 .list(record.marks.map { $0.value(unit: .meter) }),
-                .list(record.posts.map { $0.toValue() }),
+                .list(record.posts.map { (stored ? $0.toStoredValue() : $0.toValue()) }),
+            ]
+            if stored { return .record(typeName: "Ground", keys: GroundFields, values: values) }
+            return .record(typeName: "Ground", keys: GroundKeys, values: values + [
                 GesComputed.gesValue(record.__size(), .meter),
                 GesComputed.gesValue(record.__bounds(), .meter),
                 GesComputed.gesValue(record.__middle(), .meter),
@@ -555,7 +573,7 @@ extension SpatialModel {
 
         static let PostFields = ["x", "y"]
 
-        static func value(_ record: Post) -> GesValue {
+        static func value(_ record: Post, stored: Bool) -> GesValue {
             .record(typeName: "Post", keys: PostFields, values: [
                 .float(record.x, unit: .meter),
                 .float(record.y, unit: .meter),

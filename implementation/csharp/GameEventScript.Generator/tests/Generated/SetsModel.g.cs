@@ -257,8 +257,13 @@ namespace GameEventScript.Tests.Generator.Sets.Model
         public static bool operator !=(DroneId? left, DroneId? right) => !(left == right);
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
-        /// <returns>The Record.</returns>
-        public GesValue ToValue() => __GesModelValuesd234d2ef86ec3341.Value(this);
+        /// <returns>The Record, with the computed fields at every depth.</returns>
+        public GesValue ToValue() => __GesModelValuesd234d2ef86ec3341.Value(this, false);
+
+        /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
+        /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
+        /// <returns>The Record, without computed fields.</returns>
+        public GesValue ToStoredValue() => __GesModelValuesd234d2ef86ec3341.Value(this, true);
 
         /// <summary>Reads a Record of this schema, or a Map of only its fields, as <see cref="GesSchemaValues"/> encodes it.</summary>
         /// <param name="value">The value.</param>
@@ -751,7 +756,7 @@ namespace GameEventScript.Tests.Generator.Sets.Model
 
         private static readonly string[] DroneIdFields = { "id" };
 
-        internal static GesValue Value(global::GameEventScript.Tests.Generator.Sets.Model.DroneId record)
+        internal static GesValue Value(global::GameEventScript.Tests.Generator.Sets.Model.DroneId record, bool stored)
         {
             var values = new GesValue[1];
             values[0] = GesValue.GesInteger(record.Id, GesQuantityUnit.UnitNone);

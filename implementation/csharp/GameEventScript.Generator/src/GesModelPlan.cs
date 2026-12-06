@@ -43,6 +43,10 @@ internal sealed class GesModelPlanValue
     internal List<GesModelPlanValue> Alternatives = [];
 
     internal bool ClosedTag => Kind == GesModelKind.Tag && Model.Tags.Count > 0;
+
+    // Whether the value holds a schema record, also as a List or Map element or a union alternative: its stored value
+    // (ToStoredValue) then differs in how it gives that record.
+    internal bool HoldsSchema => Kind == GesModelKind.Schema || Element?.HoldsSchema == true || Alternatives.Exists(alternative => alternative.HoldsSchema);
 }
 
 internal static partial class GesModelPlanner

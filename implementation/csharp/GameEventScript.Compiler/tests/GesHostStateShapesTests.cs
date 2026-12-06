@@ -8,7 +8,7 @@ namespace GameEventScript.Tests.Native.Compiler;
 
 // A resolver answers a state with the geometry library's Box, Poly and Disc values, which the host checks as the schema's
 // spatial fields, and the host adds the state's computed fields while the content hash stays over the stored ones
-// (specs/HostRuntime.md#resolvers); the Markdown transport answers documents, which have no external values.
+// (specs/HostRuntime.md#handles); the Markdown transport answers documents, which have no external values.
 [TestClass]
 public sealed class GesHostStateShapesTests
 {

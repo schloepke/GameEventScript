@@ -243,8 +243,13 @@ namespace GameEventScript.Tests.Generator.Roles.Model
         public static bool operator !=(BotView? left, BotView? right) => !(left == right);
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
-        /// <returns>The Record.</returns>
-        public GesValue ToValue() => __GesModelValues50c3c3e7054686ea.Value(this);
+        /// <returns>The Record, with the computed fields at every depth.</returns>
+        public GesValue ToValue() => __GesModelValues50c3c3e7054686ea.Value(this, false);
+
+        /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
+        /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
+        /// <returns>The Record, without computed fields.</returns>
+        public GesValue ToStoredValue() => __GesModelValues50c3c3e7054686ea.Value(this, true);
 
         /// <summary>Reads a Record of this schema, or a Map of only its fields, as <see cref="GesSchemaValues"/> encodes it.</summary>
         /// <param name="value">The value.</param>
@@ -512,8 +517,13 @@ namespace GameEventScript.Tests.Generator.Roles.Model
         public static bool operator !=(GearPreset? left, GearPreset? right) => !(left == right);
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
-        /// <returns>The Record.</returns>
-        public GesValue ToValue() => __GesModelValues50c3c3e7054686ea.Value(this);
+        /// <returns>The Record, with the computed fields at every depth.</returns>
+        public GesValue ToValue() => __GesModelValues50c3c3e7054686ea.Value(this, false);
+
+        /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
+        /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
+        /// <returns>The Record, without computed fields.</returns>
+        public GesValue ToStoredValue() => __GesModelValues50c3c3e7054686ea.Value(this, true);
 
         /// <summary>Reads a Record of this schema, or a Map of only its fields, as <see cref="GesSchemaValues"/> encodes it.</summary>
         /// <param name="value">The value.</param>
@@ -617,8 +627,13 @@ namespace GameEventScript.Tests.Generator.Roles.Model
         public static bool operator !=(GearView? left, GearView? right) => !(left == right);
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
-        /// <returns>The Record.</returns>
-        public GesValue ToValue() => __GesModelValues50c3c3e7054686ea.Value(this);
+        /// <returns>The Record, with the computed fields at every depth.</returns>
+        public GesValue ToValue() => __GesModelValues50c3c3e7054686ea.Value(this, false);
+
+        /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
+        /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
+        /// <returns>The Record, without computed fields.</returns>
+        public GesValue ToStoredValue() => __GesModelValues50c3c3e7054686ea.Value(this, true);
 
         /// <summary>Reads a Record of this schema, or a Map of only its fields, as <see cref="GesSchemaValues"/> encodes it.</summary>
         /// <param name="value">The value.</param>
@@ -694,8 +709,13 @@ namespace GameEventScript.Tests.Generator.Roles.Model
         public static bool operator !=(Panel_Badge? left, Panel_Badge? right) => !(left == right);
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
-        /// <returns>The Record.</returns>
-        public GesValue ToValue() => __GesModelValues50c3c3e7054686ea.Value(this);
+        /// <returns>The Record, with the computed fields at every depth.</returns>
+        public GesValue ToValue() => __GesModelValues50c3c3e7054686ea.Value(this, false);
+
+        /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
+        /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
+        /// <returns>The Record, without computed fields.</returns>
+        public GesValue ToStoredValue() => __GesModelValues50c3c3e7054686ea.Value(this, true);
 
         /// <summary>Reads a Record of this schema, or a Map of only its fields, as <see cref="GesSchemaValues"/> encodes it.</summary>
         /// <param name="value">The value.</param>
@@ -769,8 +789,13 @@ namespace GameEventScript.Tests.Generator.Roles.Model
         public static bool operator !=(Panel_Entry? left, Panel_Entry? right) => !(left == right);
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
-        /// <returns>The Record.</returns>
-        public GesValue ToValue() => __GesModelValues50c3c3e7054686ea.Value(this);
+        /// <returns>The Record, with the computed fields at every depth.</returns>
+        public GesValue ToValue() => __GesModelValues50c3c3e7054686ea.Value(this, false);
+
+        /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
+        /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
+        /// <returns>The Record, without computed fields.</returns>
+        public GesValue ToStoredValue() => __GesModelValues50c3c3e7054686ea.Value(this, true);
 
         /// <summary>Reads a Record of this schema, or a Map of only its fields, as <see cref="GesSchemaValues"/> encodes it.</summary>
         /// <param name="value">The value.</param>
@@ -887,8 +912,13 @@ namespace GameEventScript.Tests.Generator.Roles.Model
         public static bool operator !=(Panel_Report? left, Panel_Report? right) => !(left == right);
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
-        /// <returns>The Record.</returns>
-        public GesValue ToValue() => __GesModelValues50c3c3e7054686ea.Value(this);
+        /// <returns>The Record, with the computed fields at every depth.</returns>
+        public GesValue ToValue() => __GesModelValues50c3c3e7054686ea.Value(this, false);
+
+        /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
+        /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
+        /// <returns>The Record, without computed fields.</returns>
+        public GesValue ToStoredValue() => __GesModelValues50c3c3e7054686ea.Value(this, true);
 
         /// <summary>Reads a Record of this schema, or a Map of only its fields, as <see cref="GesSchemaValues"/> encodes it.</summary>
         /// <param name="value">The value.</param>
@@ -1095,8 +1125,13 @@ namespace GameEventScript.Tests.Generator.Roles.Model
         public static bool operator !=(RadarEcho? left, RadarEcho? right) => !(left == right);
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
-        /// <returns>The Record.</returns>
-        public GesValue ToValue() => __GesModelValues50c3c3e7054686ea.Value(this);
+        /// <returns>The Record, with the computed fields at every depth.</returns>
+        public GesValue ToValue() => __GesModelValues50c3c3e7054686ea.Value(this, false);
+
+        /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
+        /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
+        /// <returns>The Record, without computed fields.</returns>
+        public GesValue ToStoredValue() => __GesModelValues50c3c3e7054686ea.Value(this, true);
 
         /// <summary>Reads a Record of this schema, or a Map of only its fields, as <see cref="GesSchemaValues"/> encodes it.</summary>
         /// <param name="value">The value.</param>
@@ -1201,8 +1236,13 @@ namespace GameEventScript.Tests.Generator.Roles.Model
         public static bool operator !=(RadarView? left, RadarView? right) => !(left == right);
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
-        /// <returns>The Record.</returns>
-        public GesValue ToValue() => __GesModelValues50c3c3e7054686ea.Value(this);
+        /// <returns>The Record, with the computed fields at every depth.</returns>
+        public GesValue ToValue() => __GesModelValues50c3c3e7054686ea.Value(this, false);
+
+        /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
+        /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
+        /// <returns>The Record, without computed fields.</returns>
+        public GesValue ToStoredValue() => __GesModelValues50c3c3e7054686ea.Value(this, true);
 
         /// <summary>Reads a Record of this schema, or a Map of only its fields, as <see cref="GesSchemaValues"/> encodes it.</summary>
         /// <param name="value">The value.</param>
@@ -1299,8 +1339,13 @@ namespace GameEventScript.Tests.Generator.Roles.Model
         public static bool operator !=(Rig? left, Rig? right) => !(left == right);
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
-        /// <returns>The Record.</returns>
-        public GesValue ToValue() => __GesModelValues50c3c3e7054686ea.Value(this);
+        /// <returns>The Record, with the computed fields at every depth.</returns>
+        public GesValue ToValue() => __GesModelValues50c3c3e7054686ea.Value(this, false);
+
+        /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
+        /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
+        /// <returns>The Record, without computed fields.</returns>
+        public GesValue ToStoredValue() => __GesModelValues50c3c3e7054686ea.Value(this, true);
 
         /// <summary>Reads a Record of this schema, or a Map of only its fields, as <see cref="GesSchemaValues"/> encodes it.</summary>
         /// <param name="value">The value.</param>
@@ -1389,8 +1434,13 @@ namespace GameEventScript.Tests.Generator.Roles.Model
         public static bool operator !=(Tuning? left, Tuning? right) => !(left == right);
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
-        /// <returns>The Record.</returns>
-        public GesValue ToValue() => __GesModelValues50c3c3e7054686ea.Value(this);
+        /// <returns>The Record, with the computed fields at every depth.</returns>
+        public GesValue ToValue() => __GesModelValues50c3c3e7054686ea.Value(this, false);
+
+        /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
+        /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
+        /// <returns>The Record, without computed fields.</returns>
+        public GesValue ToStoredValue() => __GesModelValues50c3c3e7054686ea.Value(this, true);
 
         /// <summary>Reads a Record of this schema, or a Map of only its fields, as <see cref="GesSchemaValues"/> encodes it.</summary>
         /// <param name="value">The value.</param>
@@ -1541,8 +1591,13 @@ namespace GameEventScript.Tests.Generator.Roles.Model
         public static bool operator !=(WorldView? left, WorldView? right) => !(left == right);
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
-        /// <returns>The Record.</returns>
-        public GesValue ToValue() => __GesModelValues50c3c3e7054686ea.Value(this);
+        /// <returns>The Record, with the computed fields at every depth.</returns>
+        public GesValue ToValue() => __GesModelValues50c3c3e7054686ea.Value(this, false);
+
+        /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
+        /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
+        /// <returns>The Record, without computed fields.</returns>
+        public GesValue ToStoredValue() => __GesModelValues50c3c3e7054686ea.Value(this, true);
 
         /// <summary>Reads a Record of this schema, or a Map of only its fields, as <see cref="GesSchemaValues"/> encodes it.</summary>
         /// <param name="value">The value.</param>
@@ -1625,8 +1680,13 @@ namespace GameEventScript.Tests.Generator.Roles.Model
         public static bool operator !=(World_Body? left, World_Body? right) => !(left == right);
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
-        /// <returns>The Record.</returns>
-        public GesValue ToValue() => __GesModelValues50c3c3e7054686ea.Value(this);
+        /// <returns>The Record, with the computed fields at every depth.</returns>
+        public GesValue ToValue() => __GesModelValues50c3c3e7054686ea.Value(this, false);
+
+        /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
+        /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
+        /// <returns>The Record, without computed fields.</returns>
+        public GesValue ToStoredValue() => __GesModelValues50c3c3e7054686ea.Value(this, true);
 
         /// <summary>Reads a Record of this schema, or a Map of only its fields, as <see cref="GesSchemaValues"/> encodes it.</summary>
         /// <param name="value">The value.</param>
@@ -1697,9 +1757,9 @@ namespace GameEventScript.Tests.Generator.Roles.Model
     {
         private static readonly string[] BotViewFields = { "bot", "name", "alive", "health", "speed", "heading", "mood", "team", "position", "velocity", "body", "radar", "facing", "note", "marks", "units", "grid", "rolls", "seal", "chunks", "status", "ranks", "hints" };
 
-        internal static GesValue Value(global::GameEventScript.Tests.Generator.Roles.Model.BotView record)
+        internal static GesValue Value(global::GameEventScript.Tests.Generator.Roles.Model.BotView record, bool stored)
         {
-            var values = new GesValue[26];
+            var values = new GesValue[stored ? 23 : 26];
             values[0] = GesValue.GesInteger(record.Bot, GesQuantityUnit.UnitNone);
             values[1] = GesValue.GesText(record.Name);
             values[2] = GesValue.GesBoolean(record.Alive);
@@ -1710,12 +1770,12 @@ namespace GameEventScript.Tests.Generator.Roles.Model
             values[7] = __GesModels50c3c3e7054686ea.Tag(record.Team);
             values[8] = record.Position.ToValue(GesQuantityUnit.UnitMeter);
             values[9] = record.Velocity.ToValue(GesQuantityUnit.UnitMeter);
-            values[10] = record.Body.ToValue();
-            values[11] = record.Radar is { } value11_0 ? value11_0.ToValue() : GesValue.GesNothing();
+            values[10] = (stored ? record.Body.ToStoredValue() : record.Body.ToValue());
+            values[11] = record.Radar is { } value11_0 ? (stored ? value11_0.ToStoredValue() : value11_0.ToValue()) : GesValue.GesNothing();
             values[12] = record.Facing is { } value12_0 ? Value(value12_0) : GesValue.GesNothing();
             values[13] = record.Note is { } value13_0 ? GesValue.GesText(value13_0) : GesValue.GesNothing();
             values[14] = __GesModels50c3c3e7054686ea.List(record.Marks, x0 => x0.ToValue(GesQuantityUnit.UnitMeter));
-            values[15] = __GesModels50c3c3e7054686ea.List(record.Units, x0 => Value(x0));
+            values[15] = __GesModels50c3c3e7054686ea.List(record.Units, x0 => Value(x0, stored));
             values[16] = __GesModels50c3c3e7054686ea.List(record.Grid, x0 => __GesModels50c3c3e7054686ea.List(x0, x1 => GesValue.GesInteger(x1, GesQuantityUnit.UnitNone)));
             values[17] = __GesModels50c3c3e7054686ea.Dice(record.Rolls);
             values[18] = GesValue.GesBytes(record.Seal);
@@ -1723,6 +1783,7 @@ namespace GameEventScript.Tests.Generator.Roles.Model
             values[20] = Value(record.Status);
             values[21] = __GesModels50c3c3e7054686ea.List(record.Ranks, x0 => Value(x0));
             values[22] = __GesModels50c3c3e7054686ea.List(record.Hints, x0 => __GesModels50c3c3e7054686ea.Tag(Name(x0)));
+            if (stored) return GesValue.GesRecord("BotView", BotViewFields, values);
             values[23] = GesComputed.ToGesValue(GesComputed.Read(record.Fit), GesQuantityUnit.UnitNone);
             values[24] = GesComputed.ToGesValue(GesComputed.Read(record.Pace), GesQuantityUnit.UnitMeterPerSecond);
             values[25] = GesComputed.ToGesValue(GesComputed.Read(record.Traced), GesQuantityUnit.UnitNone);
@@ -1876,10 +1937,10 @@ namespace GameEventScript.Tests.Generator.Roles.Model
             }
         }
 
-        private static GesValue Value(global::GameEventScript.Tests.Generator.Roles.Model.BotView.UnitsItemAlternative value) => value switch
+        private static GesValue Value(global::GameEventScript.Tests.Generator.Roles.Model.BotView.UnitsItemAlternative value, bool stored = false) => value switch
         {
             global::GameEventScript.Tests.Generator.Roles.Model.BotView.UnitsItemAlternative.Text alternative => GesValue.GesText(alternative.Value),
-            global::GameEventScript.Tests.Generator.Roles.Model.BotView.UnitsItemAlternative.World_Body alternative => alternative.Value.ToValue(),
+            global::GameEventScript.Tests.Generator.Roles.Model.BotView.UnitsItemAlternative.World_Body alternative => (stored ? alternative.Value.ToStoredValue() : alternative.Value.ToValue()),
             _ => GesValue.GesNothing()
         };
 
@@ -1944,7 +2005,7 @@ namespace GameEventScript.Tests.Generator.Roles.Model
 
         private static readonly string[] GearPresetFields = { "label", "side", "weight", "grade" };
 
-        internal static GesValue Value(global::GameEventScript.Tests.Generator.Roles.Model.GearPreset record)
+        internal static GesValue Value(global::GameEventScript.Tests.Generator.Roles.Model.GearPreset record, bool stored)
         {
             var values = new GesValue[4];
             values[0] = record.Label is { } value0_0 ? GesValue.GesText(value0_0) : GesValue.GesNothing();
@@ -2002,7 +2063,7 @@ namespace GameEventScript.Tests.Generator.Roles.Model
 
         private static readonly string[] GearViewFields = { "slot", "label", "side", "weight", "grade" };
 
-        internal static GesValue Value(global::GameEventScript.Tests.Generator.Roles.Model.GearView record)
+        internal static GesValue Value(global::GameEventScript.Tests.Generator.Roles.Model.GearView record, bool stored)
         {
             var values = new GesValue[5];
             values[0] = GesValue.GesInteger(record.Slot, GesQuantityUnit.UnitNone);
@@ -2064,7 +2125,7 @@ namespace GameEventScript.Tests.Generator.Roles.Model
 
         private static readonly string[] Panel_BadgeFields = { "label" };
 
-        internal static GesValue Value(global::GameEventScript.Tests.Generator.Roles.Model.Panel_Badge record)
+        internal static GesValue Value(global::GameEventScript.Tests.Generator.Roles.Model.Panel_Badge record, bool stored)
         {
             var values = new GesValue[1];
             values[0] = GesValue.GesText(record.Label);
@@ -2091,7 +2152,7 @@ namespace GameEventScript.Tests.Generator.Roles.Model
 
         private static readonly string[] Panel_EntryFields = { "name", "level" };
 
-        internal static GesValue Value(global::GameEventScript.Tests.Generator.Roles.Model.Panel_Entry record)
+        internal static GesValue Value(global::GameEventScript.Tests.Generator.Roles.Model.Panel_Entry record, bool stored)
         {
             var values = new GesValue[2];
             values[0] = GesValue.GesText(record.Name);
@@ -2122,7 +2183,7 @@ namespace GameEventScript.Tests.Generator.Roles.Model
 
         private static readonly string[] Panel_ReportFields = { "title", "status", "load", "spot", "note", "entries", "reading", "alarms" };
 
-        internal static GesValue Value(global::GameEventScript.Tests.Generator.Roles.Model.Panel_Report record)
+        internal static GesValue Value(global::GameEventScript.Tests.Generator.Roles.Model.Panel_Report record, bool stored)
         {
             var values = new GesValue[8];
             values[0] = GesValue.GesText(record.Title);
@@ -2130,7 +2191,7 @@ namespace GameEventScript.Tests.Generator.Roles.Model
             values[2] = GesValue.GesFloat(record.Load, GesQuantityUnit.UnitWatt);
             values[3] = record.Spot.ToValue(GesQuantityUnit.UnitMeter);
             values[4] = record.Note is { } value4_0 ? GesValue.GesText(value4_0) : GesValue.GesNothing();
-            values[5] = __GesModels50c3c3e7054686ea.List(record.Entries, x0 => x0.ToValue());
+            values[5] = __GesModels50c3c3e7054686ea.List(record.Entries, x0 => (stored ? x0.ToStoredValue() : x0.ToValue()));
             values[6] = record.Reading is { } value6_0 ? Value(value6_0) : GesValue.GesNothing();
             values[7] = Value(record.Alarms);
             return GesValue.GesRecord("Panel_Report", Panel_ReportFields, values);
@@ -2234,9 +2295,9 @@ namespace GameEventScript.Tests.Generator.Roles.Model
 
         private static readonly string[] RadarEchoFields = { "range", "reach", "contacts", "side", "lead", "active", "strength" };
 
-        internal static GesValue Value(global::GameEventScript.Tests.Generator.Roles.Model.RadarEcho record)
+        internal static GesValue Value(global::GameEventScript.Tests.Generator.Roles.Model.RadarEcho record, bool stored)
         {
-            var values = new GesValue[8];
+            var values = new GesValue[stored ? 7 : 8];
             values[0] = GesValue.GesFloat(record.Range, GesQuantityUnit.UnitMeter);
             values[1] = GesValue.GesFloat(record.Reach, GesQuantityUnit.UnitMeter);
             values[2] = __GesModels50c3c3e7054686ea.List(record.Contacts, x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone));
@@ -2244,6 +2305,7 @@ namespace GameEventScript.Tests.Generator.Roles.Model
             values[4] = record.Lead is { } value4_0 ? __GesModels50c3c3e7054686ea.Tag(Name(value4_0)) : GesValue.GesNothing();
             values[5] = GesValue.GesBoolean(record.Active);
             values[6] = GesValue.GesPercentage(record.Strength);
+            if (stored) return GesValue.GesRecord("RadarEcho", RadarEchoFields, values);
             values[7] = GesComputed.ToGesValue(GesComputed.Read(record.Depth), GesQuantityUnit.UnitMeter);
             return GesValue.GesRecord("RadarEcho", new[] { "range", "reach", "contacts", "side", "lead", "active", "strength", "depth" }, values);
         }
@@ -2289,7 +2351,7 @@ namespace GameEventScript.Tests.Generator.Roles.Model
 
         private static readonly string[] RadarViewFields = { "range", "reach", "contacts", "side", "lead", "active" };
 
-        internal static GesValue Value(global::GameEventScript.Tests.Generator.Roles.Model.RadarView record)
+        internal static GesValue Value(global::GameEventScript.Tests.Generator.Roles.Model.RadarView record, bool stored)
         {
             var values = new GesValue[6];
             values[0] = GesValue.GesFloat(record.Range, GesQuantityUnit.UnitMeter);
@@ -2339,13 +2401,13 @@ namespace GameEventScript.Tests.Generator.Roles.Model
 
         private static readonly string[] RigFields = { "note", "level", "spare", "tuning", "slot" };
 
-        internal static GesValue Value(global::GameEventScript.Tests.Generator.Roles.Model.Rig record)
+        internal static GesValue Value(global::GameEventScript.Tests.Generator.Roles.Model.Rig record, bool stored)
         {
             var values = new GesValue[5];
             values[0] = record.Note is { } value0_0 ? GesValue.GesText(value0_0) : GesValue.GesNothing();
             values[1] = GesValue.GesInteger(record.Level, GesQuantityUnit.UnitNone);
-            values[2] = record.Spare.ToValue();
-            values[3] = record.Tuning.ToValue();
+            values[2] = (stored ? record.Spare.ToStoredValue() : record.Spare.ToValue());
+            values[3] = (stored ? record.Tuning.ToStoredValue() : record.Tuning.ToValue());
             values[4] = GesValue.GesInteger(record.Slot, GesQuantityUnit.UnitNone);
             return GesValue.GesRecord("Rig", RigFields, values);
         }
@@ -2382,7 +2444,7 @@ namespace GameEventScript.Tests.Generator.Roles.Model
 
         private static readonly string[] TuningFields = { "gain", "mode", "limit", "cap" };
 
-        internal static GesValue Value(global::GameEventScript.Tests.Generator.Roles.Model.Tuning record)
+        internal static GesValue Value(global::GameEventScript.Tests.Generator.Roles.Model.Tuning record, bool stored)
         {
             var values = new GesValue[4];
             values[0] = GesValue.GesPercentage(record.Gain);
@@ -2448,20 +2510,20 @@ namespace GameEventScript.Tests.Generator.Roles.Model
             internal static readonly GesValue Boost = new global::GameEventScript.Tests.Generator.Roles.Model.Tuning(gain: 1.5, mode: global::GameEventScript.Tests.Generator.Roles.Model.Tuning.ModeTag.Hard, limit: 2000).ToValue();
         }
 
-        internal static GesValue Value(global::GameEventScript.Tests.Generator.Roles.Model.WorldView record)
+        internal static GesValue Value(global::GameEventScript.Tests.Generator.Roles.Model.WorldView record, bool stored)
         {
             var values = new GesValue[11];
             values[0] = GesValue.GesInteger(record.Tick, GesQuantityUnit.UnitNone);
             values[1] = GesValue.GesFloat(record.Time, GesQuantityUnit.UnitSecond);
             values[2] = record.Arena.ToValue(GesQuantityUnit.UnitMeter);
-            values[3] = __GesModels50c3c3e7054686ea.List(record.Bots, x0 => x0.ToValue());
-            values[4] = record.Badge is { } value4_0 ? value4_0.ToValue() : GesValue.GesNothing();
-            values[5] = __GesModels50c3c3e7054686ea.List(record.Gear, x0 => x0.ToValue());
-            values[6] = record.Preset is { } value6_0 ? value6_0.ToValue() : GesValue.GesNothing();
-            values[7] = record.Echo is { } value7_0 ? value7_0.ToValue() : GesValue.GesNothing();
-            values[8] = record.Rig.ToValue();
-            values[9] = record.Tuning.ToValue();
-            values[10] = record.Boost.ToValue();
+            values[3] = __GesModels50c3c3e7054686ea.List(record.Bots, x0 => (stored ? x0.ToStoredValue() : x0.ToValue()));
+            values[4] = record.Badge is { } value4_0 ? (stored ? value4_0.ToStoredValue() : value4_0.ToValue()) : GesValue.GesNothing();
+            values[5] = __GesModels50c3c3e7054686ea.List(record.Gear, x0 => (stored ? x0.ToStoredValue() : x0.ToValue()));
+            values[6] = record.Preset is { } value6_0 ? (stored ? value6_0.ToStoredValue() : value6_0.ToValue()) : GesValue.GesNothing();
+            values[7] = record.Echo is { } value7_0 ? (stored ? value7_0.ToStoredValue() : value7_0.ToValue()) : GesValue.GesNothing();
+            values[8] = (stored ? record.Rig.ToStoredValue() : record.Rig.ToValue());
+            values[9] = (stored ? record.Tuning.ToStoredValue() : record.Tuning.ToValue());
+            values[10] = (stored ? record.Boost.ToStoredValue() : record.Boost.ToValue());
             return GesValue.GesRecord("WorldView", WorldViewFields, values);
         }
 
@@ -2515,11 +2577,12 @@ namespace GameEventScript.Tests.Generator.Roles.Model
 
         private static readonly string[] World_BodyFields = { "mass", "hull" };
 
-        internal static GesValue Value(global::GameEventScript.Tests.Generator.Roles.Model.World_Body record)
+        internal static GesValue Value(global::GameEventScript.Tests.Generator.Roles.Model.World_Body record, bool stored)
         {
-            var values = new GesValue[3];
+            var values = new GesValue[stored ? 2 : 3];
             values[0] = GesValue.GesFloat(record.Mass, GesQuantityUnit.UnitKilogram);
             values[1] = __GesModels50c3c3e7054686ea.Tag(Name(record.Hull));
+            if (stored) return GesValue.GesRecord("World_Body", World_BodyFields, values);
             values[2] = GesComputed.ToGesValue(GesComputed.Read(record.Burden), GesQuantityUnit.UnitKilogram);
             return GesValue.GesRecord("World_Body", new[] { "mass", "hull", "burden" }, values);
         }

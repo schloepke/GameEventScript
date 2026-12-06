@@ -58,8 +58,13 @@ extension FreeDataModel {
             self = held.record
         }
 
-        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record.
-        func toValue() -> GesValue { __GesModelValuesde0f9d8828ecec6c.value(self) }
+        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
+        /// computed fields at every depth.
+        func toValue() -> GesValue { __GesModelValuesde0f9d8828ecec6c.value(self, stored: false) }
+
+        /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
+        /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
+        func toStoredValue() -> GesValue { __GesModelValuesde0f9d8828ecec6c.value(self, stored: true) }
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
@@ -117,8 +122,13 @@ extension FreeDataModel {
             self = held.record
         }
 
-        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record.
-        func toValue() -> GesValue { __GesModelValuesde0f9d8828ecec6c.value(self) }
+        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
+        /// computed fields at every depth.
+        func toValue() -> GesValue { __GesModelValuesde0f9d8828ecec6c.value(self, stored: false) }
+
+        /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
+        /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
+        func toStoredValue() -> GesValue { __GesModelValuesde0f9d8828ecec6c.value(self, stored: true) }
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
@@ -288,7 +298,7 @@ extension FreeDataModel {
     enum __GesModelValuesde0f9d8828ecec6c {
         static let ProgramFields = ["script", "extra", "layers", "pick", "data", "args", "steps"]
 
-        static func value(_ record: Program) -> GesValue {
+        static func value(_ record: Program, stored: Bool) -> GesValue {
             .record(typeName: "Program", keys: ProgramFields, values: [
                 .text(record.script),
                 __GesModelsde0f9d8828ecec6c.present(record.extra, { $0.toValue() }),
@@ -348,11 +358,11 @@ extension FreeDataModel {
 
         static let SceneFields = ["name", "notes", "programs"]
 
-        static func value(_ record: Scene) -> GesValue {
+        static func value(_ record: Scene, stored: Bool) -> GesValue {
             .record(typeName: "Scene", keys: SceneFields, values: [
                 .text(record.name),
                 __GesModelsde0f9d8828ecec6c.present(record.notes, { $0.toValue() }),
-                .list(record.programs.map { $0.toValue() }),
+                .list(record.programs.map { (stored ? $0.toStoredValue() : $0.toValue()) }),
             ])
         }
 

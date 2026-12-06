@@ -154,8 +154,12 @@ struct Cell: Hashable, Sendable, Codable {
     }
 
     /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record; a List of many
-    /// packed records is faster through their words.
-    func toValue() -> GesValue { __GesModelValuesccffb4914c9f4f34.value(self) }
+    /// packed records is faster through their words. It holds the computed fields at every depth.
+    func toValue() -> GesValue { __GesModelValuesccffb4914c9f4f34.value(self, stored: false) }
+
+    /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
+    /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
+    func toStoredValue() -> GesValue { __GesModelValuesccffb4914c9f4f34.value(self, stored: true) }
 
     /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
     /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
@@ -236,8 +240,13 @@ struct Grid: Hashable, Sendable, Codable {
         self.offset = offset
     }
 
-    /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record.
-    func toValue() -> GesValue { __GesModelValuesccffb4914c9f4f34.value(self) }
+    /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
+    /// computed fields at every depth.
+    func toValue() -> GesValue { __GesModelValuesccffb4914c9f4f34.value(self, stored: false) }
+
+    /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
+    /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
+    func toStoredValue() -> GesValue { __GesModelValuesccffb4914c9f4f34.value(self, stored: true) }
 
     /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
     /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
@@ -269,8 +278,13 @@ struct Grid_Row: Hashable, Sendable, Codable {
         self.cells = cells
     }
 
-    /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record.
-    func toValue() -> GesValue { __GesModelValuesccffb4914c9f4f34.value(self) }
+    /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
+    /// computed fields at every depth.
+    func toValue() -> GesValue { __GesModelValuesccffb4914c9f4f34.value(self, stored: false) }
+
+    /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
+    /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
+    func toStoredValue() -> GesValue { __GesModelValuesccffb4914c9f4f34.value(self, stored: true) }
 
     /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
     /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
@@ -406,8 +420,12 @@ struct Offset: Hashable, Sendable, Codable {
     }
 
     /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record; a List of many
-    /// packed records is faster through their words.
-    func toValue() -> GesValue { __GesModelValuesccffb4914c9f4f34.value(self) }
+    /// packed records is faster through their words. It holds the computed fields at every depth.
+    func toValue() -> GesValue { __GesModelValuesccffb4914c9f4f34.value(self, stored: false) }
+
+    /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
+    /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
+    func toStoredValue() -> GesValue { __GesModelValuesccffb4914c9f4f34.value(self, stored: true) }
 
     /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
     /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
@@ -498,8 +516,12 @@ struct Pair: Hashable, Sendable, Codable {
     }
 
     /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record; a List of many
-    /// packed records is faster through their words.
-    func toValue() -> GesValue { __GesModelValuesccffb4914c9f4f34.value(self) }
+    /// packed records is faster through their words. It holds the computed fields at every depth.
+    func toValue() -> GesValue { __GesModelValuesccffb4914c9f4f34.value(self, stored: false) }
+
+    /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
+    /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
+    func toStoredValue() -> GesValue { __GesModelValuesccffb4914c9f4f34.value(self, stored: true) }
 
     /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
     /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
@@ -510,7 +532,7 @@ struct Pair: Hashable, Sendable, Codable {
 enum __GesModelValuesccffb4914c9f4f34 {
     static let CellFields = ["level", "open", "kind", "slope", "marks"]
 
-    static func value(_ record: Cell) -> GesValue {
+    static func value(_ record: Cell, stored: Bool) -> GesValue {
         .record(typeName: "Cell", keys: CellFields, values: [
             .integer(Int64(record.level), unit: .none),
             .boolean(record.`open`),
@@ -558,18 +580,18 @@ enum __GesModelValuesccffb4914c9f4f34 {
 
     static let GridFields = ["name", "cells", "pairs", "origin", "note", "reading", "labels", "depth", "rows", "offset"]
 
-    static func value(_ record: Grid) -> GesValue {
+    static func value(_ record: Grid, stored: Bool) -> GesValue {
         .record(typeName: "Grid", keys: GridFields, values: [
             .text(record.name),
-            .list(record.cells.map { $0.toValue() }),
-            .list(record.pairs.map { $0.toValue() }),
-            record.origin.toValue(),
+            .list(record.cells.map { (stored ? $0.toStoredValue() : $0.toValue()) }),
+            .list(record.pairs.map { (stored ? $0.toStoredValue() : $0.toValue()) }),
+            (stored ? record.origin.toStoredValue() : record.origin.toValue()),
             __GesModelsccffb4914c9f4f34.present(record.note, { .text($0) }),
             __GesModelsccffb4914c9f4f34.present(record.reading, { __GesModelValuesccffb4914c9f4f34.value($0) }),
             .list(record.labels.map { .text($0) }),
             .float(record.depth, unit: .meter),
-            .list(record.rows.map { $0.toValue() }),
-            record.offset.toValue(),
+            .list(record.rows.map { (stored ? $0.toStoredValue() : $0.toValue()) }),
+            (stored ? record.offset.toStoredValue() : record.offset.toValue()),
         ])
     }
 
@@ -630,10 +652,10 @@ enum __GesModelValuesccffb4914c9f4f34 {
 
     static let Grid_RowFields = ["index", "cells"]
 
-    static func value(_ record: Grid_Row) -> GesValue {
+    static func value(_ record: Grid_Row, stored: Bool) -> GesValue {
         .record(typeName: "Grid_Row", keys: Grid_RowFields, values: [
             .integer(Int64(record.index), unit: .none),
-            .list(record.cells.map { $0.toValue() }),
+            .list(record.cells.map { (stored ? $0.toStoredValue() : $0.toValue()) }),
         ])
     }
 
@@ -657,7 +679,7 @@ enum __GesModelValuesccffb4914c9f4f34 {
 
     static let OffsetFields = ["delta", "gear", "lift", "kind"]
 
-    static func value(_ record: Offset) -> GesValue {
+    static func value(_ record: Offset, stored: Bool) -> GesValue {
         .record(typeName: "Offset", keys: OffsetFields, values: [
             .integer(Int64(record.delta), unit: .none),
             .integer(Int64(record.gear), unit: .none),
@@ -695,10 +717,10 @@ enum __GesModelValuesccffb4914c9f4f34 {
 
     static let PairFields = ["low", "high"]
 
-    static func value(_ record: Pair) -> GesValue {
+    static func value(_ record: Pair, stored: Bool) -> GesValue {
         .record(typeName: "Pair", keys: PairFields, values: [
-            record.low.toValue(),
-            record.high.toValue(),
+            (stored ? record.low.toStoredValue() : record.low.toValue()),
+            (stored ? record.high.toStoredValue() : record.high.toValue()),
         ])
     }
 

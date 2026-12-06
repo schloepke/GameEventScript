@@ -11,6 +11,9 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- Generated models with `--values` get `ToStoredValue()` (Swift `toStoredValue()`): their Record with only the stored
+  fields at every depth, which a store resolver, `Commit` or `Put` takes as it is, while `ToValue()` keeps the computed
+  fields (specs/HostRuntime.md#handles).
 - Schema types as parameter hints: a program compiled with declared handle types knows their state schemas, projections
   and every schema their fields reach, and names them as parameter hints, in `as` and in `is` like script records; the
   validator knows their fields, a handle field as its handle type. A schema type has no constructor, an unreachable one

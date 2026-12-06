@@ -81,8 +81,13 @@ namespace GameEventScript.Tests.Generator.Store.Model
         public static bool operator !=(Hull? left, Hull? right) => !(left == right);
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
-        /// <returns>The Record.</returns>
-        public GesValue ToValue() => __GesModelValues614175444c65c71a.Value(this);
+        /// <returns>The Record, with the computed fields at every depth.</returns>
+        public GesValue ToValue() => __GesModelValues614175444c65c71a.Value(this, false);
+
+        /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
+        /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
+        /// <returns>The Record, without computed fields.</returns>
+        public GesValue ToStoredValue() => __GesModelValues614175444c65c71a.Value(this, true);
 
         /// <summary>Reads a Record of this schema, or a Map of only its fields, as <see cref="GesSchemaValues"/> encodes it.</summary>
         /// <param name="value">The value.</param>
@@ -168,8 +173,13 @@ namespace GameEventScript.Tests.Generator.Store.Model
         public static bool operator !=(Look? left, Look? right) => !(left == right);
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
-        /// <returns>The Record.</returns>
-        public GesValue ToValue() => __GesModelValues614175444c65c71a.Value(this);
+        /// <returns>The Record, with the computed fields at every depth.</returns>
+        public GesValue ToValue() => __GesModelValues614175444c65c71a.Value(this, false);
+
+        /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
+        /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
+        /// <returns>The Record, without computed fields.</returns>
+        public GesValue ToStoredValue() => __GesModelValues614175444c65c71a.Value(this, true);
 
         /// <summary>Reads a Record of this schema, or a Map of only its fields, as <see cref="GesSchemaValues"/> encodes it.</summary>
         /// <param name="value">The value.</param>
@@ -265,8 +275,13 @@ namespace GameEventScript.Tests.Generator.Store.Model
         public static bool operator !=(Unit? left, Unit? right) => !(left == right);
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
-        /// <returns>The Record.</returns>
-        public GesValue ToValue() => __GesModelValues614175444c65c71a.Value(this);
+        /// <returns>The Record, with the computed fields at every depth.</returns>
+        public GesValue ToValue() => __GesModelValues614175444c65c71a.Value(this, false);
+
+        /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
+        /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
+        /// <returns>The Record, without computed fields.</returns>
+        public GesValue ToStoredValue() => __GesModelValues614175444c65c71a.Value(this, true);
 
         /// <summary>Reads a Record of this schema, or a Map of only its fields, as <see cref="GesSchemaValues"/> encodes it.</summary>
         /// <param name="value">The value.</param>
@@ -366,8 +381,13 @@ namespace GameEventScript.Tests.Generator.Store.Model
         public static bool operator !=(UnitDisplay? left, UnitDisplay? right) => !(left == right);
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
-        /// <returns>The Record.</returns>
-        public GesValue ToValue() => __GesModelValues614175444c65c71a.Value(this);
+        /// <returns>The Record, with the computed fields at every depth.</returns>
+        public GesValue ToValue() => __GesModelValues614175444c65c71a.Value(this, false);
+
+        /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
+        /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
+        /// <returns>The Record, without computed fields.</returns>
+        public GesValue ToStoredValue() => __GesModelValues614175444c65c71a.Value(this, true);
 
         /// <summary>Reads a Record of this schema, or a Map of only its fields, as <see cref="GesSchemaValues"/> encodes it.</summary>
         /// <param name="value">The value.</param>
@@ -460,8 +480,13 @@ namespace GameEventScript.Tests.Generator.Store.Model
         public static bool operator !=(UnitLabel? left, UnitLabel? right) => !(left == right);
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
-        /// <returns>The Record.</returns>
-        public GesValue ToValue() => __GesModelValues614175444c65c71a.Value(this);
+        /// <returns>The Record, with the computed fields at every depth.</returns>
+        public GesValue ToValue() => __GesModelValues614175444c65c71a.Value(this, false);
+
+        /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
+        /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
+        /// <returns>The Record, without computed fields.</returns>
+        public GesValue ToStoredValue() => __GesModelValues614175444c65c71a.Value(this, true);
 
         /// <summary>Reads a Record of this schema, or a Map of only its fields, as <see cref="GesSchemaValues"/> encodes it.</summary>
         /// <param name="value">The value.</param>
@@ -1181,7 +1206,7 @@ namespace GameEventScript.Tests.Generator.Store.Model
     {
         private static readonly string[] HullFields = { "name", "armor" };
 
-        internal static GesValue Value(global::GameEventScript.Tests.Generator.Store.Model.Hull record)
+        internal static GesValue Value(global::GameEventScript.Tests.Generator.Store.Model.Hull record, bool stored)
         {
             var values = new GesValue[2];
             values[0] = GesValue.GesText(record.Name);
@@ -1212,7 +1237,7 @@ namespace GameEventScript.Tests.Generator.Store.Model
 
         private static readonly string[] LookFields = { "icon" };
 
-        internal static GesValue Value(global::GameEventScript.Tests.Generator.Store.Model.Look record)
+        internal static GesValue Value(global::GameEventScript.Tests.Generator.Store.Model.Look record, bool stored)
         {
             var values = new GesValue[1];
             values[0] = GesValue.GesText(record.Icon);
@@ -1239,14 +1264,14 @@ namespace GameEventScript.Tests.Generator.Store.Model
 
         private static readonly string[] UnitFields = { "name", "hull", "escorts", "speed", "look" };
 
-        internal static GesValue Value(global::GameEventScript.Tests.Generator.Store.Model.Unit record)
+        internal static GesValue Value(global::GameEventScript.Tests.Generator.Store.Model.Unit record, bool stored)
         {
             var values = new GesValue[5];
             values[0] = GesValue.GesText(record.Name);
             values[1] = record.Hull.ToValue(true);
             values[2] = __GesModels614175444c65c71a.List(record.Escorts, x0 => x0.ToValue(false));
             values[3] = GesValue.GesFloat(record.Speed, GesQuantityUnit.UnitMeterPerSecond);
-            values[4] = record.Look is { } value4_0 ? value4_0.ToValue() : GesValue.GesNothing();
+            values[4] = record.Look is { } value4_0 ? (stored ? value4_0.ToStoredValue() : value4_0.ToValue()) : GesValue.GesNothing();
             return GesValue.GesRecord("Unit", UnitFields, values);
         }
 
@@ -1282,7 +1307,7 @@ namespace GameEventScript.Tests.Generator.Store.Model
 
         private static readonly string[] UnitDisplayFields = { "name", "hull", "icon" };
 
-        internal static GesValue Value(global::GameEventScript.Tests.Generator.Store.Model.UnitDisplay record)
+        internal static GesValue Value(global::GameEventScript.Tests.Generator.Store.Model.UnitDisplay record, bool stored)
         {
             var values = new GesValue[3];
             values[0] = GesValue.GesText(record.Name);
@@ -1318,11 +1343,11 @@ namespace GameEventScript.Tests.Generator.Store.Model
         private static readonly string[][] UnitDisplay__UnitPaths = { new[] { "name" }, new[] { "hull" }, new[] { "look", "icon" } };
 
         internal static global::GameEventScript.Tests.Generator.Store.Model.UnitDisplay UnitDisplay__Unit(global::GameEventScript.Tests.Generator.Store.Model.Unit source)
-            => ReadUnitDisplay(Select(Value(source), "UnitDisplay", UnitDisplayFields, UnitDisplay__UnitPaths), "");
+            => ReadUnitDisplay(Select(Value(source, false), "UnitDisplay", UnitDisplayFields, UnitDisplay__UnitPaths), "");
 
         private static readonly string[] UnitLabelFields = { "name" };
 
-        internal static GesValue Value(global::GameEventScript.Tests.Generator.Store.Model.UnitLabel record)
+        internal static GesValue Value(global::GameEventScript.Tests.Generator.Store.Model.UnitLabel record, bool stored)
         {
             var values = new GesValue[1];
             values[0] = GesValue.GesText(record.Name);
@@ -1350,12 +1375,12 @@ namespace GameEventScript.Tests.Generator.Store.Model
         private static readonly string[][] UnitLabel__UnitDisplayPaths = { new[] { "name" } };
 
         internal static global::GameEventScript.Tests.Generator.Store.Model.UnitLabel UnitLabel__UnitDisplay(global::GameEventScript.Tests.Generator.Store.Model.UnitDisplay source)
-            => ReadUnitLabel(Select(Value(source), "UnitLabel", UnitLabelFields, UnitLabel__UnitDisplayPaths), "");
+            => ReadUnitLabel(Select(Value(source, false), "UnitLabel", UnitLabelFields, UnitLabel__UnitDisplayPaths), "");
 
         private static readonly string[][] UnitLabel__UnitPaths = { new[] { "name" } };
 
         internal static global::GameEventScript.Tests.Generator.Store.Model.UnitLabel UnitLabel__Unit(global::GameEventScript.Tests.Generator.Store.Model.Unit source)
-            => ReadUnitLabel(Select(Value(source), "UnitLabel", UnitLabelFields, UnitLabel__UnitPaths), "");
+            => ReadUnitLabel(Select(Value(source, false), "UnitLabel", UnitLabelFields, UnitLabel__UnitPaths), "");
 
         // The taken fields of a projection's source along their paths; a path through an absent Record gives nothing.
         private static GesValue Select(in GesValue source, string name, string[] names, string[][] paths)

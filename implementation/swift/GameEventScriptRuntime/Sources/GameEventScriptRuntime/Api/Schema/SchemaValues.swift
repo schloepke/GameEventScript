@@ -735,7 +735,7 @@ public enum GesSchemaValues {
 
     // The Box, Poly and Disc values of a Record where its schema declares that shape, written as the document forms
     // documentShapes reads back, so that a state answer holding them prints and is checked like a document
-    // (specs/HostRuntime.md#resolvers); a shape where the schema declares none stays external, which a document cannot print.
+    // (specs/HostRuntime.md#handles); a shape where the schema declares none stays external, which a document cannot print.
     // A map with a key that is no Text stays as it is: it holds no fields, and its keys keep their kind for the check that
     // rejects it.
     static func shapeDocuments(_ schema: GesResolvedDeclaration, _ value: GesValue, _ declarations: [String: GesResolvedDeclaration]) -> GesValue {
@@ -861,7 +861,7 @@ public enum GesSchemaValues {
     }
 
     /// A decoded value without the computed fields its decoding added, at every depth: the stored state a resolver answers,
-    /// whose computed fields the host adds itself (specs/HostRuntime.md#resolvers).
+    /// whose computed fields the host adds itself (specs/HostRuntime.md#handles).
     static func storedFields(_ schema: GesBoundSchema, _ value: GesValue) -> GesValue { schema.computed.isEmpty ? value : withoutComputed(schema.computed, value) }
 
     /// A value without the computed fields of the Records it holds, at every depth, by Record name; it applies no defaults
@@ -1261,7 +1261,7 @@ public enum GesSchemaValues {
 
     /// The Record of a schema with defaults applied and absent or nothing optional fields, computed fields and undeclared
     /// keys left out; `derive` then adds the computed fields of every Record in declaration order, as decoding does, for a
-    /// state a script reads (specs/HostRuntime.md#resolvers).
+    /// state a script reads (specs/HostRuntime.md#handles).
     static func normalizeState(
         _ schema: GesResolvedDeclaration,
         _ value: GesValue,

@@ -60,7 +60,7 @@ final class NetworkAcceptanceTests: XCTestCase {
     }
 
     // The cache keeps an entry's stored fields, so that its answer checks like the owner's, and the receiving host adds the
-    // computed fields (specs/HostRuntime.md#resolvers).
+    // computed fields (specs/HostRuntime.md#handles).
     func testAComputedFieldReadsThroughTheCache() throws {
         let started = try start()
         var now: Int64 = 0

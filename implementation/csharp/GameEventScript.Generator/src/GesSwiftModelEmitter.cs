@@ -274,8 +274,11 @@ internal static partial class GesSwiftModelEmitter
         if (values is not null)
         {
             code.Blank();
-            code.Line("/// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record.");
-            code.Line($"{access}func toValue() -> GesValue {{ {values}.value(self) }}");
+            code.Line("/// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the");
+            code.Line("/// computed fields at every depth.");
+            code.Line($"{access}func toValue() -> GesValue {{ {values}.value(self, stored: false) }}");
+            code.Blank();
+            StoredValue(code, values, access);
             code.Blank();
             code.Line("/// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.");
             code.Line("/// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.");
@@ -468,8 +471,10 @@ internal static partial class GesSwiftModelEmitter
         {
             code.Blank();
             code.Line("/// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record; a List of many");
-            code.Line("/// packed records is faster through their words.");
-            code.Line($"{access}func toValue() -> GesValue {{ {values}.value(self) }}");
+            code.Line("/// packed records is faster through their words. It holds the computed fields at every depth.");
+            code.Line($"{access}func toValue() -> GesValue {{ {values}.value(self, stored: false) }}");
+            code.Blank();
+            StoredValue(code, values, access);
             code.Blank();
             code.Line("/// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.");
             code.Line("/// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.");
@@ -639,10 +644,11 @@ internal static partial class GesSwiftModelEmitter
     private static string Unit(string unit) => "." + unit;
 
     // Converts a native value to a GES value; a plain value holds nested records as Records rather than as external values.
-    // `helper` declares the conversions of the file's unions and Flags, `support` the conversions that both share.
-    private static string Encode(GesModelPlanValue value, string owner, string expression, string helper, string support, bool nullable = true, bool plain = false)
+    // `helper` declares the conversions of the file's unions and Flags, `support` the conversions that both share. `stored` names
+    // the Boolean that chooses a nested record's stored value, without computed fields, in a plain value; null gives the full value.
+    private static string Encode(GesModelPlanValue value, string owner, string expression, string helper, string support, bool nullable = true, bool plain = false, string? stored = null)
     {
-        if (nullable && value.Nullable) return $"{support}.present({expression}, {{ {Encode(value, owner, "$0", helper, support, false, plain)} }})";
+        if (nullable && value.Nullable) return $"{support}.present({expression}, {{ {Encode(value, owner, "$0", helper, support, false, plain, stored)} }})";
         return value.Kind switch
         {
             GesModelKind.Boolean => $".boolean({expression})",
@@ -653,13 +659,15 @@ internal static partial class GesSwiftModelEmitter
             GesModelKind.Bytes => $".bytes({expression})",
             GesModelKind.Tag when value.ClosedTag => $"{support}.tag({expression}.rawValue)",
             GesModelKind.Tag => $"{support}.tag({expression})",
-            GesModelKind.List => $".list({expression}.map {{ {Encode(value.Element!, owner, "$0", helper, support, plain: plain)} }})",
+            GesModelKind.List => $".list({expression}.map {{ {Encode(value.Element!, owner, "$0", helper, support, plain: plain, stored: stored)} }})",
             GesModelKind.Dice => $"{support}.dice({expression})",
             GesModelKind.Values or GesModelKind.Map => $"{expression}.toValue()",
             GesModelKind.Point or GesModelKind.Vector or GesModelKind.Box or GesModelKind.Poly or GesModelKind.Disc => $"{expression}.value(unit: {Unit(value.Model.Unit)})",
+            GesModelKind.Schema when plain && stored is not null => $"({stored} ? {expression}.toStoredValue() : {expression}.toValue())",
             GesModelKind.Schema => plain ? $"{expression}.toValue()" : $"{expression}.gesValue()",
             GesModelKind.Handle => $"{expression}.toValue(versioned: {(value.Model.Versioned ? "true" : "false")})",
-            GesModelKind.HandleMap => $"{support}.handleMap({expression}, {{ $0.toValue(versioned: false) }}, {{ {Encode(value.Element!, owner, "$0", helper, support, plain: plain)} }})",
+            GesModelKind.HandleMap => $"{support}.handleMap({expression}, {{ $0.toValue(versioned: false) }}, {{ {Encode(value.Element!, owner, "$0", helper, support, plain: plain, stored: stored)} }})",
+            _ when plain && stored is not null && value.HoldsSchema => $"{helper}.value({expression}, stored: {stored})",
             _ => $"{helper}.value({expression})"
         };
     }
@@ -883,6 +891,14 @@ internal static partial class GesSwiftModelEmitter
         code.Line("return record");
     }
 
+    // The record as an internal store keeps it and a resolver answers it (specs/HostRuntime.md#handles).
+    private static void StoredValue(GesSchemaPlanner.Code code, string values, string access)
+    {
+        code.Line("/// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value");
+        code.Line("/// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.");
+        code.Line($"{access}func toStoredValue() -> GesValue {{ {values}.value(self, stored: true) }}");
+    }
+
     // The conversions of the unions and Flags of a type, including those in lists and alternatives.
     private static void Conversions(GesSchemaPlanner.Code code, string owner, List<GesModelPlanField> fields, string helper, string support, bool plain)
     {
@@ -903,9 +919,12 @@ internal static partial class GesSwiftModelEmitter
                 continue;
             }
 
-            code.Line($"static func value(_ value: {name}) -> GesValue {{");
+            // A plain union that holds a record gives its stored value when `stored` is true.
+            var stored = plain && union.HoldsSchema;
+            code.Line($"static func value(_ value: {name}{(stored ? ", stored: Bool = false" : "")}) -> GesValue {{");
             code.Line("    switch value {");
-            foreach (var alternative in union.Alternatives) code.Line($"    case .{Member(alternative.Label)}(let alternative): {Encode(alternative, owner, "alternative", helper, support, plain: plain)}");
+            foreach (var alternative in union.Alternatives)
+                code.Line($"    case .{Member(alternative.Label)}(let alternative): {Encode(alternative, owner, "alternative", helper, support, plain: plain, stored: stored ? "stored" : null)}");
             code.Line("    }");
             code.Line("}");
             code.Blank();
@@ -957,9 +976,17 @@ internal static partial class GesSwiftModelEmitter
             if (set) arguments.Add("message");
             if (schema)
             {
-                code.Open($"static func value(_ record: {type.Name}) -> GesValue {{");
-                code.Line($".record(typeName: {typeLiteral}, keys: {keys}, values: [");
-                foreach (var field in fields) code.Line("    " + Encode(field.Value, type.Name, "record." + Member(field.Base), name, support, plain: true) + ",");
+                // A stored value leaves out the computed fields at every depth, as a store keeps the record.
+                code.Open($"static func value(_ record: {type.Name}, stored: Bool) -> GesValue {{");
+                code.Line(type.Computed.Length == 0 ? $".record(typeName: {typeLiteral}, keys: {keys}, values: [" : "let values: [GesValue] = [");
+                foreach (var field in fields) code.Line("    " + Encode(field.Value, type.Name, "record." + Member(field.Base), name, support, plain: true, stored: "stored") + ",");
+                if (type.Computed.Length > 0)
+                {
+                    code.Line("]");
+                    code.Line($"if stored {{ return .record(typeName: {typeLiteral}, keys: {names}, values: values) }}");
+                    code.Line($"return .record(typeName: {typeLiteral}, keys: {keys}, values: values + [");
+                }
+
                 foreach (var field in type.Computed)
                     code.Line($"    {computed.HelperName}.gesValue({computed.ValueOf("record", type.Name, field)}, .{(field.Kind == GesSchemaTypeKind.Quantity || field.IsSpatial ? field.Unit.ToTypeName() : "none")}),");
                 code.Line("])");
@@ -1031,7 +1058,7 @@ internal static partial class GesSwiftModelEmitter
                 code.Blank();
                 code.Open($"static func {type.Name}__{conversion.Source}(_ source: {conversion.Source}) -> {type.Name} {{");
                 code.Line("// The source holds valid values, so its fields read back.");
-                code.Line($"try! read{type.Name}(select(value(source), {typeLiteral}, {names}, {type.Name}__{conversion.Source}Paths), \"\")");
+                code.Line($"try! read{type.Name}(select(value(source, stored: false), {typeLiteral}, {names}, {type.Name}__{conversion.Source}Paths), \"\")");
                 code.Close();
             }
 

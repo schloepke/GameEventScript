@@ -894,7 +894,9 @@ port.
 [model types](Schemas.md#model-types) of schema roots and the [model sets](Schemas.md#model-message-sets) of message set
 roots, where `Values` adds their plain values; any other root fails with `generate.usage`, and so do the wire-only options `CheckedExclusivity`, `Models` and a non-empty `MessageSuffix` ([message type names](Schemas.md#message-type-names)); `Generate` rejects the model-only options
 `Bindings`, `Documents` and `Stores` with `generate.usage`. A reached type without a model type fails with `generate.unsupported`.
-`Stores` (*Since: Unreleased*) adds the [model stores](Schemas.md#model-stores) and includes `Documents`.
+`Stores` (*Since: Unreleased*) adds the [model stores](Schemas.md#model-stores) and includes `Documents`. With `Values`, a model's
+`ToStoredValue()` (Swift `toStoredValue()`, *Since: Unreleased*) gives its value without computed fields, which a store
+resolver, `Commit` or `Put` takes as it is; `ToValue()` carries them ([handles](HostRuntime.md#handles)).
 
 > **Since: 0.5.0** — split files
 

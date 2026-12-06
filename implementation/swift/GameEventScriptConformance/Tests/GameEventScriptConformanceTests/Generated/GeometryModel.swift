@@ -54,8 +54,13 @@ extension GeometryModel {
             self = held.record
         }
 
-        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record.
-        func toValue() -> GesValue { __GesModelValues8946028ff0621cf2.value(self) }
+        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
+        /// computed fields at every depth.
+        func toValue() -> GesValue { __GesModelValues8946028ff0621cf2.value(self, stored: false) }
+
+        /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
+        /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
+        func toStoredValue() -> GesValue { __GesModelValues8946028ff0621cf2.value(self, stored: true) }
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
@@ -121,8 +126,13 @@ extension GeometryModel {
             self = held.record
         }
 
-        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record.
-        func toValue() -> GesValue { __GesModelValues8946028ff0621cf2.value(self) }
+        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
+        /// computed fields at every depth.
+        func toValue() -> GesValue { __GesModelValues8946028ff0621cf2.value(self, stored: false) }
+
+        /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
+        /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
+        func toStoredValue() -> GesValue { __GesModelValues8946028ff0621cf2.value(self, stored: true) }
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
@@ -285,7 +295,7 @@ extension GeometryModel {
     enum __GesModelValues8946028ff0621cf2 {
         static let ReachFields = ["zone", "free", "aura", "mark", "pick", "rings"]
 
-        static func value(_ record: Reach) -> GesValue {
+        static func value(_ record: Reach, stored: Bool) -> GesValue {
             .record(typeName: "Reach", keys: ReachFields, values: [
                 record.zone.value(unit: .meter),
                 __GesModels8946028ff0621cf2.present(record.free, { $0.value(unit: .none) }),
@@ -328,7 +338,7 @@ extension GeometryModel {
 
         static let ZoneFields = ["id", "area", "bounds", "outline", "free", "pick", "rings"]
 
-        static func value(_ record: Zone) -> GesValue {
+        static func value(_ record: Zone, stored: Bool) -> GesValue {
             .record(typeName: "Zone", keys: ZoneFields, values: [
                 .integer(Int64(record.id), unit: .none),
                 record.area.value(unit: .meter),

@@ -1,6 +1,8 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+import Foundation
+import GameEventScriptCompiler
 import GameEventScriptRuntime
 import XCTest
 
@@ -75,5 +77,81 @@ final class GeneratedComputedCodeTests: XCTestCase {
             XCTAssertEqual(model.matchesCharged, reactor.energy > 1000 && reactor.duration > 0, "matchesCharged")
             XCTAssertEqual(model.matchesTrimmed, (reactor.trimmed ?? 0) > 4, "matchesTrimmed")
         }
+    }
+
+    // A resolver answers a model's stored value, without the computed fields of the reactor and of its nested cells, and the
+    // host computes them; the model's full value carries them and fails as an answer (specs/HostRuntime.md#handles).
+    func testAResolverAnswersTheStoredValueOfAModel() throws {
+        let reactor = ComputedModel.Reactor(
+            energy: 600,
+            duration: 2,
+            boost: 0.1,
+            cells: [ComputedModel.Cell(draw: 100), ComputedModel.Cell(draw: 250)],
+            ticks: 3,
+            span: 4,
+            heading: 90,
+            length: 2
+        )
+        let stored = reactor.toStoredValue()
+        XCTAssertNil(stored.asMap!.get("power"))
+        XCTAssertNil(stored.asMap!.get("cells")!.asList[0].asMap!.get("peak"))
+        XCTAssertNotNil(reactor.toValue().asMap!.get("cells")!.asList[0].asMap!.get("peak"))
+        XCTAssertEqual(try ComputedModel.Reactor(value: stored).toValue(), reactor.toValue())
+
+        var (seen, codes) = try resolve(stored)
+        XCTAssertEqual(codes, [])
+        XCTAssertEqual(seen, ["300W", "330W", "700W"])
+        (seen, codes) = try resolve(reactor.toValue())
+        XCTAssertEqual(seen, [])
+        XCTAssertEqual(codes, [GesDiagnosticCodes.runtimeInvalidHandleState])
+    }
+
+    private func resolve(_ state: GesValue) throws -> ([String], [String]) {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../../../")
+        let source = try String(contentsOf: root.appendingPathComponent("conformance/fixtures/SchemaGeneration/computed.gess"), encoding: .utf8)
+        let set = try GesSchemaSet(parsing: source + "\nhandle @Reactor of :Reactor with id :Number integer between 0 and 9\n")
+        let program = try GesProgramBuilder().withHandleTypes(set.handleTypes, access: .unknown)
+            .addScript(
+                """
+                module main
+                on Read(reactor as @Reactor) {
+                  emit Out(value: reactor.power as :Text)
+                  emit Out(value: reactor.boosted as :Text)
+                  emit Out(value: reactor.cells[:sum cell => cell.peak] as :Text)
+                }
+                """
+            ).compile()
+        let seen = Seen()
+        let errors = Errors()
+        let host = try GameEventScriptHost.makeBuilder().withHandleResolver(Answer(state), for: try XCTUnwrap(set.handleTypes.first)).withRuntimeObserver(errors).build()
+        _ = try host.load(program)
+        _ = try host.startForTest()
+        _ = try host.subscribe(.init(name: "Out", parameters: ["value"]), handler: seen)
+        let argument = try GesMessageArgument(name: "reactor", value: .handle(try GesHandle(typeName: "Reactor", id: .integer(1))))
+        XCTAssertTrue(try host.receive(GameEventScriptMessage(name: "Read", arguments: [argument])))
+        _ = try host.runToCompletion()
+        return (seen.seen, errors.codes)
+    }
+
+    private final class Answer: GesHandleResolver {
+        private let state: GesValue
+
+        init(_ state: GesValue) { self.state = state }
+
+        func resolve(_ call: GesHandleResolveCall) throws { try call.setState(state) }
+
+        func handles(root: GesHandle?) throws -> [GesHandle]? { nil }
+    }
+
+    private final class Errors: GesRuntimeObserver {
+        var codes: [String] = []
+
+        func runtimeError(_ diagnostic: GesDiagnostic) { codes.append(diagnostic.code) }
+    }
+
+    private final class Seen: GesNativeMessageHandler {
+        var seen: [String] = []
+
+        func handle(_ message: GameEventScriptMessage, context: GesContext) throws { seen.append(message.arguments.getAsText(0)) }
     }
 }

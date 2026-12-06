@@ -151,4 +151,64 @@ public sealed class GesComputedGeneratedCodeTests
             Assert.AreEqual(reactor.Trimmed is > 4, model.MatchesTrimmed, "matchesTrimmed");
         }
     }
+
+    // A resolver answers a model's stored value, without the computed fields of the reactor and of its nested cells, and the
+    // host computes them; the model's full value carries them and fails as an answer (specs/HostRuntime.md#handles).
+    [TestMethod]
+    public void AResolverAnswersTheStoredValueOfAModel()
+    {
+        var reactor = new Model.Reactor(600, 2, 0.1, null, [new Model.Cell(100), new Model.Cell(250)], 3, 4, 90, 2);
+        var stored = reactor.ToStoredValue();
+        Assert.IsNull(stored.AsMap()!.Get("power"));
+        Assert.IsNull(Field(stored, "cells").AsList()[0].AsMap()!.Get("peak"));
+        Assert.IsNotNull(Field(reactor.ToValue(), "cells").AsList()[0].AsMap()!.Get("peak"));
+        Assert.AreEqual(reactor.ToValue(), Model.Reactor.FromValue(stored).ToValue());
+
+        var (seen, codes) = Resolve(stored);
+        Assert.IsEmpty(codes, string.Join("|", codes));
+        CollectionAssert.AreEqual(new[] { "300W", "330W", "700W" }, seen, string.Join("|", seen));
+        (seen, codes) = Resolve(reactor.ToValue());
+        Assert.IsEmpty(seen);
+        CollectionAssert.AreEqual(new[] { GesDiagnosticCodes.RuntimeInvalidHandleState }, codes);
+    }
+
+    private static (List<string> Seen, List<string> Codes) Resolve(GesValue state)
+    {
+        var fixture = Path.Combine(TestRepositoryPaths.ConformanceDirectory, "fixtures", "SchemaGeneration", "computed.gess");
+        var set = GesSchemaSet.Parse(new GesSchemaSource("computed.gess", File.ReadAllText(fixture) + "\nhandle @Reactor of :Reactor with id :Number integer between 0 and 9\n"));
+        var program = new GesProgramBuilder().WithHandleTypes(set.HandleTypes, GesHandleAccess.Unknown).AddScript("""
+            module main
+            on Read(reactor as @Reactor) {
+              emit Out(value: reactor.power as :Text)
+              emit Out(value: reactor.boosted as :Text)
+              emit Out(value: reactor.cells[:sum cell => cell.peak] as :Text)
+            }
+            """).Compile();
+        var seen = new List<string>();
+        var codes = new List<string>();
+        var host = GameEventScriptHost.CreateBuilder().WithHandleResolver(set.HandleTypes.Single(), new Answer(state)).WithRuntimeObserver(new Errors(codes)).Build();
+        host.Load(program);
+        Assert.AreEqual(GesStartState.Ready, host.Start().State);
+        host.Subscribe(GesMessageSignature.Create("Out", ["value"]), new Seen(seen));
+        Assert.IsTrue(host.Receive(GameEventScriptMessage.Create("Read", [new("reactor", GesValue.GesHandle(GesHandle.Create("Reactor", GesValue.GesInteger(1))))])));
+        host.RunToCompletion();
+        return (seen, codes);
+    }
+
+    private sealed class Answer(GesValue state) : IGesHandleResolver
+    {
+        public void Resolve(GesHandleResolveCall call) => call.SetState(state);
+
+        public IReadOnlyList<GesHandle>? Handles(GesHandle? root) => null;
+    }
+
+    private sealed class Errors(List<string> codes) : IGesRuntimeObserver
+    {
+        public void RuntimeError(GesDiagnostic diagnostic) => codes.Add(diagnostic.Code);
+    }
+
+    private sealed class Seen(List<string> seen) : IGesNativeMessageHandler
+    {
+        public void Handle(GameEventScriptMessage message, GesContext context) => seen.Add(message.Arguments.GetAsText(0));
+    }
 }

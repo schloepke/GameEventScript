@@ -370,8 +370,10 @@ internal static partial class GesCSharpModelEmitter
         {
             code.Blank();
             code.Line("/// <summary>Converts the record into a plain GES Record of its fields, as <see cref=\"GesSchemaValues\"/> decodes the bytes of the record.</summary>");
-            code.Line("/// <returns>The Record.</returns>");
-            code.Line($"public GesValue ToValue() => {values}.Value(this);");
+            code.Line("/// <returns>The Record, with the computed fields at every depth.</returns>");
+            code.Line($"public GesValue ToValue() => {values}.Value(this, false);");
+            code.Blank();
+            StoredValue(code, values);
             code.Blank();
             code.Line("/// <summary>Reads a Record of this schema, or a Map of only its fields, as <see cref=\"GesSchemaValues\"/> encodes it.</summary>");
             code.Line("/// <param name=\"value\">The value.</param>");
@@ -616,8 +618,10 @@ internal static partial class GesCSharpModelEmitter
             code.Blank();
             code.Line("/// <summary>Converts the record into a plain GES Record of its fields, as <see cref=\"GesSchemaValues\"/> decodes the bytes of the record;");
             code.Line("/// a List of many packed records is faster through their words.</summary>");
-            code.Line("/// <returns>The Record.</returns>");
-            code.Line($"public GesValue ToValue() => {values}.Value(this);");
+            code.Line("/// <returns>The Record, with the computed fields at every depth.</returns>");
+            code.Line($"public GesValue ToValue() => {values}.Value(this, false);");
+            code.Blank();
+            StoredValue(code, values);
             code.Blank();
             code.Line("/// <summary>Reads a Record of this schema, or a Map of only its fields, as <see cref=\"GesSchemaValues\"/> encodes it.</summary>");
             code.Line("/// <param name=\"value\">The value.</param>");
@@ -1051,11 +1055,13 @@ internal static partial class GesCSharpModelEmitter
 
     // Converts a native value to a GES value; nullable values pattern-match a numbered variable.
     // A plain value holds nested records as Records rather than as the external values of the bindings. Pattern variables
-    // start with `pattern`, so that statements in one scope keep them apart.
-    private static string Encode(GesModelPlanValue value, string owner, string expression, string qualifier, string support, int depth = 0, bool nullable = true, bool plain = false, string pattern = "v")
+    // start with `pattern`, so that statements in one scope keep them apart. `stored` names the Boolean that chooses a nested
+    // record's stored value, without computed fields, in a plain value; null gives the full value.
+    private static string Encode(GesModelPlanValue value, string owner, string expression, string qualifier, string support, int depth = 0, bool nullable = true, bool plain = false, string pattern = "v",
+        string? stored = null)
     {
         if (nullable && value.Nullable)
-            return $"{expression} is {{ }} {pattern}{Depth(depth)} ? {Encode(value, owner, pattern + Depth(depth), qualifier, support, depth + 1, false, plain, pattern)} : GesValue.GesNothing()";
+            return $"{expression} is {{ }} {pattern}{Depth(depth)} ? {Encode(value, owner, pattern + Depth(depth), qualifier, support, depth + 1, false, plain, pattern, stored)} : GesValue.GesNothing()";
         return value.Kind switch
         {
             GesModelKind.Boolean => $"GesValue.GesBoolean({expression})",
@@ -1066,14 +1072,16 @@ internal static partial class GesCSharpModelEmitter
             GesModelKind.Bytes => $"GesValue.GesBytes({expression})",
             GesModelKind.Tag when value.ClosedTag => $"{support}.Tag(Name({expression}))",
             GesModelKind.Tag => $"{support}.Tag({expression})",
-            GesModelKind.List => $"{support}.List({expression}, x{Depth(depth)} => {Encode(value.Element!, owner, "x" + Depth(depth), qualifier, support, depth + 1, plain: plain, pattern: pattern)})",
+            GesModelKind.List => $"{support}.List({expression}, x{Depth(depth)} => {Encode(value.Element!, owner, "x" + Depth(depth), qualifier, support, depth + 1, plain: plain, pattern: pattern, stored: stored)})",
             GesModelKind.Dice => $"{support}.Dice({expression})",
             GesModelKind.Handle => $"{expression}.ToValue({(value.Model.Versioned ? "true" : "false")})",
             GesModelKind.HandleMap => $"{support}.HandleMap({expression}, k{Depth(depth)} => k{Depth(depth)}.ToValue(false), "
-                + $"x{Depth(depth)} => {Encode(value.Element!, owner, "x" + Depth(depth), qualifier, support, depth + 1, plain: plain, pattern: pattern)})",
+                + $"x{Depth(depth)} => {Encode(value.Element!, owner, "x" + Depth(depth), qualifier, support, depth + 1, plain: plain, pattern: pattern, stored: stored)})",
             GesModelKind.Map or GesModelKind.Values => $"{expression}.ToValue()",
             GesModelKind.Point or GesModelKind.Vector or GesModelKind.Box or GesModelKind.Poly or GesModelKind.Disc => $"{expression}.ToValue({UnitName(value.Model.Unit)})",
+            GesModelKind.Schema when plain && stored is not null => $"({stored} ? {expression}.ToStoredValue() : {expression}.ToValue())",
             GesModelKind.Schema => plain ? $"{expression}.ToValue()" : $"{expression}.ToGesValue()",
+            _ when plain && stored is not null && value.HoldsSchema => $"Value({expression}, {stored})",
             _ => $"Value({expression})"
         };
     }
@@ -1191,24 +1199,32 @@ internal static partial class GesCSharpModelEmitter
             if (schema)
             {
                 // One statement per field, so that the pattern variables of optional fields stay apart.
-                code.Line($"internal static GesValue Value({record} record)");
+                // A stored value leaves out the computed fields at every depth, as a store keeps the record.
+                code.Line($"internal static GesValue Value({record} record, bool stored)");
                 code.Open("{");
-                code.Line($"var values = new GesValue[{(fields.Count + type.Computed.Length).ToString(CultureInfo.InvariantCulture)}];");
+                var count = fields.Count.ToString(CultureInfo.InvariantCulture);
+                var total = (fields.Count + type.Computed.Length).ToString(CultureInfo.InvariantCulture);
+                code.Line(type.Computed.Length == 0 ? $"var values = new GesValue[{count}];" : $"var values = new GesValue[stored ? {count} : {total}];");
                 for (var index = 0; index < fields.Count; index++)
-                    code.Line($"values[{Depth(index)}] = {Encode(fields[index].Value, type.Name, "record." + fields[index].Base, qualifier, support, plain: true, pattern: "value" + Depth(index) + "_")};");
+                    code.Line($"values[{Depth(index)}] = {Encode(fields[index].Value, type.Name, "record." + fields[index].Base, qualifier, support, plain: true, pattern: "value" + Depth(index) + "_", stored: "stored")};");
 
                 // A value also carries the computed fields, as decoding the record's bytes gives them; reading ignores them.
-                for (var index = 0; index < type.Computed.Length; index++)
+                if (type.Computed.Length == 0) code.Line($"return GesValue.GesRecord({GesSchemaPlanner.Literal(type.Name, false)}, {names}, values);");
+                else
                 {
-                    var field = type.Computed[index];
-                    var unit = UnitName(field.Kind == GesSchemaTypeKind.Quantity || field.IsSpatial ? field.Unit.ToTypeName() : "none");
-                    code.Line($"values[{Depth(fields.Count + index)}] = {computed.HelperName}.ToGesValue({computed.ValueOf("record", type.Name, field)}, {unit});");
+                    code.Line($"if (stored) return GesValue.GesRecord({GesSchemaPlanner.Literal(type.Name, false)}, {names}, values);");
+                    for (var index = 0; index < type.Computed.Length; index++)
+                    {
+                        var field = type.Computed[index];
+                        var unit = UnitName(field.Kind == GesSchemaTypeKind.Quantity || field.IsSpatial ? field.Unit.ToTypeName() : "none");
+                        code.Line($"values[{Depth(fields.Count + index)}] = {computed.HelperName}.ToGesValue({computed.ValueOf("record", type.Name, field)}, {unit});");
+                    }
+
+                    var keyNames = fields.ConvertAll(field => GesSchemaPlanner.Literal(field.Field.Name, false));
+                    foreach (var field in type.Computed) keyNames.Add(GesSchemaPlanner.Literal(field.Name, false));
+                    code.Line($"return GesValue.GesRecord({GesSchemaPlanner.Literal(type.Name, false)}, new[] {{ {string.Join(", ", keyNames)} }}, values);");
                 }
 
-                var keyNames = fields.ConvertAll(field => GesSchemaPlanner.Literal(field.Field.Name, false));
-                foreach (var field in type.Computed) keyNames.Add(GesSchemaPlanner.Literal(field.Name, false));
-                var keys = type.Computed.Length == 0 ? names : $"new[] {{ {string.Join(", ", keyNames)} }}";
-                code.Line($"return GesValue.GesRecord({GesSchemaPlanner.Literal(type.Name, false)}, {keys}, values);");
                 code.Close();
                 code.Blank();
             }
@@ -1271,7 +1287,7 @@ internal static partial class GesCSharpModelEmitter
                 code.Line($"private static readonly string[][] {type.Name}__{conversion.Source}Paths = {{ {string.Join(", ", paths)} }};");
                 code.Blank();
                 code.Line($"internal static {record} {type.Name}__{conversion.Source}({qualifier}{conversion.Source} source)");
-                code.Line($"    => Read{type.Name}(Select(Value(source), {GesSchemaPlanner.Literal(type.Name, false)}, {names}, {type.Name}__{conversion.Source}Paths), \"\");");
+                code.Line($"    => Read{type.Name}(Select(Value(source, false), {GesSchemaPlanner.Literal(type.Name, false)}, {names}, {type.Name}__{conversion.Source}Paths), \"\");");
             }
 
             var conversions = new List<GesModelPlanValue>();
@@ -1506,6 +1522,15 @@ internal static partial class GesCSharpModelEmitter
         return fits;
     }
 
+    // The record as an internal store keeps it and a resolver answers it (specs/HostRuntime.md#handles).
+    private static void StoredValue(GesSchemaPlanner.Code code, string values)
+    {
+        code.Line("/// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:");
+        code.Line("/// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>");
+        code.Line("/// <returns>The Record, without computed fields.</returns>");
+        code.Line($"public GesValue ToStoredValue() => {values}.Value(this, true);");
+    }
+
     private static void Conversion(GesSchemaPlanner.Code code, string owner, string qualifier, string support, GesModelPlanValue value, bool plain = false)
     {
         var name = Nested(value, qualifier, owner);
@@ -1548,10 +1573,12 @@ internal static partial class GesCSharpModelEmitter
             return;
         }
 
-        code.Line($"private static GesValue Value({name} value) => value switch");
+        // A plain union that holds a record gives its stored value when `stored` is true.
+        var stored = plain && value.HoldsSchema;
+        code.Line($"private static GesValue Value({name} value{(stored ? ", bool stored = false" : "")}) => value switch");
         code.Open("{");
         foreach (var alternative in value.Alternatives)
-            code.Line($"{name}.{alternative.Label} alternative => {Encode(alternative, owner, "alternative.Value", qualifier, support, plain: plain)},");
+            code.Line($"{name}.{alternative.Label} alternative => {Encode(alternative, owner, "alternative.Value", qualifier, support, plain: plain, stored: stored ? "stored" : null)},");
         code.Line("_ => GesValue.GesNothing()");
         code.Close("};");
         code.Blank();

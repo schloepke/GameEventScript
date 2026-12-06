@@ -2952,10 +2952,14 @@ for a record of its schema, so that wire records and models meet there, also whe
 - So a wire record reads a model with `read(value:)` (C# `ReadValue`), failing as a write would for a value out of range
   or a text too long, and a model reads a wire record's `toValue()` back. A model whose fields have no wire meaning, such
   as an unbounded text, still has a value; only the wire side checks constraints.
+- *Since: Unreleased —* Swift `func toStoredValue() -> GesValue` and C# `GesValue ToStoredValue()` give the same Record
+  with only the stored fields at every depth: a record with [computed fields](#computed-fields) leaves them out, in its
+  nested records too. That is the value a store resolver, a `Commit` or a store's `Put` takes
+  ([handles](HostRuntime.md#handles)); `toValue()` carries the computed fields and fails there.
 - `--values` is independent of `--bindings`; both may be given.
 
 A generated name that collides, such as a field named `id` beside a key named otherwise, fails with
-`generate.nameCollision`, as in wire code. With `--values`, that includes `toValue` (C# `ToValue` and `FromValue`). Swift
+`generate.nameCollision`, as in wire code. With `--values`, that includes `toValue` and `toStoredValue` (C# `ToValue`, `ToStoredValue` and `FromValue`). Swift
 models are `Hashable`, so they reserve `hashValue` and `hash`, as C# models reserve the members every object inherits:
 a stored `hashValue` would otherwise satisfy the deprecated requirement in place of the synthesized hash.
 

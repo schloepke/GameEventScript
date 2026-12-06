@@ -67,7 +67,7 @@ public sealed class GesNetworkAcceptanceTests
     }
 
     // The cache keeps an entry's stored fields, so that its answer checks like the owner's, and the receiving host adds the
-    // computed fields (specs/HostRuntime.md#resolvers).
+    // computed fields (specs/HostRuntime.md#handles).
     [TestMethod]
     public void AComputedFieldReadsThroughTheCache()
     {

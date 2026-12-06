@@ -203,7 +203,8 @@ public final class GesHandleType: @unchecked Sendable {
     /// union or a shape, is empty, which the validator treats as unknown; a handle reads as its handle type as source
     /// writes it, such as `@Player(:PlayerView)~`, when the given types declare it. Internal types and types without state
     /// add none. Two declarations of one name, from types of different schema sets, conflict when their fields differ in
-    /// name, order or script type (their rules do not count): the name keeps the fields of the first and is listed in
+    /// name, order or script type (their rules, a List's bound included, do not count): the name keeps the fields of the
+    /// declaration visited first and is listed in
     /// `conflicts` with the handle types that reached both declarations, in name order. The compiler's
     /// `GesSchemaTypeDefinitions` builds its records from this; the traversal stays here because the resolved schema model
     /// it reads is internal to Runtime.
@@ -257,7 +258,7 @@ public final class GesHandleType: @unchecked Sendable {
     ) -> Bool {
         left.count == right.count
             && zip(left, right).allSatisfy {
-                $0.name == $1.name && $0.type == $1.type && $0.element == $1.element && $0.bound == $1.bound && $0.exact == $1.exact
+                $0.name == $1.name && $0.type == $1.type && $0.element == $1.element
             }
     }
 

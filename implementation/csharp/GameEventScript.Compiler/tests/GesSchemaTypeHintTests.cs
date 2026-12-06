@@ -47,7 +47,7 @@ public sealed class GesSchemaTypeHintTests
         Assert.AreEqual(GesDiagnosticCodes.ValidateDuplicateType, error.Diagnostics[0].Code);
     }
 
-    // Two schema sets may share a schema type only with the same fields, whatever their rules; the diagnostic names the
+    // Two schema sets may share a schema type only with the same fields, whatever their rules and List bounds; the diagnostic names the
     // handle types through which each declaration was reached.
     [TestMethod]
     public void SchemaSetsDeclaringATypeDifferentlyConflict()
@@ -62,6 +62,8 @@ public sealed class GesSchemaTypeHintTests
         StringAssert.Contains(error.Diagnostics[0].Message, "'@Ship'");
         var same = Buoys("schema :SensorContact as { range: :Quantity(m) between 0m and 50m step 1m, hostile: :Boolean }");
         Assert.IsNotNull(new GesProgramBuilder().WithHandleTypes(Set.HandleTypes).WithHandleTypes(same.HandleTypes).AddScript(Script).Compile());
+        var bound = GesSchemaSet.Parse([new GesSchemaSource("towers.gess", "schema :SensorContact as { range: :Quantity(m) between 0m and 50m step 1m, hostile: :Boolean }\nschema :Radar as { contacts: :List(:SensorContact) max 4 }\nschema :Tower as { radar: :Radar }\nhandle @Tower of :Tower with id :Number integer between 0 and 65535")]);
+        Assert.IsNotNull(new GesProgramBuilder().WithHandleTypes(Set.HandleTypes).WithHandleTypes(bound.HandleTypes).AddScript(Script).Compile());
     }
 
     private static GesSchemaSet Buoys(string contact) => GesSchemaSet.Parse([new GesSchemaSource("buoys.gess", contact + """

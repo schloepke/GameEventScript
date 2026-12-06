@@ -38,7 +38,7 @@ final class SchemaTypeHintTests: XCTestCase {
         XCTAssertEqual(try diagnostics { try builder.addScript(Self.script).compile() }.first?.code, GesDiagnosticCodes.validateDuplicateType)
     }
 
-    // Two schema sets may share a schema type only with the same fields, whatever their rules; the diagnostic names the
+    // Two schema sets may share a schema type only with the same fields, whatever their rules and List bounds; the diagnostic names the
     // handle types through which each declaration was reached.
     func testSchemaSetsDeclaringATypeDifferentlyConflict() throws {
         let ships = try GesSchemaSet(parsing: Self.schemas).handleTypes
@@ -52,6 +52,15 @@ final class SchemaTypeHintTests: XCTestCase {
         XCTAssertTrue(found.first?.message.contains("'@Ship'") == true)
         let same = try buoys("schema :SensorContact as { range: :Quantity(m) between 0m and 50m step 1m, hostile: :Boolean }")
         XCTAssertNoThrow(try GesProgramBuilder().withHandleTypes(ships).withHandleTypes(same.handleTypes).addScript(Self.script).compile())
+        let bound = try GesSchemaSet(
+            parsing: """
+                schema :SensorContact as { range: :Quantity(m) between 0m and 50m step 1m, hostile: :Boolean }
+                schema :Radar as { contacts: :List(:SensorContact) max 4 }
+                schema :Tower as { radar: :Radar }
+                handle @Tower of :Tower with id :Number integer between 0 and 65535
+                """
+        )
+        XCTAssertNoThrow(try GesProgramBuilder().withHandleTypes(ships).withHandleTypes(bound.handleTypes).addScript(Self.script).compile())
     }
 
     private func buoys(_ contact: String) throws -> GesSchemaSet {

@@ -96,7 +96,7 @@ final class GesAstValidator {
                 GesSourceLocation(sourceName: "UnknownSource"),
                 symbol: conflict.name,
                 kind: .type,
-                message: "Schema type '\(conflict.name)' is declared with different fields by the schema sets of '@\(conflict.first)' and '@\(conflict.second)'."
+                message: "Schema type '\(conflict.name)' is declared with different fields by the schema sets of '@\(conflict.first)' and '@\(conflict.second)'"
             )
         }
         for type in catalog?.types ?? [] {
@@ -104,9 +104,11 @@ final class GesAstValidator {
         }
         for name in known.keys.sorted(by: { Array($0.utf8).lexicographicallyPrecedes(Array($1.utf8)) }) {
             if let record = records[name] {
-                report("validate.duplicateType", record.location, symbol: name, kind: .type)
+                let message = "Type '\(name)' is defined both as a script record and a schema type of a declared handle type"
+                report("validate.duplicateType", record.location, symbol: name, kind: .type, message: message)
             } else if catalog?.types.contains(where: { $0.name == name }) == true {
-                report("validate.duplicateType", GesSourceLocation(sourceName: "UnknownSource"), symbol: name, kind: .type)
+                let message = "Type '\(name)' is defined both as an external type and a schema type of a declared handle type"
+                report("validate.duplicateType", GesSourceLocation(sourceName: "UnknownSource"), symbol: name, kind: .type, message: message)
             } else {
                 schemaTypes[name] = known[name]
             }

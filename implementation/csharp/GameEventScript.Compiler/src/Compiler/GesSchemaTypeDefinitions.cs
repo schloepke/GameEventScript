@@ -15,8 +15,8 @@ namespace GameEventScript.Compiler;
 internal static class GesSchemaTypeDefinitions
 {
     // The schema types by name. Two declarations of one name, from handle types of different schema sets, conflict when
-    // their fields differ in name, order or script type (their rules do not count); the name keeps the fields of the first
-    // and goes to conflicts with the handle types that reached both, in name order.
+    // their fields differ in name, order or script type (their rules, a List's bound included, do not count); the name keeps
+    // the fields of the declaration visited first and goes to conflicts with the handle types that reached both, in name order.
     internal static Dictionary<string, GesTypeDefinitionNode> Build(IReadOnlyDictionary<string, GesHandleType> handleTypes, List<Conflict>? conflicts = null)
     {
         var result = new Dictionary<string, GesTypeDefinitionNode>(StringComparer.Ordinal);
@@ -87,7 +87,7 @@ internal static class GesSchemaTypeDefinitions
             var a = left[index];
             var b = right[index];
             if (!string.Equals(a.Name, b.Name, StringComparison.Ordinal) || !string.Equals(a.TypeName, b.TypeName, StringComparison.Ordinal) ||
-                !string.Equals(a.ElementTypeName, b.ElementTypeName, StringComparison.Ordinal) || a.ListBound != b.ListBound || a.ListExact != b.ListExact)
+                !string.Equals(a.ElementTypeName, b.ElementTypeName, StringComparison.Ordinal))
                 return false;
         }
 

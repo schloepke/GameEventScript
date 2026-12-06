@@ -736,8 +736,11 @@ public enum GesSchemaValues {
     // The Box, Poly and Disc values of a Record where its schema declares that shape, written as the document forms
     // documentShapes reads back, so that a state answer holding them prints and is checked like a document
     // (specs/HostRuntime.md#resolvers); a shape where the schema declares none stays external, which a document cannot print.
+    // A map with a key that is no Text stays as it is: it holds no fields, and its keys keep their kind for the check that
+    // rejects it.
     static func shapeDocuments(_ schema: GesResolvedDeclaration, _ value: GesValue, _ declarations: [String: GesResolvedDeclaration]) -> GesValue {
         guard value.externalValue == nil, let map = value.asMap else { return value }
+        for index in 0..<map.length where map.keyValue(at: index).valueKind != .text { return value }
         var keys: [String] = []
         var values: [GesValue] = []
         keys.reserveCapacity(map.length)
@@ -785,8 +788,8 @@ public enum GesSchemaValues {
                     keys.append(entries.keyValue(at: index))
                     shaped.append(shapeDocument(element, entries.value(at: index), declarations))
                 }
-                // The keys are those of a Map, so they stay distinct.
-                if let map = try? GesValue.map(keyValues: keys, values: shaped) { return map }
+                // The keys are those of a Map, so they stay distinct; should the map fail anyway, the value stays as it is, as in C#.
+                return (try? GesValue.map(keyValues: keys, values: shaped)) ?? value
             default:
                 continue
             }

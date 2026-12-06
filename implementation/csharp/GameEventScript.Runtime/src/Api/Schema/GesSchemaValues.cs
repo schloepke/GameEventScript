@@ -808,10 +808,16 @@ public static class GesSchemaValues
 
     // The Box, Poly and Disc values of a Record where its schema declares that shape, written as the document forms DocumentShapes
     // reads back, so that a state answer holding them prints and is checked like a document (specs/HostRuntime.md#resolvers);
-    // a shape where the schema declares none stays external, which a document cannot print.
+    // a shape where the schema declares none stays external, which a document cannot print. A map with a key that is no Text
+    // stays as it is: it holds no fields, and its keys keep their kind for the check that rejects it.
     internal static GesValue ShapeDocuments(GesResolvedDeclaration schema, GesValue value, IReadOnlyDictionary<string, GesResolvedDeclaration> declarations)
     {
         if (value.ExternalValue is not null || value.AsMap() is not { } map) return value;
+        for (var index = 0; index < map.Length; index++)
+        {
+            if (map.KeyValueAt(index).ValueKind != GesBytecodeTypeKind.Text) return value;
+        }
+
         var keys = new string[map.Length];
         var values = new GesValue[map.Length];
         for (var index = 0; index < map.Length; index++)

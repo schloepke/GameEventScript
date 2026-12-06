@@ -26,7 +26,9 @@ public struct GesValueMap: Hashable {
     let valueStorage: [GesValue]
     // The handle keys after the first textCount Text keys; empty without handle keys.
     let handleStorage: [GesHandle]
-    let textCount: Int
+
+    // Derived rather than stored: handle keys must not grow every Map and Record payload.
+    var textCount: Int { keyStorage.count - handleStorage.count }
 
     // Sorts entries by scalar-exact keys and keeps the last input value for each duplicate key.
     init(_ entries: [GesMapEntry]) {
@@ -49,7 +51,6 @@ public struct GesValueMap: Hashable {
         keyStorage = keys
         valueStorage = values
         handleStorage = []
-        textCount = keys.count
     }
 
     // Trusted entries already in canonical order without duplicate keys.
@@ -57,7 +58,6 @@ public struct GesValueMap: Hashable {
         keyStorage = entries.map(\.key)
         valueStorage = entries.map(\.value)
         handleStorage = []
-        textCount = keyStorage.count
     }
 
     // Trusted canonical keys (shared layout) and values at the same positions.
@@ -65,7 +65,6 @@ public struct GesValueMap: Hashable {
         keyStorage = canonicalKeys
         valueStorage = values
         handleStorage = []
-        textCount = canonicalKeys.count
     }
 
     // Trusted canonical keys with handle keys: unique Text keys in scalar order, then unique handles in handle order,
@@ -74,7 +73,6 @@ public struct GesValueMap: Hashable {
         keyStorage = handles.isEmpty ? canonicalKeys : canonicalKeys + handles.map(\.description)
         valueStorage = values
         handleStorage = handles
-        textCount = canonicalKeys.count
     }
 
     // A map of Text and handle keys in any order; the last value of an equal key wins. Nil when a key is neither a

@@ -126,6 +126,7 @@ extension GesVirtualMachine {
         let key = GesHandleStateComparer(view)
         if let known = handleStates[key] { return known }
         let narrowed = try GesHandleStates.narrow(binding.type, view, projection, handleStates[GesHandleStateComparer(handle)]!)
+        handleStateUsed = true
         handleStates[key] = narrowed
         return narrowed
     }
@@ -201,6 +202,7 @@ extension GesVirtualMachine {
             handles = checked
         }
 
+        handleStateUsed = true
         storeHandles[key] = .some(handles)
         return handles
     }
@@ -262,6 +264,7 @@ extension GesVirtualMachine {
         if let running = storeEnumerations[key] { return running }
         guard let source = try GesHandleStates.enumerate(binding, root) else { return nil }
         let enumeration = StoreEnumeration(self, binding, root, source)
+        handleStateUsed = true
         storeEnumerations[key] = enumeration
         return enumeration
     }
@@ -422,6 +425,7 @@ extension GesVirtualMachine {
         private func advance() throws -> Bool {
             do {
                 guard let (given, delivered) = try nextEntry() else {
+                    vm.handleStateUsed = true
                     vm.storeHandles[StoreKey(type: binding.type.name, root: root)] = .some(handles)
                     end()
                     return false

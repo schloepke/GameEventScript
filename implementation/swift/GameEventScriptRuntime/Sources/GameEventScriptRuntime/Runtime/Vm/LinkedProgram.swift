@@ -16,6 +16,8 @@ final class GesLinkedProgram {
 
     var profiler: (any GesProgramProfiler)?
     let textValues: [GesValue]
+    /// The Program's instructions in storage this object owns, which the VM's fetch reads after its own range check.
+    let code: GesInstructionStore
     let program: GameEventScriptProgram
     var handlers: [Handler] = []
     var records: [UInt16: GesBindingSegment.Entry] = [:]
@@ -34,6 +36,8 @@ final class GesLinkedProgram {
     private var mapLayouts: [GesMapLayout?]
 
     private var dataPositions: [UInt32: [Int]?] = [:]
+
+    deinit { code.deallocate() }
 
     /// Argument positions of a constant data-construction type and label list, resolved on first use;
     /// nil when the shape is invalid and construction yields Nothing.
@@ -58,6 +62,7 @@ final class GesLinkedProgram {
         self.handleResolvers = handleResolvers
         textValues = program.stringConstants.map(GesValue.text)
         mapLayouts = .init(repeating: nil, count: program.uint16IndexLists.count)
+        code = GesInstructionStore(program.code.instructions)
         // Handlers whose entries share one group array (as the Program reader produces) share one resolved copy.
         var resolvedAlternatives: [UnsafeRawPointer: [[String]]] = [:]
 

@@ -60,20 +60,23 @@ internal static class TimingObservations
                 _ => throw new ArgumentException("Invalid debug flag.")
             };
         var options = new GesCompileOptions { DebugInfo = debug };
+        var handles = AdapterHandles.From(test);
         var limits = RuntimeObservations.CreateLimits(test.GetProperty("runtime").GetProperty("limits"));
         GesProgramBuilder Builder()
         {
             var builder = new GesProgramBuilder().WithExternalTypeCatalog(GameEventScript.Tests.Conformance.GameEventScriptConformanceExternalTypes.Catalog);
+            handles?.Configure(builder);
             foreach (var source in sources) builder.AddScript(source.Text, source.Name);
             return builder;
         }
         GesProgramInstance Load(GameEventScriptProgram program)
         {
-            var host = GameEventScriptHost.CreateBuilder()
+            var builder = GameEventScriptHost.CreateBuilder()
                 .WithExtensionRegistry(GesHostLibrary.Extensions(GesGeometryLibrary.Extensions(new RuntimeFixtures())))
                 .WithExternalTypeRegistry(GameEventScript.Tests.Conformance.GameEventScriptConformanceExternalTypes.Registry)
-                .WithRuntimeLimits(limits)
-                .Build();
+                .WithRuntimeLimits(limits);
+            handles?.Register(builder);
+            var host = builder.Build();
             host.Start();
             return host.Load(program);
         }

@@ -111,7 +111,13 @@ final class ConformancePerformanceExecution {
     init(_ workload: ConformancePerformanceWorkload, _ program: GameEventScriptProgram) throws {
         self.workload = workload
         observer = PerformanceObserver(accept: workload.test["runtime"]?["publishSink"]?.stringValue != "reject")
-        host = try HostScenario.makeHost(workload.test["runtime"]!, observer: workload.observeRuntime ? observer : nil, publishSink: workload.test["runtime"]?["publishSink"]?.stringValue == "absent" ? nil : observer)
+        let runtime = workload.test["runtime"]!
+        host = try HostScenario.makeHost(
+            runtime,
+            observer: workload.observeRuntime ? observer : nil,
+            publishSink: runtime["publishSink"]?.stringValue == "absent" ? nil : observer,
+            handles: AdapterHandles.from(workload.test)
+        )
         _ = try host.load(program)
         guard try host.start().state == .ready, try host.runToCompletion().state == .completed else { throw ConformanceExecutionError.invalidInput("Performance initialization failed") }
     }

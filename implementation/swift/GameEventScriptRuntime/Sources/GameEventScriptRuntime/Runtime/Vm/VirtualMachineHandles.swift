@@ -68,12 +68,14 @@ final class GesHeldSnapshot {
 // Handle members, type checks and lazy state reads (specs/Language.md#handles, specs/HostRuntime.md#handles).
 extension GesVirtualMachine {
     func clearHandleStates() {
+        // Most invocations read no handle: one flag spares them the clearing of every cache on each dispatch.
+        if !handleStateUsed { return }
+        handleStateUsed = false
         if !handleStates.isEmpty { handleStates.removeAll(keepingCapacity: true) }
         if !handleLists.isEmpty { handleLists.removeAll(keepingCapacity: true) }
         handleListsCollected = false
         clearStoreHandles()
         endStoreEnumerations()
-        handleContext = nil
         handleSnapshot = nil
         heldSnapshot = nil
     }
@@ -111,6 +113,7 @@ extension GesVirtualMachine {
     // Seeds the invocation's state cache with the snapshot of the message it runs for (specs/HostRuntime.md#resolved-arguments).
     func seedHandleSnapshot(_ snapshot: GesHeldSnapshot?, context: GesContext) {
         guard let snapshot else { return }
+        handleStateUsed = true
         handleContext = context
         handleSnapshot = snapshot.missing
         heldSnapshot = snapshot
@@ -406,6 +409,7 @@ extension GesVirtualMachine {
             projection = found
             if let wider = cachedFull(handle) {
                 let narrowed = try GesHandleStates.narrow(binding.type, handle, found, wider)
+                handleStateUsed = true
                 handleStates[key] = narrowed
                 return narrowed
             }
@@ -425,6 +429,7 @@ extension GesVirtualMachine {
     }
 
     func cacheHandleState(_ handle: GesHandle, _ resolved: GesHandleState) {
+        handleStateUsed = true
         handleStates[GesHandleStateComparer(handle)] = resolved
         if resolved.notVisible { handleContext?.recordHandleNotVisible(handle.description) }
         // A read without a version picks up the resolved one, so a later read of that version sees the same state.
@@ -476,6 +481,7 @@ extension GesVirtualMachine {
 
     // Collects the Lists of the message's arguments, at any depth, that hold a handle.
     private func collectHandleLists() {
+        handleStateUsed = true
         handleListsCollected = true
         guard let message = processingMessage else { return }
         var pending: [GesValue] = []

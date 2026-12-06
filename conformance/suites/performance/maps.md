@@ -114,8 +114,8 @@ performance:
           toleranceAbsolute: 0.774125
           unit: ms
         ast-build.allocated:
-          reference: 29.859375
-          maximum: 31.35234375
+          reference: 36.7656
+          maximum: 38.604
           unit: KiB
         binary-build.allocated:
           reference: 67.4296875
@@ -126,8 +126,8 @@ performance:
           maximum: 16.1109
           unit: KiB
         compile.allocated:
-          reference: 107.6328125
-          maximum: 113.0145
+          reference: 114.133
+          maximum: 119.84
           unit: KiB
         run.allocated:
           reference: 484.375
@@ -160,8 +160,8 @@ performance:
           toleranceAbsolute: 0.05
           unit: ms
         run.allocated:
-          reference: 432000
-          maximum: 453600
+          reference: 456000
+          maximum: 478800
           unit: B
         run.allocations:
           reference: 5000
@@ -172,8 +172,8 @@ performance:
           toleranceAbsolute: 0.422073
           unit: ms
         run.per-invoke-allocated:
-          reference: 432
-          maximum: 454
+          reference: 456
+          maximum: 479
           unit: B/iteration
         run.per-invoke-elapsed:
           reference: 0.00168829
@@ -268,8 +268,8 @@ performance:
           toleranceAbsolute: 8.95588
           unit: ms
         ast-build.allocated:
-          reference: 54.875
-          maximum: 57.6188
+          reference: 62.3281
+          maximum: 65.4446
           unit: KiB
         binary-build.allocated:
           reference: 131.0078125
@@ -427,8 +427,8 @@ performance:
           toleranceAbsolute: 3.52237
           unit: ms
         ast-build.allocated:
-          reference: 49.5546875
-          maximum: 52.0324
+          reference: 55.6406
+          maximum: 58.4227
           unit: KiB
         binary-build.allocated:
           reference: 111.8671875
@@ -629,8 +629,8 @@ performance:
           toleranceAbsolute: 4.48417
           unit: ms
         ast-build.allocated:
-          reference: 50.578125
-          maximum: 53.107
+          reference: 57.3359
+          maximum: 60.2028
           unit: KiB
         binary-build.allocated:
           reference: 99.265625
@@ -793,8 +793,8 @@ performance:
           toleranceAbsolute: 8.3561
           unit: ms
         ast-build.allocated:
-          reference: 48.3984375
-          maximum: 50.8184
+          reference: 55.4844
+          maximum: 58.2586
           unit: KiB
         binary-build.allocated:
           reference: 111.6640625
@@ -809,16 +809,16 @@ performance:
           maximum: 192.5602
           unit: KiB
         run.allocated:
-          reference: 12000
-          maximum: 12600.0
+          reference: 12601.6
+          maximum: 13231.6
           unit: KiB
         run.per-invoke-elapsed:
           reference: 0.0334244
           toleranceAbsolute: 0.0083561
           unit: ms
         run.per-invoke-allocated:
-          reference: 12
-          maximum: 12.6
+          reference: 12.6016
+          maximum: 13.2317
           unit: KiB
     swift-6.4-release-macos27-arm64-m3max:
       metrics:

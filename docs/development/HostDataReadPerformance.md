@@ -3,8 +3,8 @@
 
 # Host data read performance and the 0.5.0 regression
 
-Status: analysis. No runtime or compiler code changed in this step; only the read benchmarks described below were
-added as tests. The proposals at the end are ordered by expected gain and wait for a decision.
+Status: sections 1–5 are the step 13 analysis; proposals 2 and 4 are implemented in step 14 (section 6), without
+language, specification, public API, bytecode or opcode changes. The other proposals wait for a decision.
 
 The 2026-12-06 run measured `feature/language-extensions` at `bac77ac59` against release 0.5.0 (`ecf9e2c87`) on an
 Apple M3 Max, macOS 27.2, Swift 6.4.3 (Release) and .NET 8.0.34 (Release, tiered PGO). Scratch data, traces and the
@@ -229,6 +229,87 @@ value objects and range iterators.
 Proposals 1 and 2 are independent and give the largest gains for read-heavy and compute-heavy programs respectively;
 4 should land with them so that their gains are kept.
 
+## 6. Step 14: instruction fetch and gates
+
+### Changes
+
+- Swift instruction fetch (proposal 2): `GesInstructionStore` owns the linked Program's instructions in one manually
+  allocated buffer, like `GesRegisterFile`; `executeSlice` checks the instruction pointer once per fetch and reads
+  through the base pointer, so the out-of-line `Array._checkSubscript` call is gone.
+- Hot/cold dispatch in both ports: the 65 opcodes that dominate the corpus and the compute benchmark stay in the
+  `executeSlice`/`RunSlice` switch; the others go through one out-of-line `dispatchColdOpcode`/`DispatchColdOpcode`.
+  The hot sets are equal in both ports. Swift `runSlice` shrinks from 5290 to 2354 instructions, which keeps the
+  register accessors inline again.
+- C#: `DispatchColdOpcode` is compiled at once with `AggressiveOptimization`. Without it, short workloads run the
+  cold switch in tier-0 code, whose 4.8 KB frame is zeroed on every call (about 55–90 ns per cold opcode); this made
+  case-0002 up to 28 % slower than before the split.
+- Map and Record payloads (both ports) derive their text-key count from the key and handle arrays instead of storing
+  it, which halves the per-payload regression of the handle-key reference (`f886f92e2`).
+- Gates (proposal 4): the performance corpus has two new workloads, compute (case-0006, the `examples/compute-benchmark`
+  kernel) and host data reads through handles and stores (case-0007), with budgets in both profiles.
+  `scripts/verify-swift-dispatch.py` checks in the Release adapter that `runSlice` stays under 3000 instructions,
+  calls `dispatchColdOpcode` and calls no bounds check, value copy or store accessor out of line; `test-swift.sh` runs
+  it. `.github/workflows/swift-performance.yml` runs the Swift profile gate on the self-hosted performance runner, like
+  the C# gate. The `HostDataReadBenchmarkTests` allocation ratchets already run in the ordinary Release test runs of
+  both ports.
+
+### Compute benchmark
+
+`ges bench examples/compute-benchmark` (warm-up 20, 100 iterations, median ms, three processes) and a cold `ges run`
+(instructions retired). 0.4.0 has no `bench`.
+
+| Build | Swift bench | Swift cold run | C# JIT bench | C# NativeAOT bench |
+| --- | ---: | ---: | ---: | ---: |
+| 0.4.0 | — | 818 M | — | — |
+| 0.5.0 | 11.64–12.00 | 283 M | 10.22–10.48 | — |
+| `b9a3fb211` (before step 14) | 14.32–14.76 | 307 M | 10.25–10.67 | 15.29–16.14 |
+| fetch fix only | 12.17–12.51 | 287 M | — | — |
+| step 14 | 11.47–11.69 | 273 M | 7.42–7.68 | 11.76–12.26 |
+
+Swift is back below 0.5.0. The hot/cold split helps C# more (JIT −27 %, NativeAOT −23 %), so Swift is now about 53 %
+slower than C# JIT and on par with NativeAOT.
+
+### Opcode profile
+
+The compute benchmark executes 1,232,318 instructions per iteration. The largest counts are Add 315,641,
+Multiply 208,896, Jump 138,606, IteratorNext 137,577, Modulo 110,592, LoadInteger 61,828 and StageRegister 49,344.
+Cold opcodes make up about 5 %: ListBuilderAdd 14,346, IteratorCreateOrJump 6,480, CreateMap, ConstructData, Cast,
+CreateRecordValue and CreateRecord about 6,144 each, OrderBuilderAdd and GroupBuilderAdd 4,101 each. The hot set has
+65 cases; `runSlice` is 2354 instructions against a budget of 3000.
+
+### Gate classification
+
+0.4.0 cannot be gated on this machine: its Swift adapter requires macOS 26, and its C# gate ran only the native
+performance tests, which pass. `Release040Performance.md` remains its reference.
+
+| Gate | 0.5.0 | Before step 14 | After step 14 |
+| --- | --- | --- | --- |
+| C# | 10 of 36 red | 10 of 38 red | green (one rerun) |
+| Swift | 10 of 41 red | 30 of 43 red | green |
+
+| Port | Metric | Classification |
+| --- | --- | --- |
+| Swift | `run.elapsed` (17 cases, up to +13 %) | Regression from the instruction fetch (`18b1b84af`); fixed by the fetch and the split, no reference changed |
+| Swift | `program-load.allocated` (28 cases, +12 % to +43 %) | Feature cost of the store, handle, network and change tables since 0.5.0; rebaselined |
+| Swift | `compile.allocated` (12 cases, +8.7 % to +18.8 %) | Feature cost of the compiler passes; rebaselined |
+| Swift | case-0001 `run.allocated` (128 → 136 B) | Wrong budget: 0.5.0 measures the same; rebaselined |
+| Swift | record-fields `run.allocated` (432 → 456 B) | Regression from the handle-key reference (`f886f92e2`), halved by the derived text-key count; the rest is the reference itself; rebaselined |
+| C# | case-0001, case-0005 `run.allocated` | Wrong budget: 0.5.0 measures the same (140.6 B, 2289 B); rebaselined |
+| C# | map-entries `run.allocated` (12,008 → 12,602 B) | Handle-key field (`f886f92e2`); rebaselined |
+| C# | `ast-build.allocated` (10 cases, about +11 %) | Budget already below 0.5.0, plus about 3 KB of syntax features since; rebaselined |
+| C# | `compile.allocated`, `program-load.allocated` | Feature cost (load 8.75 → 13.7 KiB for the new tables); rebaselined |
+| C# | `run.elapsed` of short workloads after the split | Regression from tier-0 cold dispatch; fixed by `AggressiveOptimization` |
+| C# | `ast-build.elapsed`, `binary-build.elapsed`, `compile.elapsed` (sporadic, +2 % to +17 %) | Noise: three reruns of each case stay within budget |
+
+Compile, load and AST growth is feature cost; none of it has a small local fix. Swift details:
+`implementation/swift/Performance.md#step-14-refresh-after-the-050-feature-work`.
+
+### Left for proposal 3
+
+The remaining gap to C# JIT is reference counting (about a third of the Swift profile: unknown-object retains of
+`AnyObject` payloads, copies in `registerValue`/`setValue`/`returnValue`) and short-lived objects (about a tenth:
+range iterators, collection growth, value objects). Each needs its own before/after measurement.
+
 ## Reproduction
 
 ```bash
@@ -237,6 +318,11 @@ dotnet test implementation/csharp/GameEventScript.Compiler/tests --configuration
 
 ```bash
 cd implementation/swift/GameEventScriptConformance && swift test -c release --disable-build-manifest-caching --filter HostDataReadBenchmarkTests
+```
+
+```bash
+sh scripts/test-swift-performance.sh
+python3 scripts/verify-swift-dispatch.py
 ```
 
 Both tests print their tables. `HostDataReadCostPerPath` asserts the allocation ratchets (C# bytes, Swift allocation

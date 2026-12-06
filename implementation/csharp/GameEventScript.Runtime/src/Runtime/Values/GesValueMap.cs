@@ -25,7 +25,6 @@ public sealed class GesValueMap : IEnumerable<KeyValuePair<string, GesValue>>
     private readonly GesValue[] _values;
     // The handle keys, which follow the Text keys; _keys holds their text forms. Null without handle keys.
     private readonly GesHandle[]? _handles;
-    private readonly int _textCount;
     private GesValue[]? _keyList;
     private GesValue[]? _entries;
 
@@ -39,14 +38,12 @@ public sealed class GesValueMap : IEnumerable<KeyValuePair<string, GesValue>>
         for (var index = 0; index < _keys.Length; index++)
             GesText.RequireValidUnicode(_keys[index], nameof(keys));
         Array.Sort(_keys, _values, GesText.ScalarComparer);
-        _textCount = count;
     }
 
     // Trusted canonical keys with handle keys: unique Text keys in scalar order, then unique handles in handle order,
     // whose values follow those of the Text keys.
     internal GesValueMap(string[] canonicalKeys, GesHandle[] canonicalHandles, GesValue[] values)
     {
-        _textCount = canonicalKeys.Length;
         if (canonicalHandles.Length == 0)
         {
             _keys = canonicalKeys;
@@ -55,7 +52,7 @@ public sealed class GesValueMap : IEnumerable<KeyValuePair<string, GesValue>>
         {
             _keys = new string[canonicalKeys.Length + canonicalHandles.Length];
             Array.Copy(canonicalKeys, _keys, canonicalKeys.Length);
-            for (var index = 0; index < canonicalHandles.Length; index++) _keys[_textCount + index] = canonicalHandles[index].ToString();
+            for (var index = 0; index < canonicalHandles.Length; index++) _keys[canonicalKeys.Length + index] = canonicalHandles[index].ToString();
             _handles = canonicalHandles;
         }
 
@@ -68,7 +65,6 @@ public sealed class GesValueMap : IEnumerable<KeyValuePair<string, GesValue>>
     {
         _keys = canonicalKeys;
         _values = values;
-        _textCount = canonicalKeys.Length;
     }
 
     // Creates a map of Text and handle keys in any order; the last value of an equal key wins. Null when a key is
@@ -119,7 +115,8 @@ public sealed class GesValueMap : IEnumerable<KeyValuePair<string, GesValue>>
     public int Length => _keys.Length;
 
     // The number of Text keys, which come first.
-    internal int TextKeyCount => _textCount;
+    // Derived rather than stored: handle keys must not grow every Map and Record object.
+    internal int TextKeyCount => _handles is null ? _keys.Length : _keys.Length - _handles.Length;
 
     internal bool HasHandleKeys => _handles is not null;
 
@@ -178,31 +175,31 @@ public sealed class GesValueMap : IEnumerable<KeyValuePair<string, GesValue>>
     public GesHandle? HandleKey(int index)
     {
         if ((uint)index >= (uint)_keys.Length) throw new IndexOutOfRangeException();
-        return index < _textCount ? null : _handles![index - _textCount];
+        return index < TextKeyCount ? null : _handles![index - TextKeyCount];
     }
 
     // The key at a position as a value: a Text or a handle.
     internal GesValue KeyValueAt(int index)
     {
         var key = new GesValue();
-        if (index < _textCount) key.SetText(_keys[index]);
-        else key.SetHandle(_handles![index - _textCount]);
+        if (index < TextKeyCount) key.SetText(_keys[index]);
+        else key.SetHandle(_handles![index - TextKeyCount]);
         return key;
     }
 
     // Whether the keys at two positions are equal: Texts by scalars, handles by type and identity.
     internal bool KeyEquals(int index, GesValueMap other, int otherIndex)
     {
-        var handle = index < _textCount ? null : _handles![index - _textCount];
-        var otherHandle = otherIndex < other._textCount ? null : other._handles![otherIndex - other._textCount];
+        var handle = index < TextKeyCount ? null : _handles![index - TextKeyCount];
+        var otherHandle = otherIndex < other.TextKeyCount ? null : other._handles![otherIndex - other.TextKeyCount];
         if (handle is null || otherHandle is null) return handle is null && otherHandle is null && string.Equals(_keys[index], other._keys[otherIndex], StringComparison.Ordinal);
         return handle.Equals(otherHandle);
     }
 
     internal void AddKeyHash(ref HashCode hash, int index)
     {
-        if (index < _textCount) hash.Add(_keys[index], StringComparer.Ordinal);
-        else hash.Add(_handles![index - _textCount]);
+        if (index < TextKeyCount) hash.Add(_keys[index], StringComparer.Ordinal);
+        else hash.Add(_handles![index - TextKeyCount]);
     }
     /// <summary>
     /// Gets the key at a position in canonical key order.
@@ -272,7 +269,7 @@ public sealed class GesValueMap : IEnumerable<KeyValuePair<string, GesValue>>
     private int FindKeyIndex(string key)
     {
         var min = 0;
-        var max = _textCount - 1;
+        var max = TextKeyCount - 1;
         while (min <= max)
         {
             var mid = min + ((max - min) >> 1);
@@ -289,7 +286,7 @@ public sealed class GesValueMap : IEnumerable<KeyValuePair<string, GesValue>>
     {
         if (_handles is null) return -1;
         var index = Array.BinarySearch(_handles, key);
-        return index >= 0 ? _textCount + index : -1;
+        return index >= 0 ? TextKeyCount + index : -1;
     }
 
     private GesValue[] CreateListOfKeys()

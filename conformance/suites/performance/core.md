@@ -97,8 +97,8 @@ performance:
           toleranceAbsolute: 0.05
           unit: ms
         ast-build.allocated:
-          reference: 24.828125
-          maximum: 26.06953125
+          reference: 32.2344
+          maximum: 33.8461
           unit: KiB
         binary-build.elapsed:
           reference: 0.1115
@@ -113,32 +113,32 @@ performance:
           toleranceAbsolute: 0.05
           unit: ms
         program-load.allocated:
-          reference: 12.34375
-          maximum: 12.9609375
+          reference: 13.6953
+          maximum: 14.3801
           unit: KiB
         compile.elapsed:
           reference: 0.2112
           toleranceAbsolute: 0.0528
           unit: ms
         compile.allocated:
-          reference: 78.453125
-          maximum: 82.3759765625
+          reference: 87.8359
+          maximum: 92.2278
           unit: KiB
         run.elapsed:
           reference: 2.0253
           toleranceAbsolute: 0.506325
           unit: ms
         run.allocated:
-          reference: 132.8125
-          maximum: 139.453125
+          reference: 140.625
+          maximum: 147.656
           unit: KiB
         run.per-invoke-elapsed:
           reference: 0.0020253
           toleranceAbsolute: 0.000506325
           unit: ms
         run.per-invoke-allocated:
-          reference: 0.1328125
-          maximum: 0.1396484375
+          reference: 0.140625
+          maximum: 0.1477
           unit: KiB
     swift-6.4-release-macos27-arm64-m3max:
       metrics:
@@ -151,16 +151,16 @@ performance:
           toleranceAbsolute: 0.05
           unit: ms
         program-load.allocated:
-          reference: 13751
-          maximum: 14439
+          reference: 15345
+          maximum: 16113
           unit: B
         program-load.elapsed:
           reference: 0.017042
           toleranceAbsolute: 0.05
           unit: ms
         run.allocated:
-          reference: 128000
-          maximum: 134400
+          reference: 136000
+          maximum: 142800
           unit: B
         run.allocations:
           reference: 2000
@@ -171,8 +171,8 @@ performance:
           toleranceAbsolute: 0.19590625
           unit: ms
         run.per-invoke-allocated:
-          reference: 128
-          maximum: 135
+          reference: 136
+          maximum: 143
           unit: B/iteration
         run.per-invoke-elapsed:
           reference: 0.000783625
@@ -427,8 +427,8 @@ performance:
           toleranceAbsolute: 0.05
           unit: ms
         ast-build.allocated:
-          reference: 18.1484375
-          maximum: 19.055859375
+          reference: 23.9609
+          maximum: 25.159
           unit: KiB
         binary-build.elapsed:
           reference: 0.134
@@ -443,16 +443,16 @@ performance:
           toleranceAbsolute: 0.05
           unit: ms
         program-load.allocated:
-          reference: 12.6640625
-          maximum: 13.258
+          reference: 13.9531
+          maximum: 14.6508
           unit: KiB
         compile.elapsed:
           reference: 0.2234
           toleranceAbsolute: 0.05585
           unit: ms
         compile.allocated:
-          reference: 71.6953125
-          maximum: 75.008
+          reference: 79.6719
+          maximum: 83.6555
           unit: KiB
         run.elapsed:
           reference: 34.0699
@@ -481,8 +481,8 @@ performance:
           toleranceAbsolute: 0.05
           unit: ms
         program-load.allocated:
-          reference: 13670
-          maximum: 14354
+          reference: 15417
+          maximum: 16188
           unit: B
         program-load.elapsed:
           reference: 0.017083
@@ -744,8 +744,8 @@ performance:
           toleranceAbsolute: 0.05
           unit: ms
         ast-build.allocated:
-          reference: 24.2109375
-          maximum: 25.421484375
+          reference: 30.1484
+          maximum: 31.6559
           unit: KiB
         binary-build.elapsed:
           reference: 0.126
@@ -768,8 +768,8 @@ performance:
           toleranceAbsolute: 0.056125
           unit: ms
         compile.allocated:
-          reference: 77.0546875
-          maximum: 80.908203125
+          reference: 87.25
+          maximum: 91.6125
           unit: KiB
         run.elapsed:
           reference: 2.1449
@@ -1079,8 +1079,8 @@ performance:
           toleranceAbsolute: 0.05
           unit: ms
         ast-build.allocated:
-          reference: 34.25
-          maximum: 35.9625
+          reference: 40.5156
+          maximum: 42.5415
           unit: KiB
         binary-build.elapsed:
           reference: 0.3167
@@ -1587,8 +1587,8 @@ performance:
           toleranceAbsolute: 0.09125
           unit: ms
         ast-build.allocated:
-          reference: 79.5
-          maximum: 83.4755859375
+          reference: 89.6016
+          maximum: 94.0817
           unit: KiB
         binary-build.elapsed:
           reference: 0.8864
@@ -1619,16 +1619,16 @@ performance:
           toleranceAbsolute: 17.489925
           unit: ms
         run.allocated:
-          reference: 2257.8125
-          maximum: 2265.664
+          reference: 2289.06
+          maximum: 2403.52
           unit: KiB
         run.per-invoke-elapsed:
           reference: 0.0699597
           toleranceAbsolute: 0.017489925
           unit: ms
         run.per-invoke-allocated:
-          reference: 2.2578125
-          maximum: 2.266
+          reference: 2.28906
+          maximum: 2.4036
           unit: KiB
     swift-6.4-release-macos27-arm64-m3max:
       metrics:
@@ -2042,4 +2042,414 @@ predicate_high:		 // predicate high(value)
 .region-end "Code"
 // -------------------------------------------------------------------------------
 
+```
+
+---
+
+## Test: compute benchmark
+
+This benchmark runs the compute benchmark example: function calls, nested iterator loops, records with computed fields,
+ordering, grouping, folds and a text roundtrip over 48 chained messages.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: case-0006
+kind: performance
+level: scenario
+performance:
+  iterations: 20
+  warmupIterations: 5
+  compileWarmupIterations: 3
+sources:
+  - name: "compute benchmark.ges"
+    program: main
+```
+
+### Source code under test
+
+```ges
+module ges.cli.computebenchmark
+
+constant $rounds be 48
+constant $items be 128
+constant $expected be 2069276181
+
+function score(_ item as :Number, _ batch as :Number) be
+    :Range(1, 16)[:fold acc be item + batch, iteration => (acc * 33 + item * 17 + batch * 13 + iteration * 7) mod 1000003]
+
+record :Candidate as {
+    id: :Number,
+    score: :Number,
+    metric: :Number computed by sqrt (score + 1),
+    faction: :Text computed by "red" when id mod 2 = 0 otherwise "blue"
+}
+
+on Main(args) {
+    emit Compute(batch: 1, checksum: 0)
+}
+
+on Compute(batch, checksum) {
+    // Build immutable records through function calls and nested iterator loops.
+    let candidates be :Range(1, $items)[:select item => :Candidate(id: item, score: score(item, batch))]
+    let selected be candidates[:filter candidate where candidate.score mod 3 <> 0]
+    let ordered be selected[:order by candidate => candidate.score descending]
+    let scores be ordered[:select candidate => candidate.score]
+    let total be scores[:reduce acc, value => acc + value]
+
+    // Exercise grouping, map lookup, property access and another fold.
+    let factions be ordered[:group by candidate => candidate.faction]
+    let groupedCount be factions["red"][:count] + factions["blue"][:count]
+    let distanceSum be ordered[:fold acc be 0, candidate => acc + candidate.metric]
+    let report be [count: scores[:count], total: total, highest: scores[:first], lowest: scores[:last]]
+
+    // Runtime literal parsing and formatting, without per-item console I/O.
+    let restored be parse (report as :Text)
+    if restored <> report or groupedCount <> report.count or distanceSum <= 0 {
+        emit ConsoleErr("Benchmark validation failed in batch ", batch)
+        emit ErrorCode(code: 1)
+    } else {
+        let nextChecksum be checksum + restored.total + restored.count + restored.highest + restored.lowest
+        if batch < $rounds {
+            emit Compute(batch: batch + 1, checksum: nextChecksum)
+        } else if nextChecksum = $expected {
+            emit ConsoleOut("Benchmark OK: rounds=", $rounds, ", candidates=", $rounds * $items, ", checksum=", nextChecksum)
+        } else {
+            emit ConsoleErr("Benchmark checksum mismatch: ", nextChecksum, "; expected ", $expected)
+            emit ErrorCode(code: 1)
+        }
+    }
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| step-0001 | Main | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  step-0001:
+    input:
+      args:
+        - name: "args"
+          value:
+            type: ":List"
+            items: []
+    local:
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "1" } }, { name: checksum, value: { type: ":Number.int64", value: "0" } }] }
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "2" } }, { name: checksum, value: { type: ":Number.int64", value: "45097314" } }] }
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "3" } }, { name: checksum, value: { type: ":Number.int64", value: "89670416" } }] }
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "4" } }, { name: checksum, value: { type: ":Number.int64", value: "133723563" } }] }
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "5" } }, { name: checksum, value: { type: ":Number.int64", value: "176275401" } }] }
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "6" } }, { name: checksum, value: { type: ":Number.int64", value: "219326703" } }] }
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "7" } }, { name: checksum, value: { type: ":Number.int64", value: "261853793" } }] }
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "8" } }, { name: checksum, value: { type: ":Number.int64", value: "303856671" } }] }
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "9" } }, { name: checksum, value: { type: ":Number.int64", value: "344358099" } }] }
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "10" } }, { name: checksum, value: { type: ":Number.int64", value: "384358675" } }] }
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "11" } }, { name: checksum, value: { type: ":Number.int64", value: "423827041" } }] }
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "12" } }, { name: checksum, value: { type: ":Number.int64", value: "463783907" } }] }
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "13" } }, { name: checksum, value: { type: ":Number.int64", value: "502234925" } }] }
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "14" } }, { name: checksum, value: { type: ":Number.int64", value: "540187290" } }] }
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "15" } }, { name: checksum, value: { type: ":Number.int64", value: "577609644" } }] }
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "16" } }, { name: checksum, value: { type: ":Number.int64", value: "616537218" } }] }
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "17" } }, { name: checksum, value: { type: ":Number.int64", value: "655940583" } }] }
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "18" } }, { name: checksum, value: { type: ":Number.int64", value: "695852765" } }] }
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "19" } }, { name: checksum, value: { type: ":Number.int64", value: "737271260" } }] }
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "20" } }, { name: checksum, value: { type: ":Number.int64", value: "780190967" } }] }
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "21" } }, { name: checksum, value: { type: ":Number.int64", value: "823586465" } }] }
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "22" } }, { name: checksum, value: { type: ":Number.int64", value: "867488581" } }] }
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "23" } }, { name: checksum, value: { type: ":Number.int64", value: "912899209" } }] }
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "24" } }, { name: checksum, value: { type: ":Number.int64", value: "958785628" } }] }
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "25" } }, { name: checksum, value: { type: ":Number.int64", value: "1006173259" } }] }
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "26" } }, { name: checksum, value: { type: ":Number.int64", value: "1054065309" } }] }
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "27" } }, { name: checksum, value: { type: ":Number.int64", value: "1102442132" } }] }
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "28" } }, { name: checksum, value: { type: ":Number.int64", value: "1152324692" } }] }
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "29" } }, { name: checksum, value: { type: ":Number.int64", value: "1202695752" } }] }
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "30" } }, { name: checksum, value: { type: ":Number.int64", value: "1251534907" } }] }
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "31" } }, { name: checksum, value: { type: ":Number.int64", value: "1298873515" } }] }
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "32" } }, { name: checksum, value: { type: ":Number.int64", value: "1346710063" } }] }
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "33" } }, { name: checksum, value: { type: ":Number.int64", value: "1394022399" } }] }
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "34" } }, { name: checksum, value: { type: ":Number.int64", value: "1440810523" } }] }
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "35" } }, { name: checksum, value: { type: ":Number.int64", value: "1486098721" } }] }
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "36" } }, { name: checksum, value: { type: ":Number.int64", value: "1531889257" } }] }
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "37" } }, { name: checksum, value: { type: ":Number.int64", value: "1577155581" } }] }
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "38" } }, { name: checksum, value: { type: ":Number.int64", value: "1621897693" } }] }
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "39" } }, { name: checksum, value: { type: ":Number.int64", value: "1665135481" } }] }
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "40" } }, { name: checksum, value: { type: ":Number.int64", value: "1707873854" } }] }
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "41" } }, { name: checksum, value: { type: ":Number.int64", value: "1750081454" } }] }
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "42" } }, { name: checksum, value: { type: ":Number.int64", value: "1792777554" } }] }
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "43" } }, { name: checksum, value: { type: ":Number.int64", value: "1833944134" } }] }
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "44" } }, { name: checksum, value: { type: ":Number.int64", value: "1873612552" } }] }
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "45" } }, { name: checksum, value: { type: ":Number.int64", value: "1913774140" } }] }
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "46" } }, { name: checksum, value: { type: ":Number.int64", value: "1954424228" } }] }
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "47" } }, { name: checksum, value: { type: ":Number.int64", value: "1993542597" } }] }
+      - { name: Compute, args: [{ name: batch, value: { type: ":Number.int64", value: "48" } }, { name: checksum, value: { type: ":Number.int64", value: "2031160605" } }] }
+      - { name: ConsoleOut, args: [{ name: _, value: { type: ":Text", value: "Benchmark OK: rounds=" } }, { name: _, value: { type: ":Number.int64", value: "48" } }, { name: _, value: { type: ":Text", value: ", candidates=" } }, { name: _, value: { type: ":Number.int64", value: "6144" } }, { name: _, value: { type: ":Text", value: ", checksum=" } }, { name: _, value: { type: ":Number.int64", value: "2069276181" } }] }
+performance:
+  profiles:
+    csharp-dotnet-release-macos-arm64:
+      metrics:
+        ast-build.elapsed:
+          reference: 0.4631
+          toleranceAbsolute: 0.115775
+          unit: ms
+        ast-build.allocated:
+          reference: 119.6796875
+          maximum: 125.6636719
+          unit: KiB
+        binary-build.elapsed:
+          reference: 1.257
+          toleranceAbsolute: 0.31425
+          unit: ms
+        binary-build.allocated:
+          reference: 295.4140625
+          maximum: 310.1847656
+          unit: KiB
+        program-load.elapsed:
+          reference: 0.1754
+          toleranceAbsolute: 0.05
+          unit: ms
+        program-load.allocated:
+          reference: 23.703125
+          maximum: 24.88828125
+          unit: KiB
+        compile.elapsed:
+          reference: 1.8955
+          toleranceAbsolute: 0.473875
+          unit: ms
+        compile.allocated:
+          reference: 438.796875
+          maximum: 460.7367188
+          unit: KiB
+        run.elapsed:
+          reference: 140.6421
+          toleranceAbsolute: 35.160525
+          unit: ms
+        run.allocated:
+          reference: 135205.7812
+          maximum: 141966.0703
+          unit: KiB
+        run.per-invoke-elapsed:
+          reference: 7.032105
+          toleranceAbsolute: 1.75802625
+          unit: ms
+        run.per-invoke-allocated:
+          reference: 6760.289062
+          maximum: 7098.303516
+          unit: KiB
+    swift-6.4-release-macos27-arm64-m3max:
+      metrics:
+        compile.allocated:
+          reference: 742626
+          maximum: 779758
+          unit: B
+        compile.elapsed:
+          reference: 1.359334
+          toleranceAbsolute: 0.3398335
+          unit: ms
+        program-load.allocated:
+          reference: 23494
+          maximum: 24669
+          unit: B
+        program-load.elapsed:
+          reference: 0.025958
+          toleranceAbsolute: 0.05
+          unit: ms
+        run.allocated:
+          reference: 92146440
+          maximum: 96753762
+          unit: B
+        run.allocations:
+          reference: 753000
+          maximum: 790650
+          unit: count
+        run.elapsed:
+          reference: 240.163417
+          toleranceAbsolute: 60.04085425
+          unit: ms
+        run.per-invoke-allocated:
+          reference: 4607322
+          maximum: 4837689
+          unit: B/iteration
+        run.per-invoke-elapsed:
+          reference: 12.00817085
+          toleranceAbsolute: 3.002042713
+          unit: ms/iteration
+```
+
+---
+
+## Test: host data reads
+
+This benchmark reads a handle parameter through a resolver, reads and changes an internal store in a transaction and
+reads an external store lazily in a fold and a `for` loop.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: case-0007
+kind: performance
+level: scenario
+performance:
+  iterations: 1000
+  warmupIterations: 100
+  compileWarmupIterations: 3
+sources:
+  - name: "host data reads.ges"
+    program: main
+handles:
+  schemas: ["schema :Probe as { speed: :Number integer between 0 and 1000, mass: :Number integer between 0 and 1000 }\nhandle @Probe of :Probe with id :Number integer between 0 and 65535\nschema :Hull as { name: :Text max 32, armor: :Number integer between 0 and 100 default 10 }\nhandle @Hull of :Hull with id :Text max 32\n"]
+  resolvers: [Probe]
+  answers:
+    - { handle: "@Probe:3", document: ":Schema(:Probe)\nspeed: 12\nmass: 5\n" }
+  stores:
+    files:
+      - root: "content"
+        path: "hulls.gesd"
+        text: ":Store(@Hull)\nh0: [name: 'Hull 0', armor: 10]\nh1: [name: 'Hull 1', armor: 17]\nh2: [name: 'Hull 2', armor: 24]\nh3: [name: 'Hull 3', armor: 31]\nh4: [name: 'Hull 4', armor: 38]\nh5: [name: 'Hull 5', armor: 45]\nh6: [name: 'Hull 6', armor: 52]\nh7: [name: 'Hull 7', armor: 59]\n"
+    stores:
+      - type: "Hull"
+        roots:
+          - name: "content"
+            path: "hulls.gesd"
+```
+
+### Source code under test
+
+```ges
+module performancehostdata
+record :Unit as { hp: :Number clamped between 0 and 999 default 0 }
+handle @Unit of :Unit with id :Number integer between 1 and 999
+
+on Tick(probe as @Probe, step as :Number) {
+  let read be probe.speed * probe.mass + probe.speed
+  transaction {
+    set @Unit(1).hp to (@Unit(1).hp + read) mod 1000
+    set @Unit(2).hp to step
+  }
+  let armor be @Hull[:values][:fold acc be 0, hull => acc + hull.armor]
+  for hull in @Hull[:values] {
+    if hull.armor < 0 {
+      emit Invalid(name: hull.name)
+    }
+  }
+  emit Done(read: read, step: @Unit(2).hp, armor: armor)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| step-0001 | Tick | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  step-0001:
+    input:
+      args:
+        - { name: probe, value: { type: ":Handle", value: "@Probe:3" } }
+        - { name: step, value: { type: ":Number.int64", value: "7" } }
+    local:
+      - { name: Done, args: [{ name: read, value: { type: ":Number.int64", value: "72" } }, { name: step, value: { type: ":Number.int64", value: "7" } }, { name: armor, value: { type: ":Number.int64", value: "276" } }] }
+performance:
+  profiles:
+    csharp-dotnet-release-macos-arm64:
+      metrics:
+        ast-build.elapsed:
+          reference: 0.1942
+          toleranceAbsolute: 0.05
+          unit: ms
+        ast-build.allocated:
+          reference: 79.6796875
+          maximum: 83.66367188
+          unit: KiB
+        binary-build.elapsed:
+          reference: 0.4602
+          toleranceAbsolute: 0.11505
+          unit: ms
+        binary-build.allocated:
+          reference: 121.3125
+          maximum: 127.378125
+          unit: KiB
+        program-load.elapsed:
+          reference: 0.1615
+          toleranceAbsolute: 0.05
+          unit: ms
+        program-load.allocated:
+          reference: 112.2734375
+          maximum: 117.8871094
+          unit: KiB
+        compile.elapsed:
+          reference: 0.8099
+          toleranceAbsolute: 0.202475
+          unit: ms
+        compile.allocated:
+          reference: 313.265625
+          maximum: 328.9289063
+          unit: KiB
+        run.elapsed:
+          reference: 59.3212
+          toleranceAbsolute: 14.8303
+          unit: ms
+        run.allocated:
+          reference: 69820.34375
+          maximum: 73311.36094
+          unit: KiB
+        run.per-invoke-elapsed:
+          reference: 0.0593212
+          toleranceAbsolute: 0.05
+          unit: ms
+        run.per-invoke-allocated:
+          reference: 69.82034375
+          maximum: 73.31136094
+          unit: KiB
+    swift-6.4-release-macos27-arm64-m3max:
+      metrics:
+        compile.allocated:
+          reference: 367584
+          maximum: 385964
+          unit: B
+        compile.elapsed:
+          reference: 0.793833
+          toleranceAbsolute: 0.19845825
+          unit: ms
+        program-load.allocated:
+          reference: 164669
+          maximum: 172903
+          unit: B
+        program-load.elapsed:
+          reference: 0.236959
+          toleranceAbsolute: 0.05923975
+          unit: ms
+        run.allocated:
+          reference: 63793000
+          maximum: 66982650
+          unit: B
+        run.allocations:
+          reference: 802000
+          maximum: 842100
+          unit: count
+        run.elapsed:
+          reference: 110.2705
+          toleranceAbsolute: 27.567625
+          unit: ms
+        run.per-invoke-allocated:
+          reference: 63793
+          maximum: 66983
+          unit: B/iteration
+        run.per-invoke-elapsed:
+          reference: 0.1102705
+          toleranceAbsolute: 0.027567625
+          unit: ms/iteration
 ```

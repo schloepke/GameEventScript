@@ -41,7 +41,7 @@ enum Validation {
             var fields = ["id", "kind", "sources", "compile", "requires"]
             // A handle setup is optional for compiler, loading and script cases.
             if let store = test["handles"] {
-                try require(!measuring && ["scriptApi", "loadError", "compileError", "compileMetadata", "bytecode", "bytecodeSnapshot"].contains(kind))
+                try require(["scriptApi", "loadError", "compileError", "compileMetadata", "bytecode", "bytecodeSnapshot"].contains(kind))
                 try AdapterHandles.validate(store)
                 fields.append("handles")
             }

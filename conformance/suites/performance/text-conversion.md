@@ -121,8 +121,8 @@ performance:
           toleranceAbsolute: 0.05
           unit: ms
         program-load.allocated:
-          reference: 12144
-          maximum: 12752
+          reference: 15113
+          maximum: 15869
           unit: B
         program-load.elapsed:
           reference: 0.013125
@@ -253,8 +253,8 @@ performance:
           toleranceAbsolute: 0.05
           unit: ms
         program-load.allocated:
-          reference: 12144
-          maximum: 12752
+          reference: 15113
+          maximum: 15869
           unit: B
         program-load.elapsed:
           reference: 0.013042
@@ -385,8 +385,8 @@ performance:
           toleranceAbsolute: 0.05
           unit: ms
         program-load.allocated:
-          reference: 12112
-          maximum: 12718
+          reference: 15097
+          maximum: 15852
           unit: B
         program-load.elapsed:
           reference: 0.012875
@@ -517,8 +517,8 @@ performance:
           toleranceAbsolute: 0.05
           unit: ms
         program-load.allocated:
-          reference: 12112
-          maximum: 12718
+          reference: 15097
+          maximum: 15852
           unit: B
         program-load.elapsed:
           reference: 0.012875
@@ -649,8 +649,8 @@ performance:
           toleranceAbsolute: 0.05
           unit: ms
         program-load.allocated:
-          reference: 12144
-          maximum: 12752
+          reference: 15113
+          maximum: 15869
           unit: B
         program-load.elapsed:
           reference: 0.012875
@@ -781,8 +781,8 @@ performance:
           toleranceAbsolute: 0.05
           unit: ms
         program-load.allocated:
-          reference: 12144
-          maximum: 12752
+          reference: 15113
+          maximum: 15869
           unit: B
         program-load.elapsed:
           reference: 0.012917
@@ -913,8 +913,8 @@ performance:
           toleranceAbsolute: 0.05
           unit: ms
         program-load.allocated:
-          reference: 12144
-          maximum: 12752
+          reference: 15113
+          maximum: 15869
           unit: B
         program-load.elapsed:
           reference: 0.01275
@@ -1045,8 +1045,8 @@ performance:
           toleranceAbsolute: 0.05
           unit: ms
         program-load.allocated:
-          reference: 12144
-          maximum: 12752
+          reference: 15113
+          maximum: 15869
           unit: B
         program-load.elapsed:
           reference: 0.012833
@@ -1177,8 +1177,8 @@ performance:
           toleranceAbsolute: 0.05
           unit: ms
         program-load.allocated:
-          reference: 12160
-          maximum: 12768
+          reference: 15113
+          maximum: 15869
           unit: B
         program-load.elapsed:
           reference: 0.012792
@@ -1309,8 +1309,8 @@ performance:
           toleranceAbsolute: 0.05
           unit: ms
         program-load.allocated:
-          reference: 12160
-          maximum: 12768
+          reference: 15113
+          maximum: 15869
           unit: B
         program-load.elapsed:
           reference: 0.012917

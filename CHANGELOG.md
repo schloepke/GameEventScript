@@ -428,6 +428,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `throws(GesWireError)`, so callers add `try` (specs/PublicApi.md#handle-api).
 
 ### Fixed
+- Performance: the Swift VM fetches instructions from owned storage without a redundant bounds check, and both VMs
+  keep frequent opcodes in the dispatch loop and the rest out of line. The compute benchmark drops from about 14.4 to
+  11.5 ms in Swift (0.5.0: 11.8 ms), from 10.3 to 7.5 ms in C# JIT and from 15.4 to 12.0 ms in C# NativeAOT. Map and
+  Record values store one word less (docs/development/HostDataReadPerformance.md).
 - Host states: a resolver, store file or external store may answer a Record holding the geometry library's `:Box`,
   `:Poly` and `:Disc` values where the state schema declares them, checked like their document forms (unit, axes,
   radius), instead of failing with `runtime.invalidHandleState`; the host adds the state's computed fields, which read as

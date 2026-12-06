@@ -165,6 +165,25 @@ Evidence: `artifacts/swift/vm-unification-calibration-{1,2,3}`; reviewed candida
 `artifacts/swift/vm-unification-candidates`; fresh regression verification:
 `artifacts/swift/vm-unification-verified`.
 
+### Step 14 refresh after the 0.5.0 feature work
+
+The 2026-12-06 refresh (three production Release processes, five samples each)
+replaces 44 references whose calibrated values exceeded their bounds. Every
+change was classified against 0.5.0 and the commits since; no `run.elapsed`
+reference changed, and all sixteen warmed dispatch cases still allocate zero
+bytes and zero objects.
+
+| Metric | Cases | Change | Classification |
+| --- | ---: | --- | --- |
+| `program-load.allocated` | 28 | +12 % to +43 % (about +3 to +4.3 KB per Program) | Feature cost: linked store, handle, network and change-tracking tables added between 0.5.0 and step 13; bisected over the merged features, no single regressing commit |
+| `compile.allocated` | 12 | +8.7 % to +18.8 % | Feature cost of the same compiler passes (store/handle validation, schema-aware lowering) |
+| `run.allocated`, `run.per-invoke-allocated` (case-0001) | 2 | 128 → 136 B per invocation | Wrong budget: 0.5.0 measures the same value |
+| `run.allocated`, `run.per-invoke-allocated` (record-fields) | 2 | 432 → 456 B per invocation | Handle-key reference in every Map/Record payload (`f886f92e2`); its second added word (`textCount`) is now derived, which halved the regression |
+
+Evidence: `artifacts/perf14/cal-{1,2,3}`; reviewed candidates:
+`artifacts/swift/performance-baseline`. The new compute (case-0006) and host data
+read (case-0007) references come from the same profile.
+
 Performance measurements use the production Release build made by
 `scripts/test-swift-performance.sh`. Run that script after `swift test`, rather
 than measuring its existing executable: a Release test build uses

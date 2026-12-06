@@ -151,7 +151,7 @@ static void ValidateCase(JsonElement test, IReadOnlyCollection<string> capabilit
     var handles = test.TryGetProperty("handles", out var store);
     if (handles)
     {
-        if (allocation || Text(test, "kind") is not ("scriptApi" or "loadError" or "compileError" or "compileMetadata" or "bytecode" or "bytecodeSnapshot"))
+        if (Text(test, "kind") is not ("scriptApi" or "loadError" or "compileError" or "compileMetadata" or "bytecode" or "bytecodeSnapshot"))
             throw new ArgumentException("Unexpected handle setup.");
         AdapterHandles.Validate(store);
     }

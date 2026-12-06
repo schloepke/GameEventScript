@@ -12,21 +12,24 @@ final class GesVirtualMachine {
         var literal: GesLiteralEvaluation?
     }
 
-    var linked: GesLinkedProgram?
+    @exclusivity(unchecked) var linked: GesLinkedProgram?
     var program: GameEventScriptProgram { linked!.program }
-    var processing = false
-    var error: GesDiagnostic?
-    var handlerName: String?
-    var ip = 0, frameStart = 0, frameLength = 0, stageLength = 0
+    @exclusivity(unchecked) var processing = false
+    @exclusivity(unchecked) var error: GesDiagnostic?
+    @exclusivity(unchecked) var handlerName: String?
+    @exclusivity(unchecked) var ip = 0
+    @exclusivity(unchecked) var frameStart = 0
+    @exclusivity(unchecked) var frameLength = 0
+    @exclusivity(unchecked) var stageLength = 0
     // Owned register storage; opcode extensions read fields and mutate through typed setters.
     // Only ensureRegisterCapacity() moves it, so every register access re-derives its address from this base.
-    private var registerBase: UnsafeMutablePointer<GesValue>
-    private var registerCapacity: Int
-    private var frames: [Frame]
-    private var depth = 0
+    @exclusivity(unchecked) private var registerBase: UnsafeMutablePointer<GesValue>
+    @exclusivity(unchecked) private var registerCapacity: Int
+    @exclusivity(unchecked) private var frames: [Frame]
+    @exclusivity(unchecked) private var depth = 0
     private let maxRegisters: Int
-    private var pendingCapacity = 0
-    private var registersInUse = 0
+    @exclusivity(unchecked) private var pendingCapacity = 0
+    @exclusivity(unchecked) private var registersInUse = 0
     // Advances when an extension call ends, so argument views retained beyond their call can tell.
     var extensionCallGeneration = 0
     // The running handler's budget and MaxValueDepth, fixed for each slice.
@@ -57,11 +60,14 @@ final class GesVirtualMachine {
     var storeHandles: [StoreKey: [GesHandle]?] = [:]
     // The enumerations of sources that run in the invocation, one per type and root.
     var storeEnumerations: [StoreKey: StoreEnumeration] = [:]
-    var handleContext: GesContext?
+    // The host's context, set by the first slice; the VM belongs to one host, so it is kept across invocations.
+    @exclusivity(unchecked) var handleContext: GesContext?
+    // Whether the running invocation filled one of the handle and store caches above, which reset then clears.
+    @exclusivity(unchecked) var handleStateUsed = false
     // The party state reads are for: 0 for the host itself (specs/HostRuntime.md#handles).
     var handleParty = 0
     // The message the running invocation processes.
-    var processingMessage: GameEventScriptMessage?
+    @exclusivity(unchecked) var processingMessage: GameEventScriptMessage?
     // Whether the root frame's return value is kept, for construct, and the value it kept.
     private var captureRoot = false
     private var rootResult = GesValue.nothing

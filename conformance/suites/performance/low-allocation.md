@@ -90,16 +90,16 @@ performance:
     swift-6.4-release-macos27-arm64-m3max:
       metrics:
         compile.allocated:
-          reference: 21323
-          maximum: 22390
+          reference: 23177
+          maximum: 24336
           unit: B
         compile.elapsed:
           reference: 0.03025
           toleranceAbsolute: 0.05
           unit: ms
         program-load.allocated:
-          reference: 10052
-          maximum: 10555
+          reference: 14368
+          maximum: 15087
           unit: B
         program-load.elapsed:
           reference: 0.008458
@@ -197,16 +197,16 @@ performance:
     swift-6.4-release-macos27-arm64-m3max:
       metrics:
         compile.allocated:
-          reference: 21323
-          maximum: 22390
+          reference: 23177
+          maximum: 24336
           unit: B
         compile.elapsed:
           reference: 0.029834
           toleranceAbsolute: 0.05
           unit: ms
         program-load.allocated:
-          reference: 10052
-          maximum: 10555
+          reference: 14368
+          maximum: 15087
           unit: B
         program-load.elapsed:
           reference: 0.008291
@@ -304,16 +304,16 @@ performance:
     swift-6.4-release-macos27-arm64-m3max:
       metrics:
         compile.allocated:
-          reference: 21323
-          maximum: 22390
+          reference: 23177
+          maximum: 24336
           unit: B
         compile.elapsed:
           reference: 0.029583
           toleranceAbsolute: 0.05
           unit: ms
         program-load.allocated:
-          reference: 10052
-          maximum: 10555
+          reference: 14368
+          maximum: 15087
           unit: B
         program-load.elapsed:
           reference: 0.008208
@@ -411,16 +411,16 @@ performance:
     swift-6.4-release-macos27-arm64-m3max:
       metrics:
         compile.allocated:
-          reference: 21323
-          maximum: 22390
+          reference: 23177
+          maximum: 24336
           unit: B
         compile.elapsed:
           reference: 0.029208
           toleranceAbsolute: 0.05
           unit: ms
         program-load.allocated:
-          reference: 10052
-          maximum: 10555
+          reference: 14368
+          maximum: 15087
           unit: B
         program-load.elapsed:
           reference: 0.008084
@@ -518,16 +518,16 @@ performance:
     swift-6.4-release-macos27-arm64-m3max:
       metrics:
         compile.allocated:
-          reference: 27671
-          maximum: 29055
+          reference: 32862
+          maximum: 34506
           unit: B
         compile.elapsed:
           reference: 0.046125
           toleranceAbsolute: 0.05
           unit: ms
         program-load.allocated:
-          reference: 10702
-          maximum: 11238
+          reference: 14600
+          maximum: 15330
           unit: B
         program-load.elapsed:
           reference: 0.009792
@@ -625,16 +625,16 @@ performance:
     swift-6.4-release-macos27-arm64-m3max:
       metrics:
         compile.allocated:
-          reference: 27671
-          maximum: 29055
+          reference: 32862
+          maximum: 34506
           unit: B
         compile.elapsed:
           reference: 0.045541
           toleranceAbsolute: 0.05
           unit: ms
         program-load.allocated:
-          reference: 10702
-          maximum: 11238
+          reference: 14600
+          maximum: 15330
           unit: B
         program-load.elapsed:
           reference: 0.009709
@@ -732,16 +732,16 @@ performance:
     swift-6.4-release-macos27-arm64-m3max:
       metrics:
         compile.allocated:
-          reference: 27671
-          maximum: 29055
+          reference: 32862
+          maximum: 34506
           unit: B
         compile.elapsed:
           reference: 0.045333
           toleranceAbsolute: 0.05
           unit: ms
         program-load.allocated:
-          reference: 10702
-          maximum: 11238
+          reference: 14600
+          maximum: 15330
           unit: B
         program-load.elapsed:
           reference: 0.009458
@@ -839,16 +839,16 @@ performance:
     swift-6.4-release-macos27-arm64-m3max:
       metrics:
         compile.allocated:
-          reference: 27671
-          maximum: 29055
+          reference: 32862
+          maximum: 34506
           unit: B
         compile.elapsed:
           reference: 0.045458
           toleranceAbsolute: 0.05
           unit: ms
         program-load.allocated:
-          reference: 10702
-          maximum: 11238
+          reference: 14600
+          maximum: 15330
           unit: B
         program-load.elapsed:
           reference: 0.009417
@@ -963,8 +963,8 @@ performance:
           toleranceAbsolute: 0.05
           unit: ms
         program-load.allocated:
-          reference: 11044
-          maximum: 11597
+          reference: 14873
+          maximum: 15617
           unit: B
         program-load.elapsed:
           reference: 0.009416
@@ -1079,8 +1079,8 @@ performance:
           toleranceAbsolute: 0.05
           unit: ms
         program-load.allocated:
-          reference: 11044
-          maximum: 11597
+          reference: 14873
+          maximum: 15617
           unit: B
         program-load.elapsed:
           reference: 0.009375
@@ -1195,8 +1195,8 @@ performance:
           toleranceAbsolute: 0.05
           unit: ms
         program-load.allocated:
-          reference: 11044
-          maximum: 11597
+          reference: 14873
+          maximum: 15617
           unit: B
         program-load.elapsed:
           reference: 0.009334
@@ -1311,8 +1311,8 @@ performance:
           toleranceAbsolute: 0.05
           unit: ms
         program-load.allocated:
-          reference: 11044
-          maximum: 11597
+          reference: 14873
+          maximum: 15617
           unit: B
         program-load.elapsed:
           reference: 0.00925
@@ -1419,16 +1419,16 @@ performance:
     swift-6.4-release-macos27-arm64-m3max:
       metrics:
         compile.allocated:
-          reference: 44754
-          maximum: 46992
+          reference: 51854
+          maximum: 54447
           unit: B
         compile.elapsed:
           reference: 0.073709
           toleranceAbsolute: 0.05
           unit: ms
         program-load.allocated:
-          reference: 12272
-          maximum: 12886
+          reference: 15265
+          maximum: 16029
           unit: B
         program-load.elapsed:
           reference: 0.01225
@@ -1535,16 +1535,16 @@ performance:
     swift-6.4-release-macos27-arm64-m3max:
       metrics:
         compile.allocated:
-          reference: 44754
-          maximum: 46992
+          reference: 51854
+          maximum: 54447
           unit: B
         compile.elapsed:
           reference: 0.073084
           toleranceAbsolute: 0.05
           unit: ms
         program-load.allocated:
-          reference: 12272
-          maximum: 12886
+          reference: 15265
+          maximum: 16029
           unit: B
         program-load.elapsed:
           reference: 0.012333
@@ -1651,16 +1651,16 @@ performance:
     swift-6.4-release-macos27-arm64-m3max:
       metrics:
         compile.allocated:
-          reference: 44754
-          maximum: 46992
+          reference: 51854
+          maximum: 54447
           unit: B
         compile.elapsed:
           reference: 0.072959
           toleranceAbsolute: 0.05
           unit: ms
         program-load.allocated:
-          reference: 12272
-          maximum: 12886
+          reference: 15265
+          maximum: 16029
           unit: B
         program-load.elapsed:
           reference: 0.01225
@@ -1767,16 +1767,16 @@ performance:
     swift-6.4-release-macos27-arm64-m3max:
       metrics:
         compile.allocated:
-          reference: 44754
-          maximum: 46992
+          reference: 51854
+          maximum: 54447
           unit: B
         compile.elapsed:
           reference: 0.072542
           toleranceAbsolute: 0.05
           unit: ms
         program-load.allocated:
-          reference: 12272
-          maximum: 12886
+          reference: 15265
+          maximum: 16029
           unit: B
         program-load.elapsed:
           reference: 0.012083

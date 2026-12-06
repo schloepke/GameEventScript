@@ -83,6 +83,9 @@ run_conformance() {
         --profile swift-6.4-release-macos27-arm64-m3max \
         --output "$ges_root/artifacts/swift/conformance-results/PerformanceCorrectness.json" \
         --adapter "$ges_scratch/release/ges-conformance-adapter"
+    # The hot dispatch loop stays within its size budget, with fetch and accessors inlined.
+    python3 "$ges_root/scripts/verify-swift-dispatch.py" --self-test
+    python3 "$ges_root/scripts/verify-swift-dispatch.py" "$ges_scratch/release/ges-conformance-adapter"
     python3 "$ges_root/scripts/test-swift-runtime-controls.py"
     python3 "$ges_root/scripts/test-swift-runtime.py"
     python3 "$ges_root/implementation/swift/GameEventScriptConformance/adapter/tests/test_adapter.py" --adapter "$ges_scratch/release/ges-conformance-adapter"

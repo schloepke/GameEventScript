@@ -11,8 +11,8 @@ public final class GameEventScriptHost {
     let limits: GesRuntimeLimits
     private let clock: GesClockSource?
     // Whether the active handler already reported a runtime error; its random-scope cleanup is then expected recovery.
-    private var activeHandlerFailed = false
-    private var delayed = GesDelayedQueue()
+    @exclusivity(unchecked) private var activeHandlerFailed = false
+    @exclusivity(unchecked) private var delayed = GesDelayedQueue()
     // Host-local send IDs start at 1; 0 reports a send without an ID.
     private var lastSendID: Int64 = 0
     private let sink: (any GesPublishSink)?
@@ -21,30 +21,35 @@ public final class GameEventScriptHost {
     private var byName: [String: [GesSubscriptionEntry]] = [:]
     private var native: [Int64: GesSubscriptionEntry] = [:]
     private(set) var instances: [Int64: GesProgramInstance] = [:]
-    private var queue = GesMessageQueue()
-    private var active: GesPendingMessage?
-    private(set) var activeHandler: GesSubscriptionEntry?
-    private(set) var scriptActive = false
-    private var startupQueue = GesMessageQueue(capacity: 0)
+    @exclusivity(unchecked) private var queue = GesMessageQueue()
+    @exclusivity(unchecked) private var active: GesPendingMessage?
+    @exclusivity(unchecked) private(set) var activeHandler: GesSubscriptionEntry?
+    @exclusivity(unchecked) private(set) var scriptActive = false
+    @exclusivity(unchecked) private var startupQueue = GesMessageQueue(capacity: 0)
     private var startupResult: GesStartResult?
     private var initializationFailure: GesStartResult?
-    private var initializationOpcodes = 0, initializationEmits = 0, initializationPublishes = 0
-    private(set) var starting = false
-    private(set) var executingScript = false
+    @exclusivity(unchecked) private var initializationOpcodes = 0
+    @exclusivity(unchecked) private var initializationEmits = 0
+    @exclusivity(unchecked) private var initializationPublishes = 0
+    @exclusivity(unchecked) private(set) var starting = false
+    @exclusivity(unchecked) private(set) var executingScript = false
     // Counts host operations outside pumping that may call the observer or publish sink, so those callbacks cannot reset the host.
     private(set) var callbackDepth = 0
-    private var initializationInstance: GesProgramInstance?
-    private var initializationDiagnostic: GesStartDiagnostic?
+    @exclusivity(unchecked) private var initializationInstance: GesProgramInstance?
+    @exclusivity(unchecked) private var initializationDiagnostic: GesStartDiagnostic?
     private var initializationPublications: [GesDeferredPublication] = []
     private var startupPublications: [GesDeferredPublication] = []
-    private(set) var vm: GesVirtualMachine?
+    @exclusivity(unchecked) private(set) var vm: GesVirtualMachine?
     private var nextID: Int64 = 0
     private var nextOrder: Int64 = 0
-    private var opcodes = 0, processed = 0, emitted = 0, published = 0
-    private var diagnostic: GesDiagnostic?
-    private var randomBoundary = 0
-    private(set) var pumping = false
-    private var idleSinceMicroseconds: Int64?
+    @exclusivity(unchecked) private var opcodes = 0
+    @exclusivity(unchecked) private var processed = 0
+    @exclusivity(unchecked) private var emitted = 0
+    @exclusivity(unchecked) private var published = 0
+    @exclusivity(unchecked) private var diagnostic: GesDiagnostic?
+    @exclusivity(unchecked) private var randomBoundary = 0
+    @exclusivity(unchecked) private(set) var pumping = false
+    @exclusivity(unchecked) private var idleSinceMicroseconds: Int64?
     // Named timers of all instances, keyed by the sending instance's registration ID and the name
     // (specs/HostRuntime.md#named-timers). A one-shot timer leaves the registry when its firing starts dispatch; a
     // repeating one stays until it is cancelled, replaced or its sender is detached.
@@ -76,35 +81,35 @@ public final class GameEventScriptHost {
     // The internal stores of the loaded Programs, the storage limit and the transaction log (specs/HostRuntime.md#storage).
     let storage: GesStorage
     // The owner side of change requests (HostChanges.swift).
-    var changeWork: [ChangeWork] = []
-    var pendingChanges: [PendingChange] = []
+    @exclusivity(unchecked) var changeWork: [ChangeWork] = []
+    @exclusivity(unchecked) var pendingChanges: [PendingChange] = []
     // The repeats of keyed requests waiting for their pending first request; each takes a place in the queue.
-    var waitingRepeats = 0
+    @exclusivity(unchecked) var waitingRepeats = 0
     var changeMismatches: [(operation: GesChangeOperation, current: GesChangeBase?)] = []
     var changeValidators: [String: any GesChangeValidator] = [:]
     var changeParticipants: [String: any GesChangeParticipant] = [:]
-    var changeTimeout: Int64 = 0
+    @exclusivity(unchecked) var changeTimeout: Int64 = 0
     lazy var changeResolveCall = GesHandleResolveCall()
     // Compensation (specs/HostRuntime.md#compensation). The owner keeps the before-images of the requests it committed for
     // the window; the writer remembers the routed requests the timeout settled for the window, and the late-accepted ones
     // whose compensation it awaits.
     let compensationImages = GesCompensationImages()
-    var lateChanges: [LateChange] = []
-    var compensationDeadlines = 0
+    @exclusivity(unchecked) var lateChanges: [LateChange] = []
+    @exclusivity(unchecked) var compensationDeadlines = 0
     var compensationDeltas: [(field: String, delta: Int64, unit: GesQuantityUnit)] = []
     var compensationValues: [(field: Int, value: Int64)] = []
     // A fault a native publish raised; the typed-throwing publish API cannot carry it, so it ends the handler afterwards.
-    var pendingFault: GesRuntimeError?
+    @exclusivity(unchecked) var pendingFault: GesRuntimeError?
     // The batches native sources reported and the accepted subscriptions, which the next pump applies in report order
     // (specs/HostRuntime.md#sources).
-    private var reports: [(changes: [GesHandleChange]?, accepted: GesSubscriptionTarget?)] = []
+    @exclusivity(unchecked) private var reports: [(changes: [GesHandleChange]?, accepted: GesSubscriptionTarget?)] = []
     private var reportCount: Int { reports.count }
     // Held messages per route in arrival order; messages without a route wait on their own
     // (specs/HostRuntime.md#resolved-arguments).
     private var heldRoutes: [(route: HeldRoute, messages: [HeldMessage])] = []
     private var heldUnrouted: [HeldMessage] = []
-    private var heldCount = 0
-    fileprivate var heldArrived = false
+    @exclusivity(unchecked) private var heldCount = 0
+    @exclusivity(unchecked) fileprivate var heldArrived = false
     private lazy var heldWaiter = HeldWaiter(host: self)
     private var resolvingEntries: [GesSubscriptionEntry] = []
     private var heldAsks: [(binding: GesHandleBinding, handle: GesHandle)] = []
@@ -152,7 +157,7 @@ public final class GameEventScriptHost {
     public static func makeBuilder() -> GesHostBuilder { .init() }
 
     /// Whether the complete initial load group started successfully; later instance failures do not clear readiness.
-    public private(set) var isReady = false
+    @exclusivity(unchecked) public private(set) var isReady = false
     /// Number of queued ordinary and initialization messages, excluding an active dispatch.
     public var pendingMessageCount: Int { queue.count + startupQueue.count + delayed.count + heldCount + changeWork.count }
     /// Whether no dispatch is active and both message queues are empty; this does not imply readiness.
@@ -915,8 +920,13 @@ extension GameEventScriptHost {
                     _ = instance.detach()
                 }
                 // Discards are reported once: pending initializations, then queued messages, then delayed entries.
-                startupQueue.clear(reportingTo: observer)
-                queue.clear(reportingTo: observer)
+                // Observers see copies: a callback that reenters the host never meets a queue in the middle of a change.
+                let startupEntries = startupQueue
+                startupEntries.reportDiscarded(to: observer)
+                startupQueue.clear()
+                let queuedEntries = queue
+                queuedEntries.reportDiscarded(to: observer)
+                queue.clear()
                 clearDelayed()
                 discardDeferredPublications(startupPublications)
                 startupPublications.removeAll(keepingCapacity: true)
@@ -964,7 +974,9 @@ extension GameEventScriptHost {
             startupPublications.append(contentsOf: publications)
             return
         }
-        queue.removeFailedRecipients(discardingOutputsFrom: instance.registrationID, reportingTo: observer)
+        let queuedEntries = queue
+        queuedEntries.reportFailedRecipients(discardingOutputsFrom: instance.registrationID, to: observer)
+        queue.removeFailedRecipients(discardingOutputsFrom: instance.registrationID)
         removeFailedDelayed()
         discardDeferredPublications(publications)
     }

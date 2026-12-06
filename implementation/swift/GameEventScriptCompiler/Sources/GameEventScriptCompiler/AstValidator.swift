@@ -89,10 +89,11 @@ final class GesAstValidator {
                 if records[record.name] != nil { report("validate.duplicateType", record.location, symbol: record.name, kind: .type) } else { records[record.name] = record }
             }
         }
+        let (known, conflicts) = GesHandleType.schemaTypes(handleTypes)
+        for name in conflicts { report("validate.duplicateType", GesSourceLocation(sourceName: "UnknownSource"), symbol: name, kind: .type) }
         for type in catalog?.types ?? [] {
             if let record = records[type.name] { report("validate.duplicateType", record.location, symbol: type.name, kind: .type) }
         }
-        let known = GesHandleType.schemaTypes(handleTypes)
         for name in known.keys.sorted(by: { Array($0.utf8).lexicographicallyPrecedes(Array($1.utf8)) }) {
             if let record = records[name] {
                 report("validate.duplicateType", record.location, symbol: name, kind: .type)

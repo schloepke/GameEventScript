@@ -14,7 +14,9 @@ namespace GameEventScript.Compiler;
 // parameter hint, cast or test and the validator knows its fields.
 internal static class GesSchemaTypeDefinitions
 {
-    internal static Dictionary<string, GesTypeDefinitionNode> Build(IReadOnlyDictionary<string, GesHandleType> handleTypes)
+    // The schema types by name; a name that handle types of different schema sets declare with different fields goes to
+    // conflicts, in name order, and keeps the fields of the first.
+    internal static Dictionary<string, GesTypeDefinitionNode> Build(IReadOnlyDictionary<string, GesHandleType> handleTypes, List<string>? conflicts = null)
     {
         var result = new Dictionary<string, GesTypeDefinitionNode>(StringComparer.Ordinal);
         var names = new List<string>(handleTypes.Keys);
@@ -28,25 +30,29 @@ internal static class GesSchemaTypeDefinitions
             foreach (var projection in type.Projections) pending.Push(projection.Declaration);
         }
 
+        var visited = new HashSet<GesResolvedDeclaration>();
+        var conflicting = new SortedSet<string>(StringComparer.Ordinal);
         while (pending.Count > 0)
         {
             var declaration = pending.Pop();
-            if (declaration.Kind != GesSchemaKind.Schema || declaration.Abstract || result.ContainsKey(declaration.Name)) continue;
+            if (declaration.Kind != GesSchemaKind.Schema || declaration.Abstract || !visited.Add(declaration)) continue;
             var fields = new List<GesTypeFieldDefinitionNode>(declaration.Fields.Length + declaration.Computed.Length);
             foreach (var field in declaration.Fields)
             {
                 foreach (var alternative in field.Alternatives) Reach(alternative, pending);
                 var single = field.Alternatives.Length == 1 ? field.Alternatives[0] : null;
-                if (single is { Kind: GesSchemaTypeKind.List, Element: { Length: 1 } element } && TypeName(element[0]) is { Length: > 0 } elementName)
+                if (single is { Kind: GesSchemaTypeKind.List, Element: { Length: 1 } element } && TypeName(element[0], handleTypes) is { Length: > 0 } elementName)
                     fields.Add(new(field.Name, "list", null, null, null, null, null, elementName, single.Max ?? 0, single.Exact));
-                else fields.Add(new(field.Name, single is null ? "" : TypeName(single), null, null, null, null));
+                else fields.Add(new(field.Name, single is null ? "" : TypeName(single, handleTypes), null, null, null, null));
             }
 
             foreach (var computed in declaration.Computed)
                 if (FindField(fields, computed.Name) is null) fields.Add(new(computed.Name, ComputedTypeName(computed), null, null, null, null));
-            result[declaration.Name] = new GesTypeDefinitionNode(declaration.Name, fields);
+            if (!result.TryGetValue(declaration.Name, out var known)) result[declaration.Name] = new GesTypeDefinitionNode(declaration.Name, fields);
+            else if (!SameFields(known.Fields, fields)) conflicting.Add(declaration.Name);
         }
 
+        conflicts?.AddRange(conflicting);
         return result;
     }
 
@@ -64,8 +70,24 @@ internal static class GesSchemaTypeDefinitions
         return null;
     }
 
+    private static bool SameFields(IReadOnlyList<GesTypeFieldDefinitionNode> left, List<GesTypeFieldDefinitionNode> right)
+    {
+        if (left.Count != right.Count) return false;
+        for (var index = 0; index < left.Count; index++)
+        {
+            var a = left[index];
+            var b = right[index];
+            if (!string.Equals(a.Name, b.Name, StringComparison.Ordinal) || !string.Equals(a.TypeName, b.TypeName, StringComparison.Ordinal) ||
+                !string.Equals(a.ElementTypeName, b.ElementTypeName, StringComparison.Ordinal) || a.ListBound != b.ListBound || a.ListExact != b.ListExact)
+                return false;
+        }
+
+        return true;
+    }
+
     // The script type of a schema type; empty where no script type name says the same, which the validator treats as unknown.
-    private static string TypeName(GesResolvedType type) => type.Kind switch
+    // A handle reads as its handle type as source writes it, such as `@Player(:PlayerView)~`, when the program declares it.
+    private static string TypeName(GesResolvedType type, IReadOnlyDictionary<string, GesHandleType> handleTypes) => type.Kind switch
     {
         GesSchemaTypeKind.Boolean => "boolean",
         GesSchemaTypeKind.Number => "number",
@@ -82,6 +104,8 @@ internal static class GesSchemaTypeDefinitions
         GesSchemaTypeKind.Dice => "dice",
         GesSchemaTypeKind.Bytes => "bytes",
         GesSchemaTypeKind.Reference when type.Reference is { Kind: GesSchemaKind.Schema, Abstract: false } reference => reference.Name,
+        GesSchemaTypeKind.Handle when type.Handle is { } handle && handleTypes.TryGetValue(handle.Name, out var declared) && !declared.IsInternal
+            => "@" + handle.Name + (type.Projection is { } projection ? "(:" + projection.Name + ")" : "") + (type.Versioned ? "~" : ""),
         _ => "",
     };
 

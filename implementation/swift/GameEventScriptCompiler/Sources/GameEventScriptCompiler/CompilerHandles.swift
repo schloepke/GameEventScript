@@ -175,8 +175,8 @@ extension GesCompiler {
         return nil
     }
 
-    // The static type of an expression as far as handle lowering needs it: bindings with a declared type, record
-    // fields, `h.@root` of types with a root and casts.
+    // The static type of an expression as far as handle lowering needs it: bindings with a declared type, record and
+    // schema type fields, `h.@root` of types with a root and casts.
     func staticTypeName(_ e: GesExpression, _ scope: GesScope) -> String? {
         switch e.kind {
         case .name(let name): return scope.type(name)
@@ -187,7 +187,7 @@ extension GesCompiler {
             if GesHandleTypeNames.isHandleType(targetType) {
                 return member == "@root" ? GesHandleTypeNames.commonRoot(targetType, handleTypes).map { "@" + $0.name } : nil
             }
-            return records[targetType]?.fields.first { $0.name == member }?.type
+            return (records[targetType] ?? schemaTypes[targetType])?.fields.first { $0.name == member }?.type
         default: return nil
         }
     }

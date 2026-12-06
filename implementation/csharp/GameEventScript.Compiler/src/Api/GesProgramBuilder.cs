@@ -340,9 +340,12 @@ public sealed class GesProgramBuilder
     private static IReadOnlyDictionary<string, GesTypeDefinitionNode> BuildValidationTypeDefinitionMap(IReadOnlyDictionary<string, GesTypeDefinitionNode> scriptTypes, IGesExternalTypeCatalog externalTypes,
         IReadOnlyDictionary<string, GesHandleType> handleTypes, IReadOnlyList<GesParsedScript> modules, GesValidationErrors errors, out HashSet<string> schemaTypeNames)
     {
-        var schemaTypes = GesSchemaTypeDefinitions.Build(handleTypes);
+        var conflicts = new List<string>();
+        var schemaTypes = GesSchemaTypeDefinitions.Build(handleTypes, conflicts);
         var names = new HashSet<string>(StringComparer.Ordinal);
         schemaTypeNames = names;
+        foreach (var name in conflicts)
+            errors.Add(null, $"Schema type '{name}' is declared with different fields by the schema sets of the declared handle types", name, GesDiagnosticSymbolKind.Type, ValidateDuplicateType);
         if (externalTypes.Types.Count == 0 && schemaTypes.Count == 0) return scriptTypes;
         var map = new Dictionary<string, GesTypeDefinitionNode>(scriptTypes, StringComparer.Ordinal);
         for (var externalTypeIndex = 0; externalTypeIndex < externalTypes.Types.Count; externalTypeIndex++)

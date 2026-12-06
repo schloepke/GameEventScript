@@ -15,12 +15,18 @@ final class SchemaTypeHintTests: XCTestCase {
           hostile: :Boolean
         }
         schema :Radar as { contacts: :List(:SensorContact) max 8 }
+        schema :Escort as { leader: @Ship, scout: @Ship(:ShipView), pilot: @Pilot, wingmen: :List(@Ship) max 4 }
         schema :Ship as {
           speed: :Number integer between 0 and 100
           radar: :Radar
+          escorts: :Map(@Ship -> :Escort) max 2
+          fast: :Boolean computed by speed > 50
         }
+        projection :ShipView of :Ship as { speed }
+        schema :Pilot as { name: :Text }
         schema :Lonely as { value: :Number integer between 0 and 9 }
         handle @Ship of :Ship with id :Number integer between 0 and 65535
+        handle @Pilot of :Pilot with id :Number integer between 0 and 65535
         """
 
     private static let script = """
@@ -71,19 +77,80 @@ final class SchemaTypeHintTests: XCTestCase {
         XCTAssertNoThrow(try compile("predicate hostile(contact as :SensorContact) be contact.hostile"))
     }
 
+    // A projection is a schema type too, with only the fields it takes.
+    func testAProjectionIsASchemaTypeWithItsFields() throws {
+        XCTAssertEqual(try failure("predicate p(view as :ShipView) be view.speed"), GesDiagnosticCodes.validateInvalidPredicate)
+        XCTAssertNoThrow(try compile("on Go(view as :ShipView) { if view is :ShipView { emit Out(value: view.speed) } }"))
+    }
+
+    // :Escort is reached only as the value of a Map field; a computed field reads with its result type.
+    func testMapValuesAndComputedFieldsAreKnown() throws {
+        XCTAssertNoThrow(try compile("on Go(escort as :Escort) { emit Out(value: escort) }"))
+        XCTAssertNoThrow(try compile("predicate p(ship as :Ship) be ship.fast"))
+        XCTAssertEqual(try failure("predicate p(ship as :Ship) be ship.speed"), GesDiagnosticCodes.validateInvalidPredicate)
+    }
+
+    // A handle field reads as its handle type: its members are checked against the projection and its meta members are
+    // allowed, while a field of a handle type the program does not declare stays unknown.
+    func testAHandleFieldReadsAsItsHandleType() throws {
+        XCTAssertEqual(try failure("on Go(escort as :Escort) { emit Out(value: escort.scout.radar) }"), GesDiagnosticCodes.validateInvalidProjection)
+        XCTAssertNoThrow(try compile("on Go(escort as :Escort) { emit Out(value: escort.scout.speed + escort.leader.@id) }"))
+        XCTAssertEqual(try failure("on Go(escort as :Escort) { emit Out(value: escort.wingmen.@id) }"), GesDiagnosticCodes.validateInvalidHandleUse)
+        let shipsOnly = try GesSchemaSet(parsing: Self.schemas).handleTypes.filter { $0.name != "Pilot" }
+        XCTAssertNoThrow(try compile("on Go(escort as :Escort) { emit Out(value: escort.pilot.@id) }", handleTypes: shipsOnly))
+    }
+
+    // A catalog type named like a reachable schema type is a duplicate, as a script record is.
+    func testACatalogTypeNamedLikeASchemaTypeIsADuplicate() throws {
+        let catalog = try GesDeclaredExternalTypeCatalog([try GesExternalTypeDefinition(name: "SensorContact", fields: [.init(name: "x", kind: .float)], constructors: [])])
+        let builder = GesProgramBuilder().withHandleTypes(try GesSchemaSet(parsing: Self.schemas).handleTypes, access: .unknown).withExternalTypeCatalog(catalog)
+        XCTAssertEqual(try failure { try builder.addScript("module main\non Go { emit Out(value: 1) }").compile() }, GesDiagnosticCodes.validateDuplicateType)
+    }
+
+    // Two schema sets may share a schema type only with the same fields.
+    func testSchemaSetsDeclaringATypeDifferentlyConflict() throws {
+        let ships = try GesSchemaSet(parsing: Self.schemas).handleTypes
+        let other = try GesSchemaSet(
+            parsing: """
+                schema :SensorContact as { hostile: :Boolean }
+                schema :Buoy as { contact: :SensorContact }
+                handle @Buoy of :Buoy with id :Number integer between 0 and 65535
+                """
+        )
+        let builder = GesProgramBuilder().withHandleTypes(ships, access: .unknown).withHandleTypes(other.handleTypes, access: .unknown)
+        XCTAssertEqual(try failure { try builder.addScript("module main\non Go { emit Out(value: 1) }").compile() }, GesDiagnosticCodes.validateDuplicateType)
+        let same = try GesSchemaSet(
+            parsing: """
+                schema :SensorContact as {
+                  range: :Quantity(m) between 0m and 1000m step 1cm
+                  hostile: :Boolean
+                }
+                schema :Buoy as { contact: :SensorContact }
+                handle @Buoy of :Buoy with id :Number integer between 0 and 65535
+                """
+        )
+        XCTAssertNoThrow(try GesProgramBuilder().withHandleTypes(ships).withHandleTypes(same.handleTypes).addScript("module main\non Go { emit Out(value: 1) }").compile())
+    }
+
     private func contact(_ range: Double) -> GesValue {
         .record(typeName: "SensorContact", [("range", .float(range, unit: .meter)), ("hostile", .boolean(true))])
     }
 
     private func compile(_ script: String, withHandles: Bool = true) throws -> GameEventScriptProgram {
-        var builder = GesProgramBuilder()
-        if withHandles { builder = builder.withHandleTypes(try GesSchemaSet(parsing: Self.schemas).handleTypes, access: .unknown) }
-        return try builder.addScript("module main\n" + script).compile()
+        try compile(script, handleTypes: withHandles ? try GesSchemaSet(parsing: Self.schemas).handleTypes : [])
+    }
+
+    private func compile(_ script: String, handleTypes: [GesHandleType]) throws -> GameEventScriptProgram {
+        try GesProgramBuilder().withHandleTypes(handleTypes, access: .unknown).addScript("module main\n" + script).compile()
     }
 
     private func failure(_ script: String, withHandles: Bool = true) throws -> String? {
+        try failure { try compile(script, withHandles: withHandles) }
+    }
+
+    private func failure(_ compile: () throws -> GameEventScriptProgram) throws -> String? {
         do {
-            _ = try compile(script, withHandles: withHandles)
+            _ = try compile()
             XCTFail("expected a compile error")
             return nil
         } catch let error as GesCompileError {

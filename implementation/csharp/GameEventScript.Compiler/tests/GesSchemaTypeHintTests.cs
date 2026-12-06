@@ -17,12 +17,18 @@ public sealed class GesSchemaTypeHintTests
           hostile: :Boolean
         }
         schema :Radar as { contacts: :List(:SensorContact) max 8 }
+        schema :Escort as { leader: @Ship, scout: @Ship(:ShipView), pilot: @Pilot, wingmen: :List(@Ship) max 4 }
         schema :Ship as {
           speed: :Number integer between 0 and 100
           radar: :Radar
+          escorts: :Map(@Ship -> :Escort) max 2
+          fast: :Boolean computed by speed > 50
         }
+        projection :ShipView of :Ship as { speed }
+        schema :Pilot as { name: :Text }
         schema :Lonely as { value: :Number integer between 0 and 9 }
         handle @Ship of :Ship with id :Number integer between 0 and 65535
+        handle @Pilot of :Pilot with id :Number integer between 0 and 65535
         """;
 
     private const string Script = """
@@ -80,10 +86,74 @@ public sealed class GesSchemaTypeHintTests
         Assert.IsNotNull(Compile("predicate hostile(contact as :SensorContact) be contact.hostile"));
     }
 
-    private static GameEventScriptProgram Compile(string script, bool withHandles = true)
+    // A projection is a schema type too, with only the fields it takes.
+    [TestMethod]
+    public void AProjectionIsASchemaTypeWithItsFields()
     {
-        var builder = new GesProgramBuilder();
-        if (withHandles) builder.WithHandleTypes(Set.HandleTypes, GesHandleAccess.Unknown);
+        Assert.AreEqual(GesDiagnosticCodes.ValidateInvalidPredicate, Failure("predicate p(view as :ShipView) be view.speed"));
+        Assert.IsNotNull(Compile("on Go(view as :ShipView) { if view is :ShipView { emit Out(value: view.speed) } }"));
+    }
+
+    // :Escort is reached only as the value of a Map field; a computed field reads with its result type.
+    [TestMethod]
+    public void MapValuesAndComputedFieldsAreKnown()
+    {
+        Assert.IsNotNull(Compile("on Go(escort as :Escort) { emit Out(value: escort) }"));
+        Assert.IsNotNull(Compile("predicate p(ship as :Ship) be ship.fast"));
+        Assert.AreEqual(GesDiagnosticCodes.ValidateInvalidPredicate, Failure("predicate p(ship as :Ship) be ship.speed"));
+    }
+
+    // A handle field reads as its handle type: its members are checked against the projection and its meta members are
+    // allowed, while a field of a handle type the program does not declare stays unknown.
+    [TestMethod]
+    public void AHandleFieldReadsAsItsHandleType()
+    {
+        Assert.AreEqual(GesDiagnosticCodes.ValidateInvalidProjection, Failure("on Go(escort as :Escort) { emit Out(value: escort.scout.radar) }"));
+        Assert.IsNotNull(Compile("on Go(escort as :Escort) { emit Out(value: escort.scout.speed + escort.leader.@id) }"));
+        Assert.AreEqual(GesDiagnosticCodes.ValidateInvalidHandleUse, Failure("on Go(escort as :Escort) { emit Out(value: escort.wingmen.@id) }"));
+        Assert.IsNotNull(Compile("on Go(escort as :Escort) { emit Out(value: escort.pilot.@id) }", ShipsOnly));
+    }
+
+    // A catalog type named like a reachable schema type is a duplicate, as a script record is.
+    [TestMethod]
+    public void ACatalogTypeNamedLikeASchemaTypeIsADuplicate()
+    {
+        var catalog = new GesDeclaredExternalTypeCatalog([new GesExternalTypeDefinition("SensorContact", [new GesExternalTypeFieldDefinition("x", "Number")], [])]);
+        var builder = new GesProgramBuilder().WithHandleTypes(Set.HandleTypes, GesHandleAccess.Unknown).WithExternalTypeCatalog(catalog);
+        var error = Assert.ThrowsExactly<GesCompileException>(() => builder.AddScript("module main\non Go { emit Out(value: 1) }").Compile());
+        Assert.AreEqual(GesDiagnosticCodes.ValidateDuplicateType, error.Diagnostics[0].Code);
+    }
+
+    // Two schema sets may share a schema type only with the same fields.
+    [TestMethod]
+    public void SchemaSetsDeclaringATypeDifferentlyConflict()
+    {
+        var other = GesSchemaSet.Parse([new GesSchemaSource("other.gess", """
+            schema :SensorContact as { hostile: :Boolean }
+            schema :Buoy as { contact: :SensorContact }
+            handle @Buoy of :Buoy with id :Number integer between 0 and 65535
+            """)]);
+        var builder = new GesProgramBuilder().WithHandleTypes(Set.HandleTypes, GesHandleAccess.Unknown).WithHandleTypes(other.HandleTypes, GesHandleAccess.Unknown);
+        var error = Assert.ThrowsExactly<GesCompileException>(() => builder.AddScript("module main\non Go { emit Out(value: 1) }").Compile());
+        Assert.AreEqual(GesDiagnosticCodes.ValidateDuplicateType, error.Diagnostics[0].Code);
+        var same = GesSchemaSet.Parse([new GesSchemaSource("same.gess", """
+            schema :SensorContact as {
+              range: :Quantity(m) between 0m and 1000m step 1cm
+              hostile: :Boolean
+            }
+            schema :Buoy as { contact: :SensorContact }
+            handle @Buoy of :Buoy with id :Number integer between 0 and 65535
+            """)]);
+        Assert.IsNotNull(new GesProgramBuilder().WithHandleTypes(Set.HandleTypes).WithHandleTypes(same.HandleTypes).AddScript("module main\non Go { emit Out(value: 1) }").Compile());
+    }
+
+    private static readonly GesHandleType[] ShipsOnly = [.. Set.HandleTypes.Where(type => type.Name != "Pilot")];
+
+    private static GameEventScriptProgram Compile(string script, bool withHandles = true) => Compile(script, withHandles ? Set.HandleTypes : []);
+
+    private static GameEventScriptProgram Compile(string script, IEnumerable<GesHandleType> handleTypes)
+    {
+        var builder = new GesProgramBuilder().WithHandleTypes(handleTypes, GesHandleAccess.Unknown);
         return builder.AddScript("module main\n" + script).Compile();
     }
 

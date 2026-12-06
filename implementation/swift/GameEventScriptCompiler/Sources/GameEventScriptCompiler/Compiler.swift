@@ -168,6 +168,8 @@ final class GesCompiler {
     var moduleName: String
     let constants: [String: GesExpression]
     var definitions: [String: GesDefinition], records: [String: GesRecord]
+    // The schema types the declared handle types make known, as records of their fields.
+    let schemaTypes: [String: GesRecord]
     // The names of all functions and predicates; calls of these never bind a local Handler.
     let callableNames: Set<String>
     let builder: GesBinaryBuilder
@@ -185,6 +187,7 @@ final class GesCompiler {
         constants = validated.constants
         definitions = validated.definitions
         records = validated.records
+        schemaTypes = validated.schemaTypes
         callableNames = Set(validated.definitions.values.map(\.name))
         self.sources = sources
         self.options = options

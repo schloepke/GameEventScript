@@ -328,8 +328,13 @@ internal static partial class GesCompiler
             return null;
         }
 
+        private Dictionary<string, GesTypeDefinitionNode>? _schemaTypes;
+
+        // The schema types the handle types make known, which type fields as script records do; built on first use.
+        private Dictionary<string, GesTypeDefinitionNode> SchemaTypes() => _schemaTypes ??= GesSchemaTypeDefinitions.Build(module.HandleTypes);
+
         // The static type of an expression as far as handle lowering needs it: bindings with a declared type, record
-        // fields, `h.@root` of types with a root and casts.
+        // and schema type fields, `h.@root` of types with a root and casts.
         private string? StaticTypeName(GesExpressionNode expression, LoweringContext context)
         {
             switch (expression)
@@ -345,7 +350,7 @@ internal static partial class GesCompiler
                     if (StaticTypeName(member.Target, context) is not { } targetType) return null;
                     if (GesHandleTypeNames.IsHandleType(targetType))
                         return member.Member == "@root" && GesHandleTypeNames.CommonRoot(targetType, module.HandleTypes) is { } root ? "@" + root.Name : null;
-                    if (!module.TypeDefinitions.TryGetValue(targetType, out var record)) return null;
+                    if (!module.TypeDefinitions.TryGetValue(targetType, out var record) && !SchemaTypes().TryGetValue(targetType, out record)) return null;
                     foreach (var field in record.Fields)
                         if (string.Equals(field.Name, member.Member, StringComparison.Ordinal)) return field.TypeName;
                     return null;

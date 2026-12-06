@@ -1092,13 +1092,18 @@ A program compiled with declared [handle types](#handles) knows their schema typ
 handle type that is not internal, its projections, and, transitively, every schema a field of these names, also as a List
 element or a Map value. A script names a known schema type like a script record: as a parameter hint, in `as` and in
 `is` ([Language](Language.md#casts)). A hint or cast passes a Record of that type and gives `nothing` for a Record of
-another type, a Number or any other value; `is` tests the Record's type. The validator knows the type's fields, stored
-and computed, with their script types, and checks a field read as for a script record; a field whose type has several
-alternatives or no script type name reads as unknown.
+another type, a Number or any other value, with two conversions casts to schema types always make: a handle cast to its
+state schema or to a projection of its view gives that state ([Language](Language.md#handles)), and a Record of a
+projection's source cast to the projection gives the projected Record ([Language](Language.md#projections)). `is` tests
+the Record's type. The validator knows the type's fields, stored and computed, with their script types, and checks a
+field read as for a script record; a handle field reads as its handle type as source writes it, such as
+`@Ship(:ShipView)`, when the program declares that type. A field whose type has several alternatives, no script type name
+or names an undeclared handle type reads as unknown.
 
 A schema type has no constructor: `:SensorContact(range: 1m)` is `validate.invalidTypeConstructor`, and so is a schema
 type that no declared handle type reaches, which the program does not know. A script record or catalog type with the
-name of a known schema type is `validate.duplicateType`. A program declares no schema type without a handle type, and the
+name of a known schema type is `validate.duplicateType`, and so is a name that handle types of different schema sets
+declare with different fields. A program declares no schema type without a handle type, and the
 compiled Program holds only the name, as for a cast to a script record.
 
 ```ges

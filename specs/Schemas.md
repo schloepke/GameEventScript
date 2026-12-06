@@ -1103,7 +1103,8 @@ or names an undeclared handle type reads as unknown.
 A schema type has no constructor: `:SensorContact(range: 1m)` is `validate.invalidTypeConstructor`, and so is a schema
 type that no declared handle type reaches, which the program does not know. A script record or catalog type with the
 name of a known schema type is `validate.duplicateType`, and so is a name that handle types of different schema sets
-declare with different fields. A program declares no schema type without a handle type, and the
+declare with different fields, which the diagnostic names by those handle types. Fields differ when their names, order
+or script types differ; their rules do not count, since a script type checks only the Record's type. A program declares no schema type without a handle type, and the
 compiled Program holds only the name, as for a cast to a script record.
 
 ```ges

@@ -89,8 +89,16 @@ final class GesAstValidator {
                 if records[record.name] != nil { report("validate.duplicateType", record.location, symbol: record.name, kind: .type) } else { records[record.name] = record }
             }
         }
-        let (known, conflicts) = GesHandleType.schemaTypes(handleTypes)
-        for name in conflicts { report("validate.duplicateType", GesSourceLocation(sourceName: "UnknownSource"), symbol: name, kind: .type) }
+        let (known, conflicts) = GesSchemaTypeDefinitions.build(handleTypes)
+        for conflict in conflicts {
+            report(
+                "validate.duplicateType",
+                GesSourceLocation(sourceName: "UnknownSource"),
+                symbol: conflict.name,
+                kind: .type,
+                message: "Schema type '\(conflict.name)' is declared with different fields by the schema sets of '@\(conflict.first)' and '@\(conflict.second)'."
+            )
+        }
         for type in catalog?.types ?? [] {
             if let record = records[type.name] { report("validate.duplicateType", record.location, symbol: type.name, kind: .type) }
         }
@@ -100,23 +108,7 @@ final class GesAstValidator {
             } else if catalog?.types.contains(where: { $0.name == name }) == true {
                 report("validate.duplicateType", GesSourceLocation(sourceName: "UnknownSource"), symbol: name, kind: .type)
             } else {
-                let location = GesSourceLocation(sourceName: "UnknownSource")
-                let fields = known[name]!.map {
-                    GesField(
-                        name: $0.name,
-                        type: $0.type.isEmpty ? "unknown" : $0.type,
-                        label: nil,
-                        minimum: nil,
-                        maximum: nil,
-                        computed: nil,
-                        fallback: nil,
-                        elementType: $0.element,
-                        listBound: $0.bound,
-                        listExact: $0.exact,
-                        location: location
-                    )
-                }
-                schemaTypes[name] = GesRecord(name: name, fields: fields, location: location)
+                schemaTypes[name] = known[name]
             }
         }
         var predicates: [String: GesDefinition] = [:]

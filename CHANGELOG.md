@@ -15,7 +15,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   and every schema their fields reach, and names them as parameter hints, in `as` and in `is` like script records; the
   validator knows their fields, a handle field as its handle type. A schema type has no constructor, an unreachable one
   is unknown (`validate.invalidTypeConstructor`), and handle types of different schema sets that declare one name with
-  different fields are `validate.duplicateType` (specs/Schemas.md#schema-types-in-scripts).
+  different field names, order or script types are `validate.duplicateType`, naming those handle types
+  (specs/Schemas.md#schema-types-in-scripts).
 - Subscriptions: `subscribe @X`, `subscribe @X(root)` and `subscribe handle` (and `unsubscribe …`) ask the owner of a
   type this host only caches to keep it current; as an expression either yields a Boolean. The host counts holders per
   target and calls the new route members `IGesChangeRoute.Subscribe`/`Unsubscribe` (Swift `subscribe(_:)`,

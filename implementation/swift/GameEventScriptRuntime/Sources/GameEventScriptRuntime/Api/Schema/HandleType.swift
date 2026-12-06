@@ -202,31 +202,35 @@ public final class GesHandleType: @unchecked Sendable {
     /// each with its stored and computed fields as compiler type names. A field type without a script type name, such as a
     /// union or a shape, is empty, which the validator treats as unknown; a handle reads as its handle type as source
     /// writes it, such as `@Player(:PlayerView)~`, when the given types declare it. Internal types and types without state
-    /// add none. A name that types of different schema sets declare with different fields keeps the fields of the first and
-    /// is listed in `conflicts`, in name order.
+    /// add none. Two declarations of one name, from types of different schema sets, conflict when their fields differ in
+    /// name, order or script type (their rules do not count): the name keeps the fields of the first and is listed in
+    /// `conflicts` with the handle types that reached both declarations, in name order. The compiler's
+    /// `GesSchemaTypeDefinitions` builds its records from this; the traversal stays here because the resolved schema model
+    /// it reads is internal to Runtime.
     @_spi(Compiler) public static func schemaTypes(
         _ types: [String: GesHandleType]
-    ) -> (types: [String: [(name: String, type: String, element: String?, bound: Int64, exact: Bool)]], conflicts: [String]) {
+    ) -> (types: [String: [(name: String, type: String, element: String?, bound: Int64, exact: Bool)]], conflicts: [(name: String, first: String, second: String)]) {
         var result: [String: [(name: String, type: String, element: String?, bound: Int64, exact: Bool)]] = [:]
-        var pending: [GesResolvedDeclaration] = []
+        var origins: [String: String] = [:]
+        var pending: [(declaration: GesResolvedDeclaration, origin: String)] = []
         for name in types.keys.sorted(by: { Array($0.utf8).lexicographicallyPrecedes(Array($1.utf8)) }) {
             guard let type = types[name], !type.isInternal, let state = type.resolved.state else { continue }
-            pending.append(state)
-            for projection in type.projections { pending.append(projection.declaration) }
+            pending.append((state, name))
+            for projection in type.projections { pending.append((projection.declaration, name)) }
         }
 
-        func reach(_ type: GesResolvedType) {
-            if type.kind == .reference, let reference = type.reference { pending.append(reference) }
-            for alternative in type.element ?? [] { reach(alternative) }
+        func reach(_ type: GesResolvedType, _ origin: String) {
+            if type.kind == .reference, let reference = type.reference { pending.append((reference, origin)) }
+            for alternative in type.element ?? [] { reach(alternative, origin) }
         }
 
         var visited = Set<ObjectIdentifier>()
-        var conflicts = Set<String>()
-        while let declaration = pending.popLast() {
+        var conflicts: [String: (name: String, first: String, second: String)] = [:]
+        while let (declaration, origin) = pending.popLast() {
             guard declaration.kind == .schema, !declaration.isAbstract, visited.insert(ObjectIdentifier(declaration)).inserted else { continue }
             var fields: [(name: String, type: String, element: String?, bound: Int64, exact: Bool)] = []
             for field in declaration.fields {
-                for alternative in field.alternatives { reach(alternative) }
+                for alternative in field.alternatives { reach(alternative, origin) }
                 let single = field.alternatives.count == 1 ? field.alternatives[0] : nil
                 if let single, single.kind == .list, let element = single.element, element.count == 1, !scriptTypeName(element[0], types).isEmpty {
                     fields.append((field.name, "list", scriptTypeName(element[0], types), single.max ?? 0, single.exact))
@@ -238,12 +242,13 @@ public final class GesHandleType: @unchecked Sendable {
                 fields.append((computed.name, computedTypeName(computed), nil, 0, false))
             }
             if let known = result[declaration.name] {
-                if !sameFields(known, fields) { conflicts.insert(declaration.name) }
+                if !sameFields(known, fields), conflicts[declaration.name] == nil { conflicts[declaration.name] = (declaration.name, origins[declaration.name]!, origin) }
             } else {
                 result[declaration.name] = fields
+                origins[declaration.name] = origin
             }
         }
-        return (result, conflicts.sorted { Array($0.utf8).lexicographicallyPrecedes(Array($1.utf8)) })
+        return (result, conflicts.values.sorted { Array($0.name.utf8).lexicographicallyPrecedes(Array($1.name.utf8)) })
     }
 
     private static func sameFields(

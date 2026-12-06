@@ -102,6 +102,19 @@ final class SchemaTypeHintTests: XCTestCase {
         XCTAssertEqual(try diagnostics { try builder.compile() }.first?.code, GesDiagnosticCodes.validateInvalidHandleDeclaration)
     }
 
+    // A schema type field without a script type, here a union holding an unbounded List, has no known size and cannot be stored.
+    func testAStoredSchemaTypeNeedsScriptTypedFields() throws {
+        let set = try GesSchemaSet(
+            parsing: """
+                schema :Radar as { marks: :Number | :List(:Boolean) }
+                schema :Tower as { radar: :Radar }
+                handle @Tower of :Tower with id :Number integer between 0 and 65535
+                """
+        )
+        let builder = GesProgramBuilder().withHandleTypes(set.handleTypes).addScript(Self.slotScript)
+        XCTAssertEqual(try diagnostics { try builder.compile() }.first?.code, GesDiagnosticCodes.validateInvalidHandleDeclaration)
+    }
+
     private static let slotScript = "module main\nrecord :Slot as { radar: :Radar }\nhandle @Slot of :Slot with id :Number integer between 0 and 9\non Go { emit Out(entry: @Slot[:entryBytes]) }"
 
     private static func towers() throws -> GesSchemaSet {

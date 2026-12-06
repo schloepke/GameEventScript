@@ -113,6 +113,20 @@ public sealed class GesSchemaTypeHintTests
         Assert.AreEqual(GesDiagnosticCodes.ValidateInvalidHandleDeclaration, error.Diagnostics[0].Code);
     }
 
+    // A schema type field without a script type, here a union holding an unbounded List, has no known size and cannot be stored.
+    [TestMethod]
+    public void AStoredSchemaTypeNeedsScriptTypedFields()
+    {
+        var set = GesSchemaSet.Parse([new GesSchemaSource("union.gess", """
+            schema :Radar as { marks: :Number | :List(:Boolean) }
+            schema :Tower as { radar: :Radar }
+            handle @Tower of :Tower with id :Number integer between 0 and 65535
+            """)]);
+        var builder = new GesProgramBuilder().WithHandleTypes(set.HandleTypes).AddScript(SlotScript);
+        var error = Assert.ThrowsExactly<GesCompileException>(() => builder.Compile());
+        Assert.AreEqual(GesDiagnosticCodes.ValidateInvalidHandleDeclaration, error.Diagnostics[0].Code);
+    }
+
     private const string SlotScript = "module main\nrecord :Slot as { radar: :Radar }\nhandle @Slot of :Slot with id :Number integer between 0 and 9\non Go { emit Out(entry: @Slot[:entryBytes]) }";
 
     private static readonly GesSchemaSet Towers = GesSchemaSet.Parse([new GesSchemaSource("towers.gess", """

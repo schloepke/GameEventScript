@@ -16,7 +16,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   validator knows their fields, a handle field as its handle type. A schema type has no constructor, an unreachable one
   is unknown (`validate.invalidTypeConstructor`), and handle types of different schema sets that declare one name with
   different field names, order or script types are `validate.duplicateType`, naming those handle types
-  (specs/Schemas.md#schema-types-in-scripts). A stored schema type needs fields of bounded size.
+  (specs/Schemas.md#schema-types-in-scripts). A stored schema type needs fields of bounded size and with a script
+  type. Stored records nest at most 8 levels deep.
 - Internal stores: the store type hash covers the fields of nested records and schema types, so Programs whose nested
   types differ no longer share a store (`link.mismatchedStoreType`, specs/BinaryFormat.md).
 - Subscriptions: `subscribe @X`, `subscribe @X(root)` and `subscribe handle` (and `unsubscribe …`) ask the owner of a

@@ -2564,7 +2564,8 @@ handle @Part of :Part keyed by @Unit with part :Number integer between 0 and 7
 - **Roots.** The root is a declared or internal handle type without a part; internal types may name each other as
   roots in any order, but not in a cycle.
 - **Bounded entries.** Every stored field has a bounded size: a List field needs `max n`, and no field holds an untyped
-  or unbounded List, a Map, a Handler, a Message or `:Any`; a nested record field follows the same rule. Computed fields
+  or unbounded List, a Map, a Handler, a Message or `:Any`; a nested record field follows the same rule, and records
+  nest at most 8 levels below the stored record. Computed fields
   are exempt, since the record recomputes them.
 - **Labeled fields.** Every constructor field of a stored record has a label: a [store document](Documents.md#stores)
   names each field it writes, so a field declared positional with `_` is not allowed.

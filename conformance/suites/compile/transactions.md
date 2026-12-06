@@ -233,6 +233,56 @@ error:
 
 ---
 
+## Test: an internal store nests records at most eight levels deep
+
+The type hash and the entry bound read nested records eight levels below the stored record, so a ninth level is not
+allowed.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handle-nested-too-deep
+sources:
+  - name: handle-nested-too-deep.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :L9 as { value: :Number default 0 }
+record :L8 as { next: :L9 }
+record :L7 as { next: :L8 }
+record :L6 as { next: :L7 }
+record :L5 as { next: :L6 }
+record :L4 as { next: :L5 }
+record :L3 as { next: :L4 }
+record :L2 as { next: :L3 }
+record :L1 as { next: :L2 }
+record :Slot as { next: :L1 }
+handle @Slot of :Slot with id :Number integer between 1 and 99
+on Go { emit Done }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error:
+  phase: validate
+  code: validate.invalidHandleDeclaration
+  symbol: "next"
+  sourceName: handle-nested-too-deep.ges
+  line: 12
+  column: 1
+  endLine: 12
+  endColumn: 63
+```
+
+---
+
 ## Test: an internal store needs labeled fields
 
 A store document names every field it writes, so a stored record cannot declare a positional field.

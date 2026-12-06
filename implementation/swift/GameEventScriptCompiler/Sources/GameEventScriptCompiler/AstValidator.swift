@@ -226,19 +226,21 @@ final class GesAstValidator {
     // A handle type name without its leading `@` characters.
     static func trimmedHandleName(_ name: String) -> String { String(name.drop { $0 == "@" }) }
 
-    // The first field of a stored record without a bounded size: an unbounded List, a Map, an External value or a record
-    // containing one. Script records and schema types hold only such fields through their declared types, so the check reads those.
+    // The first field of a stored record without a bounded size: an unbounded List, a Map, an External value, a schema type
+    // field without a script type (a union, an abstract schema, a handle of an undeclared type) or a record containing one,
+    // or a record nested deeper than the store type hash and entry bound read (8 levels). Script records and schema types
+    // hold only such fields through their declared types, so the check reads those.
     private func unstorableField(_ record: GesRecord, _ depth: Int = 0) -> String? {
         for field in record.fields {
             if field.computed != nil { continue }
             if field.isTypedList {
                 if field.listBound <= 0 { return field.name }
-                if let element = records[field.elementType!] ?? schemaTypes[field.elementType!], depth > 8 || unstorableField(element, depth + 1) != nil { return field.name }
+                if let element = records[field.elementType!] ?? schemaTypes[field.elementType!], depth >= 8 || unstorableField(element, depth + 1) != nil { return field.name }
                 continue
             }
             let type = field.type
-            if ["list", "map", "Any", "handler", "message"].contains(type) || type.hasPrefix("map(") || type.hasPrefix("list(") { return field.name }
-            if let nested = records[type] ?? schemaTypes[type], depth > 8 || unstorableField(nested, depth + 1) != nil { return field.name }
+            if ["unknown", "list", "map", "Any", "handler", "message"].contains(type) || type.hasPrefix("map(") || type.hasPrefix("list(") { return field.name }
+            if let nested = records[type] ?? schemaTypes[type], depth >= 8 || unstorableField(nested, depth + 1) != nil { return field.name }
         }
         return nil
     }

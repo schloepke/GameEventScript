@@ -517,8 +517,10 @@ public sealed class GesProgramBuilder
         }
     }
 
-    // The first field of a stored record without a bounded size: an unbounded List, a Map, an External value or a record
-    // containing one. Script records and schema types hold only such fields through their declared types, so the check reads those.
+    // The first field of a stored record without a bounded size: an unbounded List, a Map, an External value, a schema type
+    // field without a script type (a union, an abstract schema, a handle of an undeclared type) or a record containing one,
+    // or a record nested deeper than the store type hash and entry bound read (8 levels). Script records and schema types
+    // hold only such fields through their declared types, so the check reads those.
     private static string? UnstorableField(GesTypeDefinitionNode record, StoredTypes typeDefinitions, int depth = 0)
     {
         foreach (var field in record.Fields)
@@ -527,13 +529,13 @@ public sealed class GesProgramBuilder
             if (field.IsTypedList)
             {
                 if (field.ListBound <= 0) return field.Name;
-                if (typeDefinitions.TryGetValue(field.ElementTypeName!, out var element) && (depth > 8 || UnstorableField(element, typeDefinitions, depth + 1) is not null)) return field.Name;
+                if (typeDefinitions.TryGetValue(field.ElementTypeName!, out var element) && (depth >= 8 || UnstorableField(element, typeDefinitions, depth + 1) is not null)) return field.Name;
                 continue;
             }
 
             var type = field.TypeName;
-            if (type is "list" or "map" or "Any" or "handler" or "message" || type.StartsWith("map(", StringComparison.Ordinal) || type.StartsWith("list(", StringComparison.Ordinal)) return field.Name;
-            if (typeDefinitions.TryGetValue(type, out var nested) && (depth > 8 || UnstorableField(nested, typeDefinitions, depth + 1) is not null)) return field.Name;
+            if (type is "" or "list" or "map" or "Any" or "handler" or "message" || type.StartsWith("map(", StringComparison.Ordinal) || type.StartsWith("list(", StringComparison.Ordinal)) return field.Name;
+            if (typeDefinitions.TryGetValue(type, out var nested) && (depth >= 8 || UnstorableField(nested, typeDefinitions, depth + 1) is not null)) return field.Name;
         }
 
         return null;

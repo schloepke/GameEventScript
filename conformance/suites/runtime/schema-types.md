@@ -219,3 +219,55 @@ steps:
           - name: value
             value: { type: ":Boolean", value: true }
 ```
+
+---
+
+## Test: an internal store counts a schema type field by its fields
+
+A record of an internal store may have a field of a schema type. `[:entryBytes]` counts that field's fields as for a
+script record: 8 for the Quantity, 1 for the Boolean and 4 + 5 for the full List. With 8 for the entry and 8 for the
+Number id, one entry is 34 bytes.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-entry-bytes
+sources:
+  - name: store-entry-bytes.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { range: :Quantity(m) between 0m and 1000m step 1cm, hostile: :Boolean, marks: :List(:Boolean) max 5 }\nschema :Ship as { contact: :Contact }\nhandle @Ship of :Ship with id :Number integer between 0 and 65535\n"]
+```
+
+### Source code under test
+
+```ges
+module main
+record :Slot as { contact: :Contact }
+handle @Slot of :Slot with id :Number integer between 0 and 9
+on Go {
+  emit Out(entry: @Slot[:entryBytes])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| go | Go | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  go:
+    input:
+      args: []
+    local:
+      - name: Out
+        args:
+          - name: entry
+            value: { type: ":Number.int64", value: "34" }
+```

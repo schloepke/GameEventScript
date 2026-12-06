@@ -62,9 +62,34 @@ public sealed class GesSchemaTypeHintTests
         StringAssert.Contains(error.Diagnostics[0].Message, "'@Ship'");
         var same = Buoys("schema :SensorContact as { range: :Quantity(m) between 0m and 50m step 1m, hostile: :Boolean }");
         Assert.IsNotNull(new GesProgramBuilder().WithHandleTypes(Set.HandleTypes).WithHandleTypes(same.HandleTypes).AddScript(Script).Compile());
-        var bound = GesSchemaSet.Parse([new GesSchemaSource("towers.gess", "schema :SensorContact as { range: :Quantity(m) between 0m and 50m step 1m, hostile: :Boolean }\nschema :Radar as { contacts: :List(:SensorContact) max 4 }\nschema :Tower as { radar: :Radar }\nhandle @Tower of :Tower with id :Number integer between 0 and 65535")]);
-        Assert.IsNotNull(new GesProgramBuilder().WithHandleTypes(Set.HandleTypes).WithHandleTypes(bound.HandleTypes).AddScript(Script).Compile());
+        Assert.IsNotNull(new GesProgramBuilder().WithHandleTypes(Set.HandleTypes).WithHandleTypes(Towers.HandleTypes).AddScript(Script).Compile());
     }
+
+    // A store record field of a schema type counts its fields in `[:entryBytes]`, each List at the largest bound of the schema sets; the
+    // towers' `max 4` is visited first, the ships' `max 8` wins.
+    [TestMethod]
+    public void EntryBytesCountASchemaTypeFieldAtItsLargestListBound()
+    {
+        static long EntryBytes(params GesSchemaSet[] sets)
+        {
+            var builder = new GesProgramBuilder();
+            foreach (var set in sets) builder.WithHandleTypes(set.HandleTypes);
+            return builder.AddScript(SlotScript).Compile().EntryBytesOf("Slot");
+        }
+
+        var ships = EntryBytes(Set);
+        Assert.IsGreaterThan(EntryBytes(Towers), ships);
+        Assert.AreEqual(ships, EntryBytes(Set, Towers));
+    }
+
+    private const string SlotScript = "module main\nrecord :Slot as { radar: :Radar }\nhandle @Slot of :Slot with id :Number integer between 0 and 9\non Go { emit Out(entry: @Slot[:entryBytes]) }";
+
+    private static readonly GesSchemaSet Towers = GesSchemaSet.Parse([new GesSchemaSource("towers.gess", """
+        schema :SensorContact as { range: :Quantity(m) between 0m and 50m step 1m, hostile: :Boolean }
+        schema :Radar as { contacts: :List(:SensorContact) max 4 }
+        schema :Tower as { radar: :Radar }
+        handle @Tower of :Tower with id :Number integer between 0 and 65535
+        """)]);
 
     private static GesSchemaSet Buoys(string contact) => GesSchemaSet.Parse([new GesSchemaSource("buoys.gess", contact + """
 

@@ -15,7 +15,7 @@ namespace GameEventScript.Compiler;
 internal static class GesSchemaTypeDefinitions
 {
     // The schema types by name. Two declarations of one name, from handle types of different schema sets, conflict when
-    // their fields differ in name, order or script type (their rules, a List's bound included, do not count); the name keeps
+    // their fields differ in name, order or script type (their rules, a List's bound included, do not count, and a List keeps its largest bound); the name keeps
     // the fields of the declaration visited first and goes to conflicts with the handle types that reached both, in name order.
     internal static Dictionary<string, GesTypeDefinitionNode> Build(IReadOnlyDictionary<string, GesHandleType> handleTypes, List<Conflict>? conflicts = null)
     {
@@ -56,6 +56,7 @@ internal static class GesSchemaTypeDefinitions
                 origins[declaration.Name] = origin;
             }
             else if (!SameFields(known.Fields, fields)) conflicting.TryAdd(declaration.Name, new Conflict(declaration.Name, origins[declaration.Name], origin));
+            else result[declaration.Name] = WithLargestBounds(known, fields);
         }
 
         conflicts?.AddRange(conflicting.Values);
@@ -77,6 +78,23 @@ internal static class GesSchemaTypeDefinitions
         foreach (var field in fields)
             if (string.Equals(field.Name, name, StringComparison.Ordinal)) return field;
         return null;
+    }
+
+    // Declarations with the same fields may bound a List differently; the type keeps the largest bound, which the entry
+    // bound of an internal store (`[:entryBytes]`) counts, and is exact only where every declaration is exact with it.
+    private static GesTypeDefinitionNode WithLargestBounds(GesTypeDefinitionNode known, List<GesTypeFieldDefinitionNode> other)
+    {
+        GesTypeFieldDefinitionNode[]? merged = null;
+        for (var index = 0; index < other.Count; index++)
+        {
+            var a = known.Fields[index];
+            var b = other[index];
+            if (a.ListBound == b.ListBound && (a.ListExact == b.ListExact)) continue;
+            merged ??= [.. known.Fields];
+            merged[index] = a with { ListBound = Math.Max(a.ListBound, b.ListBound), ListExact = false };
+        }
+
+        return merged is null ? known : new GesTypeDefinitionNode(known.Name, merged);
     }
 
     private static bool SameFields(IReadOnlyList<GesTypeFieldDefinitionNode> left, List<GesTypeFieldDefinitionNode> right)

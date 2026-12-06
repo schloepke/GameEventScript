@@ -52,7 +52,28 @@ final class SchemaTypeHintTests: XCTestCase {
         XCTAssertTrue(found.first?.message.contains("'@Ship'") == true)
         let same = try buoys("schema :SensorContact as { range: :Quantity(m) between 0m and 50m step 1m, hostile: :Boolean }")
         XCTAssertNoThrow(try GesProgramBuilder().withHandleTypes(ships).withHandleTypes(same.handleTypes).addScript(Self.script).compile())
-        let bound = try GesSchemaSet(
+        XCTAssertNoThrow(try GesProgramBuilder().withHandleTypes(ships).withHandleTypes(try Self.towers().handleTypes).addScript(Self.script).compile())
+    }
+
+    // A store record field of a schema type counts its fields in `[:entryBytes]`, each List at the largest bound of the schema sets; the
+    // towers' `max 4` is visited first, the ships' `max 8` wins.
+    func testEntryBytesCountASchemaTypeFieldAtItsLargestListBound() throws {
+        func entryBytes(_ sets: GesSchemaSet...) throws -> Int64 {
+            let builder = GesProgramBuilder()
+            for set in sets { builder.withHandleTypes(set.handleTypes) }
+            return try builder.addScript(Self.slotScript).compile().entryBytes(of: "Slot")
+        }
+
+        let ships = try GesSchemaSet(parsing: Self.schemas)
+        let towers = try Self.towers()
+        XCTAssertGreaterThan(try entryBytes(ships), try entryBytes(towers))
+        XCTAssertEqual(try entryBytes(ships, towers), try entryBytes(ships))
+    }
+
+    private static let slotScript = "module main\nrecord :Slot as { radar: :Radar }\nhandle @Slot of :Slot with id :Number integer between 0 and 9\non Go { emit Out(entry: @Slot[:entryBytes]) }"
+
+    private static func towers() throws -> GesSchemaSet {
+        try GesSchemaSet(
             parsing: """
                 schema :SensorContact as { range: :Quantity(m) between 0m and 50m step 1m, hostile: :Boolean }
                 schema :Radar as { contacts: :List(:SensorContact) max 4 }
@@ -60,7 +81,6 @@ final class SchemaTypeHintTests: XCTestCase {
                 handle @Tower of :Tower with id :Number integer between 0 and 65535
                 """
         )
-        XCTAssertNoThrow(try GesProgramBuilder().withHandleTypes(ships).withHandleTypes(bound.handleTypes).addScript(Self.script).compile())
     }
 
     private func buoys(_ contact: String) throws -> GesSchemaSet {

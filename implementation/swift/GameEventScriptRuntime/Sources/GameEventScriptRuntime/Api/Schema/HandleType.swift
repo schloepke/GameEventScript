@@ -203,7 +203,7 @@ public final class GesHandleType: @unchecked Sendable {
     /// union or a shape, is empty, which the validator treats as unknown; a handle reads as its handle type as source
     /// writes it, such as `@Player(:PlayerView)~`, when the given types declare it. Internal types and types without state
     /// add none. Two declarations of one name, from types of different schema sets, conflict when their fields differ in
-    /// name, order or script type (their rules, a List's bound included, do not count): the name keeps the fields of the
+    /// name, order or script type (their rules, a List's bound included, do not count, and a List keeps its largest bound): the name keeps the fields of the
     /// declaration visited first and is listed in
     /// `conflicts` with the handle types that reached both declarations, in name order. The compiler's
     /// `GesSchemaTypeDefinitions` builds its records from this; the traversal stays here because the resolved schema model
@@ -243,7 +243,16 @@ public final class GesHandleType: @unchecked Sendable {
                 fields.append((computed.name, computedTypeName(computed), nil, 0, false))
             }
             if let known = result[declaration.name] {
-                if !sameFields(known, fields), conflicts[declaration.name] == nil { conflicts[declaration.name] = (declaration.name, origins[declaration.name]!, origin) }
+                if !sameFields(known, fields) {
+                    if conflicts[declaration.name] == nil { conflicts[declaration.name] = (declaration.name, origins[declaration.name]!, origin) }
+                } else {
+                    // Declarations with the same fields may bound a List differently; the type keeps the largest bound, which
+                    // the entry bound of an internal store (`[:entryBytes]`) counts, and is exact only where every
+                    // declaration is exact with it.
+                    result[declaration.name] = zip(known, fields).map { a, b in
+                        a.bound == b.bound && a.exact == b.exact ? a : (a.name, a.type, a.element, max(a.bound, b.bound), false)
+                    }
+                }
             } else {
                 result[declaration.name] = fields
                 origins[declaration.name] = origin

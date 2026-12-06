@@ -304,7 +304,7 @@ extension GesCompiler {
         case "bytes", "dice": return 4
         default: break
         }
-        if depth < 8, let nested = records[typeName] { return recordBytes(nested, depth + 1) }
+        if depth < 8, let nested = records[typeName] ?? schemaTypes[typeName] { return recordBytes(nested, depth + 1) }
         return 8
     }
 }

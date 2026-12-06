@@ -188,7 +188,8 @@ internal static partial class GesCompiler
                 case "bytes" or "dice": return 4;
             }
 
-            return depth < 8 && module.TypeDefinitions.TryGetValue(typeName, out var nested) ? RecordBytes(nested, depth + 1) : 8;
+            if (depth >= 8) return 8;
+            return module.TypeDefinitions.TryGetValue(typeName, out var nested) || SchemaTypes().TryGetValue(typeName, out nested) ? RecordBytes(nested, depth + 1) : 8;
         }
 
         // A parameter or field of a handle type keeps a matching handle and turns any other value into nothing.

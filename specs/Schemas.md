@@ -1106,7 +1106,9 @@ name of a known schema type is `validate.duplicateType`, and so is a name that h
 declare with different fields, which the diagnostic names by those handle types. Fields differ when their names, order
 or script types differ; their rules, a List's bound included, do not count, since a script type checks only the Record's
 type. A program declares no schema type without a handle type, and the compiled Program holds only the name, as for a
-cast to a script record.
+cast to a script record. A field of an internal store's record may have a schema type; the entry bound
+`[:entryBytes]` ([Language](Language.md#internal-stores)) counts its fields as for a script record, each List at the
+largest bound the declarations of that type give.
 
 ```ges
 on Seen(contact as :SensorContact) {

@@ -134,18 +134,26 @@ internal static partial class GesCompiler
         private ulong StoreTypeHash(GesHandleType type)
         {
             var form = new System.Text.StringBuilder(type.CanonicalForm);
-            if (module.TypeDefinitions.TryGetValue(type.StateName, out var record))
-            {
-                foreach (var field in record.Fields)
-                {
-                    form.Append("field ").Append(field.Name).Append(' ').Append(field.TypeName);
-                    if (field.ElementTypeName is { } element) form.Append(" of ").Append(element);
-                    if (field.ListBound > 0) form.Append(field.ListExact ? " exactly " : " max ").Append(field.ListBound);
-                    form.Append('\n');
-                }
-            }
-
+            if (module.TypeDefinitions.TryGetValue(type.StateName, out var record)) AppendFieldForms(form, record, 0);
             return GesSchemaCanonical.Hash(form.ToString());
+        }
+
+        // One line per field and, after a field whose type or List element is a script record or schema type, that type's
+        // fields between `{` and `}` lines, to the nesting depth the entry bound reads.
+        private void AppendFieldForms(System.Text.StringBuilder form, GesTypeDefinitionNode record, int depth)
+        {
+            foreach (var field in record.Fields)
+            {
+                form.Append("field ").Append(field.Name).Append(' ').Append(field.TypeName);
+                if (field.ElementTypeName is { } element) form.Append(" of ").Append(element);
+                if (field.ListBound > 0) form.Append(field.ListExact ? " exactly " : " max ").Append(field.ListBound);
+                form.Append('\n');
+                var nestedName = field.ElementTypeName ?? field.TypeName;
+                if (depth >= 8 || !(module.TypeDefinitions.TryGetValue(nestedName, out var nested) || SchemaTypes().TryGetValue(nestedName, out nested))) continue;
+                form.Append("{\n");
+                AppendFieldForms(form, nested, depth + 1);
+                form.Append("}\n");
+            }
         }
 
         // The logical bytes of one entry of an internal type with its lists full (specs/HostRuntime.md#storage): 8, the key

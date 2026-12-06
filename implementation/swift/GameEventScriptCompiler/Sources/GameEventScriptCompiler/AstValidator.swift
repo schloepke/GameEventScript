@@ -227,18 +227,18 @@ final class GesAstValidator {
     static func trimmedHandleName(_ name: String) -> String { String(name.drop { $0 == "@" }) }
 
     // The first field of a stored record without a bounded size: an unbounded List, a Map, an External value or a record
-    // containing one. Script records hold only such fields through their declared types, so the check reads those.
+    // containing one. Script records and schema types hold only such fields through their declared types, so the check reads those.
     private func unstorableField(_ record: GesRecord, _ depth: Int = 0) -> String? {
         for field in record.fields {
             if field.computed != nil { continue }
             if field.isTypedList {
                 if field.listBound <= 0 { return field.name }
-                if let element = records[field.elementType!], depth > 8 || unstorableField(element, depth + 1) != nil { return field.name }
+                if let element = records[field.elementType!] ?? schemaTypes[field.elementType!], depth > 8 || unstorableField(element, depth + 1) != nil { return field.name }
                 continue
             }
             let type = field.type
             if ["list", "map", "Any", "handler", "message"].contains(type) || type.hasPrefix("map(") || type.hasPrefix("list(") { return field.name }
-            if let nested = records[type], depth > 8 || unstorableField(nested, depth + 1) != nil { return field.name }
+            if let nested = records[type] ?? schemaTypes[type], depth > 8 || unstorableField(nested, depth + 1) != nil { return field.name }
         }
         return nil
     }

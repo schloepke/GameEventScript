@@ -251,7 +251,9 @@ the complete key when it loads the Program ([HostRuntime](HostRuntime.md#interna
 The type hash is the [FNV-1a 64](Schemas.md#canonical-form) hash of the handle type's
 canonical form followed by one line per field of the state record, computed fields
 included, in declaration order: `field <name> <type>`, then ` of <element type>` for a
-typed List, then ` exactly <n>` or ` max <n>` for a bounded List, and a line feed. Hosts compare these hashes when several Programs
+typed List, then ` exactly <n>` or ` max <n>` for a bounded List, and a line feed. A field whose type, or whose
+List element type, is a record or schema type is followed by a `{` line, the lines of that type's fields in the same
+form and a `}` line, nested up to depth 8. Hosts compare these hashes when several Programs
 declare the same store and require equal entry sizes too ([HostRuntime](HostRuntime.md#storage)).
 
 The built-in handle type `Transaction` needs neither a `HandleType` nor a `StoreType`

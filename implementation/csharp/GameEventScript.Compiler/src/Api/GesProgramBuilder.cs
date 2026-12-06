@@ -212,7 +212,7 @@ public sealed class GesProgramBuilder
             errors.Add(conflictModule, $"Name '{conflictName}' is declared as both a predicate and a function", conflictName, GlobalDefinition, ValidatePredicateFunctionConflict, conflictNode);
         }
 
-        var handleTypes = BuildHandleTypeMap(modules, typeDefinitions, errors);
+        var handleTypes = BuildHandleTypeMap(modules, typeDefinitions, validationTypeDefinitions, schemaTypeNames, errors);
         GesAstValidator.ValidateModules(modules, callables, validationTypeDefinitions, constants, handleTypes, _enumerableHandleTypes, _handleAccess, GesHostLibrary.IsOffered(_externalTypeCatalog), schemaTypeNames, errors);
         _warnings = errors.Warnings.Count == 0 ? [] : [.. errors.Warnings];
 
@@ -409,7 +409,8 @@ public sealed class GesProgramBuilder
 
     // The declared handle types and the internal ones the sources declare with `handle` (specs/Language.md#internal-stores).
     // A root may be a declared type or another internal type; declarations resolve in any order.
-    private Dictionary<string, GesHandleType> BuildHandleTypeMap(IReadOnlyList<GesParsedScript> modules, Dictionary<string, GesTypeDefinitionNode> typeDefinitions, GesValidationErrors errors)
+    private Dictionary<string, GesHandleType> BuildHandleTypeMap(IReadOnlyList<GesParsedScript> modules, Dictionary<string, GesTypeDefinitionNode> typeDefinitions,
+        IReadOnlyDictionary<string, GesTypeDefinitionNode> validationTypes, HashSet<string> schemaTypeNames, GesValidationErrors errors)
     {
         var result = new Dictionary<string, GesHandleType>(_handleTypes, StringComparer.Ordinal);
         result.TryAdd(GesHandleType.TransactionTypeName, GesHandleType.Transaction);
@@ -433,7 +434,7 @@ public sealed class GesProgramBuilder
                     continue;
                 }
 
-                if (UnstorableField(record, typeDefinitions) is { } field)
+                if (UnstorableField(record, new StoredTypes(typeDefinitions, validationTypes, schemaTypeNames)) is { } field)
                 {
                     errors.Add(module, $"'@{name}' cannot store ':{definition.RecordTypeName}': its field '{field}' has no bounded size.", field, GesDiagnosticSymbolKind.Type, ValidateInvalidHandleDeclaration, definition);
                     continue;
@@ -506,9 +507,19 @@ public sealed class GesProgramBuilder
         return result;
     }
 
+    // The script records and the schema types a stored record's fields may name.
+    private readonly record struct StoredTypes(Dictionary<string, GesTypeDefinitionNode> Records, IReadOnlyDictionary<string, GesTypeDefinitionNode> ValidationTypes, HashSet<string> SchemaTypeNames)
+    {
+        public bool TryGetValue(string name, out GesTypeDefinitionNode type)
+        {
+            if (Records.TryGetValue(name, out type!)) return true;
+            return SchemaTypeNames.Contains(name) && ValidationTypes.TryGetValue(name, out type!);
+        }
+    }
+
     // The first field of a stored record without a bounded size: an unbounded List, a Map, an External value or a record
-    // containing one. Script records hold only such fields through their declared types, so the check reads those.
-    private static string? UnstorableField(GesTypeDefinitionNode record, Dictionary<string, GesTypeDefinitionNode> typeDefinitions, int depth = 0)
+    // containing one. Script records and schema types hold only such fields through their declared types, so the check reads those.
+    private static string? UnstorableField(GesTypeDefinitionNode record, StoredTypes typeDefinitions, int depth = 0)
     {
         foreach (var field in record.Fields)
         {

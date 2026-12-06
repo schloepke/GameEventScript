@@ -82,6 +82,37 @@ public sealed class GesSchemaTypeHintTests
         Assert.AreEqual(ships, EntryBytes(Set, Towers));
     }
 
+    // The store type hash covers the fields of a schema type a stored record names, as of a nested script record, so
+    // Programs compiled against schema sets that order a type's fields differently cannot share a store.
+    [TestMethod]
+    public void TheStoreTypeHashCoversSchemaTypeFields()
+    {
+        static ulong Hash(GesSchemaSet set)
+        {
+            var program = new GesProgramBuilder().WithHandleTypes(set.HandleTypes).AddScript(SlotScript).Compile();
+            var entry = program.Bindings.Entries.ToArray().First(entry => entry.Kind == GesBinaryBindKind.StoreType && program.StringConstants.Resolve(entry.Name) == "Slot");
+            return GesStoreTypeLayout.Read(entry.ArgumentNames).Hash;
+        }
+
+        var reordered = GesSchemaSet.Parse([new GesSchemaSource("ships.gess", Schemas.Replace(
+            "range: :Quantity(m) between 0m and 1000m step 1cm\n  hostile: :Boolean", "hostile: :Boolean\n  range: :Quantity(m) between 0m and 1000m step 1cm", StringComparison.Ordinal))]);
+        Assert.AreNotEqual(Hash(Set), Hash(reordered));
+    }
+
+    // A stored record may name a schema type only when the type's fields have a bounded size, as for a script record.
+    [TestMethod]
+    public void AStoredSchemaTypeNeedsBoundedFields()
+    {
+        var set = GesSchemaSet.Parse([new GesSchemaSource("open.gess", """
+            schema :Radar as { contacts: :List(:Boolean) }
+            schema :Tower as { radar: :Radar }
+            handle @Tower of :Tower with id :Number integer between 0 and 65535
+            """)]);
+        var builder = new GesProgramBuilder().WithHandleTypes(set.HandleTypes).AddScript(SlotScript);
+        var error = Assert.ThrowsExactly<GesCompileException>(() => builder.Compile());
+        Assert.AreEqual(GesDiagnosticCodes.ValidateInvalidHandleDeclaration, error.Diagnostics[0].Code);
+    }
+
     private const string SlotScript = "module main\nrecord :Slot as { radar: :Radar }\nhandle @Slot of :Slot with id :Number integer between 0 and 9\non Go { emit Out(entry: @Slot[:entryBytes]) }";
 
     private static readonly GesSchemaSet Towers = GesSchemaSet.Parse([new GesSchemaSource("towers.gess", """

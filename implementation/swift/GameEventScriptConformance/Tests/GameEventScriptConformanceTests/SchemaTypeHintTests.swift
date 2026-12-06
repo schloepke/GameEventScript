@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import GameEventScriptCompiler
-import GameEventScriptRuntime
 import XCTest
+
+@_spi(Compiler) @testable import GameEventScriptRuntime
 
 /// The schema types in scripts (specs/Schemas.md#schema-types-in-scripts) are covered by the Conformance suites
 /// compile.schema-types and runtime.schema-types; these tests cover what one schema set cannot declare there: several
@@ -68,6 +69,37 @@ final class SchemaTypeHintTests: XCTestCase {
         let towers = try Self.towers()
         XCTAssertGreaterThan(try entryBytes(ships), try entryBytes(towers))
         XCTAssertEqual(try entryBytes(ships, towers), try entryBytes(ships))
+    }
+
+    // The store type hash covers the fields of a schema type a stored record names, as of a nested script record, so
+    // Programs compiled against schema sets that order a type's fields differently cannot share a store.
+    func testTheStoreTypeHashCoversSchemaTypeFields() throws {
+        func hash(_ set: GesSchemaSet) throws -> UInt64 {
+            let program = try GesProgramBuilder().withHandleTypes(set.handleTypes).addScript(Self.slotScript).compile()
+            let entry = try XCTUnwrap(program.bindings.entries.first { $0.kind == .storeType && program.stringConstants[Int($0.name)] == "Slot" })
+            return GesStoreTypeLayout.read(entry.argumentNames).hash
+        }
+
+        let reordered = try GesSchemaSet(
+            parsing: Self.schemas.replacingOccurrences(
+                of: "range: :Quantity(m) between 0m and 1000m step 1cm\n  hostile: :Boolean",
+                with: "hostile: :Boolean\n  range: :Quantity(m) between 0m and 1000m step 1cm"
+            )
+        )
+        XCTAssertNotEqual(try hash(try GesSchemaSet(parsing: Self.schemas)), try hash(reordered))
+    }
+
+    // A stored record may name a schema type only when the type's fields have a bounded size, as for a script record.
+    func testAStoredSchemaTypeNeedsBoundedFields() throws {
+        let set = try GesSchemaSet(
+            parsing: """
+                schema :Radar as { contacts: :List(:Boolean) }
+                schema :Tower as { radar: :Radar }
+                handle @Tower of :Tower with id :Number integer between 0 and 65535
+                """
+        )
+        let builder = GesProgramBuilder().withHandleTypes(set.handleTypes).addScript(Self.slotScript)
+        XCTAssertEqual(try diagnostics { try builder.compile() }.first?.code, GesDiagnosticCodes.validateInvalidHandleDeclaration)
     }
 
     private static let slotScript = "module main\nrecord :Slot as { radar: :Radar }\nhandle @Slot of :Slot with id :Number integer between 0 and 9\non Go { emit Out(entry: @Slot[:entryBytes]) }"

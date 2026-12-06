@@ -252,18 +252,28 @@ extension GesCompiler {
     // records differ cannot share one store (specs/HostRuntime.md#storage).
     func storeTypeHash(_ type: GesHandleType) -> UInt64 {
         var form = type.canonicalForm
-        if let record = records[type.stateName] {
-            for field in record.fields {
-                form += "field " + field.name + " " + field.type
-                if let element = field.elementType { form += " of " + element }
-                if field.listBound > 0 { form += (field.listExact ? " exactly " : " max ") + String(field.listBound) }
-                form += "\n"
-            }
-        }
+        if let record = records[type.stateName] { appendFieldForms(&form, record, 0) }
         // FNV-1a 64 over the UTF-8 bytes, as the schema canonical hash.
         var hash: UInt64 = 14_695_981_039_346_656_037
         for byte in form.utf8 { hash = (hash ^ UInt64(byte)) &* 1_099_511_628_211 }
         return hash
+    }
+
+    // One line per field and, after a field whose type or List element is a script record or schema type, that type's
+    // fields between `{` and `}` lines, to the nesting depth the entry bound reads.
+    func appendFieldForms(_ form: inout String, _ record: GesRecord, _ depth: Int) {
+        for field in record.fields {
+            // A schema type field without a script type reads as `unknown` here and as empty in C#; the hash writes it empty.
+            form += "field " + field.name + " " + (field.type == "unknown" ? "" : field.type)
+            if let element = field.elementType { form += " of " + element }
+            if field.listBound > 0 { form += (field.listExact ? " exactly " : " max ") + String(field.listBound) }
+            form += "\n"
+            let nestedName = field.elementType ?? field.type
+            guard depth < 8, let nested = records[nestedName] ?? schemaTypes[nestedName] else { continue }
+            form += "{\n"
+            appendFieldForms(&form, nested, depth + 1)
+            form += "}\n"
+        }
     }
 
     // The logical bytes of one entry of an internal type with its lists full (specs/HostRuntime.md#storage): 8, the key

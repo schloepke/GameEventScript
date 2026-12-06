@@ -257,6 +257,24 @@ public sealed class GesTransactionTests
         Assert.ThrowsExactly<ArgumentException>(() => host.PrintStores(["Unit", "Unit"]));
     }
 
+    // The type hash covers the fields of a nested record, so Programs whose nested records differ cannot share a store.
+    [TestMethod]
+    public void LoadRejectsAStoreWhoseNestedRecordHasOtherFields()
+    {
+        static GameEventScriptProgram Compile(string field) => new GesProgramBuilder().AddScript($$"""
+            record :Inner as { {{field}}: :Number default 0 }
+            record :Slot as { inner: :Inner }
+            handle @Slot of :Slot with id :Number integer between 0 and 9
+            on Go { transaction { remove @Slot(1) } }
+            """).Compile();
+
+        var host = GameEventScriptHost.CreateBuilder().Build();
+        host.Load(Compile("a"));
+        host.Load(Compile("a"));
+        var error = Assert.ThrowsExactly<GesDynamicLinkException>(() => host.Load(Compile("b")));
+        Assert.AreEqual(GesDiagnosticCodes.LinkMismatchedStoreType, error.Diagnostic.Code);
+    }
+
     [TestMethod]
     public void LoadRejectsAnEntrySizeBelowTheKeyWithItsRoot()
     {

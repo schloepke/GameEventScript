@@ -304,3 +304,44 @@ error:
   endLine: 2
   endColumn: 50
 ```
+
+---
+
+## Test: a stored schema type needs bounded fields
+
+A field of an internal store's record may have a schema type only when its fields have a bounded size: `:Ship` holds a
+Map, so the store is rejected as for a script record holding one.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: stored-unbounded
+sources:
+  - name: stored-unbounded.ges
+    program: main
+handles:
+  schemas: ["schema :SensorContact as { range: :Quantity(m) between 0m and 1000m step 1cm, hostile: :Boolean }\nschema :Radar as { contacts: :List(:SensorContact) max 8 }\nschema :Escort as { leader: @Ship, scout: @Ship(:ShipView), wingmen: :List(@Ship) max 4 }\nschema :Ship as { speed: :Number integer between 0 and 100, radar: :Radar, escorts: :Map(@Ship -> :Escort) max 2, fast: :Boolean computed by speed > 50 }\nprojection :ShipView of :Ship as { speed }\nschema :Lonely as { value: :Number integer between 0 and 9 }\nhandle @Ship of :Ship with id :Number integer between 0 and 65535\n"]
+```
+
+### Source code under test
+
+```ges
+module main
+record :Slot as { ship: :Ship }
+handle @Slot of :Slot with id :Number integer between 0 and 9
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error:
+  phase: validate
+  code: validate.invalidHandleDeclaration
+  sourceName: stored-unbounded.ges
+  line: 3
+  column: 1
+  endLine: 3
+  endColumn: 62
+```

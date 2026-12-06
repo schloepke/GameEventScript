@@ -217,6 +217,27 @@ final class TransactionTests: XCTestCase {
         XCTAssertEqual(host.droppedWrites, 3)
     }
 
+    // The store type hash covers the fields of a nested record, so Programs that order them differently cannot share a store.
+    func testLoadRejectsAStoreWhoseNestedRecordHasOtherFields() throws {
+        func program(_ field: String) throws -> GameEventScriptProgram {
+            try GesProgramBuilder()
+                .addScript(
+                    """
+                    record :Inner as { \(field): :Number default 0 }
+                    record :Slot as { inner: :Inner }
+                    handle @Slot of :Slot with id :Number integer between 0 and 9
+                    on Go { transaction { remove @Slot(1) } }
+                    """
+                )
+                .compile()
+        }
+
+        let host = try GameEventScriptHost.makeBuilder().build()
+        _ = try host.load(try program("a"))
+        _ = try host.load(try program("a"))
+        XCTAssertThrowsError(try host.load(try program("b"))) { error in XCTAssertEqual((error as? GesDynamicLinkError)?.diagnostic.code, GesDiagnosticCodes.linkMismatchedStoreType) }
+    }
+
     func testLoadRejectsAnEntrySizeBelowTheKeyWithItsRoot() throws {
         // The validator knows only the part's own key; the root's 2 + 16 bytes are known once @Unit is linked.
         let program = try GesProgramBuilder()

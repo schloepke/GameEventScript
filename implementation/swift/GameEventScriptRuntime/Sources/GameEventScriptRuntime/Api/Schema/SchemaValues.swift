@@ -862,33 +862,54 @@ public enum GesSchemaValues {
     static func storedFields(_ schema: GesBoundSchema, _ value: GesValue) -> GesValue { schema.computed.isEmpty ? value : withoutComputed(schema.computed, value) }
 
     /// A value without the computed fields of the Records it holds, at every depth, by Record name; it applies no defaults
-    /// and checks nothing else.
+    /// and checks nothing else. A value that holds no such field is returned as it is, without a copy.
     static func withoutComputed(_ computedFields: [String: [GesSchemaComputedFieldInfo]], _ value: GesValue) -> GesValue {
-        if value.externalValue != nil { return value }
-        if value.valueKind == .list { return .list(value.asList.map { withoutComputed(computedFields, $0) }) }
-        guard let map = value.asMap else { return value }
-        guard let name = value.customTypeName else {
-            var entryKeys: [GesValue] = []
-            var entries: [GesValue] = []
-            entryKeys.reserveCapacity(map.length)
-            entries.reserveCapacity(map.length)
-            for index in 0..<map.length {
-                entryKeys.append(map.keyValue(at: index))
-                entries.append(withoutComputed(computedFields, map.value(at: index)))
+        stripped(computedFields, value) ?? value
+    }
+
+    // The value without computed fields, or nil when it holds none.
+    private static func stripped(_ computedFields: [String: [GesSchemaComputedFieldInfo]], _ value: GesValue) -> GesValue? {
+        if value.externalValue != nil { return nil }
+        if value.valueKind == .list {
+            let items = value.asList
+            var stored: [GesValue]?
+            for index in items.indices {
+                guard let item = stripped(computedFields, items[index]) else {
+                    stored?.append(items[index])
+                    continue
+                }
+                if stored == nil {
+                    stored = []
+                    stored!.reserveCapacity(items.count)
+                    stored!.append(contentsOf: items[items.startIndex..<index])
+                }
+                stored!.append(item)
             }
-            // The keys are those of a Map, so they stay distinct.
-            return (try? GesValue.map(keyValues: entryKeys, values: entries)) ?? value
+            return stored.map { .list($0) }
         }
-        let computed = computedFields[name]
+        guard let map = value.asMap else { return nil }
+        let name = value.customTypeName
+        let computed = name.flatMap { computedFields[$0] }
+        var values: [GesValue]?
         var keys: [String] = []
-        var values: [GesValue] = []
-        keys.reserveCapacity(map.length)
-        values.reserveCapacity(map.length)
+        var entryKeys: [GesValue] = []
         for index in 0..<map.length {
-            let key = map.key(at: index)
-            if let computed, computed.contains(where: { GesText.scalarEqual($0.name, key) }) { continue }
-            keys.append(key)
-            values.append(withoutComputed(computedFields, map.value(at: index)))
+            let dropped = computed?.contains { GesText.scalarEqual($0.name, map.key(at: index)) } ?? false
+            let entry = dropped ? nil : stripped(computedFields, map.value(at: index))
+            if values == nil {
+                if !dropped && entry == nil { continue }
+                // The first change: the entries before it stay as they were.
+                values = (0..<index).map { map.value(at: $0) }
+                if name == nil { entryKeys = (0..<index).map { map.keyValue(at: $0) } } else { keys = (0..<index).map { map.key(at: $0) } }
+            }
+            if dropped { continue }
+            values!.append(entry ?? map.value(at: index))
+            if name == nil { entryKeys.append(map.keyValue(at: index)) } else { keys.append(map.key(at: index)) }
+        }
+        guard let values else { return nil }
+        guard let name else {
+            // The keys are those of a Map, so they stay distinct.
+            return try? GesValue.map(keyValues: entryKeys, values: values)
         }
         return .record(typeName: name, keys: keys, values: values)
     }

@@ -295,6 +295,49 @@ final class SubscriptionTests: XCTestCase {
         XCTAssertFalse(try GameEventScriptHost.makeBuilder().build().acceptSubscription(try Self.store()), "A type without a route is not accepted.")
     }
 
+    // An acceptance runs outside any handler, so a failing listing or an entry that does not fit the view reaches the
+    // observer instead of escaping the pump, and the entry does not become a member.
+    func testAFaultWhileAnAcceptanceTakesTheMembershipReachesTheObserver() throws {
+        let types = try GesSchemaSet(sources: [GesSchemaSource(name: "strong.gess", text: Self.strong)]).handleTypes
+        let cache = Cache()
+        let observer = Errors()
+        let host = try GameEventScriptHost.makeBuilder().withHandleResolver(cache, for: types[0]).withChangeRoute(Route(), for: types[0]).withRuntimeObserver(observer).build()
+        _ = try host.load(
+            GesProgramBuilder().withHandleTypes(types, access: .cached).addScript(
+                """
+                module main
+                on Go {
+                  subscribe @Target
+                  emit on every creation of @Target(:Strong) as entered named 'enter' Entered(target: entered)
+                }
+                on Entered(target as @Target(:Strong)) { emit Out(value: 'enter') }
+                """
+            ).compile()
+        )
+        _ = try host.startForTest()
+        let seen = try listen(host)
+        try send(host, "Go")
+
+        cache.held[try target(4)] = contact("Bravo", 80)
+        cache.listingFails = true
+        XCTAssertTrue(host.acceptSubscription(try Self.store()))
+        _ = try host.runToCompletion()
+        XCTAssertEqual(observer.codes, ["runtime.handleResolveFailed"])
+
+        cache.listingFails = false
+        cache.held[try target(4)] = contact("Bravo", 500)
+        XCTAssertTrue(host.acceptSubscription(try Self.store()))
+        _ = try host.runToCompletion()
+        XCTAssertEqual(observer.codes, ["runtime.handleResolveFailed", "runtime.invalidHandleState"])
+        XCTAssertEqual(seen.seen, [])
+
+        // Neither acceptance made the entry a member, so its reported change into the view enters it.
+        cache.held[try target(4)] = contact("Bravo", 80)
+        try host.reportChanges([.init(kind: .changed, handle: target(4))])
+        _ = try host.runToCompletion()
+        XCTAssertEqual(seen.seen, ["enter"])
+    }
+
     private func target(_ id: Int64) throws -> GesHandle { try GesHandle(typeName: "Target", id: .integer(id)) }
 
     private func contact(_ label: String, _ strength: Int64) -> GesValue { .record(typeName: "Contact", [("label", .text(label)), ("strength", .integer(strength))]) }
@@ -392,7 +435,12 @@ final class SubscriptionTests: XCTestCase {
 
         func contains(_ handle: GesHandle) throws -> Bool? { held[try GesHandle(typeName: "Target", id: handle.id)] != nil }
 
-        func handles(root: GesHandle?) throws -> [GesHandle]? { held.keys.sorted() }
+        var listingFails = false
+
+        func handles(root: GesHandle?) throws -> [GesHandle]? {
+            if listingFails { throw Offline() }
+            return held.keys.sorted()
+        }
     }
 
     private final class Owner: GesHandleResolver {

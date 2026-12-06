@@ -90,7 +90,7 @@ final class GesInternalStore: GesHandleResolver {
             let alternatives = schema.fields.first { $0.name == name }!.alternatives
             return alternatives.count == 1 && alternatives[0].kind == .list ? alternatives[0].max ?? 0 : 0
         }
-        computed = Self.reachedComputed(schema)
+        computed = Self.reachedComputed(type, schema)
         columns = [[GesValue]](repeating: [], count: names.count)
         hasDefaults = true
     }
@@ -251,11 +251,13 @@ final class GesInternalStore: GesHandleResolver {
         }
     }
 
-    // The computed fields of the declarations a state schema reaches, by name; nil when none has any.
-    private static func reachedComputed(_ schema: GesResolvedDeclaration) -> [String: [GesSchemaComputedFieldInfo]]? {
+    // The computed fields of the declarations a state schema reaches, by name; nil when none has any. Reaching fails only on
+    // conflicting parameters, which binding the type already rejected; should it fail, every declaration of the type counts,
+    // so that no computed field stays in a stored state.
+    private static func reachedComputed(_ type: GesHandleType, _ schema: GesResolvedDeclaration) -> [String: [GesSchemaComputedFieldInfo]]? {
         var declarations: [GesResolvedDeclaration] = []
         var reached: [String: GesSchemaTypeSyntax] = [:]
-        try? GesSchemaCanonical.reach(schema, &declarations, &reached)
+        do { try GesSchemaCanonical.reach(schema, &declarations, &reached) } catch { declarations = Array(type.declarations.values) }
         var computed: [String: [GesSchemaComputedFieldInfo]] = [:]
         for declaration in declarations where !declaration.computed.isEmpty { computed[declaration.name] = declaration.computed.map(GesSchemaComputedFieldInfo.init) }
         return computed.isEmpty ? nil : computed

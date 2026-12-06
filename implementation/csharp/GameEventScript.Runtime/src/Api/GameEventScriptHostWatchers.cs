@@ -372,8 +372,12 @@ public sealed partial class GameEventScriptHost
         if (!HandleResolvers.TryGetValue(typeName, out var binding)) return null;
         IReadOnlyList<GesHandle>? handles;
         try { handles = GesHandleStates.Handles(binding, null); }
-        catch (GesFatalRuntimeException) { throw; }
-        catch (Exception) { handles = null; }
+        catch (GesFatalRuntimeException exception) when (_activeHandler is null)
+        {
+            // Outside a handler the fault reaches the observer, as in InView.
+            RecordRuntimeError(exception.Diagnostic);
+            return null;
+        }
         if (handles is null) return null;
         var members = new SortedSet<GesHandle>();
         for (var index = 0; index < handles.Count; index++)

@@ -421,8 +421,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   commits only the stored fields at every depth (specs/HostRuntime.md#resolvers).
 - Host states read through a network cache now have their computed fields too: the cache keeps an entry's stored
   fields and the receiving host adds the computed ones, instead of failing with `runtime.invalidHandleState`. A resolver
-  fault while the host applies reported changes outside a handler reaches the runtime observer in C# as in Swift,
-  instead of escaping the pump.
+  fault while the host applies reported changes or an accepted subscription outside a handler, from reading an entry
+  or from listing the store, reaches the runtime observer in both ports, instead of escaping the pump or being dropped.
 - `a default b` evaluates `b` only when `a` has no value, and a chain stops at the first operand with a value, so an
   unchosen fallback no longer draws random numbers, sends, or calls extensions or functions; the guarded choice and its
   `otherwise` were already lazy (specs/Language.md#presence-and-emptiness). A literal fallback, a negated number literal

@@ -956,44 +956,72 @@ public static class GesSchemaValues
     internal static GesValue StoredFields(GesBoundSchema schema, GesValue value) => schema.Computed.Count == 0 ? value : WithoutComputed(schema.Computed, value);
 
     // A value without the computed fields of the Records it holds, at every depth, by Record name; it applies no defaults and
-    // checks nothing else.
+    // checks nothing else. A value that holds no such field is returned as it is, without a copy.
     internal static GesValue WithoutComputed(IReadOnlyDictionary<string, GesResolvedComputed[]> computedFields, GesValue value)
     {
         if (value.ExternalValue is not null) return value;
         if (value.ValueKind == GesBytecodeTypeKind.List)
         {
             var items = value.AsList();
-            var stored = new GesValue[items.Length];
-            for (var index = 0; index < stored.Length; index++) stored[index] = WithoutComputed(computedFields, items[index]);
-            return GesValue.GesList(stored);
+            GesValue[]? stored = null;
+            for (var index = 0; index < items.Length; index++)
+            {
+                var item = WithoutComputed(computedFields, items[index]);
+                if (stored is null && ReferenceEquals(item.ObjectValue, items[index].ObjectValue)) continue;
+                if (stored is null)
+                {
+                    stored = new GesValue[items.Length];
+                    for (var copied = 0; copied < index; copied++) stored[copied] = items[copied];
+                }
+
+                stored[index] = item;
+            }
+
+            return stored is null ? value : GesValue.GesList(stored);
         }
 
         if (value.AsMap() is not { } map) return value;
-        if (value.CustomTypeName is not { } name)
-        {
-            var entryKeys = new GesValue[map.Length];
-            var entries = new GesValue[map.Length];
-            for (var index = 0; index < map.Length; index++)
-            {
-                entryKeys[index] = map.KeyValueAt(index);
-                entries[index] = WithoutComputed(computedFields, map.ValueAt(index));
-            }
-
-            return GesValue.GesMapOfKeys(entryKeys, entries);
-        }
-
-        computedFields.TryGetValue(name, out var computed);
-        var keys = new List<string>(map.Length);
-        var values = new List<GesValue>(map.Length);
+        var name = value.CustomTypeName;
+        var computed = name is null ? null : computedFields.GetValueOrDefault(name);
+        List<GesValue>? values = null;
+        List<string>? keys = null;
+        GesValue[]? entryKeys = null;
         for (var index = 0; index < map.Length; index++)
         {
-            var key = map.KeyAt(index);
-            if (computed is not null && Array.Exists(computed, field => field.Name == key)) continue;
-            keys.Add(key);
-            values.Add(WithoutComputed(computedFields, map.ValueAt(index)));
+            var key = name is null ? null : map.KeyAt(index);
+            var dropped = computed is not null && IsComputed(computed, key!);
+            var entry = dropped ? default : WithoutComputed(computedFields, map.ValueAt(index));
+            if (values is null && !dropped && ReferenceEquals(entry.ObjectValue, map.ValueAt(index).ObjectValue)) continue;
+            if (values is null)
+            {
+                // The first change: the entries before it stay as they were.
+                values = new List<GesValue>(map.Length);
+                if (name is null) entryKeys = new GesValue[map.Length];
+                else keys = new List<string>(map.Length);
+                for (var copied = 0; copied < index; copied++)
+                {
+                    values.Add(map.ValueAt(copied));
+                    if (entryKeys is not null) entryKeys[copied] = map.KeyValueAt(copied);
+                    else keys!.Add(map.KeyAt(copied));
+                }
+            }
+
+            if (dropped) continue;
+            values.Add(entry);
+            if (entryKeys is not null) entryKeys[index] = map.KeyValueAt(index);
+            else keys!.Add(key!);
         }
 
-        return GesValue.GesRecord(name, keys.ToArray(), values.ToArray());
+        if (values is null) return value;
+        return name is null ? GesValue.GesMapOfKeys(entryKeys!, values.ToArray()) : GesValue.GesRecord(name, keys!.ToArray(), values.ToArray());
+    }
+
+    // Whether a Record key names one of its computed fields; a loop, so that no closure is allocated per entry.
+    private static bool IsComputed(GesResolvedComputed[] computed, string key)
+    {
+        for (var index = 0; index < computed.Length; index++)
+            if (string.Equals(computed[index].Name, key, StringComparison.Ordinal)) return true;
+        return false;
     }
 
     // Adds the computed fields in order, each reading the fields and the computed fields before it, as a script record does.

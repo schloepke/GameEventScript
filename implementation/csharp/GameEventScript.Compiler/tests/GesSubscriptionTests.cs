@@ -318,6 +318,47 @@ public sealed class GesSubscriptionTests
         Assert.IsFalse(GameEventScriptHost.CreateBuilder().Build().AcceptSubscription(Store), "A type without a route is not accepted.");
     }
 
+    // An acceptance runs outside any handler, so a failing listing or an entry that does not fit the view reaches the
+    // observer instead of escaping the pump, and the entry does not become a member.
+    [TestMethod]
+    public void AFaultWhileAnAcceptanceTakesTheMembershipReachesTheObserver()
+    {
+        var types = GesSchemaSet.Parse([new GesSchemaSource("strong.gess", Strong)]).HandleTypes;
+        var cache = new Cache();
+        var observer = new Errors();
+        var host = GameEventScriptHost.CreateBuilder().WithHandleResolver(types[0], cache).WithChangeRoute(types[0], new Route()).WithRuntimeObserver(observer).Build();
+        host.Load(new GesProgramBuilder().WithHandleTypes(types, GesHandleAccess.Cached).AddScript("""
+            module main
+            on Go {
+              subscribe @Target
+              emit on every creation of @Target(:Strong) as entered named 'enter' Entered(target: entered)
+            }
+            on Entered(target as @Target(:Strong)) { emit Out(value: 'enter') }
+            """).Compile());
+        Assert.AreEqual(GesStartState.Ready, host.Start().State);
+        var seen = Listen(host);
+        Send(host, "Go");
+
+        cache.Held[Id(4)] = Contact("Bravo", 80);
+        cache.ListingFails = true;
+        Assert.IsTrue(host.AcceptSubscription(Store));
+        host.RunToCompletion();
+        CollectionAssert.AreEqual(new[] { "runtime.handleResolveFailed" }, observer.Codes);
+
+        cache.ListingFails = false;
+        cache.Held[Id(4)] = GesValue.GesRecord("Contact", ("label", GesValue.GesText("Bravo")), ("strength", GesValue.GesInteger(500)));
+        Assert.IsTrue(host.AcceptSubscription(Store));
+        host.RunToCompletion();
+        CollectionAssert.AreEqual(new[] { "runtime.handleResolveFailed", "runtime.invalidHandleState" }, observer.Codes);
+        Assert.IsEmpty(seen);
+
+        // Neither acceptance made the entry a member, so its reported change into the view enters it.
+        cache.Held[Id(4)] = Contact("Bravo", 80);
+        host.ReportChanges([new(GesHandleChangeKind.Changed, Target(4))]);
+        host.RunToCompletion();
+        CollectionAssert.AreEqual(new[] { "enter" }, seen);
+    }
+
     private static GesHandle Target(long id) => GesHandle.Create("Target", Id(id));
 
     private static GesValue Id(long id) => GesValue.GesInteger(id);
@@ -413,7 +454,10 @@ public sealed class GesSubscriptionTests
 
         public bool? Contains(GesHandle handle) => Held.ContainsKey(handle.Id);
 
-        public IReadOnlyList<GesHandle>? Handles(GesHandle? root) => [.. Held.Keys.Select(id => GesHandle.Create("Target", id))];
+        public bool ListingFails { get; set; }
+
+        public IReadOnlyList<GesHandle>? Handles(GesHandle? root)
+            => ListingFails ? throw new InvalidOperationException("The listing fails.") : [.. Held.Keys.Select(id => GesHandle.Create("Target", id))];
     }
 
     private sealed class Owner : IGesHandleResolver

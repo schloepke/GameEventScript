@@ -1883,12 +1883,7 @@ extension GameEventScriptHost {
             if state.notVisible { return nil }
             return try !state.state.isNothing && !GesSchemaValues.project(view.declaration, state.state).isNothing
         } catch let fault as any GesFatalRuntimeError {
-            // A fatal fault fails the running handler as it would a read.
-            if activeHandler != nil {
-                if pendingFault == nil { pendingFault = GesRuntimeError(diagnostic: fault.diagnostic) }
-            } else {
-                observer?.runtimeError(fault.diagnostic)
-            }
+            watchFault(fault)
             return nil
         } catch {
             record(
@@ -1905,10 +1900,29 @@ extension GameEventScriptHost {
 
     // The entries of a store that pass a filtered projection's rules; nil when the store cannot list its entries.
     private func storeMembers(_ typeName: String, _ view: GesSchema) -> Set<GesHandle>? {
-        guard let binding = handleResolvers[typeName], let handles = try? GesHandleStates.handles(binding, nil) else { return nil }
+        guard let binding = handleResolvers[typeName] else { return nil }
+        let handles: [GesHandle]
+        do {
+            guard let listed = try GesHandleStates.handles(binding, nil) else { return nil }
+            handles = listed
+        } catch {
+            // The listing wraps every resolver error into a fatal fault.
+            if let fault = error as? any GesFatalRuntimeError { watchFault(fault) }
+            return nil
+        }
         var members = Set<GesHandle>()
         for handle in handles where inView(typeName, view, handle) == true { members.insert(handle.withView(.nothing, "")) }
         return members
+    }
+
+    // A fatal fault while a watch's membership is derived fails the running handler as it would a read; outside a handler,
+    // such as while reported changes apply, it reaches the observer.
+    private func watchFault(_ fault: any GesFatalRuntimeError) {
+        if activeHandler != nil {
+            if pendingFault == nil { pendingFault = GesRuntimeError(diagnostic: fault.diagnostic) }
+        } else {
+            observer?.runtimeError(fault.diagnostic)
+        }
     }
 
     // Re-derives the membership of the filtered watches of a cached type that an accepted subscription covers, from what the

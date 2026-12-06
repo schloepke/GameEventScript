@@ -90,6 +90,7 @@ Guides explain usage and may simplify presentation. The linked normative specifi
 | [Platform support](guide/distribution/Platforms.md) | Toolchain requirements, actual CI coverage and evidence required for release claims. |
 | [Changelog](../CHANGELOG.md) | User-visible changes and migration guidance. |
 | [0.4.0 closing review](development/Release040Review.md) | Recorded limitations and publication gates for release 0.4.0. |
+| [Host data read performance](development/HostDataReadPerformance.md) | The Swift compute regression since 0.5.0, why the gates missed it, read costs per host data path and ordered proposals. |
 | [Numeric text roundtrip gate](../conformance/cross-language/NumberTextRoundtrip.md) | Exact Number, Quantity and Percentage text exchange between C# and Swift. |
 | [Product JSON roundtrip gate](../conformance/cross-language/MessageJsonRoundtrip.md) | Ordered message/value interchange checked against independent Markdown oracles. |
 

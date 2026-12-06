@@ -1,0 +1,313 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+
+import ConformanceInstrumentation
+import GameEventScriptCompiler
+@_spi(Syntax) import GameEventScriptSyntax
+import XCTest
+
+@testable import GameEventScriptRuntime
+
+/// The cost of reading host data in a handler, per path (docs/development/HostDataReadPerformance.md): an external value
+/// with getters, a handle an external resolver answers with a Record, an internal store the host writes each frame and a
+/// message argument carrying the Record. Each handler reads five numeric fields, one of a nested record and one computed;
+/// the data changes every frame. The allocation counts per handler are ratchets; times are printed, not asserted. Mirrors
+/// the C# tests.
+final class HostDataReadBenchmarkTests: XCTestCase {
+    private static let warmupFrames = 300
+    private static let measuredFrames = 3000
+
+    private enum Path: String, CaseIterable {
+        case external
+        case resolver
+        case store
+        case argument
+    }
+
+    private static let read = "let sum be body.position.x + body.position.y + body.speed + body.heading + body.energy"
+
+    nonisolated(unsafe) private static let externalCatalog: GesDeclaredExternalTypeCatalog = {
+        try! GesDeclaredExternalTypeCatalog([BodyValue.definition, VecValue.definition])
+    }()
+
+    // Upper bounds of the allocations per handler of each path and number of handlers, read minus nothing. A path that
+    // allocates less lowers its bound in the same change.
+    private static let allocationBudgets: [Path: Double] = [.external: 2, .resolver: 264, .store: 4, .argument: 0]
+
+    func testHostDataReadCostPerPath() throws {
+        #if !canImport(Darwin)
+            throw XCTSkip("The allocation counter uses libmalloc.")
+        #else
+            guard ges_allocation_install(), ges_allocation_controls() else { throw XCTSkip("The allocation counter is not available.") }
+            var lines: [String] = []
+            var failures: [String] = []
+            for path in Path.allCases {
+                for handlers in [1, 3] {
+                    let nothing = try measure(path, handlers: handlers, reads: false)
+                    let reads = try measure(path, handlers: handlers, reads: true)
+                    let perHandler = Double(handlers * Self.measuredFrames)
+                    let microseconds = Double(reads.nanoseconds &- min(reads.nanoseconds, nothing.nanoseconds)) / perHandler / 1000
+                    let allocations = Double(Int64(reads.allocations) - Int64(nothing.allocations)) / perHandler
+                    let bytes = Double(Int64(reads.bytes) - Int64(nothing.bytes)) / perHandler
+                    let base = Double(nothing.nanoseconds) / perHandler / 1000
+                    lines.append(
+                        "\(path.rawValue) x\(handlers): nothing \(format(base)) µs, reads +\(format(microseconds)) µs, +\(format(allocations)) allocations, +\(format(bytes)) bytes per handler"
+                    )
+                    if allocations > Self.allocationBudgets[path]! {
+                        failures.append("\(path.rawValue) x\(handlers): \(format(allocations)) allocations per handler exceed \(Self.allocationBudgets[path]!)")
+                    }
+                }
+            }
+            print("Host data reads per handler (Swift):\n" + lines.joined(separator: "\n"))
+            XCTAssertEqual(failures, [])
+        #endif
+    }
+
+    // The steps of one resolve of a Record answer, timed apart: what `GesHandleStates.check` does with a Record today.
+    func testResolveStepBreakdown() throws {
+        #if !canImport(Darwin)
+            throw XCTSkip("The allocation counter uses libmalloc.")
+        #else
+            guard ges_allocation_install(), ges_allocation_controls() else { throw XCTSkip("The allocation counter is not available.") }
+            let type = try XCTUnwrap(try GesSchemaSet(parsing: Self.schemas).handleTypes.first { $0.name == "Bot" })
+            let declaration = try XCTUnwrap(type.resolved.state)
+            let record = Self.body(tick: 7)
+            let text = try GesDocument(GesSchemaValues.shapeDocuments(declaration, record, type.declarations)).text()
+            let syntax = GesDocumentReader.read(text)
+            let value = try GesDocumentReading.read(syntax).0
+            let chosen = try GesSchemaDocumentCheck.choosing(syntax, declaration, nil).chosen
+            let shaped = GesSchemaValues.documentShapes(declaration, value, chosen: chosen)
+            let rounds = 3000
+            var lines: [String] = []
+
+            func step(_ name: String, _ body: () throws -> Void) rethrows {
+                for _ in 0..<300 { try body() }
+                let start = ges_monotonic_nanoseconds()
+                XCTAssertTrue(ges_allocation_begin())
+                for _ in 0..<rounds { try body() }
+                let sample = ges_allocation_end()
+                let elapsed = ges_monotonic_nanoseconds() - start
+                lines.append(
+                    "\(name): \(format(Double(elapsed) / Double(rounds) / 1000)) µs, \(format(Double(sample.allocations) / Double(rounds))) allocations, \(format(Double(sample.bytes) / Double(rounds))) bytes"
+                )
+            }
+
+            try step("print shapes") { _ = GesSchemaValues.shapeDocuments(declaration, record, type.declarations) }
+            try step("print text") { _ = try GesDocument(GesSchemaValues.shapeDocuments(declaration, record, type.declarations)).text() }
+            step("read syntax") { _ = GesDocumentReader.read(text) }
+            try step("read values") { _ = try GesDocumentReading.read(syntax) }
+            try step("document check") { _ = try GesSchemaDocumentCheck.choosing(syntax, declaration, nil) }
+            step("document shapes") { _ = GesSchemaValues.documentShapes(declaration, value, chosen: chosen) }
+            try step("normalize, defaults") { _ = try GesSchemaValues.normalizeState(declaration, shaped, "", type.declarations, derive: false) }
+            try step("normalize, computed") { _ = try GesSchemaValues.normalizeState(declaration, shaped, "", type.declarations, derive: true) }
+            print("Resolve steps of one Record answer (Swift):\n" + lines.joined(separator: "\n"))
+        #endif
+    }
+
+    private static let schemas = """
+        schema :Vec as {
+          x: :Number between -100000 and 100000 step 0.01
+          y: :Number between -100000 and 100000 step 0.01
+        }
+        schema :Body as {
+          position: :Vec
+          speed: :Number between 0 and 100000 step 0.01
+          heading: :Number between 0 and 360 step 0.01
+          mass: :Number between 0 and 1000 step 0.01
+          energy: :Number computed by speed * mass
+        }
+        handle @Bot of :Body with id :Number integer between 0 and 65535
+        """
+
+    private static let records = """
+        record :Vec as { x: :Number default 0, y: :Number default 0 }
+        record :Body as {
+          position: :Vec default :Vec(x: 0, y: 0)
+          speed: :Number default 0
+          heading: :Number default 0
+          mass: :Number default 2
+          energy: :Number computed by speed * mass
+        }
+        """
+
+    private func script(_ path: Path, handlers: Int, reads: Bool) -> String {
+        var lines = ["module main"]
+        let parameter: String
+        switch path {
+        case .external:
+            parameter = "body as :XBody"
+        case .resolver:
+            parameter = "body as @Bot"
+        case .store:
+            lines.append(Self.records)
+            lines.append("handle @Bot of :Body with id :Number integer between 0 and 65535")
+            lines.append(
+                "on Write(x as :Number, y as :Number, speed as :Number, heading as :Number) { transaction { set @Bot(1).position to :Vec(x: x, y: y)\nset @Bot(1).speed to speed\nset @Bot(1).heading to heading } }"
+            )
+            parameter = "body as @Bot"
+        case .argument:
+            lines.append(Self.records)
+            parameter = "body as :Body"
+        }
+        lines.append("on Probe(\(parameter)) { \(Self.read)\nemit Out(value: sum) }")
+        for _ in 0..<handlers {
+            lines.append(reads ? "on Read(\(parameter)) { \(Self.read)\nif sum < 0 { emit Out(value: sum) } }" : "on Read(\(parameter)) { if 1 < 0 { emit Out(value: 0) } }")
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    private struct Sample {
+        var nanoseconds: UInt64
+        var allocations: UInt64
+        var bytes: UInt64
+    }
+
+    private func measure(_ path: Path, handlers: Int, reads: Bool) throws -> Sample {
+        let builder = GesProgramBuilder()
+        let hostBuilder = GameEventScriptHost.makeBuilder()
+        let resolver = Resolver()
+        let external = BodyValue()
+        switch path {
+        case .external:
+            builder.withExternalTypeCatalog(Self.externalCatalog)
+        case .resolver:
+            let set = try GesSchemaSet(parsing: Self.schemas)
+            builder.withHandleTypes(set.handleTypes, access: .unknown)
+            try hostBuilder.withHandleResolver(resolver, for: try XCTUnwrap(set.handleTypes.first { $0.name == "Bot" }))
+        case .store, .argument:
+            break
+        }
+        let program = try builder.addScript(script(path, handlers: handlers, reads: reads)).compile()
+        let host = try hostBuilder.build()
+        _ = try host.load(program)
+        _ = try host.startForTest()
+        let out = Out()
+        _ = try host.subscribe(.init(name: "Out", parameters: ["value"]), handler: out)
+        let handle = try GesHandle(typeName: "Bot", id: .integer(1))
+        var tick: Int64 = 0
+
+        func argument() throws -> GesMessageArgument {
+            switch path {
+            case .external: try GesMessageArgument(name: "body", value: .external(external))
+            case .resolver, .store: try GesMessageArgument(name: "body", value: .handle(handle))
+            case .argument: try GesMessageArgument(name: "body", value: Self.body(tick: tick, energy: true))
+            }
+        }
+
+        func frame(_ name: String) throws {
+            tick += 1
+            resolver.tick = tick
+            external.tick = tick
+            if path == .store {
+                let state = Self.state(tick)
+                let arguments = try [("x", state.x), ("y", state.y), ("speed", state.speed), ("heading", state.heading)].map { try GesMessageArgument(name: $0.0, value: .float($0.1)) }
+                _ = try host.receive(GameEventScriptMessage(name: "Write", arguments: arguments))
+            }
+            _ = try host.receive(GameEventScriptMessage(name: name, arguments: [try argument()]))
+            _ = try host.runToCompletion()
+        }
+
+        try frame("Probe")
+        let state = Self.state(tick)
+        XCTAssertEqual(out.values, [state.x + state.y + state.speed + state.heading + state.speed * 2], "\(path)")
+        for _ in 0..<Self.warmupFrames { try frame("Read") }
+        let start = ges_monotonic_nanoseconds()
+        XCTAssertTrue(ges_allocation_begin())
+        for _ in 0..<Self.measuredFrames { try frame("Read") }
+        let sample = ges_allocation_end()
+        let elapsed = ges_monotonic_nanoseconds() - start
+        XCTAssertTrue(sample.valid)
+        XCTAssertEqual(out.values.count, 1, "\(path)")
+        return Sample(nanoseconds: elapsed, allocations: sample.allocations, bytes: sample.bytes)
+    }
+
+    private static func state(_ tick: Int64) -> (x: Double, y: Double, speed: Double, heading: Double) {
+        (Double(tick % 1000), Double((tick * 3) % 1000), Double(tick % 100), Double(tick % 360))
+    }
+
+    // A resolver answers the stored fields and the host derives the computed one; a message argument is a value the host
+    // builds without a constructor, so it carries the computed field itself.
+    private static func body(tick: Int64, energy: Bool = false) -> GesValue {
+        let state = state(tick)
+        var fields: [(String, GesValue)] = [
+            ("position", .record(typeName: "Vec", [("x", .float(state.x)), ("y", .float(state.y))])), ("speed", .float(state.speed)), ("heading", .float(state.heading)),
+            ("mass", .float(2)),
+        ]
+        if energy { fields.append(("energy", .float(state.speed * 2))) }
+        return .record(typeName: "Body", fields)
+    }
+
+    private func format(_ value: Double) -> String {
+        let scaled = (value * 100).rounded() / 100
+        return "\(scaled)"
+    }
+
+    private final class Resolver: GesHandleResolver {
+        var tick: Int64 = 0
+
+        func resolve(_ call: GesHandleResolveCall) throws { try call.setState(HostDataReadBenchmarkTests.body(tick: tick)) }
+
+        func handles(root: GesHandle?) throws -> [GesHandle]? { nil }
+    }
+
+    private final class VecValue: GesExternalValue {
+        nonisolated(unsafe) static let definition = try! GesExternalTypeDefinition(name: "XVec", fields: [.init(name: "x", kind: .float), .init(name: "y", kind: .float)], constructors: [])
+        var x = 0.0
+        var y = 0.0
+
+        var definition: GesExternalTypeDefinition { Self.definition }
+
+        func field(_ name: String) throws -> GesValue? {
+            switch name {
+            case "x": .float(x)
+            case "y": .float(y)
+            default: nil
+            }
+        }
+    }
+
+    // The getters read the host's current object; the computed field is a getter too.
+    private final class BodyValue: GesExternalValue {
+        nonisolated(unsafe) static let definition = try! GesExternalTypeDefinition(
+            name: "XBody",
+            fields: [
+                .init(name: "position", typeName: "XVec"), .init(name: "speed", kind: .float), .init(name: "heading", kind: .float), .init(name: "mass", kind: .float),
+                .init(name: "energy", kind: .float),
+            ],
+            constructors: []
+        )
+        let position = VecValue()
+        var tick: Int64 = 0 {
+            didSet {
+                let state = HostDataReadBenchmarkTests.state(tick)
+                position.x = state.x
+                position.y = state.y
+                speed = state.speed
+                heading = state.heading
+            }
+        }
+
+        var speed = 0.0
+        var heading = 0.0
+        let mass = 2.0
+
+        var definition: GesExternalTypeDefinition { Self.definition }
+
+        func field(_ name: String) throws -> GesValue? {
+            switch name {
+            case "position": .external(position)
+            case "speed": .float(speed)
+            case "heading": .float(heading)
+            case "mass": .float(mass)
+            case "energy": .float(speed * mass)
+            default: nil
+            }
+        }
+    }
+
+    private final class Out: GesNativeMessageHandler {
+        var values: [Double] = []
+
+        func handle(_ message: GameEventScriptMessage, context: GesContext) throws { values.append(message.arguments.getAsNumber(0)) }
+    }
+}

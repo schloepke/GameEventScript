@@ -373,6 +373,20 @@ public sealed class GesHostBuilder
     }
 
     private long _storageLimit;
+    private bool _modelChecks;
+
+    /// <summary>
+    /// Configures whether subsequently built hosts check the model answers of resolvers
+    /// (<see cref="GesHandleResolveCall.SetState(IGesModel)"/>) like Record answers, against the schema rules, instead of
+    /// trusting them (specs/HostRuntime.md#model-answers). Off by default; turn it on while testing a resolver.
+    /// </summary>
+    /// <param name="enabled">Whether to check model answers.</param>
+    /// <returns>This builder.</returns>
+    public GesHostBuilder WithModelChecks(bool enabled = true)
+    {
+        _modelChecks = enabled;
+        return this;
+    }
 
     /// <summary>
     /// Configures the storage limit of subsequently built hosts: the logical bytes all internal stores may hold together
@@ -429,7 +443,7 @@ public sealed class GesHostBuilder
         else
             random = GesRandomGenerator.CreateForHost(maxRandomScopeDepth);
 
-        var host = new GameEventScriptHost(random, _observer, _extensionRegistry, _externalTypeRegistry, _limits, _publishSink, _clock, _profiler);
+        var host = new GameEventScriptHost(random, _observer, _extensionRegistry, _externalTypeRegistry, _limits, _publishSink, _clock, _profiler) { ModelChecks = _modelChecks };
         if (_handleResolvers is { } resolvers)
             foreach (var binding in resolvers)
                 host.AddSource(binding.Value);

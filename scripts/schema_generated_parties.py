@@ -48,7 +48,7 @@ def _csharp_program(schemas):
                     {{
                         var decoded = GesSchemaValues.Decode(bound, first, limit);
                         interpreted = "ok " + decoded.ByteCount;
-                        if (generated == interpreted && !record.ToValue().Equals(decoded.Value)) interpreted = "another value";
+                        if (generated == interpreted && !record.ToGesValue().Equals(decoded.Value)) interpreted = "another value";
                     }}
                     catch (GesWireException error) {{ interpreted = Error(error); }}
                     return generated == interpreted ? generated + bytes : "mismatch " + generated + " | " + interpreted;
@@ -137,7 +137,7 @@ def _swift_program(schemas, classes):
             do {{
                 let decoded = try GesSchemaValues.decode(bound, first, byteLimit: limit)
                 interpreted = "ok \\(decoded.byteCount)"
-                if generated == interpreted, try record.toValue() != decoded.value {{ interpreted = "another value" }}
+                if generated == interpreted, try record.toGesValue() != decoded.value {{ interpreted = "another value" }}
             }} catch {{ interpreted = failure(error) }}
             return generated == interpreted ? generated + bytes : "mismatch " + generated + " | " + interpreted
         }}

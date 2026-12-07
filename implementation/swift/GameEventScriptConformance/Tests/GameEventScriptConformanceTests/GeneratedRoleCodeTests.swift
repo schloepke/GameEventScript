@@ -103,30 +103,30 @@ final class GeneratedRoleCodeTests: XCTestCase {
 
     func testAModelRoundTripsThroughItsPlainValue() throws {
         let model = report()
-        let value = model.toValue()
+        let value = model.toGesValue()
         XCTAssertEqual(value.customTypeName, "Panel_Report")
         let fields = try XCTUnwrap(value.asMap)
         XCTAssertEqual(fields.get("entries")?.listValue?.first?.customTypeName, "Panel_Entry", "A nested record is a Record, not an external value.")
         XCTAssertTrue(fields.get("note")?.isNothing == true, "An absent optional is nothing.")
         XCTAssertEqual(fields.get("reading")?.integerValue, 42, "A union holds its alternative's value.")
-        XCTAssertEqual(try RolesModel.Panel_Report(value: value), model)
+        XCTAssertEqual(try RolesModel.Panel_Report(gesValue: value), model)
         var other = report()
         other.note = "spare"
         other.reading = .code("x")
         other.alarms = [.heat, .power]
-        XCTAssertEqual(try RolesModel.Panel_Report(value: other.toValue()), other)
+        XCTAssertEqual(try RolesModel.Panel_Report(gesValue: other.toGesValue()), other)
     }
 
     func testAModelConvertsToAWireRecordAndBack() throws {
         let model = report()
         let wire = RolesWire.Panel_Report()
-        try wire.read(value: model.toValue())
+        try wire.read(gesValue: model.toGesValue())
         XCTAssertEqual(wire.title, "Pump")
         XCTAssertEqual(wire.entries.count, 2)
-        XCTAssertEqual(try RolesModel.Panel_Report(value: wire.toValue()), model)
+        XCTAssertEqual(try RolesModel.Panel_Report(gesValue: wire.toGesValue()), model)
         let back = RolesWire.Panel_Report()
         _ = try back.read(from: try wire.encoded())
-        XCTAssertEqual(try RolesModel.Panel_Report(value: back.toValue()), model)
+        XCTAssertEqual(try RolesModel.Panel_Report(gesValue: back.toGesValue()), model)
     }
 
     func testListsOfTextsSetTheirElementsFromStrings() throws {
@@ -144,7 +144,7 @@ final class GeneratedRoleCodeTests: XCTestCase {
 
     func testByteCountsAreExactBeforeWriting() throws {
         let wire = RolesWire.Panel_Report()
-        try wire.read(value: report().toValue())
+        try wire.read(gesValue: report().toGesValue())
         let baseline = RolesWire.Panel_Report()
         let buffer = UnsafeMutableRawBufferPointer.allocate(byteCount: RolesWire.Panel_Report.maxByteCount, alignment: 8)
         defer { buffer.deallocate() }
@@ -159,47 +159,47 @@ final class GeneratedRoleCodeTests: XCTestCase {
 
     func testAModelValueThatDoesNotFitFailsOnTheWireSide() throws {
         let model = report(title: "a title that is far too long")
-        let value = model.toValue()
-        XCTAssertEqual(try RolesModel.Panel_Report(value: value), model, "The model value itself holds any text.")
-        XCTAssertThrowsError(try RolesWire.Panel_Report().read(value: value)) { error in
+        let value = model.toGesValue()
+        XCTAssertEqual(try RolesModel.Panel_Report(gesValue: value), model, "The model value itself holds any text.")
+        XCTAssertThrowsError(try RolesWire.Panel_Report().read(gesValue: value)) { error in
             XCTAssertEqual((error as? GesWireError)?.code, GesWireError.tooLong)
             XCTAssertEqual((error as? GesWireError)?.path, "title")
         }
     }
 
     func testAValueThatDoesNotConvertNamesItsField() throws {
-        let fields = try XCTUnwrap(report().toValue().asMap)
+        let fields = try XCTUnwrap(report().toGesValue().asMap)
         let keys = (0..<fields.length).map { fields.key(at: $0) }
         let values = keys.map { $0 == "load" ? GesValue.float(640, unit: .meter) : fields.get($0)! }
-        XCTAssertThrowsError(try RolesModel.Panel_Report(value: .record(typeName: "Panel_Report", keys: keys, values: values))) { error in
+        XCTAssertThrowsError(try RolesModel.Panel_Report(gesValue: .record(typeName: "Panel_Report", keys: keys, values: values))) { error in
             XCTAssertEqual((error as? GesWireError)?.code, GesWireError.typeMismatch)
             XCTAssertEqual((error as? GesWireError)?.path, "load")
         }
-        XCTAssertThrowsError(try RolesModel.Panel_Report(value: .record(typeName: "Other", keys: keys, values: values))) { error in
+        XCTAssertThrowsError(try RolesModel.Panel_Report(gesValue: .record(typeName: "Other", keys: keys, values: values))) { error in
             XCTAssertEqual((error as? GesWireError)?.path, "")
         }
         let map = GesValue.map(keys: keys, values: keys.map { fields.get($0)! })
-        XCTAssertEqual(try RolesModel.Panel_Report(value: map), report(), "A Map of only the fields reads too.")
+        XCTAssertEqual(try RolesModel.Panel_Report(gesValue: map), report(), "A Map of only the fields reads too.")
     }
 
     func testANestedValueThatDoesNotConvertNamesItsPathAsTheWireSideDoes() throws {
-        let fields = try XCTUnwrap(report().toValue().asMap)
+        let fields = try XCTUnwrap(report().toGesValue().asMap)
         let keys = (0..<fields.length).map { fields.key(at: $0) }
         let entry = GesValue.record(typeName: "Panel_Entry", keys: ["name", "level"], values: [.text("left"), .float(0.25, unit: .meter)])
         for (entries, path) in [(GesValue.list([entry]), "entries[].level"), (.list([.text("left")]), "entries[]"), (.text("left"), "entries")] {
             let value = GesValue.record(typeName: "Panel_Report", keys: keys, values: keys.map { $0 == "entries" ? entries : fields.get($0)! })
-            XCTAssertThrowsError(try RolesModel.Panel_Report(value: value)) { error in
+            XCTAssertThrowsError(try RolesModel.Panel_Report(gesValue: value)) { error in
                 XCTAssertEqual((error as? GesWireError)?.code, GesWireError.typeMismatch)
                 XCTAssertEqual((error as? GesWireError)?.path, path)
             }
-            XCTAssertThrowsError(try RolesWire.Panel_Report().read(value: value)) { error in
+            XCTAssertThrowsError(try RolesWire.Panel_Report().read(gesValue: value)) { error in
                 XCTAssertEqual((error as? GesWireError)?.path, path)
             }
         }
     }
 
     func testMissingAndNothingValuesHaveTheCodesOfTheWireSide() throws {
-        let fields = try XCTUnwrap(report().toValue().asMap)
+        let fields = try XCTUnwrap(report().toGesValue().asMap)
         let keys = (0..<fields.length).map { fields.key(at: $0) }
         let without = { (name: String) -> GesValue in
             let kept = keys.filter { $0 != name }
@@ -212,16 +212,16 @@ final class GeneratedRoleCodeTests: XCTestCase {
             (with("entries", .list([.nothing])), GesWireError.nothingValue, "entries[]"),
         ]
         for (value, code, path) in cases {
-            XCTAssertThrowsError(try RolesModel.Panel_Report(value: value)) { error in
+            XCTAssertThrowsError(try RolesModel.Panel_Report(gesValue: value)) { error in
                 XCTAssertEqual((error as? GesWireError)?.code, code)
                 XCTAssertEqual((error as? GesWireError)?.path, path)
             }
-            XCTAssertThrowsError(try RolesWire.Panel_Report().read(value: value)) { error in
+            XCTAssertThrowsError(try RolesWire.Panel_Report().read(gesValue: value)) { error in
                 XCTAssertEqual((error as? GesWireError)?.code, code)
                 XCTAssertEqual((error as? GesWireError)?.path, path)
             }
         }
-        XCTAssertEqual(try RolesModel.Panel_Report(value: without("note")), report(), "An optional field may be left out.")
+        XCTAssertEqual(try RolesModel.Panel_Report(gesValue: without("note")), report(), "An optional field may be left out.")
     }
 
     func testModelsCarryTheSchemaHashOfTheirWireRecords() {
@@ -244,15 +244,15 @@ final class GeneratedRoleCodeTests: XCTestCase {
         XCTAssertEqual(radar.lead, .left)
         XCTAssertTrue(radar.active)
 
-        let read = try RolesModel.RadarView(value: .map(keys: ["contacts", "side"], values: [.list([]), try .tag("right")]))
+        let read = try RolesModel.RadarView(gesValue: .map(keys: ["contacts", "side"], values: [.list([]), try .tag("right")]))
         XCTAssertEqual(read, RolesModel.RadarView(range: 500, reach: 500, contacts: [], side: .right, lead: .right, active: true))
-        let kept = try RolesModel.RadarView(value: .map(keys: ["contacts", "side", "lead"], values: [.list([]), try .tag("right"), .nothing]))
+        let kept = try RolesModel.RadarView(gesValue: .map(keys: ["contacts", "side", "lead"], values: [.list([]), try .tag("right"), .nothing]))
         XCTAssertNil(kept.lead)
-        let bound = try RolesBound.RadarView(value: .map(keys: ["range", "contacts"], values: [.float(7, unit: .meter), .list([])]))
+        let bound = try RolesBound.RadarView(gesValue: .map(keys: ["range", "contacts"], values: [.float(7, unit: .meter), .list([])]))
         XCTAssertEqual(bound.reach, 7)
 
         var body = RolesWire.World_Body()
-        try body.read(value: .map(keys: ["mass"], values: [.integer(3, unit: .kilogram)]))
+        try body.read(gesValue: .map(keys: ["mass"], values: [.integer(3, unit: .kilogram)]))
         XCTAssertEqual(body.hull, .light)
     }
 
@@ -266,10 +266,10 @@ final class GeneratedRoleCodeTests: XCTestCase {
         XCTAssertEqual(view.boost, RolesModel.Tuning(gain: 1.5, mode: .hard, limit: 2000, cap: 2000), "A field that defaults to a named field takes its value.")
         XCTAssertEqual(RolesModel.WorldView(tick: 1, time: 0, arena: GesVector(), boost: RolesModel.Tuning()).boost, RolesModel.Tuning())
 
-        let fields = try XCTUnwrap(view.toValue().asMap)
+        let fields = try XCTUnwrap(view.toGesValue().asMap)
         let keys = (0..<fields.length).map { fields.key(at: $0) }.filter { !["rig", "tuning", "boost"].contains($0) }
         let values = keys.map { fields.get($0)! }
-        XCTAssertEqual(try RolesModel.WorldView(value: .map(keys: keys, values: values)), view)
+        XCTAssertEqual(try RolesModel.WorldView(gesValue: .map(keys: keys, values: values)), view)
     }
 
     func testTakenFieldsAdoptTheProtocolOfTheirSchema() {
@@ -289,21 +289,21 @@ final class GeneratedRoleCodeTests: XCTestCase {
         // depth: reach - range * strength; a percentage scales the quantity on its left.
         let echo = RolesModel.RadarEcho(range: 500, reach: 600, contacts: [], strength: 0.25)
         XCTAssertEqual(echo.depth, 475)
-        let value = echo.toValue()
+        let value = echo.toGesValue()
         XCTAssertEqual(value.asMap?.get("depth"), .integer(475, unit: .meter))
-        XCTAssertEqual(try RolesModel.RadarEcho(value: value), echo)
+        XCTAssertEqual(try RolesModel.RadarEcho(gesValue: value), echo)
         // burden: mass + wear, with wear the let 2.5%; models and wire records derive it alike.
         XCTAssertEqual(RolesModel.World_Body(mass: 200).burden, 205)
         var body = RolesWire.World_Body()
         body.mass = 200
         XCTAssertEqual(body.burden, 205)
-        XCTAssertEqual(try body.toValue().asMap?.get("burden"), .integer(205, unit: .kilogram))
+        XCTAssertEqual(try body.toGesValue().asMap?.get("burden"), .integer(205, unit: .kilogram))
     }
 
     func testBoundModelsAlsoConvertToPlainValues() throws {
-        let value = report().toValue()
-        let bound = try RolesBound.Panel_Report(value: value)
-        XCTAssertEqual(bound.toValue(), value)
-        XCTAssertEqual(RolesBound.Panel_Report(gesValue: bound.gesValue()), bound)
+        let value = report().toGesValue()
+        let bound = try RolesBound.Panel_Report(gesValue: value)
+        XCTAssertEqual(bound.toGesValue(), value)
+        XCTAssertEqual(RolesBound.Panel_Report(externalValue: bound.externalValue()), bound)
     }
 }

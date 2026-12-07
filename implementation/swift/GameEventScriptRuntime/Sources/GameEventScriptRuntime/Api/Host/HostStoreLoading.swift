@@ -160,7 +160,7 @@ extension GameEventScriptHost {
             }
             let call = GesHandleResolveCall()
             for handle in handles where !storage.hasRow(store, handle) {
-                let state = try GesHandleStates.resolve(binding, call, handle, nil, 0)
+                let state = try GesHandleStates.resolve(binding, call, handle, nil, 0, modelChecks: modelChecks)
                 if state.notVisible {
                     storage.reject(.sourceFailed)
                     return false

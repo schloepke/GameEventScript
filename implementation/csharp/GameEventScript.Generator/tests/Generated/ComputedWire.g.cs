@@ -242,12 +242,12 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
         /// <summary>Converts this record into a GES Record value, as <see cref="GesSchemaValues"/> decodes its bytes; this allocates.</summary>
         /// <returns>The Record.</returns>
         /// <exception cref="GesWireException">A value does not fit its field.</exception>
-        public readonly global::GameEventScript.Runtime.Values.GesValue ToValue() => GesSchemaValues.Decode(__valueSchema ??= __GesSchemasc03b972925078da2.Bind("Cell", BindingHash), ToBytes()).Value;
+        public readonly global::GameEventScript.Runtime.Values.GesValue ToGesValue() => GesSchemaValues.Decode(__valueSchema ??= __GesSchemasc03b972925078da2.Bind("Cell", BindingHash), ToBytes()).Value;
 
         /// <summary>Reads a Record or Map into this instance, as <see cref="GesSchemaValues"/> encodes it; this allocates.</summary>
         /// <param name="value">The value.</param>
         /// <exception cref="GesWireException">The value does not fit the schema.</exception>
-        public void ReadValue(global::GameEventScript.Runtime.Values.GesValue value)
+        public void ReadGesValue(global::GameEventScript.Runtime.Values.GesValue value)
         {
             var schema = __valueSchema ??= __GesSchemasc03b972925078da2.Bind("Cell", BindingHash);
             var buffer = new byte[MaxByteCount];
@@ -1221,12 +1221,12 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
         /// <summary>Converts this record into a GES Record value, as <see cref="GesSchemaValues"/> decodes its bytes; this allocates.</summary>
         /// <returns>The Record.</returns>
         /// <exception cref="GesWireException">A value does not fit its field.</exception>
-        public global::GameEventScript.Runtime.Values.GesValue ToValue() => GesSchemaValues.Decode(__valueSchema ??= __GesSchemasc03b972925078da2.Bind("Reactor", BindingHash), ToBytes()).Value;
+        public global::GameEventScript.Runtime.Values.GesValue ToGesValue() => GesSchemaValues.Decode(__valueSchema ??= __GesSchemasc03b972925078da2.Bind("Reactor", BindingHash), ToBytes()).Value;
 
         /// <summary>Reads a Record or Map into this instance, as <see cref="GesSchemaValues"/> encodes it; this allocates.</summary>
         /// <param name="value">The value.</param>
         /// <exception cref="GesWireException">The value does not fit the schema.</exception>
-        public void ReadValue(global::GameEventScript.Runtime.Values.GesValue value)
+        public void ReadGesValue(global::GameEventScript.Runtime.Values.GesValue value)
         {
             var schema = __valueSchema ??= __GesSchemasc03b972925078da2.Bind("Reactor", BindingHash);
             var buffer = new byte[MaxByteCount];

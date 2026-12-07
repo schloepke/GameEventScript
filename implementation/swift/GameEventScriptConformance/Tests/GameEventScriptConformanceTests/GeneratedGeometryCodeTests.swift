@@ -37,20 +37,20 @@ final class GeneratedGeometryCodeTests: XCTestCase {
         XCTAssertEqual(10, read.outlinePoly.area, "The view is a polygon of the points.")
 
         // The value path holds the geometry library's external values, which the wire record and the model convert alike.
-        let value = try read.toValue()
+        let value = try read.toGesValue()
         let fields = value.asMap!
         XCTAssertEqual(zone.area, GesBox(fields.get("area")!, unit: .meter))
         XCTAssertEqual(GesPoly(zone.free), GesPoly(fields.get("free")!))
         let copy = GeometryWire.Zone()
-        try copy.read(value: value)
+        try copy.read(gesValue: value)
         XCTAssertEqual(bytes, try copy.encoded())
 
-        let model = try GeometryModel.Zone(value: value)
+        let model = try GeometryModel.Zone(gesValue: value)
         XCTAssertEqual(zone.area, model.area)
         XCTAssertEqual(zone.boundsOptional, model.bounds)
         XCTAssertEqual(GesPoly(zone.outline), model.outline)
         XCTAssertEqual(GesPoly(zone.rings[0].value), model.rings[0])
-        XCTAssertEqual(try value.json(), try model.toValue().json())
+        XCTAssertEqual(try value.json(), try model.toGesValue().json())
     }
 
     func testBoxDeltasChangeOneCorner() throws {
@@ -92,15 +92,15 @@ final class GeneratedGeometryCodeTests: XCTestCase {
         XCTAssertEqual(reach.rings[0], read.rings[0])
 
         // The value path holds the geometry library's external values, which the wire record and the model convert alike.
-        let value = try read.toValue()
+        let value = try read.toGesValue()
         XCTAssertEqual(reach.zone, GesDisc(value.asMap!.get("zone")!, unit: .meter))
         let copy = GeometryWire.Reach()
-        try copy.read(value: value)
+        try copy.read(gesValue: value)
         XCTAssertEqual(bytes, try copy.encoded())
-        let model = try GeometryModel.Reach(value: value)
+        let model = try GeometryModel.Reach(gesValue: value)
         XCTAssertEqual(reach.zone, model.zone)
         XCTAssertEqual(reach.free, model.free)
-        XCTAssertEqual(try value.json(), try model.toValue().json())
+        XCTAssertEqual(try value.json(), try model.toGesValue().json())
 
         // A block without the radius transmits none, so only a disc of radius 0 can be written.
         reach.mark = GesDisc(center: GesPoint(x: 9, y: 0), radius: 1)

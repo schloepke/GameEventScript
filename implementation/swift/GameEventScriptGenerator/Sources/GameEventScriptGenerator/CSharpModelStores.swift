@@ -32,7 +32,7 @@ extension GesCSharpModelEmitter {
         code.open("{")
         code.line("var entry = entries[index];")
         code.line("var handle = \(handleType).FromHandle(entry.Handle);")
-        code.line("_entries[index] = new Entry(entry.Id, handle, \(state).FromValue(entry.Value), entry.Origin);")
+        code.line("_entries[index] = new Entry(entry.Id, handle, \(state).FromGesValue(entry.Value), entry.Origin);")
         code.line("_index[index] = handle;")
         code.close()
         for projection in store.projections {

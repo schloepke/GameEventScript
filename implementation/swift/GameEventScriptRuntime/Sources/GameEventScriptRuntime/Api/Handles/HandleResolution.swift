@@ -225,6 +225,7 @@ public final class GesHandleResolveCall {
         case none
         case state
         case document
+        case model
         case missing
         case notVisible
         case pending
@@ -242,8 +243,31 @@ public final class GesHandleResolveCall {
     private(set) var record = GesValue.nothing
     private(set) var text: String?
     private(set) var version = GesValue.nothing
+    private var answeredModel: (any GesModel)?
 
     init() {}
+
+    /// Creates a call that native code passes to a resolver itself (`GesHandleResolver.resolve(_:)`), to read its answer,
+    /// such as `model(as:)`, afterwards. The call stays valid until it is passed to a host.
+    ///
+    /// - Parameters:
+    ///   - handle: The handle whose state is read, with the version it carries, if any.
+    ///   - handleType: The handle type registered with the resolver.
+    ///   - projection: The projection to read through, or nil for the full view.
+    ///   - party: The party the read is for: 0 for the host itself.
+    public init(handle: GesHandle, handleType: GesHandleType, projection: GesSchema? = nil, party: Int = 0) {
+        begin(handle, handleType, projection, party)
+    }
+
+    /// The model the resolver answered with `setState(_:version:)` as the given model type, or nil for any other answer or
+    /// model type. Native code that passed its own call to a resolver reads the answer here.
+    ///
+    /// - Parameter type: The generated model type.
+    /// - Returns: The model, or nil.
+    public func model<Model: GesModel>(as type: Model.Type) -> Model? { answeredModel as? Model }
+
+    /// The model the resolver answered, of any model type.
+    var anyModel: (any GesModel)? { answeredModel }
 
     /// The handle whose state is read, with the version it carries, if any.
     ///
@@ -295,6 +319,19 @@ public final class GesHandleResolveCall {
     /// - Throws: `GesApiError.invalidOperation` outside the resolver invocation.
     public func setState(_ record: GesValue, version: GesValue = .nothing) throws(GesApiError) { try set(.state, record, nil, version) }
 
+    /// Answers with the state as a generated model of the state schema, or of the read projection or one between them, and,
+    /// optionally, the version of the object it describes (specs/HostRuntime.md#model-answers). The host keeps the model's
+    /// `toGesValue()` without checking it, unless the host checks models (`GesHostBuilder.withModelChecks(_:)`).
+    ///
+    /// - Parameters:
+    ///   - model: The model.
+    ///   - version: The version: an integer Number for a revision, Bytes for a hash, or Nothing for none.
+    /// - Throws: `GesApiError.invalidOperation` outside the resolver invocation.
+    public func setState(_ model: some GesModel, version: GesValue = .nothing) throws(GesApiError) {
+        try set(.model, .nothing, nil, version)
+        answeredModel = model
+    }
+
     /// Answers with the state as `.gesd` document text whose schema header names the state schema and, optionally, the
     /// version of the object it describes.
     ///
@@ -330,6 +367,7 @@ public final class GesHandleResolveCall {
         repeated = false
         answer = .none
         record = .nothing
+        answeredModel = nil
         text = nil
         version = .nothing
     }
@@ -341,6 +379,7 @@ public final class GesHandleResolveCall {
         currentParty = 0
         repeated = false
         record = .nothing
+        answeredModel = nil
         text = nil
         version = .nothing
     }
@@ -354,6 +393,7 @@ public final class GesHandleResolveCall {
         guard currentHandle != nil else { throw .invalidOperation("The resolve call is only valid during its resolver invocation.") }
         self.answer = self.answer == .none ? answer : .several
         self.record = record
+        answeredModel = nil
         self.text = text
         self.version = version
     }

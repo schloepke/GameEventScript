@@ -52,7 +52,7 @@ internal static partial class GesSwiftModelEmitter
         code.Line("entries.reserveCapacity(store.entries.count)");
         code.Open("for entry in store.entries {");
         code.Line($"guard let handle = {handleType}(matching: entry.handle) else {{ throw GesApiError.invalidArgument(\"The entry \\(entry.id) has no @{handle.Name} handle.\") }}");
-        code.Line($"entries.append(Entry(id: entry.id, handle: handle, value: try {state}(value: entry.value), origin: entry.origin))");
+        code.Line($"entries.append(Entry(id: entry.id, handle: handle, value: try {state}(gesValue: entry.value), origin: entry.origin))");
         code.Close();
         code.Line("self.store = store");
         code.Line("self.entries = entries");

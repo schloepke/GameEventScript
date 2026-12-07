@@ -217,7 +217,7 @@ public sealed class GesPackedGeneratedCodeTests
         wire.CopyFrom(model);
         Assert.AreSame(typeof(Model.Cell), wire.Cells[0].GetType());
         var bytes = wire.ToBytes();
-        Assert.AreEqual(model.ToValue(), wire.ToValue());
+        Assert.AreEqual(model.ToGesValue(), wire.ToGesValue());
         var back = new Wire.Grid();
         back.Read(bytes);
         Assert.AreEqual(model, back.ToModel());
@@ -257,15 +257,15 @@ public sealed class GesPackedGeneratedCodeTests
         }
 
         var cell = new Model.Cell(7, true, Model.Cell.KindTag.Water, 0.3, Model.Cell.MarksFlags.Held);
-        var error = Assert.ThrowsExactly<GesWireException>(() => Model.Cell.FromValue(Replacing(cell.ToValue(), "level", GesValue.GesInteger(10))));
+        var error = Assert.ThrowsExactly<GesWireException>(() => Model.Cell.FromGesValue(Replacing(cell.ToGesValue(), "level", GesValue.GesInteger(10))));
         Assert.AreEqual((GesWireException.OutOfRange, "level"), (error.Code, error.Path));
-        error = Assert.ThrowsExactly<GesWireException>(() => Model.Cell.FromValue(Replacing(cell.ToValue(), "level", GesValue.GesBoolean(true))));
+        error = Assert.ThrowsExactly<GesWireException>(() => Model.Cell.FromGesValue(Replacing(cell.ToGesValue(), "level", GesValue.GesBoolean(true))));
         Assert.AreEqual((GesWireException.TypeMismatch, "level"), (error.Code, error.Path));
-        var grid = Replacing(Grid().ToValue(), "origin", Replacing(cell.ToValue(), "level", GesValue.GesInteger(-1)));
-        error = Assert.ThrowsExactly<GesWireException>(() => Model.Grid.FromValue(grid));
+        var grid = Replacing(Grid().ToGesValue(), "origin", Replacing(cell.ToGesValue(), "level", GesValue.GesInteger(-1)));
+        error = Assert.ThrowsExactly<GesWireException>(() => Model.Grid.FromGesValue(grid));
         Assert.AreEqual((GesWireException.OutOfRange, "origin.level"), (error.Code, error.Path));
         // The value path reports the same for the wire record.
-        error = Assert.ThrowsExactly<GesWireException>(() => new Wire.Grid().ReadValue(grid));
+        error = Assert.ThrowsExactly<GesWireException>(() => new Wire.Grid().ReadGesValue(grid));
         Assert.AreEqual((GesWireException.OutOfRange, "origin.level"), (error.Code, error.Path));
     }
 

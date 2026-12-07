@@ -266,13 +266,13 @@ extension RolesWire {
 
         /// Converts this record into a GES Record value, as `GesSchemaValues` decodes its bytes; this allocates.
         /// - Throws: `GesWireError` when a value does not fit its field, or the error of binding the embedded sources.
-        func toValue() throws -> GesValue {
+        func toGesValue() throws -> GesValue {
             try GesSchemaValues.decode(Self.__valueSchema.get(), encoded()).value
         }
 
         /// Reads a Record or Map into this instance, as `GesSchemaValues` encodes it; this allocates.
         /// - Throws: `GesWireError` when the value does not fit the schema, or the error of binding the embedded sources.
-        func read(value: GesValue) throws {
+        func read(gesValue value: GesValue) throws {
             _ = try read(from: GesSchemaValues.encode(Self.__valueSchema.get(), value))
         }
     }
@@ -591,13 +591,13 @@ extension RolesWire {
 
         /// Converts this record into a GES Record value, as `GesSchemaValues` decodes its bytes; this allocates.
         /// - Throws: `GesWireError` when a value does not fit its field, or the error of binding the embedded sources.
-        func toValue() throws -> GesValue {
+        func toGesValue() throws -> GesValue {
             try GesSchemaValues.decode(Self.__valueSchema.get(), encoded()).value
         }
 
         /// Reads a Record or Map into this instance, as `GesSchemaValues` encodes it; this allocates.
         /// - Throws: `GesWireError` when the value does not fit the schema, or the error of binding the embedded sources.
-        func read(value: GesValue) throws {
+        func read(gesValue value: GesValue) throws {
             _ = try read(from: GesSchemaValues.encode(Self.__valueSchema.get(), value))
         }
     }
@@ -1621,13 +1621,13 @@ extension RolesWire {
 
         /// Converts this record into a GES Record value, as `GesSchemaValues` decodes its bytes; this allocates.
         /// - Throws: `GesWireError` when a value does not fit its field, or the error of binding the embedded sources.
-        func toValue() throws -> GesValue {
+        func toGesValue() throws -> GesValue {
             try GesSchemaValues.decode(Self.__valueSchema.get(), encoded()).value
         }
 
         /// Reads a Record or Map into this instance, as `GesSchemaValues` encodes it; this allocates.
         /// - Throws: `GesWireError` when the value does not fit the schema, or the error of binding the embedded sources.
-        func read(value: GesValue) throws {
+        func read(gesValue value: GesValue) throws {
             _ = try read(from: GesSchemaValues.encode(Self.__valueSchema.get(), value))
         }
 
@@ -2476,13 +2476,13 @@ extension RolesWire {
 
         /// Converts this record into a GES Record value, as `GesSchemaValues` decodes its bytes; this allocates.
         /// - Throws: `GesWireError` when a value does not fit its field, or the error of binding the embedded sources.
-        func toValue() throws -> GesValue {
+        func toGesValue() throws -> GesValue {
             try GesSchemaValues.decode(Self.__valueSchema.get(), encoded()).value
         }
 
         /// Reads a Record or Map into this instance, as `GesSchemaValues` encodes it; this allocates.
         /// - Throws: `GesWireError` when the value does not fit the schema, or the error of binding the embedded sources.
-        func read(value: GesValue) throws {
+        func read(gesValue value: GesValue) throws {
             _ = try read(from: GesSchemaValues.encode(Self.__valueSchema.get(), value))
         }
     }
@@ -2780,13 +2780,13 @@ extension RolesWire {
 
         /// Converts this record into a GES Record value, as `GesSchemaValues` decodes its bytes; this allocates.
         /// - Throws: `GesWireError` when a value does not fit its field, or the error of binding the embedded sources.
-        func toValue() throws -> GesValue {
+        func toGesValue() throws -> GesValue {
             try GesSchemaValues.decode(Self.__valueSchema.get(), encoded()).value
         }
 
         /// Reads a Record or Map into this instance, as `GesSchemaValues` encodes it; this allocates.
         /// - Throws: `GesWireError` when the value does not fit the schema, or the error of binding the embedded sources.
-        mutating func read(value: GesValue) throws {
+        mutating func read(gesValue value: GesValue) throws {
             _ = try read(from: GesSchemaValues.encode(Self.__valueSchema.get(), value))
         }
 
@@ -3592,13 +3592,13 @@ extension RolesWire {
 
         /// Converts this record into a GES Record value, as `GesSchemaValues` decodes its bytes; this allocates.
         /// - Throws: `GesWireError` when a value does not fit its field, or the error of binding the embedded sources.
-        func toValue() throws -> GesValue {
+        func toGesValue() throws -> GesValue {
             try GesSchemaValues.decode(Self.__valueSchema.get(), encoded()).value
         }
 
         /// Reads a Record or Map into this instance, as `GesSchemaValues` encodes it; this allocates.
         /// - Throws: `GesWireError` when the value does not fit the schema, or the error of binding the embedded sources.
-        func read(value: GesValue) throws {
+        func read(gesValue value: GesValue) throws {
             _ = try read(from: GesSchemaValues.encode(Self.__valueSchema.get(), value))
         }
 
@@ -4197,13 +4197,13 @@ extension RolesWire {
 
         /// Converts this record into a GES Record value, as `GesSchemaValues` decodes its bytes; this allocates.
         /// - Throws: `GesWireError` when a value does not fit its field, or the error of binding the embedded sources.
-        func toValue() throws -> GesValue {
+        func toGesValue() throws -> GesValue {
             try GesSchemaValues.decode(Self.__valueSchema.get(), encoded()).value
         }
 
         /// Reads a Record or Map into this instance, as `GesSchemaValues` encodes it; this allocates.
         /// - Throws: `GesWireError` when the value does not fit the schema, or the error of binding the embedded sources.
-        func read(value: GesValue) throws {
+        func read(gesValue value: GesValue) throws {
             _ = try read(from: GesSchemaValues.encode(Self.__valueSchema.get(), value))
         }
 

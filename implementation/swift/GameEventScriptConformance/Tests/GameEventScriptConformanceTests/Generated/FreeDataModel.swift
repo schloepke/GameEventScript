@@ -13,9 +13,11 @@ enum FreeDataModel {}
 
 extension FreeDataModel {
     /// The model of the schema `:Program`: a plain value that is never encoded.
-    struct Program: Hashable, Sendable, Codable {
+    struct Program: Hashable, Sendable, Codable, GesModel {
         /// The hash of the schema `:Program`, which wire records of it carry too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0xe6915f260b4380bb
+        /// The name of the schema `:Program`, which a resolver that answers this model names.
+        static let schemaName = "Program"
 
         /// `script: :Text max 64`.
         var script: String
@@ -50,17 +52,17 @@ extension FreeDataModel {
         }
 
         /// The record as the external value `:Program` of ``GesTypes``; scripts read its fields as this copy holds them.
-        func gesValue() -> GesValue { .external(GesTypes.ProgramValue(self)) }
+        func externalValue() -> GesValue { .external(GesTypes.ProgramValue(self)) }
 
         /// Reads a `:Program` that a script holds, or fails for another value.
-        init?(gesValue value: GesValue) {
+        init?(externalValue value: GesValue) {
             guard let held = value.externalValue as? GesTypes.ProgramValue else { return nil }
             self = held.record
         }
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
         /// computed fields at every depth.
-        func toValue() -> GesValue { __GesModelValuesde0f9d8828ecec6c.value(self, stored: false) }
+        func toGesValue() -> GesValue { __GesModelValuesde0f9d8828ecec6c.value(self, stored: false) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -68,7 +70,7 @@ extension FreeDataModel {
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
-        init(value: GesValue) throws(GesWireError) { self = try __GesModelValuesde0f9d8828ecec6c.readProgram(value, "") }
+        init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValuesde0f9d8828ecec6c.readProgram(value, "") }
 
         /// Reads a record from GES document text with the header `:Schema(:Program)`: the document is checked against the schema
         /// sources of this file, and fields it leaves out take their defaults. Reading allocates and does no file I/O.
@@ -77,7 +79,7 @@ extension FreeDataModel {
         init(document text: String) throws(GesDocumentError) {
             let document = try __GesModelDocumentsde0f9d8828ecec6c.read(text, ["Program"])
             do {
-                self = try Self(value: document.value)
+                self = try Self(gesValue: document.value)
             } catch {
                 throw document.error(for: error)
             }
@@ -93,9 +95,11 @@ extension FreeDataModel {
     }
 
     /// The model of the schema `:Scene`: a plain value that is never encoded.
-    struct Scene: Hashable, Sendable, Codable {
+    struct Scene: Hashable, Sendable, Codable, GesModel {
         /// The hash of the schema `:Scene`, which wire records of it carry too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0x61018064c89c6e24
+        /// The name of the schema `:Scene`, which a resolver that answers this model names.
+        static let schemaName = "Scene"
 
         /// `name: :Text`.
         var name: String
@@ -114,17 +118,17 @@ extension FreeDataModel {
         }
 
         /// The record as the external value `:Scene` of ``GesTypes``; scripts read its fields as this copy holds them.
-        func gesValue() -> GesValue { .external(GesTypes.SceneValue(self)) }
+        func externalValue() -> GesValue { .external(GesTypes.SceneValue(self)) }
 
         /// Reads a `:Scene` that a script holds, or fails for another value.
-        init?(gesValue value: GesValue) {
+        init?(externalValue value: GesValue) {
             guard let held = value.externalValue as? GesTypes.SceneValue else { return nil }
             self = held.record
         }
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
         /// computed fields at every depth.
-        func toValue() -> GesValue { __GesModelValuesde0f9d8828ecec6c.value(self, stored: false) }
+        func toGesValue() -> GesValue { __GesModelValuesde0f9d8828ecec6c.value(self, stored: false) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -132,7 +136,7 @@ extension FreeDataModel {
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
-        init(value: GesValue) throws(GesWireError) { self = try __GesModelValuesde0f9d8828ecec6c.readScene(value, "") }
+        init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValuesde0f9d8828ecec6c.readScene(value, "") }
 
         /// Reads a record from GES document text with the header `:Schema(:Scene)`: the document is checked against the schema
         /// sources of this file, and fields it leaves out take their defaults. Reading allocates and does no file I/O.
@@ -141,7 +145,7 @@ extension FreeDataModel {
         init(document text: String) throws(GesDocumentError) {
             let document = try __GesModelDocumentsde0f9d8828ecec6c.read(text, ["Scene"])
             do {
-                self = try Self(value: document.value)
+                self = try Self(gesValue: document.value)
             } catch {
                 throw document.error(for: error)
             }
@@ -268,7 +272,7 @@ extension FreeDataModel {
                 switch name {
                 case "name": .text(record.name)
                 case "notes": __GesModelsde0f9d8828ecec6c.present(record.notes, { $0.toValue() })
-                case "programs": .list(record.programs.map { $0.gesValue() })
+                case "programs": .list(record.programs.map { $0.externalValue() })
                 case "fields": .map(keys: Self.names, values: [try field("name")!, try field("notes")!, try field("programs")!])
                 default: nil
                 }
@@ -284,7 +288,7 @@ extension FreeDataModel {
                     let fields = call.arguments[0].asMap, __GesModelsde0f9d8828ecec6c.known(fields, SceneValue.names),
                     let name = __GesModelsde0f9d8828ecec6c.text(fields.get("name") ?? .nothing),
                     let notes = __GesModelsde0f9d8828ecec6c.optional(fields.get("notes") ?? .nothing, { GesDataList(value: $0) }),
-                    let programs = __GesModelsde0f9d8828ecec6c.list(fields.get("programs") ?? .list([]), { Program(gesValue: $0) })
+                    let programs = __GesModelsde0f9d8828ecec6c.list(fields.get("programs") ?? .list([]), { Program(externalValue: $0) })
                 else {
                     call.setNothing()
                     return
@@ -362,7 +366,7 @@ extension FreeDataModel {
             .record(typeName: "Scene", keys: SceneFields, values: [
                 .text(record.name),
                 __GesModelsde0f9d8828ecec6c.present(record.notes, { $0.toValue() }),
-                .list(record.programs.map { (stored ? $0.toStoredValue() : $0.toValue()) }),
+                .list(record.programs.map { (stored ? $0.toStoredValue() : $0.toGesValue()) }),
             ])
         }
 
@@ -440,8 +444,8 @@ extension FreeDataModel {
             let document = try __GesModelDocumentsde0f9d8828ecec6c.read(text, ["Program", "Scene"])
             do {
                 switch document.schema {
-                case "Program": self = .program(try Program(value: document.value))
-                default: self = .scene(try Scene(value: document.value))
+                case "Program": self = .program(try Program(gesValue: document.value))
+                default: self = .scene(try Scene(gesValue: document.value))
                 }
             } catch {
                 throw document.error(for: error)

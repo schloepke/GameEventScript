@@ -15,10 +15,19 @@ using GameEventScript.Runtime.Values;
 namespace GameEventScript.Tests.Generator.FreeData.Model
 {
     /// <summary>The model of the schema <c>:Program</c>: a plain value that is never encoded and compares by value.</summary>
-    internal sealed class Program : IEquatable<Program>
+    internal sealed class Program : IEquatable<Program>, IGesModel
     {
         /// <summary>The hash of the schema <c>:Program</c>, which wire records of it carry too; a test that compares it notices stale generated code.</summary>
         public const ulong SchemaHash = 0xe6915f260b4380bbUL;
+
+        /// <summary>The name of the schema <c>:Program</c>, which a resolver that answers this model names.</summary>
+        public const string SchemaName = "Program";
+
+        /// <inheritdoc />
+        string IGesModel.SchemaName => SchemaName;
+
+        /// <inheritdoc />
+        ulong IGesModel.SchemaHash => SchemaHash;
 
         /// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>
         public Program()
@@ -118,16 +127,16 @@ namespace GameEventScript.Tests.Generator.FreeData.Model
 
         /// <summary>Wraps the record as the external value <c>:Program</c> of <see cref="GesTypes"/>; scripts read its fields when they read them.</summary>
         /// <returns>The GES value.</returns>
-        public GesValue ToGesValue() => GesValue.GesExternal(new GesTypes.ProgramValue(this));
+        public GesValue ToExternalValue() => GesValue.GesExternal(new GesTypes.ProgramValue(this));
 
         /// <summary>Reads a <c>:Program</c> that a script holds.</summary>
         /// <param name="value">The value.</param>
         /// <returns>The record, or null for another value.</returns>
-        public static Program? FromGesValue(in GesValue value) => value.ExternalValue is GesTypes.ProgramValue held ? held.Record : null;
+        public static Program? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.ProgramValue held ? held.Record : null;
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToValue() => __GesModelValuesde0f9d8828ecec6c.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValuesde0f9d8828ecec6c.Value(this, false);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -138,7 +147,7 @@ namespace GameEventScript.Tests.Generator.FreeData.Model
         /// <param name="value">The value.</param>
         /// <returns>The record.</returns>
         /// <exception cref="GesWireException">A field does not convert: <c>wire.typeMismatch</c> at its path.</exception>
-        public static Program FromValue(GesValue value) => __GesModelValuesde0f9d8828ecec6c.ReadProgram(value, "");
+        public static Program FromGesValue(GesValue value) => __GesModelValuesde0f9d8828ecec6c.ReadProgram(value, "");
 
         /// <summary>Reads a record from GES document text with the header <c>:Schema(:Program)</c>: the document is checked against
         /// the schema sources of this file, and fields it leaves out take their defaults. Reading allocates and does no file I/O.</summary>
@@ -151,7 +160,7 @@ namespace GameEventScript.Tests.Generator.FreeData.Model
             var document = __GesModelDocumentsde0f9d8828ecec6c.Read(text, "Program");
             try
             {
-                return FromValue(document.Value);
+                return FromGesValue(document.Value);
             }
             catch (GesWireException error)
             {
@@ -232,10 +241,19 @@ namespace GameEventScript.Tests.Generator.FreeData.Model
     }
 
     /// <summary>The model of the schema <c>:Scene</c>: a plain value that is never encoded and compares by value.</summary>
-    internal sealed class Scene : IEquatable<Scene>
+    internal sealed class Scene : IEquatable<Scene>, IGesModel
     {
         /// <summary>The hash of the schema <c>:Scene</c>, which wire records of it carry too; a test that compares it notices stale generated code.</summary>
         public const ulong SchemaHash = 0x61018064c89c6e24UL;
+
+        /// <summary>The name of the schema <c>:Scene</c>, which a resolver that answers this model names.</summary>
+        public const string SchemaName = "Scene";
+
+        /// <inheritdoc />
+        string IGesModel.SchemaName => SchemaName;
+
+        /// <inheritdoc />
+        ulong IGesModel.SchemaHash => SchemaHash;
 
         /// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>
         public Scene()
@@ -305,16 +323,16 @@ namespace GameEventScript.Tests.Generator.FreeData.Model
 
         /// <summary>Wraps the record as the external value <c>:Scene</c> of <see cref="GesTypes"/>; scripts read its fields when they read them.</summary>
         /// <returns>The GES value.</returns>
-        public GesValue ToGesValue() => GesValue.GesExternal(new GesTypes.SceneValue(this));
+        public GesValue ToExternalValue() => GesValue.GesExternal(new GesTypes.SceneValue(this));
 
         /// <summary>Reads a <c>:Scene</c> that a script holds.</summary>
         /// <param name="value">The value.</param>
         /// <returns>The record, or null for another value.</returns>
-        public static Scene? FromGesValue(in GesValue value) => value.ExternalValue is GesTypes.SceneValue held ? held.Record : null;
+        public static Scene? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.SceneValue held ? held.Record : null;
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToValue() => __GesModelValuesde0f9d8828ecec6c.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValuesde0f9d8828ecec6c.Value(this, false);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -325,7 +343,7 @@ namespace GameEventScript.Tests.Generator.FreeData.Model
         /// <param name="value">The value.</param>
         /// <returns>The record.</returns>
         /// <exception cref="GesWireException">A field does not convert: <c>wire.typeMismatch</c> at its path.</exception>
-        public static Scene FromValue(GesValue value) => __GesModelValuesde0f9d8828ecec6c.ReadScene(value, "");
+        public static Scene FromGesValue(GesValue value) => __GesModelValuesde0f9d8828ecec6c.ReadScene(value, "");
 
         /// <summary>Reads a record from GES document text with the header <c>:Schema(:Scene)</c>: the document is checked against
         /// the schema sources of this file, and fields it leaves out take their defaults. Reading allocates and does no file I/O.</summary>
@@ -338,7 +356,7 @@ namespace GameEventScript.Tests.Generator.FreeData.Model
             var document = __GesModelDocumentsde0f9d8828ecec6c.Read(text, "Scene");
             try
             {
-                return FromValue(document.Value);
+                return FromGesValue(document.Value);
             }
             catch (GesWireException error)
             {
@@ -468,7 +486,7 @@ namespace GameEventScript.Tests.Generator.FreeData.Model
 
         private static bool DecodeProgram(in GesValue value, out global::GameEventScript.Tests.Generator.FreeData.Model.Program result)
         {
-            result = global::GameEventScript.Tests.Generator.FreeData.Model.Program.FromGesValue(value)!;
+            result = global::GameEventScript.Tests.Generator.FreeData.Model.Program.FromExternalValue(value)!;
             return result is not null;
         }
 
@@ -520,7 +538,7 @@ namespace GameEventScript.Tests.Generator.FreeData.Model
             {
                 "name" => GesValue.GesText(Record.Name),
                 "notes" => Record.Notes is { } v0 ? v0.ToValue() : GesValue.GesNothing(),
-                "programs" => __GesModelsde0f9d8828ecec6c.List(Record.Programs, x0 => x0.ToGesValue()),
+                "programs" => __GesModelsde0f9d8828ecec6c.List(Record.Programs, x0 => x0.ToExternalValue()),
                 "fields" => __GesModelsde0f9d8828ecec6c.Fields(Names, this),
                 _ => null
             };
@@ -552,7 +570,7 @@ namespace GameEventScript.Tests.Generator.FreeData.Model
 
         private static bool DecodeScene(in GesValue value, out global::GameEventScript.Tests.Generator.FreeData.Model.Scene result)
         {
-            result = global::GameEventScript.Tests.Generator.FreeData.Model.Scene.FromGesValue(value)!;
+            result = global::GameEventScript.Tests.Generator.FreeData.Model.Scene.FromExternalValue(value)!;
             return result is not null;
         }
     }
@@ -643,7 +661,7 @@ namespace GameEventScript.Tests.Generator.FreeData.Model
             var values = new GesValue[3];
             values[0] = GesValue.GesText(record.Name);
             values[1] = record.Notes is { } value1_0 ? value1_0.ToValue() : GesValue.GesNothing();
-            values[2] = __GesModelsde0f9d8828ecec6c.List(record.Programs, x0 => (stored ? x0.ToStoredValue() : x0.ToValue()));
+            values[2] = __GesModelsde0f9d8828ecec6c.List(record.Programs, x0 => (stored ? x0.ToStoredValue() : x0.ToGesValue()));
             return GesValue.GesRecord("Scene", SceneFields, values);
         }
 
@@ -751,9 +769,9 @@ namespace GameEventScript.Tests.Generator.FreeData.Model
                 switch (document.Schema)
                 {
                     case "Program":
-                        return new Program(global::GameEventScript.Tests.Generator.FreeData.Model.Program.FromValue(document.Value));
+                        return new Program(global::GameEventScript.Tests.Generator.FreeData.Model.Program.FromGesValue(document.Value));
                     default:
-                        return new Scene(global::GameEventScript.Tests.Generator.FreeData.Model.Scene.FromValue(document.Value));
+                        return new Scene(global::GameEventScript.Tests.Generator.FreeData.Model.Scene.FromGesValue(document.Value));
                 }
             }
             catch (GesWireException error)

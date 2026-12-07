@@ -1224,6 +1224,82 @@ public enum GesSchemaValues {
         return .record(typeName: schema.name, keys: keys, values: values)
     }
 
+    /// A model's value as the host holds a state (specs/HostRuntime.md#model-answers): the value path gives an absent
+    /// optional field as an entry `nothing`, which `normalizeState` leaves out, at every depth. The value itself when it holds
+    /// none.
+    static func withoutAbsent(_ schema: GesResolvedDeclaration, _ value: GesValue, _ declarations: [String: GesResolvedDeclaration]) -> GesValue {
+        guard let fields = value.asMap else { return value }
+        var values: [GesValue]?
+        var dropped = 0
+        for index in 0..<fields.length {
+            guard let field = field(schema, fields.key(at: index)) else { continue }
+            let held = fields.value(at: index)
+            if held.isNothing {
+                guard field.marker == .optional else { continue }
+                if values == nil { values = (0..<fields.length).map { fields.value(at: $0) } }
+                dropped += 1
+                continue
+            }
+            let element = absentElement(field.alternatives, held, declarations)
+            guard let identity = element.payloadIdentity, identity != held.payloadIdentity else { continue }
+            if values == nil { values = (0..<fields.length).map { fields.value(at: $0) } }
+            values![index] = element
+        }
+        guard let values else { return value }
+        var keys: [String] = []
+        var kept: [GesValue] = []
+        keys.reserveCapacity(fields.length - dropped)
+        kept.reserveCapacity(fields.length - dropped)
+        for index in 0..<fields.length {
+            let key = fields.key(at: index)
+            if let field = field(schema, key), field.marker == .optional, fields.value(at: index).isNothing { continue }
+            keys.append(key)
+            kept.append(values[index])
+        }
+        return .record(typeName: schema.name, keys: keys, values: kept)
+    }
+
+    private static func field(_ schema: GesResolvedDeclaration, _ name: String) -> GesResolvedField? {
+        for field in schema.fields where field.name == name { return field }
+        return nil
+    }
+
+    private static func absentElement(_ alternatives: [GesResolvedType], _ value: GesValue, _ declarations: [String: GesResolvedDeclaration]) -> GesValue {
+        for type in alternatives {
+            switch type.kind {
+            case .reference:
+                guard let reference = type.reference, value.asMap != nil else { break }
+                var declaration = reference
+                if let name = value.customTypeName, name != reference.name, let named = declarations[name] { declaration = named }
+                if declaration.kind == .schema && !declaration.isAbstract { return withoutAbsent(declaration, value, declarations) }
+            case .list:
+                guard let element = type.element, let items = value.listValue else { break }
+                var changed: [GesValue]?
+                for index in items.indices {
+                    let item = absentElement(element, items[index], declarations)
+                    guard let identity = item.payloadIdentity, identity != items[index].payloadIdentity else { continue }
+                    if changed == nil { changed = Array(items) }
+                    changed![index] = item
+                }
+                return changed.map { .list($0) } ?? value
+            case .map:
+                guard let element = type.element, value.customTypeName == nil, let map = value.asMap else { break }
+                var changed: [GesValue]?
+                for index in 0..<map.length {
+                    let item = absentElement(element, map.value(at: index), declarations)
+                    guard let identity = item.payloadIdentity, identity != map.value(at: index).payloadIdentity else { continue }
+                    if changed == nil { changed = (0..<map.length).map { map.value(at: $0) } }
+                    changed![index] = item
+                }
+                guard let changed else { return value }
+                return (try? .map(keyValues: (0..<map.length).map { map.keyValue(at: $0) }, values: changed)) ?? value
+            default:
+                break
+            }
+        }
+        return value
+    }
+
     /// The value of a field, or else of its default: a literal, or the value of the sibling it names, whose own default
     /// applies in turn.
     private static func heldState(_ schema: GesResolvedDeclaration, _ start: GesResolvedField, _ fields: GesValueMap) -> GesValue? {

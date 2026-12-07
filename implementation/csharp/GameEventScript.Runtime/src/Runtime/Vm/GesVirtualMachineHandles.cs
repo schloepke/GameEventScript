@@ -31,6 +31,9 @@ internal partial class GesVirtualMachine
     // The party state reads are for: 0 for the host itself (specs/HostRuntime.md#handles).
     internal int HandleParty { get; set; }
 
+    // Whether model answers are checked like Record answers (GesHostBuilder.WithModelChecks).
+    internal bool ModelChecks { get; set; }
+
     private void ClearHandleStates()
     {
         _handleStates?.Clear();
@@ -441,7 +444,7 @@ internal partial class GesVirtualMachine
         }
 
         if (!ResolveBatch(binding, handle, projection, states))
-            Cache(states, handle, GesHandleStates.Resolve(binding, _handleResolveCall ??= new GesHandleResolveCall(), handle, projection, HandleParty));
+            Cache(states, handle, GesHandleStates.Resolve(binding, _handleResolveCall ??= new GesHandleResolveCall(), handle, projection, HandleParty, ModelChecks));
         return states[handle];
     }
 
@@ -500,7 +503,7 @@ internal partial class GesVirtualMachine
 
                 if (batch.Count == 1) return false;
                 GesHandleStates.ResolveMany(binding, batch);
-                for (var index = 0; index < batch.Count; index++) Cache(states, batch[index].Handle, GesHandleStates.Check(binding.Type, batch[index]));
+                for (var index = 0; index < batch.Count; index++) Cache(states, batch[index].Handle, GesHandleStates.Check(binding.Type, batch[index], ModelChecks));
                 return true;
             }
             finally

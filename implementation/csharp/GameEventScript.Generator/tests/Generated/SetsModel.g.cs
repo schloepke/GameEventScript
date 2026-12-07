@@ -200,10 +200,19 @@ namespace GameEventScript.Tests.Generator.Sets.Model
     }
 
     /// <summary>The model of the schema <c>:DroneId</c>: a plain value that is never encoded and compares by value.</summary>
-    internal sealed class DroneId : IEquatable<DroneId>
+    internal sealed class DroneId : IEquatable<DroneId>, IGesModel
     {
         /// <summary>The hash of the schema <c>:DroneId</c>, which wire records of it carry too; a test that compares it notices stale generated code.</summary>
         public const ulong SchemaHash = 0x7ce78900d9b14f78UL;
+
+        /// <summary>The name of the schema <c>:DroneId</c>, which a resolver that answers this model names.</summary>
+        public const string SchemaName = "DroneId";
+
+        /// <inheritdoc />
+        string IGesModel.SchemaName => SchemaName;
+
+        /// <inheritdoc />
+        ulong IGesModel.SchemaHash => SchemaHash;
 
         /// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>
         public DroneId()
@@ -258,7 +267,7 @@ namespace GameEventScript.Tests.Generator.Sets.Model
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToValue() => __GesModelValuesd234d2ef86ec3341.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValuesd234d2ef86ec3341.Value(this, false);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -269,7 +278,7 @@ namespace GameEventScript.Tests.Generator.Sets.Model
         /// <param name="value">The value.</param>
         /// <returns>The record.</returns>
         /// <exception cref="GesWireException">A field does not convert: <c>wire.typeMismatch</c> at its path.</exception>
-        public static DroneId FromValue(GesValue value) => __GesModelValuesd234d2ef86ec3341.ReadDroneId(value, "");
+        public static DroneId FromGesValue(GesValue value) => __GesModelValuesd234d2ef86ec3341.ReadDroneId(value, "");
     }
 
     /// <summary>The model of the message <c>Land</c>: its arguments and a Boolean per tag, a plain value that is never encoded and compares by value.</summary>
@@ -711,7 +720,7 @@ namespace GameEventScript.Tests.Generator.Sets.Model
                 _ => throw new global::System.ArgumentException("The set carries no message.", nameof(set))
             };
             var arguments = new GesMessageArgument[3];
-            arguments[0] = new GesMessageArgument("ids", __GesModelsd234d2ef86ec3341.List(set.Ids, x0 => x0.ToValue()));
+            arguments[0] = new GesMessageArgument("ids", __GesModelsd234d2ef86ec3341.List(set.Ids, x0 => x0.ToGesValue()));
             arguments[1] = new GesMessageArgument("urgent", set.Urgent is { } value1_0 ? GesValue.GesBoolean(value1_0) : GesValue.GesNothing());
             arguments[2] = new GesMessageArgument("message", GesValue.GesMessage(carried));
             return GameEventScriptMessage.Create("DroneCommands", arguments, global::System.Array.Empty<string>());

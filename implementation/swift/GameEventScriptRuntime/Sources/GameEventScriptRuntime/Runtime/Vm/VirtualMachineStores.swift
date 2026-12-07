@@ -219,7 +219,7 @@ extension GesVirtualMachine {
                 next += 1
             }
             try GesHandleStates.resolveMany(binding, batch)
-            for call in 0..<batch.count { cacheHandleState(batch[call].handle, try GesHandleStates.check(binding.type, batch[call])) }
+            for call in 0..<batch.count { cacheHandleState(batch[call].handle, try GesHandleStates.check(binding.type, batch[call], modelChecks: modelChecks)) }
         }
 
         return handleStates[GesHandleStateComparer(handles[index])]!.state
@@ -234,7 +234,7 @@ extension GesVirtualMachine {
             defer { batch.end() }
             let call = batch.add(handle, binding.type, nil, handleParty)
             if listed.hasVersion { try call.setState(state, version: listed.version) } else { try call.setState(state) }
-            cacheHandleState(handle, try GesHandleStates.check(binding.type, call))
+            cacheHandleState(handle, try GesHandleStates.check(binding.type, call, modelChecks: modelChecks))
         }
 
         return handleStates[GesHandleStateComparer(handle)]!.state
@@ -250,7 +250,7 @@ extension GesVirtualMachine {
             }
             if batch.count > 0 {
                 try GesHandleStates.resolveMany(binding, batch)
-                for index in 0..<batch.count { cacheHandleState(batch[index].handle, try GesHandleStates.check(binding.type, batch[index])) }
+                for index in 0..<batch.count { cacheHandleState(batch[index].handle, try GesHandleStates.check(binding.type, batch[index], modelChecks: modelChecks)) }
             }
         }
 

@@ -232,7 +232,7 @@ final class NetworkStoreTests: XCTestCase {
         defer { batch.end() }
         _ = batch.add(handle, type, nil, 0)
         try GesHandleStates.resolveMany(binding, batch)
-        return try GesHandleStates.check(type, batch[0])
+        return try GesHandleStates.check(type, batch[0], modelChecks: false)
     }
 
     private func world(_ body: GesHandle, _ drones: Int64...) throws -> GesValue {

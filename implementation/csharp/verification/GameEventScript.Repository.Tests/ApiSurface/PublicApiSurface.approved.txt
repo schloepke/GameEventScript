@@ -956,16 +956,20 @@ sealed class GameEventScript.Api.GesHandleResolveBatch
   property GameEventScript.Api.GesHandleResolveCall Item { get }
   property System.Int32 Count { get }
 sealed class GameEventScript.Api.GesHandleResolveCall
+  ctor GesHandleResolveCall(GameEventScript.Api.GesHandle handle, GameEventScript.Api.GesHandleType handleType, GameEventScript.Api.GesSchema projection, System.Int32 party)
   method System.Void SetDocument(System.String text)
   method System.Void SetDocument(System.String text, GameEventScript.Runtime.Values.GesValue version)
   method System.Void SetMissing()
   method System.Void SetNotVisible()
   method System.Void SetPending()
+  method System.Void SetState(GameEventScript.Api.IGesModel model)
+  method System.Void SetState(GameEventScript.Api.IGesModel model, GameEventScript.Runtime.Values.GesValue version)
   method System.Void SetState(GameEventScript.Runtime.Values.GesValue record)
   method System.Void SetState(GameEventScript.Runtime.Values.GesValue record, GameEventScript.Runtime.Values.GesValue version)
   property GameEventScript.Api.GesHandle Handle { get }
   property GameEventScript.Api.GesHandleType HandleType { get }
   property GameEventScript.Api.GesSchema Projection { get }
+  property GameEventScript.Api.IGesModel Model { get }
   property System.Boolean Repeated { get }
   property System.Int32 Party { get }
 sealed class GameEventScript.Api.GesHandleType
@@ -1030,6 +1034,7 @@ sealed class GameEventScript.Api.GesHostBuilder
   method GameEventScript.Api.GesHostBuilder WithHandleSource(GameEventScript.Api.GesHandleType type, GameEventScript.Api.IGesHandleSource source)
   method GameEventScript.Api.GesHostBuilder WithHandleStorage(GameEventScript.Api.GesHandleType type)
   method GameEventScript.Api.GesHostBuilder WithIdempotencyWindow(System.Int64 microseconds)
+  method GameEventScript.Api.GesHostBuilder WithModelChecks(System.Boolean enabled)
   method GameEventScript.Api.GesHostBuilder WithProfiler(GameEventScript.Api.IGesProfiler profiler)
   method GameEventScript.Api.GesHostBuilder WithPublishSink(GameEventScript.Api.IGesPublishSink publishSink)
   method GameEventScript.Api.GesHostBuilder WithRandomEntropy(System.ReadOnlySpan<System.Byte> entropy)
@@ -1934,6 +1939,11 @@ interface GameEventScript.Api.IGesHandleSource
   method System.Void Commit(System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandleChange> changes)
 interface GameEventScript.Api.IGesHandleWaiter
   method System.Void Arrived()
+interface GameEventScript.Api.IGesModel
+  method GameEventScript.Runtime.Values.GesValue ToGesValue()
+  method GameEventScript.Runtime.Values.GesValue ToStoredValue()
+  property System.String SchemaName { get }
+  property System.UInt64 SchemaHash { get }
 interface GameEventScript.Api.IGesNativeMessageHandler
   method System.Void Handle(GameEventScript.Api.GameEventScriptMessage message, GameEventScript.Api.GesContext context)
 interface GameEventScript.Api.IGesProfiler

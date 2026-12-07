@@ -119,7 +119,7 @@ public sealed class GesComputedGeneratedCodeTests
         ];
         foreach (var reactor in reactors)
         {
-            var value = reactor.ToValue();
+            var value = reactor.ToGesValue();
             AssertNumber(Field(value, "power"), reactor.Power, "power");
             AssertNumber(Field(value, "boosted"), reactor.Boosted, "boosted");
             AssertNumber(Field(value, "level"), reactor.Level, "level");
@@ -141,10 +141,10 @@ public sealed class GesComputedGeneratedCodeTests
             Assert.AreEqual(Field(value, "balanced").AsBoolean(), reactor.Balanced, "balanced");
 
             // A model computes the same values from the same fields and converts them back unchanged.
-            var model = Model.Reactor.FromValue(value);
+            var model = Model.Reactor.FromGesValue(value);
             Assert.AreEqual(BitConverter.DoubleToInt64Bits(reactor.Power), BitConverter.DoubleToInt64Bits(model.Power));
             Assert.AreEqual(reactor.Steady, model.Steady);
-            Assert.AreEqual(value, model.ToValue());
+            Assert.AreEqual(value, model.ToGesValue());
 
             // The rule tests of the filtered projections; an absent trimmed value fails its rule.
             Assert.AreEqual(reactor.Energy > 1000 && reactor.Duration > 0, model.MatchesCharged, "matchesCharged");
@@ -161,22 +161,110 @@ public sealed class GesComputedGeneratedCodeTests
         var stored = reactor.ToStoredValue();
         Assert.IsNull(stored.AsMap()!.Get("power"));
         Assert.IsNull(Field(stored, "cells").AsList()[0].AsMap()!.Get("peak"));
-        Assert.IsNotNull(Field(reactor.ToValue(), "cells").AsList()[0].AsMap()!.Get("peak"));
-        Assert.AreEqual(reactor.ToValue(), Model.Reactor.FromValue(stored).ToValue());
+        Assert.IsNotNull(Field(reactor.ToGesValue(), "cells").AsList()[0].AsMap()!.Get("peak"));
+        Assert.AreEqual(reactor.ToGesValue(), Model.Reactor.FromGesValue(stored).ToGesValue());
 
         var (seen, codes) = Resolve(stored);
         Assert.IsEmpty(codes, string.Join("|", codes));
         CollectionAssert.AreEqual(new[] { "300W", "330W", "700W" }, seen, string.Join("|", seen));
-        (seen, codes) = Resolve(reactor.ToValue());
+        (seen, codes) = Resolve(reactor.ToGesValue());
         Assert.IsEmpty(seen);
         CollectionAssert.AreEqual(new[] { GesDiagnosticCodes.RuntimeInvalidHandleState }, codes);
     }
 
-    private static (List<string> Seen, List<string> Codes) Resolve(GesValue state)
+    // A resolver answers the model itself (specs/HostRuntime.md#model-answers): the host keeps its value with the computed
+    // fields as it is, and reads give what the stored value gives.
+    [TestMethod]
+    public void AResolverAnswersTheModelItself()
+    {
+        var reactor = new Model.Reactor(600, 2, 0.1, null, [new Model.Cell(100), new Model.Cell(250)], 3, 4, 90, 2);
+        var (seen, codes) = Resolve(new ModelAnswer(reactor));
+        Assert.IsEmpty(codes, string.Join("|", codes));
+        CollectionAssert.AreEqual(new[] { "300W", "330W", "700W" }, seen, string.Join("|", seen));
+        (seen, codes) = Resolve(new ModelAnswer(reactor), checks: true);
+        Assert.IsEmpty(codes, string.Join("|", codes));
+        CollectionAssert.AreEqual(new[] { "300W", "330W", "700W" }, seen, string.Join("|", seen));
+        IGesModel model = reactor;
+        Assert.AreEqual("Reactor", model.SchemaName);
+        Assert.AreEqual(Model.Reactor.SchemaHash, model.SchemaHash);
+    }
+
+    // The host trusts a model of the right schema; with model checks it checks the model's stored value like a Record.
+    [TestMethod]
+    public void ModelChecksRejectAModelOutsideItsSchema()
+    {
+        var reactor = new Model.Reactor(2_000_000, 2, 0.1, null, [], 3, 4, 90, 2);
+        var (seen, codes) = Resolve(new ModelAnswer(reactor));
+        Assert.IsEmpty(codes, string.Join("|", codes));
+        Assert.AreEqual("1000000W", seen[0]);
+        (seen, codes) = Resolve(new ModelAnswer(reactor), checks: true);
+        Assert.IsEmpty(seen);
+        CollectionAssert.AreEqual(new[] { GesDiagnosticCodes.RuntimeInvalidHandleState }, codes);
+    }
+
+    // A model of another schema, or of a schema with the same name and another hash, fails the read.
+    [TestMethod]
+    public void AModelOfAnotherSchemaFails()
+    {
+        foreach (var model in new IGesModel[] { new Model.Cell(100), new Impostor("Reactor", Model.Reactor.SchemaHash ^ 1) })
+        {
+            var (seen, codes) = Resolve(new ModelAnswer(model));
+            Assert.IsEmpty(seen);
+            CollectionAssert.AreEqual(new[] { GesDiagnosticCodes.RuntimeInvalidHandleState }, codes);
+        }
+    }
+
+    // The model a resolver answers equals, as the host keeps it, the state the host derives from its stored value.
+    [TestMethod]
+    public void AModelAnswerReadsLikeItsStoredValue()
+    {
+        var random = new Random(16);
+        for (var index = 0; index < 50; index++)
+        {
+            var cells = new List<Model.Cell>();
+            for (var cell = random.Next(0, 5); cell > 0; cell--) cells.Add(new Model.Cell(random.Next(0, 5000)));
+            var trim = random.Next(0, 3) == 0 ? (double?)null : random.Next(-20, 21) / 2.0;
+            var reactor = new Model.Reactor(random.Next(0, 1_000_000), random.Next(0, 60_000) / 1000.0, random.Next(0, 51) / 100.0, trim, cells,
+                random.Next(-1000, 1000), random.Next(0, 10_000) / 100.0, random.Next(0, 721) / 2.0, random.Next(0, 21) / 2.0);
+            var whole = Resolve(new ModelAnswer(reactor), whole: true);
+            var stored = Resolve(new Answer(reactor.ToStoredValue()), whole: true);
+            Assert.IsEmpty(whole.Codes, string.Join("|", whole.Codes));
+            CollectionAssert.AreEqual(stored.Seen, whole.Seen, "STORED " + string.Join("|", stored.Seen) + " WHOLE " + string.Join("|", whole.Seen));
+        }
+    }
+
+    // Native code passes its own call to a resolver and reads the model it answered.
+    [TestMethod]
+    public void NativeCodeReadsTheModelOfItsOwnCall()
+    {
+        var reactor = new Model.Reactor(600, 2, 0.1, null, [], 3, 4, 90, 2);
+        var type = HandleSet().HandleTypes.Single();
+        var call = new GesHandleResolveCall(GesHandle.Create("Reactor", GesValue.GesInteger(1)), type);
+        ((IGesHandleResolver)new ModelAnswer(reactor)).Resolve(call);
+        Assert.AreSame(reactor, call.Model);
+        call = new GesHandleResolveCall(GesHandle.Create("Reactor", GesValue.GesInteger(1)), type);
+        ((IGesHandleResolver)new Answer(reactor.ToStoredValue())).Resolve(call);
+        Assert.IsNull(call.Model);
+    }
+
+    private static GesSchemaSet HandleSet()
     {
         var fixture = Path.Combine(TestRepositoryPaths.ConformanceDirectory, "fixtures", "SchemaGeneration", "computed.gess");
-        var set = GesSchemaSet.Parse(new GesSchemaSource("computed.gess", File.ReadAllText(fixture) + "\nhandle @Reactor of :Reactor with id :Number integer between 0 and 9\n"));
-        var program = new GesProgramBuilder().WithHandleTypes(set.HandleTypes, GesHandleAccess.Unknown).AddScript("""
+        return GesSchemaSet.Parse(new GesSchemaSource("computed.gess", File.ReadAllText(fixture) + "\nhandle @Reactor of :Reactor with id :Number integer between 0 and 9\n"));
+    }
+
+    private static (List<string> Seen, List<string> Codes) Resolve(GesValue state) => Resolve(new Answer(state));
+
+    private static (List<string> Seen, List<string> Codes) Resolve(IGesHandleResolver resolver, bool checks = false, bool whole = false)
+    {
+        var fixture = Path.Combine(TestRepositoryPaths.ConformanceDirectory, "fixtures", "SchemaGeneration", "computed.gess");
+        var set = HandleSet();
+        var program = new GesProgramBuilder().WithHandleTypes(set.HandleTypes, GesHandleAccess.Unknown).AddScript(whole ? """
+            module main
+            on Read(reactor as @Reactor) {
+              emit Out(value: (reactor as :Reactor) as :Text)
+            }
+            """ : """
             module main
             on Read(reactor as @Reactor) {
               emit Out(value: reactor.power as :Text)
@@ -186,7 +274,7 @@ public sealed class GesComputedGeneratedCodeTests
             """).Compile();
         var seen = new List<string>();
         var codes = new List<string>();
-        var host = GameEventScriptHost.CreateBuilder().WithHandleResolver(set.HandleTypes.Single(), new Answer(state)).WithRuntimeObserver(new Errors(codes)).Build();
+        var host = GameEventScriptHost.CreateBuilder().WithHandleResolver(set.HandleTypes.Single(), resolver).WithModelChecks(checks).WithRuntimeObserver(new Errors(codes)).Build();
         host.Load(program);
         Assert.AreEqual(GesStartState.Ready, host.Start().State);
         host.Subscribe(GesMessageSignature.Create("Out", ["value"]), new Seen(seen));
@@ -200,6 +288,22 @@ public sealed class GesComputedGeneratedCodeTests
         public void Resolve(GesHandleResolveCall call) => call.SetState(state);
 
         public IReadOnlyList<GesHandle>? Handles(GesHandle? root) => null;
+    }
+
+    private sealed class ModelAnswer(IGesModel model) : IGesHandleResolver
+    {
+        public void Resolve(GesHandleResolveCall call) => call.SetState(model);
+    }
+
+    private sealed class Impostor(string name, ulong hash) : IGesModel
+    {
+        public string SchemaName => name;
+
+        public ulong SchemaHash => hash;
+
+        public GesValue ToGesValue() => GesValue.GesNothing();
+
+        public GesValue ToStoredValue() => GesValue.GesNothing();
     }
 
     private sealed class Errors(List<string> codes) : IGesRuntimeObserver

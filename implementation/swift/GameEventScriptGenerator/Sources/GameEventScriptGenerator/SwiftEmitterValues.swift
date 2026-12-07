@@ -12,13 +12,13 @@ extension GesSwiftEmitter {
         if type.kind == .schema {
             code.line("/// Converts this record into a GES Record value, as `GesSchemaValues` decodes its bytes; this allocates.")
             code.line("/// - Throws: `GesWireError` when a value does not fit its field, or the error of binding the embedded sources.")
-            code.open("\(access)func toValue() throws -> GesValue {")
+            code.open("\(access)func toGesValue() throws -> GesValue {")
             code.line("try GesSchemaValues.decode(Self.__valueSchema.get(), encoded()).value")
             code.close()
             code.blank()
             code.line("/// Reads a Record or Map into this instance, as `GesSchemaValues` encodes it; this allocates.")
             code.line("/// - Throws: `GesWireError` when the value does not fit the schema, or the error of binding the embedded sources.")
-            code.open("\(access)\(mutating)func read(value: GesValue) throws {")
+            code.open("\(access)\(mutating)func read(gesValue value: GesValue) throws {")
             code.line("_ = try read(from: GesSchemaValues.encode(Self.__valueSchema.get(), value))")
             code.close()
             return

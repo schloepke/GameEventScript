@@ -47,7 +47,7 @@ extension GesSwiftModelEmitter {
         code.line("entries.reserveCapacity(store.entries.count)")
         code.open("for entry in store.entries {")
         code.line("guard let handle = \(handleType)(matching: entry.handle) else { throw GesApiError.invalidArgument(\"The entry \\(entry.id) has no @\(handle.name) handle.\") }")
-        code.line("entries.append(Entry(id: entry.id, handle: handle, value: try \(state)(value: entry.value), origin: entry.origin))")
+        code.line("entries.append(Entry(id: entry.id, handle: handle, value: try \(state)(gesValue: entry.value), origin: entry.origin))")
         code.close()
         code.line("self.store = store")
         code.line("self.entries = entries")

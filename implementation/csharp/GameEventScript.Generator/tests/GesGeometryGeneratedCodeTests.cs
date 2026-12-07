@@ -72,20 +72,20 @@ public sealed class GesGeometryGeneratedCodeTests
         Assert.AreEqual(10d, read.OutlinePoly.Area!.Value, "The view is a polygon of the points.");
 
         // The value path holds the geometry library's external values, which the wire record and the model convert alike.
-        var value = read.ToValue();
+        var value = read.ToGesValue();
         var fields = value.AsMap()!;
         Assert.AreEqual(zone.Area, GesBox.FromValue(fields.Get("area")!.Value, GesQuantityUnit.UnitMeter));
         Assert.AreEqual(new GesPoly(zone.Free), GesPoly.FromValue(fields.Get("free")!.Value));
         var copy = new Wire.Zone();
-        copy.ReadValue(value);
+        copy.ReadGesValue(value);
         CollectionAssert.AreEqual(bytes, copy.ToBytes());
 
-        var model = Model.Zone.FromValue(value);
+        var model = Model.Zone.FromGesValue(value);
         Assert.AreEqual(zone.Area, model.Area);
         Assert.AreEqual(zone.BoundsOptional, model.Bounds);
         Assert.AreEqual(new GesPoly(zone.Outline), model.Outline);
         Assert.AreEqual(new GesPoly(zone.Rings[0].Value), model.Rings[0]);
-        Assert.AreEqual(value.ToJson(), model.ToValue().ToJson());
+        Assert.AreEqual(value.ToJson(), model.ToGesValue().ToJson());
     }
 
     [TestMethod]
@@ -134,15 +134,15 @@ public sealed class GesGeometryGeneratedCodeTests
         Assert.AreEqual(reach.Rings[0], read.Rings[0]);
 
         // The value path holds the geometry library's external values, which the wire record and the model convert alike.
-        var value = read.ToValue();
+        var value = read.ToGesValue();
         Assert.AreEqual(reach.Zone, GesDisc.FromValue(value.AsMap()!.Get("zone")!.Value, GesQuantityUnit.UnitMeter));
         var copy = new Wire.Reach();
-        copy.ReadValue(value);
+        copy.ReadGesValue(value);
         CollectionAssert.AreEqual(bytes, copy.ToBytes());
-        var model = Model.Reach.FromValue(value);
+        var model = Model.Reach.FromGesValue(value);
         Assert.AreEqual(reach.Zone, model.Zone);
         Assert.AreEqual(reach.Free, model.Free);
-        Assert.AreEqual(value.ToJson(), model.ToValue().ToJson());
+        Assert.AreEqual(value.ToJson(), model.ToGesValue().ToJson());
 
         // A block without the radius transmits none, so only a disc of radius 0 can be written.
         reach.Mark = new GesDisc(new GesPoint(9, 0), 1);

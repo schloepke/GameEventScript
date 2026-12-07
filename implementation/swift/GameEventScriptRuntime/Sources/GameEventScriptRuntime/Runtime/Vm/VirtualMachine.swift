@@ -66,6 +66,8 @@ final class GesVirtualMachine {
     @exclusivity(unchecked) var handleStateUsed = false
     // The party state reads are for: 0 for the host itself (specs/HostRuntime.md#handles).
     var handleParty = 0
+    // Whether model answers are checked like Record answers (GesHostBuilder.withModelChecks).
+    var modelChecks = false
     // The message the running invocation processes.
     @exclusivity(unchecked) var processingMessage: GameEventScriptMessage?
     // Whether the root frame's return value is kept, for construct, and the value it kept.

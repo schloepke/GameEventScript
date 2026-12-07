@@ -416,7 +416,7 @@ extension GesVirtualMachine {
         }
 
         if try !resolveBatch(binding, handle, projection) {
-            cacheHandleState(handle, try GesHandleStates.resolve(binding, handleResolveCall, handle, projection, handleParty))
+            cacheHandleState(handle, try GesHandleStates.resolve(binding, handleResolveCall, handle, projection, handleParty, modelChecks: modelChecks))
         }
         return handleStates[key]!
     }
@@ -473,7 +473,7 @@ extension GesVirtualMachine {
 
             if batch.count == 1 { return false }
             try GesHandleStates.resolveMany(binding, batch)
-            for index in 0..<batch.count { cacheHandleState(batch[index].handle, try GesHandleStates.check(binding.type, batch[index])) }
+            for index in 0..<batch.count { cacheHandleState(batch[index].handle, try GesHandleStates.check(binding.type, batch[index], modelChecks: modelChecks)) }
             return true
         }
         return false

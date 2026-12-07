@@ -63,7 +63,7 @@ public sealed class GesRolesGeneratedCodeTests
     public void AModelRoundTripsThroughItsPlainValue()
     {
         var report = Report();
-        var value = report.ToValue();
+        var value = report.ToGesValue();
         Assert.AreEqual("Panel_Report", value.CustomTypeName);
         var fields = value.AsMap()!;
         CollectionAssert.AreEqual(
@@ -72,12 +72,12 @@ public sealed class GesRolesGeneratedCodeTests
         Assert.AreEqual("Panel_Entry", fields.Get("entries")!.Value.AsList()[0].CustomTypeName, "A nested record is a Record, not an external value.");
         Assert.IsTrue(fields.Get("note")!.Value.IsNothing, "An absent optional is nothing.");
         Assert.AreEqual(42L, fields.Get("reading")!.Value.AsInteger(), "A union holds its alternative's value.");
-        Assert.AreEqual(report, Model.Panel_Report.FromValue(value));
+        Assert.AreEqual(report, Model.Panel_Report.FromGesValue(value));
         var other = Report();
         other.Note = "spare";
         other.Reading = new Model.Panel_Report.ReadingAlternative.Code("x");
         other.Alarms = Model.Panel_Report.AlarmsFlags.Heat | Model.Panel_Report.AlarmsFlags.Power;
-        Assert.AreEqual(other, Model.Panel_Report.FromValue(other.ToValue()));
+        Assert.AreEqual(other, Model.Panel_Report.FromGesValue(other.ToGesValue()));
     }
 
     [TestMethod]
@@ -85,13 +85,13 @@ public sealed class GesRolesGeneratedCodeTests
     {
         var report = Report();
         var wire = new Wire.Panel_Report();
-        wire.ReadValue(report.ToValue());
+        wire.ReadGesValue(report.ToGesValue());
         Assert.AreEqual("Pump", wire.Title);
         Assert.HasCount(2, wire.Entries);
-        Assert.AreEqual(report, Model.Panel_Report.FromValue(wire.ToValue()));
+        Assert.AreEqual(report, Model.Panel_Report.FromGesValue(wire.ToGesValue()));
         var back = new Wire.Panel_Report();
         back.Read(wire.ToBytes());
-        Assert.AreEqual(report, Model.Panel_Report.FromValue(back.ToValue()));
+        Assert.AreEqual(report, Model.Panel_Report.FromGesValue(back.ToGesValue()));
     }
 
     [TestMethod]
@@ -113,7 +113,7 @@ public sealed class GesRolesGeneratedCodeTests
     public void ByteCountsAreExactBeforeWriting()
     {
         var wire = new Wire.Panel_Report();
-        wire.ReadValue(Report().ToValue());
+        wire.ReadGesValue(Report().ToGesValue());
         var buffer = new byte[Wire.Panel_Report.MaxByteCount];
         Assert.AreEqual(wire.Write(buffer), wire.ByteCount());
         Assert.HasCount(wire.ByteCount(), wire.ToBytes());
@@ -128,10 +128,10 @@ public sealed class GesRolesGeneratedCodeTests
     public void AModelValueThatDoesNotFitFailsOnTheWireSide()
     {
         var report = Report("a title that is far too long");
-        var value = report.ToValue();
-        Assert.AreEqual(report, Model.Panel_Report.FromValue(value), "The model value itself holds any text.");
+        var value = report.ToGesValue();
+        Assert.AreEqual(report, Model.Panel_Report.FromGesValue(value), "The model value itself holds any text.");
         var wire = new Wire.Panel_Report();
-        var failure = Assert.ThrowsExactly<GesWireException>(() => wire.ReadValue(value));
+        var failure = Assert.ThrowsExactly<GesWireException>(() => wire.ReadGesValue(value));
         Assert.AreEqual(GesWireException.TooLong, failure.Code);
         Assert.AreEqual("title", failure.Path);
     }
@@ -139,21 +139,21 @@ public sealed class GesRolesGeneratedCodeTests
     [TestMethod]
     public void AValueThatDoesNotConvertNamesItsField()
     {
-        var fields = Report().ToValue().AsMap()!;
+        var fields = Report().ToGesValue().AsMap()!;
         var keys = Enumerable.Range(0, fields.Length).Select(fields.KeyAt).ToArray();
         var values = keys.Select(key => key == "load" ? GesValue.GesFloat(640, GesQuantityUnit.UnitMeter) : fields.Get(key)!.Value).ToArray();
-        var failure = Assert.ThrowsExactly<GesWireException>(() => Model.Panel_Report.FromValue(GesValue.GesRecord("Panel_Report", keys, values)));
+        var failure = Assert.ThrowsExactly<GesWireException>(() => Model.Panel_Report.FromGesValue(GesValue.GesRecord("Panel_Report", keys, values)));
         Assert.AreEqual(GesWireException.TypeMismatch, failure.Code);
         Assert.AreEqual("load", failure.Path);
-        Assert.AreEqual("", Assert.ThrowsExactly<GesWireException>(() => Model.Panel_Report.FromValue(GesValue.GesRecord("Other", keys, values))).Path);
+        Assert.AreEqual("", Assert.ThrowsExactly<GesWireException>(() => Model.Panel_Report.FromGesValue(GesValue.GesRecord("Other", keys, values))).Path);
         var map = GesValue.GesMap(keys, keys.Select(key => fields.Get(key)!.Value).ToArray());
-        Assert.AreEqual(Report(), Model.Panel_Report.FromValue(map), "A Map of only the fields reads too.");
+        Assert.AreEqual(Report(), Model.Panel_Report.FromGesValue(map), "A Map of only the fields reads too.");
     }
 
     [TestMethod]
     public void ANestedValueThatDoesNotConvertNamesItsPathAsTheWireSideDoes()
     {
-        var fields = Report().ToValue().AsMap()!;
+        var fields = Report().ToGesValue().AsMap()!;
         var keys = Enumerable.Range(0, fields.Length).Select(fields.KeyAt).ToArray();
         var entry = GesValue.GesRecord("Panel_Entry", ["name", "level"], [GesValue.GesText("left"), GesValue.GesFloat(0.25, GesQuantityUnit.UnitMeter)]);
         foreach (var (entries, path) in new[]
@@ -164,17 +164,17 @@ public sealed class GesRolesGeneratedCodeTests
         })
         {
             var value = GesValue.GesRecord("Panel_Report", keys, keys.Select(key => key == "entries" ? entries : fields.Get(key)!.Value).ToArray());
-            var failure = Assert.ThrowsExactly<GesWireException>(() => Model.Panel_Report.FromValue(value));
+            var failure = Assert.ThrowsExactly<GesWireException>(() => Model.Panel_Report.FromGesValue(value));
             Assert.AreEqual(GesWireException.TypeMismatch, failure.Code);
             Assert.AreEqual(path, failure.Path);
-            Assert.AreEqual(path, Assert.ThrowsExactly<GesWireException>(() => new Wire.Panel_Report().ReadValue(value)).Path);
+            Assert.AreEqual(path, Assert.ThrowsExactly<GesWireException>(() => new Wire.Panel_Report().ReadGesValue(value)).Path);
         }
     }
 
     [TestMethod]
     public void MissingAndNothingValuesHaveTheCodesOfTheWireSide()
     {
-        var fields = Report().ToValue().AsMap()!;
+        var fields = Report().ToGesValue().AsMap()!;
         var keys = Enumerable.Range(0, fields.Length).Select(fields.KeyAt).ToArray();
         GesValue Without(string name) => GesValue.GesMap(keys.Where(key => key != name).ToArray(), keys.Where(key => key != name).Select(key => fields.Get(key)!.Value).ToArray());
         GesValue With(string name, GesValue held) => GesValue.GesMap(keys, keys.Select(key => key == name ? held : fields.Get(key)!.Value).ToArray());
@@ -185,15 +185,15 @@ public sealed class GesRolesGeneratedCodeTests
             (With("entries", GesValue.GesList([GesValue.GesNothing()])), GesWireException.NothingValue, "entries[]"),
         })
         {
-            var failure = Assert.ThrowsExactly<GesWireException>(() => Model.Panel_Report.FromValue(value));
+            var failure = Assert.ThrowsExactly<GesWireException>(() => Model.Panel_Report.FromGesValue(value));
             Assert.AreEqual(code, failure.Code);
             Assert.AreEqual(path, failure.Path);
-            var wire = Assert.ThrowsExactly<GesWireException>(() => new Wire.Panel_Report().ReadValue(value));
+            var wire = Assert.ThrowsExactly<GesWireException>(() => new Wire.Panel_Report().ReadGesValue(value));
             Assert.AreEqual(code, wire.Code);
             Assert.AreEqual(path, wire.Path);
         }
 
-        Assert.AreEqual(Report(), Model.Panel_Report.FromValue(Without("note")), "An optional field may be left out.");
+        Assert.AreEqual(Report(), Model.Panel_Report.FromGesValue(Without("note")), "An optional field may be left out.");
     }
 
     [TestMethod]
@@ -221,15 +221,15 @@ public sealed class GesRolesGeneratedCodeTests
         Assert.IsTrue(radar.Active);
         Assert.AreEqual(Model.World_Body.HullTag.Light, new Model.World_Body().Hull);
 
-        var read = Model.RadarView.FromValue(GesValue.GesMap(["contacts", "side"], [GesValue.GesList([]), GesValue.GesTag("right")]));
+        var read = Model.RadarView.FromGesValue(GesValue.GesMap(["contacts", "side"], [GesValue.GesList([]), GesValue.GesTag("right")]));
         Assert.AreEqual(new Model.RadarView(500, 500, [], Model.Side.Right, Model.Side.Right, true), read);
-        var kept = Model.RadarView.FromValue(GesValue.GesMap(["contacts", "side", "lead"], [GesValue.GesList([]), GesValue.GesTag("right"), GesValue.GesNothing()]));
+        var kept = Model.RadarView.FromGesValue(GesValue.GesMap(["contacts", "side", "lead"], [GesValue.GesList([]), GesValue.GesTag("right"), GesValue.GesNothing()]));
         Assert.IsNull(kept.Lead);
-        var bound = Bound.RadarView.FromValue(GesValue.GesMap(["range", "contacts"], [GesValue.GesFloat(7, GesQuantityUnit.UnitMeter), GesValue.GesList([])]));
+        var bound = Bound.RadarView.FromGesValue(GesValue.GesMap(["range", "contacts"], [GesValue.GesFloat(7, GesQuantityUnit.UnitMeter), GesValue.GesList([])]));
         Assert.AreEqual(7.0, bound.Reach);
 
         var body = new Wire.World_Body();
-        body.ReadValue(GesValue.GesMap(["mass"], [GesValue.GesInteger(3, GesQuantityUnit.UnitKilogram)]));
+        body.ReadGesValue(GesValue.GesMap(["mass"], [GesValue.GesInteger(3, GesQuantityUnit.UnitKilogram)]));
         Assert.AreEqual(Wire.World_Body.HullTag.Light, body.Hull);
     }
 
@@ -248,9 +248,9 @@ public sealed class GesRolesGeneratedCodeTests
         Assert.AreEqual(view.Boost, built.Boost);
         Assert.AreEqual(new Model.Tuning(), new Model.WorldView(1, 0, new GesVector(0, 0), [], null, [], null, null, boost: new Model.Tuning()).Boost);
 
-        var fields = built.ToValue().AsMap()!;
+        var fields = built.ToGesValue().AsMap()!;
         var keys = Enumerable.Range(0, fields.Length).Select(fields.KeyAt).Where(key => key is not ("rig" or "tuning" or "boost")).ToArray();
-        Assert.AreEqual(built, Model.WorldView.FromValue(GesValue.GesMap(keys, keys.Select(key => fields.Get(key)!.Value).ToArray())));
+        Assert.AreEqual(built, Model.WorldView.FromGesValue(GesValue.GesMap(keys, keys.Select(key => fields.Get(key)!.Value).ToArray())));
     }
 
     [TestMethod]
@@ -274,14 +274,14 @@ public sealed class GesRolesGeneratedCodeTests
         // depth: reach - range * strength; a percentage scales the quantity on its left.
         var echo = new Model.RadarEcho(500, 600, [], null, null, true, 0.25);
         Assert.AreEqual(475.0, echo.Depth);
-        var value = echo.ToValue();
+        var value = echo.ToGesValue();
         Assert.AreEqual(GesValue.GesInteger(475, GesQuantityUnit.UnitMeter), Field(value, "depth"));
-        Assert.AreEqual(echo, Model.RadarEcho.FromValue(value));
+        Assert.AreEqual(echo, Model.RadarEcho.FromGesValue(value));
         // burden: mass + wear, with wear the let 2.5%; models and wire records derive it alike.
         Assert.AreEqual(205.0, new Model.World_Body(200).Burden);
         var body = new Wire.World_Body { Mass = 200 };
         Assert.AreEqual(205.0, body.Burden);
-        Assert.AreEqual(GesValue.GesInteger(205, GesQuantityUnit.UnitKilogram), Field(body.ToValue(), "burden"));
+        Assert.AreEqual(GesValue.GesInteger(205, GesQuantityUnit.UnitKilogram), Field(body.ToGesValue(), "burden"));
     }
 
     private static GesValue Field(GesValue record, string name) => record.AsMap()!.Get(name) ?? throw new AssertFailedException($"The record has no field {name}.");
@@ -289,10 +289,10 @@ public sealed class GesRolesGeneratedCodeTests
     [TestMethod]
     public void BoundModelsAlsoConvertToPlainValues()
     {
-        var value = Report().ToValue();
-        var bound = Bound.Panel_Report.FromValue(value);
-        Assert.AreEqual(value, bound.ToValue());
-        Assert.AreEqual(bound, Bound.Panel_Report.FromGesValue(bound.ToGesValue()));
+        var value = Report().ToGesValue();
+        var bound = Bound.Panel_Report.FromGesValue(value);
+        Assert.AreEqual(value, bound.ToGesValue());
+        Assert.AreEqual(bound, Bound.Panel_Report.FromExternalValue(bound.ToExternalValue()));
     }
 
     [TestMethod]
@@ -445,7 +445,7 @@ public sealed class GesRolesBindingTests
             Units = { new Bound.BotView.UnitsItemAlternative.Text("a") },
             Hints = { Bound.Side.Right }
         });
-        Assert.IsTrue(host.Receive(GameEventScriptMessage.Create("Start", [new("view", view.ToGesValue())])));
+        Assert.IsTrue(host.Receive(GameEventScriptMessage.Create("Start", [new("view", view.ToExternalValue())])));
         Assert.AreEqual(GesExecutionState.Completed, host.RunToCompletion().State);
         var arguments = seen.Message!.Arguments;
         Assert.AreEqual("Ada", arguments[0].AsText());
@@ -456,7 +456,7 @@ public sealed class GesRolesBindingTests
         Assert.AreEqual(45d, arguments[4].AsNumber());
         Assert.AreEqual(1L, arguments[5].AsInteger());
         Assert.AreEqual("right", arguments[6].AsText());
-        var built = Bound.BotView.FromGesValue(arguments[7]);
+        var built = Bound.BotView.FromExternalValue(arguments[7]);
         Assert.IsNotNull(built);
         Assert.AreEqual(7L, built.Bot);
         Assert.AreEqual(0.5, built.Health);
@@ -475,7 +475,7 @@ public sealed class GesRolesBindingTests
         CollectionAssert.AreEqual(new[] { Bound.BotView.RanksItemFlags.Gold | Bound.BotView.RanksItemFlags.Silver, default }, built.Ranks);
         Assert.IsTrue(arguments[8].IsNothing, "A value of another unit constructs nothing.");
         Assert.IsTrue(arguments[9].IsNothing, "A field that the type does not declare constructs nothing.");
-        Assert.AreEqual(new Bound.World_Body(90, Bound.World_Body.HullTag.Light), Bound.World_Body.FromGesValue(arguments[10]), "The fields of a record construct an equal record.");
+        Assert.AreEqual(new Bound.World_Body(90, Bound.World_Body.HullTag.Light), Bound.World_Body.FromExternalValue(arguments[10]), "The fields of a record construct an equal record.");
     }
 
     [TestMethod]

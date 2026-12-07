@@ -14,10 +14,19 @@ using GameEventScript.Runtime.Values;
 namespace GameEventScript.Tests.Generator.Tree.Model
 {
     /// <summary>The model of the schema <c>:Bind</c>: a plain value that is never encoded and compares by value.</summary>
-    internal sealed class Bind : IEquatable<Bind>
+    internal sealed class Bind : IEquatable<Bind>, IGesModel
     {
         /// <summary>The hash of the schema <c>:Bind</c>, which wire records of it carry too; a test that compares it notices stale generated code.</summary>
         public const ulong SchemaHash = 0xd218ca059d5e37f3UL;
+
+        /// <summary>The name of the schema <c>:Bind</c>, which a resolver that answers this model names.</summary>
+        public const string SchemaName = "Bind";
+
+        /// <inheritdoc />
+        string IGesModel.SchemaName => SchemaName;
+
+        /// <inheritdoc />
+        ulong IGesModel.SchemaHash => SchemaHash;
 
         /// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>
         public Bind()
@@ -80,7 +89,7 @@ namespace GameEventScript.Tests.Generator.Tree.Model
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToValue() => __GesModelValues11c860af28a25901.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues11c860af28a25901.Value(this, false);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -91,14 +100,23 @@ namespace GameEventScript.Tests.Generator.Tree.Model
         /// <param name="value">The value.</param>
         /// <returns>The record.</returns>
         /// <exception cref="GesWireException">A field does not convert: <c>wire.typeMismatch</c> at its path.</exception>
-        public static Bind FromValue(GesValue value) => __GesModelValues11c860af28a25901.ReadBind(value, "");
+        public static Bind FromGesValue(GesValue value) => __GesModelValues11c860af28a25901.ReadBind(value, "");
     }
 
     /// <summary>The model of the schema <c>:Crew</c>: a plain value that is never encoded and compares by value.</summary>
-    internal sealed class Crew : IEquatable<Crew>
+    internal sealed class Crew : IEquatable<Crew>, IGesModel
     {
         /// <summary>The hash of the schema <c>:Crew</c>, which wire records of it carry too; a test that compares it notices stale generated code.</summary>
         public const ulong SchemaHash = 0xa81b815cab45cb8aUL;
+
+        /// <summary>The name of the schema <c>:Crew</c>, which a resolver that answers this model names.</summary>
+        public const string SchemaName = "Crew";
+
+        /// <inheritdoc />
+        string IGesModel.SchemaName => SchemaName;
+
+        /// <inheritdoc />
+        ulong IGesModel.SchemaHash => SchemaHash;
 
         /// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>
         public Crew()
@@ -161,7 +179,7 @@ namespace GameEventScript.Tests.Generator.Tree.Model
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToValue() => __GesModelValues11c860af28a25901.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues11c860af28a25901.Value(this, false);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -172,7 +190,7 @@ namespace GameEventScript.Tests.Generator.Tree.Model
         /// <param name="value">The value.</param>
         /// <returns>The record.</returns>
         /// <exception cref="GesWireException">A field does not convert: <c>wire.typeMismatch</c> at its path.</exception>
-        public static Crew FromValue(GesValue value) => __GesModelValues11c860af28a25901.ReadCrew(value, "");
+        public static Crew FromGesValue(GesValue value) => __GesModelValues11c860af28a25901.ReadCrew(value, "");
 
         /// <summary>The alternatives, one sealed subclass each, in declared order.</summary>
         public abstract class UnitsItemAlternative : IEquatable<UnitsItemAlternative>
@@ -247,10 +265,19 @@ namespace GameEventScript.Tests.Generator.Tree.Model
     }
 
     /// <summary>The model of the schema <c>:Leaf</c>: a plain value that is never encoded and compares by value.</summary>
-    internal sealed class Leaf : IEquatable<Leaf>, INode
+    internal sealed class Leaf : IEquatable<Leaf>, INode, IGesModel
     {
         /// <summary>The hash of the schema <c>:Leaf</c>, which wire records of it carry too; a test that compares it notices stale generated code.</summary>
         public const ulong SchemaHash = 0xffa29cdbe1e2d0eeUL;
+
+        /// <summary>The name of the schema <c>:Leaf</c>, which a resolver that answers this model names.</summary>
+        public const string SchemaName = "Leaf";
+
+        /// <inheritdoc />
+        string IGesModel.SchemaName => SchemaName;
+
+        /// <inheritdoc />
+        ulong IGesModel.SchemaHash => SchemaHash;
 
         /// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>
         public Leaf()
@@ -320,7 +347,7 @@ namespace GameEventScript.Tests.Generator.Tree.Model
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToValue() => __GesModelValues11c860af28a25901.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues11c860af28a25901.Value(this, false);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -331,14 +358,23 @@ namespace GameEventScript.Tests.Generator.Tree.Model
         /// <param name="value">The value.</param>
         /// <returns>The record.</returns>
         /// <exception cref="GesWireException">A field does not convert: <c>wire.typeMismatch</c> at its path.</exception>
-        public static Leaf FromValue(GesValue value) => __GesModelValues11c860af28a25901.ReadLeaf(value, "");
+        public static Leaf FromGesValue(GesValue value) => __GesModelValues11c860af28a25901.ReadLeaf(value, "");
     }
 
     /// <summary>The model of the schema <c>:Loadout</c>: a plain value that is never encoded and compares by value.</summary>
-    internal sealed class Loadout : IEquatable<Loadout>
+    internal sealed class Loadout : IEquatable<Loadout>, IGesModel
     {
         /// <summary>The hash of the schema <c>:Loadout</c>, which wire records of it carry too; a test that compares it notices stale generated code.</summary>
         public const ulong SchemaHash = 0xce89e72efc00f9f4UL;
+
+        /// <summary>The name of the schema <c>:Loadout</c>, which a resolver that answers this model names.</summary>
+        public const string SchemaName = "Loadout";
+
+        /// <inheritdoc />
+        string IGesModel.SchemaName => SchemaName;
+
+        /// <inheritdoc />
+        ulong IGesModel.SchemaHash => SchemaHash;
 
         /// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>
         public Loadout()
@@ -418,7 +454,7 @@ namespace GameEventScript.Tests.Generator.Tree.Model
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToValue() => __GesModelValues11c860af28a25901.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues11c860af28a25901.Value(this, false);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -429,14 +465,23 @@ namespace GameEventScript.Tests.Generator.Tree.Model
         /// <param name="value">The value.</param>
         /// <returns>The record.</returns>
         /// <exception cref="GesWireException">A field does not convert: <c>wire.typeMismatch</c> at its path.</exception>
-        public static Loadout FromValue(GesValue value) => __GesModelValues11c860af28a25901.ReadLoadout(value, "");
+        public static Loadout FromGesValue(GesValue value) => __GesModelValues11c860af28a25901.ReadLoadout(value, "");
     }
 
     /// <summary>The model of the schema <c>:Node</c>: a plain value that is never encoded and compares by value.</summary>
-    internal sealed class Node : IEquatable<Node>, INode
+    internal sealed class Node : IEquatable<Node>, INode, IGesModel
     {
         /// <summary>The hash of the schema <c>:Node</c>, which wire records of it carry too; a test that compares it notices stale generated code.</summary>
         public const ulong SchemaHash = 0x3e5eaf94ea889784UL;
+
+        /// <summary>The name of the schema <c>:Node</c>, which a resolver that answers this model names.</summary>
+        public const string SchemaName = "Node";
+
+        /// <inheritdoc />
+        string IGesModel.SchemaName => SchemaName;
+
+        /// <inheritdoc />
+        ulong IGesModel.SchemaHash => SchemaHash;
 
         /// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>
         public Node()
@@ -499,7 +544,7 @@ namespace GameEventScript.Tests.Generator.Tree.Model
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToValue() => __GesModelValues11c860af28a25901.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues11c860af28a25901.Value(this, false);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -510,14 +555,23 @@ namespace GameEventScript.Tests.Generator.Tree.Model
         /// <param name="value">The value.</param>
         /// <returns>The record.</returns>
         /// <exception cref="GesWireException">A field does not convert: <c>wire.typeMismatch</c> at its path.</exception>
-        public static Node FromValue(GesValue value) => __GesModelValues11c860af28a25901.ReadNode(value, "");
+        public static Node FromGesValue(GesValue value) => __GesModelValues11c860af28a25901.ReadNode(value, "");
     }
 
     /// <summary>The model of the schema <c>:Unit</c>: a plain value that is never encoded and compares by value.</summary>
-    internal sealed class Unit : IEquatable<Unit>
+    internal sealed class Unit : IEquatable<Unit>, IGesModel
     {
         /// <summary>The hash of the schema <c>:Unit</c>, which wire records of it carry too; a test that compares it notices stale generated code.</summary>
         public const ulong SchemaHash = 0xb9d68907340594eeUL;
+
+        /// <summary>The name of the schema <c>:Unit</c>, which a resolver that answers this model names.</summary>
+        public const string SchemaName = "Unit";
+
+        /// <inheritdoc />
+        string IGesModel.SchemaName => SchemaName;
+
+        /// <inheritdoc />
+        ulong IGesModel.SchemaHash => SchemaHash;
 
         /// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>
         public Unit()
@@ -580,7 +634,7 @@ namespace GameEventScript.Tests.Generator.Tree.Model
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToValue() => __GesModelValues11c860af28a25901.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues11c860af28a25901.Value(this, false);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -591,7 +645,7 @@ namespace GameEventScript.Tests.Generator.Tree.Model
         /// <param name="value">The value.</param>
         /// <returns>The record.</returns>
         /// <exception cref="GesWireException">A field does not convert: <c>wire.typeMismatch</c> at its path.</exception>
-        public static Unit FromValue(GesValue value) => __GesModelValues11c860af28a25901.ReadUnit(value, "");
+        public static Unit FromGesValue(GesValue value) => __GesModelValues11c860af28a25901.ReadUnit(value, "");
     }
 
     /// <summary>The fields of the schema <c>:Node</c>, which every model type that takes them unchanged with <c>with</c> has.</summary>
@@ -613,7 +667,7 @@ namespace GameEventScript.Tests.Generator.Tree.Model
         {
             var values = new GesValue[2];
             values[0] = GesValue.GesText(record.Name);
-            values[1] = __GesModels11c860af28a25901.List(record.Units, x0 => (stored ? x0.ToStoredValue() : x0.ToValue()));
+            values[1] = __GesModels11c860af28a25901.List(record.Units, x0 => (stored ? x0.ToStoredValue() : x0.ToGesValue()));
             return GesValue.GesRecord("Bind", BindFields, values);
         }
 
@@ -672,7 +726,7 @@ namespace GameEventScript.Tests.Generator.Tree.Model
         private static GesValue Value(global::GameEventScript.Tests.Generator.Tree.Model.Crew.UnitsItemAlternative value, bool stored = false) => value switch
         {
             global::GameEventScript.Tests.Generator.Tree.Model.Crew.UnitsItemAlternative.Id alternative => GesValue.GesText(alternative.Value),
-            global::GameEventScript.Tests.Generator.Tree.Model.Crew.UnitsItemAlternative.Crew alternative => (stored ? alternative.Value.ToStoredValue() : alternative.Value.ToValue()),
+            global::GameEventScript.Tests.Generator.Tree.Model.Crew.UnitsItemAlternative.Crew alternative => (stored ? alternative.Value.ToStoredValue() : alternative.Value.ToGesValue()),
             _ => GesValue.GesNothing()
         };
 
@@ -700,7 +754,7 @@ namespace GameEventScript.Tests.Generator.Tree.Model
         {
             var values = new GesValue[3];
             values[0] = GesValue.GesText(record.Tag);
-            values[1] = __GesModels11c860af28a25901.List(record.Kids, x0 => (stored ? x0.ToStoredValue() : x0.ToValue()));
+            values[1] = __GesModels11c860af28a25901.List(record.Kids, x0 => (stored ? x0.ToStoredValue() : x0.ToGesValue()));
             values[2] = GesValue.GesText(record.Name);
             return GesValue.GesRecord("Leaf", LeafFields, values);
         }
@@ -734,10 +788,10 @@ namespace GameEventScript.Tests.Generator.Tree.Model
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Tree.Model.Loadout record, bool stored)
         {
             var values = new GesValue[4];
-            values[0] = (stored ? record.Root.ToStoredValue() : record.Root.ToValue());
-            values[1] = (stored ? record.Team.ToStoredValue() : record.Team.ToValue());
-            values[2] = (stored ? record.Leaf.ToStoredValue() : record.Leaf.ToValue());
-            values[3] = (stored ? record.Crew.ToStoredValue() : record.Crew.ToValue());
+            values[0] = (stored ? record.Root.ToStoredValue() : record.Root.ToGesValue());
+            values[1] = (stored ? record.Team.ToStoredValue() : record.Team.ToGesValue());
+            values[2] = (stored ? record.Leaf.ToStoredValue() : record.Leaf.ToGesValue());
+            values[3] = (stored ? record.Crew.ToStoredValue() : record.Crew.ToGesValue());
             return GesValue.GesRecord("Loadout", LoadoutFields, values);
         }
 
@@ -774,7 +828,7 @@ namespace GameEventScript.Tests.Generator.Tree.Model
         {
             var values = new GesValue[2];
             values[0] = GesValue.GesText(record.Tag);
-            values[1] = __GesModels11c860af28a25901.List(record.Kids, x0 => (stored ? x0.ToStoredValue() : x0.ToValue()));
+            values[1] = __GesModels11c860af28a25901.List(record.Kids, x0 => (stored ? x0.ToStoredValue() : x0.ToGesValue()));
             return GesValue.GesRecord("Node", NodeFields, values);
         }
 
@@ -805,7 +859,7 @@ namespace GameEventScript.Tests.Generator.Tree.Model
         {
             var values = new GesValue[2];
             values[0] = GesValue.GesInteger(record.Id, GesQuantityUnit.UnitNone);
-            values[1] = __GesModels11c860af28a25901.List(record.Units, x0 => (stored ? x0.ToStoredValue() : x0.ToValue()));
+            values[1] = __GesModels11c860af28a25901.List(record.Units, x0 => (stored ? x0.ToStoredValue() : x0.ToGesValue()));
             return GesValue.GesRecord("Unit", UnitFields, values);
         }
 

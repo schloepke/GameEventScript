@@ -33,7 +33,7 @@ final class GeneratedFreeDataCodeTests: XCTestCase {
 
     private func mismatch(_ value: GesValue, file: StaticString = #filePath, line: UInt = #line) -> String? {
         do {
-            _ = try FreeDataModel.Program(value: value)
+            _ = try FreeDataModel.Program(gesValue: value)
             XCTFail("expected a type mismatch", file: file, line: line)
             return nil
         } catch {
@@ -52,7 +52,7 @@ final class GeneratedFreeDataCodeTests: XCTestCase {
 
     func testMapsAndUntypedListsReadAndRoundTrip() throws {
         let program = try FreeDataModel.Program(
-            value: program(
+            gesValue: program(
                 ("data", data().toValue()),
                 ("args", .list(items)),
                 ("extra", .map([("note", .text("x"))])),
@@ -68,7 +68,7 @@ final class GeneratedFreeDataCodeTests: XCTestCase {
         XCTAssertEqual(program.layers.count, 2)
         guard case .map = program.pick else { return XCTFail("expected the Map alternative") }
 
-        var again = try FreeDataModel.Program(value: program.toValue())
+        var again = try FreeDataModel.Program(gesValue: program.toGesValue())
         XCTAssertEqual(again, program)
         XCTAssertEqual(again.hashValue, program.hashValue)
         again.data = GesDataMap(value: .map([("hp", .integer(4))]))!
@@ -76,12 +76,12 @@ final class GeneratedFreeDataCodeTests: XCTestCase {
     }
 
     func testLeftOutDataTakesTheEmptyDefault() throws {
-        let program = try FreeDataModel.Program(value: program())
+        let program = try FreeDataModel.Program(gesValue: program())
         XCTAssertEqual(program.data, .empty)
         XCTAssertTrue(program.args.isEmpty)
         XCTAssertTrue(program.steps.isEmpty)
         XCTAssertNil(program.extra)
-        let scene = try FreeDataModel.Scene(value: .record(typeName: "Scene", [("name", .text("stage"))]))
+        let scene = try FreeDataModel.Scene(gesValue: .record(typeName: "Scene", [("name", .text("stage"))]))
         XCTAssertTrue(scene.programs.isEmpty)
         XCTAssertNil(scene.notes)
     }
@@ -97,13 +97,13 @@ final class GeneratedFreeDataCodeTests: XCTestCase {
     }
 
     func testExternalValuesAreNoFreeData() {
-        let external = FreeDataModel.Scene(name: "stage").gesValue()
+        let external = FreeDataModel.Scene(name: "stage").externalValue()
         XCTAssertEqual(mismatch(program(("data", .map([("held", .list([external]))])))), "data")
         XCTAssertEqual(mismatch(program(("args", .list([external])))), "args")
     }
 
     func testDataTypesHoldNoExternalValues() throws {
-        let external = FreeDataModel.Scene(name: "stage").gesValue()
+        let external = FreeDataModel.Scene(name: "stage").externalValue()
         let held = GesValue.map([("held", .list([external]))])
         XCTAssertThrowsError(try GesDataMap(held.asMap!))
         XCTAssertThrowsError(try GesDataList([.integer(1), held]))
@@ -133,7 +133,7 @@ final class GeneratedFreeDataCodeTests: XCTestCase {
         }
 
         let outcome = Outcome()
-        outcome.values = [nested(.integer(1)), nested(FreeDataModel.Scene(name: "stage").gesValue())]
+        outcome.values = [nested(.integer(1)), nested(FreeDataModel.Scene(name: "stage").externalValue())]
         let done = DispatchSemaphore(value: 0)
         let thread = Thread {
             outcome.accepted = outcome.values.map { (try? GesDataList([$0])) != nil }

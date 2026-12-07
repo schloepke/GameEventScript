@@ -38,7 +38,7 @@ internal static partial class GesCSharpModelEmitter
         code.Open("{");
         code.Line("var entry = entries[index];");
         code.Line($"var handle = {handleType}.FromHandle(entry.Handle);");
-        code.Line($"_entries[index] = new Entry(entry.Id, handle, {state}.FromValue(entry.Value), entry.Origin);");
+        code.Line($"_entries[index] = new Entry(entry.Id, handle, {state}.FromGesValue(entry.Value), entry.Origin);");
         code.Line("_index[index] = handle;");
         code.Close();
         foreach (var projection in store.Projections)

@@ -2385,8 +2385,8 @@ record itself, or in C# from a record with the same list in the same place, keep
 does an unchanged list of that kind in `ReadDelta`; `CopyFrom` checks nothing else, so the source
 must not hold another record of the target's storage. Lists of keyed elements take the [keyed-list](#keyed-lists) form, like
 every delta.
-With `--values`, a schema also converts to and from a GES value with `ToValue` and `ReadValue` (Swift
-`toValue()` and `read(value:)`), and a message or message set to and from a message with `ToMessage`
+With `--values`, a schema also converts to and from a GES value with `ToGesValue` and `ReadGesValue` (Swift
+`toGesValue()` and `read(gesValue:)`), and a message or message set to and from a message with `ToMessage`
 and `ReadMessage` (Swift `toMessage()` and `read(message:)`). The conversion goes through the record's
 bytes and the [value path](#value-path), so it gives exactly its values, codes and paths; for that the
 code embeds the schema sources under their file names and binds them once per type with the
@@ -2508,7 +2508,7 @@ A part that does not lead the namespace is `generate.usage`, and C# generation, 
 `--access`, or a broader one. `--models` is
 only for wire code and is a usage error with `--model`.
 
-`ToValue` and `ReadValue` go through the record's bytes and build one GES value per element, so on a List of millions of
+`ToGesValue` and `ReadGesValue` go through the record's bytes and build one GES value per element, so on a List of millions of
 packed records they take far longer and much more memory than the record's own reading and writing; scripts that need
 such data take it as a Record, and native code uses the conversion above.
 
@@ -2933,8 +2933,8 @@ argument.
 With `--values`, every model type also converts to and from the plain value that the [value path](#record-values) uses
 for a record of its schema, so that wire records and models meet there, also where no direct conversion is generated:
 
-- Swift `func toValue() -> GesValue` and `init(value: GesValue) throws(GesWireError)`; C# `GesValue ToValue()` and
-  `static T FromValue(GesValue value)`, which throws `GesWireException`.
+- Swift `func toGesValue() -> GesValue` and `init(gesValue: GesValue) throws(GesWireError)`; C# `GesValue ToGesValue()`
+  and `static T FromGesValue(GesValue value)`, which throws `GesWireException`.
 - The value is the Record that `GesSchemaValues` decodes from the record's bytes: a Record of the schema's name with every
   field in declared order, nested records as Records, Lists, numbers with their units and integral values as integers,
   Percentages, Tags for closed and open tags, Flags as the Map of their set members, Points and Vectors with their unit,
@@ -2949,17 +2949,21 @@ for a record of its schema, so that wire records and models meet there, also whe
   such Record or Map fails at the empty path. A nested record reports the
   path of its own field and a list element its list's path with `[]`, as the value path names them, such as
   `entries[].level`; a union that holds none of its alternatives reports itself.
-- So a wire record reads a model with `read(value:)` (C# `ReadValue`), failing as a write would for a value out of range
-  or a text too long, and a model reads a wire record's `toValue()` back. A model whose fields have no wire meaning, such
+- So a wire record reads a model with `read(gesValue:)` (C# `ReadGesValue`), failing as a write would for a value out of
+  range or a text too long, and a model reads a wire record's `toGesValue()` back. A model whose fields have no wire meaning, such
   as an unbounded text, still has a value; only the wire side checks constraints.
 - *Since: Unreleased —* Swift `func toStoredValue() -> GesValue` and C# `GesValue ToStoredValue()` give the same Record
   with only the stored fields at every depth: a record with [computed fields](#computed-fields) leaves them out, in its
   nested records too. That is the value a store resolver, a `Commit` or a store's `Put` takes
-  ([handles](HostRuntime.md#handles)); `toValue()` carries the computed fields and fails there.
+  ([handles](HostRuntime.md#handles)); `toGesValue()` carries the computed fields and fails there.
+- *Since: Unreleased —* A model type of a schema (not of a message) adopts C# `IGesModel` (Swift `GesModel`) and names
+  its schema with `SchemaName` (Swift `static let schemaName`) beside `SchemaHash`, so a resolver may answer the model
+  itself ([model answers](HostRuntime.md#model-answers)).
 - `--values` is independent of `--bindings`; both may be given.
 
 A generated name that collides, such as a field named `id` beside a key named otherwise, fails with
-`generate.nameCollision`, as in wire code. With `--values`, that includes `toValue` and `toStoredValue` (C# `ToValue`, `ToStoredValue` and `FromValue`). Swift
+`generate.nameCollision`, as in wire code. With `--values`, that includes `toGesValue`, `toStoredValue` and `schemaName` (C# `ToGesValue`, `ToStoredValue`,
+`FromGesValue` and `SchemaName`). Swift
 models are `Hashable`, so they reserve `hashValue` and `hash`, as C# models reserve the members every object inherits:
 a stored `hashValue` would otherwise satisfy the deprecated requirement in place of the synthesized hash.
 
@@ -3009,7 +3013,7 @@ I/O: text goes in, a model comes out.
 - **Per model root:** Swift `init(document text: String) throws(GesDocumentError)`, C# `static T FromDocument(string text)`.
   It requires the header `:Schema(:Name)` of the root; a missing or other header is `document.schemaMismatch` at line 1,
   column 1, with a message naming both. It checks the document against the schema sources the code embeds, as
-  [document checking](#document-checking) does, and converts its entries as `init(value:)` does, so fields it leaves out take
+  [document checking](#document-checking) does, and converts its entries as `init(gesValue:)` does, so fields it leaves out take
   their [defaults](#defaults). A Box written as the Map of its corners, a Poly as the List of its points and a Disc as the
   Map of its centre and radius become the geometry library's values first.
 - **Per generation:** one type `Document` inside the namespace, which already qualifies it (Swift `Units.Document`, C#
@@ -3076,7 +3080,7 @@ builder.withHandleResolver(units, for: units.store.type)
   reaches through a field, a List element, a union alternative or a Map key, at any depth: the handle type's name in
   lower camel case, ordered by name. A passed store becomes a [dependency](PublicApi.md#stores) of the read; a
   parameter named `roots`, `files`, `source`, `resolver` or `dependencies` is `generate.nameCollision`.
-- **Reading** delegates to `GesStore` and converts every entry's state to the model once, as `init(value:)` does;
+- **Reading** delegates to `GesStore` and converts every entry's state to the model once, as `init(gesValue:)` does;
   errors are those of `GesStore` (C# `GesStoreException`, `GesHandleException`, `ArgumentException`; Swift
   `GesStoreError`, `GesHandleError`, `GesApiError`), and Swift adds `GesSchemaError` when the embedded schema sources
   no longer parse. Entries, modules and handles follow the untyped store's order.
@@ -3101,7 +3105,8 @@ Reflection, so managed code stripping under IL2CPP removes nothing it needs. Wit
   constructors through an optional next catalog and registry. A next catalog that already declares one of its type names
   is rejected when the set is created (C# `ArgumentException`, Swift `GesApiError.invalidArgument`), so two declarations of
   one name never compete.
-- Each type gets `ToGesValue()` and `FromGesValue(value)` (Swift `gesValue()` and `init?(gesValue:)`). A script reads its
+- Each type gets `ToExternalValue()` and `FromExternalValue(value)` (Swift `externalValue()` and
+  `init?(externalValue:)`). A script reads its
   fields with their declared kinds and units: a Quantity with its unit, a Percentage, a Text, a Tag (also for a closed tag),
   a Point or Vector with its unit, a Box, Poly or Disc as the [geometry library's](PublicApi.md#geometry-library) external value, which
   the host registers, Flags as the Map of their set members, a List, Dice, the nested record as its external value, a union as its alternative's value,

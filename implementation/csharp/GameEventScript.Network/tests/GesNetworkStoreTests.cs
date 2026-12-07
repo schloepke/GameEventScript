@@ -224,7 +224,7 @@ public sealed class GesNetworkStoreTests
         {
             batch.Add(handle, type, null, 0);
             GameEventScript.Runtime.Vm.GesHandleStates.ResolveMany(binding, batch);
-            return GameEventScript.Runtime.Vm.GesHandleStates.Check(type, batch[0]);
+            return GameEventScript.Runtime.Vm.GesHandleStates.Check(type, batch[0], false);
         }
         finally
         {

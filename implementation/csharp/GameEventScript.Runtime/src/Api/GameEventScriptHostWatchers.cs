@@ -347,7 +347,7 @@ public sealed partial class GameEventScriptHost
         try
         {
             if (binding.Resolver.Authority == GesHandleAuthority.Cache && binding.Resolver.Contains(key.WithView(default, "")) == false) return false;
-            var state = GesHandleStates.Resolve(binding, _watchResolveCall ??= new GesHandleResolveCall(), key.WithView(default, ""), null, 0);
+            var state = GesHandleStates.Resolve(binding, _watchResolveCall ??= new GesHandleResolveCall(), key.WithView(default, ""), null, 0, ModelChecks);
             if (state.NotVisible) return null;
             return !state.State.IsNothing && !GesSchemaValues.Project(view.Declaration, state.State).IsNothing;
         }

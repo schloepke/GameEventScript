@@ -903,7 +903,7 @@ public sealed partial class GameEventScriptHost
         }
 
         GesHandleState state;
-        try { state = GesHandleStates.Resolve(binding, _changeResolveCall ??= new GesHandleResolveCall(), key, null, 0); }
+        try { state = GesHandleStates.Resolve(binding, _changeResolveCall ??= new GesHandleResolveCall(), key, null, 0, ModelChecks); }
         catch (GesFatalRuntimeException) { throw; }
         catch (Exception)
         {

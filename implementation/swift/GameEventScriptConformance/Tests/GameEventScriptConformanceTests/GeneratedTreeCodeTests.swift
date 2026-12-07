@@ -85,7 +85,7 @@ final class GeneratedTreeCodeTests: XCTestCase {
 
         // The value path of the runtime writes the same bytes and reads the same tree.
         let again = TreeWire.Loadout()
-        try again.read(value: try loadout.toValue())
+        try again.read(gesValue: try loadout.toGesValue())
         XCTAssertEqual(try again.encoded(), bytes)
         try read.quantize()
         XCTAssertEqual(try read.encoded(), bytes)
@@ -99,7 +99,7 @@ final class GeneratedTreeCodeTests: XCTestCase {
         assertTooDeep("root.units[].units[].units") { try loadout.quantize() }
         assertTooDeep("root.units[].units[].units") { _ = try loadout.wireEquals(self.full()) }
         assertTooDeep("root.units[].units[].units") { _ = try loadout.deltaEncoded(against: self.full()) }
-        assertTooDeep("root.units[].units[].units") { _ = try loadout.toValue() }
+        assertTooDeep("root.units[].units[].units") { _ = try loadout.toGesValue() }
 
         // Where `with` copies the recursive List, three records of the declaring schema nest below the copy.
         let leaf = full()
@@ -137,13 +137,13 @@ final class GeneratedTreeCodeTests: XCTestCase {
     }
 
     func testModelsHoldTheirTreeAndConvertThroughTheValuePath() throws {
-        let model = try TreeModel.Loadout(value: try full().toValue())
+        let model = try TreeModel.Loadout(gesValue: try full().toGesValue())
         XCTAssertEqual(model.root.units[0].units[0].name, "c")
         XCTAssertEqual(model.team.units[0].units[0].id, 3)
         guard case .crew(let inner) = model.crew.units[1], case .id(let id) = inner.units[1] else { return XCTFail("expected a crew with a unit id") }
         XCTAssertEqual(id, "u2")
         let wire = TreeWire.Loadout()
-        try wire.read(value: model.toValue())
+        try wire.read(gesValue: model.toGesValue())
         XCTAssertEqual(try wire.encoded(), try full().encoded())
     }
 }

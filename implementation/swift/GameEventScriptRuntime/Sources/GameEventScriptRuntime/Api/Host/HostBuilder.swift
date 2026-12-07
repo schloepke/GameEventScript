@@ -251,6 +251,15 @@ public final class GesHostBuilder {
     }
 
     private var storageLimit: Int64 = 0
+    private var modelChecks = false
+
+    /// Sets whether subsequently built hosts check the model answers of resolvers (`GesHandleResolveCall.setState(_:version:)`
+    /// with a `GesModel`) like Record answers, against the schema rules, instead of trusting them
+    /// (specs/HostRuntime.md#model-answers). Off by default; turn it on while testing a resolver. Returns this builder.
+    @discardableResult public func withModelChecks(_ enabled: Bool = true) -> Self {
+        modelChecks = enabled
+        return self
+    }
 
     /// Sets the storage limit of subsequently built hosts: the logical bytes all internal stores may hold together
     /// (specs/HostRuntime.md#storage); 0 or less means no limit, the default. Returns this builder.
@@ -307,6 +316,7 @@ public final class GesHostBuilder {
         for binding in handleSources { host.addSource(binding) }
         if !storeListeners.isEmpty { host.storage.setListeners(storeListeners) }
         host.storage.limit = storageLimit
+        host.modelChecks = modelChecks
         host.storage.conflictTextLimit = conflictTextLimit
         host.storage.keys.window = idempotencyWindow
         for item in changeRoutes { host.storage.addRoute(item.type, item.route) }

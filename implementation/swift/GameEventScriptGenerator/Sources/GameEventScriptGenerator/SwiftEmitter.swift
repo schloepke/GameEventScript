@@ -16,7 +16,7 @@ enum GesSwiftEmitter {
     ]
 
     // Members that converting to and from GES values adds; reading them overloads read.
-    static let valueReserved = ["toValue", "toMessage"]
+    static let valueReserved = ["toGesValue", "toMessage"]
 
     static let reserved = [
         "schemaHash", "bindingHash", "maxByteCount", "write", "read", "readKey", "encoded", "encodedByteCount", "writeDelta", "deltaEncoded", "deltaEncodedByteCount", "readDelta", "wireEquals", "copy", "quantize",

@@ -15,9 +15,11 @@ enum StoreModel {}
 
 extension StoreModel {
     /// The model of the schema `:Hull`: a plain value that is never encoded.
-    struct Hull: Hashable, Sendable, Codable {
+    struct Hull: Hashable, Sendable, Codable, GesModel {
         /// The hash of the schema `:Hull`, which wire records of it carry too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0x28dbab03fb7a37b1
+        /// The name of the schema `:Hull`, which a resolver that answers this model names.
+        static let schemaName = "Hull"
 
         /// `name: :Text max 32`.
         var name: String
@@ -33,7 +35,7 @@ extension StoreModel {
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
         /// computed fields at every depth.
-        func toValue() -> GesValue { __GesModelValues614175444c65c71a.value(self, stored: false) }
+        func toGesValue() -> GesValue { __GesModelValues614175444c65c71a.value(self, stored: false) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -41,7 +43,7 @@ extension StoreModel {
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
-        init(value: GesValue) throws(GesWireError) { self = try __GesModelValues614175444c65c71a.readHull(value, "") }
+        init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues614175444c65c71a.readHull(value, "") }
 
         /// Reads a record from GES document text with the header `:Schema(:Hull)`: the document is checked against the schema
         /// sources of this file, and fields it leaves out take their defaults. Reading allocates and does no file I/O.
@@ -50,7 +52,7 @@ extension StoreModel {
         init(document text: String) throws(GesDocumentError) {
             let document = try __GesModelDocuments614175444c65c71a.read(text, ["Hull"])
             do {
-                self = try Self(value: document.value)
+                self = try Self(gesValue: document.value)
             } catch {
                 throw document.error(for: error)
             }
@@ -58,9 +60,11 @@ extension StoreModel {
     }
 
     /// The model of the schema `:Look`: a plain value that is never encoded.
-    struct Look: Hashable, Sendable, Codable {
+    struct Look: Hashable, Sendable, Codable, GesModel {
         /// The hash of the schema `:Look`, which wire records of it carry too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0x277939dfba861a9d
+        /// The name of the schema `:Look`, which a resolver that answers this model names.
+        static let schemaName = "Look"
 
         /// `icon: :Text max 16`.
         var icon: String
@@ -72,7 +76,7 @@ extension StoreModel {
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
         /// computed fields at every depth.
-        func toValue() -> GesValue { __GesModelValues614175444c65c71a.value(self, stored: false) }
+        func toGesValue() -> GesValue { __GesModelValues614175444c65c71a.value(self, stored: false) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -80,13 +84,15 @@ extension StoreModel {
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
-        init(value: GesValue) throws(GesWireError) { self = try __GesModelValues614175444c65c71a.readLook(value, "") }
+        init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues614175444c65c71a.readLook(value, "") }
     }
 
     /// The model of the schema `:Unit`: a plain value that is never encoded.
-    struct Unit: Hashable, Sendable, Codable {
+    struct Unit: Hashable, Sendable, Codable, GesModel {
         /// The hash of the schema `:Unit`, which wire records of it carry too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0xd7110e3fe7734e79
+        /// The name of the schema `:Unit`, which a resolver that answers this model names.
+        static let schemaName = "Unit"
 
         /// `name: :Text max 32`.
         var name: String
@@ -114,7 +120,7 @@ extension StoreModel {
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
         /// computed fields at every depth.
-        func toValue() -> GesValue { __GesModelValues614175444c65c71a.value(self, stored: false) }
+        func toGesValue() -> GesValue { __GesModelValues614175444c65c71a.value(self, stored: false) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -122,7 +128,7 @@ extension StoreModel {
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
-        init(value: GesValue) throws(GesWireError) { self = try __GesModelValues614175444c65c71a.readUnit(value, "") }
+        init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues614175444c65c71a.readUnit(value, "") }
 
         /// Reads a record from GES document text with the header `:Schema(:Unit)`: the document is checked against the schema
         /// sources of this file, and fields it leaves out take their defaults. Reading allocates and does no file I/O.
@@ -131,7 +137,7 @@ extension StoreModel {
         init(document text: String) throws(GesDocumentError) {
             let document = try __GesModelDocuments614175444c65c71a.read(text, ["Unit"])
             do {
-                self = try Self(value: document.value)
+                self = try Self(gesValue: document.value)
             } catch {
                 throw document.error(for: error)
             }
@@ -139,9 +145,11 @@ extension StoreModel {
     }
 
     /// The model of the schema `:UnitDisplay`: a plain value that is never encoded.
-    struct UnitDisplay: Hashable, Sendable, Codable {
+    struct UnitDisplay: Hashable, Sendable, Codable, GesModel {
         /// The hash of the schema `:UnitDisplay`, which wire records of it carry too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0x69ae05c496036d6d
+        /// The name of the schema `:UnitDisplay`, which a resolver that answers this model names.
+        static let schemaName = "UnitDisplay"
 
         /// `name: :Text max 32`.
         var name: String
@@ -161,7 +169,7 @@ extension StoreModel {
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
         /// computed fields at every depth.
-        func toValue() -> GesValue { __GesModelValues614175444c65c71a.value(self, stored: false) }
+        func toGesValue() -> GesValue { __GesModelValues614175444c65c71a.value(self, stored: false) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -169,7 +177,7 @@ extension StoreModel {
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
-        init(value: GesValue) throws(GesWireError) { self = try __GesModelValues614175444c65c71a.readUnitDisplay(value, "") }
+        init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues614175444c65c71a.readUnitDisplay(value, "") }
 
         /// Narrows a `:Unit` to this projection: every taken field along its path, absent where an optional Record
         /// on the path is absent. It never fails, since the source holds valid values.
@@ -182,7 +190,7 @@ extension StoreModel {
         init(document text: String) throws(GesDocumentError) {
             let document = try __GesModelDocuments614175444c65c71a.read(text, ["UnitDisplay"])
             do {
-                self = try Self(value: document.value)
+                self = try Self(gesValue: document.value)
             } catch {
                 throw document.error(for: error)
             }
@@ -190,9 +198,11 @@ extension StoreModel {
     }
 
     /// The model of the schema `:UnitLabel`: a plain value that is never encoded.
-    struct UnitLabel: Hashable, Sendable, Codable {
+    struct UnitLabel: Hashable, Sendable, Codable, GesModel {
         /// The hash of the schema `:UnitLabel`, which wire records of it carry too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0x8b2c8a7de6acde88
+        /// The name of the schema `:UnitLabel`, which a resolver that answers this model names.
+        static let schemaName = "UnitLabel"
 
         /// `name: :Text max 32`.
         var name: String
@@ -204,7 +214,7 @@ extension StoreModel {
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
         /// computed fields at every depth.
-        func toValue() -> GesValue { __GesModelValues614175444c65c71a.value(self, stored: false) }
+        func toGesValue() -> GesValue { __GesModelValues614175444c65c71a.value(self, stored: false) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -212,7 +222,7 @@ extension StoreModel {
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
-        init(value: GesValue) throws(GesWireError) { self = try __GesModelValues614175444c65c71a.readUnitLabel(value, "") }
+        init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues614175444c65c71a.readUnitLabel(value, "") }
 
         /// Narrows a `:UnitDisplay` to this projection: every taken field along its path, absent where an optional Record
         /// on the path is absent. It never fails, since the source holds valid values.
@@ -229,7 +239,7 @@ extension StoreModel {
         init(document text: String) throws(GesDocumentError) {
             let document = try __GesModelDocuments614175444c65c71a.read(text, ["UnitLabel"])
             do {
-                self = try Self(value: document.value)
+                self = try Self(gesValue: document.value)
             } catch {
                 throw document.error(for: error)
             }
@@ -484,7 +494,7 @@ extension StoreModel {
             entries.reserveCapacity(store.entries.count)
             for entry in store.entries {
                 guard let handle = HullHandle(matching: entry.handle) else { throw GesApiError.invalidArgument("The entry \(entry.id) has no @Hull handle.") }
-                entries.append(Entry(id: entry.id, handle: handle, value: try Hull(value: entry.value), origin: entry.origin))
+                entries.append(Entry(id: entry.id, handle: handle, value: try Hull(gesValue: entry.value), origin: entry.origin))
             }
             self.store = store
             self.entries = entries
@@ -613,7 +623,7 @@ extension StoreModel {
             entries.reserveCapacity(store.entries.count)
             for entry in store.entries {
                 guard let handle = UnitHandle(matching: entry.handle) else { throw GesApiError.invalidArgument("The entry \(entry.id) has no @Unit handle.") }
-                entries.append(Entry(id: entry.id, handle: handle, value: try Unit(value: entry.value), origin: entry.origin))
+                entries.append(Entry(id: entry.id, handle: handle, value: try Unit(gesValue: entry.value), origin: entry.origin))
             }
             self.store = store
             self.entries = entries
@@ -828,7 +838,7 @@ extension StoreModel {
                 record.hull.toValue(versioned: true),
                 .list(record.escorts.map { $0.toValue(versioned: false) }),
                 .float(record.speed, unit: .meterPerSecond),
-                __GesModels614175444c65c71a.present(record.look, { (stored ? $0.toStoredValue() : $0.toValue()) }),
+                __GesModels614175444c65c71a.present(record.look, { (stored ? $0.toStoredValue() : $0.toGesValue()) }),
             ])
         }
 
@@ -1001,10 +1011,10 @@ extension StoreModel {
             let document = try __GesModelDocuments614175444c65c71a.read(text, ["Hull", "Unit", "UnitDisplay", "UnitLabel"])
             do {
                 switch document.schema {
-                case "Hull": self = .hull(try Hull(value: document.value))
-                case "Unit": self = .unit(try Unit(value: document.value))
-                case "UnitDisplay": self = .unitDisplay(try UnitDisplay(value: document.value))
-                default: self = .unitLabel(try UnitLabel(value: document.value))
+                case "Hull": self = .hull(try Hull(gesValue: document.value))
+                case "Unit": self = .unit(try Unit(gesValue: document.value))
+                case "UnitDisplay": self = .unitDisplay(try UnitDisplay(gesValue: document.value))
+                default: self = .unitLabel(try UnitLabel(gesValue: document.value))
                 }
             } catch {
                 throw document.error(for: error)

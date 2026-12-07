@@ -113,9 +113,9 @@ public sealed class GesTreeGeneratedCodeTests
         Assert.AreEqual("u2", read.Crew.Units[1].ValueCrew.Units[1].ValueId);
 
         // The value path of the runtime writes the same bytes and reads the same tree.
-        var value = loadout.ToValue();
+        var value = loadout.ToGesValue();
         var again = new Wire.Loadout();
-        again.ReadValue(value);
+        again.ReadGesValue(value);
         CollectionAssert.AreEqual(bytes, again.ToBytes());
         read.Quantize();
         CollectionAssert.AreEqual(bytes, read.ToBytes());
@@ -131,7 +131,7 @@ public sealed class GesTreeGeneratedCodeTests
         AssertTooDeep("root.units[].units[].units", () => loadout.Quantize());
         AssertTooDeep("root.units[].units[].units", () => loadout.WireEquals(Full()));
         AssertTooDeep("root.units[].units[].units", () => loadout.ToDeltaBytes(Full()));
-        AssertTooDeep("root.units[].units[].units", () => loadout.ToValue());
+        AssertTooDeep("root.units[].units[].units", () => loadout.ToGesValue());
 
         // Where `with` copies the recursive List, three records of the declaring schema nest below the copy.
         var leaf = Full();
@@ -171,13 +171,13 @@ public sealed class GesTreeGeneratedCodeTests
     [TestMethod]
     public void ModelsHoldTheirTreeAndConvertThroughTheValuePath()
     {
-        var model = Model.Loadout.FromValue(Full().ToValue());
+        var model = Model.Loadout.FromGesValue(Full().ToGesValue());
         Assert.AreEqual("c", model.Root.Units[0].Units[0].Name);
         Assert.AreEqual(3L, model.Team.Units[0].Units[0].Id);
         var inner = (Model.Crew.UnitsItemAlternative.Crew)model.Crew.Units[1];
         Assert.AreEqual("u2", ((Model.Crew.UnitsItemAlternative.Id)inner.Value.Units[1]).Value);
         var wire = new Wire.Loadout();
-        wire.ReadValue(model.ToValue());
+        wire.ReadGesValue(model.ToGesValue());
         CollectionAssert.AreEqual(Full().ToBytes(), wire.ToBytes());
     }
 }

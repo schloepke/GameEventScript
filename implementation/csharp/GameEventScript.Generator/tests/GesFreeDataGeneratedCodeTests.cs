@@ -71,7 +71,7 @@ public sealed class GesFreeDataGeneratedCodeTests
     {
         GesValue[] items = [GesValue.GesInteger(1), GesValue.GesText("two"), GesValue.GesPoint(0, 1), GesValue.GesRecord("Other", ("a", GesValue.GesInteger(2)))];
         var args = GesValue.GesList(items);
-        var program = Model.Program.FromValue(Program(
+        var program = Model.Program.FromGesValue(Program(
             ("data", Data().ToValue()),
             ("args", args),
             ("extra", GesValue.GesMap(("note", GesValue.GesText("x")))),
@@ -86,7 +86,7 @@ public sealed class GesFreeDataGeneratedCodeTests
         Assert.HasCount(2, program.Layers);
         Assert.IsInstanceOfType<Model.Program.PickAlternative.Map>(program.Pick);
 
-        var again = Model.Program.FromValue(program.ToValue());
+        var again = Model.Program.FromGesValue(program.ToGesValue());
         Assert.AreEqual(program, again);
         Assert.AreEqual(program.GetHashCode(), again.GetHashCode());
         again.Data = Map(("hp", GesValue.GesInteger(4)));
@@ -96,12 +96,12 @@ public sealed class GesFreeDataGeneratedCodeTests
     [TestMethod]
     public void LeftOutDataTakesTheEmptyDefault()
     {
-        var program = Model.Program.FromValue(Program());
+        var program = Model.Program.FromGesValue(Program());
         Assert.AreEqual(0, program.Data.Length);
         Assert.IsEmpty(program.Args);
         Assert.IsEmpty(program.Steps);
         Assert.IsNull(program.Extra);
-        var scene = Model.Scene.FromValue(GesValue.GesRecord("Scene", ("name", GesValue.GesText("stage"))));
+        var scene = Model.Scene.FromGesValue(GesValue.GesRecord("Scene", ("name", GesValue.GesText("stage"))));
         Assert.IsEmpty(scene.Programs);
         Assert.IsNull(scene.Notes);
     }
@@ -111,7 +111,7 @@ public sealed class GesFreeDataGeneratedCodeTests
     {
         void Mismatch(string path, params (string, GesValue)[] fields)
         {
-            var error = Assert.ThrowsExactly<GesWireException>(() => Model.Program.FromValue(Program(fields)));
+            var error = Assert.ThrowsExactly<GesWireException>(() => Model.Program.FromGesValue(Program(fields)));
             Assert.AreEqual((GesWireException.TypeMismatch, path), (error.Code, error.Path));
         }
 
@@ -127,17 +127,17 @@ public sealed class GesFreeDataGeneratedCodeTests
     [TestMethod]
     public void ExternalValuesAreNoFreeData()
     {
-        var external = new Model.Scene("stage", null).ToGesValue();
-        var error = Assert.ThrowsExactly<GesWireException>(() => Model.Program.FromValue(Program(("data", GesValue.GesMap(("held", GesValue.GesList([external])))))));
+        var external = new Model.Scene("stage", null).ToExternalValue();
+        var error = Assert.ThrowsExactly<GesWireException>(() => Model.Program.FromGesValue(Program(("data", GesValue.GesMap(("held", GesValue.GesList([external])))))));
         Assert.AreEqual((GesWireException.TypeMismatch, "data"), (error.Code, error.Path));
-        error = Assert.ThrowsExactly<GesWireException>(() => Model.Program.FromValue(Program(("args", GesValue.GesList([external])))));
+        error = Assert.ThrowsExactly<GesWireException>(() => Model.Program.FromGesValue(Program(("args", GesValue.GesList([external])))));
         Assert.AreEqual((GesWireException.TypeMismatch, "args"), (error.Code, error.Path));
     }
 
     [TestMethod]
     public void DataTypesHoldNoExternalValues()
     {
-        var external = new Model.Scene("stage", null).ToGesValue();
+        var external = new Model.Scene("stage", null).ToExternalValue();
         var held = GesValue.GesMap(("held", GesValue.GesList([external])));
         Assert.ThrowsExactly<ArgumentException>(() => new GesDataMap(held.AsMap()!));
         Assert.ThrowsExactly<ArgumentException>(() => new GesDataList([GesValue.GesInteger(1), held]));
@@ -171,7 +171,7 @@ public sealed class GesFreeDataGeneratedCodeTests
         }
 
         Assert.AreEqual(1, new GesDataList([Nested(GesValue.GesInteger(1))]).Length);
-        Assert.IsNull(GesDataList.FromValue(Nested(new Model.Scene("stage", null).ToGesValue())));
+        Assert.IsNull(GesDataList.FromValue(Nested(new Model.Scene("stage", null).ToExternalValue())));
     }
 
     private const string ProgramDocument = """

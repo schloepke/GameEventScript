@@ -124,7 +124,7 @@ public sealed class GesSpatialGeneratedCodeTests
         ];
         foreach (var ground in grounds)
         {
-            var value = ground.ToValue();
+            var value = ground.ToGesValue();
             AssertVector(Field(value, "size"), ground.Size, "size");
             AssertVector(Field(value, "half"), ground.Half, "half");
             AssertVector(Field(value, "back"), ground.Back, "back");
@@ -161,12 +161,12 @@ public sealed class GesSpatialGeneratedCodeTests
 
             // A model computes the same values from the same fields; geometry values compare by their parts, as external
             // values of a record compare by identity.
-            var model = Model.Ground.FromValue(value);
+            var model = Model.Ground.FromGesValue(value);
             AssertVector(Field(value, "size"), model.Size, "model size");
             AssertPoint(ground.Bounds.Max, model.Bounds.Max, "model bounds");
             AssertBits(ground.Zone.Radius, model.Zone.Radius, "model zone");
             Assert.AreEqual(ground.Fence.Points.Count, model.Fence.Points.Count, "model fence");
-            Assert.AreEqual(Field(value, "drifting").AsBoolean(), Field(model.ToValue(), "drifting").AsBoolean(), "model drifting");
+            Assert.AreEqual(Field(value, "drifting").AsBoolean(), Field(model.ToGesValue(), "drifting").AsBoolean(), "model drifting");
         }
     }
 }

@@ -24,7 +24,7 @@ internal static partial class GesCSharpEmitter
     };
 
     // Members that converting to and from GES values adds.
-    private static readonly string[] ValueReserved = ["ToValue", "ReadValue", "ToMessage", "ReadMessage", "ReadMessageLenient"];
+    private static readonly string[] ValueReserved = ["ToGesValue", "ReadGesValue", "ToMessage", "ReadMessage", "ReadMessageLenient"];
 
     // Members every generated type declares, and those every C# object inherits.
     private static readonly string[] Reserved =

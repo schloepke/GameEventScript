@@ -624,20 +624,24 @@ let heading = (target - bot.position).normalized // GesVector(x: 0.6, y: 0.8)
 ```
 
 A model and a wire record of the same schema meet in a plain GES value. Generate both with `--values`, and the model
-gains `toValue()` and `init(value:)` (C# `ToValue()` and `FromValue(value)`), which read and write the same Record as the
-wire record's `toValue()` and `read(value:)`:
+gains `toGesValue()` and `init(gesValue:)` (C# `ToGesValue()` and `FromGesValue(value)`), which read and write the same Record as the
+wire record's `toGesValue()` and `read(gesValue:)`:
 
 ```swift
 let wire = Wire.Panel_Report()
-try wire.read(value: report.toValue())             // fails like a write for a text above its max
-let copy = try Model.Panel_Report(value: wire.toValue())
+try wire.read(gesValue: report.toGesValue())             // fails like a write for a text above its max
+let copy = try Model.Panel_Report(gesValue: wire.toGesValue())
 ```
 
 That Record holds the computed fields. A model's `toStoredValue()` (C# `ToStoredValue()`) leaves them out at every depth:
 it is the value a handle resolver answers, a writable source commits and a store puts, because the host computes those
-fields itself.
+fields itself. A resolver may also answer the model itself, which the host keeps without checking it:
 
-See [Roles](../../specs/Schemas.md#roles) and [Model types](../../specs/Schemas.md#model-types).
+```swift
+try call.setState(unit, version: .integer(revision))   // C#: call.SetState(unit, GesValue.GesInteger(revision))
+```
+
+See [Model answers](../../specs/HostRuntime.md#model-answers), [Roles](../../specs/Schemas.md#roles) and [Model types](../../specs/Schemas.md#model-types).
 
 ## 15. Pack dense data into words
 
@@ -683,7 +687,7 @@ In C# the same is `wire.CopyFrom(track)`, `wire.ToBytes()` and `wire.ToModel()`.
 as an enum, so generations of one target that share a leading component declare it once: wire code with `--models`
 extends the components it shares with the models (`--namespace Game.Wire --models Game.Model` writes
 `extension Game { enum Wire {} }` and then `extension Game.Wire { … }`), and `--extend-namespace Game` makes any other generation extend `Game`, such as a
-second group in `Game.Panels`. C# merges namespaces and needs neither. Avoid `toValue()` on such records: it
+second group in `Game.Panels`. C# merges namespaces and needs neither. Avoid `toGesValue()` on such records: it
 builds one GES value per point. Scripts and `.gesd` documents see a packed record as an ordinary Record.
 
 See [Packed schemas](../../specs/Schemas.md#packed-schemas) and

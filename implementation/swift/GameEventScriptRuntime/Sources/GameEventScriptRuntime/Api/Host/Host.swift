@@ -78,6 +78,8 @@ public final class GameEventScriptHost {
     // `handle` a loaded Program declares (specs/HostRuntime.md#storage). Each linked Program copies it at link time, after
     // its own stores are declared.
     var handleResolvers: [String: GesHandleBinding] = [:]
+    // Whether model answers are checked like Record answers (GesHostBuilder.withModelChecks).
+    @_spi(Network) public internal(set) var modelChecks = false
     // The internal stores of the loaded Programs, the storage limit and the transaction log (specs/HostRuntime.md#storage).
     let storage: GesStorage
     // The owner side of change requests (HostChanges.swift).
@@ -230,7 +232,10 @@ public final class GameEventScriptHost {
             forgetStores(declared)
             throw error
         }
-        if vm == nil { vm = GesVirtualMachine(maxRegisters: registers, maxCallDepth: depth) }
+        if vm == nil {
+            vm = GesVirtualMachine(maxRegisters: registers, maxCallDepth: depth)
+            vm!.modelChecks = modelChecks
+        }
         vm!.prepareCapacity(Int(program.requiredRegisterCount))
         let id = try registrationID()
         linked.profiler = profiler?.createProgramProfiler(program)
@@ -1496,7 +1501,7 @@ extension GameEventScriptHost {
                     continue
                 }
                 do {
-                    let state = try GesHandleStates.check(binding.type, call)
+                    let state = try GesHandleStates.check(binding.type, call, modelChecks: modelChecks)
                     if state.notVisible { context.recordHandleNotVisible(call.handle.description) }
                     snapshot.add(call.handle, state)
                 } catch {
@@ -1567,7 +1572,7 @@ extension GameEventScriptHost {
             if !binding.type.hasState { continue }
             let state: GesHandleState
             do {
-                state = try GesHandleStates.resolve(binding, heldCall, handle, Self.projection(binding, handle), 0)
+                state = try GesHandleStates.resolve(binding, heldCall, handle, Self.projection(binding, handle), 0, modelChecks: modelChecks)
             } catch {
                 let failure = Self.diagnostic(error)
                 snapshot.fail(handle, failure)
@@ -1891,7 +1896,7 @@ extension GameEventScriptHost {
         guard let binding = handleResolvers[typeName] else { return nil }
         do {
             if binding.resolver.authority == .cache, try binding.resolver.contains(key.withView(.nothing, "")) == false { return false }
-            let state = try GesHandleStates.resolve(binding, watchResolveCall, key.withView(.nothing, ""), nil, 0)
+            let state = try GesHandleStates.resolve(binding, watchResolveCall, key.withView(.nothing, ""), nil, 0, modelChecks: modelChecks)
             if state.notVisible { return nil }
             return try !state.state.isNothing && !GesSchemaValues.project(view.declaration, state.state).isNothing
         } catch let fault as any GesFatalRuntimeError {

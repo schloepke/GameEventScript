@@ -15,10 +15,19 @@ using GameEventScript.Runtime.Values;
 namespace GameEventScript.Tests.Generator.Geometry.Model
 {
     /// <summary>The model of the schema <c>:Reach</c>: a plain value that is never encoded and compares by value.</summary>
-    internal sealed class Reach : IEquatable<Reach>
+    internal sealed class Reach : IEquatable<Reach>, IGesModel
     {
         /// <summary>The hash of the schema <c>:Reach</c>, which wire records of it carry too; a test that compares it notices stale generated code.</summary>
         public const ulong SchemaHash = 0x89345393d5aff47aUL;
+
+        /// <summary>The name of the schema <c>:Reach</c>, which a resolver that answers this model names.</summary>
+        public const string SchemaName = "Reach";
+
+        /// <inheritdoc />
+        string IGesModel.SchemaName => SchemaName;
+
+        /// <inheritdoc />
+        ulong IGesModel.SchemaHash => SchemaHash;
 
         /// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>
         public Reach()
@@ -109,16 +118,16 @@ namespace GameEventScript.Tests.Generator.Geometry.Model
 
         /// <summary>Wraps the record as the external value <c>:Reach</c> of <see cref="GesTypes"/>; scripts read its fields when they read them.</summary>
         /// <returns>The GES value.</returns>
-        public GesValue ToGesValue() => GesValue.GesExternal(new GesTypes.ReachValue(this));
+        public GesValue ToExternalValue() => GesValue.GesExternal(new GesTypes.ReachValue(this));
 
         /// <summary>Reads a <c>:Reach</c> that a script holds.</summary>
         /// <param name="value">The value.</param>
         /// <returns>The record, or null for another value.</returns>
-        public static Reach? FromGesValue(in GesValue value) => value.ExternalValue is GesTypes.ReachValue held ? held.Record : null;
+        public static Reach? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.ReachValue held ? held.Record : null;
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToValue() => __GesModelValues8946028ff0621cf2.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues8946028ff0621cf2.Value(this, false);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -129,7 +138,7 @@ namespace GameEventScript.Tests.Generator.Geometry.Model
         /// <param name="value">The value.</param>
         /// <returns>The record.</returns>
         /// <exception cref="GesWireException">A field does not convert: <c>wire.typeMismatch</c> at its path.</exception>
-        public static Reach FromValue(GesValue value) => __GesModelValues8946028ff0621cf2.ReadReach(value, "");
+        public static Reach FromGesValue(GesValue value) => __GesModelValues8946028ff0621cf2.ReadReach(value, "");
 
         /// <summary>Reads a record from GES document text with the header <c>:Schema(:Reach)</c>: the document is checked against
         /// the schema sources of this file, and fields it leaves out take their defaults. Reading allocates and does no file I/O.</summary>
@@ -142,7 +151,7 @@ namespace GameEventScript.Tests.Generator.Geometry.Model
             var document = __GesModelDocuments8946028ff0621cf2.Read(text, "Reach");
             try
             {
-                return FromValue(document.Value);
+                return FromGesValue(document.Value);
             }
             catch (GesWireException error)
             {
@@ -152,10 +161,19 @@ namespace GameEventScript.Tests.Generator.Geometry.Model
     }
 
     /// <summary>The model of the schema <c>:Zone</c>: a plain value that is never encoded and compares by value.</summary>
-    internal sealed class Zone : IEquatable<Zone>
+    internal sealed class Zone : IEquatable<Zone>, IGesModel
     {
         /// <summary>The hash of the schema <c>:Zone</c>, which wire records of it carry too; a test that compares it notices stale generated code.</summary>
         public const ulong SchemaHash = 0x9814eb38acc8e48eUL;
+
+        /// <summary>The name of the schema <c>:Zone</c>, which a resolver that answers this model names.</summary>
+        public const string SchemaName = "Zone";
+
+        /// <inheritdoc />
+        string IGesModel.SchemaName => SchemaName;
+
+        /// <inheritdoc />
+        ulong IGesModel.SchemaHash => SchemaHash;
 
         /// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>
         public Zone()
@@ -255,16 +273,16 @@ namespace GameEventScript.Tests.Generator.Geometry.Model
 
         /// <summary>Wraps the record as the external value <c>:Zone</c> of <see cref="GesTypes"/>; scripts read its fields when they read them.</summary>
         /// <returns>The GES value.</returns>
-        public GesValue ToGesValue() => GesValue.GesExternal(new GesTypes.ZoneValue(this));
+        public GesValue ToExternalValue() => GesValue.GesExternal(new GesTypes.ZoneValue(this));
 
         /// <summary>Reads a <c>:Zone</c> that a script holds.</summary>
         /// <param name="value">The value.</param>
         /// <returns>The record, or null for another value.</returns>
-        public static Zone? FromGesValue(in GesValue value) => value.ExternalValue is GesTypes.ZoneValue held ? held.Record : null;
+        public static Zone? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.ZoneValue held ? held.Record : null;
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToValue() => __GesModelValues8946028ff0621cf2.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues8946028ff0621cf2.Value(this, false);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -275,7 +293,7 @@ namespace GameEventScript.Tests.Generator.Geometry.Model
         /// <param name="value">The value.</param>
         /// <returns>The record.</returns>
         /// <exception cref="GesWireException">A field does not convert: <c>wire.typeMismatch</c> at its path.</exception>
-        public static Zone FromValue(GesValue value) => __GesModelValues8946028ff0621cf2.ReadZone(value, "");
+        public static Zone FromGesValue(GesValue value) => __GesModelValues8946028ff0621cf2.ReadZone(value, "");
 
         /// <summary>Reads a record from GES document text with the header <c>:Schema(:Zone)</c>: the document is checked against
         /// the schema sources of this file, and fields it leaves out take their defaults. Reading allocates and does no file I/O.</summary>
@@ -288,7 +306,7 @@ namespace GameEventScript.Tests.Generator.Geometry.Model
             var document = __GesModelDocuments8946028ff0621cf2.Read(text, "Zone");
             try
             {
-                return FromValue(document.Value);
+                return FromGesValue(document.Value);
             }
             catch (GesWireException error)
             {
@@ -416,7 +434,7 @@ namespace GameEventScript.Tests.Generator.Geometry.Model
 
         private static bool DecodeReach(in GesValue value, out global::GameEventScript.Tests.Generator.Geometry.Model.Reach result)
         {
-            result = global::GameEventScript.Tests.Generator.Geometry.Model.Reach.FromGesValue(value)!;
+            result = global::GameEventScript.Tests.Generator.Geometry.Model.Reach.FromExternalValue(value)!;
             return result is not null;
         }
 
@@ -483,7 +501,7 @@ namespace GameEventScript.Tests.Generator.Geometry.Model
 
         private static bool DecodeZone(in GesValue value, out global::GameEventScript.Tests.Generator.Geometry.Model.Zone result)
         {
-            result = global::GameEventScript.Tests.Generator.Geometry.Model.Zone.FromGesValue(value)!;
+            result = global::GameEventScript.Tests.Generator.Geometry.Model.Zone.FromExternalValue(value)!;
             return result is not null;
         }
     }
@@ -669,9 +687,9 @@ namespace GameEventScript.Tests.Generator.Geometry.Model
                 switch (document.Schema)
                 {
                     case "Zone":
-                        return new Zone(global::GameEventScript.Tests.Generator.Geometry.Model.Zone.FromValue(document.Value));
+                        return new Zone(global::GameEventScript.Tests.Generator.Geometry.Model.Zone.FromGesValue(document.Value));
                     default:
-                        return new Reach(global::GameEventScript.Tests.Generator.Geometry.Model.Reach.FromValue(document.Value));
+                        return new Reach(global::GameEventScript.Tests.Generator.Geometry.Model.Reach.FromGesValue(document.Value));
                 }
             }
             catch (GesWireException error)

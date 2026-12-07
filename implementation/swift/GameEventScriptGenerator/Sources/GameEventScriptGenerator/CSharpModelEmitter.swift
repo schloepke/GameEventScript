@@ -167,7 +167,7 @@ enum GesCSharpModelEmitter {
         code.open("{")
         for (index, root) in layout.roots.enumerated() {
             code.line(index + 1 < layout.roots.count ? "case \(GesSchemaPlanner.literal(root, swift: false)):" : "default:")
-            code.line("    return new \(root)(\(qualifier)\(root).FromValue(document.Value));")
+            code.line("    return new \(root)(\(qualifier)\(root).FromGesValue(document.Value));")
         }
         code.close()
         code.close()
@@ -252,8 +252,8 @@ enum GesCSharpModelEmitter {
         // A C# member cannot take the name of its type.
         var names: Names = [(type.name, "the type itself")] + reserved.map { ($0, "the inherited member " + $0) }
         names.append(("SchemaHash", "the generated member SchemaHash"))
-        if bindings { names += ["ToGesValue", "FromGesValue"].map { ($0, "the generated member " + $0) } }
-        if values != nil { names += ["ToValue", "ToStoredValue", "FromValue"].map { ($0, "the generated member " + $0) } }
+        if bindings { names += ["ToExternalValue", "FromExternalValue"].map { ($0, "the generated member " + $0) } }
+        if values != nil { names += ["ToGesValue", "ToStoredValue", "FromGesValue", "SchemaName"].map { ($0, "the generated member " + $0) } }
         if documents != nil { names.append(("FromDocument", "the generated member FromDocument")) }
         if values != nil && !type.conversions.isEmpty { names.append(("From", "the generated member From")) }
         if messageValues != nil { names += messageMembers.map { ($0, "the generated member " + $0) } }
@@ -277,7 +277,7 @@ enum GesCSharpModelEmitter {
                 ? "/// <summary>The model of the message <c>\(type.name)</c>: its arguments and a Boolean per tag, a plain value that is never encoded and compares by value.</summary>"
                 : "/// <summary>The model of the schema <c>:\(type.name)</c>: a plain value that is never encoded and compares by value.</summary>"
         )
-        code.line("\(access) sealed class \(type.name) : IEquatable<\(type.name)>\(GesModelPlanner.adopted(layout, type, swift: false).map { ", " + $0 }.joined())")
+        code.line("\(access) sealed class \(type.name) : IEquatable<\(type.name)>\(GesModelPlanner.adopted(layout, type, swift: false).map { ", " + $0 }.joined())\(values != nil && type.kind != .message ? ", IGesModel" : "")")
         code.open("{")
         code.line(
             type.kind == .message
@@ -285,6 +285,7 @@ enum GesCSharpModelEmitter {
                 : "/// <summary>The hash of the schema <c>:\(type.name)</c>, which wire records of it carry too; a test that compares it notices stale generated code.</summary>"
         )
         code.line("public const ulong SchemaHash = 0x\(GesSchemaLayoutJson.hex(type.hash))UL;")
+        if values != nil, type.kind != .message { modelIdentity(&code, type.name) }
         GesCSharpEmitter.lets(&code, type.constants)
         code.blank()
         let order = GesModelPlanner.readOrder(fields)
@@ -360,18 +361,18 @@ enum GesCSharpModelEmitter {
             code.blank()
             code.line("/// <summary>Wraps the record as the external value <c>:\(type.name)</c> of <see cref=\"GesTypes\"/>; scripts read its fields when they read them.</summary>")
             code.line("/// <returns>The GES value.</returns>")
-            code.line("public GesValue ToGesValue() => GesValue.GesExternal(new GesTypes.\(type.name)Value(this));")
+            code.line("public GesValue ToExternalValue() => GesValue.GesExternal(new GesTypes.\(type.name)Value(this));")
             code.blank()
             code.line("/// <summary>Reads a <c>:\(type.name)</c> that a script holds.</summary>")
             code.line("/// <param name=\"value\">The value.</param>")
             code.line("/// <returns>The record, or null for another value.</returns>")
-            code.line("public static \(type.name)? FromGesValue(in GesValue value) => value.ExternalValue is GesTypes.\(type.name)Value held ? held.Record : null;")
+            code.line("public static \(type.name)? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.\(type.name)Value held ? held.Record : null;")
         }
         if let values {
             code.blank()
             code.line("/// <summary>Converts the record into a plain GES Record of its fields, as <see cref=\"GesSchemaValues\"/> decodes the bytes of the record.</summary>")
             code.line("/// <returns>The Record, with the computed fields at every depth.</returns>")
-            code.line("public GesValue ToValue() => \(values).Value(this, false);")
+            code.line("public GesValue ToGesValue() => \(values).Value(this, false);")
             code.blank()
             storedValue(&code, values)
             code.blank()
@@ -379,7 +380,7 @@ enum GesCSharpModelEmitter {
             code.line("/// <param name=\"value\">The value.</param>")
             code.line("/// <returns>The record.</returns>")
             code.line("/// <exception cref=\"GesWireException\">A field does not convert: <c>wire.typeMismatch</c> at its path.</exception>")
-            code.line("public static \(type.name) FromValue(GesValue value) => \(values).Read\(type.name)(value, \"\");")
+            code.line("public static \(type.name) FromGesValue(GesValue value) => \(values).Read\(type.name)(value, \"\");")
             for conversion in type.conversions {
                 let packed = layout.type(conversion.source).packed != nil
                 code.blank()
@@ -405,7 +406,7 @@ enum GesCSharpModelEmitter {
             code.line("var document = \(documents)(text, \(GesSchemaPlanner.literal(type.name, swift: false)));")
             code.line("try")
             code.open("{")
-            code.line("return FromValue(document.Value);")
+            code.line("return FromGesValue(document.Value);")
             code.close()
             code.line("catch (GesWireException error)")
             code.open("{")
@@ -447,8 +448,8 @@ enum GesCSharpModelEmitter {
         names += ["SchemaHash", "Bits", "RawValue", "IsValid", "FromRaw", "FromRawUnchecked"].map { ($0, "the generated member " + $0) }
         // A packed wire root that the wire code declares itself also holds the wire members.
         if members != nil { names += packedWireMembers.map { ($0, "the wire member " + $0) } }
-        if bindings { names += ["ToGesValue", "FromGesValue"].map { ($0, "the generated member " + $0) } }
-        if values != nil { names += ["ToValue", "ToStoredValue", "FromValue"].map { ($0, "the generated member " + $0) } }
+        if bindings { names += ["ToExternalValue", "FromExternalValue"].map { ($0, "the generated member " + $0) } }
+        if values != nil { names += ["ToGesValue", "ToStoredValue", "FromGesValue", "SchemaName"].map { ($0, "the generated member " + $0) } }
         if documents != nil { names.append(("FromDocument", "the generated member FromDocument")) }
         if bindings && fields.contains(where: { $0.field.name == "fields" }) {
             throw GesGeneratorError(GesGeneratorError.nameCollision, "In '\(type.name)', the field fields and the generated field fields of its bindings share a name.")
@@ -477,10 +478,11 @@ enum GesCSharpModelEmitter {
 
         code.line("/// <summary>The model of the packed schema <c>:\(type.name)</c>: one \(wire.packedWidth)-bit word, whose fields lie at their bits from the least")
         code.line("/// significant bit in declared order, as the record's wire bytes hold them. <c>default</c> is the word 0, not the defaults.</summary>")
-        code.line("\(access) struct \(type.name) : IEquatable<\(type.name)>\(GesModelPlanner.adopted(layout, type, swift: false).map { ", " + $0 }.joined())")
+        code.line("\(access) struct \(type.name) : IEquatable<\(type.name)>\(GesModelPlanner.adopted(layout, type, swift: false).map { ", " + $0 }.joined())\(values != nil && type.kind != .message ? ", IGesModel" : "")")
         code.open("{")
         code.line("/// <summary>The hash of the schema <c>:\(type.name)</c>, which wire records of it carry too; a test that compares it notices stale generated code.</summary>")
         code.line("public const ulong SchemaHash = 0x\(GesSchemaLayoutJson.hex(type.hash))UL;")
+        if values != nil, type.kind != .message { modelIdentity(&code, type.name) }
         code.blank()
         code.line("/// <summary>The bits that the fields take, those of the record on the wire; the word's other bits are zero.</summary>")
         code.line("public const int Bits = \(wire.packedBits);")
@@ -584,19 +586,19 @@ enum GesCSharpModelEmitter {
             code.blank()
             code.line("/// <summary>Wraps the record as the external value <c>:\(type.name)</c> of <see cref=\"GesTypes\"/>; scripts read its fields when they read them.</summary>")
             code.line("/// <returns>The GES value.</returns>")
-            code.line("public GesValue ToGesValue() => GesValue.GesExternal(new GesTypes.\(type.name)Value(this));")
+            code.line("public GesValue ToExternalValue() => GesValue.GesExternal(new GesTypes.\(type.name)Value(this));")
             code.blank()
             code.line("/// <summary>Reads a <c>:\(type.name)</c> that a script holds.</summary>")
             code.line("/// <param name=\"value\">The value.</param>")
             code.line("/// <returns>The record, or null for another value.</returns>")
-            code.line("public static \(type.name)? FromGesValue(in GesValue value) => value.ExternalValue is GesTypes.\(type.name)Value held ? held.Record : null;")
+            code.line("public static \(type.name)? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.\(type.name)Value held ? held.Record : null;")
         }
         if let values {
             code.blank()
             code.line("/// <summary>Converts the record into a plain GES Record of its fields, as <see cref=\"GesSchemaValues\"/> decodes the bytes of the record;")
             code.line("/// a List of many packed records is faster through their words.</summary>")
             code.line("/// <returns>The Record, with the computed fields at every depth.</returns>")
-            code.line("public GesValue ToValue() => \(values).Value(this, false);")
+            code.line("public GesValue ToGesValue() => \(values).Value(this, false);")
             code.blank()
             storedValue(&code, values)
             code.blank()
@@ -604,7 +606,7 @@ enum GesCSharpModelEmitter {
             code.line("/// <param name=\"value\">The value.</param>")
             code.line("/// <returns>The record.</returns>")
             code.line("/// <exception cref=\"GesWireException\">A field does not convert: <c>wire.typeMismatch</c> at its path.</exception>")
-            code.line("public static \(type.name) FromValue(GesValue value) => \(values).Read\(type.name)(value, \"\");")
+            code.line("public static \(type.name) FromGesValue(GesValue value) => \(values).Read\(type.name)(value, \"\");")
         }
         if let documents {
             code.blank()
@@ -617,7 +619,7 @@ enum GesCSharpModelEmitter {
             code.line("var document = \(documents)(text, \(GesSchemaPlanner.literal(type.name, swift: false)));")
             code.line("try")
             code.open("{")
-            code.line("return FromValue(document.Value);")
+            code.line("return FromGesValue(document.Value);")
             code.close()
             code.line("catch (GesWireException error)")
             code.open("{")
@@ -1070,8 +1072,8 @@ enum GesCSharpModelEmitter {
             return "\(support).HandleMap(\(expression), k\(depth) => k\(depth).ToValue(false), x\(depth) => \(encode(value.element!, owner, "x\(depth)", qualifier, support, depth + 1, plain: plain, pattern: pattern, stored: stored)))"
         case .map, .values: return "\(expression).ToValue()"
         case .point, .vector, .box, .poly, .disc: return "\(expression).ToValue(\(unitName(value.model.unit)))"
-        case .schema where plain && stored != nil: return "(\(stored!) ? \(expression).ToStoredValue() : \(expression).ToValue())"
-        case .schema: return plain ? "\(expression).ToValue()" : "\(expression).ToGesValue()"
+        case .schema where plain && stored != nil: return "(\(stored!) ? \(expression).ToStoredValue() : \(expression).ToGesValue())"
+        case .schema: return plain ? "\(expression).ToGesValue()" : "\(expression).ToExternalValue()"
         case .union, .nothing, .flags: return plain && stored != nil && value.holdsSchema ? "Value(\(expression), \(stored!))" : "Value(\(expression))"
         }
     }
@@ -1468,12 +1470,12 @@ enum GesCSharpModelEmitter {
             code.line("private static bool Decode\(type.name)(in GesValue value, out \(name) result)")
             code.open("{")
             if type.packed != nil {
-                // A packed record is a struct, whose FromGesValue gives a nullable value.
-                code.line("var decoded = \(name).FromGesValue(value);")
+                // A packed record is a struct, whose FromExternalValue gives a nullable value.
+                code.line("var decoded = \(name).FromExternalValue(value);")
                 code.line("result = decoded.GetValueOrDefault();")
                 code.line("return decoded.HasValue;")
             } else {
-                code.line("result = \(name).FromGesValue(value)!;")
+                code.line("result = \(name).FromExternalValue(value)!;")
                 code.line("return result is not null;")
             }
             code.close()
@@ -1495,6 +1497,19 @@ enum GesCSharpModelEmitter {
             let encoding = bits[index].field.encoding
             return GesCSharpEmitter.packedFits(encoding, "") == nil ? nil : { value in GesCSharpEmitter.packedFits(encoding, value)! }
         }
+    }
+
+    // The schema a model with values names as an IGesModel, which a resolver may answer (specs/HostRuntime.md#model-answers).
+    private static func modelIdentity(_ code: inout Code, _ name: String) {
+        code.blank()
+        code.line("/// <summary>The name of the schema <c>:\(name)</c>, which a resolver that answers this model names.</summary>")
+        code.line("public const string SchemaName = \(GesSchemaPlanner.literal(name, swift: false));")
+        code.blank()
+        code.line("/// <inheritdoc />")
+        code.line("string IGesModel.SchemaName => SchemaName;")
+        code.blank()
+        code.line("/// <inheritdoc />")
+        code.line("ulong IGesModel.SchemaHash => SchemaHash;")
     }
 
     // The record as an internal store keeps it and a resolver answers it (specs/HostRuntime.md#handles).

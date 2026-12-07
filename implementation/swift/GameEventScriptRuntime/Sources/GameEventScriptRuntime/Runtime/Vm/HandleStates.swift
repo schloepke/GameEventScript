@@ -53,7 +53,7 @@ public struct GesHandleState {
 public enum GesHandleStates {
     // Asks the type's resolver for the state of the handle's view, checks it against the schema it names and the view,
     // with defaults applied, and checks the versions. Failures throw a runtime fault that ends the handler.
-    static func resolve(_ binding: GesHandleBinding, _ call: GesHandleResolveCall, _ handle: GesHandle, _ projection: GesSchema?, _ party: Int) throws -> GesHandleState {
+    static func resolve(_ binding: GesHandleBinding, _ call: GesHandleResolveCall, _ handle: GesHandle, _ projection: GesSchema?, _ party: Int, modelChecks: Bool) throws -> GesHandleState {
         call.begin(handle, binding.type, projection, party)
         defer { call.end() }
         do {
@@ -63,7 +63,7 @@ public enum GesHandleStates {
         } catch {
             throw fault(GesDiagnosticCodes.runtimeHandleResolveFailed, "The resolver of @\(handle.typeName) failed.", handle.description, error)
         }
-        return try check(binding.type, call)
+        return try check(binding.type, call, modelChecks: modelChecks)
     }
 
     /// Asks the resolver for all calls of the batch at once; the caller checks each call and ends the batch.
@@ -82,13 +82,14 @@ public enum GesHandleStates {
         }
     }
 
-    /// Checks the answer of one call while it is still valid.
+    /// Checks the answer of one call while it is still valid. A model answer is trusted unless the host checks models.
     /// - Parameters:
     ///   - type: The handle type.
     ///   - call: The answered call.
+    ///   - modelChecks: Whether a model answer is checked like a Record answer.
     /// - Returns: The checked state.
     /// - Throws: A runtime error when the answer is invalid.
-    public static func check(_ type: GesHandleType, _ call: GesHandleResolveCall) throws -> GesHandleState {
+    public static func check(_ type: GesHandleType, _ call: GesHandleResolveCall, modelChecks: Bool) throws -> GesHandleState {
         let handle = call.handle
         let symbol = handle.description
         let answer = call.answer
@@ -113,9 +114,11 @@ public enum GesHandleStates {
 
         let projection = call.projection
         let (delivered, state) =
-            answer == .document
-            ? try checkedState(type, projection, call.text!, symbol, derive: true)
-            : try checkedRecord(type, projection, call.record, symbol, derive: true)
+            switch answer {
+            case .document: try checkedState(type, projection, call.text!, symbol, derive: true)
+            case .model: try modelState(type, projection, call.anyModel!, symbol, checks: modelChecks)
+            default: try checkedRecord(type, projection, call.record, symbol, derive: true)
+            }
         let view = projection?.declaration ?? type.resolved.state!
         let projected = delivered === view ? state : try project(view, state, symbol)
         let full = delivered === type.resolved.state && projection != nil ? state : .nothing
@@ -249,6 +252,18 @@ public enum GesHandleStates {
         } catch {
             return nil
         }
+    }
+
+    // A model answer: the model must name the state schema, the read projection or one between them with the schema hash the
+    // host knows. Its value already holds the defaults and computed fields, so the host keeps it as it is; with model checks
+    // the host checks its stored value like a Record answer instead.
+    private static func modelState(_ type: GesHandleType, _ projection: GesSchema?, _ model: any GesModel, _ symbol: String, checks: Bool) throws -> (GesResolvedDeclaration, GesValue) {
+        let named = Swift.type(of: model)
+        guard let declaration = answerDeclaration(type, projection, named.schemaName), declaration.schema?.hash == named.schemaHash else {
+            throw fault(GesDiagnosticCodes.runtimeInvalidHandleState, "The model answering \(symbol) is no \(expected(type, projection)) model of this schema set.", symbol)
+        }
+        if checks { return try checkedRecord(type, projection, model.toStoredValue(), symbol, derive: true) }
+        return (declaration, GesSchemaValues.withoutAbsent(declaration, model.toGesValue(), type.declarations))
     }
 
     // A Record answer checked directly against the schema it names, as a document answer would be checked after printing it

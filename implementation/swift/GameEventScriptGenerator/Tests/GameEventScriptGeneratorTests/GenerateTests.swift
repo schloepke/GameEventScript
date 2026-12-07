@@ -237,10 +237,10 @@ final class GenerateTests: XCTestCase {
     }
 
     func testCSharpModelMembersDoNotTakeTheNameOfTheirType() throws {
-        // C# rejects a member named like its type: a record FromValue with values, and a document class Value or FromDocument
+        // C# rejects a member named like its type: a record FromGesValue with values, and a document class Value or FromDocument
         // beside the document type's members. Swift takes all of them.
         let cases: [(String, Bool, Bool)] = [
-            ("model schema :FromValue as { a: :Boolean }\n", true, false),
+            ("model schema :FromGesValue as { a: :Boolean }\n", true, false),
             ("model schema :Value as { a: :Boolean }\n", false, true),
             ("model schema :FromDocument as { a: :Boolean }\n", false, true),
         ]
@@ -341,14 +341,14 @@ final class GenerateTests: XCTestCase {
         try parameters.with("p", literal: "50%")
         try parameters.with("w", literal: "90°")
         let csharp = try GesSchemaGenerator.generate(set, roots: ["S", "M"], parameters: parameters, options: GesSchemaGenerateOptions(values: true))
-        XCTAssertTrue(csharp.contains("public readonly global::GameEventScript.Runtime.Values.GesValue ToValue()"))
+        XCTAssertTrue(csharp.contains("public readonly global::GameEventScript.Runtime.Values.GesValue ToGesValue()"))
         XCTAssertTrue(csharp.contains("public void ReadMessage(GameEventScriptMessage message)"))
         XCTAssertTrue(csharp.contains("new GesSchemaSource(\"s.gess\", string.Join(\"\\n\", new[]"))
         XCTAssertTrue(csharp.contains("\"parameter w: :Quantity(\\u00B0)\","))
         XCTAssertTrue(csharp.contains(".With(\"p\", \"5e1%\").With(\"w\", \"9e1\\u00B0\")"))
-        XCTAssertFalse(try GesSchemaGenerator.generate(set, roots: ["S"], parameters: parameters, options: GesSchemaGenerateOptions()).contains("ToValue"))
+        XCTAssertFalse(try GesSchemaGenerator.generate(set, roots: ["S"], parameters: parameters, options: GesSchemaGenerateOptions()).contains("ToGesValue"))
         let swift = try GesSchemaGenerator.generate(set, roots: ["S", "M"], parameters: parameters, options: GesSchemaGenerateOptions(language: .swift, values: true))
-        XCTAssertTrue(swift.contains("public func toValue() throws -> GesValue {"))
+        XCTAssertTrue(swift.contains("public func toGesValue() throws -> GesValue {"))
         XCTAssertTrue(swift.contains("public mutating func read(message: GameEventScriptMessage) throws {"))
         XCTAssertTrue(swift.contains("try parameters.with(\"w\", literal: \"9e1\\u{B0}\")"))
         let storage = try GesSchemaSet(parsing: "schema :T as {\n  name: :Text max 4\n  flag: :Boolean\n}\n")
@@ -358,7 +358,7 @@ final class GenerateTests: XCTestCase {
         let checked = try GesSchemaGenerator.generate(storage, roots: ["T"], parameters: GesSchemaParameters(), options: GesSchemaGenerateOptions(language: .swift, checkedExclusivity: true))
         XCTAssertFalse(checked.contains("@exclusivity"))
         XCTAssertFalse(try GesSchemaGenerator.generate(set, roots: ["S"], parameters: parameters, options: GesSchemaGenerateOptions(language: .swift)).contains("@exclusivity"))
-        let collision = try GesSchemaSet(parsing: "schema :S as {\n  toValue: :Boolean\n}\n")
+        let collision = try GesSchemaSet(parsing: "schema :S as {\n  toGesValue: :Boolean\n}\n")
         XCTAssertEqual(code { try GesSchemaGenerator.generate(collision, roots: ["S"], parameters: GesSchemaParameters(), options: GesSchemaGenerateOptions(values: true)) }, "generate.nameCollision")
         XCTAssertEqual(code { try GesSchemaGenerator.generate(collision, roots: ["S"], parameters: GesSchemaParameters(), options: GesSchemaGenerateOptions(language: .swift, values: true)) }, "generate.nameCollision")
         // A model with `--values` also declares toStoredValue (C# ToStoredValue), plain or packed.

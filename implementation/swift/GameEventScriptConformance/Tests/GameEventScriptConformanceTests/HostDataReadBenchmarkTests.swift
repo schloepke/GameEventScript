@@ -9,7 +9,7 @@ import XCTest
 @testable import GameEventScriptRuntime
 
 /// The cost of reading host data in a handler, per path (docs/development/HostDataReadPerformance.md): an external value
-/// with getters, a handle an external resolver answers with a Record, an internal store the host writes each frame and a
+/// with getters, a handle an external resolver answers with a Record or a model, an internal store the host writes each frame and a
 /// message argument carrying the Record. Each handler reads five numeric fields, one of a nested record and one computed;
 /// the data changes every frame. The allocation counts per handler are ratchets; times are printed, not asserted. Mirrors
 /// the C# tests.
@@ -20,6 +20,7 @@ final class HostDataReadBenchmarkTests: XCTestCase {
     private enum Path: String, CaseIterable {
         case external
         case resolver
+        case model
         case store
         case argument
     }
@@ -32,7 +33,7 @@ final class HostDataReadBenchmarkTests: XCTestCase {
 
     // Upper bounds of the allocations per handler of each path and number of handlers, read minus nothing. A path that
     // allocates less lowers its bound in the same change.
-    private static let allocationBudgets: [Path: Double] = [.external: 2, .resolver: 113, .store: 4, .argument: 0]
+    private static let allocationBudgets: [Path: Double] = [.external: 2, .resolver: 113, .model: 17, .store: 4, .argument: 0]
 
     func testHostDataReadCostPerPath() throws {
         #if !canImport(Darwin)
@@ -136,7 +137,7 @@ final class HostDataReadBenchmarkTests: XCTestCase {
         switch path {
         case .external:
             parameter = "body as :XBody"
-        case .resolver:
+        case .resolver, .model:
             parameter = "body as @Bot"
         case .store:
             lines.append(Self.records)
@@ -170,10 +171,13 @@ final class HostDataReadBenchmarkTests: XCTestCase {
         switch path {
         case .external:
             builder.withExternalTypeCatalog(Self.externalCatalog)
-        case .resolver:
+        case .resolver, .model:
             let set = try GesSchemaSet(parsing: Self.schemas)
+            let bot = try XCTUnwrap(set.handleTypes.first { $0.name == "Bot" })
             builder.withHandleTypes(set.handleTypes, access: .unknown)
-            try hostBuilder.withHandleResolver(resolver, for: try XCTUnwrap(set.handleTypes.first { $0.name == "Bot" }))
+            if path == .model { BodyModel.hash = try XCTUnwrap(bot.resolved.state?.schema?.hash) }
+            resolver.model = path == .model
+            try hostBuilder.withHandleResolver(resolver, for: bot)
         case .store, .argument:
             break
         }
@@ -189,7 +193,7 @@ final class HostDataReadBenchmarkTests: XCTestCase {
         func argument() throws -> GesMessageArgument {
             switch path {
             case .external: try GesMessageArgument(name: "body", value: .external(external))
-            case .resolver, .store: try GesMessageArgument(name: "body", value: .handle(handle))
+            case .resolver, .model, .store: try GesMessageArgument(name: "body", value: .handle(handle))
             case .argument: try GesMessageArgument(name: "body", value: Self.body(tick: tick, energy: true))
             }
         }
@@ -244,10 +248,25 @@ final class HostDataReadBenchmarkTests: XCTestCase {
 
     private final class Resolver: GesHandleResolver {
         var tick: Int64 = 0
+        var model = false
 
-        func resolve(_ call: GesHandleResolveCall) throws { try call.setState(HostDataReadBenchmarkTests.body(tick: tick)) }
+        func resolve(_ call: GesHandleResolveCall) throws {
+            if model { try call.setState(BodyModel(tick: tick)) } else { try call.setState(HostDataReadBenchmarkTests.body(tick: tick)) }
+        }
 
         func handles(root: GesHandle?) throws -> [GesHandle]? { nil }
+    }
+
+    // A model as generated code holds it: its value is the Record of every field, the computed one included.
+    private struct BodyModel: GesModel {
+        nonisolated(unsafe) static var hash: UInt64 = 0
+        static let schemaName = "Body"
+        static var schemaHash: UInt64 { hash }
+        let tick: Int64
+
+        func toGesValue() -> GesValue { HostDataReadBenchmarkTests.body(tick: tick, energy: true) }
+
+        func toStoredValue() -> GesValue { HostDataReadBenchmarkTests.body(tick: tick) }
     }
 
     private final class VecValue: GesExternalValue {

@@ -581,12 +581,12 @@ namespace GameEventScript.Tests.Generator.Sets.Wire
         /// <summary>Converts this record into a GES Record value, as <see cref="GesSchemaValues"/> decodes its bytes; this allocates.</summary>
         /// <returns>The Record.</returns>
         /// <exception cref="GesWireException">A value does not fit its field.</exception>
-        public readonly global::GameEventScript.Runtime.Values.GesValue ToValue() => GesSchemaValues.Decode(__valueSchema ??= __GesSchemas6a0dec64b11f3cc0.Bind("DroneId", BindingHash), ToBytes()).Value;
+        public readonly global::GameEventScript.Runtime.Values.GesValue ToGesValue() => GesSchemaValues.Decode(__valueSchema ??= __GesSchemas6a0dec64b11f3cc0.Bind("DroneId", BindingHash), ToBytes()).Value;
 
         /// <summary>Reads a Record or Map into this instance, as <see cref="GesSchemaValues"/> encodes it; this allocates.</summary>
         /// <param name="value">The value.</param>
         /// <exception cref="GesWireException">The value does not fit the schema.</exception>
-        public void ReadValue(global::GameEventScript.Runtime.Values.GesValue value)
+        public void ReadGesValue(global::GameEventScript.Runtime.Values.GesValue value)
         {
             var schema = __valueSchema ??= __GesSchemas6a0dec64b11f3cc0.Bind("DroneId", BindingHash);
             var buffer = new byte[MaxByteCount];

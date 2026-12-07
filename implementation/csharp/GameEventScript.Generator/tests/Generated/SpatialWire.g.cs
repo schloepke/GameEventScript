@@ -372,12 +372,12 @@ namespace GameEventScript.Tests.Generator.Spatial.Wire
         /// <summary>Converts this record into a GES Record value, as <see cref="GesSchemaValues"/> decodes its bytes; this allocates.</summary>
         /// <returns>The Record.</returns>
         /// <exception cref="GesWireException">A value does not fit its field.</exception>
-        public readonly global::GameEventScript.Runtime.Values.GesValue ToValue() => GesSchemaValues.Decode(__valueSchema ??= __GesSchemasf16d69cd2a5a30bf.Bind("Arena", BindingHash), ToBytes()).Value;
+        public readonly global::GameEventScript.Runtime.Values.GesValue ToGesValue() => GesSchemaValues.Decode(__valueSchema ??= __GesSchemasf16d69cd2a5a30bf.Bind("Arena", BindingHash), ToBytes()).Value;
 
         /// <summary>Reads a Record or Map into this instance, as <see cref="GesSchemaValues"/> encodes it; this allocates.</summary>
         /// <param name="value">The value.</param>
         /// <exception cref="GesWireException">The value does not fit the schema.</exception>
-        public void ReadValue(global::GameEventScript.Runtime.Values.GesValue value)
+        public void ReadGesValue(global::GameEventScript.Runtime.Values.GesValue value)
         {
             var schema = __valueSchema ??= __GesSchemasf16d69cd2a5a30bf.Bind("Arena", BindingHash);
             var buffer = new byte[MaxByteCount];
@@ -1422,12 +1422,12 @@ namespace GameEventScript.Tests.Generator.Spatial.Wire
         /// <summary>Converts this record into a GES Record value, as <see cref="GesSchemaValues"/> decodes its bytes; this allocates.</summary>
         /// <returns>The Record.</returns>
         /// <exception cref="GesWireException">A value does not fit its field.</exception>
-        public global::GameEventScript.Runtime.Values.GesValue ToValue() => GesSchemaValues.Decode(__valueSchema ??= __GesSchemasf16d69cd2a5a30bf.Bind("Ground", BindingHash), ToBytes()).Value;
+        public global::GameEventScript.Runtime.Values.GesValue ToGesValue() => GesSchemaValues.Decode(__valueSchema ??= __GesSchemasf16d69cd2a5a30bf.Bind("Ground", BindingHash), ToBytes()).Value;
 
         /// <summary>Reads a Record or Map into this instance, as <see cref="GesSchemaValues"/> encodes it; this allocates.</summary>
         /// <param name="value">The value.</param>
         /// <exception cref="GesWireException">The value does not fit the schema.</exception>
-        public void ReadValue(global::GameEventScript.Runtime.Values.GesValue value)
+        public void ReadGesValue(global::GameEventScript.Runtime.Values.GesValue value)
         {
             var schema = __valueSchema ??= __GesSchemasf16d69cd2a5a30bf.Bind("Ground", BindingHash);
             var buffer = new byte[MaxByteCount];
@@ -1727,12 +1727,12 @@ namespace GameEventScript.Tests.Generator.Spatial.Wire
         /// <summary>Converts this record into a GES Record value, as <see cref="GesSchemaValues"/> decodes its bytes; this allocates.</summary>
         /// <returns>The Record.</returns>
         /// <exception cref="GesWireException">A value does not fit its field.</exception>
-        public readonly global::GameEventScript.Runtime.Values.GesValue ToValue() => GesSchemaValues.Decode(__valueSchema ??= __GesSchemasf16d69cd2a5a30bf.Bind("Post", BindingHash), ToBytes()).Value;
+        public readonly global::GameEventScript.Runtime.Values.GesValue ToGesValue() => GesSchemaValues.Decode(__valueSchema ??= __GesSchemasf16d69cd2a5a30bf.Bind("Post", BindingHash), ToBytes()).Value;
 
         /// <summary>Reads a Record or Map into this instance, as <see cref="GesSchemaValues"/> encodes it; this allocates.</summary>
         /// <param name="value">The value.</param>
         /// <exception cref="GesWireException">The value does not fit the schema.</exception>
-        public void ReadValue(global::GameEventScript.Runtime.Values.GesValue value)
+        public void ReadGesValue(global::GameEventScript.Runtime.Values.GesValue value)
         {
             var schema = __valueSchema ??= __GesSchemasf16d69cd2a5a30bf.Bind("Post", BindingHash);
             var buffer = new byte[MaxByteCount];

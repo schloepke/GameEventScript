@@ -16,9 +16,11 @@ enum PackedModel {}
 extension PackedModel {
     /// The model of the packed schema `:Cell`: one 16-bit word, whose fields lie at their bits from the least significant
     /// bit in declared order, as the record's wire bytes hold them.
-    struct Cell: Hashable, Sendable, Codable {
+    struct Cell: Hashable, Sendable, Codable, GesModel {
         /// The hash of the schema `:Cell`, which wire records of it carry too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0xf34975a58c20f5ce
+        /// The name of the schema `:Cell`, which a resolver that answers this model names.
+        static let schemaName = "Cell"
 
         /// The bits that the fields take, those of the record on the wire; the word's other bits are zero.
         static let bits = 13
@@ -159,7 +161,7 @@ extension PackedModel {
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record; a List of many
         /// packed records is faster through their words. It holds the computed fields at every depth.
-        func toValue() -> GesValue { __GesModelValuesccffb4914c9f4f34.value(self, stored: false) }
+        func toGesValue() -> GesValue { __GesModelValuesccffb4914c9f4f34.value(self, stored: false) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -167,7 +169,7 @@ extension PackedModel {
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
-        init(value: GesValue) throws(GesWireError) { self = try __GesModelValuesccffb4914c9f4f34.readCell(value, "") }
+        init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValuesccffb4914c9f4f34.readCell(value, "") }
 
         /// The tags, in declared order; the raw value is the tag's name.
         enum KindTag: String, Hashable, Sendable, Codable, CaseIterable {
@@ -196,9 +198,11 @@ extension PackedModel {
     }
 
     /// The model of the schema `:Grid`: a plain value that is never encoded.
-    struct Grid: Hashable, Sendable, Codable {
+    struct Grid: Hashable, Sendable, Codable, GesModel {
         /// The hash of the schema `:Grid`, which wire records of it carry too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0x66c8ceb4d198190e
+        /// The name of the schema `:Grid`, which a resolver that answers this model names.
+        static let schemaName = "Grid"
 
         /// `name: :Text max 16`.
         var name: String
@@ -246,7 +250,7 @@ extension PackedModel {
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
         /// computed fields at every depth.
-        func toValue() -> GesValue { __GesModelValuesccffb4914c9f4f34.value(self, stored: false) }
+        func toGesValue() -> GesValue { __GesModelValuesccffb4914c9f4f34.value(self, stored: false) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -254,7 +258,7 @@ extension PackedModel {
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
-        init(value: GesValue) throws(GesWireError) { self = try __GesModelValuesccffb4914c9f4f34.readGrid(value, "") }
+        init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValuesccffb4914c9f4f34.readGrid(value, "") }
 
         /// The alternatives, in declared order.
         enum ReadingAlternative: Hashable, Sendable, Codable {
@@ -266,9 +270,11 @@ extension PackedModel {
     }
 
     /// The model of the schema `:Grid_Row`: a plain value that is never encoded.
-    struct Grid_Row: Hashable, Sendable, Codable {
+    struct Grid_Row: Hashable, Sendable, Codable, GesModel {
         /// The hash of the schema `:Grid_Row`, which wire records of it carry too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0x37f26418dd153ea6
+        /// The name of the schema `:Grid_Row`, which a resolver that answers this model names.
+        static let schemaName = "Grid_Row"
 
         /// `index: :Number integer between 0 and 15`.
         var index: Int
@@ -284,7 +290,7 @@ extension PackedModel {
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
         /// computed fields at every depth.
-        func toValue() -> GesValue { __GesModelValuesccffb4914c9f4f34.value(self, stored: false) }
+        func toGesValue() -> GesValue { __GesModelValuesccffb4914c9f4f34.value(self, stored: false) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -292,14 +298,16 @@ extension PackedModel {
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
-        init(value: GesValue) throws(GesWireError) { self = try __GesModelValuesccffb4914c9f4f34.readGrid_Row(value, "") }
+        init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValuesccffb4914c9f4f34.readGrid_Row(value, "") }
     }
 
     /// The model of the packed schema `:Offset`: one 16-bit word, whose fields lie at their bits from the least significant
     /// bit in declared order, as the record's wire bytes hold them.
-    struct Offset: Hashable, Sendable, Codable {
+    struct Offset: Hashable, Sendable, Codable, GesModel {
         /// The hash of the schema `:Offset`, which wire records of it carry too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0x78fa923e107528ff
+        /// The name of the schema `:Offset`, which a resolver that answers this model names.
+        static let schemaName = "Offset"
 
         /// The bits that the fields take, those of the record on the wire; the word's other bits are zero.
         static let bits = 11
@@ -425,7 +433,7 @@ extension PackedModel {
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record; a List of many
         /// packed records is faster through their words. It holds the computed fields at every depth.
-        func toValue() -> GesValue { __GesModelValuesccffb4914c9f4f34.value(self, stored: false) }
+        func toGesValue() -> GesValue { __GesModelValuesccffb4914c9f4f34.value(self, stored: false) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -433,7 +441,7 @@ extension PackedModel {
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
-        init(value: GesValue) throws(GesWireError) { self = try __GesModelValuesccffb4914c9f4f34.readOffset(value, "") }
+        init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValuesccffb4914c9f4f34.readOffset(value, "") }
 
         /// The tags, in declared order; the raw value is the tag's name.
         enum KindTag: String, Hashable, Sendable, Codable, CaseIterable {
@@ -448,9 +456,11 @@ extension PackedModel {
 
     /// The model of the packed schema `:Pair`: one 32-bit word, whose fields lie at their bits from the least significant
     /// bit in declared order, as the record's wire bytes hold them.
-    struct Pair: Hashable, Sendable, Codable {
+    struct Pair: Hashable, Sendable, Codable, GesModel {
         /// The hash of the schema `:Pair`, which wire records of it carry too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0xbef82866e6f57452
+        /// The name of the schema `:Pair`, which a resolver that answers this model names.
+        static let schemaName = "Pair"
 
         /// The bits that the fields take, those of the record on the wire; the word's other bits are zero.
         static let bits = 26
@@ -521,7 +531,7 @@ extension PackedModel {
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record; a List of many
         /// packed records is faster through their words. It holds the computed fields at every depth.
-        func toValue() -> GesValue { __GesModelValuesccffb4914c9f4f34.value(self, stored: false) }
+        func toGesValue() -> GesValue { __GesModelValuesccffb4914c9f4f34.value(self, stored: false) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -529,7 +539,7 @@ extension PackedModel {
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
-        init(value: GesValue) throws(GesWireError) { self = try __GesModelValuesccffb4914c9f4f34.readPair(value, "") }
+        init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValuesccffb4914c9f4f34.readPair(value, "") }
     }
 
     /// The plain GES values of the models of this file, as `GesSchemaValues` reads and writes them.
@@ -587,15 +597,15 @@ extension PackedModel {
         static func value(_ record: Grid, stored: Bool) -> GesValue {
             .record(typeName: "Grid", keys: GridFields, values: [
                 .text(record.name),
-                .list(record.cells.map { (stored ? $0.toStoredValue() : $0.toValue()) }),
-                .list(record.pairs.map { (stored ? $0.toStoredValue() : $0.toValue()) }),
-                (stored ? record.origin.toStoredValue() : record.origin.toValue()),
+                .list(record.cells.map { (stored ? $0.toStoredValue() : $0.toGesValue()) }),
+                .list(record.pairs.map { (stored ? $0.toStoredValue() : $0.toGesValue()) }),
+                (stored ? record.origin.toStoredValue() : record.origin.toGesValue()),
                 __GesModelsccffb4914c9f4f34.present(record.note, { .text($0) }),
                 __GesModelsccffb4914c9f4f34.present(record.reading, { __GesModelValuesccffb4914c9f4f34.value($0) }),
                 .list(record.labels.map { .text($0) }),
                 .float(record.depth, unit: .meter),
-                .list(record.rows.map { (stored ? $0.toStoredValue() : $0.toValue()) }),
-                (stored ? record.offset.toStoredValue() : record.offset.toValue()),
+                .list(record.rows.map { (stored ? $0.toStoredValue() : $0.toGesValue()) }),
+                (stored ? record.offset.toStoredValue() : record.offset.toGesValue()),
             ])
         }
 
@@ -659,7 +669,7 @@ extension PackedModel {
         static func value(_ record: Grid_Row, stored: Bool) -> GesValue {
             .record(typeName: "Grid_Row", keys: Grid_RowFields, values: [
                 .integer(Int64(record.index), unit: .none),
-                .list(record.cells.map { (stored ? $0.toStoredValue() : $0.toValue()) }),
+                .list(record.cells.map { (stored ? $0.toStoredValue() : $0.toGesValue()) }),
             ])
         }
 
@@ -723,8 +733,8 @@ extension PackedModel {
 
         static func value(_ record: Pair, stored: Bool) -> GesValue {
             .record(typeName: "Pair", keys: PairFields, values: [
-                (stored ? record.low.toStoredValue() : record.low.toValue()),
-                (stored ? record.high.toStoredValue() : record.high.toValue()),
+                (stored ? record.low.toStoredValue() : record.low.toGesValue()),
+                (stored ? record.high.toStoredValue() : record.high.toGesValue()),
             ])
         }
 

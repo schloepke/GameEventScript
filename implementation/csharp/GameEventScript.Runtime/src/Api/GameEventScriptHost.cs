@@ -161,7 +161,7 @@ public sealed partial class GameEventScriptHost
             throw;
         }
 
-        _vm ??= new GesVirtualMachine((ushort)maxRegisterCount, (ushort)maxCallStackDepth);
+        _vm ??= new GesVirtualMachine((ushort)maxRegisterCount, (ushort)maxCallStackDepth) { ModelChecks = ModelChecks };
         if (!_vm.PrepareCapacity(linked))
             _pendingVmWarmupCapacity = Math.Max(_pendingVmWarmupCapacity, linked.RequiredRegisterCapacity);
 
@@ -402,6 +402,9 @@ public sealed partial class GameEventScriptHost
     // The resolvers by handle type name: those the builder registered, the transaction log and the internal store of each
     // `handle` a loaded Program declares (specs/HostRuntime.md#storage). Linked Programs share this dictionary.
     internal Dictionary<string, GesHandleBinding> HandleResolvers { get; } = new(StringComparer.Ordinal);
+
+    // Whether model answers are checked like Record answers (GesHostBuilder.WithModelChecks).
+    internal bool ModelChecks { get; init; }
 
     // A ref never reaches the VM; the check runs before anything is enqueued.
     // A message that would carry an internal handle out of the host is a fault (specs/HostRuntime.md#storage).

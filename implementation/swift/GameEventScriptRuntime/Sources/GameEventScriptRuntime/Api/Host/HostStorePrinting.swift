@@ -67,7 +67,7 @@ extension GameEventScriptHost {
         guard let listed = try GesHandleStates.handles(binding, nil) else { return entries }
         let call = GesHandleResolveCall()
         for handle in listed.sorted(by: { GesHandle.compare($0, $1) < 0 }) {
-            let state = try GesHandleStates.resolve(binding, call, handle, nil, 0)
+            let state = try GesHandleStates.resolve(binding, call, handle, nil, 0, modelChecks: modelChecks)
             if state.notVisible { continue }
             store.readState(state.state, into: &fields, 0)
             entries.append((Self.keyText(handle), Self.printedRecord(store, written, fields)))

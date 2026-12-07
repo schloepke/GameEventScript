@@ -13,9 +13,11 @@ enum RolesModel {}
 
 extension RolesModel {
     /// The model of the schema `:BotView`: a plain value that is never encoded.
-    struct BotView: Hashable, Sendable, Codable, Identifiable {
+    struct BotView: Hashable, Sendable, Codable, Identifiable, GesModel {
         /// The hash of the schema `:BotView`, which wire records of it carry too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0x3006c2d630b19b3f
+        /// The name of the schema `:BotView`, which a resolver that answers this model names.
+        static let schemaName = "BotView"
 
         /// `bot: :Number integer key`.
         var bot: Int
@@ -127,7 +129,7 @@ extension RolesModel {
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
         /// computed fields at every depth.
-        func toValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: false) }
+        func toGesValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: false) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -135,7 +137,7 @@ extension RolesModel {
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
-        init(value: GesValue) throws(GesWireError) { self = try __GesModelValues50c3c3e7054686ea.readBotView(value, "") }
+        init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues50c3c3e7054686ea.readBotView(value, "") }
 
         /// The tags, in declared order; the raw value is the tag's name.
         enum MoodTag: String, Hashable, Sendable, Codable, CaseIterable {
@@ -201,9 +203,11 @@ extension RolesModel {
     }
 
     /// The model of the schema `:GearPreset`: a plain value that is never encoded.
-    struct GearPreset: Hashable, Sendable, Codable {
+    struct GearPreset: Hashable, Sendable, Codable, GesModel {
         /// The hash of the schema `:GearPreset`, which wire records of it carry too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0xc190b4edc567f927
+        /// The name of the schema `:GearPreset`, which a resolver that answers this model names.
+        static let schemaName = "GearPreset"
 
         /// `label: :Text optional`.
         var label: String?
@@ -227,7 +231,7 @@ extension RolesModel {
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
         /// computed fields at every depth.
-        func toValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: false) }
+        func toGesValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: false) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -235,7 +239,7 @@ extension RolesModel {
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
-        init(value: GesValue) throws(GesWireError) { self = try __GesModelValues50c3c3e7054686ea.readGearPreset(value, "") }
+        init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues50c3c3e7054686ea.readGearPreset(value, "") }
 
         /// The tags, in declared order; the raw value is the tag's name.
         enum GradeTag: String, Hashable, Sendable, Codable, CaseIterable {
@@ -247,9 +251,11 @@ extension RolesModel {
     }
 
     /// The model of the schema `:GearView`: a plain value that is never encoded.
-    struct GearView: Hashable, Sendable, Codable, Gear {
+    struct GearView: Hashable, Sendable, Codable, Gear, GesModel {
         /// The hash of the schema `:GearView`, which wire records of it carry too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0xcdba137aee434831
+        /// The name of the schema `:GearView`, which a resolver that answers this model names.
+        static let schemaName = "GearView"
 
         /// `slot: :Number integer`.
         var slot: Int
@@ -277,7 +283,7 @@ extension RolesModel {
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
         /// computed fields at every depth.
-        func toValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: false) }
+        func toGesValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: false) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -285,7 +291,7 @@ extension RolesModel {
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
-        init(value: GesValue) throws(GesWireError) { self = try __GesModelValues50c3c3e7054686ea.readGearView(value, "") }
+        init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues50c3c3e7054686ea.readGearView(value, "") }
 
         /// The tags, in declared order; the raw value is the tag's name.
         enum GradeTag: String, Hashable, Sendable, Codable, CaseIterable {
@@ -297,9 +303,11 @@ extension RolesModel {
     }
 
     /// The model of the schema `:Panel_Badge`: a plain value that is never encoded.
-    struct Panel_Badge: Hashable, Sendable, Codable {
+    struct Panel_Badge: Hashable, Sendable, Codable, GesModel {
         /// The hash of the schema `:Panel_Badge`, which wire records of it carry too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0x0854980b8fe23b88
+        /// The name of the schema `:Panel_Badge`, which a resolver that answers this model names.
+        static let schemaName = "Panel_Badge"
 
         /// `label: :Text max 8`.
         var label: String
@@ -311,7 +319,7 @@ extension RolesModel {
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
         /// computed fields at every depth.
-        func toValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: false) }
+        func toGesValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: false) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -319,13 +327,15 @@ extension RolesModel {
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
-        init(value: GesValue) throws(GesWireError) { self = try __GesModelValues50c3c3e7054686ea.readPanel_Badge(value, "") }
+        init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues50c3c3e7054686ea.readPanel_Badge(value, "") }
     }
 
     /// The model of the schema `:Panel_Entry`: a plain value that is never encoded.
-    struct Panel_Entry: Hashable, Sendable, Codable {
+    struct Panel_Entry: Hashable, Sendable, Codable, GesModel {
         /// The hash of the schema `:Panel_Entry`, which wire records of it carry too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0xa6b523d53f83f21e
+        /// The name of the schema `:Panel_Entry`, which a resolver that answers this model names.
+        static let schemaName = "Panel_Entry"
 
         /// `name: :Text max 8`.
         var name: String
@@ -341,7 +351,7 @@ extension RolesModel {
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
         /// computed fields at every depth.
-        func toValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: false) }
+        func toGesValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: false) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -349,13 +359,15 @@ extension RolesModel {
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
-        init(value: GesValue) throws(GesWireError) { self = try __GesModelValues50c3c3e7054686ea.readPanel_Entry(value, "") }
+        init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues50c3c3e7054686ea.readPanel_Entry(value, "") }
     }
 
     /// The model of the schema `:Panel_Report`: a plain value that is never encoded.
-    struct Panel_Report: Hashable, Sendable, Codable {
+    struct Panel_Report: Hashable, Sendable, Codable, GesModel {
         /// The hash of the schema `:Panel_Report`, which wire records of it carry too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0x4885f554a711dde1
+        /// The name of the schema `:Panel_Report`, which a resolver that answers this model names.
+        static let schemaName = "Panel_Report"
 
         /// `title: :Text max 16`.
         var title: String
@@ -395,7 +407,7 @@ extension RolesModel {
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
         /// computed fields at every depth.
-        func toValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: false) }
+        func toGesValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: false) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -403,7 +415,7 @@ extension RolesModel {
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
-        init(value: GesValue) throws(GesWireError) { self = try __GesModelValues50c3c3e7054686ea.readPanel_Report(value, "") }
+        init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues50c3c3e7054686ea.readPanel_Report(value, "") }
 
         /// The tags, in declared order; the raw value is the tag's name.
         enum StatusTag: String, Hashable, Sendable, Codable, CaseIterable {
@@ -440,9 +452,11 @@ extension RolesModel {
     }
 
     /// The model of the schema `:RadarEcho`: a plain value that is never encoded.
-    struct RadarEcho: Hashable, Sendable, Codable, RadarViewFields {
+    struct RadarEcho: Hashable, Sendable, Codable, RadarViewFields, GesModel {
         /// The hash of the schema `:RadarEcho`, which wire records of it carry too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0xee24ffdb059b3fba
+        /// The name of the schema `:RadarEcho`, which a resolver that answers this model names.
+        static let schemaName = "RadarEcho"
 
         /// `range: :Quantity(meter) default 500`.
         var range: Double
@@ -481,7 +495,7 @@ extension RolesModel {
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
         /// computed fields at every depth.
-        func toValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: false) }
+        func toGesValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: false) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -489,13 +503,15 @@ extension RolesModel {
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
-        init(value: GesValue) throws(GesWireError) { self = try __GesModelValues50c3c3e7054686ea.readRadarEcho(value, "") }
+        init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues50c3c3e7054686ea.readRadarEcho(value, "") }
     }
 
     /// The model of the schema `:RadarView`: a plain value that is never encoded.
-    struct RadarView: Hashable, Sendable, Codable, RadarViewFields {
+    struct RadarView: Hashable, Sendable, Codable, RadarViewFields, GesModel {
         /// The hash of the schema `:RadarView`, which wire records of it carry too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0x1e83aa66e13daed6
+        /// The name of the schema `:RadarView`, which a resolver that answers this model names.
+        static let schemaName = "RadarView"
 
         /// `range: :Quantity(meter) default 500`.
         var range: Double
@@ -527,7 +543,7 @@ extension RolesModel {
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
         /// computed fields at every depth.
-        func toValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: false) }
+        func toGesValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: false) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -535,13 +551,15 @@ extension RolesModel {
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
-        init(value: GesValue) throws(GesWireError) { self = try __GesModelValues50c3c3e7054686ea.readRadarView(value, "") }
+        init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues50c3c3e7054686ea.readRadarView(value, "") }
     }
 
     /// The model of the schema `:Rig`: a plain value that is never encoded.
-    struct Rig: Hashable, Sendable, Codable {
+    struct Rig: Hashable, Sendable, Codable, GesModel {
         /// The hash of the schema `:Rig`, which wire records of it carry too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0xe03d8fb88e002336
+        /// The name of the schema `:Rig`, which a resolver that answers this model names.
+        static let schemaName = "Rig"
 
         /// `note: :Text max 16 optional`.
         var note: String?
@@ -569,7 +587,7 @@ extension RolesModel {
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
         /// computed fields at every depth.
-        func toValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: false) }
+        func toGesValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: false) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -577,13 +595,15 @@ extension RolesModel {
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
-        init(value: GesValue) throws(GesWireError) { self = try __GesModelValues50c3c3e7054686ea.readRig(value, "") }
+        init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues50c3c3e7054686ea.readRig(value, "") }
     }
 
     /// The model of the schema `:Tuning`: a plain value that is never encoded.
-    struct Tuning: Hashable, Sendable, Codable {
+    struct Tuning: Hashable, Sendable, Codable, GesModel {
         /// The hash of the schema `:Tuning`, which wire records of it carry too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0xe586d188457b689d
+        /// The name of the schema `:Tuning`, which a resolver that answers this model names.
+        static let schemaName = "Tuning"
 
         /// `gain: :Percentage between 0% and 200% default 100%`.
         var gain: Double
@@ -607,7 +627,7 @@ extension RolesModel {
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
         /// computed fields at every depth.
-        func toValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: false) }
+        func toGesValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: false) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -615,7 +635,7 @@ extension RolesModel {
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
-        init(value: GesValue) throws(GesWireError) { self = try __GesModelValues50c3c3e7054686ea.readTuning(value, "") }
+        init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues50c3c3e7054686ea.readTuning(value, "") }
 
         /// The tags, in declared order; the raw value is the tag's name.
         enum ModeTag: String, Hashable, Sendable, Codable, CaseIterable {
@@ -627,9 +647,11 @@ extension RolesModel {
     }
 
     /// The model of the schema `:WorldView`: a plain value that is never encoded.
-    struct WorldView: Hashable, Sendable, Codable {
+    struct WorldView: Hashable, Sendable, Codable, GesModel {
         /// The hash of the schema `:WorldView`, which wire records of it carry too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0x4c478244b706066e
+        /// The name of the schema `:WorldView`, which a resolver that answers this model names.
+        static let schemaName = "WorldView"
 
         /// `tick: :Number integer`.
         var tick: Int
@@ -681,7 +703,7 @@ extension RolesModel {
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
         /// computed fields at every depth.
-        func toValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: false) }
+        func toGesValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: false) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -689,13 +711,15 @@ extension RolesModel {
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
-        init(value: GesValue) throws(GesWireError) { self = try __GesModelValues50c3c3e7054686ea.readWorldView(value, "") }
+        init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues50c3c3e7054686ea.readWorldView(value, "") }
     }
 
     /// The model of the schema `:World_Body`: a plain value that is never encoded.
-    struct World_Body: Hashable, Sendable, Codable {
+    struct World_Body: Hashable, Sendable, Codable, GesModel {
         /// The hash of the schema `:World_Body`, which wire records of it carry too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0x0610c8ac4b391325
+        /// The name of the schema `:World_Body`, which a resolver that answers this model names.
+        static let schemaName = "World_Body"
         /// `let heaviest be 1000kg`
         static let heaviest: Double = 1000
         /// `let wear be 2.5%`
@@ -718,7 +742,7 @@ extension RolesModel {
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
         /// computed fields at every depth.
-        func toValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: false) }
+        func toGesValue() -> GesValue { __GesModelValues50c3c3e7054686ea.value(self, stored: false) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -726,7 +750,7 @@ extension RolesModel {
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
-        init(value: GesValue) throws(GesWireError) { self = try __GesModelValues50c3c3e7054686ea.readWorld_Body(value, "") }
+        init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues50c3c3e7054686ea.readWorld_Body(value, "") }
 
         /// The tags, in declared order; the raw value is the tag's name.
         enum HullTag: String, Hashable, Sendable, Codable, CaseIterable {
@@ -800,8 +824,8 @@ extension RolesModel {
             values.append(__GesModels50c3c3e7054686ea.tag(record.team))
             values.append(record.position.value(unit: .meter))
             values.append(record.velocity.value(unit: .meter))
-            values.append((stored ? record.body.toStoredValue() : record.body.toValue()))
-            values.append(__GesModels50c3c3e7054686ea.present(record.radar, { (stored ? $0.toStoredValue() : $0.toValue()) }))
+            values.append((stored ? record.body.toStoredValue() : record.body.toGesValue()))
+            values.append(__GesModels50c3c3e7054686ea.present(record.radar, { (stored ? $0.toStoredValue() : $0.toGesValue()) }))
             values.append(__GesModels50c3c3e7054686ea.present(record.facing, { __GesModelValues50c3c3e7054686ea.value($0) }))
             values.append(__GesModels50c3c3e7054686ea.present(record.note, { .text($0) }))
             values.append(.list(record.marks.map { $0.value(unit: .meter) }))
@@ -917,7 +941,7 @@ extension RolesModel {
         static func value(_ value: BotView.UnitsItemAlternative, stored: Bool = false) -> GesValue {
             switch value {
             case .text(let alternative): .text(alternative)
-            case .world_Body(let alternative): (stored ? alternative.toStoredValue() : alternative.toValue())
+            case .world_Body(let alternative): (stored ? alternative.toStoredValue() : alternative.toGesValue())
             }
         }
 
@@ -1072,7 +1096,7 @@ extension RolesModel {
                 .float(record.load, unit: .watt),
                 record.spot.value(unit: .meter),
                 __GesModels50c3c3e7054686ea.present(record.note, { .text($0) }),
-                .list(record.entries.map { (stored ? $0.toStoredValue() : $0.toValue()) }),
+                .list(record.entries.map { (stored ? $0.toStoredValue() : $0.toGesValue()) }),
                 __GesModels50c3c3e7054686ea.present(record.reading, { __GesModelValues50c3c3e7054686ea.value($0) }),
                 __GesModelValues50c3c3e7054686ea.value(record.alarms),
             ])
@@ -1242,8 +1266,8 @@ extension RolesModel {
             .record(typeName: "Rig", keys: RigFields, values: [
                 __GesModels50c3c3e7054686ea.present(record.note, { .text($0) }),
                 .integer(Int64(record.level), unit: .none),
-                (stored ? record.spare.toStoredValue() : record.spare.toValue()),
-                (stored ? record.tuning.toStoredValue() : record.tuning.toValue()),
+                (stored ? record.spare.toStoredValue() : record.spare.toGesValue()),
+                (stored ? record.tuning.toStoredValue() : record.tuning.toGesValue()),
                 .integer(Int64(record.slot), unit: .none),
             ])
         }
@@ -1314,9 +1338,9 @@ extension RolesModel {
 
         /// The values of the record defaults of `:WorldView`, built once; immutable, so sharing them across threads is safe.
         private enum WorldViewDefaults {
-            nonisolated(unsafe) static let rig: GesValue = Rig(tuning: Tuning(gain: 0.5)).toValue()
-            nonisolated(unsafe) static let tuning: GesValue = Tuning().toValue()
-            nonisolated(unsafe) static let boost: GesValue = Tuning(gain: 1.5, mode: .hard, limit: 2000).toValue()
+            nonisolated(unsafe) static let rig: GesValue = Rig(tuning: Tuning(gain: 0.5)).toGesValue()
+            nonisolated(unsafe) static let tuning: GesValue = Tuning().toGesValue()
+            nonisolated(unsafe) static let boost: GesValue = Tuning(gain: 1.5, mode: .hard, limit: 2000).toGesValue()
         }
 
         static func value(_ record: WorldView, stored: Bool) -> GesValue {
@@ -1324,14 +1348,14 @@ extension RolesModel {
                 .integer(Int64(record.tick), unit: .none),
                 .float(record.time, unit: .second),
                 record.arena.value(unit: .meter),
-                .list(record.bots.map { (stored ? $0.toStoredValue() : $0.toValue()) }),
-                __GesModels50c3c3e7054686ea.present(record.badge, { (stored ? $0.toStoredValue() : $0.toValue()) }),
-                .list(record.gear.map { (stored ? $0.toStoredValue() : $0.toValue()) }),
-                __GesModels50c3c3e7054686ea.present(record.preset, { (stored ? $0.toStoredValue() : $0.toValue()) }),
-                __GesModels50c3c3e7054686ea.present(record.echo, { (stored ? $0.toStoredValue() : $0.toValue()) }),
-                (stored ? record.rig.toStoredValue() : record.rig.toValue()),
-                (stored ? record.tuning.toStoredValue() : record.tuning.toValue()),
-                (stored ? record.boost.toStoredValue() : record.boost.toValue()),
+                .list(record.bots.map { (stored ? $0.toStoredValue() : $0.toGesValue()) }),
+                __GesModels50c3c3e7054686ea.present(record.badge, { (stored ? $0.toStoredValue() : $0.toGesValue()) }),
+                .list(record.gear.map { (stored ? $0.toStoredValue() : $0.toGesValue()) }),
+                __GesModels50c3c3e7054686ea.present(record.preset, { (stored ? $0.toStoredValue() : $0.toGesValue()) }),
+                __GesModels50c3c3e7054686ea.present(record.echo, { (stored ? $0.toStoredValue() : $0.toGesValue()) }),
+                (stored ? record.rig.toStoredValue() : record.rig.toGesValue()),
+                (stored ? record.tuning.toStoredValue() : record.tuning.toGesValue()),
+                (stored ? record.boost.toStoredValue() : record.boost.toGesValue()),
             ])
         }
 

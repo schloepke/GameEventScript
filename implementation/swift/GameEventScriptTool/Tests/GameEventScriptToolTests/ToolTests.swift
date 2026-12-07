@@ -239,7 +239,7 @@ final class ToolTests: XCTestCase {
         XCTAssertEqual(run(["schema", "generate", drone, "--root", "Drone", "--language", "java"]).code, 2)
         XCTAssertEqual(run(["schema", "generate", drone, "--root", "Drone", "--language", "swift", "--check"]).code, 2)
         XCTAssertEqual(run(["schema", "generate", drone, "--root", "Drone", "--language", "swift", "--access", "private"]).code, 2)
-        XCTAssertTrue(run(["schema", "generate", drone, "--root", "Drone", "--language", "swift", "--values"]).output.contains("func toValue() throws -> GesValue"))
+        XCTAssertTrue(run(["schema", "generate", drone, "--root", "Drone", "--language", "swift", "--values"]).output.contains("func toGesValue() throws -> GesValue"))
         XCTAssertEqual(run(["schema", "layout", drone, "--root", "Drone", "--values"]).code, 2)
         XCTAssertEqual(run(["schema", "generate", drone, "--root", "Drone", "--language", "swift", "--checked-exclusivity"]).code, 0)
         XCTAssertEqual(run(["schema", "layout", drone, "--root", "Drone", "--checked-exclusivity"]).code, 2)

@@ -19,13 +19,13 @@ internal static partial class GesSwiftEmitter
         {
             code.Line("/// Converts this record into a GES Record value, as `GesSchemaValues` decodes its bytes; this allocates.");
             code.Line("/// - Throws: `GesWireError` when a value does not fit its field, or the error of binding the embedded sources.");
-            code.Open($"{access}func toValue() throws -> GesValue {{");
+            code.Open($"{access}func toGesValue() throws -> GesValue {{");
             code.Line("try GesSchemaValues.decode(Self.__valueSchema.get(), encoded()).value");
             code.Close();
             code.Blank();
             code.Line("/// Reads a Record or Map into this instance, as `GesSchemaValues` encodes it; this allocates.");
             code.Line("/// - Throws: `GesWireError` when the value does not fit the schema, or the error of binding the embedded sources.");
-            code.Open($"{access}{mutating}func read(value: GesValue) throws {{");
+            code.Open($"{access}{mutating}func read(gesValue value: GesValue) throws {{");
             code.Line("_ = try read(from: GesSchemaValues.encode(Self.__valueSchema.get(), value))");
             code.Close();
             return;

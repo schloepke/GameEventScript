@@ -23,7 +23,7 @@ internal static partial class GesSwiftEmitter
     };
 
     // Members that converting to and from GES values adds; reading them overloads read.
-    private static readonly string[] ValueReserved = ["toValue", "toMessage"];
+    private static readonly string[] ValueReserved = ["toGesValue", "toMessage"];
 
     private static readonly string[] Reserved =
     [

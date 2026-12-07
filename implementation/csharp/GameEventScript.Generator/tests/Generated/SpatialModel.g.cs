@@ -15,10 +15,19 @@ using GameEventScript.Runtime.Values;
 namespace GameEventScript.Tests.Generator.Spatial.Model
 {
     /// <summary>The model of the schema <c>:Arena</c>: a plain value that is never encoded and compares by value.</summary>
-    internal sealed class Arena : IEquatable<Arena>
+    internal sealed class Arena : IEquatable<Arena>, IGesModel
     {
         /// <summary>The hash of the schema <c>:Arena</c>, which wire records of it carry too; a test that compares it notices stale generated code.</summary>
         public const ulong SchemaHash = 0x91329f632f878cb5UL;
+
+        /// <summary>The name of the schema <c>:Arena</c>, which a resolver that answers this model names.</summary>
+        public const string SchemaName = "Arena";
+
+        /// <inheritdoc />
+        string IGesModel.SchemaName => SchemaName;
+
+        /// <inheritdoc />
+        ulong IGesModel.SchemaHash => SchemaHash;
 
         /// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>
         public Arena()
@@ -87,16 +96,16 @@ namespace GameEventScript.Tests.Generator.Spatial.Model
 
         /// <summary>Wraps the record as the external value <c>:Arena</c> of <see cref="GesTypes"/>; scripts read its fields when they read them.</summary>
         /// <returns>The GES value.</returns>
-        public GesValue ToGesValue() => GesValue.GesExternal(new GesTypes.ArenaValue(this));
+        public GesValue ToExternalValue() => GesValue.GesExternal(new GesTypes.ArenaValue(this));
 
         /// <summary>Reads a <c>:Arena</c> that a script holds.</summary>
         /// <param name="value">The value.</param>
         /// <returns>The record, or null for another value.</returns>
-        public static Arena? FromGesValue(in GesValue value) => value.ExternalValue is GesTypes.ArenaValue held ? held.Record : null;
+        public static Arena? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.ArenaValue held ? held.Record : null;
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToValue() => __GesModelValues8e3847bedb6a3e80.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues8e3847bedb6a3e80.Value(this, false);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -107,14 +116,23 @@ namespace GameEventScript.Tests.Generator.Spatial.Model
         /// <param name="value">The value.</param>
         /// <returns>The record.</returns>
         /// <exception cref="GesWireException">A field does not convert: <c>wire.typeMismatch</c> at its path.</exception>
-        public static Arena FromValue(GesValue value) => __GesModelValues8e3847bedb6a3e80.ReadArena(value, "");
+        public static Arena FromGesValue(GesValue value) => __GesModelValues8e3847bedb6a3e80.ReadArena(value, "");
     }
 
     /// <summary>The model of the schema <c>:Ground</c>: a plain value that is never encoded and compares by value.</summary>
-    internal sealed class Ground : IEquatable<Ground>
+    internal sealed class Ground : IEquatable<Ground>, IGesModel
     {
         /// <summary>The hash of the schema <c>:Ground</c>, which wire records of it carry too; a test that compares it notices stale generated code.</summary>
         public const ulong SchemaHash = 0xf1ced55641c740cbUL;
+
+        /// <summary>The name of the schema <c>:Ground</c>, which a resolver that answers this model names.</summary>
+        public const string SchemaName = "Ground";
+
+        /// <inheritdoc />
+        string IGesModel.SchemaName => SchemaName;
+
+        /// <inheritdoc />
+        ulong IGesModel.SchemaHash => SchemaHash;
 
         /// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>
         public Ground()
@@ -344,16 +362,16 @@ namespace GameEventScript.Tests.Generator.Spatial.Model
 
         /// <summary>Wraps the record as the external value <c>:Ground</c> of <see cref="GesTypes"/>; scripts read its fields when they read them.</summary>
         /// <returns>The GES value.</returns>
-        public GesValue ToGesValue() => GesValue.GesExternal(new GesTypes.GroundValue(this));
+        public GesValue ToExternalValue() => GesValue.GesExternal(new GesTypes.GroundValue(this));
 
         /// <summary>Reads a <c>:Ground</c> that a script holds.</summary>
         /// <param name="value">The value.</param>
         /// <returns>The record, or null for another value.</returns>
-        public static Ground? FromGesValue(in GesValue value) => value.ExternalValue is GesTypes.GroundValue held ? held.Record : null;
+        public static Ground? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.GroundValue held ? held.Record : null;
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToValue() => __GesModelValues8e3847bedb6a3e80.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues8e3847bedb6a3e80.Value(this, false);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -364,14 +382,23 @@ namespace GameEventScript.Tests.Generator.Spatial.Model
         /// <param name="value">The value.</param>
         /// <returns>The record.</returns>
         /// <exception cref="GesWireException">A field does not convert: <c>wire.typeMismatch</c> at its path.</exception>
-        public static Ground FromValue(GesValue value) => __GesModelValues8e3847bedb6a3e80.ReadGround(value, "");
+        public static Ground FromGesValue(GesValue value) => __GesModelValues8e3847bedb6a3e80.ReadGround(value, "");
     }
 
     /// <summary>The model of the schema <c>:Post</c>: a plain value that is never encoded and compares by value.</summary>
-    internal sealed class Post : IEquatable<Post>
+    internal sealed class Post : IEquatable<Post>, IGesModel
     {
         /// <summary>The hash of the schema <c>:Post</c>, which wire records of it carry too; a test that compares it notices stale generated code.</summary>
         public const ulong SchemaHash = 0x64f57582dbb96a10UL;
+
+        /// <summary>The name of the schema <c>:Post</c>, which a resolver that answers this model names.</summary>
+        public const string SchemaName = "Post";
+
+        /// <inheritdoc />
+        string IGesModel.SchemaName => SchemaName;
+
+        /// <inheritdoc />
+        ulong IGesModel.SchemaHash => SchemaHash;
 
         /// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>
         public Post()
@@ -433,16 +460,16 @@ namespace GameEventScript.Tests.Generator.Spatial.Model
 
         /// <summary>Wraps the record as the external value <c>:Post</c> of <see cref="GesTypes"/>; scripts read its fields when they read them.</summary>
         /// <returns>The GES value.</returns>
-        public GesValue ToGesValue() => GesValue.GesExternal(new GesTypes.PostValue(this));
+        public GesValue ToExternalValue() => GesValue.GesExternal(new GesTypes.PostValue(this));
 
         /// <summary>Reads a <c>:Post</c> that a script holds.</summary>
         /// <param name="value">The value.</param>
         /// <returns>The record, or null for another value.</returns>
-        public static Post? FromGesValue(in GesValue value) => value.ExternalValue is GesTypes.PostValue held ? held.Record : null;
+        public static Post? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.PostValue held ? held.Record : null;
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record.</summary>
         /// <returns>The Record, with the computed fields at every depth.</returns>
-        public GesValue ToValue() => __GesModelValues8e3847bedb6a3e80.Value(this, false);
+        public GesValue ToGesValue() => __GesModelValues8e3847bedb6a3e80.Value(this, false);
 
         /// <summary>Converts the record into a plain GES Record of only its stored fields, at every depth, as an internal store keeps it:
         /// the value a resolver answers, a writable source commits or a store puts. The host computes the computed fields.</summary>
@@ -453,7 +480,7 @@ namespace GameEventScript.Tests.Generator.Spatial.Model
         /// <param name="value">The value.</param>
         /// <returns>The record.</returns>
         /// <exception cref="GesWireException">A field does not convert: <c>wire.typeMismatch</c> at its path.</exception>
-        public static Post FromValue(GesValue value) => __GesModelValues8e3847bedb6a3e80.ReadPost(value, "");
+        public static Post FromGesValue(GesValue value) => __GesModelValues8e3847bedb6a3e80.ReadPost(value, "");
     }
 
     /// <summary>
@@ -570,7 +597,7 @@ namespace GameEventScript.Tests.Generator.Spatial.Model
 
         private static bool DecodeArena(in GesValue value, out global::GameEventScript.Tests.Generator.Spatial.Model.Arena result)
         {
-            result = global::GameEventScript.Tests.Generator.Spatial.Model.Arena.FromGesValue(value)!;
+            result = global::GameEventScript.Tests.Generator.Spatial.Model.Arena.FromExternalValue(value)!;
             return result is not null;
         }
 
@@ -627,7 +654,7 @@ namespace GameEventScript.Tests.Generator.Spatial.Model
 
         private static bool DecodePost(in GesValue value, out global::GameEventScript.Tests.Generator.Spatial.Model.Post result)
         {
-            result = global::GameEventScript.Tests.Generator.Spatial.Model.Post.FromGesValue(value)!;
+            result = global::GameEventScript.Tests.Generator.Spatial.Model.Post.FromExternalValue(value)!;
             return result is not null;
         }
 
@@ -652,11 +679,11 @@ namespace GameEventScript.Tests.Generator.Spatial.Model
             /// <inheritdoc />
             public GesValue? GetField(string fieldName) => fieldName switch
             {
-                "arena" => Record.Arena.ToGesValue(),
+                "arena" => Record.Arena.ToExternalValue(),
                 "origin" => Record.Origin.ToValue(GesQuantityUnit.UnitMeter),
                 "drift" => Record.Drift is { } v0 ? v0.ToValue(GesQuantityUnit.UnitMeter) : GesValue.GesNothing(),
                 "marks" => __GesModels8e3847bedb6a3e80.List(Record.Marks, x0 => x0.ToValue(GesQuantityUnit.UnitMeter)),
-                "posts" => __GesModels8e3847bedb6a3e80.List(Record.Posts, x0 => x0.ToGesValue()),
+                "posts" => __GesModels8e3847bedb6a3e80.List(Record.Posts, x0 => x0.ToExternalValue()),
                 "size" => GesComputed.ToGesValue(Record.__Size(), GesQuantityUnit.UnitMeter),
                 "bounds" => GesComputed.ToGesValue(Record.__Bounds(), GesQuantityUnit.UnitMeter),
                 "middle" => GesComputed.ToGesValue(Record.__Middle(), GesQuantityUnit.UnitMeter),
@@ -710,7 +737,7 @@ namespace GameEventScript.Tests.Generator.Spatial.Model
 
         private static bool DecodeGround(in GesValue value, out global::GameEventScript.Tests.Generator.Spatial.Model.Ground result)
         {
-            result = global::GameEventScript.Tests.Generator.Spatial.Model.Ground.FromGesValue(value)!;
+            result = global::GameEventScript.Tests.Generator.Spatial.Model.Ground.FromExternalValue(value)!;
             return result is not null;
         }
     }
@@ -758,11 +785,11 @@ namespace GameEventScript.Tests.Generator.Spatial.Model
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Spatial.Model.Ground record, bool stored)
         {
             var values = new GesValue[stored ? 5 : 25];
-            values[0] = (stored ? record.Arena.ToStoredValue() : record.Arena.ToValue());
+            values[0] = (stored ? record.Arena.ToStoredValue() : record.Arena.ToGesValue());
             values[1] = record.Origin.ToValue(GesQuantityUnit.UnitMeter);
             values[2] = record.Drift is { } value2_0 ? value2_0.ToValue(GesQuantityUnit.UnitMeter) : GesValue.GesNothing();
             values[3] = __GesModels8e3847bedb6a3e80.List(record.Marks, x0 => x0.ToValue(GesQuantityUnit.UnitMeter));
-            values[4] = __GesModels8e3847bedb6a3e80.List(record.Posts, x0 => (stored ? x0.ToStoredValue() : x0.ToValue()));
+            values[4] = __GesModels8e3847bedb6a3e80.List(record.Posts, x0 => (stored ? x0.ToStoredValue() : x0.ToGesValue()));
             if (stored) return GesValue.GesRecord("Ground", GroundFields, values);
             values[5] = GesComputed.ToGesValue(record.__Size(), GesQuantityUnit.UnitMeter);
             values[6] = GesComputed.ToGesValue(record.__Bounds(), GesQuantityUnit.UnitMeter);

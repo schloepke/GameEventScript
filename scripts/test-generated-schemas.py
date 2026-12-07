@@ -338,7 +338,7 @@ def csharp_program(entries):
         # A decoded record converts into a GES value, through the embedded schema sources, and that value back into an equal one;
         # equal, not the same bytes, since a Dice value orders its rolls. External values such as a Box compare by identity, so
         # two of them are alike when their JSON snapshots are.
-        wrap = "" if conversion == "Value" else "GameEventScript.Runtime.Values.GesValue.GesMessage"
+        wrap = "" if conversion == "GesValue" else "GameEventScript.Runtime.Values.GesValue.GesMessage"
         lines += ["                var count = record.Read(data, limit);", f"                var copy = new {name}();", f"                var value = record.To{conversion}();",
                   f"                copy.Read{conversion}(value);", f"                if (!Same({wrap}(copy.To{conversion}()), {wrap}(value))) return \"value mismatch\";"]
         # A record with a model converts to it and back directly, to the same bytes.
@@ -410,7 +410,7 @@ def swift_program(entries):
                       "            return \"ok \" + hex(try record.deltaEncoded(against: baseline))", "        }"]
         else:
             lines += ["        if operation != \"decode\" { return \"none\" }"]
-        label = conversion.lower()
+        label = "gesValue" if conversion == "GesValue" else "message"
         lines += ["        let count = try record.read(from: data, byteLimit: limit)", "        do {", f"            {binding} copy = Case{index}.{root}()",
                   f"            let value = try record.to{conversion}()", f"            try copy.read({label}: value)",
                   f"            if try copy.to{conversion}() != value, try copy.to{conversion}().json() != value.json() {{ return \"value mismatch\" }}",
@@ -516,10 +516,10 @@ def main():
             skipped[error] = skipped.get(error, 0) + len(operations)
             continue
         swift_code, _ = generate(directory, sources, root, parameters, "swift", f"Case{index}")
-        conversion = "Value" if declares(code, root, " ToValue(") else "Message"
+        conversion = "GesValue" if declares(code, root, " ToGesValue(") else "Message"
         # A record root that also generates as a model converts to it directly: the wire code shares the models' namespace.
         model = False
-        marked = with_model_role(sources, root) if conversion == "Value" else None
+        marked = with_model_role(sources, root) if conversion == "GesValue" else None
         if marked is not None:
             models = {language: generate_models(directory / f"models-{language}", marked, language, space)
                       for language, space in (("csharp", f"Gen.Case{index}M"), ("swift", f"Case{index}M"))}

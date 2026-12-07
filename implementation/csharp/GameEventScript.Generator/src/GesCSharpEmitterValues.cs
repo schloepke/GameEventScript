@@ -21,12 +21,12 @@ internal static partial class GesCSharpEmitter
             code.Line("/// <summary>Converts this record into a GES Record value, as <see cref=\"GesSchemaValues\"/> decodes its bytes; this allocates.</summary>");
             code.Line("/// <returns>The Record.</returns>");
             code.Line("/// <exception cref=\"GesWireException\">A value does not fit its field.</exception>");
-            code.Line($"public {self}global::GameEventScript.Runtime.Values.GesValue ToValue() => GesSchemaValues.Decode({bind}, ToBytes()).Value;");
+            code.Line($"public {self}global::GameEventScript.Runtime.Values.GesValue ToGesValue() => GesSchemaValues.Decode({bind}, ToBytes()).Value;");
             code.Blank();
             code.Line("/// <summary>Reads a Record or Map into this instance, as <see cref=\"GesSchemaValues\"/> encodes it; this allocates.</summary>");
             code.Line("/// <param name=\"value\">The value.</param>");
             code.Line("/// <exception cref=\"GesWireException\">The value does not fit the schema.</exception>");
-            code.Line("public void ReadValue(global::GameEventScript.Runtime.Values.GesValue value)");
+            code.Line("public void ReadGesValue(global::GameEventScript.Runtime.Values.GesValue value)");
             code.Open("{");
             code.Line($"var schema = {bind};");
             code.Line("var buffer = new byte[MaxByteCount];");

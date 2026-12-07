@@ -15,7 +15,7 @@ enum GesCSharpEmitter {
     ]
 
     // Members that converting to and from GES values adds.
-    static let valueReserved = ["ToValue", "ReadValue", "ToMessage", "ReadMessage", "ReadMessageLenient"]
+    static let valueReserved = ["ToGesValue", "ReadGesValue", "ToMessage", "ReadMessage", "ReadMessageLenient"]
 
     // Members every generated type declares, and those every C# object inherits.
     static let reserved = [

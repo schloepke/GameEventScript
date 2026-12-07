@@ -352,9 +352,9 @@ extension GesNetworkConnection {
         try GesHandleStates.resolveMany(binding, storeBatch)
         for position in 0..<storeBatch.count {
             let call = storeBatch[position]
-            var state = try GesHandleStates.check(link.type, call)
+            var state = try GesHandleStates.check(link.type, call, modelChecks: link.host?.modelChecks ?? false)
             // An object outside the rule of a filtered projection exists but is not part of the view: it travels as notVisible.
-            if state.state.isNothing && (call.answer == .state || call.answer == .document) { state.notVisible = true }
+            if state.state.isNothing && (call.answer == .state || call.answer == .document || call.answer == .model) { state.notVisible = true }
             storeStates.append(state)
         }
     }

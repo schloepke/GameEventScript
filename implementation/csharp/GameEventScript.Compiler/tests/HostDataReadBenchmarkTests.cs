@@ -11,7 +11,7 @@ using GameEventScript.Syntax;
 namespace GameEventScript.Tests.Native.Compiler;
 
 // The cost of reading host data in a handler, per path (docs/development/HostDataReadPerformance.md): an external value
-// with getters, a handle an external resolver answers with a Record, an internal store the host writes each frame and a
+// with getters, a handle an external resolver answers with a Record or a model, an internal store the host writes each frame and a
 // message argument carrying the Record. Each handler reads five numeric fields, one of a nested record and one computed;
 // the data changes every frame. The allocated bytes per handler are ratchets; times are printed, not asserted. Mirrors
 // the Swift tests.
@@ -56,6 +56,7 @@ public sealed class HostDataReadBenchmarkTests
     {
         [ReadPath.External] = 64,
         [ReadPath.Resolver] = 5_600,
+        [ReadPath.Model] = 1_700,
         [ReadPath.Store] = 780,
         [ReadPath.Argument] = 0,
     };
@@ -64,6 +65,7 @@ public sealed class HostDataReadBenchmarkTests
     {
         External,
         Resolver,
+        Model,
         Store,
         Argument,
     }
@@ -141,7 +143,7 @@ public sealed class HostDataReadBenchmarkTests
             case ReadPath.External:
                 parameter = "body as :XBody";
                 break;
-            case ReadPath.Resolver:
+            case ReadPath.Resolver or ReadPath.Model:
                 parameter = "body as @Bot";
                 break;
             case ReadPath.Store:
@@ -179,10 +181,12 @@ public sealed class HostDataReadBenchmarkTests
             case ReadPath.External:
                 builder.WithExternalTypeCatalog(new GesDeclaredExternalTypeCatalog([BodyValue.Type, VecValue.Type]));
                 break;
-            case ReadPath.Resolver:
+            case ReadPath.Resolver or ReadPath.Model:
                 var set = GesSchemaSet.Parse([new GesSchemaSource("bots.gess", Schemas)]);
+                var bot = set.HandleTypes.Single(type => type.Name == "Bot");
                 builder.WithHandleTypes(set.HandleTypes, GesHandleAccess.Unknown);
-                hostBuilder.WithHandleResolver(set.HandleTypes.Single(type => type.Name == "Bot"), resolver);
+                resolver.Model = path == ReadPath.Model ? new BodyModel(bot.Resolved.State!.Public.Hash) : null;
+                hostBuilder.WithHandleResolver(bot, resolver);
                 break;
         }
 
@@ -198,7 +202,7 @@ public sealed class HostDataReadBenchmarkTests
         GesValue Argument() => path switch
         {
             ReadPath.External => GesValue.GesExternal(external),
-            ReadPath.Resolver or ReadPath.Store => GesValue.GesHandle(handle),
+            ReadPath.Resolver or ReadPath.Model or ReadPath.Store => GesValue.GesHandle(handle),
             _ => Body(tick, energy: true),
         };
 
@@ -255,9 +259,33 @@ public sealed class HostDataReadBenchmarkTests
     {
         public long Tick { get; set; }
 
-        public void Resolve(GesHandleResolveCall call) => call.SetState(Body(Tick));
+        public BodyModel? Model { get; set; }
+
+        public void Resolve(GesHandleResolveCall call)
+        {
+            if (Model is { } model)
+            {
+                model.Tick = Tick;
+                call.SetState(model);
+            }
+            else call.SetState(Body(Tick));
+        }
 
         public IReadOnlyList<GesHandle>? Handles(GesHandle? root) => null;
+    }
+
+    // A model as generated code holds it: its value is the Record of every field, the computed one included.
+    private sealed class BodyModel(ulong hash) : IGesModel
+    {
+        public long Tick { get; set; }
+
+        public string SchemaName => "Body";
+
+        public ulong SchemaHash => hash;
+
+        public GesValue ToGesValue() => Body(Tick, energy: true);
+
+        public GesValue ToStoredValue() => Body(Tick);
     }
 
     private sealed class VecValue : IGesExternalValue

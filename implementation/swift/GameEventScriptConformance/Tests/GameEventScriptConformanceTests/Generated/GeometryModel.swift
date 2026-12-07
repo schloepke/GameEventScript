@@ -13,9 +13,11 @@ enum GeometryModel {}
 
 extension GeometryModel {
     /// The model of the schema `:Reach`: a plain value that is never encoded.
-    struct Reach: Hashable, Sendable, Codable {
+    struct Reach: Hashable, Sendable, Codable, GesModel {
         /// The hash of the schema `:Reach`, which wire records of it carry too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0x89345393d5aff47a
+        /// The name of the schema `:Reach`, which a resolver that answers this model names.
+        static let schemaName = "Reach"
 
         /// `zone: :Disc(meter) { x, y, radius }`.
         var zone: GesDisc
@@ -46,17 +48,17 @@ extension GeometryModel {
         }
 
         /// The record as the external value `:Reach` of ``GesTypes``; scripts read its fields as this copy holds them.
-        func gesValue() -> GesValue { .external(GesTypes.ReachValue(self)) }
+        func externalValue() -> GesValue { .external(GesTypes.ReachValue(self)) }
 
         /// Reads a `:Reach` that a script holds, or fails for another value.
-        init?(gesValue value: GesValue) {
+        init?(externalValue value: GesValue) {
             guard let held = value.externalValue as? GesTypes.ReachValue else { return nil }
             self = held.record
         }
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
         /// computed fields at every depth.
-        func toValue() -> GesValue { __GesModelValues8946028ff0621cf2.value(self, stored: false) }
+        func toGesValue() -> GesValue { __GesModelValues8946028ff0621cf2.value(self, stored: false) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -64,7 +66,7 @@ extension GeometryModel {
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
-        init(value: GesValue) throws(GesWireError) { self = try __GesModelValues8946028ff0621cf2.readReach(value, "") }
+        init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues8946028ff0621cf2.readReach(value, "") }
 
         /// Reads a record from GES document text with the header `:Schema(:Reach)`: the document is checked against the schema
         /// sources of this file, and fields it leaves out take their defaults. Reading allocates and does no file I/O.
@@ -73,7 +75,7 @@ extension GeometryModel {
         init(document text: String) throws(GesDocumentError) {
             let document = try __GesModelDocuments8946028ff0621cf2.read(text, ["Reach"])
             do {
-                self = try Self(value: document.value)
+                self = try Self(gesValue: document.value)
             } catch {
                 throw document.error(for: error)
             }
@@ -81,9 +83,11 @@ extension GeometryModel {
     }
 
     /// The model of the schema `:Zone`: a plain value that is never encoded.
-    struct Zone: Hashable, Sendable, Codable, Identifiable {
+    struct Zone: Hashable, Sendable, Codable, Identifiable, GesModel {
         /// The hash of the schema `:Zone`, which wire records of it carry too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0x9814eb38acc8e48e
+        /// The name of the schema `:Zone`, which a resolver that answers this model names.
+        static let schemaName = "Zone"
 
         /// `id: :Number integer between 0 and 255 key`.
         var id: Int
@@ -118,17 +122,17 @@ extension GeometryModel {
         }
 
         /// The record as the external value `:Zone` of ``GesTypes``; scripts read its fields as this copy holds them.
-        func gesValue() -> GesValue { .external(GesTypes.ZoneValue(self)) }
+        func externalValue() -> GesValue { .external(GesTypes.ZoneValue(self)) }
 
         /// Reads a `:Zone` that a script holds, or fails for another value.
-        init?(gesValue value: GesValue) {
+        init?(externalValue value: GesValue) {
             guard let held = value.externalValue as? GesTypes.ZoneValue else { return nil }
             self = held.record
         }
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
         /// computed fields at every depth.
-        func toValue() -> GesValue { __GesModelValues8946028ff0621cf2.value(self, stored: false) }
+        func toGesValue() -> GesValue { __GesModelValues8946028ff0621cf2.value(self, stored: false) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -136,7 +140,7 @@ extension GeometryModel {
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
-        init(value: GesValue) throws(GesWireError) { self = try __GesModelValues8946028ff0621cf2.readZone(value, "") }
+        init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues8946028ff0621cf2.readZone(value, "") }
 
         /// Reads a record from GES document text with the header `:Schema(:Zone)`: the document is checked against the schema
         /// sources of this file, and fields it leaves out take their defaults. Reading allocates and does no file I/O.
@@ -145,7 +149,7 @@ extension GeometryModel {
         init(document text: String) throws(GesDocumentError) {
             let document = try __GesModelDocuments8946028ff0621cf2.read(text, ["Zone"])
             do {
-                self = try Self(value: document.value)
+                self = try Self(gesValue: document.value)
             } catch {
                 throw document.error(for: error)
             }
@@ -436,8 +440,8 @@ extension GeometryModel {
             let document = try __GesModelDocuments8946028ff0621cf2.read(text, ["Zone", "Reach"])
             do {
                 switch document.schema {
-                case "Zone": self = .zone(try Zone(value: document.value))
-                default: self = .reach(try Reach(value: document.value))
+                case "Zone": self = .zone(try Zone(gesValue: document.value))
+                default: self = .reach(try Reach(gesValue: document.value))
                 }
             } catch {
                 throw document.error(for: error)

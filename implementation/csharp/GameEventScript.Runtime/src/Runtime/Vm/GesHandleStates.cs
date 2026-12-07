@@ -78,7 +78,7 @@ internal static class GesHandleStates
 {
     // Asks the type's resolver for the state of the handle's view, checks it against the schema it names and the view,
     // with defaults applied, and checks the versions. Failures throw a runtime fault that ends the handler.
-    internal static GesHandleState Resolve(GesHandleBinding binding, GesHandleResolveCall call, GesHandle handle, GesSchema? projection, int party)
+    internal static GesHandleState Resolve(GesHandleBinding binding, GesHandleResolveCall call, GesHandle handle, GesSchema? projection, int party, bool modelChecks)
     {
         call.Begin(handle, binding.Type, projection, party);
         try
@@ -96,7 +96,7 @@ internal static class GesHandleStates
                 throw Fault(GesDiagnosticCodes.RuntimeHandleResolveFailed, $"The resolver of @{handle.TypeName} failed.", handle.ToString(), exception);
             }
 
-            return Check(binding.Type, call);
+            return Check(binding.Type, call, modelChecks);
         }
         finally
         {
@@ -122,8 +122,8 @@ internal static class GesHandleStates
         }
     }
 
-    // Checks the answer of one call while it is still valid.
-    internal static GesHandleState Check(GesHandleType type, GesHandleResolveCall call)
+    // Checks the answer of one call while it is still valid. A model answer is trusted unless the host checks models.
+    internal static GesHandleState Check(GesHandleType type, GesHandleResolveCall call, bool modelChecks)
     {
         var handle = call.Handle;
         var symbol = handle.ToString();
@@ -145,9 +145,13 @@ internal static class GesHandleStates
         }
 
         var projection = call.Projection;
-        var delivered = answer == GesHandleResolveCall.AnswerKind.Document
-            ? CheckedState(type, projection, call.Text!, symbol, true, out var state)
-            : CheckedRecord(type, projection, call.Record, symbol, true, out state);
+        GesValue state;
+        var delivered = answer switch
+        {
+            GesHandleResolveCall.AnswerKind.Document => CheckedState(type, projection, call.Text!, symbol, true, out state),
+            GesHandleResolveCall.AnswerKind.Model => ModelState(type, projection, call.Model!, symbol, modelChecks, out state),
+            _ => CheckedRecord(type, projection, call.Record, symbol, true, out state),
+        };
         var view = projection?.Declaration ?? type.Resolved.State!;
         var projected = ReferenceEquals(delivered, view) ? state : Project(view, state, symbol);
         var full = ReferenceEquals(delivered, type.Resolved.State) && projection is not null ? state : default;
@@ -292,6 +296,18 @@ internal static class GesHandleStates
         {
             return null;
         }
+    }
+
+    // A model answer: the model must name the state schema, the read projection or one between them with the schema hash the
+    // host knows. Its value already holds the defaults and computed fields, so the host keeps it as it is; with model checks
+    // the host checks its stored value like a Record answer instead.
+    private static GesResolvedDeclaration ModelState(GesHandleType type, GesSchema? projection, IGesModel model, string symbol, bool checks, out GesValue state)
+    {
+        if (AnswerDeclaration(type, projection, model.SchemaName) is not { } declaration || declaration.Public.Hash != model.SchemaHash)
+            throw Fault(GesDiagnosticCodes.RuntimeInvalidHandleState, $"The model answering {symbol} is no {Expected(type, projection)} model of this schema set.", symbol);
+        if (checks) return CheckedRecord(type, projection, model.ToStoredValue(), symbol, true, out state);
+        state = GesSchemaValues.WithoutAbsent(declaration, model.ToGesValue(), type.Declarations);
+        return declaration;
     }
 
     // A Record answer checked directly against the schema it names, as a document answer would be checked after printing it

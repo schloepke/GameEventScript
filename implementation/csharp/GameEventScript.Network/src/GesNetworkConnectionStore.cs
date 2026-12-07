@@ -455,9 +455,9 @@ public sealed partial class GesNetworkConnection
             for (var position = 0; position < _storeBatch.Count; position++)
             {
                 var call = _storeBatch[position];
-                var state = GesHandleStates.Check(link.Type, call);
+                var state = GesHandleStates.Check(link.Type, call, link.Host?.ModelChecks ?? false);
                 // An object outside the rule of a filtered projection exists but is not part of the view: it travels as notVisible.
-                if (state.State.IsNothing && call.Answer is GesHandleResolveCall.AnswerKind.State or GesHandleResolveCall.AnswerKind.Document) state = new GesHandleState(default, default, true);
+                if (state.State.IsNothing && call.Answer is GesHandleResolveCall.AnswerKind.State or GesHandleResolveCall.AnswerKind.Document or GesHandleResolveCall.AnswerKind.Model) state = new GesHandleState(default, default, true);
                 _storeStates.Add(state);
             }
         }

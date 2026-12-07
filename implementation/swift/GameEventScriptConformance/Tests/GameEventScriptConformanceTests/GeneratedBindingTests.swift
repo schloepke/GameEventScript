@@ -42,7 +42,7 @@ final class GeneratedBindingTests: XCTestCase {
         )
         bot.units = [.text("a")]
         let view = RolesBound.WorldView(tick: 1, time: 0, arena: GesVector(), bots: [bot])
-        XCTAssertTrue(try host.receive(.init(name: "Start", arguments: [try .init(name: "view", value: view.gesValue())])))
+        XCTAssertTrue(try host.receive(.init(name: "Start", arguments: [try .init(name: "view", value: view.externalValue())])))
         XCTAssertEqual(try host.runToCompletion().state, .completed)
         let arguments = try XCTUnwrap(seen).arguments
         XCTAssertEqual(arguments[0].textValue, "Ada")
@@ -53,7 +53,7 @@ final class GeneratedBindingTests: XCTestCase {
         XCTAssertEqual(arguments[4].asNumber, 45)
         XCTAssertEqual(arguments[5].asInteger, 1)
         XCTAssertEqual(arguments[6].textValue, "right")
-        let built = try XCTUnwrap(RolesBound.BotView(gesValue: arguments[7]))
+        let built = try XCTUnwrap(RolesBound.BotView(externalValue: arguments[7]))
         XCTAssertEqual(built.bot, 7)
         XCTAssertEqual(built.health, 0.5)
         XCTAssertEqual(built.mood, .angry)
@@ -70,7 +70,7 @@ final class GeneratedBindingTests: XCTestCase {
         XCTAssertEqual(built.ranks, [[.gold, .silver], []])
         XCTAssertTrue(arguments[8].isNothing, "A value of another unit constructs nothing.")
         XCTAssertTrue(arguments[9].isNothing, "A field that the type does not declare constructs nothing.")
-        XCTAssertEqual(RolesBound.World_Body(gesValue: arguments[10]), RolesBound.World_Body(mass: 90, hull: .light), "The fields of a record construct an equal record.")
+        XCTAssertEqual(RolesBound.World_Body(externalValue: arguments[10]), RolesBound.World_Body(mass: 90, hull: .light), "The fields of a record construct an equal record.")
     }
 
     func testASetRefusesATypeThatTheNextCatalogDeclares() throws {

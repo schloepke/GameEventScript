@@ -702,7 +702,7 @@ extension GameEventScriptHost {
         }
 
         let state: GesHandleState
-        do { state = try GesHandleStates.resolve(binding, changeResolveCall, key, nil, 0) } catch let fault as any GesFatalRuntimeError { throw fault } catch {
+        do { state = try GesHandleStates.resolve(binding, changeResolveCall, key, nil, 0, modelChecks: modelChecks) } catch let fault as any GesFatalRuntimeError { throw fault } catch {
             storage.reject(.sourceFailed)
             return false
         }

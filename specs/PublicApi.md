@@ -896,7 +896,7 @@ roots, where `Values` adds their plain values; any other root fails with `genera
 `Bindings`, `Documents` and `Stores` with `generate.usage`. A reached type without a model type fails with `generate.unsupported`.
 `Stores` (*Since: Unreleased*) adds the [model stores](Schemas.md#model-stores) and includes `Documents`. With `Values`, a model's
 `ToStoredValue()` (Swift `toStoredValue()`, *Since: Unreleased*) gives its value without computed fields, which a store
-resolver, `Commit` or `Put` takes as it is; `ToValue()` carries them ([handles](HostRuntime.md#handles)).
+resolver, `Commit` or `Put` takes as it is; `ToGesValue()` carries them ([handles](HostRuntime.md#handles)).
 
 > **Since: 0.5.0** — split files
 
@@ -980,6 +980,7 @@ reentrancy requirements of those callbacks.
 | `WithExternalTypeRegistry(registry)` | Selects the runtime external-constructor registry. |
 | `WithHandleResolver(type, resolver)` | Registers the resolver of one [handle type](#handle-api); a type named `Transaction`, which the host's transaction log owns, is an invalid argument. *Since: Unreleased.* |
 | `WithStorageLimit(bytes)` | Sets the [storage limit](HostRuntime.md#transactions) of the hosts it builds in logical bytes; 0 or less, the default, means no limit. *Since: Unreleased.* |
+| `WithModelChecks(enabled = true)` | Makes the hosts it builds check [model answers](HostRuntime.md#model-answers) like Record answers instead of trusting them; off by default. *Since: Unreleased.* |
 | `WithConflictTextLimit(bytes)` | Sets the most UTF-8 bytes of one printed value of a [parked conflict](HostRuntime.md#parked-conflicts), 4096 by default; less than 1 is an invalid argument. *Since: Unreleased.* |
 | `WithIdempotencyWindow(microseconds)` | Sets how long the host keeps the first result of a [keyed transaction](HostRuntime.md#idempotency-keys), 60,000,000 microseconds (60 s) by default; 0 or less turns keys off. *Since: Unreleased.* |
 | `WithPublishSink(sink)` | Selects the single outbound sink. Not calling it means no sink. |
@@ -1459,7 +1460,8 @@ receives the declarations, the host one resolver per type that reads state. Cont
 | resolver | `interface IGesHandleResolver` with `Resolve(GesHandleResolveCall call)` and `ResolveRef(GesHandle handle)` returning a version `GesValue`, `ResolveMany(GesHandleResolveBatch batch)`, `Handles(GesHandle? root)` returning `IReadOnlyList<GesHandle>?`, `Enumerate(GesHandle? root)` returning `IEnumerable<(GesHandle Handle, GesValue State)>?`, `Authority` returning `GesHandleAuthority`, `Contains(GesHandle handle)` returning `bool?` and `ResolveCurrent(GesHandleResolveBatch batch, IGesHandleWaiter waiter)`, all but the first two with a default implementation | `protocol GesHandleResolver` with `resolve(_:) throws`, `resolveRef(_:) throws -> GesValue`, `resolveMany(_:) throws`, `handles(root:) throws -> [GesHandle]?`, `enumerate(root:) throws -> GesHandleEnumeration?` (a struct over a throwing `next()`, made from a closure or a `Sequence` of entries), `authority`, `contains(_:) throws -> Bool?` and `resolveCurrent(_:waiter:) throws`, all but the first two with a default implementation in a protocol extension |
 | authority | `enum GesHandleAuthority` with `Authoritative` and `Cache` | `enum GesHandleAuthority` with `authoritative` and `cache` |
 | waiter | `interface IGesHandleWaiter` with `Arrived()` | `protocol GesHandleWaiter: AnyObject` with `arrived()` |
-| resolve call | `sealed class GesHandleResolveCall` with `Handle`, `HandleType`, `Projection` (`GesSchema` or null), `Party` (0 for the local host), `Repeated`, `SetState(record)`, `SetState(record, version)`, `SetDocument(text)`, `SetDocument(text, version)`, `SetMissing()`, `SetNotVisible()`, `SetPending()` | `final class GesHandleResolveCall` with `handle`, `handleType`, `projection`, `party`, `isRepeated`, `setState(_:version:)`, `setDocument(_:version:)`, `setMissing()`, `setNotVisible()`, `setPending()` |
+| resolve call | `sealed class GesHandleResolveCall` with `Handle`, `HandleType`, `Projection` (`GesSchema` or null), `Party` (0 for the local host), `Repeated`, `SetState(record)`, `SetState(record, version)`, `SetState(model)`, `SetState(model, version)`, `Model` (`IGesModel` or null), a public constructor `(handle, handleType, projection = null, party = 0)` for native callers, `SetDocument(text)`, `SetDocument(text, version)`, `SetMissing()`, `SetNotVisible()`, `SetPending()` | `final class GesHandleResolveCall` with `handle`, `handleType`, `projection`, `party`, `isRepeated`, `setState(_:version:)` for a Record or a `GesModel`, `model(as:)`, `init(handle:handleType:projection:party:)`, `setDocument(_:version:)`, `setMissing()`, `setNotVisible()`, `setPending()` |
+| model | `interface IGesModel` with `SchemaName`, `SchemaHash`, `ToGesValue()` and `ToStoredValue()`, which generated models with values implement *Since: Unreleased.* | `protocol GesModel` with `static var schemaName`, `static var schemaHash`, `toGesValue()` and `toStoredValue()` |
 | resolve batch | `sealed class GesHandleResolveBatch` with `Count` and `this[index]` returning a `GesHandleResolveCall` | `final class GesHandleResolveBatch` with `count` and `subscript(_:)` |
 | host builder | `WithHandleResolver(type, resolver)` | `withHandleResolver(_:for:)` |
 | refs | `GameEventScriptHost.ResolveRef(handle)` returning `GesHandle?` | `GameEventScriptHost.resolveRef(_:) throws -> GesHandle?` |
@@ -1485,7 +1487,8 @@ receives the declarations, the host one resolver per type that reads state. Cont
 - `WithHandleResolver` registers one resolver per type; a type that already has a source is an invalid argument
   ([handle sources](#handle-sources)). Load links
   against these registrations as [Host runtime](HostRuntime.md#handles) describes. A resolver call is synchronous, and
-  neither the call nor its arguments may be retained. `SetState` takes a Record of the state schema, `SetDocument`
+  neither the call nor its arguments may be retained. `SetState` takes a Record of the state schema or a generated
+  [model](HostRuntime.md#model-answers), `SetDocument`
   `.gesd` text; the version is an integer Number or Bytes. Not calling any of the three, calling two of them, or
   throwing ends the read as `runtime.invalidHandleState` or `runtime.handleResolveFailed`; a fatal runtime failure
   (C# `GesFatalRuntimeException`, Swift `GesFatalRuntimeError`) propagates unchanged, as for extensions.

@@ -12,9 +12,11 @@ enum TreeModel {}
 
 extension TreeModel {
     /// The model of the schema `:Bind`: a plain value that is never encoded.
-    struct Bind: Hashable, Sendable, Codable {
+    struct Bind: Hashable, Sendable, Codable, GesModel {
         /// The hash of the schema `:Bind`, which wire records of it carry too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0xd218ca059d5e37f3
+        /// The name of the schema `:Bind`, which a resolver that answers this model names.
+        static let schemaName = "Bind"
 
         /// `name: :Text max 8`.
         var name: String
@@ -30,7 +32,7 @@ extension TreeModel {
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
         /// computed fields at every depth.
-        func toValue() -> GesValue { __GesModelValues11c860af28a25901.value(self, stored: false) }
+        func toGesValue() -> GesValue { __GesModelValues11c860af28a25901.value(self, stored: false) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -38,13 +40,15 @@ extension TreeModel {
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
-        init(value: GesValue) throws(GesWireError) { self = try __GesModelValues11c860af28a25901.readBind(value, "") }
+        init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues11c860af28a25901.readBind(value, "") }
     }
 
     /// The model of the schema `:Crew`: a plain value that is never encoded.
-    struct Crew: Hashable, Sendable, Codable {
+    struct Crew: Hashable, Sendable, Codable, GesModel {
         /// The hash of the schema `:Crew`, which wire records of it carry too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0xa81b815cab45cb8a
+        /// The name of the schema `:Crew`, which a resolver that answers this model names.
+        static let schemaName = "Crew"
 
         /// `name: :Text max 8`.
         var name: String
@@ -60,7 +64,7 @@ extension TreeModel {
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
         /// computed fields at every depth.
-        func toValue() -> GesValue { __GesModelValues11c860af28a25901.value(self, stored: false) }
+        func toGesValue() -> GesValue { __GesModelValues11c860af28a25901.value(self, stored: false) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -68,7 +72,7 @@ extension TreeModel {
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
-        init(value: GesValue) throws(GesWireError) { self = try __GesModelValues11c860af28a25901.readCrew(value, "") }
+        init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues11c860af28a25901.readCrew(value, "") }
 
         /// The alternatives, in declared order.
         enum UnitsItemAlternative: Hashable, Sendable, Codable {
@@ -80,9 +84,11 @@ extension TreeModel {
     }
 
     /// The model of the schema `:Leaf`: a plain value that is never encoded.
-    struct Leaf: Hashable, Sendable, Codable, NodeFields {
+    struct Leaf: Hashable, Sendable, Codable, NodeFields, GesModel {
         /// The hash of the schema `:Leaf`, which wire records of it carry too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0xffa29cdbe1e2d0ee
+        /// The name of the schema `:Leaf`, which a resolver that answers this model names.
+        static let schemaName = "Leaf"
 
         /// `tag: :Text max 4`.
         var tag: String
@@ -102,7 +108,7 @@ extension TreeModel {
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
         /// computed fields at every depth.
-        func toValue() -> GesValue { __GesModelValues11c860af28a25901.value(self, stored: false) }
+        func toGesValue() -> GesValue { __GesModelValues11c860af28a25901.value(self, stored: false) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -110,13 +116,15 @@ extension TreeModel {
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
-        init(value: GesValue) throws(GesWireError) { self = try __GesModelValues11c860af28a25901.readLeaf(value, "") }
+        init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues11c860af28a25901.readLeaf(value, "") }
     }
 
     /// The model of the schema `:Loadout`: a plain value that is never encoded.
-    struct Loadout: Hashable, Sendable, Codable {
+    struct Loadout: Hashable, Sendable, Codable, GesModel {
         /// The hash of the schema `:Loadout`, which wire records of it carry too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0xce89e72efc00f9f4
+        /// The name of the schema `:Loadout`, which a resolver that answers this model names.
+        static let schemaName = "Loadout"
 
         /// `root: :Bind`.
         var root: Bind
@@ -140,7 +148,7 @@ extension TreeModel {
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
         /// computed fields at every depth.
-        func toValue() -> GesValue { __GesModelValues11c860af28a25901.value(self, stored: false) }
+        func toGesValue() -> GesValue { __GesModelValues11c860af28a25901.value(self, stored: false) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -148,13 +156,15 @@ extension TreeModel {
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
-        init(value: GesValue) throws(GesWireError) { self = try __GesModelValues11c860af28a25901.readLoadout(value, "") }
+        init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues11c860af28a25901.readLoadout(value, "") }
     }
 
     /// The model of the schema `:Node`: a plain value that is never encoded.
-    struct Node: Hashable, Sendable, Codable, NodeFields {
+    struct Node: Hashable, Sendable, Codable, NodeFields, GesModel {
         /// The hash of the schema `:Node`, which wire records of it carry too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0x3e5eaf94ea889784
+        /// The name of the schema `:Node`, which a resolver that answers this model names.
+        static let schemaName = "Node"
 
         /// `tag: :Text max 4`.
         var tag: String
@@ -170,7 +180,7 @@ extension TreeModel {
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
         /// computed fields at every depth.
-        func toValue() -> GesValue { __GesModelValues11c860af28a25901.value(self, stored: false) }
+        func toGesValue() -> GesValue { __GesModelValues11c860af28a25901.value(self, stored: false) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -178,13 +188,15 @@ extension TreeModel {
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
-        init(value: GesValue) throws(GesWireError) { self = try __GesModelValues11c860af28a25901.readNode(value, "") }
+        init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues11c860af28a25901.readNode(value, "") }
     }
 
     /// The model of the schema `:Unit`: a plain value that is never encoded.
-    struct Unit: Hashable, Sendable, Codable, Identifiable {
+    struct Unit: Hashable, Sendable, Codable, Identifiable, GesModel {
         /// The hash of the schema `:Unit`, which wire records of it carry too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0xb9d68907340594ee
+        /// The name of the schema `:Unit`, which a resolver that answers this model names.
+        static let schemaName = "Unit"
 
         /// `id: :Number integer between 0 and 15 key`.
         var id: Int
@@ -200,7 +212,7 @@ extension TreeModel {
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
         /// computed fields at every depth.
-        func toValue() -> GesValue { __GesModelValues11c860af28a25901.value(self, stored: false) }
+        func toGesValue() -> GesValue { __GesModelValues11c860af28a25901.value(self, stored: false) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -208,7 +220,7 @@ extension TreeModel {
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
-        init(value: GesValue) throws(GesWireError) { self = try __GesModelValues11c860af28a25901.readUnit(value, "") }
+        init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues11c860af28a25901.readUnit(value, "") }
     }
 
     /// The fields of the schema `:Node`, which every model type that takes them unchanged with `with` has.
@@ -227,7 +239,7 @@ extension TreeModel {
         static func value(_ record: Bind, stored: Bool) -> GesValue {
             .record(typeName: "Bind", keys: BindFields, values: [
                 .text(record.name),
-                .list(record.units.map { (stored ? $0.toStoredValue() : $0.toValue()) }),
+                .list(record.units.map { (stored ? $0.toStoredValue() : $0.toGesValue()) }),
             ])
         }
 
@@ -279,7 +291,7 @@ extension TreeModel {
         static func value(_ value: Crew.UnitsItemAlternative, stored: Bool = false) -> GesValue {
             switch value {
             case .id(let alternative): .text(alternative)
-            case .crew(let alternative): (stored ? alternative.toStoredValue() : alternative.toValue())
+            case .crew(let alternative): (stored ? alternative.toStoredValue() : alternative.toGesValue())
             }
         }
 
@@ -294,7 +306,7 @@ extension TreeModel {
         static func value(_ record: Leaf, stored: Bool) -> GesValue {
             .record(typeName: "Leaf", keys: LeafFields, values: [
                 .text(record.tag),
-                .list(record.kids.map { (stored ? $0.toStoredValue() : $0.toValue()) }),
+                .list(record.kids.map { (stored ? $0.toStoredValue() : $0.toGesValue()) }),
                 .text(record.name),
             ])
         }
@@ -324,10 +336,10 @@ extension TreeModel {
 
         static func value(_ record: Loadout, stored: Bool) -> GesValue {
             .record(typeName: "Loadout", keys: LoadoutFields, values: [
-                (stored ? record.root.toStoredValue() : record.root.toValue()),
-                (stored ? record.team.toStoredValue() : record.team.toValue()),
-                (stored ? record.leaf.toStoredValue() : record.leaf.toValue()),
-                (stored ? record.crew.toStoredValue() : record.crew.toValue()),
+                (stored ? record.root.toStoredValue() : record.root.toGesValue()),
+                (stored ? record.team.toStoredValue() : record.team.toGesValue()),
+                (stored ? record.leaf.toStoredValue() : record.leaf.toGesValue()),
+                (stored ? record.crew.toStoredValue() : record.crew.toGesValue()),
             ])
         }
 
@@ -360,7 +372,7 @@ extension TreeModel {
         static func value(_ record: Node, stored: Bool) -> GesValue {
             .record(typeName: "Node", keys: NodeFields, values: [
                 .text(record.tag),
-                .list(record.kids.map { (stored ? $0.toStoredValue() : $0.toValue()) }),
+                .list(record.kids.map { (stored ? $0.toStoredValue() : $0.toGesValue()) }),
             ])
         }
 
@@ -387,7 +399,7 @@ extension TreeModel {
         static func value(_ record: Unit, stored: Bool) -> GesValue {
             .record(typeName: "Unit", keys: UnitFields, values: [
                 .integer(Int64(record.id), unit: .none),
-                .list(record.units.map { (stored ? $0.toStoredValue() : $0.toValue()) }),
+                .list(record.units.map { (stored ? $0.toStoredValue() : $0.toGesValue()) }),
             ])
         }
 

@@ -248,7 +248,7 @@ public sealed partial class GameEventScriptHost
 
                         try
                         {
-                            var state = GesHandleStates.Check(binding.Type, call);
+                            var state = GesHandleStates.Check(binding.Type, call, ModelChecks);
                             if (state.NotVisible) _context.RecordHandleNotVisible(call.Handle.ToString());
                             snapshot.Add(call.Handle, state);
                         }
@@ -362,7 +362,7 @@ public sealed partial class GameEventScriptHost
             GesHandleState state;
             try
             {
-                state = GesHandleStates.Resolve(binding, _heldCall ??= new GesHandleResolveCall(), handle, Projection(binding, handle), 0);
+                state = GesHandleStates.Resolve(binding, _heldCall ??= new GesHandleResolveCall(), handle, Projection(binding, handle), 0, ModelChecks);
             }
             catch (GesVmException exception)
             {

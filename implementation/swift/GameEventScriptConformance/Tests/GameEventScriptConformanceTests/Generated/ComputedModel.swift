@@ -25,9 +25,11 @@ enum ComputedModel {}
 
 extension ComputedModel {
     /// The model of the schema `:Cell`: a plain value that is never encoded.
-    struct Cell: Hashable, Sendable, Codable {
+    struct Cell: Hashable, Sendable, Codable, GesModel {
         /// The hash of the schema `:Cell`, which wire records of it carry too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0x5aa481f68b66bc12
+        /// The name of the schema `:Cell`, which a resolver that answers this model names.
+        static let schemaName = "Cell"
 
         /// `draw: :Quantity(watt) between 0 and 5000 step 1`.
         var draw: Double
@@ -42,7 +44,7 @@ extension ComputedModel {
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
         /// computed fields at every depth.
-        func toValue() -> GesValue { __GesModelValues09173794bf45943a.value(self, stored: false) }
+        func toGesValue() -> GesValue { __GesModelValues09173794bf45943a.value(self, stored: false) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -50,13 +52,15 @@ extension ComputedModel {
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
-        init(value: GesValue) throws(GesWireError) { self = try __GesModelValues09173794bf45943a.readCell(value, "") }
+        init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues09173794bf45943a.readCell(value, "") }
     }
 
     /// The model of the schema `:Reactor`: a plain value that is never encoded.
-    struct Reactor: Hashable, Sendable, Codable {
+    struct Reactor: Hashable, Sendable, Codable, GesModel {
         /// The hash of the schema `:Reactor`, which wire records of it carry too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0x8cd41476130251a1
+        /// The name of the schema `:Reactor`, which a resolver that answers this model names.
+        static let schemaName = "Reactor"
 
         /// `energy: :Quantity(joule) between 0 and 1000000 step 1`.
         var energy: Double
@@ -181,7 +185,7 @@ extension ComputedModel {
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
         /// computed fields at every depth.
-        func toValue() -> GesValue { __GesModelValues09173794bf45943a.value(self, stored: false) }
+        func toGesValue() -> GesValue { __GesModelValues09173794bf45943a.value(self, stored: false) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -189,7 +193,7 @@ extension ComputedModel {
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
-        init(value: GesValue) throws(GesWireError) { self = try __GesModelValues09173794bf45943a.readReactor(value, "") }
+        init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues09173794bf45943a.readReactor(value, "") }
     }
 
     /// The plain GES values of the models of this file, as `GesSchemaValues` reads and writes them.
@@ -233,7 +237,7 @@ extension ComputedModel {
             values.append(.float(record.duration, unit: .second))
             values.append(.percentage(record.boost))
             values.append(__GesModels09173794bf45943a.present(record.trim, { .float($0, unit: .none) }))
-            values.append(.list(record.cells.map { (stored ? $0.toStoredValue() : $0.toValue()) }))
+            values.append(.list(record.cells.map { (stored ? $0.toStoredValue() : $0.toGesValue()) }))
             values.append(.integer(Int64(record.ticks), unit: .none))
             values.append(.float(record.span, unit: .meter))
             values.append(.float(record.heading, unit: .degree))

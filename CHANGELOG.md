@@ -11,8 +11,14 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- Model answers: a resolver may answer a generated model itself (`GesHandleResolveCall.SetState(IGesModel)`, Swift
+  `setState(_:version:)` with a `GesModel`); after checking the schema name and hash the host trusts its value and skips
+  the field check, so an answer costs about half of a Record answer. `GesHostBuilder.WithModelChecks()` (Swift
+  `withModelChecks(_:)`) checks models like Records while debugging. Generated models with `--values` implement
+  `IGesModel` (Swift `GesModel`) with `SchemaName`, and `GesHandleResolveCall` has a public constructor for native
+  tests; `Model` (Swift `model(as:)`) reads the model of the call (specs/HostRuntime.md#model-answers).
 - Generated models with `--values` get `ToStoredValue()` (Swift `toStoredValue()`): their Record with only the stored
-  fields at every depth, which a store resolver, `Commit` or `Put` takes as it is, while `ToValue()` keeps the computed
+  fields at every depth, which a store resolver, `Commit` or `Put` takes as it is, while `ToGesValue()` keeps the computed
   fields (specs/HostRuntime.md#handles).
 - Schema types as parameter hints: a program compiled with declared handle types knows their state schemas, projections
   and every schema their fields reach, and names them as parameter hints, in `as` and in `is` like script records; the
@@ -418,6 +424,12 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 - Handle state answers given as a Record or Map are checked directly on the value, by the same rules as a store
   document, instead of being printed and read again; a resolver answer costs well under half the time and a quarter of
   the allocations (specs/HostRuntime.md#handles).
+- **Breaking:** generated value members are renamed so they say what they convert: models `ToValue`/`FromValue` →
+  `ToGesValue`/`FromGesValue` (Swift `toValue()`/`init(value:)` → `toGesValue()`/`init(gesValue:)`), wire records
+  `ToValue`/`ReadValue` → `ToGesValue`/`ReadGesValue` (Swift `toValue()`/`read(value:)` → `toGesValue()`/
+  `read(gesValue:)`), and bindings `ToGesValue`/`FromGesValue` → `ToExternalValue`/`FromExternalValue` (Swift
+  `gesValue()`/`init?(gesValue:)` → `externalValue()`/`init?(externalValue:)`). A field may no longer be named
+  `SchemaName` (Swift `schemaName`) in a model with values (specs/Schemas.md#model-types).
 - **Breaking:** a script record or catalog type named like a schema type the declared handle types reach is now
   `validate.duplicateType`; rename the record or type (specs/Schemas.md#schema-types-in-scripts).
 - Message sets move into the message namespace: `messages Name as (...)` declares a set without `:`, a route names it

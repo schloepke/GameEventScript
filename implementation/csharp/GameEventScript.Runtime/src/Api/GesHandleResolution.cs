@@ -15,7 +15,7 @@ public interface IGesHandleResolver
 {
     /// <summary>
     /// Answers one state read with exactly one of <see cref="GesHandleResolveCall.SetState(GesValue)"/>,
-    /// <see cref="GesHandleResolveCall.SetDocument(string)"/>, <see cref="GesHandleResolveCall.SetMissing"/> and
+    /// <see cref="GesHandleResolveCall.SetState(IGesModel)"/>, <see cref="GesHandleResolveCall.SetDocument(string)"/>, <see cref="GesHandleResolveCall.SetMissing"/> and
     /// <see cref="GesHandleResolveCall.SetNotVisible"/>. The call must not be retained after returning. Throwing ends the
     /// read with <c>runtime.handleResolveFailed</c>.
     /// </summary>
@@ -195,6 +195,7 @@ public sealed class GesHandleResolveCall
         None,
         State,
         Document,
+        Model,
         Missing,
         NotVisible,
         Pending,
@@ -210,6 +211,18 @@ public sealed class GesHandleResolveCall
     internal GesHandleResolveCall()
     {
     }
+
+    /// <summary>
+    /// Creates a call that native code passes to a resolver itself (<see cref="IGesHandleResolver.Resolve"/>), to read its
+    /// answer, such as <see cref="Model"/>, afterwards. The call stays valid until it is passed to a host.
+    /// </summary>
+    /// <param name="handle">The handle whose state is read, with the version it carries, if any.</param>
+    /// <param name="handleType">The handle type registered with the resolver.</param>
+    /// <param name="projection">The projection to read through, or <see langword="null"/> for the full view.</param>
+    /// <param name="party">The party the read is for: 0 for the host itself.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="handle"/> or <paramref name="handleType"/> is <see langword="null"/>.</exception>
+    public GesHandleResolveCall(GesHandle handle, GesHandleType handleType, GesSchema? projection = null, int party = 0)
+        => Begin(handle ?? throw new ArgumentNullException(nameof(handle)), handleType ?? throw new ArgumentNullException(nameof(handleType)), projection, party);
 
     /// <summary>Gets the handle whose state is read, with the version it carries, if any.</summary>
     /// <exception cref="InvalidOperationException">The call is used outside its resolver invocation.</exception>
@@ -239,6 +252,12 @@ public sealed class GesHandleResolveCall
 
     internal AnswerKind Answer { get; private set; }
     internal GesValue Record { get; private set; }
+
+    /// <summary>
+    /// Gets the model the resolver answered with <see cref="SetState(IGesModel)"/>, or <see langword="null"/> for any other
+    /// answer. Native code that passed its own call to a resolver reads the answer here.
+    /// </summary>
+    public IGesModel? Model { get; private set; }
     internal string? Text { get; private set; }
     internal GesValue Version { get; private set; }
 
@@ -250,6 +269,21 @@ public sealed class GesHandleResolveCall
     /// <param name="record">The state Record.</param>
     /// <param name="version">The version: an integer Number for a revision, Bytes for a hash.</param>
     public void SetState(GesValue record, GesValue version) => Set(AnswerKind.State, record, null, version);
+
+    /// <summary>
+    /// Answers with the state as a generated model of the state schema, or of the read projection or one between them
+    /// (specs/HostRuntime.md#model-answers). The host keeps the model's <see cref="IGesModel.ToGesValue"/> without checking
+    /// it, unless the host checks models (<see cref="GesHostBuilder.WithModelChecks(bool)"/>).
+    /// </summary>
+    /// <param name="model">The model.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="model"/> is <see langword="null"/>.</exception>
+    public void SetState(IGesModel model) => SetModel(model, default);
+
+    /// <summary>Answers with the state as a generated model and the version of the object it describes.</summary>
+    /// <param name="model">The model.</param>
+    /// <param name="version">The version: an integer Number for a revision, Bytes for a hash.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="model"/> is <see langword="null"/>.</exception>
+    public void SetState(IGesModel model, GesValue version) => SetModel(model, version);
 
     /// <summary>Answers with the state as <c>.gesd</c> document text whose schema header names the state schema.</summary>
     /// <param name="text">The document text.</param>
@@ -287,6 +321,7 @@ public sealed class GesHandleResolveCall
         _repeated = false;
         Answer = AnswerKind.None;
         Record = default;
+        Model = null;
         Text = null;
         Version = default;
     }
@@ -299,17 +334,26 @@ public sealed class GesHandleResolveCall
         _party = 0;
         _repeated = false;
         Record = default;
+        Model = null;
         Text = null;
         Version = default;
     }
 
     internal void MarkRepeated() => _repeated = true;
 
+    private void SetModel(IGesModel model, GesValue version)
+    {
+        if (model is null) throw new ArgumentNullException(nameof(model));
+        Set(AnswerKind.Model, default, null, version);
+        Model = model;
+    }
+
     private void Set(AnswerKind answer, GesValue record, string? text, GesValue version)
     {
         if (_handle is null) throw new InvalidOperationException("The resolve call is only valid during its resolver invocation.");
         Answer = Answer == AnswerKind.None ? answer : AnswerKind.Several;
         Record = record;
+        Model = null;
         Text = text;
         Version = version;
     }

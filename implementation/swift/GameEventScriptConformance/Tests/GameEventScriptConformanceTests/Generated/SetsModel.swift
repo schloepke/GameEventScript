@@ -82,9 +82,11 @@ extension SetsModel {
     }
 
     /// The model of the schema `:DroneId`: a plain value that is never encoded.
-    struct DroneId: Hashable, Sendable, Codable {
+    struct DroneId: Hashable, Sendable, Codable, GesModel {
         /// The hash of the schema `:DroneId`, which wire records of it carry too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0x7ce78900d9b14f78
+        /// The name of the schema `:DroneId`, which a resolver that answers this model names.
+        static let schemaName = "DroneId"
 
         /// `id: :Number integer between 0 and 4095`.
         var id: Int
@@ -96,7 +98,7 @@ extension SetsModel {
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
         /// computed fields at every depth.
-        func toValue() -> GesValue { __GesModelValuesd234d2ef86ec3341.value(self, stored: false) }
+        func toGesValue() -> GesValue { __GesModelValuesd234d2ef86ec3341.value(self, stored: false) }
 
         /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
         /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
@@ -104,7 +106,7 @@ extension SetsModel {
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
-        init(value: GesValue) throws(GesWireError) { self = try __GesModelValuesd234d2ef86ec3341.readDroneId(value, "") }
+        init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValuesd234d2ef86ec3341.readDroneId(value, "") }
     }
 
     /// The model of the message `Land`: its arguments and a Boolean per tag, a plain value that is never encoded.
@@ -281,7 +283,7 @@ extension SetsModel {
         }
 
         static func message(_ set: DroneCommands) -> GameEventScriptMessage {
-            message("DroneCommands", [("ids", .list(set.ids.map { $0.toValue() })), ("urgent", __GesModelsd234d2ef86ec3341.present(set.urgent, { .boolean($0) })), ("message", .message(message(set.message)))], [])
+            message("DroneCommands", [("ids", .list(set.ids.map { $0.toGesValue() })), ("urgent", __GesModelsd234d2ef86ec3341.present(set.urgent, { .boolean($0) })), ("message", .message(message(set.message)))], [])
         }
 
         static func readDroneCommandsMessage(_ message: GameEventScriptMessage, _ path: String) throws(GesWireError) -> DroneCommands {

@@ -210,11 +210,11 @@ public sealed class GesSchemaGenerateTests
     [TestMethod]
     public void CSharpModelMembersDoNotTakeTheNameOfTheirType()
     {
-        // C# rejects a member named like its type: a record FromValue with values, and a document class Value or FromDocument
+        // C# rejects a member named like its type: a record FromGesValue with values, and a document class Value or FromDocument
         // beside the document type's members. Swift takes all of them.
         foreach (var (source, options) in new[]
         {
-            ("model schema :FromValue as { a: :Boolean }\n", new GesSchemaGenerateOptions { Language = GesSchemaLanguage.CSharp, Values = true }),
+            ("model schema :FromGesValue as { a: :Boolean }\n", new GesSchemaGenerateOptions { Language = GesSchemaLanguage.CSharp, Values = true }),
             ("model schema :Value as { a: :Boolean }\n", new GesSchemaGenerateOptions { Language = GesSchemaLanguage.CSharp, Documents = true }),
             ("model schema :FromDocument as { a: :Boolean }\n", new GesSchemaGenerateOptions { Language = GesSchemaLanguage.CSharp, Documents = true })
         })
@@ -307,14 +307,14 @@ public sealed class GesSchemaGenerateTests
         var set = GesSchemaSet.Parse(new GesSchemaSource("dir/s.gess", source));
         var parameters = new GesSchemaParameters().With("p", "50%").With("w", "90°");
         var csharp = GesSchemaGenerator.Generate(set, ["S", "M"], parameters, new GesSchemaGenerateOptions { Values = true });
-        StringAssert.Contains(csharp, "public readonly global::GameEventScript.Runtime.Values.GesValue ToValue()");
+        StringAssert.Contains(csharp, "public readonly global::GameEventScript.Runtime.Values.GesValue ToGesValue()");
         StringAssert.Contains(csharp, "public void ReadMessage(GameEventScriptMessage message)");
         StringAssert.Contains(csharp, "new GesSchemaSource(\"s.gess\", string.Join(\"\\n\", new[]");
         StringAssert.Contains(csharp, "\"parameter w: :Quantity(\\u00B0)\",");
         StringAssert.Contains(csharp, ".With(\"p\", \"5e1%\").With(\"w\", \"9e1\\u00B0\")");
-        Assert.IsFalse(GesSchemaGenerator.Generate(set, ["S"], parameters, new GesSchemaGenerateOptions()).Contains("ToValue", StringComparison.Ordinal));
+        Assert.IsFalse(GesSchemaGenerator.Generate(set, ["S"], parameters, new GesSchemaGenerateOptions()).Contains("ToGesValue", StringComparison.Ordinal));
         var swift = GesSchemaGenerator.Generate(set, ["S", "M"], parameters, new GesSchemaGenerateOptions { Language = GesSchemaLanguage.Swift, Values = true });
-        StringAssert.Contains(swift, "public func toValue() throws -> GesValue {");
+        StringAssert.Contains(swift, "public func toGesValue() throws -> GesValue {");
         StringAssert.Contains(swift, "public mutating func read(message: GameEventScriptMessage) throws {");
         StringAssert.Contains(swift, "try parameters.with(\"w\", literal: \"9e1\\u{B0}\")");
         const string storage = "schema :T as {\n  name: :Text max 4\n  flag: :Boolean\n}\n";
@@ -324,7 +324,7 @@ public sealed class GesSchemaGenerateTests
         var checkedCode = GesSchemaGenerator.Generate(GesSchemaSet.Parse(storage), ["T"], new GesSchemaParameters(), new GesSchemaGenerateOptions { Language = GesSchemaLanguage.Swift, CheckedExclusivity = true });
         Assert.IsFalse(checkedCode.Contains("@exclusivity", StringComparison.Ordinal));
         Assert.IsFalse(GesSchemaGenerator.Generate(set, ["S"], parameters, new GesSchemaGenerateOptions { Language = GesSchemaLanguage.Swift }).Contains("@exclusivity", StringComparison.Ordinal));
-        const string collision = "schema :S as {\n  toValue: :Boolean\n}\n";
+        const string collision = "schema :S as {\n  toGesValue: :Boolean\n}\n";
         Assert.AreEqual("generate.nameCollision", Code(() => GesSchemaGenerator.Generate(GesSchemaSet.Parse(collision), ["S"], new GesSchemaParameters(), new GesSchemaGenerateOptions { Values = true })));
         Assert.AreEqual("generate.nameCollision", Code(() => GesSchemaGenerator.Generate(GesSchemaSet.Parse(collision), ["S"], new GesSchemaParameters(), new GesSchemaGenerateOptions { Language = GesSchemaLanguage.Swift, Values = true })));
         // A model with `--values` also declares toStoredValue (C# ToStoredValue), plain or packed.

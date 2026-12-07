@@ -45,7 +45,7 @@ final class GeneratedComputedCodeTests: XCTestCase {
             reactor(250, 0.001, 0.5, 0),
         ]
         for reactor in reactors {
-            let value = try reactor.toValue()
+            let value = try reactor.toGesValue()
             let fields = value.asMap!
             assertNumber(fields.get("power"), reactor.power, "power")
             assertNumber(fields.get("boosted"), reactor.boosted, "boosted")
@@ -68,10 +68,10 @@ final class GeneratedComputedCodeTests: XCTestCase {
             XCTAssertEqual(fields.get("balanced")?.asBoolean, reactor.balanced, "balanced")
 
             // A model computes the same values from the same fields and converts them back unchanged.
-            let model = try ComputedModel.Reactor(value: value)
+            let model = try ComputedModel.Reactor(gesValue: value)
             XCTAssertEqual(model.power.bitPattern, reactor.power.bitPattern)
             XCTAssertEqual(model.steady, reactor.steady)
-            XCTAssertEqual(model.toValue(), value)
+            XCTAssertEqual(model.toGesValue(), value)
 
             // The rule tests of the filtered projections; an absent trimmed value fails its rule.
             XCTAssertEqual(model.matchesCharged, reactor.energy > 1000 && reactor.duration > 0, "matchesCharged")
@@ -95,35 +95,127 @@ final class GeneratedComputedCodeTests: XCTestCase {
         let stored = reactor.toStoredValue()
         XCTAssertNil(stored.asMap!.get("power"))
         XCTAssertNil(stored.asMap!.get("cells")!.asList[0].asMap!.get("peak"))
-        XCTAssertNotNil(reactor.toValue().asMap!.get("cells")!.asList[0].asMap!.get("peak"))
-        XCTAssertEqual(try ComputedModel.Reactor(value: stored).toValue(), reactor.toValue())
+        XCTAssertNotNil(reactor.toGesValue().asMap!.get("cells")!.asList[0].asMap!.get("peak"))
+        XCTAssertEqual(try ComputedModel.Reactor(gesValue: stored).toGesValue(), reactor.toGesValue())
 
         var (seen, codes) = try resolve(stored)
         XCTAssertEqual(codes, [])
         XCTAssertEqual(seen, ["300W", "330W", "700W"])
-        (seen, codes) = try resolve(reactor.toValue())
+        (seen, codes) = try resolve(reactor.toGesValue())
         XCTAssertEqual(seen, [])
         XCTAssertEqual(codes, [GesDiagnosticCodes.runtimeInvalidHandleState])
     }
 
-    private func resolve(_ state: GesValue) throws -> ([String], [String]) {
+    // A resolver answers the model itself (specs/HostRuntime.md#model-answers): the host keeps its value with the computed
+    // fields as it is, and reads give what the stored value gives.
+    func testAResolverAnswersTheModelItself() throws {
+        let reactor = Self.reactor(energy: 600, cells: [ComputedModel.Cell(draw: 100), ComputedModel.Cell(draw: 250)])
+        var (seen, codes) = try resolve(ModelAnswer(reactor))
+        XCTAssertEqual(codes, [])
+        XCTAssertEqual(seen, ["300W", "330W", "700W"])
+        (seen, codes) = try resolve(ModelAnswer(reactor), checks: true)
+        XCTAssertEqual(codes, [])
+        XCTAssertEqual(seen, ["300W", "330W", "700W"])
+        XCTAssertEqual(ComputedModel.Reactor.schemaName, "Reactor")
+    }
+
+    // The host trusts a model of the right schema; with model checks it checks the model's stored value like a Record.
+    func testModelChecksRejectAModelOutsideItsSchema() throws {
+        let reactor = Self.reactor(energy: 2_000_000, cells: [])
+        var (seen, codes) = try resolve(ModelAnswer(reactor))
+        XCTAssertEqual(codes, [])
+        XCTAssertEqual(seen.first, "1000000W")
+        (seen, codes) = try resolve(ModelAnswer(reactor), checks: true)
+        XCTAssertEqual(seen, [])
+        XCTAssertEqual(codes, [GesDiagnosticCodes.runtimeInvalidHandleState])
+    }
+
+    // A model of another schema, or of a schema with the same name and another hash, fails the read.
+    func testAModelOfAnotherSchemaFails() throws {
+        for answer in [ModelAnswer(ComputedModel.Cell(draw: 100)), ModelAnswer(Impostor())] {
+            let (seen, codes) = try resolve(answer)
+            XCTAssertEqual(seen, [])
+            XCTAssertEqual(codes, [GesDiagnosticCodes.runtimeInvalidHandleState])
+        }
+    }
+
+    // The model a resolver answers equals, as the host keeps it, the state the host derives from its stored value.
+    func testAModelAnswerReadsLikeItsStoredValue() throws {
+        var seed: UInt64 = 16
+
+        func next(_ bound: Int) -> Int {
+            seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return Int((seed >> 33) % UInt64(bound))
+        }
+
+        for _ in 0..<50 {
+            let cells = (0..<next(5)).map { _ in ComputedModel.Cell(draw: Double(next(5000))) }
+            let trim: Double? = next(3) == 0 ? nil : Double(next(41) - 20) / 2
+            let reactor = ComputedModel.Reactor(
+                energy: Double(next(1_000_000)),
+                duration: Double(next(60_000)) / 1000,
+                boost: Double(next(51)) / 100,
+                trim: trim,
+                cells: cells,
+                ticks: next(2000) - 1000,
+                span: Double(next(10_000)) / 100,
+                heading: Double(next(721)) / 2,
+                length: Double(next(21)) / 2
+            )
+            let whole = try resolve(ModelAnswer(reactor), whole: true)
+            let stored = try resolve(Answer(reactor.toStoredValue()), whole: true)
+            XCTAssertEqual(whole.1, [String]())
+            XCTAssertEqual(whole.0, stored.0)
+        }
+    }
+
+    // Native code passes its own call to a resolver and reads the model it answered.
+    func testNativeCodeReadsTheModelOfItsOwnCall() throws {
+        let reactor = Self.reactor(energy: 600, cells: [])
+        let type = try XCTUnwrap(try Self.handleSet().handleTypes.first)
+        var call = GesHandleResolveCall(handle: try GesHandle(typeName: "Reactor", id: .integer(1)), handleType: type)
+        try ModelAnswer(reactor).resolve(call)
+        XCTAssertEqual(call.model(as: ComputedModel.Reactor.self), reactor)
+        XCTAssertNil(call.model(as: ComputedModel.Cell.self))
+        call = GesHandleResolveCall(handle: try GesHandle(typeName: "Reactor", id: .integer(1)), handleType: type)
+        try Answer(reactor.toStoredValue()).resolve(call)
+        XCTAssertNil(call.model(as: ComputedModel.Reactor.self))
+    }
+
+    private static func reactor(energy: Double, cells: [ComputedModel.Cell]) -> ComputedModel.Reactor {
+        ComputedModel.Reactor(energy: energy, duration: 2, boost: 0.1, cells: cells, ticks: 3, span: 4, heading: 90, length: 2)
+    }
+
+    private static func handleSet() throws -> GesSchemaSet {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../../../")
         let source = try String(contentsOf: root.appendingPathComponent("conformance/fixtures/SchemaGeneration/computed.gess"), encoding: .utf8)
-        let set = try GesSchemaSet(parsing: source + "\nhandle @Reactor of :Reactor with id :Number integer between 0 and 9\n")
-        let program = try GesProgramBuilder().withHandleTypes(set.handleTypes, access: .unknown)
-            .addScript(
-                """
-                module main
-                on Read(reactor as @Reactor) {
-                  emit Out(value: reactor.power as :Text)
-                  emit Out(value: reactor.boosted as :Text)
-                  emit Out(value: reactor.cells[:sum cell => cell.peak] as :Text)
-                }
-                """
-            ).compile()
+        return try GesSchemaSet(parsing: source + "\nhandle @Reactor of :Reactor with id :Number integer between 0 and 9\n")
+    }
+
+    private func resolve(_ state: GesValue) throws -> ([String], [String]) { try resolve(Answer(state)) }
+
+    private func resolve(_ resolver: any GesHandleResolver, checks: Bool = false, whole: Bool = false) throws -> ([String], [String]) {
+        let set = try Self.handleSet()
+        let script =
+            whole
+            ? """
+            module main
+            on Read(reactor as @Reactor) {
+              emit Out(value: (reactor as :Reactor) as :Text)
+            }
+            """
+            : """
+            module main
+            on Read(reactor as @Reactor) {
+              emit Out(value: reactor.power as :Text)
+              emit Out(value: reactor.boosted as :Text)
+              emit Out(value: reactor.cells[:sum cell => cell.peak] as :Text)
+            }
+            """
+        let program = try GesProgramBuilder().withHandleTypes(set.handleTypes, access: .unknown).addScript(script).compile()
         let seen = Seen()
         let errors = Errors()
-        let host = try GameEventScriptHost.makeBuilder().withHandleResolver(Answer(state), for: try XCTUnwrap(set.handleTypes.first)).withRuntimeObserver(errors).build()
+        let host = try GameEventScriptHost.makeBuilder().withHandleResolver(resolver, for: try XCTUnwrap(set.handleTypes.first)).withModelChecks(checks).withRuntimeObserver(errors).build()
         _ = try host.load(program)
         _ = try host.startForTest()
         _ = try host.subscribe(.init(name: "Out", parameters: ["value"]), handler: seen)
@@ -141,6 +233,23 @@ final class GeneratedComputedCodeTests: XCTestCase {
         func resolve(_ call: GesHandleResolveCall) throws { try call.setState(state) }
 
         func handles(root: GesHandle?) throws -> [GesHandle]? { nil }
+    }
+
+    private final class ModelAnswer: GesHandleResolver {
+        private let model: any GesModel
+
+        init(_ model: any GesModel) { self.model = model }
+
+        func resolve(_ call: GesHandleResolveCall) throws { try call.setState(model) }
+    }
+
+    private struct Impostor: GesModel {
+        static let schemaName = "Reactor"
+        static let schemaHash = ComputedModel.Reactor.schemaHash ^ 1
+
+        func toGesValue() -> GesValue { .nothing }
+
+        func toStoredValue() -> GesValue { .nothing }
     }
 
     private final class Errors: GesRuntimeObserver {

@@ -214,7 +214,7 @@ public sealed partial class GameEventScriptHost
             foreach (var handle in handles)
             {
                 if (Storage.HasRow(store, handle)) continue;
-                var state = GesHandleStates.Resolve(binding, call, handle, null, 0);
+                var state = GesHandleStates.Resolve(binding, call, handle, null, 0, ModelChecks);
                 if (state.NotVisible)
                 {
                     Storage.Reject(GesTransactionReason.SourceFailed);

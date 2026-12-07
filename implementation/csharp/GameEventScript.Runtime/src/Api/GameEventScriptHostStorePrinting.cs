@@ -116,7 +116,7 @@ public sealed partial class GameEventScriptHost
         var call = new GesHandleResolveCall();
         foreach (var handle in handles)
         {
-            var state = GesHandleStates.Resolve(binding, call, handle, null, 0);
+            var state = GesHandleStates.Resolve(binding, call, handle, null, 0, ModelChecks);
             if (state.NotVisible) continue;
             store.ReadState(state.State, fields);
             entries.Add((KeyText(handle), PrintedRecord(store, written, fields)));

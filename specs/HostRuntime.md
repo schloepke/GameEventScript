@@ -407,7 +407,7 @@ order, as decoding does, so `h.field` and `h as :State` read them; an answer tha
 own: resolvers, store files and external stores. A writable source's `Commit` takes, and an external store keeps, only
 the stored fields at every depth. *Since: Unreleased —* A generated model gives exactly that value through
 `ToStoredValue()` (Swift `toStoredValue()`, [PublicApi](PublicApi.md#schema-code-generation)), so a resolver, a `Commit`
-or a store's `Put` takes a model's value as it is; its `ToValue()` carries the computed fields and fails as an answer. The
+or a store's `Put` takes a model's value as it is; its `ToGesValue()` carries the computed fields and fails as a Record answer. The
 host computes each computed field once, from the stored fields alone. *Since: Unreleased —* The host checks a value
 answer directly on the value, with the same rules that check a [document](Schemas.md#document-checking): it accepts exactly the
 states whose printed document would read and fit, without printing one. A state that does not fit, a document that does not read or names another schema, and an answer
@@ -483,6 +483,27 @@ values reject a value that contains one with `wire.unresolvedRef`, before anythi
 Network routes `owns` declare which side holds the objects of a type; the owner answers index and resolve requests for
 its stores and the other side resolves from a cache that a session fills, as [Network stores](Network.md#stores)
 specifies.
+
+### Model answers
+
+*Since: Unreleased.* A resolver may answer with a generated [model](Schemas.md#model-types) instead of a Record: C#
+`call.SetState(model)` or `SetState(model, version)` with an `IGesModel`, Swift `call.setState(model, version:)` with a
+`GesModel`. The model must be of the state schema, of the read projection or of a projection between them, as a Record
+answer may be: its `SchemaName` names that schema and its `SchemaHash` must equal the hash the host's schema set has for
+it, otherwise the read fails with `runtime.invalidHandleState`. The host takes the model's `ToGesValue()` (Swift
+`toGesValue()`), which already holds the defaults and the computed fields, as the state without checking it, since
+generated code holds only values of its schema. A model of a wider schema is narrowed as a full state is, and versions
+follow the rules above. For a type `versioned by hash(#ges)` without a passed version the host computes the content
+hash of that value, a canonical encoding and a hash per answer; a resolver that knows the hash passes it instead.
+
+A host built with `WithModelChecks(true)` (Swift `withModelChecks(true)`) checks a model answer like a Record answer: it
+takes the model's `ToStoredValue()` and applies the schema rules, the defaults and the computed fields, so a resolver
+test sees the failures a Record answer would give. Model checks are off by default.
+
+Native code that wants a resolver's answer creates its own call (C#
+`new GesHandleResolveCall(handle, handleType, projection, party)`, Swift
+`GesHandleResolveCall(handle:handleType:projection:party:)`), passes it to the resolver and reads the model through
+`call.Model` (Swift `call.model(as:)`); the host offers no read of its own for native code.
 
 ### Resolver authority
 

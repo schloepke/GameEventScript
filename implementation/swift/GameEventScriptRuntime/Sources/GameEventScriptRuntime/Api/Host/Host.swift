@@ -80,6 +80,8 @@ public final class GameEventScriptHost {
     var handleResolvers: [String: GesHandleBinding] = [:]
     // Whether model answers are checked like Record answers (GesHostBuilder.withModelChecks).
     @_spi(Network) public internal(set) var modelChecks = false
+    // The states the host holds across handler invocations (specs/HostRuntime.md#state-cache).
+    var handleCache = GesHandleCache(limit: GesHandleCache.defaultLimit)
     // The internal stores of the loaded Programs, the storage limit and the transaction log (specs/HostRuntime.md#storage).
     let storage: GesStorage
     // The owner side of change requests (HostChanges.swift).
@@ -235,6 +237,7 @@ public final class GameEventScriptHost {
         if vm == nil {
             vm = GesVirtualMachine(maxRegisters: registers, maxCallDepth: depth)
             vm!.modelChecks = modelChecks
+            vm!.handleCache = handleCache
         }
         vm!.prepareCapacity(Int(program.requiredRegisterCount))
         let id = try registrationID()
@@ -1086,6 +1089,8 @@ extension GameEventScriptHost {
         callbackDepth -= 1
         // Keys live only as long as the work they guard; a reset forgets them with or without the storage.
         storage.keys.clear()
+        // Held states may predate the reset; every later read asks its resolver afresh.
+        handleCache.clear()
         if !keepStorage {
             storage.clear()
             storage.log.clear()
@@ -1478,7 +1483,8 @@ extension GameEventScriptHost {
             defer { batch.end() }
             for index in start..<heldAsks.count where heldAsks[index].binding === binding {
                 let handle = heldAsks[index].handle
-                let call = batch.add(handle, binding.type, Self.projection(binding, handle), 0)
+                let holding = handleCache.find(binding.type, handle, 0)
+                let call = batch.add(handle, binding.type, Self.projection(binding, handle), 0, heldVersion: holding?.answerVersion ?? .nothing)
                 if !initial { call.markRepeated() }
             }
             var failure: GesDiagnostic?
@@ -1501,7 +1507,9 @@ extension GameEventScriptHost {
                     continue
                 }
                 do {
-                    let state = try GesHandleStates.check(binding.type, call, modelChecks: modelChecks)
+                    let holding = handleCache.find(binding.type, call.handle, 0)
+                    let state = try GesHandleStates.check(binding.type, call, modelChecks: modelChecks, held: holding?.state)
+                    handleCache.store(binding.type, call.handle, 0, state, holding)
                     if state.notVisible { context.recordHandleNotVisible(call.handle.description) }
                     snapshot.add(call.handle, state)
                 } catch {
@@ -1572,7 +1580,9 @@ extension GameEventScriptHost {
             if !binding.type.hasState { continue }
             let state: GesHandleState
             do {
-                state = try GesHandleStates.resolve(binding, heldCall, handle, Self.projection(binding, handle), 0, modelChecks: modelChecks)
+                let holding = handleCache.find(binding.type, handle, 0)
+                state = try GesHandleStates.resolve(binding, heldCall, handle, Self.projection(binding, handle), 0, modelChecks: modelChecks, held: holding)
+                handleCache.store(binding.type, handle, 0, state, holding)
             } catch {
                 let failure = Self.diagnostic(error)
                 snapshot.fail(handle, failure)

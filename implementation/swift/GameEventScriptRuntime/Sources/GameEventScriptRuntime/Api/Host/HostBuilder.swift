@@ -252,6 +252,20 @@ public final class GesHostBuilder {
 
     private var storageLimit: Int64 = 0
     private var modelChecks = false
+    private var handleCacheLimit = GesHandleCache.defaultLimit
+
+    /// Sets how many handle states subsequently built hosts hold across handlers (specs/HostRuntime.md#state-cache): the
+    /// first read of an object in a handler passes the version of a held state to its resolver, which may answer that it is
+    /// unchanged. Beyond the limit the least recently used states go; a running or paused handler keeps the ones it read.
+    /// Returns this builder.
+    ///
+    /// - Parameter entries: The most states, 1024 by default; 0 holds none.
+    /// - Throws: ``GesApiError/invalidArgument(_:)`` when `entries` is negative.
+    @discardableResult public func withHandleCacheLimit(_ entries: Int) throws(GesApiError) -> Self {
+        if entries < 0 { throw .invalidArgument("The handle cache limit is not negative.") }
+        handleCacheLimit = entries
+        return self
+    }
 
     /// Sets whether subsequently built hosts check the model answers of resolvers (`GesHandleResolveCall.setState(_:version:)`
     /// with a `GesModel`) like Record answers, against the schema rules, instead of trusting them
@@ -317,6 +331,7 @@ public final class GesHostBuilder {
         if !storeListeners.isEmpty { host.storage.setListeners(storeListeners) }
         host.storage.limit = storageLimit
         host.modelChecks = modelChecks
+        host.handleCache = GesHandleCache(limit: handleCacheLimit)
         host.storage.conflictTextLimit = conflictTextLimit
         host.storage.keys.window = idempotencyWindow
         for item in changeRoutes { host.storage.addRoute(item.type, item.route) }

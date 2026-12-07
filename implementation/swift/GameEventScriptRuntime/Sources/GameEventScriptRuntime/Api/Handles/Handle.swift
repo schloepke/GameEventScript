@@ -32,7 +32,11 @@ public final class GesHandle: Hashable, Comparable, @unchecked Sendable, CustomS
     /// state through, without the leading `:`; empty for the full view.
     public let projection: String
 
-    private init(typeName: String, id: GesValue, version: GesValue, ref: GesValue, part: GesValue, isKeyed: Bool, projection: String = "") {
+    // The hash of type and identity, computed once: caches of states look it up on every read. A handle derived from
+    // another of the same object takes its hash.
+    private let identityHash: Int
+
+    private init(typeName: String, id: GesValue, version: GesValue, ref: GesValue, part: GesValue, isKeyed: Bool, projection: String = "", identityHash: Int? = nil) {
         self.projection = projection
         self.typeName = typeName
         self.id = id
@@ -40,6 +44,15 @@ public final class GesHandle: Hashable, Comparable, @unchecked Sendable, CustomS
         self.ref = ref
         self.part = part
         self.isKeyed = isKeyed && !part.isNothing
+        if let identityHash {
+            self.identityHash = identityHash
+        } else {
+            var hasher = Hasher()
+            GesText.hashScalars(typeName, into: &hasher)
+            Self.hashKey(id, into: &hasher)
+            Self.hashKey(part, into: &hasher)
+            self.identityHash = hasher.finalize()
+        }
     }
 
     /// Whether the handle carries a version.
@@ -95,7 +108,7 @@ public final class GesHandle: Hashable, Comparable, @unchecked Sendable, CustomS
     /// - Throws: `GesApiError.invalidArgument` for text that is not a handle.
     public convenience init(parsing text: String) throws(GesApiError) {
         guard let handle = Self.read(text) else { throw .invalidArgument("'\(text)' is no handle.") }
-        self.init(typeName: handle.typeName, id: handle.id, version: handle.version, ref: handle.ref, part: handle.part, isKeyed: handle.isKeyed)
+        self.init(typeName: handle.typeName, id: handle.id, version: handle.version, ref: handle.ref, part: handle.part, isKeyed: handle.isKeyed, identityHash: handle.identityHash)
     }
 
     /// Returns the handle with another version and without a ref; an attached handle takes it as its root's.
@@ -103,7 +116,7 @@ public final class GesHandle: Hashable, Comparable, @unchecked Sendable, CustomS
     /// - Throws: `GesApiError.invalidArgument` for a version that is neither Nothing, an integer Number without unit
     ///   nor 20 or 32 Bytes.
     public func withVersion(_ version: GesValue) throws(GesApiError) -> GesHandle {
-        GesHandle(typeName: typeName, id: id, version: try Self.checkVersion(version), ref: .nothing, part: part, isKeyed: isKeyed, projection: projection)
+        GesHandle(typeName: typeName, id: id, version: try Self.checkVersion(version), ref: .nothing, part: part, isKeyed: isKeyed, projection: projection, identityHash: identityHash)
     }
 
     /// Returns the handle reading its state through a projection, or through the full view for an empty name.
@@ -113,7 +126,7 @@ public final class GesHandle: Hashable, Comparable, @unchecked Sendable, CustomS
     /// - Throws: `GesApiError.invalidArgument` for a name that is no type name.
     public func withProjection(_ projection: String) throws(GesApiError) -> GesHandle {
         if !projection.isEmpty && !GesNames.type(projection) { throw .invalidArgument("'\(projection)' is no projection name.") }
-        return projection.utf8.elementsEqual(self.projection.utf8) ? self : GesHandle(typeName: typeName, id: id, version: version, ref: ref, part: part, isKeyed: isKeyed, projection: projection)
+        return projection.utf8.elementsEqual(self.projection.utf8) ? self : GesHandle(typeName: typeName, id: id, version: version, ref: ref, part: part, isKeyed: isKeyed, projection: projection, identityHash: identityHash)
     }
 
     // A handle from wire parts that its schema already checked.
@@ -122,7 +135,7 @@ public final class GesHandle: Hashable, Comparable, @unchecked Sendable, CustomS
     }
 
     func withoutVersion() -> GesHandle {
-        version.isNothing && ref.isNothing ? self : GesHandle(typeName: typeName, id: id, version: .nothing, ref: .nothing, part: part, isKeyed: isKeyed, projection: projection)
+        version.isNothing && ref.isNothing ? self : GesHandle(typeName: typeName, id: id, version: .nothing, ref: .nothing, part: part, isKeyed: isKeyed, projection: projection, identityHash: identityHash)
     }
 
     /// The handle with a checked version and a projection name at once, as narrowing needs them, and without a ref.
@@ -132,7 +145,7 @@ public final class GesHandle: Hashable, Comparable, @unchecked Sendable, CustomS
     /// - Returns: The handle.
     @_spi(Network)
     public func withView(_ version: GesValue, _ projection: String) -> GesHandle {
-        GesHandle(typeName: typeName, id: id, version: version, ref: .nothing, part: part, isKeyed: isKeyed, projection: projection)
+        GesHandle(typeName: typeName, id: id, version: version, ref: .nothing, part: part, isKeyed: isKeyed, projection: projection, identityHash: identityHash)
     }
 
     static func withRef(_ handle: GesHandle, _ reference: GesValue) -> GesHandle {
@@ -168,11 +181,7 @@ public final class GesHandle: Hashable, Comparable, @unchecked Sendable, CustomS
     }
 
     /// Hashes the type name, id and part consistently with `==`.
-    public func hash(into hasher: inout Hasher) {
-        GesText.hashScalars(typeName, into: &hasher)
-        Self.hashKey(id, into: &hasher)
-        Self.hashKey(part, into: &hasher)
-    }
+    public func hash(into hasher: inout Hasher) { hasher.combine(identityHash) }
 
     /// Orders by type name in scalar order, then id (integers before Texts), then part, none first.
     public static func < (left: GesHandle, right: GesHandle) -> Bool { compare(left, right) < 0 }

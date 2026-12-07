@@ -52,9 +52,18 @@ public struct GesHandleState {
 @_spi(Network)
 public enum GesHandleStates {
     // Asks the type's resolver for the state of the handle's view, checks it against the schema it names and the view,
-    // with defaults applied, and checks the versions. Failures throw a runtime fault that ends the handler.
-    static func resolve(_ binding: GesHandleBinding, _ call: GesHandleResolveCall, _ handle: GesHandle, _ projection: GesSchema?, _ party: Int, modelChecks: Bool) throws -> GesHandleState {
-        call.begin(handle, binding.type, projection, party)
+    // with defaults applied, and checks the versions. Failures throw a runtime fault that ends the handler. A state the host
+    // holds passes its version, and an unchanged answer keeps it.
+    static func resolve(
+        _ binding: GesHandleBinding,
+        _ call: GesHandleResolveCall,
+        _ handle: GesHandle,
+        _ projection: GesSchema?,
+        _ party: Int,
+        modelChecks: Bool,
+        held: GesHandleCache.Entry? = nil
+    ) throws -> GesHandleState {
+        call.begin(handle, binding.type, projection, party, heldVersion: held?.answerVersion ?? .nothing)
         defer { call.end() }
         do {
             try binding.resolver.resolve(call)
@@ -63,7 +72,7 @@ public enum GesHandleStates {
         } catch {
             throw fault(GesDiagnosticCodes.runtimeHandleResolveFailed, "The resolver of @\(handle.typeName) failed.", handle.description, error)
         }
-        return try check(binding.type, call, modelChecks: modelChecks)
+        return try check(binding.type, call, modelChecks: modelChecks, held: held?.state)
     }
 
     /// Asks the resolver for all calls of the batch at once; the caller checks each call and ends the batch.
@@ -93,20 +102,22 @@ public enum GesHandleStates {
     /// - Throws: A runtime error when the answer is invalid.
     public static func check(_ type: GesHandleType, _ call: GesHandleResolveCall, modelChecks: Bool, held: GesHandleState? = nil) throws -> GesHandleState {
         let handle = call.handle
-        let symbol = handle.description
         let answer = call.answer
+        // An unchanged answer to a held version costs no text; the symbol of a fault is written only then.
+        if answer == .unchanged {
+            guard !call.heldVersion.isNothing else {
+                let unheld = handle.description
+                throw fault(GesDiagnosticCodes.runtimeInvalidHandleState, "The resolver of @\(handle.typeName) answered unchanged, but no version of \(unheld) is held.", unheld)
+            }
+            return held ?? GesHandleState(state: .nothing, version: .nothing)
+        }
+        let symbol = handle.description
         let passed = call.version
         if answer == .none || answer == .several {
             throw fault(GesDiagnosticCodes.runtimeInvalidHandleState, "The resolver of @\(handle.typeName) must give exactly one answer.", symbol)
         }
         if answer == .pending {
             throw fault(GesDiagnosticCodes.runtimeInvalidHandleState, "The resolver of @\(handle.typeName) answered pending outside a resolve of current state.", symbol)
-        }
-        if answer == .unchanged {
-            guard !call.heldVersion.isNothing else {
-                throw fault(GesDiagnosticCodes.runtimeInvalidHandleState, "The resolver of @\(handle.typeName) answered unchanged, but no version of \(symbol) is held.", symbol)
-            }
-            return held ?? GesHandleState(state: .nothing, version: .nothing)
         }
         if !passed.isNothing && !isVersionOf(type.version, passed) {
             throw fault(GesDiagnosticCodes.runtimeInvalidHandleState, "The resolver of @\(handle.typeName) passed no valid version of its type.", symbol)

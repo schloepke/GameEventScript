@@ -981,6 +981,7 @@ reentrancy requirements of those callbacks.
 | `WithHandleResolver(type, resolver)` | Registers the resolver of one [handle type](#handle-api); a type named `Transaction`, which the host's transaction log owns, is an invalid argument. *Since: Unreleased.* |
 | `WithStorageLimit(bytes)` | Sets the [storage limit](HostRuntime.md#transactions) of the hosts it builds in logical bytes; 0 or less, the default, means no limit. *Since: Unreleased.* |
 | `WithModelChecks(enabled = true)` | Makes the hosts it builds check [model answers](HostRuntime.md#model-answers) like Record answers instead of trusting them; off by default. *Since: Unreleased.* |
+| `WithHandleCacheLimit(entries)` | Sets how many handle states the hosts it builds hold across handlers ([state cache](HostRuntime.md#state-cache)), 1024 by default; 0 holds none, a negative limit is an invalid argument. *Since: Unreleased.* |
 | `WithConflictTextLimit(bytes)` | Sets the most UTF-8 bytes of one printed value of a [parked conflict](HostRuntime.md#parked-conflicts), 4096 by default; less than 1 is an invalid argument. *Since: Unreleased.* |
 | `WithIdempotencyWindow(microseconds)` | Sets how long the host keeps the first result of a [keyed transaction](HostRuntime.md#idempotency-keys), 60,000,000 microseconds (60 s) by default; 0 or less turns keys off. *Since: Unreleased.* |
 | `WithPublishSink(sink)` | Selects the single outbound sink. Not calling it means no sink. |
@@ -1136,6 +1137,24 @@ the snapshot's members are `typeName`, `bytes`, `fieldNames`, `count`, `handle(a
 `record(at:)`, and the reasons are the cases `none`, `storageLimit`, `indexOutOfBounds`,
 `typeMismatch`, `fieldRule`, `notOwned`, `readOnly`, `sourceFailed`, `severalSources`, `noRight`, `refused`,
 `undecided`, `ownerLimit`, `unreachable`, `pendingLimit`, `conflict` and `overwriteForbidden` of `GesTransactionReason`.
+
+### Host state cache
+
+> **Since: Unreleased**
+
+The host exposes its [state cache](HostRuntime.md#state-cache); none of these members pumps or calls a resolver.
+
+| Member | Contract |
+| --- | --- |
+| `HandleCacheCount` | The number of handle states the host holds across handlers. |
+| `HandleCacheEvictions` | How many held states the limit has dropped since the host was built. |
+| `ForgetHandleStates()` | Drops every held state. |
+| `ForgetHandleStates(typeName)` | Drops the held states of one type, named without `@`. A null name is an invalid argument. |
+| `ForgetHandleStates(handle)` | Drops the held states of one object, of every projection and party; its version and view do not matter. A null handle is an invalid argument. |
+
+Swift spells them `handleCacheCount`, `handleCacheEvictions`, `forgetHandleStates()` and `forgetHandleStates(of:)` for a type
+name or a handle, and the builder `withHandleCacheLimit(_:)`, which throws `GesApiError.invalidArgument` for a
+negative limit.
 
 
 ## Context, messaging, and execution results

@@ -212,7 +212,8 @@ public sealed partial class GameEventScriptHost
                     {
                         if (!ReferenceEquals(asks[index].Binding, binding)) continue;
                         var handle = asks[index].Handle;
-                        var call = batch.Add(handle, binding.Type, Projection(binding, handle), 0);
+                        var holding = HandleCache.Find(binding.Type, handle, 0);
+                        var call = batch.Add(handle, binding.Type, Projection(binding, handle), 0, holding is null ? default : holding.AnswerVersion);
                         if (!initial) call.MarkRepeated();
                     }
 
@@ -248,7 +249,9 @@ public sealed partial class GameEventScriptHost
 
                         try
                         {
-                            var state = GesHandleStates.Check(binding.Type, call, ModelChecks);
+                            var holding = HandleCache.Find(binding.Type, call.Handle, 0);
+                            var state = holding is null ? GesHandleStates.Check(binding.Type, call, ModelChecks) : GesHandleStates.Check(binding.Type, call, ModelChecks, holding.State);
+                            HandleCache.Store(binding.Type, call.Handle, 0, state, holding);
                             if (state.NotVisible) _context.RecordHandleNotVisible(call.Handle.ToString());
                             snapshot.Add(call.Handle, state);
                         }
@@ -362,7 +365,9 @@ public sealed partial class GameEventScriptHost
             GesHandleState state;
             try
             {
-                state = GesHandleStates.Resolve(binding, _heldCall ??= new GesHandleResolveCall(), handle, Projection(binding, handle), 0, ModelChecks);
+                var held = HandleCache.Find(binding.Type, handle, 0);
+                state = GesHandleStates.Resolve(binding, _heldCall ??= new GesHandleResolveCall(), handle, Projection(binding, handle), 0, ModelChecks, held);
+                HandleCache.Store(binding.Type, handle, 0, state, held);
             }
             catch (GesVmException exception)
             {

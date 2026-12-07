@@ -11,9 +11,10 @@ using GameEventScript.Syntax;
 namespace GameEventScript.Tests.Native.Compiler;
 
 // The cost of reading host data in a handler, per path (docs/development/HostDataReadPerformance.md): an external value
-// with getters, a handle an external resolver answers with a Record or a model, an internal store the host writes each frame and a
-// message argument carrying the Record. Each handler reads five numeric fields, one of a nested record and one computed;
-// the data changes every frame. The allocated bytes per handler are ratchets; times are printed, not asserted. Mirrors
+// with getters, a handle an external resolver answers with a Record or a model, a static handle the host holds across handlers
+// and the resolver answers unchanged, an internal store the host writes each frame and a message argument carrying the
+// Record. Each handler reads five numeric fields, one of a nested record and one computed; the data changes every frame,
+// apart from the static handle's. The allocated bytes per handler are ratchets; times are printed, not asserted. Mirrors
 // the Swift tests.
 [TestClass]
 [DoNotParallelize]
@@ -38,6 +39,9 @@ public sealed class HostDataReadBenchmarkTests
         }
         handle @Bot of :Body with id :Number integer between 0 and 65535
         """;
+
+    // A static object of a type with revisions: across handlers the host holds its state and the resolver answers unchanged.
+    private static readonly string RigSchemas = Schemas.Replace("handle @Bot of :Body with id :Number integer between 0 and 65535", "handle @Rig of :Body with id :Number integer between 0 and 65535 versioned by revision");
 
     // A part whose state has many optional fields, of which a frame sets two, as Doctrine's views hold optional handles.
     private const string SparseRead = "let sum be body.speed + body.heading + body.slot1";
@@ -64,11 +68,12 @@ public sealed class HostDataReadBenchmarkTests
     private static readonly Dictionary<ReadPath, double> ByteBudgets = new()
     {
         [ReadPath.External] = 64,
-        [ReadPath.Resolver] = 5_600,
-        [ReadPath.Model] = 1_700,
-        [ReadPath.SparseResolver] = 4_500,
-        [ReadPath.SparseModel] = 1_650,
-        [ReadPath.Store] = 780,
+        [ReadPath.Resolver] = 5_350,
+        [ReadPath.Model] = 1_500,
+        [ReadPath.SparseResolver] = 4_250,
+        [ReadPath.SparseModel] = 1_450,
+        [ReadPath.Unchanged] = 0,
+        [ReadPath.Store] = 600,
         [ReadPath.Argument] = 0,
     };
 
@@ -79,6 +84,7 @@ public sealed class HostDataReadBenchmarkTests
         Model,
         SparseResolver,
         SparseModel,
+        Unchanged,
         Store,
         Argument,
     }
@@ -162,6 +168,9 @@ public sealed class HostDataReadBenchmarkTests
             case ReadPath.SparseResolver or ReadPath.SparseModel:
                 parameter = "body as @Part";
                 break;
+            case ReadPath.Unchanged:
+                parameter = "body as @Rig";
+                break;
             case ReadPath.Store:
                 lines.Add(Records);
                 lines.Add("handle @Bot of :Body with id :Number integer between 0 and 65535");
@@ -215,6 +224,14 @@ public sealed class HostDataReadBenchmarkTests
                 resolver.Sparse = true;
                 hostBuilder.WithHandleResolver(part, resolver);
                 break;
+            case ReadPath.Unchanged:
+                var rigs = GesSchemaSet.Parse([new GesSchemaSource("rigs.gess", RigSchemas)]);
+                var rig = rigs.HandleTypes.Single(type => type.Name == "Rig");
+                builder.WithHandleTypes(rigs.HandleTypes, GesHandleAccess.Unknown);
+                resolver.Model = new BodyModel(rig.Resolved.State!.Public.Hash) { Tick = 1 };
+                resolver.Revision = 1;
+                hostBuilder.WithHandleResolver(rig, resolver);
+                break;
         }
 
         var program = builder.AddScript(Script(path, handlers, reads)).Compile();
@@ -223,13 +240,13 @@ public sealed class HostDataReadBenchmarkTests
         Assert.AreEqual(GesStartState.Ready, host.Start().State);
         var output = new Out();
         host.Subscribe(GesMessageSignature.Create("Out", ["value"]), output);
-        var handle = GesHandle.Create(Sparse(path) ? "Part" : "Bot", GesValue.GesInteger(1));
+        var handle = GesHandle.Create(Sparse(path) ? "Part" : path == ReadPath.Unchanged ? "Rig" : "Bot", GesValue.GesInteger(1));
         long tick = 0;
 
         GesValue Argument() => path switch
         {
             ReadPath.External => GesValue.GesExternal(external),
-            ReadPath.Resolver or ReadPath.Model or ReadPath.SparseResolver or ReadPath.SparseModel or ReadPath.Store => GesValue.GesHandle(handle),
+            ReadPath.Resolver or ReadPath.Model or ReadPath.SparseResolver or ReadPath.SparseModel or ReadPath.Unchanged or ReadPath.Store => GesValue.GesHandle(handle),
             _ => Body(tick, energy: true),
         };
 
@@ -251,7 +268,7 @@ public sealed class HostDataReadBenchmarkTests
         }
 
         Frame("Probe");
-        var state = State(tick);
+        var state = State(path == ReadPath.Unchanged ? 1 : tick);
         var expected = Sparse(path) ? state.Speed + state.Heading + state.X : state.X + state.Y + state.Speed + state.Heading + (state.Speed * 2);
         CollectionAssert.AreEqual(new[] { expected }, output.Values, $"{path}: {string.Join(", ", output.Values)} at tick {tick}");
         for (var frame = 0; frame < WarmupFrames; frame++) Frame("Read");
@@ -293,9 +310,17 @@ public sealed class HostDataReadBenchmarkTests
 
         public bool Sparse { get; set; }
 
+        // The revision of a static object: a call that holds it is answered unchanged.
+        public long? Revision { get; set; }
+
         public void Resolve(GesHandleResolveCall call)
         {
-            if (Part is { } part)
+            if (Revision is { } revision)
+            {
+                if (call.HeldVersion.ValueKind == GesBytecodeTypeKind.Integer && call.HeldVersion.AsInteger() == revision) call.SetUnchanged();
+                else call.SetState(Model!, GesValue.GesInteger(revision));
+            }
+            else if (Part is { } part)
             {
                 part.Tick = Tick;
                 call.SetState(part);

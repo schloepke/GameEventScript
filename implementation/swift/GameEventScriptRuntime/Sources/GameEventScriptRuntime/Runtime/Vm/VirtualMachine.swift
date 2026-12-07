@@ -68,6 +68,12 @@ final class GesVirtualMachine {
     var handleParty = 0
     // Whether model answers are checked like Record answers (GesHostBuilder.withModelChecks).
     var modelChecks = false
+    // The states the host holds across invocations (specs/HostRuntime.md#state-cache).
+    var handleCache: GesHandleCache?
+    // The handle object the invocation read last and its state, so the members a script reads one after another find it
+    // without a lookup; dropped with every state the invocation forgets.
+    var lastHandle: GesHandle?
+    var lastHandleState = GesHandleState(state: .nothing, version: .nothing)
     // The message the running invocation processes.
     @exclusivity(unchecked) var processingMessage: GameEventScriptMessage?
     // Whether the root frame's return value is kept, for construct, and the value it kept.

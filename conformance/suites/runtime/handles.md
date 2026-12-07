@@ -1280,6 +1280,106 @@ steps:
 
 ---
 
+## Test: the host holds states across handlers
+
+> **Since: Unreleased**
+
+The host holds the state of a versioned type across handlers (specs/HostRuntime.md#state-cache): the first read of the
+next handler passes its version, and an `unchanged` answer reads the held state. A type without versions is not held,
+so its resolver cannot answer `unchanged`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: held-state-across-handlers
+sources:
+  - name: held-state-across-handlers.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nschema :DroneState as { altitude: :Number integer between 0 and 1000, callsign: :Text max 16 }\nschema :Source as { text: :Text }\nhandle @Drone of :DroneState with id :Number integer between 0 and 255 versioned by revision max 1000\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Contacted of :Contact with id :Number integer between 0 and 65535 versioned by hash(#ges)\nhandle @Repository of :Source with id :Text max 64 versioned by hash(#sha1)\nhandle @RepoFile of :Contact attached to @Repository with part :Text max 256\n"]
+  answers:
+    - { handle: "@Drone:7", document: ":Schema(:DroneState)\naltitude: 120\ncallsign: 'Gnabblo'\n", version: { type: ":Number.int64", value: "3" } }
+    - { handle: "@Drone:7", unchanged: true }
+    - { handle: "@Target:3", document: ":Schema(:Contact)\nlabel: 'Alpha'\nstrength: 42\n" }
+    - { handle: "@Target:3", unchanged: true }
+```
+
+### Source code under test
+
+```ges
+module main
+on Seen(drone as @Drone) {
+  emit Out(altitude: drone.altitude)
+}
+on Aimed(target as @Target) {
+  emit Before()
+  emit Out(strength: target.strength)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| first | Seen | completion | |
+| held | Seen | completion | |
+| unversioned | Aimed | completion | |
+| unheld | Aimed | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  first:
+    input:
+      args:
+        - name: drone
+          value: { type: ":Handle", value: "@Drone:7" }
+    local:
+      - name: Out
+        args:
+          - name: altitude
+            value: { type: ":Number.int64", value: "120" }
+  held:
+    input:
+      args:
+        - name: drone
+          value: { type: ":Handle", value: "@Drone:7" }
+    local:
+      - name: Out
+        args:
+          - name: altitude
+            value: { type: ":Number.int64", value: "120" }
+  unversioned:
+    input:
+      args:
+        - name: target
+          value: { type: ":Handle", value: "@Target:3" }
+    local:
+      - name: Before
+      - name: Out
+        args:
+          - name: strength
+            value: { type: ":Number.int64", value: "42" }
+  unheld:
+    input:
+      args:
+        - name: target
+          value: { type: ":Handle", value: "@Target:3" }
+    local:
+      - name: Before
+    diagnostics:
+      - phase: runtime
+        code: runtime.invalidHandleState
+        symbol: "@Target:3"
+        programName: "main"
+        handlerName: "Aimed(target)"
+```
+
+---
+
 ## Test: an unversioned type passes no version
 
 A resolver of a type without versions that passes a version fails with `runtime.invalidHandleState`.

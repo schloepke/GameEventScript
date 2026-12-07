@@ -259,9 +259,9 @@ internal partial class GesVirtualMachine
         {
             for (var next = index; next < handles.Length && batch.Count < StoreBatch; next++)
                 if (!states.ContainsKey(handles[next]))
-                    batch.Add(handles[next], binding.Type, null, HandleParty);
+                    AddCall(batch, binding, handles[next], null);
             GesHandleStates.ResolveMany(binding, batch);
-            for (var call = 0; call < batch.Count; call++) Cache(states, batch[call].Handle, GesHandleStates.Check(binding.Type, batch[call], ModelChecks));
+            for (var call = 0; call < batch.Count; call++) CacheChecked(states, binding, batch[call]);
         }
         finally
         {
@@ -283,7 +283,7 @@ internal partial class GesVirtualMachine
             var call = batch.Add(handle, binding.Type, null, HandleParty);
             if (listed.HasVersion) call.SetState(state, listed.Version);
             else call.SetState(state);
-            Cache(states, handle, GesHandleStates.Check(binding.Type, call, ModelChecks));
+            CacheChecked(states, binding, call);
         }
         finally
         {
@@ -556,11 +556,11 @@ internal partial class GesVirtualMachine
         {
             foreach (var handle in handles)
                 if (!states.ContainsKey(handle))
-                    batch.Add(handle, binding.Type, null, HandleParty);
+                    AddCall(batch, binding, handle, null);
             if (batch.Count > 0)
             {
                 GesHandleStates.ResolveMany(binding, batch);
-                for (var index = 0; index < batch.Count; index++) Cache(states, batch[index].Handle, GesHandleStates.Check(binding.Type, batch[index], ModelChecks));
+                for (var index = 0; index < batch.Count; index++) CacheChecked(states, binding, batch[index]);
             }
         }
         finally

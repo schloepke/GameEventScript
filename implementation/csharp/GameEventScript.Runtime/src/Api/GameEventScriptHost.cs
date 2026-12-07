@@ -161,7 +161,7 @@ public sealed partial class GameEventScriptHost
             throw;
         }
 
-        _vm ??= new GesVirtualMachine((ushort)maxRegisterCount, (ushort)maxCallStackDepth) { ModelChecks = ModelChecks };
+        _vm ??= new GesVirtualMachine((ushort)maxRegisterCount, (ushort)maxCallStackDepth) { ModelChecks = ModelChecks, HandleCache = HandleCache };
         if (!_vm.PrepareCapacity(linked))
             _pendingVmWarmupCapacity = Math.Max(_pendingVmWarmupCapacity, linked.RequiredRegisterCapacity);
 

@@ -215,11 +215,11 @@ extension GesVirtualMachine {
             defer { batch.end() }
             var next = index
             while next < handles.count && batch.count < storeBatch {
-                if handleStates[GesHandleStateComparer(handles[next])] == nil { _ = batch.add(handles[next], binding.type, nil, handleParty) }
+                if handleStates[GesHandleStateComparer(handles[next])] == nil { addHandleCall(batch, binding, handles[next], nil) }
                 next += 1
             }
             try GesHandleStates.resolveMany(binding, batch)
-            for call in 0..<batch.count { cacheHandleState(batch[call].handle, try GesHandleStates.check(binding.type, batch[call], modelChecks: modelChecks)) }
+            for call in 0..<batch.count { try cacheCheckedHandleState(binding, batch[call]) }
         }
 
         return handleStates[GesHandleStateComparer(handles[index])]!.state
@@ -234,7 +234,7 @@ extension GesVirtualMachine {
             defer { batch.end() }
             let call = batch.add(handle, binding.type, nil, handleParty)
             if listed.hasVersion { try call.setState(state, version: listed.version) } else { try call.setState(state) }
-            cacheHandleState(handle, try GesHandleStates.check(binding.type, call, modelChecks: modelChecks))
+            try cacheCheckedHandleState(binding, call)
         }
 
         return handleStates[GesHandleStateComparer(handle)]!.state
@@ -246,11 +246,11 @@ extension GesVirtualMachine {
         do {
             defer { batch.end() }
             for handle in handles where handleStates[GesHandleStateComparer(handle)] == nil {
-                _ = batch.add(handle, binding.type, nil, handleParty)
+                addHandleCall(batch, binding, handle, nil)
             }
             if batch.count > 0 {
                 try GesHandleStates.resolveMany(binding, batch)
-                for index in 0..<batch.count { cacheHandleState(batch[index].handle, try GesHandleStates.check(binding.type, batch[index], modelChecks: modelChecks)) }
+                for index in 0..<batch.count { try cacheCheckedHandleState(binding, batch[index]) }
             }
         }
 

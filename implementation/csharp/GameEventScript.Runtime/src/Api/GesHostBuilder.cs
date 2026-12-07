@@ -374,6 +374,22 @@ public sealed class GesHostBuilder
 
     private long _storageLimit;
     private bool _modelChecks;
+    private int _handleCacheLimit = GesHandleCache.DefaultLimit;
+
+    /// <summary>
+    /// Configures how many handle states subsequently built hosts hold across handlers (specs/HostRuntime.md#state-cache):
+    /// the first read of an object in a handler passes the version of a held state to its resolver, which may answer that it
+    /// is unchanged. Beyond the limit the least recently used states go; a running or paused handler keeps the ones it read.
+    /// </summary>
+    /// <param name="entries">The most states, 1024 by default; 0 holds none.</param>
+    /// <returns>This builder.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="entries"/> is negative.</exception>
+    public GesHostBuilder WithHandleCacheLimit(int entries)
+    {
+        if (entries < 0) throw new ArgumentOutOfRangeException(nameof(entries), "The handle cache limit is not negative.");
+        _handleCacheLimit = entries;
+        return this;
+    }
 
     /// <summary>
     /// Configures whether subsequently built hosts check the model answers of resolvers
@@ -443,7 +459,7 @@ public sealed class GesHostBuilder
         else
             random = GesRandomGenerator.CreateForHost(maxRandomScopeDepth);
 
-        var host = new GameEventScriptHost(random, _observer, _extensionRegistry, _externalTypeRegistry, _limits, _publishSink, _clock, _profiler) { ModelChecks = _modelChecks };
+        var host = new GameEventScriptHost(random, _observer, _extensionRegistry, _externalTypeRegistry, _limits, _publishSink, _clock, _profiler) { ModelChecks = _modelChecks, HandleCache = new(_handleCacheLimit) };
         if (_handleResolvers is { } resolvers)
             foreach (var binding in resolvers)
                 host.AddSource(binding.Value);

@@ -121,7 +121,7 @@ public sealed class GesHandle : IEquatable<GesHandle>, IComparable<GesHandle>
     /// <param name="version">An integer Number for a revision or 20 or 32 Bytes for a hash; Nothing for none.</param>
     /// <returns>The handle with the version.</returns>
     /// <exception cref="ArgumentException">Thrown when the version is invalid.</exception>
-    public GesHandle WithVersion(GesValue version) => new(TypeName, Id, CheckVersion(version, nameof(version)), default, Part, IsKeyed, Projection);
+    public GesHandle WithVersion(GesValue version) => Derived(new(TypeName, Id, CheckVersion(version, nameof(version)), default, Part, IsKeyed, Projection));
 
     /// <summary>Returns the handle reading its state through a projection, or through the full view for an empty name.</summary>
     /// <param name="projection">The projection's schema name without the leading <c>:</c>, or empty for the full view.</param>
@@ -132,16 +132,23 @@ public sealed class GesHandle : IEquatable<GesHandle>, IComparable<GesHandle>
     {
         if (projection is null) throw new ArgumentNullException(nameof(projection));
         if (projection.Length > 0 && !GesText.IsTypeName(projection)) throw new ArgumentException($"'{projection}' is no projection name.", nameof(projection));
-        return string.Equals(projection, Projection, StringComparison.Ordinal) ? this : new GesHandle(TypeName, Id, Version, Ref, Part, IsKeyed, projection);
+        return string.Equals(projection, Projection, StringComparison.Ordinal) ? this : Derived(new GesHandle(TypeName, Id, Version, Ref, Part, IsKeyed, projection));
     }
 
     // A handle from wire parts that its schema already checked.
     internal static GesHandle FromWire(string typeName, GesValue id, GesValue version, GesValue part, bool isKeyed) => new(typeName, id, version, default, part, isKeyed);
 
-    internal GesHandle WithoutVersion() => Version.IsNothing && Ref.IsNothing ? this : new GesHandle(TypeName, Id, default, default, Part, IsKeyed, Projection);
+    internal GesHandle WithoutVersion() => Version.IsNothing && Ref.IsNothing ? this : Derived(new GesHandle(TypeName, Id, default, default, Part, IsKeyed, Projection));
 
     // A checked version and a projection name at once, as narrowing needs them.
-    internal GesHandle WithView(GesValue version, string projection) => new(TypeName, Id, version, default, Part, IsKeyed, projection);
+    internal GesHandle WithView(GesValue version, string projection) => Derived(new(TypeName, Id, version, default, Part, IsKeyed, projection));
+
+    // A handle of the same object takes the hash this one computed.
+    private GesHandle Derived(GesHandle handle)
+    {
+        handle._hash = _hash;
+        return handle;
+    }
 
     internal static GesHandle CreateWithRef(GesHandle handle, GesValue reference) => new(handle.TypeName, handle.Id, default, reference, handle.Part, handle.IsKeyed, handle.Projection);
 
@@ -230,14 +237,20 @@ public sealed class GesHandle : IEquatable<GesHandle>, IComparable<GesHandle>
     /// <inheritdoc/>
     public override bool Equals(object? obj) => obj is GesHandle other && Equals(other);
 
+    // The hash of type and identity, computed at the first use; 0 until then. A handle is immutable, and caches of states
+    // look it up on every read.
+    private int _hash;
+
     /// <inheritdoc/>
     public override int GetHashCode()
     {
+        if (_hash != 0) return _hash;
         var hash = new HashCode();
         hash.Add(TypeName, StringComparer.Ordinal);
         AddKey(ref hash, Id);
         AddKey(ref hash, Part);
-        return hash.ToHashCode();
+        var computed = hash.ToHashCode();
+        return _hash = computed == 0 ? 1 : computed;
     }
 
     /// <summary>Compares in key order: by type name in Unicode scalar order, then the id, integers numerically before Texts in scalar order, then the part, none first.</summary>

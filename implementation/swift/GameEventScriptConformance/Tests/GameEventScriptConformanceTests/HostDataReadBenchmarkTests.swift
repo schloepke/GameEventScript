@@ -9,9 +9,10 @@ import XCTest
 @testable import GameEventScriptRuntime
 
 /// The cost of reading host data in a handler, per path (docs/development/HostDataReadPerformance.md): an external value
-/// with getters, a handle an external resolver answers with a Record or a model, an internal store the host writes each frame and a
-/// message argument carrying the Record. Each handler reads five numeric fields, one of a nested record and one computed;
-/// the data changes every frame. The allocation counts per handler are ratchets; times are printed, not asserted. Mirrors
+/// with getters, a handle an external resolver answers with a Record or a model, a static handle the host holds across handlers
+/// and the resolver answers unchanged, an internal store the host writes each frame and a message argument carrying the
+/// Record. Each handler reads five numeric fields, one of a nested record and one computed; the data changes every frame,
+/// apart from the static handle's. The allocation counts per handler are ratchets; times are printed, not asserted. Mirrors
 /// the C# tests.
 final class HostDataReadBenchmarkTests: XCTestCase {
     private static let warmupFrames = 300
@@ -23,6 +24,7 @@ final class HostDataReadBenchmarkTests: XCTestCase {
         case model
         case sparseResolver
         case sparseModel
+        case unchanged
         case store
         case argument
 
@@ -45,7 +47,12 @@ final class HostDataReadBenchmarkTests: XCTestCase {
 
     // Upper bounds of the allocations per handler of each path and number of handlers, read minus nothing. A path that
     // allocates less lowers its bound in the same change.
-    private static let allocationBudgets: [Path: Double] = [.external: 2, .resolver: 113, .model: 17, .sparseResolver: 41, .sparseModel: 11, .store: 4, .argument: 0]
+    private static let allocationBudgets: [Path: Double] = [.external: 2, .resolver: 112, .model: 16, .sparseResolver: 40, .sparseModel: 10, .unchanged: 0, .store: 3, .argument: 0]
+
+    // A static object of a type with revisions: across handlers the host holds its state and the resolver answers unchanged.
+    private static var rigSchemas: String {
+        schemas.replacingOccurrences(of: "handle @Bot of :Body with id :Number integer between 0 and 65535", with: "handle @Rig of :Body with id :Number integer between 0 and 65535 versioned by revision")
+    }
 
     func testHostDataReadCostPerPath() throws {
         #if !canImport(Darwin)
@@ -153,6 +160,8 @@ final class HostDataReadBenchmarkTests: XCTestCase {
             parameter = "body as @Bot"
         case .sparseResolver, .sparseModel:
             parameter = "body as @Part"
+        case .unchanged:
+            parameter = "body as @Rig"
         case .store:
             lines.append(Self.records)
             lines.append("handle @Bot of :Body with id :Number integer between 0 and 65535")
@@ -201,6 +210,13 @@ final class HostDataReadBenchmarkTests: XCTestCase {
             resolver.part = path == .sparseModel
             resolver.sparse = true
             try hostBuilder.withHandleResolver(resolver, for: part)
+        case .unchanged:
+            let set = try GesSchemaSet(parsing: Self.rigSchemas)
+            let rig = try XCTUnwrap(set.handleTypes.first { $0.name == "Rig" })
+            builder.withHandleTypes(set.handleTypes, access: .unknown)
+            BodyModel.hash = try XCTUnwrap(rig.resolved.state?.schema?.hash)
+            resolver.revision = 1
+            try hostBuilder.withHandleResolver(resolver, for: rig)
         case .store, .argument:
             break
         }
@@ -210,13 +226,13 @@ final class HostDataReadBenchmarkTests: XCTestCase {
         _ = try host.startForTest()
         let out = Out()
         _ = try host.subscribe(.init(name: "Out", parameters: ["value"]), handler: out)
-        let handle = try GesHandle(typeName: path.sparse ? "Part" : "Bot", id: .integer(1))
+        let handle = try GesHandle(typeName: path.sparse ? "Part" : path == .unchanged ? "Rig" : "Bot", id: .integer(1))
         var tick: Int64 = 0
 
         func argument() throws -> GesMessageArgument {
             switch path {
             case .external: try GesMessageArgument(name: "body", value: .external(external))
-            case .resolver, .model, .sparseResolver, .sparseModel, .store: try GesMessageArgument(name: "body", value: .handle(handle))
+            case .resolver, .model, .sparseResolver, .sparseModel, .unchanged, .store: try GesMessageArgument(name: "body", value: .handle(handle))
             case .argument: try GesMessageArgument(name: "body", value: Self.body(tick: tick, energy: true))
             }
         }
@@ -235,7 +251,7 @@ final class HostDataReadBenchmarkTests: XCTestCase {
         }
 
         try frame("Probe")
-        let state = Self.state(tick)
+        let state = Self.state(path == .unchanged ? 1 : tick)
         let expected = path.sparse ? state.speed + state.heading + state.x : state.x + state.y + state.speed + state.heading + state.speed * 2
         XCTAssertEqual(out.values, [expected], "\(path)")
         for _ in 0..<Self.warmupFrames { try frame("Read") }
@@ -275,9 +291,17 @@ final class HostDataReadBenchmarkTests: XCTestCase {
         var model = false
         var part = false
         var sparse = false
+        // The revision of a static object: a call that holds it is answered unchanged.
+        var revision: Int64?
 
         func resolve(_ call: GesHandleResolveCall) throws {
-            if part {
+            if let revision {
+                if call.heldVersion.kind == .integer, call.heldVersion.integerValue == revision {
+                    try call.setUnchanged()
+                } else {
+                    try call.setState(BodyModel(tick: 1), version: .integer(revision))
+                }
+            } else if part {
                 try call.setState(PartModel(tick: tick))
             } else if sparse {
                 try call.setState(HostDataReadBenchmarkTests.partRecord(tick: tick))

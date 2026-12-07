@@ -24,6 +24,9 @@ sealed class GameEventScript.Api.GameEventScriptHost
   method System.Int64 StorageBytesOf(System.String typeName)
   method System.String PrintStores(System.Collections.Generic.IReadOnlyList<System.String> types)
   method System.Void CompensateChangeRequest(GameEventScript.Api.GesCompensationRequest request, GameEventScript.Api.IGesCompensationSink sink)
+  method System.Void ForgetHandleStates()
+  method System.Void ForgetHandleStates(GameEventScript.Api.GesHandle handle)
+  method System.Void ForgetHandleStates(System.String typeName)
   method System.Void ReportChanges(System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandleChange> changes)
   method System.Void Reset(System.Boolean keepStorage)
   method System.Void SubmitChangeRequest(GameEventScript.Api.GesChangeRequest request, GameEventScript.Api.IGesChangeAnswerSink sink)
@@ -31,9 +34,11 @@ sealed class GameEventScript.Api.GameEventScriptHost
   property System.Boolean IsIdle { get }
   property System.Boolean IsReady { get }
   property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesTimerInfo> PendingTimers { get }
+  property System.Int32 HandleCacheCount { get }
   property System.Int32 HeldMessageCount { get }
   property System.Int32 PendingMessageCount { get }
   property System.Int64 DroppedWrites { get }
+  property System.Int64 HandleCacheEvictions { get }
   property System.Int64 LastTransactionId { get }
   property System.Int64 SkippedDispatchCount { get }
   property System.Int64 StorageBytes { get }
@@ -1033,6 +1038,7 @@ sealed class GameEventScript.Api.GesHostBuilder
   method GameEventScript.Api.GesHostBuilder WithConflictTextLimit(System.Int32 bytes)
   method GameEventScript.Api.GesHostBuilder WithExtensionRegistry(GameEventScript.Api.IGesExtensionRegistry registry)
   method GameEventScript.Api.GesHostBuilder WithExternalTypeRegistry(GameEventScript.Api.IGesExternalTypeRegistry registry)
+  method GameEventScript.Api.GesHostBuilder WithHandleCacheLimit(System.Int32 entries)
   method GameEventScript.Api.GesHostBuilder WithHandleResolver(GameEventScript.Api.GesHandleType type, GameEventScript.Api.IGesHandleResolver resolver)
   method GameEventScript.Api.GesHostBuilder WithHandleSource(GameEventScript.Api.GesHandleType type, GameEventScript.Api.IGesHandleSource source)
   method GameEventScript.Api.GesHostBuilder WithHandleStorage(GameEventScript.Api.GesHandleType type)

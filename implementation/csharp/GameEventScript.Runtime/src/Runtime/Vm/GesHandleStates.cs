@@ -77,10 +77,12 @@ internal sealed class GesHeldSnapshot
 internal static class GesHandleStates
 {
     // Asks the type's resolver for the state of the handle's view, checks it against the schema it names and the view,
-    // with defaults applied, and checks the versions. Failures throw a runtime fault that ends the handler.
-    internal static GesHandleState Resolve(GesHandleBinding binding, GesHandleResolveCall call, GesHandle handle, GesSchema? projection, int party, bool modelChecks)
+    // with defaults applied, and checks the versions. Failures throw a runtime fault that ends the handler. A state the host
+    // holds passes its version, and an unchanged answer keeps it.
+    internal static GesHandleState Resolve(
+        GesHandleBinding binding, GesHandleResolveCall call, GesHandle handle, GesSchema? projection, int party, bool modelChecks, GesHandleCache.Entry? held = null)
     {
-        call.Begin(handle, binding.Type, projection, party);
+        call.Begin(handle, binding.Type, projection, party, held is null ? default : held.AnswerVersion);
         try
         {
             try
@@ -96,7 +98,7 @@ internal static class GesHandleStates
                 throw Fault(GesDiagnosticCodes.RuntimeHandleResolveFailed, $"The resolver of @{handle.TypeName} failed.", handle.ToString(), exception);
             }
 
-            return Check(binding.Type, call, modelChecks);
+            return held is null ? Check(binding.Type, call, modelChecks) : Check(binding.Type, call, modelChecks, held.State);
         }
         finally
         {
@@ -127,19 +129,25 @@ internal static class GesHandleStates
     internal static GesHandleState Check(GesHandleType type, GesHandleResolveCall call, bool modelChecks, in GesHandleState held = default)
     {
         var handle = call.Handle;
-        var symbol = handle.ToString();
         var answer = call.Answer;
+        // An unchanged answer to a held version costs no text; the symbol of a fault is written only then.
+        if (answer == GesHandleResolveCall.AnswerKind.Unchanged)
+        {
+            if (call.HeldVersion.IsNothing)
+            {
+                var unheld = handle.ToString();
+                throw Fault(GesDiagnosticCodes.RuntimeInvalidHandleState, $"The resolver of @{handle.TypeName} answered unchanged, but no version of {unheld} is held.", unheld);
+            }
+
+            return held;
+        }
+
+        var symbol = handle.ToString();
         var passed = call.Version;
         if (answer is GesHandleResolveCall.AnswerKind.None or GesHandleResolveCall.AnswerKind.Several)
             throw Fault(GesDiagnosticCodes.RuntimeInvalidHandleState, $"The resolver of @{handle.TypeName} must give exactly one answer.", symbol);
         if (answer == GesHandleResolveCall.AnswerKind.Pending)
             throw Fault(GesDiagnosticCodes.RuntimeInvalidHandleState, $"The resolver of @{handle.TypeName} answered pending outside a resolve of current state.", symbol);
-        if (answer == GesHandleResolveCall.AnswerKind.Unchanged)
-        {
-            if (call.HeldVersion.IsNothing)
-                throw Fault(GesDiagnosticCodes.RuntimeInvalidHandleState, $"The resolver of @{handle.TypeName} answered unchanged, but no version of {symbol} is held.", symbol);
-            return held;
-        }
 
         if (!passed.IsNothing && !IsVersionOf(type.Version, passed))
             throw Fault(GesDiagnosticCodes.RuntimeInvalidHandleState, $"The resolver of @{handle.TypeName} passed no valid version of its type.", symbol);

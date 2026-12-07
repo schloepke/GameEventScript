@@ -23,6 +23,15 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   the held version to the call's constructor and read `Unchanged` (Swift `isUnchanged`). Unchanged without a held
   version fails with `runtime.invalidHandleState`; the conformance handle setup gains `unchanged: true`
   (specs/HostRuntime.md#unchanged-answers).
+- State cache: a host holds the states of versioned types across handlers, per type, identity, projection and party, and
+  the first read of an object in a later handler passes the held version, alone, in a batch or for `resolved`
+  arguments; an unchanged answer reads the held state without a copy or allocation. Least recently used entries go
+  beyond `GesHostBuilder.WithHandleCacheLimit(entries)` (Swift `withHandleCacheLimit(_:)`), 1024 by default; a running or
+  paused handler keeps the ones it read. `HandleCacheCount`, `HandleCacheEvictions` and `ForgetHandleStates()`,
+  `(typeName)` and `(handle)` (Swift `handleCacheCount`, `handleCacheEvictions`, `forgetHandleStates()` and
+  `forgetHandleStates(of:)`) inspect and drop it; commits, reported changes and resets drop entries. A handler that reads
+  a static object answered unchanged: C# 5.5 µs and 1,832 B → about 1.5 µs and 0 B, Swift 3.3 µs and 18 allocations →
+  1.4 µs and none (specs/HostRuntime.md#state-cache).
 - Generated models with `--values` get `ToStoredValue()` (Swift `toStoredValue()`): their Record with only the stored
   fields at every depth, which a store resolver, `Commit` or `Put` takes as it is, while `ToGesValue()` keeps the computed
   fields (specs/HostRuntime.md#handles).

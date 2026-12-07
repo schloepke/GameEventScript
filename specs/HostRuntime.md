@@ -281,8 +281,8 @@ returns the host to the loading state. It keeps the loaded Programs, their
 instances, native handlers and subscriptions, the reusable VM and the random
 generator, which is neither reseeded nor rewound. It clears the runnable and
 startup queues, delayed entries and [named timers](#named-timers), buffered
-initialization outputs, a paused handler, the idle phase, the host's start result
-and every instance's `StartResult`. The discarded entries are not reported
+initialization outputs, a paused handler, the idle phase, the host's start result,
+every instance's `StartResult` and the [state cache](#state-cache). The discarded entries are not reported
 individually; the observer receives one `HostReset` instead. The initialization
 of each attached instance is queued again in load order under new send IDs, which
 keep counting, so a following `Start` runs it as the initial group and the
@@ -466,7 +466,8 @@ handler builds or takes from other values resolve one by one.
 read of the same object in that invocation, including across pauses, uses the first answer, so a handler sees one
 consistent state per object. A full state answer also serves later reads of the same object through any projection,
 which the host derives from it. The cache starts with the states of the message's
-[resolved arguments](#resolved-arguments) and ends with the invocation; nothing else is shared between handlers or hosts. Cached
+[resolved arguments](#resolved-arguments) and ends with the invocation. Between handlers the host keeps only the
+[state cache](#state-cache), which lends no state without asking the resolver; nothing is shared between hosts. Cached
 states are immutable values, so entries, and the values a handler took from them, may share storage.
 Resolvers are called only from script execution on the host's serial path, never from loading or the pump itself.
 Pausing resolvers are not part of this version; a later version may let resolution pause the handler like a frame.
@@ -521,6 +522,29 @@ with `runtime.invalidHandleState`.
 The held version is the version the resolver passed with the held answer or, for a type `versioned by hash(#ges)`
 without a passed version, the content hash the host computed of it. Native code that calls a resolver itself passes the
 version it holds to the call's constructor and reads `Unchanged` (Swift `isUnchanged`) afterwards.
+
+### State cache
+
+*Since: Unreleased.* A host holds the states of versioned types across handlers, so that the first read of an object in
+a later handler can pass a held version and the resolver can answer [unchanged](#unchanged-answers):
+
+- **Entries.** An entry is keyed by handle type, identity, projection and party and holds the last checked state of that
+  read with its version. Only answers with a state and a version are held: a type without versions is resolved anew in
+  every handler, a missing or not visible answer drops the entry, and the host's own [stores](#storage) are not held. A
+  read of a pinned handle uses an entry only when it holds that version.
+- **Reads.** The first read of an object in a handler invocation, alone, in a batch or for a message's
+  [resolved arguments](#resolved-arguments), passes the held version and replaces the entry with the answer; an
+  unchanged answer keeps it. Within the invocation its own cache answers every later read as before.
+- **Limit.** `WithHandleCacheLimit(entries)` (Swift `withHandleCacheLimit(_:)`) sets the most entries, 1024 by default;
+  0 holds none and a negative limit is rejected. Beyond it the least recently used entries go. The entries a running or
+  paused handler has read stay until it ends, so the count may exceed the limit meanwhile.
+- **Diagnostics.** `HandleCacheCount` (Swift `handleCacheCount`) is the number of entries, `HandleCacheEvictions`
+  (Swift `handleCacheEvictions`) how many the limit has dropped since the host was built.
+- **Forgetting.** `ForgetHandleStates()` drops every entry, `ForgetHandleStates(typeName)` those of a type and
+  `ForgetHandleStates(handle)` those of one object, of every projection and party (Swift `forgetHandleStates()`,
+  `forgetHandleStates(of:)` for a type name or a handle). A committed transaction and a
+  [reported change](#sources) drop the entries of the objects they change, and a [reset](#host-reset) drops them all. A
+  handler that has already read a state keeps it.
 
 ### Resolver authority
 

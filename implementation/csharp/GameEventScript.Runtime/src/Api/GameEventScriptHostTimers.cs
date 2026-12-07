@@ -97,6 +97,8 @@ public sealed partial class GameEventScriptHost
         finally { _callbackDepth--; }
         // Keys live only as long as the work they guard; a reset forgets them with or without the storage.
         Storage.Keys.Clear();
+        // Held states may predate the reset; every later read asks its resolver afresh.
+        HandleCache.Clear();
 
         if (!keepStorage)
         {

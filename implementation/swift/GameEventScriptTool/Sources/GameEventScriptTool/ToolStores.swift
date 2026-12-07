@@ -75,7 +75,7 @@ enum ToolStores {
             }
         }
         let host = try builder.build()
-        for program in programs { try host.load(program) }
+        for program in programs { _ = try host.load(program) }
         return host
     }
 

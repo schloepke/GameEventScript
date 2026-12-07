@@ -42,10 +42,16 @@ check_destination() {
 }
 check_destination
 # Build only the CLI package: it compiles Runtime, Compiler, Syntax and Generator once in its own scratch path.
-swift build --package-path "$ges_root/implementation/swift/GameEventScriptTool" \
-    --scratch-path "$ges_root/artifacts/swift/tool" \
-    --disable-build-manifest-caching --configuration release --product ges
-ges_product="$ges_root/artifacts/swift/tool/release/ges"
+ges_build=(--package-path "$ges_root/implementation/swift/GameEventScriptTool"
+    --scratch-path "$ges_root/artifacts/swift/tool"
+    --disable-build-manifest-caching --configuration release)
+if [[ "$(uname -s)" == Darwin ]]; then
+    # Like the release archives (package-cli.py), target macOS 15: below the SDK's
+    # Swift runtime libraries (macOS 13) the linker warns for every installation.
+    ges_build+=(--triple "$(uname -m)-apple-macosx15.0")
+fi
+swift build "${ges_build[@]}" --product ges
+ges_product="$(swift build "${ges_build[@]}" --show-bin-path)/ges"
 "$ges_product" --version
 mkdir -p "$ges_destination"
 ges_temporary=$(mktemp -d "$ges_destination/.ges-install.XXXXXX")

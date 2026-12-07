@@ -22,8 +22,10 @@ Runtime and Compiler remain independent of terminal and filesystem services.
 
 Use Swift 6.1 or newer on macOS 10.15.4 or newer, or on Linux. The CLI requires
 macOS 10.15.4 for Foundation's throwing file-handle I/O APIs; this minimum applies
-only to the executable package. macOS is verified by the native tests
-and real pseudoterminal checks; Linux uses the same POSIX adapter.
+only to the executable package. On macOS, `install-swift-tool.sh` builds for
+macOS 15 like the release archives, so the installed `ges` needs macOS 15 or newer.
+macOS is verified by the native tests and real pseudoterminal checks; Linux uses
+the same POSIX adapter.
 
 From the repository root:
 

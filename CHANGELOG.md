@@ -428,6 +428,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `throws(GesWireError)`, so callers add `try` (specs/PublicApi.md#handle-api).
 
 ### Fixed
+- `install-swift-tool.sh` builds the Swift `ges` for macOS 15 like the release archives, without the linker warnings
+  about the SDK's Swift runtime libraries; the store loader no longer warns about an unused `load` result.
 - Performance: the Swift VM fetches instructions from owned storage without a redundant bounds check, and both VMs
   keep frequent opcodes in the dispatch loop and the rest out of line. The compute benchmark drops from about 14.4 to
   11.5 ms in Swift (0.5.0: 11.8 ms), from 10.3 to 7.5 ms in C# JIT and from 15.4 to 12.0 ms in C# NativeAOT. Map and

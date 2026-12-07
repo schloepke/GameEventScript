@@ -91,9 +91,10 @@ xcodebuild -workspace implementation/swift/GameEventScript.xcworkspace \
 ### SwiftPM verification
 
 The root distribution and local SwiftBridge package explicitly require macOS 10.15 for SwiftSyntax.
-The separate CLI and Conformance packages
-require macOS 10.15.4 or newer for the executable adapters' throwing Foundation
-file-handle I/O. The standalone Runtime, Compiler and Syntax packages
+The separate Conformance package
+requires macOS 10.15.4 or newer for the executable adapters' throwing Foundation
+file-handle I/O; the CLI package requires macOS 13, the target of the SDK's Swift
+runtime libraries. The standalone Runtime, Compiler and Syntax packages
 do not inherit these package requirements.
 
 All entry points are in the repository's `scripts` directory and can also be

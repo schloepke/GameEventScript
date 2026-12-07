@@ -263,7 +263,7 @@ Swift 6.1 or newer is required. CI runs the Swift port on macOS and on Linux, an
 other platform support must be verified before being advertised. The root package and local
 SwiftBridge package require macOS 10.15 for the SwiftSyntax macro dependency. Consuming packages must declare this or a newer
 macOS target. This is a macOS deployment minimum, not an Apple-only restriction.
-The CLI/Conformance tools separately require macOS 10.15.4.
+The CLI package separately requires macOS 13 and the Conformance tools macOS 10.15.4.
 
 There is no upload to Apple or a Swift registry in this flow. Publishing a Git
 version tag makes the root package available to SwiftPM; it does not itself

@@ -429,7 +429,9 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 
 ### Fixed
 - `install-swift-tool.sh` builds the Swift `ges` for macOS 15 like the release archives, without the linker warnings
-  about the SDK's Swift runtime libraries; the store loader no longer warns about an unused `load` result.
+  about the SDK's Swift runtime libraries; the store loader no longer warns about an unused `load` result. The CLI
+  package now requires macOS 13 (was 10.15.4), the target of those libraries, so source builds and tests link without
+  warnings too.
 - Performance: the Swift VM fetches instructions from owned storage without a redundant bounds check, and both VMs
   keep frequent opcodes in the dispatch loop and the rest out of line. The compute benchmark drops from about 14.4 to
   11.5 ms in Swift (0.5.0: 11.8 ms), from 10.3 to 7.5 ms in C# JIT and from 15.4 to 12.0 ms in C# NativeAOT. Map and

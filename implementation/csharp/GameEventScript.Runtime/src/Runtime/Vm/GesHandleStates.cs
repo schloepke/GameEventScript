@@ -299,14 +299,14 @@ internal static class GesHandleStates
     }
 
     // A model answer: the model must name the state schema, the read projection or one between them with the schema hash the
-    // host knows. Its value already holds the defaults and computed fields, so the host keeps it as it is; with model checks
-    // the host checks its stored value like a Record answer instead.
+    // host knows. Its value already holds the defaults and computed fields and leaves out absent optional fields, so the host
+    // keeps it as it is; with model checks the host checks its stored value like a Record answer instead.
     private static GesResolvedDeclaration ModelState(GesHandleType type, GesSchema? projection, IGesModel model, string symbol, bool checks, out GesValue state)
     {
         if (AnswerDeclaration(type, projection, model.SchemaName) is not { } declaration || declaration.Public.Hash != model.SchemaHash)
             throw Fault(GesDiagnosticCodes.RuntimeInvalidHandleState, $"The model answering {symbol} is no {Expected(type, projection)} model of this schema set.", symbol);
         if (checks) return CheckedRecord(type, projection, model.ToStoredValue(), symbol, true, out state);
-        state = GesSchemaValues.WithoutAbsent(declaration, model.ToGesValue(), type.Declarations);
+        state = model.ToGesValue();
         return declaration;
     }
 

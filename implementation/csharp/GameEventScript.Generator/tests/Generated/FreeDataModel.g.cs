@@ -580,6 +580,8 @@ namespace GameEventScript.Tests.Generator.FreeData.Model
     {
         private static readonly string[] ProgramFields = { "script", "extra", "layers", "pick", "data", "args", "steps" };
 
+        private static readonly int[] ProgramAbsentable = { 1 };
+
         internal static GesValue Value(global::GameEventScript.Tests.Generator.FreeData.Model.Program record, bool stored)
         {
             var values = new GesValue[7];
@@ -590,7 +592,7 @@ namespace GameEventScript.Tests.Generator.FreeData.Model
             values[4] = record.Data.ToValue();
             values[5] = record.Args.ToValue();
             values[6] = __GesModelsde0f9d8828ecec6c.List(record.Steps, x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone));
-            return GesValue.GesRecord("Program", ProgramFields, values);
+            return Present("Program", ProgramFields, values, ProgramAbsentable);
         }
 
         internal static global::GameEventScript.Tests.Generator.FreeData.Model.Program ReadProgram(in GesValue value, string path)
@@ -656,13 +658,15 @@ namespace GameEventScript.Tests.Generator.FreeData.Model
 
         private static readonly string[] SceneFields = { "name", "notes", "programs" };
 
+        private static readonly int[] SceneAbsentable = { 1 };
+
         internal static GesValue Value(global::GameEventScript.Tests.Generator.FreeData.Model.Scene record, bool stored)
         {
             var values = new GesValue[3];
             values[0] = GesValue.GesText(record.Name);
             values[1] = record.Notes is { } value1_0 ? value1_0.ToValue() : GesValue.GesNothing();
             values[2] = __GesModelsde0f9d8828ecec6c.List(record.Programs, x0 => (stored ? x0.ToStoredValue() : x0.ToGesValue()));
-            return GesValue.GesRecord("Scene", SceneFields, values);
+            return Present("Scene", SceneFields, values, SceneAbsentable);
         }
 
         internal static global::GameEventScript.Tests.Generator.FreeData.Model.Scene ReadScene(in GesValue value, string path)
@@ -687,6 +691,24 @@ namespace GameEventScript.Tests.Generator.FreeData.Model
                 || !__GesModelsde0f9d8828ecec6c.List(fields.Get("programs") ?? GesValue.GesList(global::System.Array.Empty<GesValue>()), (in GesValue x0, out global::GameEventScript.Tests.Generator.FreeData.Model.Program y0) => DecodeProgram(x0, out y0), out var field2)) return false;
             result = new global::GameEventScript.Tests.Generator.FreeData.Model.Scene(field0, field1, field2);
             return true;
+        }
+
+        // A Record without its absent optional fields, as the host keeps a state; the values themselves when none is absent.
+        private static GesValue Present(string name, string[] names, GesValue[] values, int[] absentable)
+        {
+            var absent = 0;
+            foreach (var index in absentable)
+                if (values[index].IsNothing) absent++;
+            if (absent == 0) return GesValue.GesRecord(name, names, values);
+            var keys = new string[values.Length - absent];
+            var kept = new GesValue[keys.Length];
+            for (int index = 0, target = 0, next = 0; index < values.Length; index++)
+            {
+                if (next < absentable.Length && absentable[next] == index && values[absentable[next++]].IsNothing) continue;
+                keys[target] = names[index];
+                kept[target++] = values[index];
+            }
+            return GesValue.GesRecord(name, keys, kept);
         }
 
         // The fields of a Record of the schema, or of a Map whose keys are all fields of it.

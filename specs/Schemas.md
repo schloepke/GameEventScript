@@ -2939,7 +2939,10 @@ for a record of its schema, so that wire records and models meet there, also whe
   field in declared order, nested records as Records, Lists, numbers with their units and integral values as integers,
   Percentages, Tags for closed and open tags, Flags as the Map of their set members, Points and Vectors with their unit,
   Boxes, Polys and Discs as the library's external values with their unit, a union as its alternative's value and an absent
-  optional or `:Nothing` alternative as `nothing`.
+  optional or `:Nothing` alternative as `nothing`. *Since: Unreleased —* A model of a schema leaves out an absent optional
+  field instead, at every depth, as the host keeps a [state](HostRuntime.md#model-answers); a union's `:Nothing`
+  alternative and a computed field that gives `nothing` stay. Wire records keep the entry `nothing`, as decoding gives it,
+  and reading takes either form.
 - Reading takes a Record of the schema's name, whose other fields are ignored, or a Map whose keys are all fields of it,
   and converts strictly as the [script bindings](#script-bindings) do. It fails with the codes of the
   [value path](#value-path), and a field it leaves out takes its [default](#defaults): a required field without a key or default is `wire.missingField`, `nothing` where a value is required

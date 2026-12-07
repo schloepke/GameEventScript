@@ -594,8 +594,10 @@ extension PackedModel {
 
         static let GridFields = ["name", "cells", "pairs", "origin", "note", "reading", "labels", "depth", "rows", "offset"]
 
+        static let GridAbsentable = [4]
+
         static func value(_ record: Grid, stored: Bool) -> GesValue {
-            .record(typeName: "Grid", keys: GridFields, values: [
+            present("Grid", GridFields, [
                 .text(record.name),
                 .list(record.cells.map { (stored ? $0.toStoredValue() : $0.toGesValue()) }),
                 .list(record.pairs.map { (stored ? $0.toStoredValue() : $0.toGesValue()) }),
@@ -606,7 +608,7 @@ extension PackedModel {
                 .float(record.depth, unit: .meter),
                 .list(record.rows.map { (stored ? $0.toStoredValue() : $0.toGesValue()) }),
                 (stored ? record.offset.toStoredValue() : record.offset.toGesValue()),
-            ])
+            ], GridAbsentable)
         }
 
         static func readGrid(_ value: GesValue, _ path: String) throws(GesWireError) -> Grid {
@@ -754,6 +756,27 @@ extension PackedModel {
                 let field1 = __GesModelValuesccffb4914c9f4f34.decodeCell(fields.get("high") ?? .nothing)
             else { return nil }
             return Pair(low: field0, high: field1)
+        }
+
+        // A Record without its absent optional fields, as the host keeps a state; the values themselves when none is absent.
+        static func present(_ name: String, _ names: [String], _ values: [GesValue], _ absentable: [Int]) -> GesValue {
+            var absent = 0
+            for index in absentable where values[index].isNothing { absent += 1 }
+            if absent == 0 { return .record(typeName: name, keys: names, values: values) }
+            var keys: [String] = []
+            var kept: [GesValue] = []
+            keys.reserveCapacity(values.count - absent)
+            kept.reserveCapacity(values.count - absent)
+            var next = 0
+            for index in values.indices {
+                if next < absentable.count, absentable[next] == index {
+                    next += 1
+                    if values[index].isNothing { continue }
+                }
+                keys.append(names[index])
+                kept.append(values[index])
+            }
+            return .record(typeName: name, keys: keys, values: kept)
         }
 
         // The fields of a Record of the schema, or of a Map whose keys are all fields of it.

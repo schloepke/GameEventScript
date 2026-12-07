@@ -354,6 +354,8 @@ namespace GameEventScript.Tests.Generator.Computed.Model
 
         private static readonly string[] ReactorFields = { "energy", "duration", "boost", "trim", "cells", "ticks", "span", "heading", "length" };
 
+        private static readonly int[] ReactorAbsentable = { 3 };
+
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Computed.Model.Reactor record, bool stored)
         {
             var values = new GesValue[stored ? 9 : 28];
@@ -366,7 +368,7 @@ namespace GameEventScript.Tests.Generator.Computed.Model
             values[6] = GesValue.GesFloat(record.Span, GesQuantityUnit.UnitMeter);
             values[7] = GesValue.GesFloat(record.Heading, GesQuantityUnit.UnitDegree);
             values[8] = GesValue.GesFloat(record.Length, GesQuantityUnit.UnitNone);
-            if (stored) return GesValue.GesRecord("Reactor", ReactorFields, values);
+            if (stored) return Present("Reactor", ReactorFields, values, ReactorAbsentable);
             values[9] = GesComputed.ToGesValue(GesComputed.Read(record.Power), GesQuantityUnit.UnitWatt);
             values[10] = GesComputed.ToGesValue(GesComputed.Read(record.Boosted), GesQuantityUnit.UnitWatt);
             values[11] = GesComputed.ToGesValue(GesComputed.Read(record.Level), GesQuantityUnit.UnitNone);
@@ -386,7 +388,7 @@ namespace GameEventScript.Tests.Generator.Computed.Model
             values[25] = GesComputed.ToGesValue(GesComputed.Read(record.Fallen), GesQuantityUnit.UnitNone);
             values[26] = GesComputed.ToGesValue(record.__Stretched(), GesQuantityUnit.UnitNone);
             values[27] = GesComputed.ToGesValue(record.__Paired(), GesQuantityUnit.UnitNone);
-            return GesValue.GesRecord("Reactor", new[] { "energy", "duration", "boost", "trim", "cells", "ticks", "span", "heading", "length", "power", "boosted", "level", "trimmed", "marked", "load", "cellCount", "steady", "balanced", "doubled", "area", "side", "reach", "lean", "half", "settled", "fallen", "stretched", "paired" }, values);
+            return Present("Reactor", new[] { "energy", "duration", "boost", "trim", "cells", "ticks", "span", "heading", "length", "power", "boosted", "level", "trimmed", "marked", "load", "cellCount", "steady", "balanced", "doubled", "area", "side", "reach", "lean", "half", "settled", "fallen", "stretched", "paired" }, values, ReactorAbsentable);
         }
 
         internal static global::GameEventScript.Tests.Generator.Computed.Model.Reactor ReadReactor(in GesValue value, string path)
@@ -429,6 +431,24 @@ namespace GameEventScript.Tests.Generator.Computed.Model
                 || !__GesModels09173794bf45943a.Number(__GesModels09173794bf45943a.Field(fields, "length"), GesQuantityUnit.UnitNone, out var field8)) return false;
             result = new global::GameEventScript.Tests.Generator.Computed.Model.Reactor(field0, field1, field2, field3, field4, field5, field6, field7, field8);
             return true;
+        }
+
+        // A Record without its absent optional fields, as the host keeps a state; the values themselves when none is absent.
+        private static GesValue Present(string name, string[] names, GesValue[] values, int[] absentable)
+        {
+            var absent = 0;
+            foreach (var index in absentable)
+                if (values[index].IsNothing) absent++;
+            if (absent == 0) return GesValue.GesRecord(name, names, values);
+            var keys = new string[values.Length - absent];
+            var kept = new GesValue[keys.Length];
+            for (int index = 0, target = 0, next = 0; index < values.Length; index++)
+            {
+                if (next < absentable.Length && absentable[next] == index && values[absentable[next++]].IsNothing) continue;
+                keys[target] = names[index];
+                kept[target++] = values[index];
+            }
+            return GesValue.GesRecord(name, keys, kept);
         }
 
         // The fields of a Record of the schema, or of a Map whose keys are all fields of it.

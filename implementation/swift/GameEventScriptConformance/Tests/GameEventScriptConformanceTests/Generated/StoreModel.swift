@@ -832,14 +832,16 @@ extension StoreModel {
 
         static let UnitFields = ["name", "hull", "escorts", "speed", "look"]
 
+        static let UnitAbsentable = [4]
+
         static func value(_ record: Unit, stored: Bool) -> GesValue {
-            .record(typeName: "Unit", keys: UnitFields, values: [
+            present("Unit", UnitFields, [
                 .text(record.name),
                 record.hull.toValue(versioned: true),
                 .list(record.escorts.map { $0.toValue(versioned: false) }),
                 .float(record.speed, unit: .meterPerSecond),
                 __GesModels614175444c65c71a.present(record.look, { (stored ? $0.toStoredValue() : $0.toGesValue()) }),
-            ])
+            ], UnitAbsentable)
         }
 
         static func readUnit(_ value: GesValue, _ path: String) throws(GesWireError) -> Unit {
@@ -871,12 +873,14 @@ extension StoreModel {
 
         static let UnitDisplayFields = ["name", "hull", "icon"]
 
+        static let UnitDisplayAbsentable = [2]
+
         static func value(_ record: UnitDisplay, stored: Bool) -> GesValue {
-            .record(typeName: "UnitDisplay", keys: UnitDisplayFields, values: [
+            present("UnitDisplay", UnitDisplayFields, [
                 .text(record.name),
                 record.hull.toValue(versioned: true),
                 __GesModels614175444c65c71a.present(record.icon, { .text($0) }),
-            ])
+            ], UnitDisplayAbsentable)
         }
 
         static func readUnitDisplay(_ value: GesValue, _ path: String) throws(GesWireError) -> UnitDisplay {
@@ -952,6 +956,27 @@ extension StoreModel {
                 return current
             }
             return .record(typeName: name, keys: names, values: values)
+        }
+
+        // A Record without its absent optional fields, as the host keeps a state; the values themselves when none is absent.
+        static func present(_ name: String, _ names: [String], _ values: [GesValue], _ absentable: [Int]) -> GesValue {
+            var absent = 0
+            for index in absentable where values[index].isNothing { absent += 1 }
+            if absent == 0 { return .record(typeName: name, keys: names, values: values) }
+            var keys: [String] = []
+            var kept: [GesValue] = []
+            keys.reserveCapacity(values.count - absent)
+            kept.reserveCapacity(values.count - absent)
+            var next = 0
+            for index in values.indices {
+                if next < absentable.count, absentable[next] == index {
+                    next += 1
+                    if values[index].isNothing { continue }
+                }
+                keys.append(names[index])
+                kept.append(values[index])
+            }
+            return .record(typeName: name, keys: keys, values: kept)
         }
 
         // The fields of a Record of the schema, or of a Map whose keys are all fields of it.

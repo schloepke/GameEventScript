@@ -39,6 +39,15 @@ public sealed class HostDataReadBenchmarkTests
         handle @Bot of :Body with id :Number integer between 0 and 65535
         """;
 
+    // A part whose state has many optional fields, of which a frame sets two, as Doctrine's views hold optional handles.
+    private const string SparseRead = "let sum be body.speed + body.heading + body.slot1";
+
+    private static readonly string PartSchemas = "schema :Part as {\n  speed: :Number between 0 and 100000 step 0.01\n  heading: :Number between 0 and 360 step 0.01\n"
+        + string.Concat(Enumerable.Range(1, SlotCount).Select(slot => $"  slot{slot}: :Number between 0 and 1000 step 0.01 optional\n"))
+        + "}\nhandle @Part of :Part with id :Number integer between 0 and 65535\n";
+
+    private const int SlotCount = 20;
+
     private const string Records = """
         record :Vec as { x: :Number default 0, y: :Number default 0 }
         record :Body as {
@@ -57,6 +66,8 @@ public sealed class HostDataReadBenchmarkTests
         [ReadPath.External] = 64,
         [ReadPath.Resolver] = 5_600,
         [ReadPath.Model] = 1_700,
+        [ReadPath.SparseResolver] = 4_500,
+        [ReadPath.SparseModel] = 1_650,
         [ReadPath.Store] = 780,
         [ReadPath.Argument] = 0,
     };
@@ -66,6 +77,8 @@ public sealed class HostDataReadBenchmarkTests
         External,
         Resolver,
         Model,
+        SparseResolver,
+        SparseModel,
         Store,
         Argument,
     }
@@ -146,6 +159,9 @@ public sealed class HostDataReadBenchmarkTests
             case ReadPath.Resolver or ReadPath.Model:
                 parameter = "body as @Bot";
                 break;
+            case ReadPath.SparseResolver or ReadPath.SparseModel:
+                parameter = "body as @Part";
+                break;
             case ReadPath.Store:
                 lines.Add(Records);
                 lines.Add("handle @Bot of :Body with id :Number integer between 0 and 65535");
@@ -159,14 +175,17 @@ public sealed class HostDataReadBenchmarkTests
                 break;
         }
 
-        lines.Add($"on Probe({parameter}) {{ {Read}\nemit Out(value: sum) }}");
+        var read = Sparse(path) ? SparseRead : Read;
+        lines.Add($"on Probe({parameter}) {{ {read}\nemit Out(value: sum) }}");
         for (var index = 0; index < handlers; index++)
         {
-            lines.Add(reads ? $"on Read({parameter}) {{ {Read}\nif sum < 0 {{ emit Out(value: sum) }} }}" : $"on Read({parameter}) {{ if 1 < 0 {{ emit Out(value: 0) }} }}");
+            lines.Add(reads ? $"on Read({parameter}) {{ {read}\nif sum < 0 {{ emit Out(value: sum) }} }}" : $"on Read({parameter}) {{ if 1 < 0 {{ emit Out(value: 0) }} }}");
         }
 
         return string.Join('\n', lines);
     }
+
+    private static bool Sparse(ReadPath path) => path is ReadPath.SparseResolver or ReadPath.SparseModel;
 
     private readonly record struct Sample(long Ticks, long Bytes);
 
@@ -188,6 +207,14 @@ public sealed class HostDataReadBenchmarkTests
                 resolver.Model = path == ReadPath.Model ? new BodyModel(bot.Resolved.State!.Public.Hash) : null;
                 hostBuilder.WithHandleResolver(bot, resolver);
                 break;
+            case ReadPath.SparseResolver or ReadPath.SparseModel:
+                var parts = GesSchemaSet.Parse([new GesSchemaSource("parts.gess", PartSchemas)]);
+                var part = parts.HandleTypes.Single(type => type.Name == "Part");
+                builder.WithHandleTypes(parts.HandleTypes, GesHandleAccess.Unknown);
+                resolver.Part = path == ReadPath.SparseModel ? new PartModel(part.Resolved.State!.Public.Hash) : null;
+                resolver.Sparse = true;
+                hostBuilder.WithHandleResolver(part, resolver);
+                break;
         }
 
         var program = builder.AddScript(Script(path, handlers, reads)).Compile();
@@ -196,13 +223,13 @@ public sealed class HostDataReadBenchmarkTests
         Assert.AreEqual(GesStartState.Ready, host.Start().State);
         var output = new Out();
         host.Subscribe(GesMessageSignature.Create("Out", ["value"]), output);
-        var handle = GesHandle.Create("Bot", GesValue.GesInteger(1));
+        var handle = GesHandle.Create(Sparse(path) ? "Part" : "Bot", GesValue.GesInteger(1));
         long tick = 0;
 
         GesValue Argument() => path switch
         {
             ReadPath.External => GesValue.GesExternal(external),
-            ReadPath.Resolver or ReadPath.Model or ReadPath.Store => GesValue.GesHandle(handle),
+            ReadPath.Resolver or ReadPath.Model or ReadPath.SparseResolver or ReadPath.SparseModel or ReadPath.Store => GesValue.GesHandle(handle),
             _ => Body(tick, energy: true),
         };
 
@@ -225,7 +252,8 @@ public sealed class HostDataReadBenchmarkTests
 
         Frame("Probe");
         var state = State(tick);
-        CollectionAssert.AreEqual(new[] { state.X + state.Y + state.Speed + state.Heading + (state.Speed * 2) }, output.Values, $"{path}: {string.Join(", ", output.Values)} at tick {tick}");
+        var expected = Sparse(path) ? state.Speed + state.Heading + state.X : state.X + state.Y + state.Speed + state.Heading + (state.Speed * 2);
+        CollectionAssert.AreEqual(new[] { expected }, output.Values, $"{path}: {string.Join(", ", output.Values)} at tick {tick}");
         for (var frame = 0; frame < WarmupFrames; frame++) Frame("Read");
         var bytes = GC.GetAllocatedBytesForCurrentThread();
         var start = Stopwatch.GetTimestamp();
@@ -261,9 +289,19 @@ public sealed class HostDataReadBenchmarkTests
 
         public BodyModel? Model { get; set; }
 
+        public PartModel? Part { get; set; }
+
+        public bool Sparse { get; set; }
+
         public void Resolve(GesHandleResolveCall call)
         {
-            if (Model is { } model)
+            if (Part is { } part)
+            {
+                part.Tick = Tick;
+                call.SetState(part);
+            }
+            else if (Sparse) call.SetState(PartRecord(Tick));
+            else if (Model is { } model)
             {
                 model.Tick = Tick;
                 call.SetState(model);
@@ -286,6 +324,61 @@ public sealed class HostDataReadBenchmarkTests
         public GesValue ToGesValue() => Body(Tick, energy: true);
 
         public GesValue ToStoredValue() => Body(Tick);
+    }
+
+    // The stored fields of a part that are set: speed, heading and the first two slots.
+    private static GesValue PartRecord(long tick)
+    {
+        var (x, y, speed, heading) = State(tick);
+        return GesValue.GesRecord(
+            "Part", ("speed", GesValue.GesFloat(speed)), ("heading", GesValue.GesFloat(heading)), ("slot1", GesValue.GesFloat(x)), ("slot2", GesValue.GesFloat(y)));
+    }
+
+    // A model as generated code holds it: one value per field, the absent slots nothing, left out of its Record.
+    private sealed class PartModel(ulong hash) : IGesModel
+    {
+        private static readonly string[] Names = ["speed", "heading", .. Enumerable.Range(1, SlotCount).Select(slot => "slot" + slot)];
+
+        private static readonly int[] Absentable = [.. Enumerable.Range(2, SlotCount)];
+
+        public long Tick { get; set; }
+
+        public string SchemaName => "Part";
+
+        public ulong SchemaHash => hash;
+
+        public GesValue ToGesValue()
+        {
+            var (x, y, speed, heading) = State(Tick);
+            var values = new GesValue[Names.Length];
+            values[0] = GesValue.GesFloat(speed);
+            values[1] = GesValue.GesFloat(heading);
+            values[2] = GesValue.GesFloat(x);
+            values[3] = GesValue.GesFloat(y);
+            for (var index = 4; index < values.Length; index++) values[index] = GesValue.GesNothing();
+            return Present(values);
+        }
+
+        public GesValue ToStoredValue() => ToGesValue();
+
+        // The generated helper: the Record without its absent optional fields.
+        private static GesValue Present(GesValue[] values)
+        {
+            var absent = 0;
+            foreach (var index in Absentable)
+                if (values[index].IsNothing) absent++;
+            if (absent == 0) return GesValue.GesRecord("Part", Names, values);
+            var keys = new string[values.Length - absent];
+            var kept = new GesValue[keys.Length];
+            for (int index = 0, target = 0, next = 0; index < values.Length; index++)
+            {
+                if (next < Absentable.Length && Absentable[next] == index && values[Absentable[next++]].IsNothing) continue;
+                keys[target] = Names[index];
+                kept[target++] = values[index];
+            }
+
+            return GesValue.GesRecord("Part", keys, kept);
+        }
     }
 
     private sealed class VecValue : IGesExternalValue

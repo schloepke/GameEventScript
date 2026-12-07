@@ -960,21 +960,31 @@ enum GesSwiftModelEmitter {
             let arguments = argumentList.joined(separator: ", ")
             if schema {
                 // A stored value leaves out the computed fields at every depth, as a store keeps the record.
+                let absentable = GesModelPlanner.absentable(type, fields)
+
+                func record(_ keyList: String) -> String {
+                    absentable.isEmpty ? ".record(typeName: \(typeLiteral), keys: \(keyList), values: values)" : "present(\(typeLiteral), \(keyList), values, \(type.name)Absentable)"
+                }
+
+                if !absentable.isEmpty {
+                    code.line("static let \(type.name)Absentable = [\(absentable.map(String.init).joined(separator: ", "))]")
+                    code.blank()
+                }
                 code.open("static func value(_ record: \(type.name), stored: Bool) -> GesValue {")
                 if type.computed.isEmpty {
-                    code.line(".record(typeName: \(typeLiteral), keys: \(keys), values: [")
+                    code.line(absentable.isEmpty ? ".record(typeName: \(typeLiteral), keys: \(keys), values: [" : "present(\(typeLiteral), \(keys), [")
                     for field in fields { code.line("    " + encode(field.value, type.name, "record." + member(field.base), name, support, plain: true, stored: "stored") + ",") }
-                    code.line("])")
+                    code.line(absentable.isEmpty ? "])" : "], \(type.name)Absentable)")
                 } else {
                     // One array of the exact size, without a second one for the computed fields.
                     code.line("var values: [GesValue] = []")
                     code.line("values.reserveCapacity(stored ? \(fields.count) : \(fields.count + type.computed.count))")
                     for field in fields { code.line("values.append(" + encode(field.value, type.name, "record." + member(field.base), name, support, plain: true, stored: "stored") + ")") }
-                    code.line("if stored { return .record(typeName: \(typeLiteral), keys: \(names), values: values) }")
+                    code.line("if stored { return \(record(names)) }")
                     for field in type.computed {
                         code.line("values.append(\(computed.helper).gesValue(\(computed.valueOf("record", type.name, field)), .\(field.kind == .quantity || field.isSpatial ? field.unit.rawValue : "none")))")
                     }
-                    code.line("return .record(typeName: \(typeLiteral), keys: \(keys), values: values)")
+                    code.line("return \(record(keys))")
                 }
                 code.close()
                 code.blank()
@@ -1052,6 +1062,29 @@ enum GesSwiftModelEmitter {
             code.close()
         }
         if layout.types.contains(where: { $0.kind != .schema }) { messageHelpers(&code) }
+        if layout.types.contains(where: { !GesModelPlanner.absentable($0, GesModelPlanner.fields($0)).isEmpty }) {
+            code.blank()
+            code.line("// A Record without its absent optional fields, as the host keeps a state; the values themselves when none is absent.")
+            code.open("static func present(_ name: String, _ names: [String], _ values: [GesValue], _ absentable: [Int]) -> GesValue {")
+            code.line("var absent = 0")
+            code.line("for index in absentable where values[index].isNothing { absent += 1 }")
+            code.line("if absent == 0 { return .record(typeName: name, keys: names, values: values) }")
+            code.line("var keys: [String] = []")
+            code.line("var kept: [GesValue] = []")
+            code.line("keys.reserveCapacity(values.count - absent)")
+            code.line("kept.reserveCapacity(values.count - absent)")
+            code.line("var next = 0")
+            code.open("for index in values.indices {")
+            code.open("if next < absentable.count, absentable[next] == index {")
+            code.line("next += 1")
+            code.line("if values[index].isNothing { continue }")
+            code.close()
+            code.line("keys.append(names[index])")
+            code.line("kept.append(values[index])")
+            code.close()
+            code.line("return .record(typeName: name, keys: keys, values: kept)")
+            code.close()
+        }
         code.blank()
         code.line("// The fields of a Record of the schema, or of a Map whose keys are all fields of it.")
         code.open("static func recordFields(_ value: GesValue, _ name: String, _ names: [String]) -> GesValueMap? {")

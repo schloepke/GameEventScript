@@ -184,6 +184,17 @@ internal static partial class GesModelPlanner
         return fields;
     }
 
+    // The indexes of a schema's optional fields, which its GES value leaves out while they are absent, as the host keeps a
+    // state; empty for sets and messages, whose arguments stay in place.
+    internal static List<int> Absentable(GesModelType type, List<GesModelPlanField> fields)
+    {
+        var indexes = new List<int>();
+        if (type.Kind != GesSchemaKind.Schema) return indexes;
+        for (var index = 0; index < fields.Count; index++)
+            if (fields[index].Field.Optional && !fields[index].Tag) indexes.Add(index);
+        return indexes;
+    }
+
     private static GesModelPlanValue Value(GesModelValue model, string name, string label)
     {
         if (model.Kind == GesModelKind.Union)

@@ -1641,6 +1641,8 @@ extension RolesBound {
 
         static let BotViewKeys = BotViewFields + ["fit", "pace", "traced"]
 
+        static let BotViewAbsentable = [11]
+
         static func value(_ record: BotView, stored: Bool) -> GesValue {
             var values: [GesValue] = []
             values.reserveCapacity(stored ? 23 : 26)
@@ -1667,11 +1669,11 @@ extension RolesBound {
             values.append(__GesModelValues50c3c3e7054686ea.value(record.status))
             values.append(.list(record.ranks.map { __GesModelValues50c3c3e7054686ea.value($0) }))
             values.append(.list(record.hints.map { __GesModels50c3c3e7054686ea.tag($0.rawValue) }))
-            if stored { return .record(typeName: "BotView", keys: BotViewFields, values: values) }
+            if stored { return present("BotView", BotViewFields, values, BotViewAbsentable) }
             values.append(GesComputed.gesValue(GesComputed.read(record.fit), .none))
             values.append(GesComputed.gesValue(GesComputed.read(record.pace), .meterPerSecond))
             values.append(GesComputed.gesValue(GesComputed.read(record.traced), .none))
-            return .record(typeName: "BotView", keys: BotViewKeys, values: values)
+            return present("BotView", BotViewKeys, values, BotViewAbsentable)
         }
 
         static func readBotView(_ value: GesValue, _ path: String) throws(GesWireError) -> BotView {
@@ -1795,13 +1797,15 @@ extension RolesBound {
 
         static let GearPresetFields = ["label", "side", "weight", "grade"]
 
+        static let GearPresetAbsentable = [0, 1, 2, 3]
+
         static func value(_ record: GearPreset, stored: Bool) -> GesValue {
-            .record(typeName: "GearPreset", keys: GearPresetFields, values: [
+            present("GearPreset", GearPresetFields, [
                 __GesModels50c3c3e7054686ea.present(record.label, { .text($0) }),
                 __GesModels50c3c3e7054686ea.present(record.side, { __GesModels50c3c3e7054686ea.tag($0.rawValue) }),
                 __GesModels50c3c3e7054686ea.present(record.weight, { .float($0, unit: .kilogram) }),
                 __GesModels50c3c3e7054686ea.present(record.grade, { __GesModels50c3c3e7054686ea.tag($0.rawValue) }),
-            ])
+            ], GearPresetAbsentable)
         }
 
         static func readGearPreset(_ value: GesValue, _ path: String) throws(GesWireError) -> GearPreset {
@@ -1830,14 +1834,16 @@ extension RolesBound {
 
         static let GearViewFields = ["slot", "label", "side", "weight", "grade"]
 
+        static let GearViewAbsentable = [2]
+
         static func value(_ record: GearView, stored: Bool) -> GesValue {
-            .record(typeName: "GearView", keys: GearViewFields, values: [
+            present("GearView", GearViewFields, [
                 .integer(Int64(record.slot), unit: .none),
                 .text(record.label),
                 __GesModels50c3c3e7054686ea.present(record.side, { __GesModels50c3c3e7054686ea.tag($0.rawValue) }),
                 .float(record.weight, unit: .kilogram),
                 __GesModels50c3c3e7054686ea.tag(record.grade.rawValue),
-            ])
+            ], GearViewAbsentable)
         }
 
         static func readGearView(_ value: GesValue, _ path: String) throws(GesWireError) -> GearView {
@@ -1919,8 +1925,10 @@ extension RolesBound {
 
         static let Panel_ReportFields = ["title", "status", "load", "spot", "note", "entries", "reading", "alarms"]
 
+        static let Panel_ReportAbsentable = [4]
+
         static func value(_ record: Panel_Report, stored: Bool) -> GesValue {
-            .record(typeName: "Panel_Report", keys: Panel_ReportFields, values: [
+            present("Panel_Report", Panel_ReportFields, [
                 .text(record.title),
                 __GesModels50c3c3e7054686ea.tag(record.status.rawValue),
                 .float(record.load, unit: .watt),
@@ -1929,7 +1937,7 @@ extension RolesBound {
                 .list(record.entries.map { (stored ? $0.toStoredValue() : $0.toGesValue()) }),
                 __GesModels50c3c3e7054686ea.present(record.reading, { __GesModelValues50c3c3e7054686ea.value($0) }),
                 __GesModelValues50c3c3e7054686ea.value(record.alarms),
-            ])
+            ], Panel_ReportAbsentable)
         }
 
         static func readPanel_Report(_ value: GesValue, _ path: String) throws(GesWireError) -> Panel_Report {
@@ -1991,6 +1999,8 @@ extension RolesBound {
 
         static let RadarEchoKeys = RadarEchoFields + ["depth"]
 
+        static let RadarEchoAbsentable = [3, 4]
+
         static func value(_ record: RadarEcho, stored: Bool) -> GesValue {
             var values: [GesValue] = []
             values.reserveCapacity(stored ? 7 : 8)
@@ -2001,9 +2011,9 @@ extension RolesBound {
             values.append(__GesModels50c3c3e7054686ea.present(record.lead, { __GesModels50c3c3e7054686ea.tag($0.rawValue) }))
             values.append(.boolean(record.active))
             values.append(.percentage(record.strength))
-            if stored { return .record(typeName: "RadarEcho", keys: RadarEchoFields, values: values) }
+            if stored { return present("RadarEcho", RadarEchoFields, values, RadarEchoAbsentable) }
             values.append(GesComputed.gesValue(GesComputed.read(record.depth), .meter))
-            return .record(typeName: "RadarEcho", keys: RadarEchoKeys, values: values)
+            return present("RadarEcho", RadarEchoKeys, values, RadarEchoAbsentable)
         }
 
         static func readRadarEcho(_ value: GesValue, _ path: String) throws(GesWireError) -> RadarEcho {
@@ -2045,15 +2055,17 @@ extension RolesBound {
 
         static let RadarViewFields = ["range", "reach", "contacts", "side", "lead", "active"]
 
+        static let RadarViewAbsentable = [3, 4]
+
         static func value(_ record: RadarView, stored: Bool) -> GesValue {
-            .record(typeName: "RadarView", keys: RadarViewFields, values: [
+            present("RadarView", RadarViewFields, [
                 .float(record.range, unit: .meter),
                 .float(record.reach, unit: .meter),
                 .list(record.contacts.map { .integer(Int64($0), unit: .none) }),
                 __GesModels50c3c3e7054686ea.present(record.side, { __GesModels50c3c3e7054686ea.tag($0.rawValue) }),
                 __GesModels50c3c3e7054686ea.present(record.lead, { __GesModels50c3c3e7054686ea.tag($0.rawValue) }),
                 .boolean(record.active),
-            ])
+            ], RadarViewAbsentable)
         }
 
         static func readRadarView(_ value: GesValue, _ path: String) throws(GesWireError) -> RadarView {
@@ -2092,14 +2104,16 @@ extension RolesBound {
 
         static let RigFields = ["note", "level", "spare", "tuning", "slot"]
 
+        static let RigAbsentable = [0]
+
         static func value(_ record: Rig, stored: Bool) -> GesValue {
-            .record(typeName: "Rig", keys: RigFields, values: [
+            present("Rig", RigFields, [
                 __GesModels50c3c3e7054686ea.present(record.note, { .text($0) }),
                 .integer(Int64(record.level), unit: .none),
                 (stored ? record.spare.toStoredValue() : record.spare.toGesValue()),
                 (stored ? record.tuning.toStoredValue() : record.tuning.toGesValue()),
                 .integer(Int64(record.slot), unit: .none),
-            ])
+            ], RigAbsentable)
         }
 
         static func readRig(_ value: GesValue, _ path: String) throws(GesWireError) -> Rig {
@@ -2173,8 +2187,10 @@ extension RolesBound {
             nonisolated(unsafe) static let boost: GesValue = Tuning(gain: 1.5, mode: .hard, limit: 2000).toGesValue()
         }
 
+        static let WorldViewAbsentable = [4, 6, 7]
+
         static func value(_ record: WorldView, stored: Bool) -> GesValue {
-            .record(typeName: "WorldView", keys: WorldViewFields, values: [
+            present("WorldView", WorldViewFields, [
                 .integer(Int64(record.tick), unit: .none),
                 .float(record.time, unit: .second),
                 record.arena.value(unit: .meter),
@@ -2186,7 +2202,7 @@ extension RolesBound {
                 (stored ? record.rig.toStoredValue() : record.rig.toGesValue()),
                 (stored ? record.tuning.toStoredValue() : record.tuning.toGesValue()),
                 (stored ? record.boost.toStoredValue() : record.boost.toGesValue()),
-            ])
+            ], WorldViewAbsentable)
         }
 
         static func readWorldView(_ value: GesValue, _ path: String) throws(GesWireError) -> WorldView {
@@ -2264,6 +2280,27 @@ extension RolesBound {
                 let field1 = __GesModels50c3c3e7054686ea.tag(fields.get("hull") ?? __GesModels50c3c3e7054686ea.tag("light")).flatMap(World_Body.HullTag.init(rawValue:))
             else { return nil }
             return World_Body(mass: field0, hull: field1)
+        }
+
+        // A Record without its absent optional fields, as the host keeps a state; the values themselves when none is absent.
+        static func present(_ name: String, _ names: [String], _ values: [GesValue], _ absentable: [Int]) -> GesValue {
+            var absent = 0
+            for index in absentable where values[index].isNothing { absent += 1 }
+            if absent == 0 { return .record(typeName: name, keys: names, values: values) }
+            var keys: [String] = []
+            var kept: [GesValue] = []
+            keys.reserveCapacity(values.count - absent)
+            kept.reserveCapacity(values.count - absent)
+            var next = 0
+            for index in values.indices {
+                if next < absentable.count, absentable[next] == index {
+                    next += 1
+                    if values[index].isNothing { continue }
+                }
+                keys.append(names[index])
+                kept.append(values[index])
+            }
+            return .record(typeName: name, keys: keys, values: kept)
         }
 
         // The fields of a Record of the schema, or of a Map whose keys are all fields of it.

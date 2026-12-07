@@ -989,12 +989,22 @@ internal static partial class GesSwiftModelEmitter
             if (schema)
             {
                 // A stored value leaves out the computed fields at every depth, as a store keeps the record.
+                var absentable = GesModelPlanner.Absentable(type, fields);
+                string Record(string keyList, string values) => absentable.Count == 0
+                    ? $".record(typeName: {typeLiteral}, keys: {keyList}, values: {values})"
+                    : $"present({typeLiteral}, {keyList}, {values}, {type.Name}Absentable)";
+                if (absentable.Count > 0)
+                {
+                    code.Line($"static let {type.Name}Absentable = [{string.Join(", ", absentable.ConvertAll(index => index.ToString(CultureInfo.InvariantCulture)))}]");
+                    code.Blank();
+                }
+
                 code.Open($"static func value(_ record: {type.Name}, stored: Bool) -> GesValue {{");
                 if (type.Computed.Length == 0)
                 {
-                    code.Line($".record(typeName: {typeLiteral}, keys: {keys}, values: [");
+                    code.Line(absentable.Count == 0 ? $".record(typeName: {typeLiteral}, keys: {keys}, values: [" : $"present({typeLiteral}, {keys}, [");
                     foreach (var field in fields) code.Line("    " + Encode(field.Value, type.Name, "record." + Member(field.Base), name, support, plain: true, stored: "stored") + ",");
-                    code.Line("])");
+                    code.Line(absentable.Count == 0 ? "])" : $"], {type.Name}Absentable)");
                 }
                 else
                 {
@@ -1003,10 +1013,10 @@ internal static partial class GesSwiftModelEmitter
                     code.Line("var values: [GesValue] = []");
                     code.Line($"values.reserveCapacity(stored ? {count} : {(fields.Count + type.Computed.Length).ToString(CultureInfo.InvariantCulture)})");
                     foreach (var field in fields) code.Line("values.append(" + Encode(field.Value, type.Name, "record." + Member(field.Base), name, support, plain: true, stored: "stored") + ")");
-                    code.Line($"if stored {{ return .record(typeName: {typeLiteral}, keys: {names}, values: values) }}");
+                    code.Line($"if stored {{ return {Record(names, "values")} }}");
                     foreach (var field in type.Computed)
                         code.Line($"values.append({computed.HelperName}.gesValue({computed.ValueOf("record", type.Name, field)}, .{(field.Kind == GesSchemaTypeKind.Quantity || field.IsSpatial ? field.Unit.ToTypeName() : "none")}))");
-                    code.Line($"return .record(typeName: {typeLiteral}, keys: {keys}, values: values)");
+                    code.Line($"return {Record(keys, "values")}");
                 }
 
                 code.Close();
@@ -1099,6 +1109,31 @@ internal static partial class GesSwiftModelEmitter
         }
 
         if (layout.Types.Exists(type => type.Kind != GesSchemaKind.Schema)) MessageHelpers(code);
+
+        if (layout.Types.Exists(type => GesModelPlanner.Absentable(type, GesModelPlanner.Fields(type)).Count > 0))
+        {
+            code.Blank();
+            code.Line("// A Record without its absent optional fields, as the host keeps a state; the values themselves when none is absent.");
+            code.Open("static func present(_ name: String, _ names: [String], _ values: [GesValue], _ absentable: [Int]) -> GesValue {");
+            code.Line("var absent = 0");
+            code.Line("for index in absentable where values[index].isNothing { absent += 1 }");
+            code.Line("if absent == 0 { return .record(typeName: name, keys: names, values: values) }");
+            code.Line("var keys: [String] = []");
+            code.Line("var kept: [GesValue] = []");
+            code.Line("keys.reserveCapacity(values.count - absent)");
+            code.Line("kept.reserveCapacity(values.count - absent)");
+            code.Line("var next = 0");
+            code.Open("for index in values.indices {");
+            code.Open("if next < absentable.count, absentable[next] == index {");
+            code.Line("next += 1");
+            code.Line("if values[index].isNothing { continue }");
+            code.Close();
+            code.Line("keys.append(names[index])");
+            code.Line("kept.append(values[index])");
+            code.Close();
+            code.Line("return .record(typeName: name, keys: keys, values: kept)");
+            code.Close();
+        }
 
         code.Blank();
         code.Line("// The fields of a Record of the schema, or of a Map whose keys are all fields of it.");

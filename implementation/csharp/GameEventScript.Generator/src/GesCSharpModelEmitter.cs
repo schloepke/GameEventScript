@@ -1202,6 +1202,16 @@ internal static partial class GesCSharpModelEmitter
             {
                 // One statement per field, so that the pattern variables of optional fields stay apart.
                 // A stored value leaves out the computed fields at every depth, as a store keeps the record.
+                var absentable = GesModelPlanner.Absentable(type, fields);
+                string Record(string keys) => absentable.Count == 0
+                    ? $"GesValue.GesRecord({GesSchemaPlanner.Literal(type.Name, false)}, {keys}, values)"
+                    : $"Present({GesSchemaPlanner.Literal(type.Name, false)}, {keys}, values, {type.Name}Absentable)";
+                if (absentable.Count > 0)
+                {
+                    code.Line($"private static readonly int[] {type.Name}Absentable = {{ {string.Join(", ", absentable.ConvertAll(index => index.ToString(CultureInfo.InvariantCulture)))} }};");
+                    code.Blank();
+                }
+
                 code.Line($"internal static GesValue Value({record} record, bool stored)");
                 code.Open("{");
                 var count = fields.Count.ToString(CultureInfo.InvariantCulture);
@@ -1211,10 +1221,10 @@ internal static partial class GesCSharpModelEmitter
                     code.Line($"values[{Depth(index)}] = {Encode(fields[index].Value, type.Name, "record." + fields[index].Base, qualifier, support, plain: true, pattern: "value" + Depth(index) + "_", stored: "stored")};");
 
                 // A value also carries the computed fields, as decoding the record's bytes gives them; reading ignores them.
-                if (type.Computed.Length == 0) code.Line($"return GesValue.GesRecord({GesSchemaPlanner.Literal(type.Name, false)}, {names}, values);");
+                if (type.Computed.Length == 0) code.Line($"return {Record(names)};");
                 else
                 {
-                    code.Line($"if (stored) return GesValue.GesRecord({GesSchemaPlanner.Literal(type.Name, false)}, {names}, values);");
+                    code.Line($"if (stored) return {Record(names)};");
                     for (var index = 0; index < type.Computed.Length; index++)
                     {
                         var field = type.Computed[index];
@@ -1224,7 +1234,7 @@ internal static partial class GesCSharpModelEmitter
 
                     var keyNames = fields.ConvertAll(field => GesSchemaPlanner.Literal(field.Field.Name, false));
                     foreach (var field in type.Computed) keyNames.Add(GesSchemaPlanner.Literal(field.Name, false));
-                    code.Line($"return GesValue.GesRecord({GesSchemaPlanner.Literal(type.Name, false)}, new[] {{ {string.Join(", ", keyNames)} }}, values);");
+                    code.Line($"return {Record($"new[] {{ {string.Join(", ", keyNames)} }}")};");
                 }
 
                 code.Close();
@@ -1312,6 +1322,28 @@ internal static partial class GesCSharpModelEmitter
             code.Line("values[index] = current;");
             code.Close();
             code.Line("return GesValue.GesRecord(name, names, values);");
+            code.Close();
+        }
+
+        if (layout.Types.Exists(type => GesModelPlanner.Absentable(type, GesModelPlanner.Fields(type)).Count > 0))
+        {
+            code.Blank();
+            code.Line("// A Record without its absent optional fields, as the host keeps a state; the values themselves when none is absent.");
+            code.Line("private static GesValue Present(string name, string[] names, GesValue[] values, int[] absentable)");
+            code.Open("{");
+            code.Line("var absent = 0;");
+            code.Line("foreach (var index in absentable)");
+            code.Line("    if (values[index].IsNothing) absent++;");
+            code.Line("if (absent == 0) return GesValue.GesRecord(name, names, values);");
+            code.Line("var keys = new string[values.Length - absent];");
+            code.Line("var kept = new GesValue[keys.Length];");
+            code.Line("for (int index = 0, target = 0, next = 0; index < values.Length; index++)");
+            code.Open("{");
+            code.Line("if (next < absentable.Length && absentable[next] == index && values[absentable[next++]].IsNothing) continue;");
+            code.Line("keys[target] = names[index];");
+            code.Line("kept[target++] = values[index];");
+            code.Close();
+            code.Line("return GesValue.GesRecord(name, keys, kept);");
             code.Close();
         }
 

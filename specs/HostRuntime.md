@@ -491,8 +491,9 @@ specifies.
 `GesModel`. The model must be of the state schema, of the read projection or of a projection between them, as a Record
 answer may be: its `SchemaName` names that schema and its `SchemaHash` must equal the hash the host's schema set has for
 it, otherwise the read fails with `runtime.invalidHandleState`. The host takes the model's `ToGesValue()` (Swift
-`toGesValue()`), which already holds the defaults and the computed fields, as the state without checking it, since
-generated code holds only values of its schema. A model of a wider schema is narrowed as a full state is, and versions
+`toGesValue()`), which already holds the defaults and the computed fields and leaves out absent optional fields as a
+state does, as the state without checking it, since generated code holds only values of its schema. A model written by
+hand follows the same form. A model of a wider schema is narrowed as a full state is, and versions
 follow the rules above. For a type `versioned by hash(#ges)` without a passed version the host computes the content
 hash of that value, a canonical encoding and a hash per answer; a resolver that knows the hash passes it instead.
 

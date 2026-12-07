@@ -1191,6 +1191,16 @@ enum GesCSharpModelEmitter {
             if schema {
                 // One statement per field, so that the pattern variables of optional fields stay apart.
                 // A stored value leaves out the computed fields at every depth, as a store keeps the record.
+                let absentable = GesModelPlanner.absentable(type, fields)
+
+                func recordValue(_ keys: String) -> String {
+                    absentable.isEmpty ? "GesValue.GesRecord(\(typeLiteral), \(keys), values)" : "Present(\(typeLiteral), \(keys), values, \(type.name)Absentable)"
+                }
+
+                if !absentable.isEmpty {
+                    code.line("private static readonly int[] \(type.name)Absentable = { \(absentable.map(String.init).joined(separator: ", ")) };")
+                    code.blank()
+                }
                 code.line("internal static GesValue Value(\(record) record, bool stored)")
                 code.open("{")
                 code.line(type.computed.isEmpty ? "var values = new GesValue[\(fields.count)];" : "var values = new GesValue[stored ? \(fields.count) : \(fields.count + type.computed.count)];")
@@ -1200,15 +1210,15 @@ enum GesCSharpModelEmitter {
 
                 // A value also carries the computed fields, as decoding the record's bytes gives them; reading ignores them.
                 if type.computed.isEmpty {
-                    code.line("return GesValue.GesRecord(\(typeLiteral), \(names), values);")
+                    code.line("return \(recordValue(names));")
                 } else {
-                    code.line("if (stored) return GesValue.GesRecord(\(typeLiteral), \(names), values);")
+                    code.line("if (stored) return \(recordValue(names));")
                     for (index, field) in type.computed.enumerated() {
                         let unit = unitName(field.kind == .quantity || field.isSpatial ? field.unit.rawValue : "none")
                         code.line("values[\(fields.count + index)] = \(computed.helper).ToGesValue(\(computed.valueOf("record", type.name, field)), \(unit));")
                     }
                     let keyNames = fields.map { literal($0.field.name) } + type.computed.map { literal($0.name) }
-                    code.line("return GesValue.GesRecord(\(typeLiteral), new[] { \(keyNames.joined(separator: ", ")) }, values);")
+                    code.line("return \(recordValue("new[] { \(keyNames.joined(separator: ", ")) }"));")
                 }
                 code.close()
                 code.blank()
@@ -1291,6 +1301,26 @@ enum GesCSharpModelEmitter {
             code.line("values[index] = current;")
             code.close()
             code.line("return GesValue.GesRecord(name, names, values);")
+            code.close()
+        }
+        if layout.types.contains(where: { !GesModelPlanner.absentable($0, GesModelPlanner.fields($0)).isEmpty }) {
+            code.blank()
+            code.line("// A Record without its absent optional fields, as the host keeps a state; the values themselves when none is absent.")
+            code.line("private static GesValue Present(string name, string[] names, GesValue[] values, int[] absentable)")
+            code.open("{")
+            code.line("var absent = 0;")
+            code.line("foreach (var index in absentable)")
+            code.line("    if (values[index].IsNothing) absent++;")
+            code.line("if (absent == 0) return GesValue.GesRecord(name, names, values);")
+            code.line("var keys = new string[values.Length - absent];")
+            code.line("var kept = new GesValue[keys.Length];")
+            code.line("for (int index = 0, target = 0, next = 0; index < values.Length; index++)")
+            code.open("{")
+            code.line("if (next < absentable.Length && absentable[next] == index && values[absentable[next++]].IsNothing) continue;")
+            code.line("keys[target] = names[index];")
+            code.line("kept[target++] = values[index];")
+            code.close()
+            code.line("return GesValue.GesRecord(name, keys, kept);")
             code.close()
         }
         code.blank()

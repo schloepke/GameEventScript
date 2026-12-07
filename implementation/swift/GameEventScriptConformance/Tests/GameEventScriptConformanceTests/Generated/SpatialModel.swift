@@ -517,6 +517,8 @@ extension SpatialModel {
 
         static let GroundKeys = GroundFields + ["size", "bounds", "middle", "area", "diagonal", "shifted", "moved", "drifting", "half", "back", "span", "around", "zone", "ring", "reach", "outline", "path", "fence", "corners", "pick"]
 
+        static let GroundAbsentable = [2]
+
         static func value(_ record: Ground, stored: Bool) -> GesValue {
             var values: [GesValue] = []
             values.reserveCapacity(stored ? 5 : 25)
@@ -525,7 +527,7 @@ extension SpatialModel {
             values.append(__GesModels8e3847bedb6a3e80.present(record.drift, { $0.value(unit: .meter) }))
             values.append(.list(record.marks.map { $0.value(unit: .meter) }))
             values.append(.list(record.posts.map { (stored ? $0.toStoredValue() : $0.toGesValue()) }))
-            if stored { return .record(typeName: "Ground", keys: GroundFields, values: values) }
+            if stored { return present("Ground", GroundFields, values, GroundAbsentable) }
             values.append(GesComputed.gesValue(record.__size(), .meter))
             values.append(GesComputed.gesValue(record.__bounds(), .meter))
             values.append(GesComputed.gesValue(record.__middle(), .meter))
@@ -546,7 +548,7 @@ extension SpatialModel {
             values.append(GesComputed.gesValue(record.__fence(), .meter))
             values.append(GesComputed.gesValue(record.__corners(), .none))
             values.append(GesComputed.gesValue(record.__pick(), .meter))
-            return .record(typeName: "Ground", keys: GroundKeys, values: values)
+            return present("Ground", GroundKeys, values, GroundAbsentable)
         }
 
         static func readGround(_ value: GesValue, _ path: String) throws(GesWireError) -> Ground {
@@ -601,6 +603,27 @@ extension SpatialModel {
                 let field1 = __GesModels8e3847bedb6a3e80.number(fields.get("y") ?? .nothing, .meter)
             else { return nil }
             return Post(x: field0, y: field1)
+        }
+
+        // A Record without its absent optional fields, as the host keeps a state; the values themselves when none is absent.
+        static func present(_ name: String, _ names: [String], _ values: [GesValue], _ absentable: [Int]) -> GesValue {
+            var absent = 0
+            for index in absentable where values[index].isNothing { absent += 1 }
+            if absent == 0 { return .record(typeName: name, keys: names, values: values) }
+            var keys: [String] = []
+            var kept: [GesValue] = []
+            keys.reserveCapacity(values.count - absent)
+            kept.reserveCapacity(values.count - absent)
+            var next = 0
+            for index in values.indices {
+                if next < absentable.count, absentable[next] == index {
+                    next += 1
+                    if values[index].isNothing { continue }
+                }
+                keys.append(names[index])
+                kept.append(values[index])
+            }
+            return .record(typeName: name, keys: keys, values: kept)
         }
 
         // The fields of a Record of the schema, or of a Map whose keys are all fields of it.

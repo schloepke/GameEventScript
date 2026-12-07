@@ -83,6 +83,13 @@ enum GesModelPlanner {
         return fields
     }
 
+    // The indexes of a schema's optional fields, which its GES value leaves out while they are absent, as the host keeps a
+    // state; empty for sets and messages, whose arguments stay in place.
+    static func absentable(_ type: GesModelType, _ fields: [GesModelPlanField]) -> [Int] {
+        guard type.kind == .schema else { return [] }
+        return fields.indices.filter { fields[$0].field.optional && !fields[$0].tag }
+    }
+
     private static func value(_ model: GesModelValue, _ name: String, _ label: String) -> GesModelPlanValue {
         if model.kind == .union {
             let present = model.alternatives.filter { $0.value.kind != .nothing }

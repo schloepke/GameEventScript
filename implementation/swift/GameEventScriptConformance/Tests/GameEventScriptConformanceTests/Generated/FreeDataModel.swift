@@ -302,8 +302,10 @@ extension FreeDataModel {
     enum __GesModelValuesde0f9d8828ecec6c {
         static let ProgramFields = ["script", "extra", "layers", "pick", "data", "args", "steps"]
 
+        static let ProgramAbsentable = [1]
+
         static func value(_ record: Program, stored: Bool) -> GesValue {
-            .record(typeName: "Program", keys: ProgramFields, values: [
+            present("Program", ProgramFields, [
                 .text(record.script),
                 __GesModelsde0f9d8828ecec6c.present(record.extra, { $0.toValue() }),
                 .list(record.layers.map { $0.toValue() }),
@@ -311,7 +313,7 @@ extension FreeDataModel {
                 record.data.toValue(),
                 record.args.toValue(),
                 .list(record.steps.map { .integer(Int64($0), unit: .none) }),
-            ])
+            ], ProgramAbsentable)
         }
 
         static func readProgram(_ value: GesValue, _ path: String) throws(GesWireError) -> Program {
@@ -362,12 +364,14 @@ extension FreeDataModel {
 
         static let SceneFields = ["name", "notes", "programs"]
 
+        static let SceneAbsentable = [1]
+
         static func value(_ record: Scene, stored: Bool) -> GesValue {
-            .record(typeName: "Scene", keys: SceneFields, values: [
+            present("Scene", SceneFields, [
                 .text(record.name),
                 __GesModelsde0f9d8828ecec6c.present(record.notes, { $0.toValue() }),
                 .list(record.programs.map { (stored ? $0.toStoredValue() : $0.toGesValue()) }),
-            ])
+            ], SceneAbsentable)
         }
 
         static func readScene(_ value: GesValue, _ path: String) throws(GesWireError) -> Scene {
@@ -389,6 +393,27 @@ extension FreeDataModel {
                 let field2 = __GesModelsde0f9d8828ecec6c.list(fields.get("programs") ?? .list([]), { __GesModelValuesde0f9d8828ecec6c.decodeProgram($0) })
             else { return nil }
             return Scene(name: field0, notes: field1, programs: field2)
+        }
+
+        // A Record without its absent optional fields, as the host keeps a state; the values themselves when none is absent.
+        static func present(_ name: String, _ names: [String], _ values: [GesValue], _ absentable: [Int]) -> GesValue {
+            var absent = 0
+            for index in absentable where values[index].isNothing { absent += 1 }
+            if absent == 0 { return .record(typeName: name, keys: names, values: values) }
+            var keys: [String] = []
+            var kept: [GesValue] = []
+            keys.reserveCapacity(values.count - absent)
+            kept.reserveCapacity(values.count - absent)
+            var next = 0
+            for index in values.indices {
+                if next < absentable.count, absentable[next] == index {
+                    next += 1
+                    if values[index].isNothing { continue }
+                }
+                keys.append(names[index])
+                kept.append(values[index])
+            }
+            return .record(typeName: name, keys: keys, values: kept)
         }
 
         // The fields of a Record of the schema, or of a Map whose keys are all fields of it.

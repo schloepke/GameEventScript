@@ -299,15 +299,17 @@ extension GeometryModel {
     enum __GesModelValues8946028ff0621cf2 {
         static let ReachFields = ["zone", "free", "aura", "mark", "pick", "rings"]
 
+        static let ReachAbsentable = [1]
+
         static func value(_ record: Reach, stored: Bool) -> GesValue {
-            .record(typeName: "Reach", keys: ReachFields, values: [
+            present("Reach", ReachFields, [
                 record.zone.value(unit: .meter),
                 __GesModels8946028ff0621cf2.present(record.free, { $0.value(unit: .none) }),
                 record.aura.value(unit: .meter),
                 record.mark.value(unit: .meter),
                 __GesModels8946028ff0621cf2.present(record.pick, { $0.value(unit: .meter) }),
                 .list(record.rings.map { $0.value(unit: .meter) }),
-            ])
+            ], ReachAbsentable)
         }
 
         static func readReach(_ value: GesValue, _ path: String) throws(GesWireError) -> Reach {
@@ -342,8 +344,10 @@ extension GeometryModel {
 
         static let ZoneFields = ["id", "area", "bounds", "outline", "free", "pick", "rings"]
 
+        static let ZoneAbsentable = [2]
+
         static func value(_ record: Zone, stored: Bool) -> GesValue {
-            .record(typeName: "Zone", keys: ZoneFields, values: [
+            present("Zone", ZoneFields, [
                 .integer(Int64(record.id), unit: .none),
                 record.area.value(unit: .meter),
                 __GesModels8946028ff0621cf2.present(record.bounds, { $0.value(unit: .none) }),
@@ -351,7 +355,7 @@ extension GeometryModel {
                 record.free.value(unit: .none),
                 __GesModels8946028ff0621cf2.present(record.pick, { $0.value(unit: .meter) }),
                 .list(record.rings.map { $0.value(unit: .meter) }),
-            ])
+            ], ZoneAbsentable)
         }
 
         static func readZone(_ value: GesValue, _ path: String) throws(GesWireError) -> Zone {
@@ -385,6 +389,27 @@ extension GeometryModel {
                 let field6 = __GesModels8946028ff0621cf2.list(fields.get("rings") ?? .nothing, { GesPoly($0, unit: .meter) })
             else { return nil }
             return Zone(id: field0, area: field1, bounds: field2, outline: field3, free: field4, pick: field5, rings: field6)
+        }
+
+        // A Record without its absent optional fields, as the host keeps a state; the values themselves when none is absent.
+        static func present(_ name: String, _ names: [String], _ values: [GesValue], _ absentable: [Int]) -> GesValue {
+            var absent = 0
+            for index in absentable where values[index].isNothing { absent += 1 }
+            if absent == 0 { return .record(typeName: name, keys: names, values: values) }
+            var keys: [String] = []
+            var kept: [GesValue] = []
+            keys.reserveCapacity(values.count - absent)
+            kept.reserveCapacity(values.count - absent)
+            var next = 0
+            for index in values.indices {
+                if next < absentable.count, absentable[next] == index {
+                    next += 1
+                    if values[index].isNothing { continue }
+                }
+                keys.append(names[index])
+                kept.append(values[index])
+            }
+            return .record(typeName: name, keys: keys, values: kept)
         }
 
         // The fields of a Record of the schema, or of a Map whose keys are all fields of it.

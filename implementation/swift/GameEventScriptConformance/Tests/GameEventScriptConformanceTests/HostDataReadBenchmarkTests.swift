@@ -21,11 +21,23 @@ final class HostDataReadBenchmarkTests: XCTestCase {
         case external
         case resolver
         case model
+        case sparseResolver
+        case sparseModel
         case store
         case argument
+
+        var sparse: Bool { self == .sparseResolver || self == .sparseModel }
     }
 
     private static let read = "let sum be body.position.x + body.position.y + body.speed + body.heading + body.energy"
+
+    // A part whose state has many optional fields, of which a frame sets two, as Doctrine's views hold optional handles.
+    private static let sparseRead = "let sum be body.speed + body.heading + body.slot1"
+    private static let slotCount = 20
+    private static let partSchemas =
+        "schema :Part as {\n  speed: :Number between 0 and 100000 step 0.01\n  heading: :Number between 0 and 360 step 0.01\n"
+        + (1...slotCount).map { "  slot\($0): :Number between 0 and 1000 step 0.01 optional\n" }.joined()
+        + "}\nhandle @Part of :Part with id :Number integer between 0 and 65535\n"
 
     nonisolated(unsafe) private static let externalCatalog: GesDeclaredExternalTypeCatalog = {
         try! GesDeclaredExternalTypeCatalog([BodyValue.definition, VecValue.definition])
@@ -33,7 +45,7 @@ final class HostDataReadBenchmarkTests: XCTestCase {
 
     // Upper bounds of the allocations per handler of each path and number of handlers, read minus nothing. A path that
     // allocates less lowers its bound in the same change.
-    private static let allocationBudgets: [Path: Double] = [.external: 2, .resolver: 113, .model: 17, .store: 4, .argument: 0]
+    private static let allocationBudgets: [Path: Double] = [.external: 2, .resolver: 113, .model: 17, .sparseResolver: 41, .sparseModel: 11, .store: 4, .argument: 0]
 
     func testHostDataReadCostPerPath() throws {
         #if !canImport(Darwin)
@@ -139,6 +151,8 @@ final class HostDataReadBenchmarkTests: XCTestCase {
             parameter = "body as :XBody"
         case .resolver, .model:
             parameter = "body as @Bot"
+        case .sparseResolver, .sparseModel:
+            parameter = "body as @Part"
         case .store:
             lines.append(Self.records)
             lines.append("handle @Bot of :Body with id :Number integer between 0 and 65535")
@@ -150,9 +164,10 @@ final class HostDataReadBenchmarkTests: XCTestCase {
             lines.append(Self.records)
             parameter = "body as :Body"
         }
-        lines.append("on Probe(\(parameter)) { \(Self.read)\nemit Out(value: sum) }")
+        let read = path.sparse ? Self.sparseRead : Self.read
+        lines.append("on Probe(\(parameter)) { \(read)\nemit Out(value: sum) }")
         for _ in 0..<handlers {
-            lines.append(reads ? "on Read(\(parameter)) { \(Self.read)\nif sum < 0 { emit Out(value: sum) } }" : "on Read(\(parameter)) { if 1 < 0 { emit Out(value: 0) } }")
+            lines.append(reads ? "on Read(\(parameter)) { \(read)\nif sum < 0 { emit Out(value: sum) } }" : "on Read(\(parameter)) { if 1 < 0 { emit Out(value: 0) } }")
         }
         return lines.joined(separator: "\n")
     }
@@ -178,6 +193,14 @@ final class HostDataReadBenchmarkTests: XCTestCase {
             if path == .model { BodyModel.hash = try XCTUnwrap(bot.resolved.state?.schema?.hash) }
             resolver.model = path == .model
             try hostBuilder.withHandleResolver(resolver, for: bot)
+        case .sparseResolver, .sparseModel:
+            let set = try GesSchemaSet(parsing: Self.partSchemas)
+            let part = try XCTUnwrap(set.handleTypes.first { $0.name == "Part" })
+            builder.withHandleTypes(set.handleTypes, access: .unknown)
+            if path == .sparseModel { PartModel.hash = try XCTUnwrap(part.resolved.state?.schema?.hash) }
+            resolver.part = path == .sparseModel
+            resolver.sparse = true
+            try hostBuilder.withHandleResolver(resolver, for: part)
         case .store, .argument:
             break
         }
@@ -187,13 +210,13 @@ final class HostDataReadBenchmarkTests: XCTestCase {
         _ = try host.startForTest()
         let out = Out()
         _ = try host.subscribe(.init(name: "Out", parameters: ["value"]), handler: out)
-        let handle = try GesHandle(typeName: "Bot", id: .integer(1))
+        let handle = try GesHandle(typeName: path.sparse ? "Part" : "Bot", id: .integer(1))
         var tick: Int64 = 0
 
         func argument() throws -> GesMessageArgument {
             switch path {
             case .external: try GesMessageArgument(name: "body", value: .external(external))
-            case .resolver, .model, .store: try GesMessageArgument(name: "body", value: .handle(handle))
+            case .resolver, .model, .sparseResolver, .sparseModel, .store: try GesMessageArgument(name: "body", value: .handle(handle))
             case .argument: try GesMessageArgument(name: "body", value: Self.body(tick: tick, energy: true))
             }
         }
@@ -213,7 +236,8 @@ final class HostDataReadBenchmarkTests: XCTestCase {
 
         try frame("Probe")
         let state = Self.state(tick)
-        XCTAssertEqual(out.values, [state.x + state.y + state.speed + state.heading + state.speed * 2], "\(path)")
+        let expected = path.sparse ? state.speed + state.heading + state.x : state.x + state.y + state.speed + state.heading + state.speed * 2
+        XCTAssertEqual(out.values, [expected], "\(path)")
         for _ in 0..<Self.warmupFrames { try frame("Read") }
         let start = ges_monotonic_nanoseconds()
         XCTAssertTrue(ges_allocation_begin())
@@ -249,9 +273,19 @@ final class HostDataReadBenchmarkTests: XCTestCase {
     private final class Resolver: GesHandleResolver {
         var tick: Int64 = 0
         var model = false
+        var part = false
+        var sparse = false
 
         func resolve(_ call: GesHandleResolveCall) throws {
-            if model { try call.setState(BodyModel(tick: tick)) } else { try call.setState(HostDataReadBenchmarkTests.body(tick: tick)) }
+            if part {
+                try call.setState(PartModel(tick: tick))
+            } else if sparse {
+                try call.setState(HostDataReadBenchmarkTests.partRecord(tick: tick))
+            } else if model {
+                try call.setState(BodyModel(tick: tick))
+            } else {
+                try call.setState(HostDataReadBenchmarkTests.body(tick: tick))
+            }
         }
 
         func handles(root: GesHandle?) throws -> [GesHandle]? { nil }
@@ -267,6 +301,53 @@ final class HostDataReadBenchmarkTests: XCTestCase {
         func toGesValue() -> GesValue { HostDataReadBenchmarkTests.body(tick: tick, energy: true) }
 
         func toStoredValue() -> GesValue { HostDataReadBenchmarkTests.body(tick: tick) }
+    }
+
+    // The stored fields of a part that are set: speed, heading and the first two slots.
+    private static func partRecord(tick: Int64) -> GesValue {
+        let state = state(tick)
+        return .record(typeName: "Part", [("speed", .float(state.speed)), ("heading", .float(state.heading)), ("slot1", .float(state.x)), ("slot2", .float(state.y))])
+    }
+
+    // A model as generated code holds it: one value per field, the absent slots nothing, left out of its Record.
+    private struct PartModel: GesModel {
+        nonisolated(unsafe) static var hash: UInt64 = 0
+        static let schemaName = "Part"
+        static var schemaHash: UInt64 { hash }
+        static let names = ["speed", "heading"] + (1...HostDataReadBenchmarkTests.slotCount).map { "slot\($0)" }
+        static let absentable = Array(2..<(2 + HostDataReadBenchmarkTests.slotCount))
+        let tick: Int64
+
+        func toGesValue() -> GesValue {
+            let state = HostDataReadBenchmarkTests.state(tick)
+            var values: [GesValue] = [.float(state.speed), .float(state.heading), .float(state.x), .float(state.y)]
+            values.reserveCapacity(Self.names.count)
+            while values.count < Self.names.count { values.append(.nothing) }
+            return Self.present(values)
+        }
+
+        func toStoredValue() -> GesValue { toGesValue() }
+
+        // The generated helper: the Record without its absent optional fields.
+        private static func present(_ values: [GesValue]) -> GesValue {
+            var absent = 0
+            for index in absentable where values[index].isNothing { absent += 1 }
+            if absent == 0 { return .record(typeName: "Part", keys: names, values: values) }
+            var keys: [String] = []
+            var kept: [GesValue] = []
+            keys.reserveCapacity(values.count - absent)
+            kept.reserveCapacity(values.count - absent)
+            var next = 0
+            for index in values.indices {
+                if next < absentable.count, absentable[next] == index {
+                    next += 1
+                    if values[index].isNothing { continue }
+                }
+                keys.append(names[index])
+                kept.append(values[index])
+            }
+            return .record(typeName: "Part", keys: keys, values: kept)
+        }
     }
 
     private final class VecValue: GesExternalValue {

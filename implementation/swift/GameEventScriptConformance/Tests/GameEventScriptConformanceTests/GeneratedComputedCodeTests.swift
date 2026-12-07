@@ -71,7 +71,9 @@ final class GeneratedComputedCodeTests: XCTestCase {
             let model = try ComputedModel.Reactor(gesValue: value)
             XCTAssertEqual(model.power.bitPattern, reactor.power.bitPattern)
             XCTAssertEqual(model.steady, reactor.steady)
-            XCTAssertEqual(model.toGesValue(), value)
+            // The model leaves out an absent optional field that the wire record's value holds as nothing; a computed field
+            // that gives nothing stays.
+            XCTAssertEqual(model.toGesValue(), try Self.withoutAbsent(value, "trim"))
 
             // The rule tests of the filtered projections; an absent trimmed value fails its rule.
             XCTAssertEqual(model.matchesCharged, reactor.energy > 1000 && reactor.duration > 0, "matchesCharged")
@@ -140,6 +142,17 @@ final class GeneratedComputedCodeTests: XCTestCase {
     }
 
     // The model a resolver answers equals, as the host keeps it, the state the host derives from its stored value.
+    private static func withoutAbsent(_ value: GesValue, _ optional: String) throws -> GesValue {
+        let fields = try XCTUnwrap(value.asMap)
+        var keys: [String] = []
+        var values: [GesValue] = []
+        for index in 0..<fields.length where fields.key(at: index) != optional || !fields.value(at: index).isNothing {
+            keys.append(fields.key(at: index))
+            values.append(fields.value(at: index))
+        }
+        return .record(typeName: try XCTUnwrap(value.customTypeName), keys: keys, values: values)
+    }
+
     func testAModelAnswerReadsLikeItsStoredValue() throws {
         var seed: UInt64 = 16
 

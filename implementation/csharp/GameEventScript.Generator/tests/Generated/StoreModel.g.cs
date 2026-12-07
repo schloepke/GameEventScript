@@ -1309,6 +1309,8 @@ namespace GameEventScript.Tests.Generator.Store.Model
 
         private static readonly string[] UnitFields = { "name", "hull", "escorts", "speed", "look" };
 
+        private static readonly int[] UnitAbsentable = { 4 };
+
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Store.Model.Unit record, bool stored)
         {
             var values = new GesValue[5];
@@ -1317,7 +1319,7 @@ namespace GameEventScript.Tests.Generator.Store.Model
             values[2] = __GesModels614175444c65c71a.List(record.Escorts, x0 => x0.ToValue(false));
             values[3] = GesValue.GesFloat(record.Speed, GesQuantityUnit.UnitMeterPerSecond);
             values[4] = record.Look is { } value4_0 ? (stored ? value4_0.ToStoredValue() : value4_0.ToGesValue()) : GesValue.GesNothing();
-            return GesValue.GesRecord("Unit", UnitFields, values);
+            return Present("Unit", UnitFields, values, UnitAbsentable);
         }
 
         internal static global::GameEventScript.Tests.Generator.Store.Model.Unit ReadUnit(in GesValue value, string path)
@@ -1352,13 +1354,15 @@ namespace GameEventScript.Tests.Generator.Store.Model
 
         private static readonly string[] UnitDisplayFields = { "name", "hull", "icon" };
 
+        private static readonly int[] UnitDisplayAbsentable = { 2 };
+
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Store.Model.UnitDisplay record, bool stored)
         {
             var values = new GesValue[3];
             values[0] = GesValue.GesText(record.Name);
             values[1] = record.Hull.ToValue(true);
             values[2] = record.Icon is { } value2_0 ? GesValue.GesText(value2_0) : GesValue.GesNothing();
-            return GesValue.GesRecord("UnitDisplay", UnitDisplayFields, values);
+            return Present("UnitDisplay", UnitDisplayFields, values, UnitDisplayAbsentable);
         }
 
         internal static global::GameEventScript.Tests.Generator.Store.Model.UnitDisplay ReadUnitDisplay(in GesValue value, string path)
@@ -1438,6 +1442,24 @@ namespace GameEventScript.Tests.Generator.Store.Model
                 values[index] = current;
             }
             return GesValue.GesRecord(name, names, values);
+        }
+
+        // A Record without its absent optional fields, as the host keeps a state; the values themselves when none is absent.
+        private static GesValue Present(string name, string[] names, GesValue[] values, int[] absentable)
+        {
+            var absent = 0;
+            foreach (var index in absentable)
+                if (values[index].IsNothing) absent++;
+            if (absent == 0) return GesValue.GesRecord(name, names, values);
+            var keys = new string[values.Length - absent];
+            var kept = new GesValue[keys.Length];
+            for (int index = 0, target = 0, next = 0; index < values.Length; index++)
+            {
+                if (next < absentable.Length && absentable[next] == index && values[absentable[next++]].IsNothing) continue;
+                keys[target] = names[index];
+                kept[target++] = values[index];
+            }
+            return GesValue.GesRecord(name, keys, kept);
         }
 
         // The fields of a Record of the schema, or of a Map whose keys are all fields of it.

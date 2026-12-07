@@ -511,6 +511,8 @@ namespace GameEventScript.Tests.Generator.Geometry.Model
     {
         private static readonly string[] ReachFields = { "zone", "free", "aura", "mark", "pick", "rings" };
 
+        private static readonly int[] ReachAbsentable = { 1 };
+
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Geometry.Model.Reach record, bool stored)
         {
             var values = new GesValue[6];
@@ -520,7 +522,7 @@ namespace GameEventScript.Tests.Generator.Geometry.Model
             values[3] = record.Mark.ToValue(GesQuantityUnit.UnitMeter);
             values[4] = record.Pick is { } value4_0 ? value4_0.ToValue(GesQuantityUnit.UnitMeter) : GesValue.GesNothing();
             values[5] = __GesModels8946028ff0621cf2.List(record.Rings, x0 => x0.ToValue(GesQuantityUnit.UnitMeter));
-            return GesValue.GesRecord("Reach", ReachFields, values);
+            return Present("Reach", ReachFields, values, ReachAbsentable);
         }
 
         internal static global::GameEventScript.Tests.Generator.Geometry.Model.Reach ReadReach(in GesValue value, string path)
@@ -558,6 +560,8 @@ namespace GameEventScript.Tests.Generator.Geometry.Model
 
         private static readonly string[] ZoneFields = { "id", "area", "bounds", "outline", "free", "pick", "rings" };
 
+        private static readonly int[] ZoneAbsentable = { 2 };
+
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Geometry.Model.Zone record, bool stored)
         {
             var values = new GesValue[7];
@@ -568,7 +572,7 @@ namespace GameEventScript.Tests.Generator.Geometry.Model
             values[4] = record.Free.ToValue(GesQuantityUnit.UnitNone);
             values[5] = record.Pick is { } value5_0 ? value5_0.ToValue(GesQuantityUnit.UnitMeter) : GesValue.GesNothing();
             values[6] = __GesModels8946028ff0621cf2.List(record.Rings, x0 => x0.ToValue(GesQuantityUnit.UnitMeter));
-            return GesValue.GesRecord("Zone", ZoneFields, values);
+            return Present("Zone", ZoneFields, values, ZoneAbsentable);
         }
 
         internal static global::GameEventScript.Tests.Generator.Geometry.Model.Zone ReadZone(in GesValue value, string path)
@@ -605,6 +609,24 @@ namespace GameEventScript.Tests.Generator.Geometry.Model
                 || !__GesModels8946028ff0621cf2.List(__GesModels8946028ff0621cf2.Field(fields, "rings"), (in GesValue x0, out GesPoly y0) => __GesModels8946028ff0621cf2.Poly(x0, GesQuantityUnit.UnitMeter, out y0), out var field6)) return false;
             result = new global::GameEventScript.Tests.Generator.Geometry.Model.Zone(field0, field1, field2, field3, field4, field5, field6);
             return true;
+        }
+
+        // A Record without its absent optional fields, as the host keeps a state; the values themselves when none is absent.
+        private static GesValue Present(string name, string[] names, GesValue[] values, int[] absentable)
+        {
+            var absent = 0;
+            foreach (var index in absentable)
+                if (values[index].IsNothing) absent++;
+            if (absent == 0) return GesValue.GesRecord(name, names, values);
+            var keys = new string[values.Length - absent];
+            var kept = new GesValue[keys.Length];
+            for (int index = 0, target = 0, next = 0; index < values.Length; index++)
+            {
+                if (next < absentable.Length && absentable[next] == index && values[absentable[next++]].IsNothing) continue;
+                keys[target] = names[index];
+                kept[target++] = values[index];
+            }
+            return GesValue.GesRecord(name, keys, kept);
         }
 
         // The fields of a Record of the schema, or of a Map whose keys are all fields of it.

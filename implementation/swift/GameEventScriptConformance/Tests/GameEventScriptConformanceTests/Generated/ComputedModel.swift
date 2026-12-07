@@ -230,6 +230,8 @@ extension ComputedModel {
 
         static let ReactorKeys = ReactorFields + ["power", "boosted", "level", "trimmed", "marked", "load", "cellCount", "steady", "balanced", "doubled", "area", "side", "reach", "lean", "half", "settled", "fallen", "stretched", "paired"]
 
+        static let ReactorAbsentable = [3]
+
         static func value(_ record: Reactor, stored: Bool) -> GesValue {
             var values: [GesValue] = []
             values.reserveCapacity(stored ? 9 : 28)
@@ -242,7 +244,7 @@ extension ComputedModel {
             values.append(.float(record.span, unit: .meter))
             values.append(.float(record.heading, unit: .degree))
             values.append(.float(record.length, unit: .none))
-            if stored { return .record(typeName: "Reactor", keys: ReactorFields, values: values) }
+            if stored { return present("Reactor", ReactorFields, values, ReactorAbsentable) }
             values.append(GesComputed.gesValue(GesComputed.read(record.power), .watt))
             values.append(GesComputed.gesValue(GesComputed.read(record.boosted), .watt))
             values.append(GesComputed.gesValue(GesComputed.read(record.level), .none))
@@ -262,7 +264,7 @@ extension ComputedModel {
             values.append(GesComputed.gesValue(GesComputed.read(record.fallen), .none))
             values.append(GesComputed.gesValue(record.__stretched(), .none))
             values.append(GesComputed.gesValue(record.__paired(), .none))
-            return .record(typeName: "Reactor", keys: ReactorKeys, values: values)
+            return present("Reactor", ReactorKeys, values, ReactorAbsentable)
         }
 
         static func readReactor(_ value: GesValue, _ path: String) throws(GesWireError) -> Reactor {
@@ -302,6 +304,27 @@ extension ComputedModel {
                 let field8 = __GesModels09173794bf45943a.number(fields.get("length") ?? .nothing, .none)
             else { return nil }
             return Reactor(energy: field0, duration: field1, boost: field2, trim: field3, cells: field4, ticks: field5, span: field6, heading: field7, length: field8)
+        }
+
+        // A Record without its absent optional fields, as the host keeps a state; the values themselves when none is absent.
+        static func present(_ name: String, _ names: [String], _ values: [GesValue], _ absentable: [Int]) -> GesValue {
+            var absent = 0
+            for index in absentable where values[index].isNothing { absent += 1 }
+            if absent == 0 { return .record(typeName: name, keys: names, values: values) }
+            var keys: [String] = []
+            var kept: [GesValue] = []
+            keys.reserveCapacity(values.count - absent)
+            kept.reserveCapacity(values.count - absent)
+            var next = 0
+            for index in values.indices {
+                if next < absentable.count, absentable[next] == index {
+                    next += 1
+                    if values[index].isNothing { continue }
+                }
+                keys.append(names[index])
+                kept.append(values[index])
+            }
+            return .record(typeName: name, keys: keys, values: kept)
         }
 
         // The fields of a Record of the schema, or of a Map whose keys are all fields of it.

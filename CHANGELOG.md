@@ -424,6 +424,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 - Handle state answers given as a Record or Map are checked directly on the value, by the same rules as a store
   document, instead of being printed and read again; a resolver answer costs well under half the time and a quarter of
   the allocations (specs/HostRuntime.md#handles).
+- Generated models leave absent optional fields out of `ToGesValue()` and `ToStoredValue()` (Swift `toGesValue()`,
+  `toStoredValue()`) at every depth instead of holding them as `nothing`, as the host keeps a state, so a model answer
+  needs no further pass: with 18 of 20 optional fields absent it costs 2.5 instead of 8.0 µs in C# and 2.2 instead of
+  9.0 µs in Swift. Wire records keep `field: nothing`; reading takes either form (specs/Schemas.md#model-types).
 - **Breaking:** generated value members are renamed so they say what they convert: models `ToValue`/`FromValue` →
   `ToGesValue`/`FromGesValue` (Swift `toValue()`/`init(value:)` → `toGesValue()`/`init(gesValue:)`), wire records
   `ToValue`/`ReadValue` → `ToGesValue`/`ReadGesValue` (Swift `toValue()`/`read(value:)` → `toGesValue()`/

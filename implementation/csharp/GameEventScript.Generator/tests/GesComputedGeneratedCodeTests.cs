@@ -144,12 +144,29 @@ public sealed class GesComputedGeneratedCodeTests
             var model = Model.Reactor.FromGesValue(value);
             Assert.AreEqual(BitConverter.DoubleToInt64Bits(reactor.Power), BitConverter.DoubleToInt64Bits(model.Power));
             Assert.AreEqual(reactor.Steady, model.Steady);
-            Assert.AreEqual(value, model.ToGesValue());
+            // The model leaves out an absent optional field that the wire record's value holds as nothing; a computed field
+            // that gives nothing stays.
+            Assert.AreEqual(WithoutAbsent(value, "trim"), model.ToGesValue());
 
             // The rule tests of the filtered projections; an absent trimmed value fails its rule.
             Assert.AreEqual(reactor.Energy > 1000 && reactor.Duration > 0, model.MatchesCharged, "matchesCharged");
             Assert.AreEqual(reactor.Trimmed is > 4, model.MatchesTrimmed, "matchesTrimmed");
         }
+    }
+
+    private static GesValue WithoutAbsent(GesValue value, string optional)
+    {
+        var fields = value.AsMap()!;
+        var keys = new List<string>();
+        var values = new List<GesValue>();
+        for (var index = 0; index < fields.Length; index++)
+        {
+            if (fields.KeyAt(index) == optional && fields.ValueAt(index).IsNothing) continue;
+            keys.Add(fields.KeyAt(index));
+            values.Add(fields.ValueAt(index));
+        }
+
+        return GesValue.GesRecord(value.CustomTypeName!, keys.ToArray(), values.ToArray());
     }
 
     // A resolver answers a model's stored value, without the computed fields of the reactor and of its nested cells, and the

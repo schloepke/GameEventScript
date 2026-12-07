@@ -107,7 +107,8 @@ final class GeneratedRoleCodeTests: XCTestCase {
         XCTAssertEqual(value.customTypeName, "Panel_Report")
         let fields = try XCTUnwrap(value.asMap)
         XCTAssertEqual(fields.get("entries")?.listValue?.first?.customTypeName, "Panel_Entry", "A nested record is a Record, not an external value.")
-        XCTAssertTrue(fields.get("note")?.isNothing == true, "An absent optional is nothing.")
+        // An absent optional field is left out, as the host keeps a state; a wire record's value keeps it as nothing.
+        XCTAssertNil(fields.get("note"), "An absent optional field is left out.")
         XCTAssertEqual(fields.get("reading")?.integerValue, 42, "A union holds its alternative's value.")
         XCTAssertEqual(try RolesModel.Panel_Report(gesValue: value), model)
         var other = report()

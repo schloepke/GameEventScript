@@ -66,11 +66,12 @@ public sealed class GesRolesGeneratedCodeTests
         var value = report.ToGesValue();
         Assert.AreEqual("Panel_Report", value.CustomTypeName);
         var fields = value.AsMap()!;
+        // An absent optional field is left out, as the host keeps a state; a wire record's value keeps it as nothing.
         CollectionAssert.AreEqual(
-            new[] { "title", "status", "load", "spot", "note", "entries", "reading", "alarms" },
-            Enumerable.Range(0, fields.Length).Select(fields.KeyAt).OrderBy(key => Array.IndexOf(new[] { "title", "status", "load", "spot", "note", "entries", "reading", "alarms" }, key)).ToArray());
+            new[] { "title", "status", "load", "spot", "entries", "reading", "alarms" },
+            Enumerable.Range(0, fields.Length).Select(fields.KeyAt).OrderBy(key => Array.IndexOf(new[] { "title", "status", "load", "spot", "entries", "reading", "alarms" }, key)).ToArray());
         Assert.AreEqual("Panel_Entry", fields.Get("entries")!.Value.AsList()[0].CustomTypeName, "A nested record is a Record, not an external value.");
-        Assert.IsTrue(fields.Get("note")!.Value.IsNothing, "An absent optional is nothing.");
+        Assert.IsNull(fields.Get("note"), "An absent optional field is left out.");
         Assert.AreEqual(42L, fields.Get("reading")!.Value.AsInteger(), "A union holds its alternative's value.");
         Assert.AreEqual(report, Model.Panel_Report.FromGesValue(value));
         var other = Report();

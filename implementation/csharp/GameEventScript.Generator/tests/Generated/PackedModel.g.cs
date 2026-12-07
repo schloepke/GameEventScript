@@ -983,6 +983,8 @@ namespace GameEventScript.Tests.Generator.Packed.Model
 
         private static readonly string[] GridFields = { "name", "cells", "pairs", "origin", "note", "reading", "labels", "depth", "rows", "offset" };
 
+        private static readonly int[] GridAbsentable = { 4 };
+
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Packed.Model.Grid record, bool stored)
         {
             var values = new GesValue[10];
@@ -996,7 +998,7 @@ namespace GameEventScript.Tests.Generator.Packed.Model
             values[7] = GesValue.GesFloat(record.Depth, GesQuantityUnit.UnitMeter);
             values[8] = __GesModelsccffb4914c9f4f34.List(record.Rows, x0 => (stored ? x0.ToStoredValue() : x0.ToGesValue()));
             values[9] = (stored ? record.Offset.ToStoredValue() : record.Offset.ToGesValue());
-            return GesValue.GesRecord("Grid", GridFields, values);
+            return Present("Grid", GridFields, values, GridAbsentable);
         }
 
         internal static global::GameEventScript.Tests.Generator.Packed.Model.Grid ReadGrid(in GesValue value, string path)
@@ -1195,6 +1197,24 @@ namespace GameEventScript.Tests.Generator.Packed.Model
                 || !DecodeCell(__GesModelsccffb4914c9f4f34.Field(fields, "high"), out var field1)) return false;
             result = new global::GameEventScript.Tests.Generator.Packed.Model.Pair(field0, field1);
             return true;
+        }
+
+        // A Record without its absent optional fields, as the host keeps a state; the values themselves when none is absent.
+        private static GesValue Present(string name, string[] names, GesValue[] values, int[] absentable)
+        {
+            var absent = 0;
+            foreach (var index in absentable)
+                if (values[index].IsNothing) absent++;
+            if (absent == 0) return GesValue.GesRecord(name, names, values);
+            var keys = new string[values.Length - absent];
+            var kept = new GesValue[keys.Length];
+            for (int index = 0, target = 0, next = 0; index < values.Length; index++)
+            {
+                if (next < absentable.Length && absentable[next] == index && values[absentable[next++]].IsNothing) continue;
+                keys[target] = names[index];
+                kept[target++] = values[index];
+            }
+            return GesValue.GesRecord(name, keys, kept);
         }
 
         // The fields of a Record of the schema, or of a Map whose keys are all fields of it.

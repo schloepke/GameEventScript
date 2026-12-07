@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using GameEventScript.Api;
+using GameEventScript.Runtime.Values;
 using GameEventScript.Runtime.Vm;
 
 namespace GameEventScript.Network;
@@ -68,8 +69,9 @@ internal sealed class GesNetworkStoreLink
 
     internal int Party { get; set; }
 
-    // Owner: the identity, version and encoding of every entry the receiver holds, by entry id.
-    internal Dictionary<string, (GesHandle Identity, GesHash32 Version, byte[] Encoded)> Held { get; } = new(StringComparer.Ordinal);
+    // Owner: the identity, content hash and encoding of every entry the receiver holds and the version the resolver
+    // answered for it, which the next resolve of the entry passes as the held version, by entry id.
+    internal Dictionary<string, (GesHandle Identity, GesHash32 Version, byte[] Encoded, GesValue Answer)> Held { get; } = new(StringComparer.Ordinal);
 
     // Owner: the host that counts the subscribed targets as watches of its store; null when Own named none.
     internal GameEventScriptHost? Host { get; set; }

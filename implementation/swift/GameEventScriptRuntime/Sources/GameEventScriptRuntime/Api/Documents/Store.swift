@@ -406,7 +406,8 @@ public final class GesStore: GesHandleResolver {
     }
 
     /// Answers a handle of a known id with its entry's state and, for a type `versioned by hash(#ges)`, its content hash; any other as
-    /// missing.
+    /// missing. A network cache (specs/Network.md#stores) answers its entries with their versions, unchanged when the call's held
+    /// version is the one it would answer, and a view it does not hold, wider than the owner's projection, as not visible.
     /// - Parameter call: The call holding the handle.
     /// - Throws: `GesApiError.invalidOperation` outside the resolver invocation.
     public func resolve(_ call: GesHandleResolveCall) throws {
@@ -419,6 +420,11 @@ public final class GesStore: GesHandleResolver {
             let requested = call.projection?.declaration ?? type.resolved.state!
             if requested !== view && !requested.narrows(view) {
                 try call.setNotVisible()
+                return
+            }
+            // The asker holds the answer of this entry's version: the entry is unchanged since.
+            if holds(call.heldVersion, cached) {
+                try call.setUnchanged()
                 return
             }
             let version = GesEntryDelta.answerVersion(type, cached.contentVersion, cached.native)
@@ -434,6 +440,14 @@ public final class GesStore: GesHandleResolver {
         } else {
             try call.setState(entry.value)
         }
+    }
+
+    // Whether a held version is the one the cache answers for the entry: its content hash for a hash type, its native version
+    // otherwise.
+    private func holds(_ held: GesValue, _ cached: GesStoreEntry) -> Bool {
+        if held.isNothing { return false }
+        if type.version != .gesHash { return !cached.native.isNothing && GesHandleStates.versionEquals(held, cached.native) }
+        return held.valueKind == .bytes && GesHash32(bytes: held.asBytes) == cached.contentVersion
     }
 
     /// Lists the handle of every entry, sorted by id, without versions; for a root, a type with that root lists the entries

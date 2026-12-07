@@ -1224,7 +1224,9 @@ side's last `transmit` by index, `transmit: side` and `transportClosed: side` ac
 transmitted `packet` at an [address validation gate](../Network.md#address-validation) with `key`,
 `windowMicroseconds`, `now` and `address`. The [store](../Network.md#stores) steps take `side` and a handle `type`:
 `own` gives the side the `objects` it owns (each an `id`, an optional `part`, a `state` literal and an optional `revision`
-or `visible: false`), `fetch` asks for one `module`'s index, `resolve` asks for the `handles` (each a `type`, an `id` and
+or `visible: false`; with `unchanged: true` its resolver answers
+[`unchanged`](../HostRuntime.md#unchanged-answers) while the held version is an object's `revision` and traces `<side>
+unchanged <id>` after the step), `fetch` asks for one `module`'s index, `resolve` asks for the `handles` (each a `type`, an `id` and
 an optional `part`; the id is the root's for a type with a root), `read` reads the side's cache and `list` lists its
 handles, of one `root` handle when given. *Since: Unreleased:* `compensate` sends the
 [compensation](../HostRuntime.md#compensation) of the side's `transaction` on the channel of the store of `type`, and

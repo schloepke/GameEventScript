@@ -192,16 +192,23 @@ public sealed partial class GesNetworkConnection
             {
                 if (_storeStates[position].State.IsNothing && !link.Held.ContainsKey(GesStore.EntryId(identities[position]))) continue;
                 identities[kept] = identities[position];
+                _storeUnchanged[kept] = _storeUnchanged[position];
                 _storeStates[kept++] = _storeStates[position];
             }
 
             identities.RemoveRange(kept, identities.Count - kept);
             _storeStates.RemoveRange(kept, _storeStates.Count - kept);
+            _storeUnchanged.RemoveRange(kept, _storeUnchanged.Count - kept);
         }
 
         var bytes = 0L;
-        foreach (var state in _storeStates)
-            if (!state.State.IsNothing) bytes += GesSchemaValues.Encode(link.Store.BoundView, state.State, link.Scratch);
+        for (var position = 0; position < _storeStates.Count; position++)
+        {
+            var state = _storeStates[position];
+            // An entry answered unchanged is the one the receiver holds, with its encoding.
+            if (_storeUnchanged[position]) bytes += link.Held[GesStore.EntryId(identities[position])].Encoded.Length;
+            else if (!state.State.IsNothing) bytes += GesSchemaValues.Encode(link.Store.BoundView, state.State, link.Scratch);
+        }
         if (_subscriberCount + _pendingSubscriberCount >= _maxSubscriptions || _subscribedBytes + bytes > _maxSubscribedBytes) return WriteSubscriptionAnswer(index, number, SubscriptionLimit);
         if (!ServeEntries(index, link, identities, false, Link.Entries, resolved: true) || !WriteSubscriptionAnswer(index, number, SubscriptionAccepted)) return false;
         link.Subscribers[number] = (target, bytes);

@@ -35,6 +35,9 @@ public sealed partial class GesNetworkConnection
     private readonly GesWireBuffer _storeEntry = new();
     private readonly GesHandleResolveBatch _storeBatch = new();
     private readonly List<GesHandleState> _storeStates = [];
+
+    // Per entry of _storeStates, whether the resolver answered it unchanged.
+    private readonly List<bool> _storeUnchanged = [];
     private readonly List<GesEntryChange> _storeChanges = [];
 
     // The entries of the applied store that the last apply evicted, in identity order, for its update event.
@@ -44,7 +47,7 @@ public sealed partial class GesNetworkConnection
 
     // While a send queues its companion state, the changes of what the receiver holds, so that a send whose message and
     // frames do not fit the send queue can take them back (SendState).
-    private readonly List<(Link Link, string Id, bool Held, (GesHandle Identity, GesHash32 Version, byte[] Encoded) Holding)> _stateUndo = [];
+    private readonly List<(Link Link, string Id, bool Held, (GesHandle Identity, GesHash32 Version, byte[] Encoded, GesValue Answer) Holding)> _stateUndo = [];
     private bool _sendingState;
 
     // For tests: the store link of the store with index.
@@ -339,11 +342,15 @@ public sealed partial class GesNetworkConnection
         for (var position = 0; position < _storeIdentities.Count; position++)
         {
             var state = _storeStates[position];
-            if (state.State.IsNothing) continue;
+            var unchanged = _storeUnchanged[position];
+            if (state.State.IsNothing && !unchanged) continue;
             var identity = _storeIdentities[position];
-            listed.Add(GesStore.EntryId(identity));
+            var id = GesStore.EntryId(identity);
+            listed.Add(id);
             _storeEntry.Clear();
-            GesEntryDelta.WriteIndexItem(_storeEntry, identity, GesEntryDelta.CompareVersion(link.Type, view, state.State, state.Version));
+            // An entry the resolver answered unchanged has the content hash the receiver holds.
+            var version = unchanged ? link.Held[id].Version : GesEntryDelta.CompareVersion(link.Type, view, state.State, state.Version);
+            GesEntryDelta.WriteIndexItem(_storeEntry, identity, version);
             if (_storeBody.Length + _storeEntry.Length + Link.HeaderBytes + Link.MaxModuleBytes + 2 > link.FrameLimit && !WriteIndexPage(index, link, module, false)) return false;
             _storeBody.WriteBytes(_storeEntry.Span);
             _storeCount++;
@@ -381,7 +388,12 @@ public sealed partial class GesNetworkConnection
         else if (!resolved)
         {
             _storeStates.Clear();
-            for (var position = 0; position < identities.Count; position++) _storeStates.Add(default);
+            _storeUnchanged.Clear();
+            for (var position = 0; position < identities.Count; position++)
+            {
+                _storeStates.Add(default);
+                _storeUnchanged.Add(false);
+            }
         }
 
         var view = link.Store.View.Declaration;
@@ -395,7 +407,14 @@ public sealed partial class GesNetworkConnection
             var id = GesStore.EntryId(identity);
             var held = link.Held.TryGetValue(id, out var holding);
             _storeEntry.Clear();
-            if (state.State.IsNothing)
+            if (_storeUnchanged[position])
+            {
+                // The resolver answered unchanged against the version the receiver's entry carries: nothing to resolve,
+                // hash or encode.
+                if (changedOnly) continue;
+                GesEntryDelta.WriteMarker(_storeEntry, identity, GesEntryForm.Unchanged);
+            }
+            else if (state.State.IsNothing)
             {
                 if (held && _sendingState) _stateUndo.Add((link, id, true, holding));
                 link.Held.Remove(id);
@@ -417,7 +436,7 @@ public sealed partial class GesNetworkConnection
                     var item = new GesEntryItem(identity, version, GesEntryDelta.NativeVersion(link.Type, state.Version), encoded);
                     GesEntryDelta.WriteEntry(_storeEntry, link.Store.BoundView, in item, held ? holding.Encoded : null, link.DeltaScratch);
                     if (_sendingState) _stateUndo.Add((link, id, held, holding));
-                    link.Held[id] = (identity, version, encoded);
+                    link.Held[id] = (identity, version, encoded, state.AnswerVersion);
                 }
             }
 
@@ -443,19 +462,23 @@ public sealed partial class GesNetworkConnection
         return EnqueueOwnerFrame(index);
     }
 
-    // Asks the resolver for the states of the identities at once and checks each answer into _storeStates.
+    // Asks the resolver for the states of the identities at once and checks each answer into _storeStates. Each call passes
+    // the version the resolver answered for the entry the receiver holds; an unchanged answer marks it in _storeUnchanged.
     private void ResolveStates(Link link, GesHandleBinding binding, List<GesHandle> identities)
     {
         _storeStates.Clear();
+        _storeUnchanged.Clear();
         if (identities.Count == 0) return;
         try
         {
-            foreach (var identity in identities) _storeBatch.Add(identity, link.Type, link.Projection, link.Party);
+            foreach (var identity in identities)
+                _storeBatch.Add(identity, link.Type, link.Projection, link.Party, link.Held.TryGetValue(GesStore.EntryId(identity), out var holding) ? holding.Answer : default);
             GesHandleStates.ResolveMany(binding, _storeBatch);
             for (var position = 0; position < _storeBatch.Count; position++)
             {
                 var call = _storeBatch[position];
                 var state = GesHandleStates.Check(link.Type, call, link.Host?.ModelChecks ?? false);
+                _storeUnchanged.Add(call.Answer == GesHandleResolveCall.AnswerKind.Unchanged);
                 // An object outside the rule of a filtered projection exists but is not part of the view: it travels as notVisible.
                 if (state.State.IsNothing && call.Answer is GesHandleResolveCall.AnswerKind.State or GesHandleResolveCall.AnswerKind.Document or GesHandleResolveCall.AnswerKind.Model) state = new GesHandleState(default, default, true);
                 _storeStates.Add(state);

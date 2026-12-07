@@ -83,7 +83,7 @@ final class GesHandleCache {
     // version drops the entry. `held` is the entry the read found, if any.
     @discardableResult func store(_ type: GesHandleType, _ handle: GesHandle, _ party: Int, _ state: GesHandleState, _ held: Entry?) -> Entry? {
         if !holds(type) { return nil }
-        let version = state.state.isNothing ? GesValue.nothing : !state.fullVersion.isNothing ? state.fullVersion : state.version
+        let version = state.answerVersion
         let found = held ?? lookup(handle, party)
         if version.isNothing {
             if let found { remove(found) }

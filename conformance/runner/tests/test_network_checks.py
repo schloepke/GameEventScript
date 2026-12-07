@@ -150,7 +150,7 @@ class NetworkInputTests(unittest.TestCase):
 
     def test_subscription_steps_reach_the_adapter(self):
         request = prepare(self.case('handshake-loopback', options={'maxSubscriptions': 2, 'maxSubscribedBytes': 64}, steps=[
-            {'own': {'side': 'server', 'type': 'Unit', 'objects': [], 'enumerable': False}},
+            {'own': {'side': 'server', 'type': 'Unit', 'objects': [], 'enumerable': False, 'unchanged': True}},
             {'storeSubscribe': {'side': 'client', 'type': 'Unit'}},
             {'storeSubscribe': {'side': 'client', 'type': 'Slot', 'root': 'a'}},
             {'storeUnsubscribe': {'side': 'client', 'type': 'Slot', 'handle': {'id': 'a', 'part': 1}}},
@@ -159,12 +159,14 @@ class NetworkInputTests(unittest.TestCase):
         self.assertEqual(64, request['options']['maxSubscribedBytes'])
         steps = request['steps']
         self.assertFalse(steps[0]['enumerable'])
+        self.assertTrue(steps[0]['unchanged'])
         self.assertEqual({'action': 'storeSubscribe', 'side': 'client', 'type': 'Unit'}, steps[1])
         self.assertEqual({'action': 'storeSubscribe', 'side': 'client', 'type': 'Slot', 'root': 'a'}, steps[2])
         self.assertEqual({'action': 'storeUnsubscribe', 'side': 'client', 'type': 'Slot', 'handle': {'id': 'a', 'part': 1}}, steps[3])
         self.assertEqual({'action': 'storeChanged', 'side': 'server', 'type': 'Unit', 'set': [{'id': 'a', 'state': 'nothing'}],
                           'remove': [{'id': 'b'}]}, steps[4])
         for step in ({'own': {'side': 'server', 'type': 'Unit', 'objects': [], 'enumerable': 0}},
+                     {'own': {'side': 'server', 'type': 'Unit', 'objects': [], 'unchanged': 1}},
                      {'storeSubscribe': {'side': 'client'}}, {'storeSubscribe': {'side': 'client', 'type': 'Unit', 'root': 1.5}},
                      {'storeSubscribe': {'side': 'client', 'type': 'Unit', 'root': 'a', 'handle': {'id': 'a'}}},
                      {'storeUnsubscribe': {'side': 'client', 'type': 'Unit', 'handle': {'id': 'a', 'type': 'Unit'}}},

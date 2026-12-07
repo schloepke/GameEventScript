@@ -91,6 +91,8 @@ internal static class NetworkApiObservations
         var requests = new Dictionary<string, GesChangeRequest>(StringComparer.Ordinal);
         var compensations = new Dictionary<string, GesCompensationRequest>(StringComparer.Ordinal);
         var owners = new Dictionary<string, Objects>(StringComparer.Ordinal);
+        // The unchanged answers of owners that answer unchanged, traced after their step.
+        var unchanged = new List<string>();
         foreach (var step in input.GetProperty("steps").EnumerateArray())
         {
             var action = step.GetProperty("action").GetString()!;
@@ -179,7 +181,8 @@ internal static class NetworkApiObservations
                         break;
                     case "own":
                         var owned = HandleType(connection == client ? clientSet : serverSet, step.GetProperty("type").GetString()!);
-                        var objects = new Objects(owned, step.GetProperty("objects"), !step.TryGetProperty("enumerable", out var enumerable) || enumerable.GetBoolean());
+                        var objects = new Objects(owned, step.GetProperty("objects"), !step.TryGetProperty("enumerable", out var enumerable) || enumerable.GetBoolean(),
+                            step.TryGetProperty("unchanged", out var answersUnchanged) && answersUnchanged.GetBoolean() ? (unchanged, name) : null);
                         owners[name + " " + owned.Name] = objects;
                         connection.Own(owned, objects, step.TryGetProperty("party", out var party) ? party.GetInt32() : 0);
                         break;
@@ -270,6 +273,8 @@ internal static class NetworkApiObservations
                 trace.Add($"{name} error invalidArgument");
             }
 
+            trace.AddRange(unchanged);
+            unchanged.Clear();
             Drain(client, "client", trace, requests, compensations);
             Drain(server, "server", trace, requests, compensations);
         }
@@ -366,16 +371,19 @@ internal static class NetworkApiObservations
     }
 
     // The objects of an owner: states parsed from GES literals, an optional revision, and objects the receiver may not read.
-    // An owner that is not enumerable cannot list them.
+    // An owner that is not enumerable cannot list them. One with a log answers unchanged while the held version is the
+    // object's revision and logs "side unchanged id".
     private sealed class Objects : IGesHandleResolver
     {
         private readonly List<GesHandle> _handles = [];
         private readonly Dictionary<GesHandle, (GesValue State, long? Revision, bool Visible)> _objects = [];
         private readonly bool _enumerable;
+        private readonly (List<string> Lines, string Side)? _log;
 
-        internal Objects(GesHandleType type, JsonElement objects, bool enumerable)
+        internal Objects(GesHandleType type, JsonElement objects, bool enumerable, (List<string> Lines, string Side)? log = null)
         {
             _enumerable = enumerable;
+            _log = log;
             foreach (var raw in objects.EnumerateArray()) Set(type, raw);
         }
 
@@ -401,6 +409,11 @@ internal static class NetworkApiObservations
         {
             if (!_objects.TryGetValue(call.Handle, out var entry)) call.SetMissing();
             else if (!entry.Visible) call.SetNotVisible();
+            else if (_log is { } log && entry.Revision is { } held && call.HeldVersion.ValueKind == GesBytecodeTypeKind.Integer && call.HeldVersion.AsInteger() == held)
+            {
+                log.Lines.Add($"{log.Side} unchanged {Key(call.Handle.Id)}");
+                call.SetUnchanged();
+            }
             else if (entry.Revision is { } revision) call.SetState(entry.State, GesValue.GesInteger(revision));
             else call.SetState(entry.State);
         }

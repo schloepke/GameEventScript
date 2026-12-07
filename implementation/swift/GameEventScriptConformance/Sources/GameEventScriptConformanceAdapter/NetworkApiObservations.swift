@@ -64,6 +64,8 @@ enum NetworkApiObservations {
         var requests: [String: GesChangeRequest] = [:]
         var compensations: [String: GesCompensationRequest] = [:]
         var owners: [String: Objects] = [:]
+        // The unchanged answers of owners that answer unchanged, traced after their step.
+        let unchanged = Log()
         for step in input.values("steps") {
             let action = try step.text("action")
             let connection = step["side"]?.stringValue == "client" ? client : server
@@ -133,7 +135,8 @@ enum NetworkApiObservations {
                 case "transportClosed": connection.transportClosed()
                 case "own":
                     let owned = try handleType(set, step.text("type"))
-                    let objects = try Objects(owned, step.values("objects"), enumerable: try step["enumerable"].map(boolean) ?? true)
+                    let answersUnchanged = try step["unchanged"].map(boolean) ?? false
+                    let objects = try Objects(owned, step.values("objects"), enumerable: try step["enumerable"].map(boolean) ?? true, log: answersUnchanged ? (unchanged, name) : nil)
                     owners[name + " " + owned.name] = objects
                     try connection.own(owned, resolver: objects, party: Int(try step["party"].map(integer) ?? 0))
                 case "storeSubscribe": trace.append("\(name) storeSubscribe \(try connection.changeRoute.subscribe(target(set, step)))")
@@ -220,6 +223,8 @@ enum NetworkApiObservations {
             } catch GesApiError.invalidArgument {
                 trace.append("\(name) error invalidArgument")
             }
+            trace.append(contentsOf: unchanged.lines)
+            unchanged.lines.removeAll()
             drain(client, "client", &trace, &requests, &compensations)
             drain(server, "server", &trace, &requests, &compensations)
         }
@@ -316,15 +321,23 @@ enum NetworkApiObservations {
         return try GesSubscriptionTarget.forStore(type.name)
     }
 
+    // Lines a step's resolvers log, traced after the step.
+    private final class Log {
+        var lines: [String] = []
+    }
+
     // The objects of an owner: states parsed from GES literals, an optional revision, and objects the receiver may not read.
-    // An owner that is not enumerable cannot list them.
+    // An owner that is not enumerable cannot list them. One with a log answers unchanged while the held version is the
+    // object's revision and logs "side unchanged id".
     private final class Objects: GesHandleResolver {
         private var order: [GesHandle] = []
         private var objects: [GesHandle: (state: GesValue, revision: Int64?, visible: Bool)] = [:]
         private let enumerable: Bool
+        private let log: (lines: Log, side: String)?
 
-        init(_ type: GesHandleType, _ raw: [Input], enumerable: Bool) throws {
+        init(_ type: GesHandleType, _ raw: [Input], enumerable: Bool, log: (lines: Log, side: String)? = nil) throws {
             self.enumerable = enumerable
+            self.log = log
             for item in raw { _ = try set(type, item) }
         }
 
@@ -345,6 +358,10 @@ enum NetworkApiObservations {
         func resolve(_ call: GesHandleResolveCall) throws {
             guard let entry = objects[call.handle] else { return try call.setMissing() }
             if !entry.visible { return try call.setNotVisible() }
+            if let log, let revision = entry.revision, call.heldVersion.integerValue == revision {
+                log.lines.lines.append("\(log.side) unchanged \(NetworkApiObservations.key(call.handle.id))")
+                return try call.setUnchanged()
+            }
             if let revision = entry.revision { return try call.setState(entry.state, version: .integer(revision)) }
             try call.setState(entry.state)
         }

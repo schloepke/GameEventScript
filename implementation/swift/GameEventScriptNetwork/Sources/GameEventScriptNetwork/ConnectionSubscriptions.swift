@@ -157,16 +157,24 @@ extension GesNetworkConnection {
                 if storeStates[position].state.isNothing && link.held[.init(GesStore.entryId(identities[position]))] == nil { continue }
                 identities[kept] = identities[position]
                 storeStates[kept] = storeStates[position]
+                storeUnchanged[kept] = storeUnchanged[position]
                 kept += 1
             }
 
             identities.removeSubrange(kept...)
             storeStates.removeSubrange(kept...)
+            storeUnchanged.removeSubrange(kept...)
         }
 
         var bytes: Int64 = 0
-        for state in storeStates where !state.state.isNothing {
-            bytes += Int64(try GesSchemaValues.encode(link.store.boundView, state.state, bufferSize: link.scratchLength).count)
+        for position in 0..<storeStates.count {
+            let state = storeStates[position].state
+            // An entry answered unchanged is the one the receiver holds, with its encoding.
+            if storeUnchanged[position] {
+                bytes += Int64(link.held[.init(GesStore.entryId(identities[position]))]!.encoded.count)
+            } else if !state.isNothing {
+                bytes += Int64(try GesSchemaValues.encode(link.store.boundView, state, bufferSize: link.scratchLength).count)
+            }
         }
 
         if subscriberCount + pendingSubscriberCount >= maxSubscriptions || subscribedBytes + bytes > maxSubscribedBytes { return writeSubscriptionAnswer(index, number, Self.subscriptionLimit) }

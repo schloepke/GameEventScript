@@ -466,8 +466,8 @@ public sealed class GesStore : IGesHandleResolver
 
     /// <summary>
     /// Answers a handle of a known id with its entry's state and, for a type <c>versioned by hash(#ges)</c>, its content hash; any
-    /// other as missing. A network cache (specs/Network.md#stores) answers its entries with their versions, and a view it does not
-    /// hold, wider than the owner's projection, as not visible.
+    /// other as missing. A network cache (specs/Network.md#stores) answers its entries with their versions, unchanged when the call's
+    /// held version is the one it would answer, and a view it does not hold, wider than the owner's projection, as not visible.
     /// </summary>
     /// <param name="call">The call holding the handle.</param>
     public void Resolve(GesHandleResolveCall call)
@@ -489,6 +489,13 @@ public sealed class GesStore : IGesHandleResolver
                 return;
             }
 
+            // The asker holds the answer of this entry's version: the entry is unchanged since.
+            if (Holds(call.HeldVersion, cached))
+            {
+                call.SetUnchanged();
+                return;
+            }
+
             var version = GesEntryDelta.AnswerVersion(Type, cached.ContentVersion, cached.Native);
             if (version.IsNothing) call.SetState(cached.Value);
             else call.SetState(cached.Value, version);
@@ -503,6 +510,15 @@ public sealed class GesStore : IGesHandleResolver
 
         if (Hashed(Type)) call.SetState(entry.Value, entry.Handle.Version);
         else call.SetState(entry.Value);
+    }
+
+    // Whether a held version is the one the cache answers for the entry: its content hash for a hash type, its native
+    // version otherwise; compared without allocating.
+    private bool Holds(GesValue held, GesStoreEntry cached)
+    {
+        if (held.IsNothing) return false;
+        if (Type.Version != GesHandleVersionKind.GesHash) return !cached.Native.IsNothing && GesHandleStates.VersionEquals(held, cached.Native);
+        return held.ValueKind == GesBytecodeTypeKind.Bytes && held.AsBytes().Length == GesHash32.Length && GesHash32.FromBytes(held.AsBytes()).Equals(cached.ContentVersion);
     }
 
     // Whether the type's entries carry a content hash: a type `versioned by hash(#ges)` of its own or keyed; an attached

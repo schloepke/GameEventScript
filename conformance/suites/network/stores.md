@@ -957,6 +957,73 @@ network:
 
 ---
 
+## Test: An owner answers unchanged entries without resolving them
+
+> **Since: Unreleased**
+
+The owner passes the version its resolver answered for each entry the receiver holds as the held version
+(specs/Network.md#stores). Its resolver answers `unchanged` while that is the object's revision: a second resolve of
+both drones answers both unchanged, and the receiver's cache does not change. After `@Drone:2` moves to revision 2 only
+`@Drone:1` is unchanged, and the receiver gets the new state of `@Drone:2`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-owner-unchanged
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Brain as { level: :Number integer between 0 and 9 }\nprojection :UnitPublic of :Composition as { name }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Drone of :Composition with id :Number integer between 0 and 99 versioned by revision max 65535\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Body of :Contact attached to @Drone\nhandle @Slot of :Contact attached to @Unit with part :Number integer between 0 and 15\nhandle @Stats of :Brain keyed by @Target with part :Number integer between 0 and 9 versioned by revision\nhandle @Mind of :Brain keyed by @Target\nwire schema :Look as { drones: :List(@Drone) max 2 }\nwire schema :Forms as { unit: @Unit(:UnitPublic), body: @Body, slot: @Slot, stats: @Stats, mind: @Mind }\nwire schema :Tick as { drone: @Drone }\nnetwork :Game as {\n  server sends :Look reliable\n  server sends :Forms reliable\n  server publishes :Tick latest\n  server owns @Unit as :UnitPublic sending state\n  server owns @Drone sending state\n  server owns @Stats sending state\n  server owns @Mind\n  client owns @Target\n}\n"]
+  network: "Game"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Drone", "unchanged": true, "objects": [{"id": 1, "state": ":Record(\"Composition\", [name: \"one\"])", "revision": 1}, {"id": 2, "state": ":Record(\"Composition\", [name: \"two\"])", "revision": 1}]}}
+    - {"resolve": {"side": "client", "handles": [{"type": "Drone", "id": 1}, {"type": "Drone", "id": 2}]}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"resolve": {"side": "client", "handles": [{"type": "Drone", "id": 1}, {"type": "Drone", "id": 2}]}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"own": {"side": "server", "type": "Drone", "unchanged": true, "objects": [{"id": 1, "state": ":Record(\"Composition\", [name: \"one\"])", "revision": 1}, {"id": 2, "state": ":Record(\"Composition\", [name: \"deux\"])", "revision": 2}]}}
+    - {"resolve": {"side": "client", "handles": [{"type": "Drone", "id": 1}, {"type": "Drone", "id": 2}]}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"read": {"side": "client", "type": "Drone"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "client resolve queued"
+    - "client store 0"
+    - "client cacheAdded 1"
+    - "client cacheAdded 2"
+    - "client resolve queued"
+    - "server unchanged 1"
+    - "server unchanged 2"
+    - "client resolve queued"
+    - "server unchanged 1"
+    - "client store 0"
+    - "client storeChange changed 2"
+    - "client cacheChanged 2"
+    - "client cache Drone 2"
+    - "client entry 1 1 {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"5\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"one\"}}],\"name\":\"Composition\",\"type\":\"Record\"},\"version\":1}"
+    - "client entry 2 2 {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"5\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"deux\"}}],\"name\":\"Composition\",\"type\":\"Record\"},\"version\":1}"
+```
+
+---
+
 ## Test: A store frame of an unknown kind is malformed
 
 The index request of the previous case with kind 13 instead of 0 is `network.malformed`.

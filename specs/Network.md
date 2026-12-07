@@ -481,6 +481,8 @@ the receiver reads but does not own. Each change replaces the cache by a new sto
 resolver of the store to let scripts read it. That resolver answers from the cache; a handle the cache lacks answers
 *missing* and, while the connection is connected, queues a resolve request for it, so a later read finds it. Its
 authority is `cache`, and it answers `contains` for a handle the cache holds, a pinned handle only in exactly its version.
+To a call whose [held version](HostRuntime.md#unchanged-answers) is the version the cache answers for the entry, its
+content hash for a type `versioned by hash(#ges)` and its native version otherwise, it answers `unchanged`.
 
 For a [`resolved` parameter](HostRuntime.md#resolved-arguments) the resolver gives the *current* answer, or answers
 pending and requests the entry. Current from the cache are:
@@ -514,7 +516,11 @@ Requests and answers:
    entries answered `missing`, `notVisible` or `removed`.
 
 The owner remembers per connection the content hash and encoding of each entry the receiver holds, and sends a delta
-against it only when the delta is shorter than the full encoding. A fetch or resolve that finds no room in the send queue
+against it only when the delta is shorter than the full encoding. It also remembers the version its resolver answered for
+that entry and passes it as the [held version](HostRuntime.md#unchanged-answers) of every later resolve of the entry, for
+an index, a resolve request, sent state or a subscription. An entry its resolver answers `unchanged` is the one the
+receiver holds: the owner lists its remembered content hash in an index and answers it `unchanged`, or leaves it out
+where only changes travel, without checking, hashing or encoding a state. A fetch or resolve that finds no room in the send queue
 reports `queueFull`, and the host repeats it; the receiver's own resolve requests after an index or a miss wait in the
 queue regardless of its byte limit. An owner request that arrives while the send queue holds its byte limit waits, in
 arrival order, until the queue has room; waiting requests count toward the pending received bytes.

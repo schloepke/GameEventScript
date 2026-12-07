@@ -90,6 +90,8 @@ public final class GesNetworkConnection {
     let storeEntry = GesWireBuffer()
     let storeBatch = GesHandleResolveBatch()
     var storeStates: [GesHandleState] = []
+    // Per entry of storeStates, whether the resolver answered it unchanged.
+    var storeUnchanged: [Bool] = []
     var storeChanges: [GesEntryChange] = []
     var storeIdentities: [GesHandle] = []
     // The entries of the applied store that the last apply evicted, in identity order, for its update event.
@@ -97,7 +99,7 @@ public final class GesNetworkConnection {
     var storeCount = 0
     // While a send queues its companion state, the changes of what the receiver holds, so that a send whose message and
     // frames do not fit the send queue can take them back (sendState).
-    var stateUndo: [(link: GesNetworkStoreLink, id: GesNetworkStoreLink.Key, holding: (identity: GesHandle, version: GesHash32, encoded: [UInt8])?)] = []
+    var stateUndo: [(link: GesNetworkStoreLink, id: GesNetworkStoreLink.Key, holding: (identity: GesHandle, version: GesHash32, encoded: [UInt8], answer: GesValue)?)] = []
     var sendingState = false
 
     let token: [UInt8]

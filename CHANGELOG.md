@@ -32,6 +32,11 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `forgetHandleStates(of:)`) inspect and drop it; commits, reported changes and resets drop entries. A handler that reads
   a static object answered unchanged: C# 5.5 µs and 1,832 B → about 1.5 µs and 0 B, Swift 3.3 µs and 18 allocations →
   1.4 µs and none (specs/HostRuntime.md#state-cache).
+- Network unchanged answers: a store owner passes the version its resolver answered for each entry the receiver holds as
+  the held version, and an entry answered `unchanged` is listed or answered `unchanged` without being checked, hashed or
+  encoded; the receiver's cache resolver answers `unchanged` for the version it holds. The wire format is unchanged.
+  Answering a resolve request of unchanged entries: C# 4.6 µs and 14.7 KB → 0.6 µs and 2.4 KB per entry, Swift 21.7 µs
+  → 2.6 µs (specs/Network.md#stores).
 - Generated models with `--values` get `ToStoredValue()` (Swift `toStoredValue()`): their Record with only the stored
   fields at every depth, which a store resolver, `Commit` or `Put` takes as it is, while `ToGesValue()` keeps the computed
   fields (specs/HostRuntime.md#handles).

@@ -46,6 +46,10 @@ public struct GesHandleState {
     public var notVisible = false
     var full = GesValue.nothing
     var fullVersion = GesValue.nothing
+
+    /// The version the answer carried, which a later read passes as the held version: that of the full state when the
+    /// answer had one, else that of the view; Nothing for an answer without a state.
+    public var answerVersion: GesValue { state.isNothing ? .nothing : !fullVersion.isNothing ? fullVersion : version }
 }
 
 /// Resolves handle states for the VM and refs for the host (specs/HostRuntime.md#handles).

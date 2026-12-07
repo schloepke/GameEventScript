@@ -247,11 +247,15 @@ extension GesNetworkConnection {
         storeCount = 0
         for position in 0..<storeIdentities.count {
             let state = storeStates[position]
-            if state.state.isNothing { continue }
+            let unchanged = storeUnchanged[position]
+            if state.state.isNothing && !unchanged { continue }
             let identity = storeIdentities[position]
-            listed.insert(.init(GesStore.entryId(identity)))
+            let id = GesNetworkStoreLink.Key(GesStore.entryId(identity))
+            listed.insert(id)
             storeEntry.clear()
-            GesEntryDelta.writeIndexItem(storeEntry, identity, try GesEntryDelta.compareVersion(link.type, view, state.state, state.version))
+            // An entry the resolver answered unchanged has the content hash the receiver holds.
+            let version = unchanged ? link.held[id]!.version : try GesEntryDelta.compareVersion(link.type, view, state.state, state.version)
+            GesEntryDelta.writeIndexItem(storeEntry, identity, version)
             if storeBody.length + storeEntry.length + Link.headerBytes + Link.maxModuleBytes + 2 > link.frameLimit && !writeIndexPage(index, module, false) { return false }
             storeBody.writeBytes(storeEntry.bytes[0..<storeEntry.length])
             storeCount += 1
@@ -302,7 +306,12 @@ extension GesNetworkConnection {
             let holding = link.held[id]
             let state = bound ? storeStates[position].state : .nothing
             storeEntry.clear()
-            if state.isNothing {
+            if bound && storeUnchanged[position] {
+                // The resolver answered unchanged against the version the receiver's entry carries: nothing to resolve,
+                // hash or encode.
+                if changedOnly { continue }
+                GesEntryDelta.writeMarker(storeEntry, identity, .unchanged)
+            } else if state.isNothing {
                 if sendingState, let holding { stateUndo.append((link, id, holding)) }
                 link.held.removeValue(forKey: id)
                 if changedOnly && holding == nil { continue }
@@ -318,7 +327,7 @@ extension GesNetworkConnection {
                     let item = GesEntryItem(identity, version, GesEntryDelta.nativeVersion(link.type, stateVersion), encoded)
                     try GesEntryDelta.writeEntry(storeEntry, link.store.boundView, item, holding?.encoded, &link.deltaScratch)
                     if sendingState { stateUndo.append((link, id, holding)) }
-                    link.held[id] = (identity, version, encoded)
+                    link.held[id] = (identity, version, encoded, storeStates[position].answerVersion)
                 }
             }
 
@@ -343,16 +352,22 @@ extension GesNetworkConnection {
         return enqueueOwnerFrame(index)
     }
 
-    // Asks the resolver for the states of the identities at once and checks each answer into storeStates.
+    // Asks the resolver for the states of the identities at once and checks each answer into storeStates. Each call passes the
+    // version the resolver answered for the entry the receiver holds; an unchanged answer marks it in storeUnchanged.
     func resolveStates(_ link: GesNetworkStoreLink, _ binding: GesHandleBinding, _ identities: [GesHandle]) throws {
         storeStates.removeAll(keepingCapacity: true)
+        storeUnchanged.removeAll(keepingCapacity: true)
         if identities.isEmpty { return }
         defer { storeBatch.end() }
-        for identity in identities { _ = storeBatch.add(identity, link.type, link.projection, link.party) }
+        for identity in identities {
+            let held = link.held[.init(GesStore.entryId(identity))]?.answer ?? .nothing
+            _ = storeBatch.add(identity, link.type, link.projection, link.party, heldVersion: held)
+        }
         try GesHandleStates.resolveMany(binding, storeBatch)
         for position in 0..<storeBatch.count {
             let call = storeBatch[position]
             var state = try GesHandleStates.check(link.type, call, modelChecks: link.host?.modelChecks ?? false)
+            storeUnchanged.append(call.answer == .unchanged)
             // An object outside the rule of a filtered projection exists but is not part of the view: it travels as notVisible.
             if state.state.isNothing && (call.answer == .state || call.answer == .document || call.answer == .model) { state.notVisible = true }
             storeStates.append(state)

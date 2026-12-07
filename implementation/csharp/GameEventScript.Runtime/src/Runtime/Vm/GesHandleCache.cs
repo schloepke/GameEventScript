@@ -74,7 +74,7 @@ internal sealed class GesHandleCache(int limit)
     internal Entry? Store(GesHandleType type, GesHandle handle, int party, in GesHandleState state, Entry? held)
     {
         if (!Holds(type)) return null;
-        var version = state.State.IsNothing ? default : !state.FullVersion.IsNothing ? state.FullVersion : state.Version;
+        var version = state.AnswerVersion;
         var entry = held ?? Lookup(handle, party);
         if (version.IsNothing)
         {

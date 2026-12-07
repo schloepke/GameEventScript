@@ -87,9 +87,16 @@ public sealed class GesNetworkStoreTests
 
     private static GesValue Brain(long level) => GesValue.GesRecord("Brain", ("level", GesValue.GesInteger(level)));
 
-    // An owner's objects: states by identity, with a revision for revision types; counts the resolve calls.
+    // An owner's objects: states by identity, with a revision for revision types; counts the resolve calls. With
+    // AnswersUnchanged it answers unchanged when the held version is the current revision.
     private sealed class Objects : IGesHandleResolver
     {
+        public bool AnswersUnchanged { get; set; }
+
+        public int Unchanged { get; private set; }
+
+        public List<string> Held { get; } = [];
+
         public Dictionary<GesHandle, (GesValue State, long Revision)> States { get; } = [];
 
         public List<string> Hidden { get; } = [];
@@ -103,7 +110,13 @@ public sealed class GesNetworkStoreTests
             Calls++;
             Projections.Add(call.Projection);
             var identity = call.Handle;
+            Held.Add(call.HeldVersion.IsNothing ? "-" : call.HeldVersion.ToString());
             if (Hidden.Contains(identity.ToString())) call.SetNotVisible();
+            else if (AnswersUnchanged && !call.HeldVersion.IsNothing && States.TryGetValue(identity, out var current) && call.HeldVersion.IntegerValue == current.Revision)
+            {
+                call.SetUnchanged();
+                Unchanged++;
+            }
             else if (!States.TryGetValue(identity, out var entry)) call.SetMissing();
             else if (call.HandleType.Name is "Drone" or "Stats") call.SetState(entry.State, GesValue.GesInteger(entry.Revision));
             else call.SetState(entry.State);
@@ -217,12 +230,146 @@ public sealed class GesNetworkStoreTests
         Assert.AreEqual(GesNetworkState.Connected, loop.Client.State);
     }
 
-    private static GameEventScript.Runtime.Vm.GesHandleState Read(GameEventScript.Runtime.Vm.GesHandleBinding binding, GesHandleType type, GesHandle handle)
+    [TestMethod]
+    public void TheOwnerPassesTheHeldVersionAndAnswersUnchangedWithoutResolving()
+    {
+        var set = Set;
+        var network = set.Network("Game").Bind();
+        var loop = Connected(network);
+        var objects = new Objects { AnswersUnchanged = true };
+        objects.States[Drone(1)] = (Composition("alpha", 10, 1, 2), 1);
+        objects.States[Drone(2)] = (Composition("beta", 20), 1);
+        var drone = Type(set, "Drone");
+        loop.Server.Own(drone, objects);
+        var now = 0L;
+
+        Assert.AreEqual(GesNetworkSendStatus.Queued, loop.Client.Fetch(drone, ""));
+        Settle(loop, ref now);
+        CollectionAssert.AreEqual(new[] { "-", "-", "-", "-" }, objects.Held);
+        Assert.AreEqual(0, objects.Unchanged);
+
+        // The owner passes the version of what the receiver holds; unchanged entries list the held content hash, and the
+        // receiver requests only the changed one.
+        objects.States[Drone(2)] = (Composition("beta", 21), 2);
+        objects.Held.Clear();
+        Assert.AreEqual(GesNetworkSendStatus.Queued, loop.Client.Fetch(drone, ""));
+        Settle(loop, ref now);
+        CollectionAssert.AreEqual(new[] { "1", "1", "1" }, objects.Held);
+        Assert.AreEqual(1, objects.Unchanged);
+        var store = loop.Client.Store(drone);
+        StringAssert.Contains(store[GesStore.EntryId(Drone(2))]!.Value.ToString(), "21");
+
+        // A resolve request of an unchanged entry answers it unchanged; the receiver keeps its entry.
+        Drain(loop.Client);
+        objects.Held.Clear();
+        Assert.AreEqual(GesNetworkSendStatus.Queued, loop.Client.Resolve([Drone(1), Drone(2)]));
+        Settle(loop, ref now);
+        CollectionAssert.AreEqual(new[] { "1", "2" }, objects.Held);
+        Assert.AreEqual(3, objects.Unchanged);
+        Assert.IsEmpty(Drain(loop.Client));
+        StringAssert.Contains(loop.Client.Store(drone)[GesStore.EntryId(Drone(1))]!.Value.ToString(), "alpha");
+        Assert.AreEqual(GesNetworkState.Connected, loop.Client.State);
+    }
+
+    // The owner's cost of answering resolve requests of entries the receiver holds unchanged, with a resolver that answers
+    // its state and one that answers unchanged; prints both per entry.
+    [TestMethod]
+    [TestCategory("Performance")]
+    public void OwnerUnchangedAnswerCost()
+    {
+        foreach (var unchanged in new[] { false, true, false, true })
+        {
+            var set = Set;
+            var network = set.Network("Game").Bind();
+            var loop = Connected(network);
+            var objects = new Objects { AnswersUnchanged = unchanged };
+            var identities = new List<GesHandle>();
+            for (var id = 0; id < 32; id++)
+            {
+                objects.States[Drone(id)] = (Composition("drone" + id, id, 1, 2, 3), 1);
+                identities.Add(Drone(id));
+            }
+
+            loop.Server.Own(Type(set, "Drone"), objects);
+            var now = 0L;
+            loop.Client.Resolve(identities);
+            Settle(loop, ref now);
+            const int Rounds = 2000;
+            for (var round = 0; round < 200; round++)
+            {
+                objects.Held.Clear();
+                objects.Projections.Clear();
+                loop.Client.Resolve(identities);
+                for (var step = 0; step < 4; step++) loop.Advance(now += 10_000);
+            }
+
+            var bytes = GC.GetAllocatedBytesForCurrentThread();
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            for (var round = 0; round < Rounds; round++)
+            {
+                objects.Held.Clear();
+                objects.Projections.Clear();
+                loop.Client.Resolve(identities);
+                for (var step = 0; step < 4; step++) loop.Advance(now += 10_000);
+            }
+
+            watch.Stop();
+            bytes = GC.GetAllocatedBytesForCurrentThread() - bytes;
+            Assert.AreEqual(GesNetworkState.Connected, loop.Client.State);
+            Console.WriteLine($"{(unchanged ? "unchanged" : "state")}: {watch.Elapsed.TotalMicroseconds / Rounds / identities.Count:F2} µs, {(double)bytes / Rounds / identities.Count:F0} B per entry");
+        }
+    }
+
+    [TestMethod]
+    public void TheCacheResolverAnswersUnchangedForTheVersionItHolds()
+    {
+        var set = Set;
+        var network = set.Network("Game").Bind();
+        var loop = Connected(network);
+        var drones = new Objects();
+        drones.States[Drone(4)] = (Composition("four", 4), 6);
+        var units = new Objects();
+        units.States[Unit("u")] = (Composition("unit", 1, 2), 0);
+        var drone = Type(set, "Drone");
+        var unit = Type(set, "Unit");
+        loop.Server.Own(drone, drones);
+        loop.Server.Own(unit, units);
+        var now = 0L;
+        Assert.AreEqual(GesNetworkSendStatus.Queued, loop.Client.Resolve([Drone(4), Unit("u")]));
+        Settle(loop, ref now);
+        var droneBinding = new GameEventScript.Runtime.Vm.GesHandleBinding(drone, loop.Client.Resolver(drone));
+        var unitBinding = new GameEventScript.Runtime.Vm.GesHandleBinding(unit, loop.Client.Resolver(unit));
+
+        Assert.AreEqual(GesHandleResolveCall.AnswerKind.Unchanged, Answer(droneBinding, drone, Drone(4), GesValue.GesInteger(6)));
+        Assert.AreEqual(GesHandleResolveCall.AnswerKind.State, Answer(droneBinding, drone, Drone(4), GesValue.GesInteger(5)));
+        // A hash type holds its content hash, the version its answer carries.
+        var view = set.Schemas.Single(schema => schema.Name == "UnitPublic");
+        var unitState = Read(unitBinding, unit, Unit("u"), view);
+        Assert.AreEqual(GesHandleResolveCall.AnswerKind.Unchanged, Answer(unitBinding, unit, Unit("u"), unitState.Version, view));
+        Assert.AreEqual(GesHandleResolveCall.AnswerKind.State, Answer(unitBinding, unit, Unit("u"), GesValue.GesBytes(new byte[32]), view));
+    }
+
+    private static GesHandleResolveCall.AnswerKind Answer(GameEventScript.Runtime.Vm.GesHandleBinding binding, GesHandleType type, GesHandle handle, GesValue held, GesSchema? projection = null)
     {
         var batch = new GesHandleResolveBatch();
         try
         {
-            batch.Add(handle, type, null, 0);
+            batch.Add(handle, type, projection, 0, held);
+            GameEventScript.Runtime.Vm.GesHandleStates.ResolveMany(binding, batch);
+            return batch[0].Answer;
+        }
+        finally
+        {
+            batch.End();
+        }
+    }
+
+    private static GameEventScript.Runtime.Vm.GesHandleState Read(GameEventScript.Runtime.Vm.GesHandleBinding binding, GesHandleType type, GesHandle handle, GesSchema? projection = null)
+    {
+        var batch = new GesHandleResolveBatch();
+        try
+        {
+            batch.Add(handle, type, projection, 0);
             GameEventScript.Runtime.Vm.GesHandleStates.ResolveMany(binding, batch);
             return GameEventScript.Runtime.Vm.GesHandleStates.Check(type, batch[0], false);
         }

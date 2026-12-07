@@ -88,8 +88,11 @@ final class NetworkStoreTests: XCTestCase {
     private func brain(_ level: Int64) -> GesValue { .record(typeName: "Brain", [("level", .integer(level))]) }
 
     // An owner's objects: states by identity in insertion order, with a revision for revision types; counts the resolve
-    // calls.
+    // calls. With answersUnchanged it answers unchanged when the held version is the current revision.
     private final class Objects: GesHandleResolver {
+        var answersUnchanged = false
+        private(set) var unchanged = 0
+        var held: [String] = []
         private(set) var order: [GesHandle] = []
         private var states: [GesHandle: (state: GesValue, revision: Int64)] = [:]
         var hidden: [String] = []
@@ -112,8 +115,12 @@ final class NetworkStoreTests: XCTestCase {
             calls += 1
             projections.append(call.projection)
             let identity = call.handle
+            held.append(call.heldVersion.integerValue.map { String($0) } ?? "-")
             if hidden.contains(identity.description) {
                 try call.setNotVisible()
+            } else if answersUnchanged, let current = states[identity], call.heldVersion.integerValue == current.revision {
+                try call.setUnchanged()
+                unchanged += 1
             } else if let entry = states[identity] {
                 if call.handleType.name == "Drone" || call.handleType.name == "Stats" {
                     try call.setState(entry.state, version: .integer(entry.revision))
@@ -227,10 +234,84 @@ final class NetworkStoreTests: XCTestCase {
         XCTAssertEqual(loop.client.state, .connected)
     }
 
-    private func read(_ binding: GesHandleBinding, _ type: GesHandleType, _ handle: GesHandle) throws -> GesHandleState {
+    func testTheOwnerPassesTheHeldVersionAndAnswersUnchangedWithoutResolving() throws {
+        let set = try set()
+        let network = try set.network("Game").bind()
+        let loop = try connected(network)
+        let objects = Objects()
+        objects.answersUnchanged = true
+        objects[try drone(1)] = (composition("alpha", 10, 1, 2), 1)
+        objects[try drone(2)] = (composition("beta", 20), 1)
+        let drone = type(set, "Drone")
+        try loop.server.own(drone, resolver: objects)
+        var now: Int64 = 0
+
+        XCTAssertEqual(try loop.client.fetch(drone, module: ""), .queued)
+        try settle(loop, &now)
+        XCTAssertEqual(objects.held, ["-", "-", "-", "-"])
+        XCTAssertEqual(objects.unchanged, 0)
+
+        // The owner passes the version of what the receiver holds; unchanged entries list the held content hash, and the
+        // receiver requests only the changed one.
+        objects[try self.drone(2)] = (composition("beta", 21), 2)
+        objects.held.removeAll()
+        XCTAssertEqual(try loop.client.fetch(drone, module: ""), .queued)
+        try settle(loop, &now)
+        XCTAssertEqual(objects.held, ["1", "1", "1"])
+        XCTAssertEqual(objects.unchanged, 1)
+        XCTAssertTrue(try loop.client.store(drone)[GesStore.entryId(try self.drone(2))]!.value.description.contains("21"))
+
+        // A resolve request of an unchanged entry answers it unchanged; the receiver keeps its entry.
+        _ = drain(loop.client)
+        objects.held.removeAll()
+        XCTAssertEqual(try loop.client.resolve([try self.drone(1), try self.drone(2)]), .queued)
+        try settle(loop, &now)
+        XCTAssertEqual(objects.held, ["1", "2"])
+        XCTAssertEqual(objects.unchanged, 3)
+        XCTAssertEqual(drain(loop.client), [])
+        XCTAssertTrue(try loop.client.store(drone)[GesStore.entryId(try self.drone(1))]!.value.description.contains("alpha"))
+        XCTAssertEqual(loop.client.state, .connected)
+    }
+
+    func testTheCacheResolverAnswersUnchangedForTheVersionItHolds() throws {
+        let set = try set()
+        let network = try set.network("Game").bind()
+        let loop = try connected(network)
+        let drones = Objects()
+        drones[try drone(4)] = (composition("four", 4), 6)
+        let units = Objects()
+        units[try unit("u")] = (composition("unit", 1, 2), 0)
+        let drone = type(set, "Drone")
+        let unit = type(set, "Unit")
+        try loop.server.own(drone, resolver: drones)
+        try loop.server.own(unit, resolver: units)
+        var now: Int64 = 0
+        XCTAssertEqual(try loop.client.resolve([try self.drone(4), try self.unit("u")]), .queued)
+        try settle(loop, &now)
+        let droneBinding = GesHandleBinding(type: drone, resolver: try loop.client.resolver(drone))
+        let unitBinding = GesHandleBinding(type: unit, resolver: try loop.client.resolver(unit))
+
+        XCTAssertEqual(try answer(droneBinding, drone, try self.drone(4), .integer(6)), .unchanged)
+        XCTAssertEqual(try answer(droneBinding, drone, try self.drone(4), .integer(5)), .state)
+        // A hash type holds its content hash, the version its answer carries.
+        let view = set.schemas.first { $0.name == "UnitPublic" }!
+        let unitState = try read(unitBinding, unit, try self.unit("u"), view)
+        XCTAssertEqual(try answer(unitBinding, unit, try self.unit("u"), unitState.version, view), .unchanged)
+        XCTAssertEqual(try answer(unitBinding, unit, try self.unit("u"), .bytes([UInt8](repeating: 0, count: 32)), view), .state)
+    }
+
+    private func answer(_ binding: GesHandleBinding, _ type: GesHandleType, _ handle: GesHandle, _ held: GesValue, _ projection: GesSchema? = nil) throws -> GesHandleResolveCall.AnswerKind {
         let batch = GesHandleResolveBatch()
         defer { batch.end() }
-        _ = batch.add(handle, type, nil, 0)
+        _ = batch.add(handle, type, projection, 0, heldVersion: held)
+        try GesHandleStates.resolveMany(binding, batch)
+        return batch[0].answer
+    }
+
+    private func read(_ binding: GesHandleBinding, _ type: GesHandleType, _ handle: GesHandle, _ projection: GesSchema? = nil) throws -> GesHandleState {
+        let batch = GesHandleResolveBatch()
+        defer { batch.end() }
+        _ = batch.add(handle, type, projection, 0)
         try GesHandleStates.resolveMany(binding, batch)
         return try GesHandleStates.check(type, batch[0], modelChecks: false)
     }

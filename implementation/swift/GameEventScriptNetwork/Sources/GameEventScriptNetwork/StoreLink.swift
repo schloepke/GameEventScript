@@ -62,8 +62,9 @@ final class GesNetworkStoreLink {
     var binding: GesHandleBinding?
     var party = 0
 
-    // Owner: the identity, version and encoding of every entry the receiver holds, by entry id.
-    var held: [Key: (identity: GesHandle, version: GesHash32, encoded: [UInt8])] = [:]
+    // Owner: the identity, content hash and encoding of every entry the receiver holds and the version the resolver answered
+    // for it, which the next resolve of the entry passes as the held version, by entry id.
+    var held: [Key: (identity: GesHandle, version: GesHash32, encoded: [UInt8], answer: GesValue)] = [:]
 
     // Owner: the host that counts the subscribed targets as watches of its store; nil when own named none.
     weak var host: GameEventScriptHost?

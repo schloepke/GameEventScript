@@ -36,6 +36,10 @@ internal readonly struct GesHandleState(GesValue state, GesValue version, bool n
     internal bool NotVisible { get; } = notVisible;
     internal GesValue Full { get; } = full;
     internal GesValue FullVersion { get; } = fullVersion;
+
+    // The version the answer carried, which a later read passes as the held version: that of the full state when the
+    // answer had one, else that of the view; nothing for an answer without a state.
+    internal GesValue AnswerVersion => State.IsNothing ? default : !FullVersion.IsNothing ? FullVersion : Version;
 }
 
 // Keys of a state cache: type and identity as handle equality has them, the carried version and the projection.

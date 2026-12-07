@@ -161,8 +161,9 @@ def step(raw):
         return result
     if name == 'own':
         # Registers an owner's objects of a store: GES literal states, a revision for revision types, invisible objects.
-        # An owner that is not enumerable cannot list its entries.
-        closed(value, {'side', 'type', 'objects', 'party', 'enumerable'}, 'own step')
+        # An owner that is not enumerable cannot list its entries. One that answers unchanged does so while the held version
+        # is the object's revision and traces "side unchanged id".
+        closed(value, {'side', 'type', 'objects', 'party', 'enumerable', 'unchanged'}, 'own step')
         result = {'action': name, 'side': side(value.get('side')), 'type': text(value.get('type'), 'handle type'), 'objects': owned_objects(value.get('objects'))}
         if 'party' in value:
             # The party of the resolve calls and, for a store that accepts changes, the author of the other side's requests.
@@ -171,6 +172,10 @@ def step(raw):
             if type(value['enumerable']) is not bool:
                 raise InvalidDocument('enumerable is true or false')
             result['enumerable'] = value['enumerable']
+        if 'unchanged' in value:
+            if type(value['unchanged']) is not bool:
+                raise InvalidDocument('unchanged is true or false')
+            result['unchanged'] = value['unchanged']
         return result
     if name in ('storeSubscribe', 'storeUnsubscribe'):
         # A store subscription through the side's change route: the whole store, a root's parts or one entry.

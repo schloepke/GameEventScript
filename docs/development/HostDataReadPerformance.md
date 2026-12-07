@@ -3,8 +3,9 @@
 
 # Host data read performance and the 0.5.0 regression
 
-Status: sections 1–5 are the step 13 analysis; proposals 2 and 4 are implemented in step 14 (section 6), without
-language, specification, public API, bytecode or opcode changes. The other proposals wait for a decision.
+Status: sections 1–5 are the step 13 analysis; proposals 2 and 4 are implemented in step 14 (section 6) and
+proposal 3 in step 15 (section 7), without language, specification, public API, bytecode or opcode changes. The other
+proposals wait for a decision.
 
 The 2026-12-06 run measured `feature/language-extensions` at `bac77ac59` against release 0.5.0 (`ecf9e2c87`) on an
 Apple M3 Max, macOS 27.2, Swift 6.4.3 (Release) and .NET 8.0.34 (Release, tiered PGO). Scratch data, traces and the
@@ -309,6 +310,109 @@ Compile, load and AST growth is feature cost; none of it has a small local fix. 
 The remaining gap to C# JIT is reference counting (about a third of the Swift profile: unknown-object retains of
 `AnyObject` payloads, copies in `registerValue`/`setValue`/`returnValue`) and short-lived objects (about a tenth:
 range iterators, collection growth, value objects). Each needs its own before/after measurement.
+
+## 7. Step 15: reference counting and short-lived objects
+
+Measured on 2026-12-07 on the same machine (Swift 6.4.3 Release, .NET 8.0.34); scratch data, binaries, the ARC
+counter and the log of every attempt are kept below ignored `artifacts/perf15`. Each change was measured on its own
+against the previous one: `ges bench` (warm-up 20, 100 iterations, median of three processes, the noisier changes also
+alternating with their predecessor), a cold `ges run` (hyperfine, 20 runs) and instructions and cycles of `run`
+(`/usr/bin/time -l`, median of five). ARC calls come from an interposed counter around `swift_retain`,
+`swift_release`, the unknown-object and bridge entry points, divided by the 1,232,318 VM instructions of one
+iteration; one iteration is one handler.
+
+### Changes (Swift)
+
+- Native payload base: every object a value holds (`GesValueObject`, iterators, collection builders, external,
+  message and signature storage) derives from the internal class `GesValue.Payload`, and `GesValue.object` has that
+  type instead of `AnyObject`. ARC then uses the native `swift_retain`/`swift_release` instead of the unknown-object
+  entry points, which first check for Objective-C objects. Handles still store their reference through
+  `unsafeBitCast`; the comment at `setHandle` states why the bit pattern stays a valid native reference.
+- Integer-range iteration reads the iterator through an unretained reference (`unretainedIntegerRangeIterator`):
+  the register keeps the iterator alive for the whole instruction, so the loop's `IteratorNext` needs no retain and
+  release per element.
+- Member access on a Map or Record reads the field in place (`borrowedMapEntry`) and copies only the found entry,
+  instead of copying the whole value and its payload first. The borrowed payload is kept alive by the register that
+  holds it for the duration of the lookup.
+- Payload-free copies: `value`, `setValue`, `move`, `stageRegister` and `returnRegister` copy a value without a payload
+  field by field. Copying an Optional class field calls `swift_retain`/`swift_release` even when it is `nil` unless
+  the compiler can prove it is, which was about half of all retain and release calls before.
+
+C# has no counterpart: the CLR does not count references, its member access already borrows the register
+(`in GesValue`), and the corresponding paths allocate nothing. Its numbers below are the unchanged step 14 build.
+
+### Compute benchmark per change
+
+| Change | `ges bench` (ms) | Cold run (ms) | Instructions (M) | Cycles (M) | ARC calls per VM instruction |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Step 14 | 11.39–11.54 | 16.05 | 272.4 | 56.9 | 1.489 (unknown-object 1.004) |
+| Native payload base | 10.67–10.90 | 14.62 | 263.3 | 53.5 | 1.489 (unknown-object 0) |
+| Unretained range iterator | 10.35–10.65 | 14.48 | 257.8 | 52.7 | 1.320 |
+| Borrowed member access | 9.93–10.41 | 14.00 | 253.9 | 51.2 | 1.246 |
+| Payload-free `move` and stage | 9.84–10.24 | 13.88 | 253.6 | 50.8 | 1.152 |
+| Payload-free `setValue` and return | 9.92–10.18 | 13.93 | 254.4 | 50.9 | 1.099 |
+| Payload-free `value` (step 15) | 9.63–10.18 | 13.68 | 252.4 | 50.0 | 1.040 |
+
+The ARC total counts calls on a real object; calls on `nil` (0.271 per instruction at the end) are counted
+separately. Per handler, retains and releases fall from about 1.83 million to 1.28 million. The remaining calls are
+real retains of records and lists: array destruction, `setValue` of payload values, `GesListIterator.next`,
+`GesValueMap.get`, `GesCollectionBuilder.add`, register clearing and `returnValue`.
+
+Allocations did not change: none of the kept changes removes an object. A calibration of the step 14 commit
+(`5684f3e96`) measures the same requested bytes and allocation counts as step 15 in all 38 workloads, and the
+`HostDataReadBenchmarkTests` allocation counts stay the same.
+
+### Dropped attempts
+
+- Recycling the integer-range iterator through a spare slot in the register clear path: 9.74–10.02 ms against
+  9.89–9.94 ms, no gain.
+- Reserving 16 elements on the first list-builder append (the bytecode carries no capacity, so pre-sizing can only be
+  a guess): 9.74–9.94 ms alternating with 9.76–9.86 ms, no gain, and it enlarges short lists.
+- An integer range without an object, fewer objects in `setMap`/`setRecord` and moving the handle-key reference out
+  of the container need new value or payload layouts; with the allocations above unchanged by every cheaper attempt,
+  their gain does not justify that change here.
+
+### Host data reads per path
+
+`HostDataReadBenchmarkTests` (Swift, Release), reads minus nothing per handler, step 14 → step 15:
+
+| Path | x1 time (µs) | x3 time (µs) | Allocations per handler |
+| --- | ---: | ---: | ---: |
+| External | 0.63 → 0.61 | 0.64 → 0.59 | 2.0 → 2.0 |
+| Resolver | 29.28 → 28.37 | 28.60 → 28.37 | 263.83 → 263.83 |
+| Store | 1.71 → 1.61 | 1.53 → 1.44 | 4.0 / 2.67 → unchanged |
+| Argument | 0.40 → 0.25 | 0.44 → 0.25 | 0 → 0 |
+
+The allocation ratchets (2, 264, 4 and 0 per handler) already equal the measured values and stay unchanged; the
+resolver path's cost is the document roundtrip of section 3, which reference counting does not touch.
+
+### Final profile and gap
+
+| Build | `ges bench` (ms) | Cold run (ms) | Instructions (M) | Cycles (M) |
+| --- | ---: | ---: | ---: | ---: |
+| Swift step 15 | 9.63–10.18 | 13.68 | 252.4 | 50.0 |
+| C# JIT | 7.27–7.72 | 132.58 | 1586.4 | 476.9 |
+| C# NativeAOT | 11.74–12.08 | 18.25 | 393.4 | 101.7 |
+| Lua (reference from the request) | 7–8 | — | — | — |
+
+Swift is about 13 % faster than at step 14 and still about 33 % slower than C# JIT and Lua in steady state; it is
+faster than NativeAOT and starts cold about ten times faster than the JIT. The rest of the gap is the reference
+counting listed above, which remains on real objects, and the value objects of records, lists and maps.
+
+### Gates
+
+- `scripts/verify-swift-dispatch.py` resolves calls through symbol stubs with the binary's indirect symbol table and
+  allows `runSlice` at most one `swift_unknownObjectRetain` and one `swift_unknownObjectRelease`: the prologue holds
+  the optional instrumentation observer once per slice. The step 14 binary fails it with 16 and 22 such calls; the
+  self-test covers both limits.
+- Swift performance corpus: three calibrations lowered every Swift reference that measured lower (167 metrics,
+  `implementation/swift/Performance.md#step-15-ratchet`); none was raised. `run.elapsed` falls in every case but one
+  (within noise): compute (case-0006) −15 %, range/select −18 %, record fields −15 %, map lookup −29 %, the mixed
+  workload −9 %, the warmed dispatch cases −1 % to −4 %. The lowered allocation references (for example the mixed
+  workload 4124 → 2234 B per invocation) catch up with earlier commits whose bounds were never lowered; the step 14
+  commit measures the same values.
+- C# references and the `HostDataReadBenchmarkTests` ratchets stay: C# code did not change, and the Swift ratchets
+  already equal the measured counts.
 
 ## Reproduction
 

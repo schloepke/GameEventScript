@@ -432,6 +432,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   keep frequent opcodes in the dispatch loop and the rest out of line. The compute benchmark drops from about 14.4 to
   11.5 ms in Swift (0.5.0: 11.8 ms), from 10.3 to 7.5 ms in C# JIT and from 15.4 to 12.0 ms in C# NativeAOT. Map and
   Record values store one word less (docs/development/HostDataReadPerformance.md).
+- Performance: the Swift VM retains and releases less. Values hold their payloads as native Swift class references,
+  integer-range loops and Map/Record member reads borrow instead of copy, and values without a payload are copied
+  field by field. ARC calls per VM instruction fall from 1.49 to 1.04 and the compute benchmark from about 11.5 to
+  9.9 ms (docs/development/HostDataReadPerformance.md#7-step-15-reference-counting-and-short-lived-objects).
 - Host states: a resolver, store file or external store may answer a Record holding the geometry library's `:Box`,
   `:Poly` and `:Disc` values where the state schema declares them, checked like their document forms (unit, axes,
   radius), instead of failing with `runtime.invalidHandleState`; the host adds the state's computed fields, which read as

@@ -95,8 +95,15 @@ public enum GesValueError: Error, Equatable {
     }
 }
 
+// Base of every object a value holds. A native Swift class reference lets ARC use the native retain and release
+// entry points; an `AnyObject` reference would go through the unknown-object entry points, which first test for an
+// Objective-C object (Darwin) and cost an extra call per copy.
+extension GesValue {
+    class Payload {}
+}
+
 // Immutable reference payloads correspond to C# ObjectValue. Scalars never allocate a payload.
-final class GesValueObject<Value> {
+final class GesValueObject<Value>: GesValue.Payload {
     let value: Value
 
     init(_ value: Value) { self.value = value }
@@ -119,7 +126,7 @@ public struct GesValue: Hashable, CustomStringConvertible {
     // Same architecture as C#: one numeric word, one object reference, kind, unit and flags.
     // Double.bitPattern gives the Int64/Double union without depending on Swift struct layout.
     private var numericBits: UInt64 = 0
-    private var object: AnyObject?
+    private var object: GesValue.Payload?
     private var storageKind: GesValueKind = .nothing
     private var valueUnit: GesQuantityUnit = .none
     private var flags: UInt8 = 0
@@ -238,7 +245,7 @@ public struct GesValue: Hashable, CustomStringConvertible {
         releaseObject()
     }
 
-    private mutating func setObject(_ kind: GesValueKind, _ value: AnyObject, unit: GesQuantityUnit = .none, hasValue: Bool = true, truth: Bool? = nil, numeric: Bool = false) {
+    private mutating func setObject(_ kind: GesValueKind, _ value: GesValue.Payload, unit: GesQuantityUnit = .none, hasValue: Bool = true, truth: Bool? = nil, numeric: Bool = false) {
         storageKind = kind
         valueUnit = unit
         flags = Self.objectFlag | (hasValue ? Self.hasValueFlag : 0) | (truth == true ? Self.trueFlag : truth == false ? Self.falseFlag : 0) | (numeric ? Self.numericFlag : 0)
@@ -386,7 +393,11 @@ public struct GesValue: Hashable, CustomStringConvertible {
 
     mutating func setHandler(_ value: GesMessageSignature) { setObject(.handler, value.storage) }
 
-    mutating func setHandle(_ value: GesHandle) { setObject(.handle, value) }
+    // Safety: `GesHandle` is a public final native Swift class and so cannot derive from the internal payload base.
+    // Its reference is stored reinterpreted as that base: native retain and release act on the object's own header and
+    // metadata, whatever the static class, so its lifetime and deinit are unchanged. Only `handleValue` reads it back,
+    // after testing the handle kind that this setter alone writes, and no member of the base is ever called on it.
+    mutating func setHandle(_ value: GesHandle) { setObject(.handle, unsafeBitCast(value, to: GesValue.Payload.self)) }
 
     mutating func setSeries(_ value: GesSeriesValue) { setObject(.series, GesValueObject(value)) }
 
@@ -408,7 +419,48 @@ public struct GesValue: Hashable, CustomStringConvertible {
     var truth: Bool? { flags & Self.trueFlag != 0 ? true : flags & Self.falseFlag != 0 ? false : nil }
 
     var iteratorValue: GesIterator? { flags & Self.iteratorFlag != 0 ? unsafeDowncast(object!, to: GesIterator.self) : nil }
+    // Safety: the iterator stays referenced by this register while the VM steps it. The caller uses the unretained
+    // reference only within one instruction, during which nothing writes that register, so no retain and release
+    // around each step are needed (they were the most frequent ARC calls of integer-range loops).
+    @inline(__always)
+    var unretainedIntegerRangeIterator: Unmanaged<GesIntegerRangeIterator>? {
+        guard flags & Self.iteratorFlag != 0 else { return nil }
+        let iterator = Unmanaged.passUnretained(unsafeDowncast(object.unsafelyUnwrapped, to: GesIterator.self))
+        guard iterator._withUnsafeGuaranteedRef({ $0.isIntegerRange }) else { return nil }
+        return Unmanaged.passUnretained(unsafeDowncast(iterator.takeUnretainedValue(), to: GesIntegerRangeIterator.self))
+    }
+
     var builderValue: GesCollectionBuilder? { flags & Self.builderFlag != 0 ? unsafeDowncast(object!, to: GesCollectionBuilder.self) : nil }
+    /// Whether this value holds no payload object, so copying or overwriting it needs no reference counting.
+    @inline(__always)
+    var isPayloadFree: Bool { object == nil }
+
+    // Copying a value assigns its payload reference, and Swift then calls retain on the source's and release on the
+    // destination's reference even when both are absent (about half of all ARC calls of the compute benchmark). When
+    // neither side holds a payload, the plain fields are the whole value, so this copies them and leaves the absent
+    // payload untouched. Returns false, changing nothing, when either side holds one.
+    /// A copy of this payload-free value built from its fields, so the compiler knows it holds no payload.
+    @inline(__always)
+    var payloadFreeCopy: GesValue {
+        var copy = GesValue()
+        copy.numericBits = numericBits
+        copy.storageKind = storageKind
+        copy.valueUnit = valueUnit
+        copy.flags = flags
+        return copy
+    }
+
+    /// Copies `source` field by field when neither value holds a payload; false otherwise.
+    @inline(__always)
+    mutating func assignPayloadFree(_ source: GesValue) -> Bool {
+        guard object == nil, source.object == nil else { return false }
+        numericBits = source.numericBits
+        storageKind = source.storageKind
+        valueUnit = source.valueUnit
+        flags = source.flags
+        return true
+    }
+
     var isRegisterData: Bool { flags & (Self.iteratorFlag | Self.builderFlag) == 0 }
     var registerValue: GesValue { isRegisterData ? self : .nothing }
 
@@ -675,6 +727,22 @@ public struct GesValue: Hashable, CustomStringConvertible {
     public var diceRolls: [Int32]? { kind == .dice ? payload([Int32].self) : nil }
     /// Stored bytes, or nil for other kinds.
     public var bytesValue: [UInt8]? { kind == .bytes ? payload([UInt8].self) : nil }
+
+    // Safety: this value keeps its payload referenced for the whole call, and the payload is immutable, so the lookup
+    // borrows the map in place through an unretained reference instead of copying the `GesValueMap` (three array
+    // retains and releases). Only the found entry is copied out.
+    /// The entry of a Map or the field of a Record named `key`, Nothing when absent; nil for every other kind.
+    @inline(__always)
+    func borrowedMapEntry(_ key: String) -> GesValue? {
+        switch kind {
+        case .map:
+            return Unmanaged.passUnretained(unsafeDowncast(object.unsafelyUnwrapped, to: GesValueObject<GesValueMap>.self))._withUnsafeGuaranteedRef { $0.value.get(key) ?? .nothing }
+        case .record:
+            return Unmanaged.passUnretained(unsafeDowncast(object.unsafelyUnwrapped, to: GesValueObject<GesRecordPayload>.self))._withUnsafeGuaranteedRef { $0.value.fields.get(key) ?? .nothing }
+        default: return nil
+        }
+    }
+
     /// Stored Map or Record fields, otherwise nil; does not invoke external field getters.
     public var asMap: GesValueMap? {
         switch kind {
@@ -720,7 +788,7 @@ public struct GesValue: Hashable, CustomStringConvertible {
     /// Stored Message, or nil for other kinds.
     public var messageValue: GameEventScriptMessage? { kind == .message ? .init(storage: unsafeDowncast(object!, to: GesMessageStorage.self)) : nil }
     /// Stored handle, or nil for other kinds.
-    public var handleValue: GesHandle? { kind == .handle ? unsafeDowncast(object!, to: GesHandle.self) : nil }
+    public var handleValue: GesHandle? { kind == .handle ? unsafeBitCast(object.unsafelyUnwrapped, to: GesHandle.self) : nil }
     /// Stored Handler signature, or nil for other kinds.
     public var signatureValue: GesMessageSignature? { kind == .handler ? .init(storage: unsafeDowncast(object!, to: GesSignatureStorage.self)) : nil }
     /// Stored series descriptor, or nil for other kinds.

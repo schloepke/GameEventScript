@@ -3,7 +3,7 @@
 
 @_spi(Syntax) import GameEventScriptSyntax
 
-final class GesExternalStorage: Hashable {
+final class GesExternalStorage: GesValue.Payload, Hashable {
     let value: any GesExternalValue
     let definition: GesExternalTypeDefinition
 

@@ -3,7 +3,7 @@
 
 @_spi(Syntax) import GameEventScriptSyntax
 
-final class GesCollectionBuilder {
+final class GesCollectionBuilder: GesValue.Payload {
     enum Kind { case list, map, distinct, group, order }
 
     let kind: Kind

@@ -128,7 +128,9 @@ final class GesVirtualMachine {
         registerCapacity = capacity
     }
 
-    func value(_ index: Int) -> GesValue { registers[frameStart + index].registerValue }
+    // A payload-free register is rebuilt from its fields, so the copy needs no retain.
+    @inline(__always)
+    func value(_ index: Int) -> GesValue { registers[frameStart + index].isPayloadFree ? registers[frameStart + index].payloadFreeCopy : registers[frameStart + index].registerValue }
 
     func slot(_ index: Int) -> GesValue { registers[frameStart + index] }
 
@@ -144,7 +146,7 @@ final class GesVirtualMachine {
 
     // Copy existing values (arguments, callbacks, collection members); computed results use typed setters.
     func setValue(_ index: Int, _ value: GesValue) {
-        registers[frameStart + index] = value
+        if !registers[frameStart + index].assignPayloadFree(value) { registers[frameStart + index] = value }
         if value.nestingDepth > maxValueDepth { exceedValueDepth() }
     }
 
@@ -272,6 +274,7 @@ final class GesVirtualMachine {
 
     @inline(__always)
     func move(_ destination: Int, _ source: Int) {
+        if registers[frameStart + destination].assignPayloadFree(registers[frameStart + source]) { return }
         registers[frameStart + destination] = registers[frameStart + source].registerValue
     }
 
@@ -302,7 +305,9 @@ final class GesVirtualMachine {
     }
 
     func stageRegister(_ source: Int) {
-        if let index = reserveStage() { registers[frameStart + index] = registers[frameStart + source].registerValue }
+        guard let index = reserveStage() else { return }
+        if registers[frameStart + index].assignPayloadFree(registers[frameStart + source]) { return }
+        registers[frameStart + index] = registers[frameStart + source].registerValue
     }
 
     private func reserveStage() -> Int? {
@@ -359,7 +364,9 @@ final class GesVirtualMachine {
         stageLength = 0
     }
 
-    func returnRegister(_ index: Int) throws { try returnValue(value(index)) }
+    func returnRegister(_ index: Int) throws {
+        if registers[frameStart + index].isPayloadFree { try returnValue(registers[frameStart + index].payloadFreeCopy) } else { try returnValue(value(index)) }
+    }
 
     func returnValue(_ value: GesValue = .nothing) throws {
         clear(frameStart, frameLength + stageLength)

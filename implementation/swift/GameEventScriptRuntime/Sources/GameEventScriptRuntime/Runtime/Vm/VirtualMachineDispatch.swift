@@ -77,10 +77,15 @@ extension GesVirtualMachine {
                 case .move:
                     if instruction.unitAndFlags & 0x40 != 0 { numericCopy(d, x) } else { move(d, x) }
                 case .memberAccess:
-                    let value = self.value(y)
                     let key = text(instruction.word1)
-                    // The meta members `@...` belong to handles only; no other value has them.
-                    if let handle = value.handleValue { try readHandleMember(d, key, handle) } else if key.utf8.first == UInt8(ascii: "@") { setNothing(d) } else { try value.member(key, sink: output(d)) }
+                    // Map and Record fields are read in place; only the found entry is copied.
+                    if let entry = registers[frameStart + y].borrowedMapEntry(key) {
+                        setValue(d, entry)
+                    } else {
+                        let value = self.value(y)
+                        // The meta members `@...` belong to handles only; no other value has them.
+                        if let handle = value.handleValue { try readHandleMember(d, key, handle) } else if key.utf8.first == UInt8(ascii: "@") { setNothing(d) } else { try value.member(key, sink: output(d)) }
+                    }
                 case .indexAccess: value(y).index(Int64(instruction.word1), sink: output(d))
                 case .loadNothing: setNothing(d)
                 case .loadTrue: setBoolean(d, true)
@@ -107,8 +112,8 @@ extension GesVirtualMachine {
                 case .iteratorNext where instruction.unitAndFlags & 32 != 0:
                     if executeIteratorNextComponents(instruction) { _ = runtimeBudget.loop() }
                 case .iteratorNext:
-                    if let iterator = self.iterator(x), iterator.isIntegerRange {
-                        if let term = unsafeDowncast(iterator, to: GesIntegerRangeIterator.self).nextIntegerTerm() {
+                    if let iterator = registers[frameStart + x].unretainedIntegerRangeIterator {
+                        if let term = iterator._withUnsafeGuaranteedRef({ $0.nextIntegerTerm() }) {
                             setInteger(d, term)
                             _ = runtimeBudget.loop()
                         } else {

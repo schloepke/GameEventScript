@@ -3,7 +3,7 @@
 
 /// Base of all iterators. Source iterators are dedicated subclasses per source kind, as in C#, so a step never
 /// re-dispatches on the source kind or re-reads its payload. Compound iterators override `next(sink:)`.
-class GesIterator {
+class GesIterator: GesValue.Payload {
     fileprivate var exhausted = false
     let isPatternSequence: Bool
     /// Whether this is a `GesIntegerRangeIterator`, whose statically dispatched `nextIntegerTerm()` VM dispatch uses.

@@ -89,7 +89,7 @@ public struct GameEventScriptMessage: Hashable, CustomStringConvertible {
 }
 
 // Shared immutable payload; wrapping a message/signature in a register never allocates.
-final class GesMessageStorage {
+final class GesMessageStorage: GesValue.Payload {
     let name: String
     let arguments: GesMessageArguments
     let tags: [String]

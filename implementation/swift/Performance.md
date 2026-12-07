@@ -184,6 +184,29 @@ Evidence: `artifacts/perf14/cal-{1,2,3}`; reviewed candidates:
 `artifacts/swift/performance-baseline`. The new compute (case-0006) and host data
 read (case-0007) references come from the same profile.
 
+### Step 15 ratchet
+
+The 2026-12-07 calibration (three production Release processes, five samples each, `artifacts/perf15/cal-{1,2,3}`)
+follows the reference-counting changes of step 15
+([report, section 7](../../docs/development/HostDataReadPerformance.md#7-step-15-reference-counting-and-short-lived-objects)).
+Only references that measured lower were taken from the candidates (167 metrics); every higher measurement kept its
+existing reference and bound, so no budget was relaxed. A calibration of the step 14 commit (`artifacts/perf15/cal-base`)
+measures the same allocations as step 15, so the lowered allocation references catch up with earlier commits:
+
+| Workload | `run.per-invoke-allocated`, old → new (B) | `run.elapsed`, step 14 → step 15 (ms) |
+| --- | ---: | ---: |
+| Range/select (case-0002) | 7988 → 7768 | 8.68 → 7.10 |
+| Record construction/casts (case-0003) | 416 → 408 | 1.50 → 1.39 |
+| Filter/select/sum (case-0004) | 1380 → 1136 | 3.23 → 3.00 |
+| Mixed pipelines/control/messages (case-0005) | 4124 → 2234 | 53.72 → 48.96 |
+| Compute (case-0006, 20 invocations) | 4607322 → 4507482 | 248.0 → 210.7 |
+| Host data reads (case-0007) | 63793 → 63313 | 112.9 → 108.0 |
+| Map lookup | unchanged | 14.58 → 10.39 |
+
+The text-conversion casts also lose one counted allocation per invocation against their old references. Compile and
+load references fall with them (for example case-0001 compilation 166707 → 128312 B). All sixteen warmed dispatch
+cases still allocate zero bytes and zero objects.
+
 Performance measurements use the production Release build made by
 `scripts/test-swift-performance.sh`. Run that script after `swift test`, rather
 than measuring its existing executable: a Release test build uses

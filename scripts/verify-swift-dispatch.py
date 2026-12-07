@@ -10,7 +10,10 @@ grows past an optimizer threshold, Swift stops folding the instruction fetch's b
 calls register and instruction accessors out of line on every instruction
 (docs/development/HostDataReadPerformance.md). This gate disassembles `runSlice` in a Release
 binary and requires its size within the budget, the cold dispatch call present and none of the
-forbidden accessors called out of line. It runs on macOS, where the budget was measured.
+forbidden accessors called out of line. Calls through the symbol stubs are named by the binary's
+indirect symbol table. Values hold their payloads as native Swift class references, so the loop
+retains and releases them through the native entry points; an unknown-object retain or release
+means an `AnyObject` reference crept back (step 15). It runs on macOS, where the budget was measured.
 """
 
 import argparse
@@ -34,15 +37,23 @@ FORBIDDEN_CALLS = (
     "GesInstructionStore.",
     "GesRegisterFile.",
 )
+# The prologue retains and releases the optional instrumentation observer, a class-constrained
+# existential, once per slice before it enters the loop; no other unknown-object call is allowed.
+UNKNOWN_OBJECT_LIMITS = {"swift_unknownObjectRetain": 1, "swift_unknownObjectRelease": 1}
 INSTRUCTION_LINE = re.compile(r"^\s*[0-9a-f]+:\s")
-CALL_LINE = re.compile(r"\bbl\s+\S+\s+<([^>]+)>")
+CALL_LINE = re.compile(r"\bbl\s+(0x[0-9a-f]+)\s+<([^>]+)>")
+STUB_LINE = re.compile(r"^0x([0-9a-f]+)\s+\d+\s+_?(\S+)$")
 
 
-def analyze(disassembly, demangle):
-    """Return (instruction count, demangled call targets, errors) for one disassembled function."""
+def analyze(disassembly, demangle, stubs=None):
+    """Return (instruction count, demangled call targets, errors) for one disassembled function.
+
+    `stubs` maps a stub address to the imported symbol it calls.
+    """
+    stubs = stubs or {}
     lines = disassembly.splitlines()
     count = sum(1 for line in lines if INSTRUCTION_LINE.match(line))
-    targets = [match.group(1) for line in lines for match in [CALL_LINE.search(line)] if match]
+    targets = [stubs.get(int(match.group(1), 16), match.group(2)) for line in lines for match in [CALL_LINE.search(line)] if match]
     names = demangle(targets)
     errors = []
     if count == 0:
@@ -55,6 +66,10 @@ def analyze(disassembly, demangle):
     for name in sorted(set(names)):
         if any(forbidden in name for forbidden in FORBIDDEN_CALLS):
             errors.append(f"runSlice calls {name} out of line")
+    for name, limit in UNKNOWN_OBJECT_LIMITS.items():
+        calls = names.count(name)
+        if calls > limit:
+            errors.append(f"runSlice calls {name} {calls} times, limit {limit}")
     return count, names, errors
 
 
@@ -71,7 +86,21 @@ def disassemble(binary):
     if len(names) != 1:
         raise ValueError(f"expected one runSlice symbol in {binary}, found {len(names)}")
     process = subprocess.run(["xcrun", "objdump", "-d", "--no-show-raw-insn", f"--disassemble-symbols={names[0]}", str(binary)], capture_output=True, text=True, check=True)
-    return process.stdout
+    return process.stdout, stub_symbols(binary)
+
+
+def stub_symbols(binary):
+    """Map each symbol stub address of `binary` to the imported symbol, from `otool -Iv`."""
+    table = subprocess.run(["xcrun", "otool", "-Iv", str(binary)], capture_output=True, text=True, check=True).stdout
+    stubs, in_stubs = {}, False
+    for line in table.splitlines():
+        if line.startswith("Indirect symbols for"):
+            in_stubs = "__stubs)" in line
+        elif in_stubs and (match := STUB_LINE.match(line.strip())):
+            stubs[int(match.group(1), 16)] = match.group(2)
+    if not stubs:
+        raise ValueError(f"no symbol stubs found in {binary}")
+    return stubs
 
 
 def self_test():
@@ -90,6 +119,11 @@ def self_test():
     large = "\n".join(["0000 <runSlice>:", "  0: bl 0x20 <GesVirtualMachine.dispatchColdOpcode(_:_:_:)>"] + [f"  {index:x}: nop" for index in range(4, 4 * (INSTRUCTION_BUDGET + 2), 4)])
     _, _, errors = analyze(large, identity)
     assert len(errors) == 1 and "budget" in errors[0], errors
+    stubbed = good + "\n  1c: bl 0x90 <_write+0x90>\n  20: bl 0x94 <_write+0x94>\n  24: bl 0x94 <_write+0x94>"
+    stubs = {0x90: "swift_unknownObjectRetain", 0x94: "swift_unknownObjectRelease"}
+    _, names, errors = analyze(stubbed, identity, stubs)
+    assert "swift_unknownObjectRetain" in names and errors == ["runSlice calls swift_unknownObjectRelease 2 times, limit 1"], errors
+    assert STUB_LINE.match("0x000000010059e778 105024 _swift_unknownObjectRelease").group(2) == "swift_unknownObjectRelease"
     assert analyze("", identity)[2] == ["runSlice has no disassembled instructions", "runSlice does not call dispatchColdOpcode"]
     print("verify-swift-dispatch self-test passed")
 
@@ -106,7 +140,8 @@ def main():
     if platform.system() != "Darwin":
         print("verify-swift-dispatch: skipped, the budget is measured on macOS")
         return 0
-    count, names, errors = analyze(disassemble(arguments.binary), swift_demangle)
+    disassembly, stubs = disassemble(arguments.binary)
+    count, names, errors = analyze(disassembly, swift_demangle, stubs)
     if arguments.verbose:
         for name in sorted(set(names)):
             print(f"  {names.count(name):3} {name}")

@@ -408,7 +408,9 @@ own: resolvers, store files and external stores. A writable source's `Commit` ta
 the stored fields at every depth. *Since: Unreleased —* A generated model gives exactly that value through
 `ToStoredValue()` (Swift `toStoredValue()`, [PublicApi](PublicApi.md#schema-code-generation)), so a resolver, a `Commit`
 or a store's `Put` takes a model's value as it is; its `ToValue()` carries the computed fields and fails as an answer. The
-host computes each computed field once, from the stored fields alone. A state that does not fit, a document that does not read or names another schema, and an answer
+host computes each computed field once, from the stored fields alone. *Since: Unreleased —* The host checks a value
+answer directly on the value, with the same rules that check a [document](Schemas.md#document-checking): it accepts exactly the
+states whose printed document would read and fit, without printing one. A state that does not fit, a document that does not read or names another schema, and an answer
 without a result fail with `runtime.invalidHandleState`. A resolver that throws or reports a failure fails with
 `runtime.handleResolveFailed`. Both stop the handler like an extension fault. A resolver failure is classified like an
 [extension failure](PublicApi.md#diagnostics-and-failure-transport): a fatal runtime failure (C#

@@ -145,8 +145,9 @@ internal static class GesHandleStates
         }
 
         var projection = call.Projection;
-        var text = answer == GesHandleResolveCall.AnswerKind.Document ? call.Text! : Print(type, projection, call.Record, symbol);
-        var delivered = CheckedState(type, projection, text, symbol, true, out var state);
+        var delivered = answer == GesHandleResolveCall.AnswerKind.Document
+            ? CheckedState(type, projection, call.Text!, symbol, true, out var state)
+            : CheckedRecord(type, projection, call.Record, symbol, true, out state);
         var view = projection?.Declaration ?? type.Resolved.State!;
         var projected = ReferenceEquals(delivered, view) ? state : Project(view, state, symbol);
         var full = ReferenceEquals(delivered, type.Resolved.State) && projection is not null ? state : default;
@@ -284,7 +285,7 @@ internal static class GesHandleStates
         var symbol = "@" + type.Name;
         try
         {
-            CheckedState(type, null, Print(type, null, record, symbol), symbol, false, out var state);
+            CheckedRecord(type, null, record, symbol, false, out var state);
             return state;
         }
         catch (GesVmException)
@@ -293,18 +294,23 @@ internal static class GesHandleStates
         }
     }
 
-    // A Record answer as document text, so it is checked exactly like a document answer.
-    private static string Print(GesHandleType type, GesSchema? projection, GesValue record, string symbol)
+    // A Record answer checked directly against the schema it names, as a document answer would be checked after printing it
+    // (GesSchemaValueCheck), as a Record with defaults applied and, for a state a script reads, computed fields added; returns
+    // that schema. No text is printed or read.
+    private static GesResolvedDeclaration CheckedRecord(GesHandleType type, GesSchema? projection, GesValue record, string symbol, bool derive, out GesValue state)
     {
         if (record.ObjectValue is not GesCustomObject || AnswerDeclaration(type, projection, record.CustomTypeName) is not { } declaration)
             throw Fault(GesDiagnosticCodes.RuntimeInvalidHandleState, $"The state of {symbol} is no {Expected(type, projection)} Record.", symbol);
+        if (GesSchemaValueCheck.Failing(record.AsMap()!, declaration, out var chosen) is { } failure)
+            throw Fault(GesDiagnosticCodes.RuntimeInvalidHandleState, $"The state of {symbol} does not fit :{declaration.Name}.", symbol, failure);
         try
         {
-            return new GesDocument(GesSchemaValues.ShapeDocuments(declaration, record, type.Declarations)).Print();
+            state = GesSchemaValues.NormalizeState(declaration, GesSchemaValues.DocumentShapes(declaration, record, chosen), "", type.Declarations, derive);
+            return declaration;
         }
-        catch (ArgumentException exception)
+        catch (GesWireException exception)
         {
-            throw Fault(GesDiagnosticCodes.RuntimeInvalidHandleState, $"The state of {symbol} is no valid :{record.CustomTypeName} Record.", symbol, exception);
+            throw Fault(GesDiagnosticCodes.RuntimeInvalidHandleState, $"The state of {symbol} does not fit {Expected(type, projection)}.", symbol, exception);
         }
     }
 

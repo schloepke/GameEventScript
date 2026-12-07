@@ -32,7 +32,7 @@ final class HostDataReadBenchmarkTests: XCTestCase {
 
     // Upper bounds of the allocations per handler of each path and number of handlers, read minus nothing. A path that
     // allocates less lowers its bound in the same change.
-    private static let allocationBudgets: [Path: Double] = [.external: 2, .resolver: 264, .store: 4, .argument: 0]
+    private static let allocationBudgets: [Path: Double] = [.external: 2, .resolver: 113, .store: 4, .argument: 0]
 
     func testHostDataReadCostPerPath() throws {
         #if !canImport(Darwin)
@@ -63,7 +63,8 @@ final class HostDataReadBenchmarkTests: XCTestCase {
         #endif
     }
 
-    // The steps of one resolve of a Record answer, timed apart: what `GesHandleStates.check` does with a Record today.
+    // The steps of one resolve of a Record answer, timed apart: the direct check `GesHandleStates.check` runs on a Record, and
+    // for comparison the steps a document answer still takes.
     func testResolveStepBreakdown() throws {
         #if !canImport(Darwin)
             throw XCTSkip("The allocation counter uses libmalloc.")
@@ -72,11 +73,11 @@ final class HostDataReadBenchmarkTests: XCTestCase {
             let type = try XCTUnwrap(try GesSchemaSet(parsing: Self.schemas).handleTypes.first { $0.name == "Bot" })
             let declaration = try XCTUnwrap(type.resolved.state)
             let record = Self.body(tick: 7)
-            let text = try GesDocument(GesSchemaValues.shapeDocuments(declaration, record, type.declarations)).text()
+            let (failure, chosen) = GesSchemaValueCheck.failing(record.asMap!, declaration)
+            XCTAssertNil(failure)
+            let shaped = GesSchemaValues.documentShapes(declaration, record, chosen: chosen)
+            let text = try GesDocument(shaped).text()
             let syntax = GesDocumentReader.read(text)
-            let value = try GesDocumentReading.read(syntax).0
-            let chosen = try GesSchemaDocumentCheck.choosing(syntax, declaration, nil).chosen
-            let shaped = GesSchemaValues.documentShapes(declaration, value, chosen: chosen)
             let rounds = 3000
             var lines: [String] = []
 
@@ -92,14 +93,13 @@ final class HostDataReadBenchmarkTests: XCTestCase {
                 )
             }
 
-            try step("print shapes") { _ = GesSchemaValues.shapeDocuments(declaration, record, type.declarations) }
-            try step("print text") { _ = try GesDocument(GesSchemaValues.shapeDocuments(declaration, record, type.declarations)).text() }
-            step("read syntax") { _ = GesDocumentReader.read(text) }
-            try step("read values") { _ = try GesDocumentReading.read(syntax) }
-            try step("document check") { _ = try GesSchemaDocumentCheck.choosing(syntax, declaration, nil) }
-            step("document shapes") { _ = GesSchemaValues.documentShapes(declaration, value, chosen: chosen) }
+            step("value check") { _ = GesSchemaValueCheck.failing(record.asMap!, declaration) }
+            step("value shapes") { _ = GesSchemaValues.documentShapes(declaration, record, chosen: chosen) }
             try step("normalize, defaults") { _ = try GesSchemaValues.normalizeState(declaration, shaped, "", type.declarations, derive: false) }
             try step("normalize, computed") { _ = try GesSchemaValues.normalizeState(declaration, shaped, "", type.declarations, derive: true) }
+            step("document answer: read syntax") { _ = GesDocumentReader.read(text) }
+            try step("document answer: read values") { _ = try GesDocumentReading.read(syntax) }
+            try step("document answer: check") { _ = try GesSchemaDocumentCheck.choosing(syntax, declaration, nil) }
             print("Resolve steps of one Record answer (Swift):\n" + lines.joined(separator: "\n"))
         #endif
     }

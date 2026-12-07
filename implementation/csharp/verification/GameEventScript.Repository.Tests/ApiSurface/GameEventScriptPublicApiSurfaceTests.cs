@@ -40,6 +40,26 @@ public sealed class GameEventScriptPublicApiSurfaceTests
     }
 
     [TestMethod]
+    public void HandleStateCheckPrintsNoDocuments()
+    {
+        // A value answer is checked on the value itself (specs/HostRuntime.md); only whether a value could be printed is asked.
+        var pattern = new System.Text.RegularExpressions.Regex(@"GesDocumentFormatter\.(?!(?:Is|is)Printable\b)\w+|\bnew GesDocument\(|\.Print\(|\.text\(format");
+        var swift = Path.Combine(TestRepositoryPaths.Root, "implementation", "swift", "GameEventScriptRuntime", "Sources", "GameEventScriptRuntime", "Runtime", "Vm");
+        string[] files =
+        [
+            Path.Combine(TestRepositoryPaths.LibraryProjectDirectory, "Runtime", "Vm", "GesHandleStates.cs"),
+            Path.Combine(TestRepositoryPaths.LibraryProjectDirectory, "Runtime", "Vm", "GesSchemaValueCheck.cs"),
+            Path.Combine(swift, "HandleStates.swift"),
+            Path.Combine(swift, "SchemaValueCheck.swift")
+        ];
+        foreach (var file in files)
+        {
+            var match = pattern.Match(File.ReadAllText(file));
+            Assert.IsFalse(match.Success, $"{file} uses {match.Value}.");
+        }
+    }
+
+    [TestMethod]
     public void PublicApiSurfaceMatchesApprovedSnapshot()
     {
         var actual = BuildPublicSurfaceSnapshot();

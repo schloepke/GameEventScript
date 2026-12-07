@@ -1,0 +1,166 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+
+using System;
+using System.Globalization;
+using System.Text;
+using GameEventScript.Runtime;
+using GameEventScript.Syntax;
+
+namespace GameEventScript.Api;
+
+// The rules a value of a schema type must meet, shared by the check of a read document (GesSchemaDocumentCheck) and the direct
+// check of a value (GesSchemaValueCheck), so both accept exactly the same states. Each rule answers the failing code or null.
+internal static class GesSchemaRules
+{
+    internal const string MissingField = "document.missingField";
+    internal const string UnknownField = "document.unknownField";
+    internal const string FieldType = "document.fieldType";
+    internal const string OutOfRange = "document.outOfRange";
+    internal const string TooDeep = "document.tooDeep";
+    internal const string UnexpectedVersion = "document.unexpectedVersion";
+
+    // Whether a record that leaves the field out breaks its schema: the field has no default, is not optional and takes no
+    // Nothing.
+    internal static bool Required(GesResolvedField field)
+        => field.Default is null && field.Marker != GesSchemaFieldMarker.Optional
+            && !Array.Exists(field.Alternatives, alternative => alternative.Kind == GesSchemaTypeKind.Nothing);
+
+    // The fixed List of a field whose literal default fills a shorter List (specs/Schemas.md#fixed-lists), or null.
+    internal static GesResolvedType? Filled(GesResolvedField field)
+        => field.Alternatives is [{ Exact: true } fixedList] && field.Default is { Kind: not GesSchemaDefaultKind.Field } ? fixedList : null;
+
+    // A count against the type's maximum.
+    internal static string? Count(GesResolvedType type, long count) => type.Max is { } max && count > max ? OutOfRange : null;
+
+    // A text against the type's maximum length in UTF-8 bytes.
+    internal static string? Utf8(GesResolvedType type, string text)
+        => type.Max is { } max && Encoding.UTF8.GetByteCount(text) > max ? OutOfRange : null;
+
+    // A List: the depth of a recursive List, its maximum and, for a fixed List no default fills, its exact count.
+    internal static string? List(GesResolvedType type, int count, int reached, bool filled)
+    {
+        if (type.Recursion is not null && count > 0 && reached >= type.Depth) return TooDeep;
+        if (Count(type, count) is { } failure) return failure;
+        return type.Exact && count < type.Max!.Value && !filled ? OutOfRange : null;
+    }
+
+    // A number of a Number, Percentage or Quantity type: its kind and unit, then its constraints.
+    internal static string? Number(GesResolvedType type, GesSchemaParameters? parameters, bool percent, GesQuantityUnit unit, bool isInteger, long integer, double number)
+    {
+        if (percent != (type.Kind == GesSchemaTypeKind.Percentage) || unit != type.Unit) return FieldType;
+        return Numeric(type.Constraints, parameters, isInteger, integer, number);
+    }
+
+    // The components of a Point, Vector, Box corner, Poly point or Disc centre of the type's unit; an axis that the block
+    // leaves out must be zero. Without a block the points of a Poly and the centre of a Disc lie in the plane z = 0.
+    internal static string? Spatial(GesResolvedType type, GesSchemaParameters? parameters, double x, double y, double z)
+    {
+        if (type.Axes is not { } axes)
+            return type.Kind is GesSchemaTypeKind.Poly or GesSchemaTypeKind.Disc && z != 0 ? FieldType : null;
+        foreach (var axis in new[] { "x", "y", "z" })
+        {
+            var component = axis == "x" ? x : axis == "y" ? y : z;
+            var declared = Array.Find(axes, candidate => candidate.Axis == axis);
+            if (declared is null)
+            {
+                if (component != 0) return FieldType;
+            }
+            else if (Numeric(declared.Constraints, parameters, false, 0, component) is { } failure) return failure;
+        }
+
+        return null;
+    }
+
+    // A radius of the Disc's unit, whose magnitude lies within the block's radius, as a disc takes the magnitude, or zero when
+    // the block leaves it out.
+    internal static string? Radius(GesResolvedType type, GesSchemaParameters? parameters, bool percent, GesQuantityUnit unit, bool isInteger, long integer, double number)
+    {
+        if (percent || unit != type.Unit) return FieldType;
+        if (type.Axes is not { } axes) return null;
+        var declared = Array.Find(axes, candidate => candidate.Axis == "radius");
+        // long.MinValue has no Int64 magnitude, so it is checked as its binary64 magnitude.
+        var whole = isInteger && integer != long.MinValue;
+        var magnitude = whole ? Math.Abs(integer) : 0;
+        var fraction = Math.Abs(whole ? integer : isInteger ? (double)integer : number);
+        if (declared is null) return (whole ? magnitude == 0 : fraction == 0) ? null : FieldType;
+        return Numeric(declared.Constraints, parameters, whole, magnitude, fraction);
+    }
+
+    // A handle of the field's type whose id, part and version have the declared forms. An `@Name~` field requires a version or
+    // a ref; an `@Name` field takes neither.
+    internal static string? Handle(GesResolvedHandle type, GesSchemaParameters? parameters, bool versioned, GesHandle handle)
+    {
+        if (handle.TypeName != type.Name || handle.HasPart != type.HasPart) return FieldType;
+
+        // A keyed handle writes its version after the part, an attached handle its root's before it.
+        if (handle.HasPart && (handle.HasVersion || !handle.Ref.IsNothing) && handle.IsKeyed != type.IsKeyed) return FieldType;
+        if (HandleKey((type.Root ?? type).Id, parameters, handle, false) is { } idFailure) return idFailure;
+        if (handle.HasPart && HandleKey(type.Id, parameters, handle, true) is { } partFailure) return partFailure;
+        var identity = type.VersionOwner;
+        if (handle.HasVersion || !handle.Ref.IsNothing)
+        {
+            // Only an `@Name~` field holds a version or a ref; a type without versions takes neither.
+            if (identity.VersionKind == GesHandleVersionKind.None) return FieldType;
+            if (!versioned) return UnexpectedVersion;
+            if (!handle.HasVersion) return null;
+            if (identity.Revision is { } revision)
+            {
+                if (handle.Version.ValueKind != GesBytecodeTypeKind.Integer) return FieldType;
+                var number = handle.Version.AsInteger();
+                return Numeric(revision.Constraints, parameters, true, number, number);
+            }
+
+            return handle.Version.ValueKind != GesBytecodeTypeKind.Bytes || handle.Version.AsBytes().Length != (identity.VersionKind == GesHandleVersionKind.Sha1 ? 20 : 32)
+                ? FieldType
+                : null;
+        }
+
+        return versioned ? FieldType : null;
+    }
+
+    // The id of a handle, or its part, against the declared key type.
+    private static string? HandleKey(GesResolvedType type, GesSchemaParameters? parameters, GesHandle handle, bool part)
+    {
+        var key = part ? handle.Part : handle.Id;
+        if (type.Kind == GesSchemaTypeKind.Text)
+            return key.ValueKind != GesBytecodeTypeKind.Text ? FieldType : Utf8(type, key.AsText());
+        if (key.ValueKind != GesBytecodeTypeKind.Integer) return FieldType;
+        return Numeric(type.Constraints, parameters, true, key.AsInteger(), key.AsInteger());
+    }
+
+    // A tag of the type's members within its maximum length.
+    internal static string? Tag(GesResolvedType type, string name)
+        => type.Tags is not null && Array.IndexOf(type.Tags, name) < 0 ? FieldType : Utf8(type, name);
+
+    // A number against integer, wrapping and bound constraints; a bound whose parameter has no value is not checked.
+    internal static string? Numeric(GesResolvedConstraints constraints, GesSchemaParameters? parameters, bool isInteger, long integer, double number)
+    {
+        if (constraints.Integer)
+        {
+            if (!isInteger && (number != Math.Floor(number) || number >= 9223372036854775808d || number < -9223372036854775808d)) return FieldType;
+            if (!isInteger) integer = (long)number;
+            isInteger = true;
+        }
+
+        if (constraints.Wrapping) return !isInteger && (double.IsNaN(number) || double.IsInfinity(number)) ? OutOfRange : null;
+        if (Bound(constraints.Lower, parameters) is { } lower && Below(isInteger, integer, number, lower)) return OutOfRange;
+        if (Bound(constraints.Upper, parameters) is { } upper && Above(isInteger, integer, number, upper)) return OutOfRange;
+        return null;
+    }
+
+    private static bool Below(bool isInteger, long integer, double number, GesSchemaDecimal bound)
+        => isInteger ? GesSchemaBinder.Compare(new GesSchemaDecimal(integer, 0), bound) < 0 : number < Binary(bound);
+
+    private static bool Above(bool isInteger, long integer, double number, GesSchemaDecimal bound)
+        => isInteger ? GesSchemaBinder.Compare(new GesSchemaDecimal(integer, 0), bound) > 0 : number > Binary(bound);
+
+    private static double Binary(GesSchemaDecimal value) => double.Parse(value.Canonical, CultureInfo.InvariantCulture);
+
+    private static GesSchemaDecimal? Bound(GesResolvedValue? value, GesSchemaParameters? parameters)
+    {
+        if (value is null) return null;
+        if (!value.IsParameter) return value.Value;
+        return parameters is not null && parameters.TryGet(value.Parameter, out var bound) ? bound.Number : null;
+    }
+}

@@ -6,12 +6,9 @@
 // Checks a read document against a schema on the document's nodes, so errors keep their positions. It needs no VM; explicit
 // forms construct through document reading.
 struct GesSchemaDocumentCheck {
-    private static let missingField = "document.missingField"
-    static let unknownField = "document.unknownField"
-    static let fieldType = "document.fieldType"
-    static let outOfRange = "document.outOfRange"
-    private static let tooDeep = "document.tooDeep"
-    private static let unexpectedVersion = "document.unexpectedVersion"
+    private static let missingField = GesSchemaRules.missingField
+    static let unknownField = GesSchemaRules.unknownField
+    static let fieldType = GesSchemaRules.fieldType
 
     private struct Failure: Error {
         let code: String
@@ -148,12 +145,10 @@ struct GesSchemaDocumentCheck {
             let value = Self.resolved(values[index], valueOffsets[index])
             if field.marker == .optional, case .nothing = value { continue }
             // A fixed List with a literal default fills a shorter List of its field (specs/Schemas.md#fixed-lists).
-            if field.alternatives.count == 1, field.alternatives[0].exact, let fallback = field.defaultValue, fallback.kind != .field {
-                attempts.filled.insert(ObjectIdentifier(field.alternatives[0]))
-            }
+            if let fixedList = GesSchemaRules.filled(field) { attempts.filled.insert(ObjectIdentifier(fixedList)) }
             try under(field.name) { try union(field.alternatives, value, valueOffsets[index]) }
         }
-        for field in schema.fields where !seen.contains(field.name) && field.defaultValue == nil && field.marker != .optional && !field.alternatives.contains(where: { $0.kind == .nothing }) {
+        for field in schema.fields where !seen.contains(field.name) && GesSchemaRules.required(field) {
             throw fail(Self.missingField, start, path: Self.join(attempts.path, field.name))
         }
     }
@@ -212,15 +207,15 @@ struct GesSchemaDocumentCheck {
     private func type(_ type: GesResolvedType, _ value: GesDocumentNode, _ start: Int) throws {
         func require(_ holds: Bool) throws { if !holds { throw fail(Self.fieldType, start) } }
 
+        func rule(_ failure: String?) throws { if let failure { throw fail(failure, start) } }
+
         switch type.kind {
         case .boolean:
             if case .boolean = value { return }
             try require(false)
         case .number, .percentage, .quantity:
             guard case .number(let number) = value else { return try require(false) }
-            let percent = number.kind == .percentage
-            try require(percent == (type.kind == .percentage) && number.unit == type.unit)
-            try numeric(type.constraints, number.kind == .integer, number.integerValue, number.floatValue, start)
+            try rule(GesSchemaRules.number(type, parameters, percent: number.kind == .percentage, unit: number.unit, isInteger: number.kind == .integer, number.integerValue, number.floatValue))
         case .point, .vector:
             try spatial(type, value, start, point: type.kind == .point)
         case .box:
@@ -267,15 +262,14 @@ struct GesSchemaDocumentCheck {
         case .poly:
             // A document has no geometry literal: a Poly is the List of its points.
             guard case .list(let items, let offsets) = value else { return try require(false) }
-            if let max = type.max, items.count > max { throw fail(Self.outOfRange, start) }
+            try rule(GesSchemaRules.count(type, items.count))
             for (index, item) in items.enumerated() { try under("[]", index: index) { try spatial(type, Self.resolved(item, offsets[index]), offsets[index], point: true) } }
         case .tag:
             guard case .tag(let name) = value else { return try require(false) }
-            try require(type.tags?.contains(name) ?? true)
-            if let max = type.max, name.utf8.count > max { throw fail(Self.outOfRange, start) }
+            try rule(GesSchemaRules.tag(type, name))
         case .text:
             guard case .text(let text) = value else { return try require(false) }
-            if let max = type.max, text.utf8.count > max { throw fail(Self.outOfRange, start) }
+            try rule(GesSchemaRules.utf8(type, text))
         case .flags:
             // Each key names a member and each value is a Boolean.
             guard case .map(let keys, let values, let keyOffsets, let valueOffsets, _) = value else { return try require(false) }
@@ -285,14 +279,11 @@ struct GesSchemaDocumentCheck {
             }
         case .bytes:
             guard case .bytes(let bytes) = value else { return try require(false) }
-            if let max = type.max, bytes.count > max { throw fail(Self.outOfRange, start) }
+            try rule(GesSchemaRules.count(type, bytes.count))
         case .list:
             guard case .list(let items, let offsets) = value else { return try require(false) }
-            if let recursion = type.recursion, !items.isEmpty, (attempts.levels[ObjectIdentifier(recursion)] ?? 0) >= type.depth {
-                throw fail(Self.tooDeep, start)
-            }
-            if let max = type.max, items.count > max { throw fail(Self.outOfRange, start) }
-            if type.exact, items.count < type.max!, !attempts.filled.contains(ObjectIdentifier(type)) { throw fail(Self.outOfRange, start) }
+            let reached = type.recursion.map { attempts.levels[ObjectIdentifier($0)] ?? 0 } ?? 0
+            try rule(GesSchemaRules.list(type, items.count, reached: reached, filled: attempts.filled.contains(ObjectIdentifier(type))))
             if let element = type.element {
                 for (index, item) in items.enumerated() { try under("[]", index: index) { try union(element, item, offsets[index]) } }
             }
@@ -319,8 +310,8 @@ struct GesSchemaDocumentCheck {
             try require(false)
         case .dice:
             guard case .dice(let rolls) = value else { return try require(false) }
-            if let max = type.max, rolls.count > max { throw fail(Self.outOfRange, start) }
-            for roll in rolls { try numeric(type.constraints, true, Int64(roll), Double(roll), start) }
+            try rule(GesSchemaRules.count(type, rolls.count))
+            for roll in rolls { try rule(GesSchemaRules.numeric(type.constraints, parameters, true, Int64(roll), Double(roll))) }
         case .message:
             if case .message = value { return }
             if case .form("message", _, _, _) = value { return }
@@ -338,48 +329,16 @@ struct GesSchemaDocumentCheck {
         }
     }
 
-    // A handle of the field's type whose id, part and version have the declared forms. An `@Name~` field requires a version
-    // or a ref; an `@Name` field takes neither.
+    // A handle of the field's type, read from its text.
     private func handle(_ type: GesResolvedHandle, versioned: Bool, _ text: String, _ start: Int) throws {
-        guard let handle = try? GesHandle(parsing: text), handle.typeName == type.name, handle.hasPart == type.hasPart else { throw fail(Self.fieldType, start) }
-
-        // A keyed handle writes its version after the part, an attached handle its root's before it.
-        if handle.hasPart && (handle.hasVersion || !handle.ref.isNothing) && handle.isKeyed != type.isKeyed { throw fail(Self.fieldType, start) }
-        try handleKey((type.root ?? type).id, handle, part: false, start)
-        if handle.hasPart { try handleKey(type.id, handle, part: true, start) }
-        let identity = type.versionOwner
-        if handle.hasVersion || !handle.ref.isNothing {
-            // Only an `@Name~` field holds a version or a ref; a type without versions takes neither.
-            if identity.versionKind == .none { throw fail(Self.fieldType, start) }
-            if !versioned { throw fail(Self.unexpectedVersion, start) }
-            guard handle.hasVersion else { return }
-            if let revision = identity.revision {
-                guard let number = handle.version.integerValue else { throw fail(Self.fieldType, start) }
-                try numeric(revision.constraints, true, number, Double(number), start)
-            } else if handle.version.bytesValue?.count != (identity.versionKind == .sha1 ? 20 : 32) {
-                throw fail(Self.fieldType, start)
-            }
-        } else if versioned {
-            throw fail(Self.fieldType, start)
-        }
-    }
-
-    // The id of a handle, or its part, against the declared key type.
-    private func handleKey(_ type: GesResolvedType, _ handle: GesHandle, part: Bool, _ start: Int) throws {
-        let key = part ? handle.part : handle.id
-        if type.kind == .text {
-            guard let text = key.textValue else { throw fail(Self.fieldType, start) }
-            if let max = type.max, text.utf8.count > max { throw fail(Self.outOfRange, start) }
-            return
-        }
-        guard let integer = key.integerValue else { throw fail(Self.fieldType, start) }
-        try numeric(type.constraints, true, integer, Double(integer), start)
+        guard let handle = try? GesHandle(parsing: text) else { throw fail(Self.fieldType, start) }
+        if let failure = GesSchemaRules.handle(type, parameters, versioned: versioned, handle) { throw fail(failure, start) }
     }
 
     // A handle Map: handle keys of the key type, within the maximum count, and values of the element union.
     private func handleMap(_ type: GesResolvedType, _ key: GesResolvedHandle, _ value: GesDocumentNode, _ start: Int) throws {
         guard case .map(let keys, let values, let keyOffsets, let valueOffsets, let handleKeys) = value else { throw fail(Self.fieldType, start) }
-        if let max = type.max, keys.count > max { throw fail(Self.outOfRange, start) }
+        if let failure = GesSchemaRules.count(type, keys.count) { throw fail(failure, start) }
         for index in keys.indices {
             let offset = index < keyOffsets.count ? keyOffsets[index] : start
             if index >= handleKeys.count || !handleKeys[index] { throw fail(Self.fieldType, offset) }
@@ -394,67 +353,19 @@ struct GesSchemaDocumentCheck {
     // A radius of the Disc's unit, whose magnitude lies within the block's radius, as a disc takes the magnitude, or zero when
     // the block leaves it out.
     private func radius(_ type: GesResolvedType, _ value: GesDocumentNode, _ start: Int) throws {
-        guard case .number(let number) = value, number.kind != .percentage, number.unit == type.unit else { throw fail(Self.fieldType, start) }
-        guard let axes = type.axes else { return }
-        // Int64.min has no Int64 magnitude, so it is checked as its binary64 magnitude.
-        let integer = number.kind == .integer && number.integerValue != .min
-        let whole = integer ? number.integerValue.magnitude : 0
-        let fraction = (integer || number.kind == .integer ? Double(number.integerValue) : number.floatValue).magnitude
-        if let declared = axes.first(where: { $0.axis == "radius" }) {
-            try numeric(declared.constraints, integer, Int64(whole), fraction, start)
-        } else if integer ? whole != 0 : fraction != 0 {
-            throw fail(Self.fieldType, start)
-        }
+        guard case .number(let number) = value else { throw fail(Self.fieldType, start) }
+        let failure = GesSchemaRules.radius(type, parameters, percent: number.kind == .percentage, unit: number.unit, isInteger: number.kind == .integer, number.integerValue, number.floatValue)
+        if let failure { throw fail(failure, start) }
     }
 
     private func spatial(_ type: GesResolvedType, _ value: GesDocumentNode, _ start: Int, point: Bool) throws {
         guard case .spatial(let isPoint, let x, let y, let z, let unit) = value, isPoint == point, unit == type.unit else { throw fail(Self.fieldType, start) }
-        guard let axes = type.axes else {
-            // Without a block the points of a Poly and the centre of a Disc lie in the plane z = 0, as with a block that
-            // declares no z.
-            if (type.kind == .poly || type.kind == .disc) && z != 0 { throw fail(Self.fieldType, start) }
-            return
-        }
-        for (axis, component) in [("x", x), ("y", y), ("z", z)] {
-            if let declared = axes.first(where: { $0.axis == axis }) {
-                try numeric(declared.constraints, false, 0, component, start)
-            } else if component != 0 {
-                throw fail(Self.fieldType, start)
-            }
-        }
+        if let failure = GesSchemaRules.spatial(type, parameters, x, y, z) { throw fail(failure, start) }
     }
 
     // A form counts as the value it constructs; these five the check accepts by their type.
     private static func resolved(_ value: GesDocumentNode, _ start: Int) -> GesDocumentNode {
         guard case .form(let type, _, _, _) = value, !["record", "range", "series", "message", "handler"].contains(type) else { return value }
         return GesDocumentReading.resolve(value, start: start)
-    }
-
-    private func numeric(_ constraints: GesResolvedConstraints, _ written: Bool, _ writtenInteger: Int64, _ number: Double, _ start: Int) throws {
-        var isInteger = written
-        var integer = writtenInteger
-        if constraints.integer {
-            if !isInteger {
-                guard number == number.rounded(.down), number < 9_223_372_036_854_775_808, number >= -9_223_372_036_854_775_808 else { throw fail(Self.fieldType, start) }
-                integer = Int64(number)
-            }
-            isInteger = true
-        }
-        if constraints.wrapping {
-            if !isInteger && !number.isFinite { throw fail(Self.outOfRange, start) }
-            return
-        }
-        if let lower = bound(constraints.lower), isInteger ? GesSchemaBinder.compare(GesSchemaDecimal(integer, 0), lower) < 0 : number < Double(lower.canonical)! {
-            throw fail(Self.outOfRange, start)
-        }
-        if let upper = bound(constraints.upper), isInteger ? GesSchemaBinder.compare(GesSchemaDecimal(integer, 0), upper) > 0 : number > Double(upper.canonical)! {
-            throw fail(Self.outOfRange, start)
-        }
-    }
-
-    // A bound whose parameter has no value is not checked.
-    private func bound(_ value: GesResolvedValue?) -> GesSchemaDecimal? {
-        guard let value else { return nil }
-        return value.isParameter ? parameters?.value(value.parameter)?.number : value.value
     }
 }

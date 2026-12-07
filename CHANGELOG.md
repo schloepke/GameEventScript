@@ -415,6 +415,9 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   (specs/Network.md#stores).
 
 ### Changed
+- Handle state answers given as a Record or Map are checked directly on the value, by the same rules as a store
+  document, instead of being printed and read again; a resolver answer costs well under half the time and a quarter of
+  the allocations (specs/HostRuntime.md#handles).
 - **Breaking:** a script record or catalog type named like a schema type the declared handle types reach is now
   `validate.duplicateType`; rename the record or type (specs/Schemas.md#schema-types-in-scripts).
 - Message sets move into the message namespace: `messages Name as (...)` declares a set without `:`, a route names it

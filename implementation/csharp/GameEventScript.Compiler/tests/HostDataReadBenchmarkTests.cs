@@ -5,6 +5,7 @@ using System.Diagnostics;
 using GameEventScript.Api;
 using GameEventScript.Runtime;
 using GameEventScript.Runtime.Values;
+using GameEventScript.Runtime.Vm;
 using GameEventScript.Syntax;
 
 namespace GameEventScript.Tests.Native.Compiler;
@@ -54,7 +55,7 @@ public sealed class HostDataReadBenchmarkTests
     private static readonly Dictionary<ReadPath, double> ByteBudgets = new()
     {
         [ReadPath.External] = 64,
-        [ReadPath.Resolver] = 20_600,
+        [ReadPath.Resolver] = 5_600,
         [ReadPath.Store] = 780,
         [ReadPath.Argument] = 0,
     };
@@ -93,7 +94,8 @@ public sealed class HostDataReadBenchmarkTests
         Assert.IsEmpty(failures, string.Join('\n', failures));
     }
 
-    // The steps of one resolve of a Record answer, timed apart: what GesHandleStates.Check does with a Record today.
+    // The steps of one resolve of a Record answer, timed apart: the direct check GesHandleStates.Check runs on a Record, and
+    // for comparison the steps a document answer still takes.
     [TestMethod]
     [TestCategory("Performance")]
     public void ResolveStepBreakdown()
@@ -101,11 +103,11 @@ public sealed class HostDataReadBenchmarkTests
         var type = GesSchemaSet.Parse([new GesSchemaSource("bots.gess", Schemas)]).HandleTypes.Single(type => type.Name == "Bot");
         var declaration = type.Resolved.State!;
         var record = Body(7);
-        var text = new GesDocument(GesSchemaValues.ShapeDocuments(declaration, record, type.Declarations)).Print();
+        Assert.IsNull(GesSchemaValueCheck.Failing(record.AsMap()!, declaration, out var chosen));
+        var shaped = GesSchemaValues.DocumentShapes(declaration, record, chosen);
+        var text = new GesDocument(shaped).Print();
         var syntax = GesDocumentReader.Read(text);
         var value = GesDocumentReading.Read(text, syntax, out _);
-        Assert.IsNull(GesSchemaDocumentCheck.Failing(text, syntax.Root!, declaration, null, out var chosen));
-        var shaped = GesSchemaValues.DocumentShapes(declaration, value, chosen);
         const int rounds = 3000;
         var lines = new List<string>();
 
@@ -120,14 +122,13 @@ public sealed class HostDataReadBenchmarkTests
             lines.Add($"{name}: {elapsed * 1_000_000.0 / Stopwatch.Frequency / rounds:0.00} µs, {(double)bytes / rounds:0.0} bytes");
         }
 
-        Step("print shapes", () => GesSchemaValues.ShapeDocuments(declaration, record, type.Declarations));
-        Step("print text", () => new GesDocument(GesSchemaValues.ShapeDocuments(declaration, record, type.Declarations)).Print());
-        Step("read syntax", () => GesDocumentReader.Read(text));
-        Step("read values", () => GesDocumentReading.Read(text, syntax, out _));
-        Step("document check", () => GesSchemaDocumentCheck.Failing(text, syntax.Root!, declaration, null, out _));
-        Step("document shapes", () => GesSchemaValues.DocumentShapes(declaration, value, chosen));
+        Step("value check", () => GesSchemaValueCheck.Failing(record.AsMap()!, declaration, out _));
+        Step("value shapes", () => GesSchemaValues.DocumentShapes(declaration, record, chosen));
         Step("normalize, defaults", () => GesSchemaValues.NormalizeState(declaration, shaped, "", type.Declarations, derive: false));
         Step("normalize, computed", () => GesSchemaValues.NormalizeState(declaration, shaped, "", type.Declarations, derive: true));
+        Step("document answer: read syntax", () => GesDocumentReader.Read(text));
+        Step("document answer: read values", () => GesDocumentReading.Read(text, syntax, out _));
+        Step("document answer: check", () => GesSchemaDocumentCheck.Failing(text, syntax.Root!, declaration, null, out _));
         Console.WriteLine("Resolve steps of one Record answer (C#):\n" + string.Join('\n', lines));
     }
 

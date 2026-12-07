@@ -13,12 +13,10 @@ namespace GameEventScript.Api;
 // Checks a read document against a schema on the document's nodes, so errors keep their positions. It needs no VM.
 internal sealed class GesSchemaDocumentCheck
 {
-    internal const string MissingField = "document.missingField";
-    internal const string UnknownField = "document.unknownField";
-    internal const string FieldType = "document.fieldType";
-    internal const string OutOfRange = "document.outOfRange";
-    internal const string TooDeep = "document.tooDeep";
-    internal const string UnexpectedVersion = "document.unexpectedVersion";
+    internal const string MissingField = GesSchemaRules.MissingField;
+    internal const string UnknownField = GesSchemaRules.UnknownField;
+    internal const string FieldType = GesSchemaRules.FieldType;
+    internal const string OutOfRange = GesSchemaRules.OutOfRange;
 
     private sealed class Failure(string code, int offset, string path) : Exception(code)
     {
@@ -158,8 +156,7 @@ internal sealed class GesSchemaDocumentCheck
         }
 
         foreach (var field in schema.Fields)
-            if (!seen.Contains(field.Name) && field.Default is null && field.Marker != GesSchemaFieldMarker.Optional
-                && !Array.Exists(field.Alternatives, alternative => alternative.Kind == GesSchemaTypeKind.Nothing))
+            if (!seen.Contains(field.Name) && GesSchemaRules.Required(field))
                 throw Fail(MissingField, start, Join(_path, field.Name));
     }
 
@@ -168,7 +165,7 @@ internal sealed class GesSchemaDocumentCheck
         value = Resolved(value);
         if (field.Marker == GesSchemaFieldMarker.Optional && value.Kind == GesDocumentNodeKind.Nothing) return;
         // A fixed List with a literal default fills a shorter List of its field (specs/Schemas.md#fixed-lists).
-        if (field.Alternatives is [{ Exact: true } fixedList] && field.Default is { Kind: not GesSchemaDefaultKind.Field }) _filled.Add(fixedList);
+        if (GesSchemaRules.Filled(field) is { } fixedList) _filled.Add(fixedList);
         Union(field.Alternatives, value);
     }
 
@@ -268,7 +265,7 @@ internal sealed class GesSchemaDocumentCheck
             case GesSchemaTypeKind.Poly:
                 // A document has no geometry literal: a Poly is the List of its points.
                 Require(value, value.Kind == GesDocumentNodeKind.List);
-                if (type.Max is { } polyMax && value.Children.Length > polyMax) throw Fail(OutOfRange, value.Start);
+                Rule(GesSchemaRules.Count(type, value.Children.Length), value.Start);
                 for (var index = 0; index < value.Children.Length; index++)
                 {
                     var point = value.Children[index];
@@ -276,22 +273,21 @@ internal sealed class GesSchemaDocumentCheck
                 }
                 break;
             case GesSchemaTypeKind.Tag:
-                Require(value, value.Kind == GesDocumentNodeKind.Tag && (type.Tags is null || Array.IndexOf(type.Tags, value.Name) >= 0));
-                if (type.Max is { } tagMax && Encoding.UTF8.GetByteCount(value.Name) > tagMax) throw Fail(OutOfRange, value.Start);
+                Require(value, value.Kind == GesDocumentNodeKind.Tag);
+                Rule(GesSchemaRules.Tag(type, value.Name), value.Start);
                 break;
             case GesSchemaTypeKind.Text:
                 Require(value, value.Kind == GesDocumentNodeKind.Text);
-                if (type.Max is { } textMax && Encoding.UTF8.GetByteCount(value.Name) > textMax) throw Fail(OutOfRange, value.Start);
+                Rule(GesSchemaRules.Utf8(type, value.Name), value.Start);
                 break;
             case GesSchemaTypeKind.Bytes:
                 Require(value, value.Kind == GesDocumentNodeKind.Bytes);
-                if (type.Max is { } bytesMax && value.Bytes.Length > bytesMax) throw Fail(OutOfRange, value.Start);
+                Rule(GesSchemaRules.Count(type, value.Bytes.Length), value.Start);
                 break;
             case GesSchemaTypeKind.List:
                 Require(value, value.Kind == GesDocumentNodeKind.List);
-                if (type.Recursion is { } recursion && value.Children.Length > 0 && _levels.TryGetValue(recursion, out var reached) && reached >= type.Depth) throw Fail(TooDeep, value.Start);
-                if (type.Max is { } listMax && value.Children.Length > listMax) throw Fail(OutOfRange, value.Start);
-                if (type.Exact && value.Children.Length < type.Max!.Value && !_filled.Contains(type)) throw Fail(OutOfRange, value.Start);
+                var reached = type.Recursion is { } recursion && _levels.TryGetValue(recursion, out var level) ? level : 0;
+                Rule(GesSchemaRules.List(type, value.Children.Length, reached, _filled.Contains(type)), value.Start);
                 if (type.Element is { } element)
                 {
                     for (var index = 0; index < value.Children.Length; index++)
@@ -306,7 +302,7 @@ internal sealed class GesSchemaDocumentCheck
                 break;
             case GesSchemaTypeKind.Handle:
                 Require(value, value.Kind == GesDocumentNodeKind.Handle);
-                Handle(type.Handle!, type.Versioned, value.Name, value.Start);
+                Rule(GesSchemaRules.Handle(type.Handle!, _parameters, type.Versioned, GesHandle.Parse(value.Name)), value.Start);
                 break;
             case GesSchemaTypeKind.Map when type.Handle is { } key:
                 HandleMap(type, key, value);
@@ -326,8 +322,8 @@ internal sealed class GesSchemaDocumentCheck
             case GesSchemaTypeKind.Series: Require(value, IsForm(value, "series")); break;
             case GesSchemaTypeKind.Dice:
                 Require(value, value.Kind == GesDocumentNodeKind.Dice);
-                if (type.Max is { } diceMax && value.Rolls.Length > diceMax) throw Fail(OutOfRange, value.Start);
-                foreach (var roll in value.Rolls) Numeric(type.Constraints, true, roll, roll, value.Start);
+                Rule(GesSchemaRules.Count(type, value.Rolls.Length), value.Start);
+                foreach (var roll in value.Rolls) Rule(GesSchemaRules.Numeric(type.Constraints, _parameters, true, roll, roll), value.Start);
                 break;
             case GesSchemaTypeKind.Message: Require(value, value.Kind == GesDocumentNodeKind.Message || IsForm(value, "message")); break;
             case GesSchemaTypeKind.Handler: Require(value, value.Kind == GesDocumentNodeKind.Handler || IsForm(value, "handler")); break;
@@ -353,56 +349,11 @@ internal sealed class GesSchemaDocumentCheck
         Fields(fields, type.Reference!, value.Start);
     }
 
-    // A handle of the field's type whose id, part and version have the declared forms. An `@Name~` field requires a version
-    // or a ref; an `@Name` field takes neither.
-    private void Handle(GesResolvedHandle type, bool versioned, string text, int start)
-    {
-        var handle = GesHandle.Parse(text);
-        if (handle.TypeName != type.Name || handle.HasPart != type.HasPart) throw Fail(FieldType, start);
-
-        // A keyed handle writes its version after the part, an attached handle its root's before it.
-        if (handle.HasPart && (handle.HasVersion || !handle.Ref.IsNothing) && handle.IsKeyed != type.IsKeyed) throw Fail(FieldType, start);
-        HandleKey((type.Root ?? type).Id, handle, false, start);
-        if (handle.HasPart) HandleKey(type.Id, handle, true, start);
-        var identity = type.VersionOwner;
-        if (handle.HasVersion || !handle.Ref.IsNothing)
-        {
-            // Only an `@Name~` field holds a version or a ref; a type without versions takes neither.
-            if (identity.VersionKind == GesHandleVersionKind.None) throw Fail(FieldType, start);
-            if (!versioned) throw Fail(UnexpectedVersion, start);
-            if (!handle.HasVersion) return;
-            if (identity.Revision is { } revision)
-            {
-                if (handle.Version.ValueKind != GesBytecodeTypeKind.Integer) throw Fail(FieldType, start);
-                var number = handle.Version.AsInteger();
-                Numeric(revision.Constraints, true, number, number, start);
-            }
-            else if (handle.Version.ValueKind != GesBytecodeTypeKind.Bytes || handle.Version.AsBytes().Length != (identity.VersionKind == GesHandleVersionKind.Sha1 ? 20 : 32))
-                throw Fail(FieldType, start);
-        }
-        else if (versioned) throw Fail(FieldType, start);
-    }
-
-    // The id of a handle, or its part, against the declared key type.
-    private void HandleKey(GesResolvedType type, GesHandle handle, bool part, int start)
-    {
-        var key = part ? handle.Part : handle.Id;
-        if (type.Kind == GesSchemaTypeKind.Text)
-        {
-            if (key.ValueKind != GesBytecodeTypeKind.Text) throw Fail(FieldType, start);
-            if (type.Max is { } max && Encoding.UTF8.GetByteCount(key.AsText()) > max) throw Fail(OutOfRange, start);
-            return;
-        }
-
-        if (key.ValueKind != GesBytecodeTypeKind.Integer) throw Fail(FieldType, start);
-        Numeric(type.Constraints, true, key.AsInteger(), key.AsInteger(), start);
-    }
-
     // A handle Map: handle keys of the key type, within the maximum count, and values of the element union.
     private void HandleMap(GesResolvedType type, GesResolvedHandle key, GesDocumentNode value)
     {
         Require(value, value.Kind == GesDocumentNodeKind.Map);
-        if (type.Max is { } max && value.Labels.Length > max) throw Fail(OutOfRange, value.Start);
+        Rule(GesSchemaRules.Count(type, value.Labels.Length), value.Start);
         for (var index = 0; index < value.Labels.Length; index++)
         {
             var offset = value.KeyOffsets.Length > index ? value.KeyOffsets[index] : value.Start;
@@ -411,7 +362,7 @@ internal sealed class GesSchemaDocumentCheck
             var child = value.Children[index];
             Under("[]", () =>
             {
-                Under("key", () => Handle(key, false, label, offset));
+                Under("key", () => Rule(GesSchemaRules.Handle(key, _parameters, false, GesHandle.Parse(label)), offset));
                 Under("value", () => Union(type.Element!, child));
             }, index, GesHandle.Parse(label).ToString());
         }
@@ -421,9 +372,7 @@ internal sealed class GesSchemaDocumentCheck
     {
         Require(value, value.Kind == GesDocumentNodeKind.Number);
         var number = value.Number;
-        var percent = number.Kind == GesNumberLiteralKind.Percentage;
-        Require(value, percent == (type.Kind == GesSchemaTypeKind.Percentage) && number.Unit == type.Unit);
-        Numeric(type.Constraints, number.Kind == GesNumberLiteralKind.Integer, number.IntegerValue, number.FloatValue, value.Start);
+        Rule(GesSchemaRules.Number(type, _parameters, number.Kind == GesNumberLiteralKind.Percentage, number.Unit, number.Kind == GesNumberLiteralKind.Integer, number.IntegerValue, number.FloatValue), value.Start);
     }
 
     // A document has no geometry literal: a Box is the Map of its corners, as Points, or a Record "Box" of them.
@@ -486,71 +435,20 @@ internal sealed class GesSchemaDocumentCheck
     // the block leaves it out.
     private void Radius(GesResolvedType type, GesDocumentNode value)
     {
-        Require(value, value.Kind == GesDocumentNodeKind.Number && value.Number.Kind != GesNumberLiteralKind.Percentage && value.Number.Unit == type.Unit);
+        Require(value, value.Kind == GesDocumentNodeKind.Number);
         var number = value.Number;
-        if (type.Axes is not { } axes) return;
-        var declared = Array.Find(axes, candidate => candidate.Axis == "radius");
-        // long.MinValue has no Int64 magnitude, so it is checked as its binary64 magnitude.
-        var integer = number.Kind == GesNumberLiteralKind.Integer && number.IntegerValue != long.MinValue;
-        var whole = integer ? Math.Abs(number.IntegerValue) : 0;
-        var fraction = Math.Abs(integer ? number.IntegerValue : number.Kind == GesNumberLiteralKind.Integer ? (double)number.IntegerValue : number.FloatValue);
-        if (declared is null) Require(value, integer ? whole == 0 : fraction == 0);
-        else Numeric(declared.Constraints, integer, whole, fraction, value.Start);
+        Rule(GesSchemaRules.Radius(type, _parameters, number.Kind == GesNumberLiteralKind.Percentage, number.Unit, number.Kind == GesNumberLiteralKind.Integer, number.IntegerValue, number.FloatValue), value.Start);
     }
 
     private void Spatial(GesResolvedType type, GesDocumentNode value, GesDocumentNodeKind kind)
     {
         Require(value, value.Kind == kind && value.Unit == type.Unit);
-        if (type.Axes is not { } axes)
-        {
-            // Without a block the points of a Poly and the centre of a Disc lie in the plane z = 0, as with a block that
-            // declares no z.
-            if (type.Kind is GesSchemaTypeKind.Poly or GesSchemaTypeKind.Disc) Require(value, value.Z == 0);
-            return;
-        }
-
-        foreach (var axis in new[] { "x", "y", "z" })
-        {
-            var component = axis == "x" ? value.X : axis == "y" ? value.Y : value.Z;
-            var declared = Array.Find(axes, candidate => candidate.Axis == axis);
-            if (declared is null) Require(value, component == 0);
-            else Numeric(declared.Constraints, false, 0, component, value.Start);
-        }
+        Rule(GesSchemaRules.Spatial(type, _parameters, value.X, value.Y, value.Z), value.Start);
     }
 
-    private void Numeric(GesResolvedConstraints constraints, bool isInteger, long integer, double number, int start)
+    private void Rule(string? failure, int start)
     {
-        if (constraints.Integer)
-        {
-            if (!isInteger && (number != Math.Floor(number) || number >= 9223372036854775808d || number < -9223372036854775808d)) throw Fail(FieldType, start);
-            if (!isInteger) integer = (long)number;
-            isInteger = true;
-        }
-
-        if (constraints.Wrapping)
-        {
-            if (!isInteger && (double.IsNaN(number) || double.IsInfinity(number))) throw Fail(OutOfRange, start);
-            return;
-        }
-
-        if (Bound(constraints.Lower) is { } lower && Below(isInteger, integer, number, lower)) throw Fail(OutOfRange, start);
-        if (Bound(constraints.Upper) is { } upper && Above(isInteger, integer, number, upper)) throw Fail(OutOfRange, start);
-    }
-
-    private static bool Below(bool isInteger, long integer, double number, GesSchemaDecimal bound)
-        => isInteger ? GesSchemaBinder.Compare(new GesSchemaDecimal(integer, 0), bound) < 0 : number < Binary(bound);
-
-    private static bool Above(bool isInteger, long integer, double number, GesSchemaDecimal bound)
-        => isInteger ? GesSchemaBinder.Compare(new GesSchemaDecimal(integer, 0), bound) > 0 : number > Binary(bound);
-
-    private static double Binary(GesSchemaDecimal value) => double.Parse(value.Canonical, CultureInfo.InvariantCulture);
-
-    // A bound whose parameter has no value is not checked.
-    private GesSchemaDecimal? Bound(GesResolvedValue? value)
-    {
-        if (value is null) return null;
-        if (!value.IsParameter) return value.Value;
-        return _parameters is not null && _parameters.TryGet(value.Parameter, out var bound) ? bound.Number : null;
+        if (failure is not null) throw Fail(failure, start);
     }
 
     // A form counts as the value it constructs; these five the check accepts by their type.

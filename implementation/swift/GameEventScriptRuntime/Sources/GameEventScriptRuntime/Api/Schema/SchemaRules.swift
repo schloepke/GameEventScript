@@ -1,0 +1,147 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+
+@_spi(Syntax) import GameEventScriptSyntax
+
+// The rules a value of a schema type must meet, shared by the check of a read document (GesSchemaDocumentCheck) and the direct
+// check of a value (GesSchemaValueCheck), so both accept exactly the same states. Each rule answers the failing code or nil.
+enum GesSchemaRules {
+    static let missingField = "document.missingField"
+    static let unknownField = "document.unknownField"
+    static let fieldType = "document.fieldType"
+    static let outOfRange = "document.outOfRange"
+    static let tooDeep = "document.tooDeep"
+    static let unexpectedVersion = "document.unexpectedVersion"
+
+    // Whether a record that leaves the field out breaks its schema: the field has no default, is not optional and takes no
+    // Nothing.
+    static func required(_ field: GesResolvedField) -> Bool {
+        field.defaultValue == nil && field.marker != .optional && !field.alternatives.contains { $0.kind == .nothing }
+    }
+
+    // The fixed List of a field whose literal default fills a shorter List (specs/Schemas.md#fixed-lists), or nil.
+    static func filled(_ field: GesResolvedField) -> GesResolvedType? {
+        guard field.alternatives.count == 1, field.alternatives[0].exact, let fallback = field.defaultValue, fallback.kind != .field else { return nil }
+        return field.alternatives[0]
+    }
+
+    // A count against the type's maximum.
+    static func count(_ type: GesResolvedType, _ count: Int) -> String? {
+        if let max = type.max, count > max { return outOfRange }
+        return nil
+    }
+
+    // A text against the type's maximum length in UTF-8 bytes.
+    static func utf8(_ type: GesResolvedType, _ text: String) -> String? {
+        if let max = type.max, text.utf8.count > max { return outOfRange }
+        return nil
+    }
+
+    // A List: the depth of a recursive List, its maximum and, for a fixed List no default fills, its exact count.
+    static func list(_ type: GesResolvedType, _ count: Int, reached: Int, filled: Bool) -> String? {
+        if type.recursion != nil, count > 0, reached >= type.depth { return tooDeep }
+        if let failure = Self.count(type, count) { return failure }
+        if type.exact, count < type.max!, !filled { return outOfRange }
+        return nil
+    }
+
+    // A number of a Number, Percentage or Quantity type: its kind and unit, then its constraints.
+    static func number(_ type: GesResolvedType, _ parameters: GesSchemaParameters?, percent: Bool, unit: GesQuantityUnit, isInteger: Bool, _ integer: Int64, _ number: Double) -> String? {
+        if percent != (type.kind == .percentage) || unit != type.unit { return fieldType }
+        return numeric(type.constraints, parameters, isInteger, integer, number)
+    }
+
+    // The components of a Point, Vector, Box corner, Poly point or Disc centre of the type's unit; an axis that the block
+    // leaves out must be zero. Without a block the points of a Poly and the centre of a Disc lie in the plane z = 0.
+    static func spatial(_ type: GesResolvedType, _ parameters: GesSchemaParameters?, _ x: Double, _ y: Double, _ z: Double) -> String? {
+        guard let axes = type.axes else { return (type.kind == .poly || type.kind == .disc) && z != 0 ? fieldType : nil }
+        for (axis, component) in [("x", x), ("y", y), ("z", z)] {
+            if let declared = axes.first(where: { $0.axis == axis }) {
+                if let failure = numeric(declared.constraints, parameters, false, 0, component) { return failure }
+            } else if component != 0 {
+                return fieldType
+            }
+        }
+        return nil
+    }
+
+    // A radius of the Disc's unit, whose magnitude lies within the block's radius, as a disc takes the magnitude, or zero when
+    // the block leaves it out.
+    static func radius(_ type: GesResolvedType, _ parameters: GesSchemaParameters?, percent: Bool, unit: GesQuantityUnit, isInteger: Bool, _ integer: Int64, _ number: Double) -> String? {
+        if percent || unit != type.unit { return fieldType }
+        guard let axes = type.axes else { return nil }
+        // Int64.min has no Int64 magnitude, so it is checked as its binary64 magnitude.
+        let whole = isInteger && integer != .min
+        let magnitude = whole ? integer.magnitude : 0
+        let fraction = (isInteger ? Double(integer) : number).magnitude
+        if let declared = axes.first(where: { $0.axis == "radius" }) { return numeric(declared.constraints, parameters, whole, Int64(magnitude), fraction) }
+        return (whole ? magnitude != 0 : fraction != 0) ? fieldType : nil
+    }
+
+    // A tag of the type's members within its maximum length.
+    static func tag(_ type: GesResolvedType, _ name: String) -> String? {
+        if !(type.tags?.contains(name) ?? true) { return fieldType }
+        return utf8(type, name)
+    }
+
+    // A handle of the field's type whose id, part and version have the declared forms. An `@Name~` field requires a version or
+    // a ref; an `@Name` field takes neither.
+    static func handle(_ type: GesResolvedHandle, _ parameters: GesSchemaParameters?, versioned: Bool, _ handle: GesHandle) -> String? {
+        guard handle.typeName == type.name, handle.hasPart == type.hasPart else { return fieldType }
+
+        // A keyed handle writes its version after the part, an attached handle its root's before it.
+        if handle.hasPart && (handle.hasVersion || !handle.ref.isNothing) && handle.isKeyed != type.isKeyed { return fieldType }
+        if let failure = handleKey((type.root ?? type).id, parameters, handle, part: false) { return failure }
+        if handle.hasPart, let failure = handleKey(type.id, parameters, handle, part: true) { return failure }
+        let identity = type.versionOwner
+        if handle.hasVersion || !handle.ref.isNothing {
+            // Only an `@Name~` field holds a version or a ref; a type without versions takes neither.
+            if identity.versionKind == .none { return fieldType }
+            if !versioned { return unexpectedVersion }
+            guard handle.hasVersion else { return nil }
+            if let revision = identity.revision {
+                guard let number = handle.version.integerValue else { return fieldType }
+                return numeric(revision.constraints, parameters, true, number, Double(number))
+            }
+            return handle.version.bytesValue?.count != (identity.versionKind == .sha1 ? 20 : 32) ? fieldType : nil
+        }
+        return versioned ? fieldType : nil
+    }
+
+    // The id of a handle, or its part, against the declared key type.
+    private static func handleKey(_ type: GesResolvedType, _ parameters: GesSchemaParameters?, _ handle: GesHandle, part: Bool) -> String? {
+        let key = part ? handle.part : handle.id
+        if type.kind == .text {
+            guard let text = key.textValue else { return fieldType }
+            return utf8(type, text)
+        }
+        guard let integer = key.integerValue else { return fieldType }
+        return numeric(type.constraints, parameters, true, integer, Double(integer))
+    }
+
+    // A number against integer, wrapping and bound constraints; a bound whose parameter has no value is not checked.
+    static func numeric(_ constraints: GesResolvedConstraints, _ parameters: GesSchemaParameters?, _ written: Bool, _ writtenInteger: Int64, _ number: Double) -> String? {
+        var isInteger = written
+        var integer = writtenInteger
+        if constraints.integer {
+            if !isInteger {
+                guard number == number.rounded(.down), number < 9_223_372_036_854_775_808, number >= -9_223_372_036_854_775_808 else { return fieldType }
+                integer = Int64(number)
+            }
+            isInteger = true
+        }
+        if constraints.wrapping { return !isInteger && !number.isFinite ? outOfRange : nil }
+        if let lower = bound(constraints.lower, parameters), isInteger ? GesSchemaBinder.compare(GesSchemaDecimal(integer, 0), lower) < 0 : number < Double(lower.canonical)! {
+            return outOfRange
+        }
+        if let upper = bound(constraints.upper, parameters), isInteger ? GesSchemaBinder.compare(GesSchemaDecimal(integer, 0), upper) > 0 : number > Double(upper.canonical)! {
+            return outOfRange
+        }
+        return nil
+    }
+
+    private static func bound(_ value: GesResolvedValue?, _ parameters: GesSchemaParameters?) -> GesSchemaDecimal? {
+        guard let value else { return nil }
+        return value.isParameter ? parameters?.value(value.parameter)?.number : value.value
+    }
+}

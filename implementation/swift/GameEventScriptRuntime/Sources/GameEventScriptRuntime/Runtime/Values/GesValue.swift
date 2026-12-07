@@ -154,6 +154,8 @@ public struct GesValue: Hashable, CustomStringConvertible {
 
     // Exact storage kind, including integer versus binary64 range distinctions; the public kind is `valueKind`.
     var kind: GesValueKind { storageKind }
+    // The identity of the payload object, shared by every copy of the value; nil without one.
+    var payloadIdentity: ObjectIdentifier? { object.map(ObjectIdentifier.init) }
 
     /// Portable value kind, the same type kinds as bytecode casts and checks. Integer and binary64 ranges are both
     /// `.range`; records and external values are `.custom`.

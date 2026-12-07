@@ -112,8 +112,10 @@ public enum GesHandleStates {
         }
 
         let projection = call.projection
-        let text = answer == .document ? call.text! : try print(type, projection, call.record, symbol)
-        let (delivered, state) = try checkedState(type, projection, text, symbol, derive: true)
+        let (delivered, state) =
+            answer == .document
+            ? try checkedState(type, projection, call.text!, symbol, derive: true)
+            : try checkedRecord(type, projection, call.record, symbol, derive: true)
         let view = projection?.declaration ?? type.resolved.state!
         let projected = delivered === view ? state : try project(view, state, symbol)
         let full = delivered === type.resolved.state && projection != nil ? state : .nothing
@@ -243,21 +245,25 @@ public enum GesHandleStates {
     static func normalized(_ type: GesHandleType, _ record: GesValue) -> GesValue? {
         let symbol = "@" + type.name
         do {
-            return try checkedState(type, nil, print(type, nil, record, symbol), symbol, derive: false).1
+            return try checkedRecord(type, nil, record, symbol, derive: false).1
         } catch {
             return nil
         }
     }
 
-    // A Record answer as document text, so it is checked exactly like a document answer.
-    private static func print(_ type: GesHandleType, _ projection: GesSchema?, _ record: GesValue, _ symbol: String) throws -> String {
+    // A Record answer checked directly against the schema it names, as a document answer would be checked after printing it
+    // (GesSchemaValueCheck), as a Record with defaults applied and, for a state a script reads, computed fields added, with
+    // that schema. No text is printed or read.
+    private static func checkedRecord(_ type: GesHandleType, _ projection: GesSchema?, _ record: GesValue, _ symbol: String, derive: Bool) throws -> (GesResolvedDeclaration, GesValue) {
         guard record.kind == .record, let declaration = answerDeclaration(type, projection, record.customTypeName) else {
             throw fault(GesDiagnosticCodes.runtimeInvalidHandleState, "The state of \(symbol) is no \(expected(type, projection)) Record.", symbol)
         }
+        let (failure, chosen) = GesSchemaValueCheck.failing(record.asMap!, declaration)
+        if let failure { throw fault(GesDiagnosticCodes.runtimeInvalidHandleState, "The state of \(symbol) does not fit :\(declaration.name).", symbol, failure) }
         do {
-            return try GesDocument(GesSchemaValues.shapeDocuments(declaration, record, type.declarations)).text()
-        } catch {
-            throw fault(GesDiagnosticCodes.runtimeInvalidHandleState, "The state of \(symbol) is no valid :\(record.customTypeName!) Record.", symbol, error)
+            return (declaration, try GesSchemaValues.normalizeState(declaration, GesSchemaValues.documentShapes(declaration, record, chosen: chosen), "", type.declarations, derive: derive))
+        } catch let error as GesWireError {
+            throw fault(GesDiagnosticCodes.runtimeInvalidHandleState, "The state of \(symbol) does not fit \(expected(type, projection)).", symbol, error)
         }
     }
 

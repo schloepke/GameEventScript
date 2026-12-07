@@ -214,7 +214,7 @@ extension GameEventScriptHost {
             // A field rule turned a written value into nothing.
             let built = state.asMap!
             for index in names.indices where !arguments[index].isNothing && (built.get(names[index])?.isNothing ?? true) {
-                return .failure(GesInternalStateFailure(field: names[index], code: GesSchemaDocumentCheck.outOfRange, message: "The field \(names[index]) of :\(type.stateName) breaks its rule."))
+                return .failure(GesInternalStateFailure(field: names[index], code: GesSchemaRules.outOfRange, message: "The field \(names[index]) of :\(type.stateName) breaks its rule."))
             }
             return .success(state)
         }

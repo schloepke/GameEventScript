@@ -239,6 +239,14 @@ here.
   before choosing the design. The projection-keyed cache and `ResolveMany` already serve several views and batches
   with one resolve; Swift's link-hash projections and handle context in `runSlice` cost nothing measurable.
 
+- Cheaper hashed full-state check of the network store owner. When its resolver cannot answer `unchanged` (no
+  held version, an unversioned type, or a resolver that does not track versions), the owner still resolves each
+  requested entry in full, checks it, encodes and hashes it, and only then compares with the hash it remembers per
+  connection to send `unchanged`. Measured per entry before step 16 phase E, which now skips all of it for entries the
+  resolver answers unchanged: C# 4.6 µs and 14.7 KB, Swift 21.7 µs. A check that hashes the canonical bytes while
+  walking the value against the bound schema, without building the encoding, would cut this path. Deferred because
+  Doctrine uses no network stores yet; measure with a real network workload before choosing the design.
+
 - Handle refs and `@Root`: `Receive`, `Emit`, `Publish` and callback results check every argument for a handle with a
   ref by walking Lists, Maps, Records and Messages (`HoldsRef`, O(n) per value), and each `.@Root` read allocates a new
   root handle. Give composite values a cached "may contain a ref" flag, set when a handle with a ref enters them, so the

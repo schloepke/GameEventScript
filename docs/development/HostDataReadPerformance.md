@@ -497,7 +497,8 @@ These are candidates for the lazy-values step:
   Dropping the wrapper would make two reads of the same object equal, which the wrapper's identity now prevents in
   both ports, so it changes equality and is left for a decision. The remaining C# cost is the getters
   (`GetField(string)`), which proposal 8 addresses.
-- The owner's hashed full-state check stays open, as agreed.
+- The owner's hashed full-state check for entries its resolver cannot answer unchanged stays open, as agreed; it is
+  listed in `BACKLOG.md` with the phase E numbers.
 
 ## Reproduction
 

@@ -956,7 +956,7 @@ sealed class GameEventScript.Api.GesHandleResolveBatch
   property GameEventScript.Api.GesHandleResolveCall Item { get }
   property System.Int32 Count { get }
 sealed class GameEventScript.Api.GesHandleResolveCall
-  ctor GesHandleResolveCall(GameEventScript.Api.GesHandle handle, GameEventScript.Api.GesHandleType handleType, GameEventScript.Api.GesSchema projection, System.Int32 party)
+  ctor GesHandleResolveCall(GameEventScript.Api.GesHandle handle, GameEventScript.Api.GesHandleType handleType, GameEventScript.Api.GesSchema projection, System.Int32 party, GameEventScript.Runtime.Values.GesValue heldVersion)
   method System.Void SetDocument(System.String text)
   method System.Void SetDocument(System.String text, GameEventScript.Runtime.Values.GesValue version)
   method System.Void SetMissing()
@@ -966,11 +966,14 @@ sealed class GameEventScript.Api.GesHandleResolveCall
   method System.Void SetState(GameEventScript.Api.IGesModel model, GameEventScript.Runtime.Values.GesValue version)
   method System.Void SetState(GameEventScript.Runtime.Values.GesValue record)
   method System.Void SetState(GameEventScript.Runtime.Values.GesValue record, GameEventScript.Runtime.Values.GesValue version)
+  method System.Void SetUnchanged()
   property GameEventScript.Api.GesHandle Handle { get }
   property GameEventScript.Api.GesHandleType HandleType { get }
   property GameEventScript.Api.GesSchema Projection { get }
   property GameEventScript.Api.IGesModel Model { get }
+  property GameEventScript.Runtime.Values.GesValue HeldVersion { get }
   property System.Boolean Repeated { get }
+  property System.Boolean Unchanged { get }
   property System.Int32 Party { get }
 sealed class GameEventScript.Api.GesHandleType
   property GameEventScript.Api.GesConflictPolicy Conflicts { get }

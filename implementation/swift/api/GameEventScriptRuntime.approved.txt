@@ -1200,6 +1200,7 @@ symbol {"access":"public","declaration":"func setState(_ model: some GesModel, v
 symbol {"access":"public","declaration":"func setState(_ record: GesValue, version: GesValue = .nothing) throws(GesApiError)","kind":"swift.method","path":"GameEventScriptRuntime.GesHandleResolveCall.setState(_:version:)"}
 symbol {"access":"public","declaration":"func setTag(_ value: String) throws","kind":"swift.method","path":"GameEventScriptRuntime.GesExtensionCall.setTag(_:)"}
 symbol {"access":"public","declaration":"func setText(_ value: String)","kind":"swift.method","path":"GameEventScriptRuntime.GesExtensionCall.setText(_:)"}
+symbol {"access":"public","declaration":"func setUnchanged() throws(GesApiError)","kind":"swift.method","path":"GameEventScriptRuntime.GesHandleResolveCall.setUnchanged()"}
 symbol {"access":"public","declaration":"func setValue(_ value: GesValue)","kind":"swift.method","path":"GameEventScriptRuntime.GesExtensionCall.setValue(_:)"}
 symbol {"access":"public","declaration":"func snapshotStores() throws(GesApiError) -> [GesStoreSnapshot]","kind":"swift.method","path":"GameEventScriptRuntime.GameEventScriptHost.snapshotStores()","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.class"}}
 symbol {"access":"public","declaration":"func start() throws -> GesStartResult","kind":"swift.method","path":"GameEventScriptRuntime.GameEventScriptHost.start()","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.class"}}
@@ -1296,7 +1297,7 @@ symbol {"access":"public","declaration":"init(from decoder: any Decoder) throws"
 symbol {"access":"public","declaration":"init(from decoder: any Decoder) throws","kind":"swift.init","path":"GameEventScriptRuntime.GesVector.init(from:)"}
 symbol {"access":"public","declaration":"init(from: Double, to: Double, step: Double = 1)","kind":"swift.init","path":"GameEventScriptRuntime.GesFloatRange.init(from:to:step:)"}
 symbol {"access":"public","declaration":"init(from: Int64, to: Int64, step: Int64 = 1)","kind":"swift.init","path":"GameEventScriptRuntime.GesIntegerRange.init(from:to:step:)"}
-symbol {"access":"public","declaration":"init(handle: GesHandle, handleType: GesHandleType, projection: GesSchema? = nil, party: Int = 0)","kind":"swift.init","path":"GameEventScriptRuntime.GesHandleResolveCall.init(handle:handleType:projection:party:)"}
+symbol {"access":"public","declaration":"init(handle: GesHandle, handleType: GesHandleType, projection: GesSchema? = nil, party: Int = 0, heldVersion: GesValue = .nothing)","kind":"swift.init","path":"GameEventScriptRuntime.GesHandleResolveCall.init(handle:handleType:projection:party:heldVersion:)"}
 symbol {"access":"public","declaration":"init(handle: GesHandle, path: String)","kind":"swift.init","path":"GameEventScriptRuntime.GesStoreSourceRoot.init(handle:path:)"}
 symbol {"access":"public","declaration":"init(hash: UInt64)","kind":"swift.init","path":"GameEventScriptRuntime.GesChangeBase.init(hash:)"}
 symbol {"access":"public","declaration":"init(indentation: Int = 2, lineWidth: Int = 100, prefixedUnits: Bool = true)","kind":"swift.init","path":"GameEventScriptRuntime.GesDocumentFormat.init(indentation:lineWidth:prefixedUnits:)"}
@@ -2282,6 +2283,7 @@ symbol {"access":"public","declaration":"var hasValue: Bool { get }","kind":"swi
 symbol {"access":"public","declaration":"var hasVersion: Bool { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesHandle.hasVersion"}
 symbol {"access":"public","declaration":"var hash: UInt64 { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesSchema.hash"}
 symbol {"access":"public","declaration":"var heldMessageCount: Int { get }","kind":"swift.property","path":"GameEventScriptRuntime.GameEventScriptHost.heldMessageCount","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.class"}}
+symbol {"access":"public","declaration":"var heldVersion: GesValue { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesHandleResolveCall.heldVersion"}
 symbol {"access":"public","declaration":"var idleDurationMicroseconds: Int64? { get }","kind":"swift.property","path":"GameEventScriptRuntime.GameEventScriptHost.idleDurationMicroseconds"}
 symbol {"access":"public","declaration":"var indentation: Int","kind":"swift.property","path":"GameEventScriptRuntime.GesDocumentFormat.indentation"}
 symbol {"access":"public","declaration":"var integer: Int64 { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesBytecodeInstruction.integer"}
@@ -2302,6 +2304,7 @@ symbol {"access":"public","declaration":"var isParameter: Bool { get }","kind":"
 symbol {"access":"public","declaration":"var isReady: Bool { get }","kind":"swift.property","path":"GameEventScriptRuntime.GameEventScriptHost.isReady"}
 symbol {"access":"public","declaration":"var isRepeated: Bool { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesHandleResolveCall.isRepeated"}
 symbol {"access":"public","declaration":"var isSubscribed: Bool { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesSubscription.isSubscribed"}
+symbol {"access":"public","declaration":"var isUnchanged: Bool { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesHandleResolveCall.isUnchanged"}
 symbol {"access":"public","declaration":"var isUnchanged: Bool { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesSchemaTakeInfo.isUnchanged"}
 symbol {"access":"public","declaration":"var isValid: Bool { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesDisc.isValid"}
 symbol {"access":"public","declaration":"var keys: [String] { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesMessageArguments.keys"}

@@ -63,7 +63,7 @@ internal sealed class AdapterHandles
         {
             Fields(answer, "handle", "answer", "text", "version");
             _ = GesHandle.Parse(answer.GetProperty("handle").GetString()!);
-            if (answer.GetProperty("answer").GetString() is not ("document" or "record" or "missing" or "notVisible" or "fail" or "pending" or "stalled")) throw new ArgumentException("Invalid handle answer.");
+            if (answer.GetProperty("answer").GetString() is not ("document" or "record" or "missing" or "notVisible" or "unchanged" or "fail" or "pending" or "stalled")) throw new ArgumentException("Invalid handle answer.");
         }
 
         foreach (var answer in store.GetProperty("refAnswers").EnumerateArray())
@@ -451,6 +451,9 @@ internal sealed class AdapterHandles
                     break;
                 case "notVisible":
                     call.SetNotVisible();
+                    break;
+                case "unchanged":
+                    call.SetUnchanged();
                     break;
                 default:
                     throw new InvalidOperationException("The case's resolver fails for " + call.Handle + ".");

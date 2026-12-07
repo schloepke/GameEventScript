@@ -122,8 +122,9 @@ internal static class GesHandleStates
         }
     }
 
-    // Checks the answer of one call while it is still valid. A model answer is trusted unless the host checks models.
-    internal static GesHandleState Check(GesHandleType type, GesHandleResolveCall call, bool modelChecks)
+    // Checks the answer of one call while it is still valid. A model answer is trusted unless the host checks models. An
+    // unchanged answer keeps the held state, the one the asker passed as the call's held version.
+    internal static GesHandleState Check(GesHandleType type, GesHandleResolveCall call, bool modelChecks, in GesHandleState held = default)
     {
         var handle = call.Handle;
         var symbol = handle.ToString();
@@ -133,6 +134,13 @@ internal static class GesHandleStates
             throw Fault(GesDiagnosticCodes.RuntimeInvalidHandleState, $"The resolver of @{handle.TypeName} must give exactly one answer.", symbol);
         if (answer == GesHandleResolveCall.AnswerKind.Pending)
             throw Fault(GesDiagnosticCodes.RuntimeInvalidHandleState, $"The resolver of @{handle.TypeName} answered pending outside a resolve of current state.", symbol);
+        if (answer == GesHandleResolveCall.AnswerKind.Unchanged)
+        {
+            if (call.HeldVersion.IsNothing)
+                throw Fault(GesDiagnosticCodes.RuntimeInvalidHandleState, $"The resolver of @{handle.TypeName} answered unchanged, but no version of {symbol} is held.", symbol);
+            return held;
+        }
+
         if (!passed.IsNothing && !IsVersionOf(type.Version, passed))
             throw Fault(GesDiagnosticCodes.RuntimeInvalidHandleState, $"The resolver of @{handle.TypeName} passed no valid version of its type.", symbol);
         if (answer is GesHandleResolveCall.AnswerKind.Missing or GesHandleResolveCall.AnswerKind.NotVisible)

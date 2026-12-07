@@ -15,8 +15,8 @@ public interface IGesHandleResolver
 {
     /// <summary>
     /// Answers one state read with exactly one of <see cref="GesHandleResolveCall.SetState(GesValue)"/>,
-    /// <see cref="GesHandleResolveCall.SetState(IGesModel)"/>, <see cref="GesHandleResolveCall.SetDocument(string)"/>, <see cref="GesHandleResolveCall.SetMissing"/> and
-    /// <see cref="GesHandleResolveCall.SetNotVisible"/>. The call must not be retained after returning. Throwing ends the
+    /// <see cref="GesHandleResolveCall.SetState(IGesModel)"/>, <see cref="GesHandleResolveCall.SetDocument(string)"/>, <see cref="GesHandleResolveCall.SetMissing"/>,
+    /// <see cref="GesHandleResolveCall.SetNotVisible"/> and <see cref="GesHandleResolveCall.SetUnchanged"/>. The call must not be retained after returning. Throwing ends the
     /// read with <c>runtime.handleResolveFailed</c>.
     /// </summary>
     /// <param name="call">The reusable call holding the handle and receiving the answer.</param>
@@ -169,11 +169,11 @@ public sealed class GesHandleResolveBatch
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is outside the batch.</exception>
     public GesHandleResolveCall this[int index] => (uint)index < (uint)_count ? _calls[index] : throw new ArgumentOutOfRangeException(nameof(index));
 
-    internal GesHandleResolveCall Add(GesHandle handle, GesHandleType handleType, GesSchema? projection, int party)
+    internal GesHandleResolveCall Add(GesHandle handle, GesHandleType handleType, GesSchema? projection, int party, GesValue heldVersion = default)
     {
         if (_count == _calls.Count) _calls.Add(new GesHandleResolveCall());
         var call = _calls[_count++];
-        call.Begin(handle, handleType, projection, party);
+        call.Begin(handle, handleType, projection, party, heldVersion);
         return call;
     }
 
@@ -198,6 +198,7 @@ public sealed class GesHandleResolveCall
         Model,
         Missing,
         NotVisible,
+        Unchanged,
         Pending,
         Several,
     }
@@ -207,6 +208,7 @@ public sealed class GesHandleResolveCall
     private GesSchema? _projection;
     private int _party;
     private bool _repeated;
+    private GesValue _heldVersion;
 
     internal GesHandleResolveCall()
     {
@@ -220,9 +222,13 @@ public sealed class GesHandleResolveCall
     /// <param name="handleType">The handle type registered with the resolver.</param>
     /// <param name="projection">The projection to read through, or <see langword="null"/> for the full view.</param>
     /// <param name="party">The party the read is for: 0 for the host itself.</param>
+    /// <param name="heldVersion">
+    /// The version of the answer the caller holds for this read, so the resolver may answer <see cref="SetUnchanged"/>;
+    /// Nothing when it holds none.
+    /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="handle"/> or <paramref name="handleType"/> is <see langword="null"/>.</exception>
-    public GesHandleResolveCall(GesHandle handle, GesHandleType handleType, GesSchema? projection = null, int party = 0)
-        => Begin(handle ?? throw new ArgumentNullException(nameof(handle)), handleType ?? throw new ArgumentNullException(nameof(handleType)), projection, party);
+    public GesHandleResolveCall(GesHandle handle, GesHandleType handleType, GesSchema? projection = null, int party = 0, GesValue heldVersion = default)
+        => Begin(handle ?? throw new ArgumentNullException(nameof(handle)), handleType ?? throw new ArgumentNullException(nameof(handleType)), projection, party, heldVersion);
 
     /// <summary>Gets the handle whose state is read, with the version it carries, if any.</summary>
     /// <exception cref="InvalidOperationException">The call is used outside its resolver invocation.</exception>
@@ -249,6 +255,20 @@ public sealed class GesHandleResolveCall
     /// </summary>
     /// <exception cref="InvalidOperationException">The call is used outside its resolver invocation.</exception>
     public bool Repeated => _handle is null ? throw new InvalidOperationException("The resolve call is only valid during its resolver invocation.") : _repeated;
+
+    /// <summary>
+    /// Gets the version of the answer the asker holds for exactly this read (handle, projection and party), or Nothing
+    /// when it holds none or the type has no versions (specs/HostRuntime.md#unchanged-answers). While the object has not
+    /// changed since that version for this read, the resolver may answer <see cref="SetUnchanged"/>.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The call is used outside its resolver invocation.</exception>
+    public GesValue HeldVersion => _handle is null ? throw new InvalidOperationException("The resolve call is only valid during its resolver invocation.") : _heldVersion;
+
+    /// <summary>
+    /// Gets whether the resolver answered <see cref="SetUnchanged"/>. Native code that passed its own call to a resolver
+    /// reads the answer here.
+    /// </summary>
+    public bool Unchanged => Answer == AnswerKind.Unchanged;
 
     internal AnswerKind Answer { get; private set; }
     internal GesValue Record { get; private set; }
@@ -306,19 +326,28 @@ public sealed class GesHandleResolveCall
     public void SetNotVisible() => Set(AnswerKind.NotVisible, default, null, default);
 
     /// <summary>
+    /// Answers that the answer the asker holds, the one of <see cref="HeldVersion"/>, is still current for this read, so the
+    /// host keeps it without a new state (specs/HostRuntime.md#unchanged-answers). The version must cover everything the
+    /// answer depends on. Without a held version, or for a type without versions, the read fails with
+    /// <c>runtime.invalidHandleState</c>.
+    /// </summary>
+    public void SetUnchanged() => Set(AnswerKind.Unchanged, default, null, default);
+
+    /// <summary>
     /// Answers that the state is not current yet, only from <see cref="IGesHandleResolver.ResolveCurrent"/>: the
     /// resolver notifies the waiter once it arrives. Any other resolver method that answers pending fails with
     /// <c>runtime.invalidHandleState</c>.
     /// </summary>
     public void SetPending() => Set(AnswerKind.Pending, default, null, default);
 
-    internal void Begin(GesHandle handle, GesHandleType handleType, GesSchema? projection, int party)
+    internal void Begin(GesHandle handle, GesHandleType handleType, GesSchema? projection, int party, GesValue heldVersion = default)
     {
         _handle = handle;
         _handleType = handleType;
         _projection = projection;
         _party = party;
         _repeated = false;
+        _heldVersion = handleType.Version == GesHandleVersionKind.None ? default : heldVersion;
         Answer = AnswerKind.None;
         Record = default;
         Model = null;
@@ -333,6 +362,7 @@ public sealed class GesHandleResolveCall
         _projection = null;
         _party = 0;
         _repeated = false;
+        _heldVersion = default;
         Record = default;
         Model = null;
         Text = null;

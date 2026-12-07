@@ -506,6 +506,22 @@ Native code that wants a resolver's answer creates its own call (C#
 `GesHandleResolveCall(handle:handleType:projection:party:)`), passes it to the resolver and reads the model through
 `call.Model` (Swift `call.model(as:)`); the host offers no read of its own for native code.
 
+### Unchanged answers
+
+*Since: Unreleased.* A read of a versioned type passes the version of the answer the asker holds for exactly this read,
+handle, projection and party, as `HeldVersion` (Swift `heldVersion`); it is Nothing when the asker holds none and always
+for a type without versions. While the object has not changed since that version for this read, the resolver may answer
+`SetUnchanged()` (Swift `setUnchanged()`), and the host keeps the answer it holds without a new state, check, hash or
+copy. The resolver decides this per read, so the version it compares must cover everything its answer depends on.
+GES's own projections, filtered ones included, are a function of the state, the party and the rule, so a version of the
+state covers every view of it; a resolver whose answers also depend on other data, such as relations between parties,
+passes versions that cover them or does not answer unchanged. An unchanged answer to a read that holds no version fails
+with `runtime.invalidHandleState`.
+
+The held version is the version the resolver passed with the held answer or, for a type `versioned by hash(#ges)`
+without a passed version, the content hash the host computed of it. Native code that calls a resolver itself passes the
+version it holds to the call's constructor and reads `Unchanged` (Swift `isUnchanged`) afterwards.
+
 ### Resolver authority
 
 > **Since: Unreleased**

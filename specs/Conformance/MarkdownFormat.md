@@ -854,7 +854,8 @@ handles:
 Each answer names one object by the handle's text form and has exactly one of `document` (GES document text, read
 against the state schema), `record` (a data literal of the state record), `missing: true` (the object does not
 exist), `notVisible: true` (the reading party may not see the object, `SetNotVisible`; Since: Unreleased),
-`fail: true` (the resolver throws), `pending: true` (a cache answers a current read as pending and reports the arrival
+`unchanged: true` (the answer the asker holds is still current, [`SetUnchanged`](../HostRuntime.md#unchanged-answers);
+Since: Unreleased), `fail: true` (the resolver throws), `pending: true` (a cache answers a current read as pending and reports the arrival
 before the next step) and `stalled: true` (like `pending`, but the arrival is never reported). A `document` or `record`
 answer may pass a `version` in the [portable value shape](#portable-message-and-value-shape), a `:Number.int64` or
 `:Bytes`; the other answers have none. The

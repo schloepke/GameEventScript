@@ -8,7 +8,7 @@ from checks import change_checks, runtime_checks, schema_api_checks
 from checks.lifecycle_checks import duration
 
 KINDS = {'scriptApi', 'loadError', 'compileError', 'compileMetadata', 'bytecode', 'bytecodeSnapshot'}
-ANSWERS = ('document', 'record', 'missing', 'notVisible', 'fail', 'pending', 'stalled')
+ANSWERS = ('document', 'record', 'missing', 'notVisible', 'unchanged', 'fail', 'pending', 'stalled')
 REF_ANSWERS = ('version', 'missing', 'fail')
 TYPE_NAME = re.compile(r'[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*\Z')
 HANDLE = re.compile(r'@[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*:.+', re.S)
@@ -28,13 +28,13 @@ def answer(raw):
         raise InvalidDocument('A handle answer names a handle in its text form')
     kinds = [key for key in ANSWERS if key in raw]
     if len(kinds) != 1:
-        raise InvalidDocument('A handle answer has exactly one of document, record, missing, notVisible, fail, pending and stalled')
+        raise InvalidDocument('A handle answer has exactly one of document, record, missing, notVisible, unchanged, fail, pending and stalled')
     kind = kinds[0]
-    if kind in ('missing', 'notVisible', 'fail', 'pending', 'stalled'):
+    if kind in ('missing', 'notVisible', 'unchanged', 'fail', 'pending', 'stalled'):
         if raw[kind] is not True:
-            raise InvalidDocument('missing, notVisible, fail, pending and stalled are written as true')
+            raise InvalidDocument('missing, notVisible, unchanged, fail, pending and stalled are written as true')
         if kind != 'missing' and 'version' in raw:
-            raise InvalidDocument('A failing, not visible, pending or stalled answer has no version')
+            raise InvalidDocument('A failing, not visible, unchanged, pending or stalled answer has no version')
         text = None
     elif not isinstance(raw[kind], str):
         raise InvalidDocument('A document or record answer is text')

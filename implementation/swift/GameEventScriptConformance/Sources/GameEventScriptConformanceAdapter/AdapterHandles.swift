@@ -44,7 +44,7 @@ struct AdapterHandles {
         for answer in try Validation.array(store.required("answers")) {
             try Validation.fields(answer, ["handle", "answer", "text", "version"])
             _ = try GesHandle(parsing: answer.text("handle"))
-            try Validation.require(["document", "record", "missing", "notVisible", "fail", "pending", "stalled"].contains(try answer.text("answer")))
+            try Validation.require(["document", "record", "missing", "notVisible", "unchanged", "fail", "pending", "stalled"].contains(try answer.text("answer")))
         }
         for answer in try Validation.array(store.required("refAnswers")) {
             try Validation.fields(answer, ["ref", "answer", "version"])
@@ -421,6 +421,8 @@ private final class ScriptedResolver: GesHandleResolver {
             try call.setMissing()
         case "notVisible":
             try call.setNotVisible()
+        case "unchanged":
+            try call.setUnchanged()
         default:
             throw ScriptedResolverError(description: "The case's resolver fails for \(handle).")
         }

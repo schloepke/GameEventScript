@@ -5,8 +5,8 @@
 /// synchronously from script execution on its serial path, at most once per object and handler invocation.
 public protocol GesHandleResolver {
     /// Answers one state read with exactly one of `GesHandleResolveCall.setState(_:version:)`,
-    /// `GesHandleResolveCall.setDocument(_:version:)`, `GesHandleResolveCall.setMissing()` and
-    /// `GesHandleResolveCall.setNotVisible()`. The call must not be retained after returning.
+    /// `GesHandleResolveCall.setDocument(_:version:)`, `GesHandleResolveCall.setMissing()`,
+    /// `GesHandleResolveCall.setNotVisible()` and `GesHandleResolveCall.setUnchanged()`. The call must not be retained after returning.
     ///
     /// - Parameter call: The reusable call holding the handle and receiving the answer.
     /// - Throws: Any error, which ends the read with `runtime.handleResolveFailed`; a `GesFatalRuntimeError` keeps its
@@ -198,13 +198,14 @@ public final class GesHandleResolveBatch {
     ///   - handleType: Its type.
     ///   - projection: The projection read, or nil for the full state.
     ///   - party: The reading party.
+    ///   - heldVersion: The version of the answer the asker holds for this read, or Nothing.
     /// - Returns: The begun call.
     @_spi(Network)
-    public func add(_ handle: GesHandle, _ handleType: GesHandleType, _ projection: GesSchema?, _ party: Int) -> GesHandleResolveCall {
+    public func add(_ handle: GesHandle, _ handleType: GesHandleType, _ projection: GesSchema?, _ party: Int, heldVersion: GesValue = .nothing) -> GesHandleResolveCall {
         if count == calls.count { calls.append(GesHandleResolveCall()) }
         let call = calls[count]
         count += 1
-        call.begin(handle, handleType, projection, party)
+        call.begin(handle, handleType, projection, party, heldVersion: heldVersion)
         return call
     }
 
@@ -228,6 +229,7 @@ public final class GesHandleResolveCall {
         case model
         case missing
         case notVisible
+        case unchanged
         case pending
         case several
     }
@@ -237,6 +239,7 @@ public final class GesHandleResolveCall {
     private var currentProjection: GesSchema?
     private var currentParty = 0
     private var repeated = false
+    private var currentHeldVersion = GesValue.nothing
     /// The answer the resolver gave so far; network tests read it through the SPI.
     @_spi(Network)
     public private(set) var answer = AnswerKind.none
@@ -255,8 +258,10 @@ public final class GesHandleResolveCall {
     ///   - handleType: The handle type registered with the resolver.
     ///   - projection: The projection to read through, or nil for the full view.
     ///   - party: The party the read is for: 0 for the host itself.
-    public init(handle: GesHandle, handleType: GesHandleType, projection: GesSchema? = nil, party: Int = 0) {
-        begin(handle, handleType, projection, party)
+    ///   - heldVersion: The version of the answer the caller holds for this read, so the resolver may answer
+    ///     `setUnchanged()`; Nothing when it holds none.
+    public init(handle: GesHandle, handleType: GesHandleType, projection: GesSchema? = nil, party: Int = 0, heldVersion: GesValue = .nothing) {
+        begin(handle, handleType, projection, party, heldVersion: heldVersion)
     }
 
     /// The model the resolver answered with `setState(_:version:)` as the given model type, or nil for any other answer or
@@ -311,6 +316,20 @@ public final class GesHandleResolveCall {
         return repeated
     }
 
+    /// The version of the answer the asker holds for exactly this read (handle, projection and party), or Nothing when it
+    /// holds none or the type has no versions (specs/HostRuntime.md#unchanged-answers). While the object has not changed
+    /// since that version for this read, the resolver may answer `setUnchanged()`.
+    ///
+    /// Reading it outside the resolver invocation is a programming error and traps.
+    public var heldVersion: GesValue {
+        guard currentHandle != nil else { preconditionFailure("The resolve call is only valid during its resolver invocation.") }
+        return currentHeldVersion
+    }
+
+    /// Whether the resolver answered `setUnchanged()`. Native code that passed its own call to a resolver reads the answer
+    /// here.
+    public var isUnchanged: Bool { answer == .unchanged }
+
     /// Answers with the state as a Record of the state schema and, optionally, the version of the object it describes.
     ///
     /// - Parameters:
@@ -352,6 +371,13 @@ public final class GesHandleResolveCall {
     /// - Throws: `GesApiError.invalidOperation` outside the resolver invocation.
     public func setNotVisible() throws(GesApiError) { try set(.notVisible, .nothing, nil, .nothing) }
 
+    /// Answers that the answer the asker holds, the one of `heldVersion`, is still current for this read, so the host keeps
+    /// it without a new state (specs/HostRuntime.md#unchanged-answers). The version must cover everything the answer depends
+    /// on. Without a held version, or for a type without versions, the read fails with `runtime.invalidHandleState`.
+    ///
+    /// - Throws: `GesApiError.invalidOperation` outside the resolver invocation.
+    public func setUnchanged() throws(GesApiError) { try set(.unchanged, .nothing, nil, .nothing) }
+
     /// Answers that the state is not current yet, only from `GesHandleResolver.resolveCurrent(_:waiter:)`: the resolver
     /// notifies the waiter once it arrives. Any other resolver method that answers pending fails with
     /// `runtime.invalidHandleState`.
@@ -359,12 +385,13 @@ public final class GesHandleResolveCall {
     /// - Throws: `GesApiError.invalidOperation` outside the resolver invocation.
     public func setPending() throws(GesApiError) { try set(.pending, .nothing, nil, .nothing) }
 
-    func begin(_ handle: GesHandle, _ handleType: GesHandleType, _ projection: GesSchema?, _ party: Int) {
+    func begin(_ handle: GesHandle, _ handleType: GesHandleType, _ projection: GesSchema?, _ party: Int, heldVersion: GesValue = .nothing) {
         currentHandle = handle
         currentHandleType = handleType
         currentProjection = projection
         currentParty = party
         repeated = false
+        currentHeldVersion = handleType.version == .none ? .nothing : heldVersion
         answer = .none
         record = .nothing
         answeredModel = nil
@@ -378,6 +405,7 @@ public final class GesHandleResolveCall {
         currentProjection = nil
         currentParty = 0
         repeated = false
+        currentHeldVersion = .nothing
         record = .nothing
         answeredModel = nil
         text = nil

@@ -118,6 +118,7 @@ class HandleSetupTests(unittest.TestCase):
             (self.script, {'answers': [{'handle': '@Drone:7', 'notVisible': False}]}),
             (self.script, {'answers': [{'handle': '@Drone:7', 'notVisible': True, 'missing': True}]}),
             (self.script, {'answers': [{'handle': '@Drone:7', 'notVisible': True, 'version': {'type': ':Number.int64', 'value': '1'}}]}),
+            (self.script, {'answers': [{'handle': '@Drone:7', 'unchanged': True, 'version': {'type': ':Number.int64', 'value': '1'}}]}),
             (self.script, {'answers': [{'handle': '@Drone:7', 'fail': True, 'version': {'type': ':Number.int64', 'value': '1'}}]}),
             (self.script, {'answers': [{'handle': '@Drone:7', 'stalled': False}]}),
             (self.script, {'answers': [{'handle': '@Drone:7', 'stalled': True, 'pending': True}]}),
@@ -141,6 +142,10 @@ class HandleSetupTests(unittest.TestCase):
     def test_stalled_answer(self):
         case = self.with_setup(self.script, answers=[{'handle': '@Drone:7', 'stalled': True}])
         self.assertEqual({'handle': '@Drone:7', 'answer': 'stalled', 'text': None, 'version': None}, handle_setup.prepare(case)['answers'][0])
+
+    def test_unchanged_answer(self):
+        case = self.with_setup(self.script, answers=[{'handle': '@Drone:7', 'unchanged': True}])
+        self.assertEqual({'handle': '@Drone:7', 'answer': 'unchanged', 'text': None, 'version': None}, handle_setup.prepare(case)['answers'][0])
 
     def test_not_visible_answer(self):
         case = self.with_setup(self.script, answers=[{'handle': '@Drone:7', 'notVisible': True}])

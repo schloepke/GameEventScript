@@ -17,6 +17,12 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `withModelChecks(_:)`) checks models like Records while debugging. Generated models with `--values` implement
   `IGesModel` (Swift `GesModel`) with `SchemaName`, and `GesHandleResolveCall` has a public constructor for native
   tests; `Model` (Swift `model(as:)`) reads the model of the call (specs/HostRuntime.md#model-answers).
+- Unchanged answers: a read of a versioned type passes the version of the answer the asker holds as
+  `GesHandleResolveCall.HeldVersion` (Swift `heldVersion`), and the resolver may answer `SetUnchanged()` (Swift
+  `setUnchanged()`) while that version is still current for the read; the host keeps what it holds. Native callers pass
+  the held version to the call's constructor and read `Unchanged` (Swift `isUnchanged`). Unchanged without a held
+  version fails with `runtime.invalidHandleState`; the conformance handle setup gains `unchanged: true`
+  (specs/HostRuntime.md#unchanged-answers).
 - Generated models with `--values` get `ToStoredValue()` (Swift `toStoredValue()`): their Record with only the stored
   fields at every depth, which a store resolver, `Commit` or `Put` takes as it is, while `ToGesValue()` keeps the computed
   fields (specs/HostRuntime.md#handles).

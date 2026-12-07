@@ -82,14 +82,16 @@ public enum GesHandleStates {
         }
     }
 
-    /// Checks the answer of one call while it is still valid. A model answer is trusted unless the host checks models.
+    /// Checks the answer of one call while it is still valid. A model answer is trusted unless the host checks models. An
+    /// unchanged answer keeps the held state, the one the asker passed as the call's held version.
     /// - Parameters:
     ///   - type: The handle type.
     ///   - call: The answered call.
     ///   - modelChecks: Whether a model answer is checked like a Record answer.
+    ///   - held: The state the asker holds for the call's held version, kept by an unchanged answer.
     /// - Returns: The checked state.
     /// - Throws: A runtime error when the answer is invalid.
-    public static func check(_ type: GesHandleType, _ call: GesHandleResolveCall, modelChecks: Bool) throws -> GesHandleState {
+    public static func check(_ type: GesHandleType, _ call: GesHandleResolveCall, modelChecks: Bool, held: GesHandleState? = nil) throws -> GesHandleState {
         let handle = call.handle
         let symbol = handle.description
         let answer = call.answer
@@ -99,6 +101,12 @@ public enum GesHandleStates {
         }
         if answer == .pending {
             throw fault(GesDiagnosticCodes.runtimeInvalidHandleState, "The resolver of @\(handle.typeName) answered pending outside a resolve of current state.", symbol)
+        }
+        if answer == .unchanged {
+            guard !call.heldVersion.isNothing else {
+                throw fault(GesDiagnosticCodes.runtimeInvalidHandleState, "The resolver of @\(handle.typeName) answered unchanged, but no version of \(symbol) is held.", symbol)
+            }
+            return held ?? GesHandleState(state: .nothing, version: .nothing)
         }
         if !passed.isNothing && !isVersionOf(type.version, passed) {
             throw fault(GesDiagnosticCodes.runtimeInvalidHandleState, "The resolver of @\(handle.typeName) passed no valid version of its type.", symbol)

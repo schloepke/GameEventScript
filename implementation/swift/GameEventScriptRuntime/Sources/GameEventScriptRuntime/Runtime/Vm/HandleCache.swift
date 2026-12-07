@@ -12,18 +12,17 @@ final class GesHandleCache {
     final class Entry {
         let handle: GesHandle
         let party: Int
-        var state: GesHandleState
+        @exclusivity(unchecked) var state: GesHandleState
         // The version the answer carried, which the resolver compares a later call's held version with: for a type
         // versioned by hash(#ges) the hash of the schema it answered.
-        var answerVersion = GesValue.nothing
-        var next: Entry?
+        @exclusivity(unchecked) var answerVersion = GesValue.nothing
+        @exclusivity(unchecked) var next: Entry?
         // The neighbours in use order; unlinking clears both, so no cycle outlives an entry.
-        var newer: Entry?
-        var older: Entry?
-        var pin: Int64 = 0
-        private var versionAlias: GesHandle?
-        private var fullAliasHandle: GesHandle?
-        private var fullVersionAliasHandle: GesHandle?
+        @exclusivity(unchecked) var newer: Entry?
+        @exclusivity(unchecked) var older: Entry?
+        @exclusivity(unchecked) var pin: Int64 = 0
+        @exclusivity(unchecked) private var fullAliasHandle: GesHandle?
+        @exclusivity(unchecked) private var fullVersionAliasHandle: GesHandle?
 
         init(_ handle: GesHandle, _ party: Int, _ state: GesHandleState) {
             self.handle = handle
@@ -33,14 +32,7 @@ final class GesHandleCache {
 
         var projection: String { handle.projection }
 
-        // The handle of the read view with the version, kept so a later invocation caches its alias without allocating.
-        func alias(_ version: GesValue) -> GesHandle {
-            if let alias = versionAlias, GesHandleStates.versionEquals(alias.version, version) { return alias }
-            let alias = handle.withView(version, handle.projection)
-            versionAlias = alias
-            return alias
-        }
-
+        // The handles of the full view without and with the version, kept so a later invocation caches them without allocating.
         var fullAlias: GesHandle {
             if let alias = fullAliasHandle { return alias }
             let alias = handle.withView(.nothing, "")
@@ -56,15 +48,15 @@ final class GesHandleCache {
         }
     }
 
-    private var objects: [GesHandle: Entry] = [:]
-    private var newest: Entry?
-    private var oldest: Entry?
-    private var stamp: Int64 = 1
-    private var pinning = false
+    @exclusivity(unchecked) private var objects: [GesHandle: Entry] = [:]
+    @exclusivity(unchecked) private var newest: Entry?
+    @exclusivity(unchecked) private var oldest: Entry?
+    @exclusivity(unchecked) private var stamp: Int64 = 1
+    @exclusivity(unchecked) private var pinning = false
 
     let limit: Int
-    private(set) var count = 0
-    private(set) var evictions: Int64 = 0
+    @exclusivity(unchecked) private(set) var count = 0
+    @exclusivity(unchecked) private(set) var evictions: Int64 = 0
 
     init(limit: Int) { self.limit = limit }
 
@@ -113,6 +105,18 @@ final class GesHandleCache {
         newest = entry
         if oldest == nil { oldest = entry }
         if count > limit { trim() }
+        return entry
+    }
+
+    // Keeps an entry whose state an unchanged answer kept as the most recently used one.
+    func touch(_ entry: Entry) -> Entry {
+        entry.pin = pinning ? stamp : 0
+        if newest === entry { return entry }
+        unlink(entry)
+        entry.older = newest
+        newest?.newer = entry
+        newest = entry
+        if oldest == nil { oldest = entry }
         return entry
     }
 

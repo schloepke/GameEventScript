@@ -68,12 +68,12 @@ public sealed class HostDataReadBenchmarkTests
     private static readonly Dictionary<ReadPath, double> ByteBudgets = new()
     {
         [ReadPath.External] = 64,
-        [ReadPath.Resolver] = 5_350,
-        [ReadPath.Model] = 1_500,
-        [ReadPath.SparseResolver] = 4_250,
-        [ReadPath.SparseModel] = 1_450,
+        [ReadPath.Resolver] = 5_200,
+        [ReadPath.Model] = 1_350,
+        [ReadPath.SparseResolver] = 4_100,
+        [ReadPath.SparseModel] = 1_300,
         [ReadPath.Unchanged] = 0,
-        [ReadPath.Store] = 600,
+        [ReadPath.Store] = 450,
         [ReadPath.Argument] = 0,
     };
 

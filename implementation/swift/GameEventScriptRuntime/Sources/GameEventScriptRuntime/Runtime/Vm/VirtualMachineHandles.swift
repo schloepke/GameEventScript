@@ -182,7 +182,15 @@ extension GesVirtualMachine {
         return target.declaration.narrows(view.declaration)
     }
 
-    private func handleBinding(_ handle: GesHandle) -> GesHandleBinding? { linked!.handleResolvers?[handle.typeName] }
+    // The binding of the handle's type; the last one found is kept for the reads that follow, of its Program.
+    private func handleBinding(_ handle: GesHandle) -> GesHandleBinding? {
+        let program = linked!
+        if let last = lastBinding, lastBindingProgram === program, last.type.name == handle.typeName { return last }
+        guard let binding = program.handleResolvers?[handle.typeName] else { return nil }
+        lastBindingProgram = program
+        lastBinding = binding
+        return binding
+    }
 
     // A handle passing to a parameter or field of a projected type: an unpinned view drops the version, a pinned one
     // carries the projection's version (specs/Language.md#projections). Nothing when the version cannot be computed or
@@ -431,14 +439,20 @@ extension GesVirtualMachine {
             }
         }
 
-        if try !resolveBatch(binding, handle, projection) {
-            // The first read of the invocation passes the version of a state the host holds; an unchanged answer keeps it.
-            let held = handleCache?.find(binding.type, handle, handleParty)
-            let resolved = try GesHandleStates.resolve(binding, handleResolveCall, handle, projection, handleParty, modelChecks: modelChecks, held: held)
-            cacheHandleState(handle, resolved, handleCache?.store(binding.type, handle, handleParty, resolved, held))
-            return resolved
+        let held = handleCache?.find(binding.type, handle, handleParty)
+        // A read of the version an earlier read without one picked up finds that state through the object the host holds.
+        if handle.hasVersion, let held, let picked = handleStates[GesHandleStateComparer(held.handle)], GesHandleStates.versionEquals(picked.version, handle.version) {
+            return picked
         }
-        return handleStates[key]!
+        if try resolveBatch(binding, handle, projection) { return handleStates[key]! }
+
+        // The first read of the invocation passes the version of a state the host holds; an unchanged answer keeps it, and
+        // the entry only moves up in use order.
+        let call = handleResolveCall
+        let resolved = try GesHandleStates.resolve(binding, call, handle, projection, handleParty, modelChecks: modelChecks, held: held)
+        let entry = if let held, call.isUnchanged { handleCache!.touch(held) } else { handleCache?.store(binding.type, handle, handleParty, resolved, held) }
+        cacheHandleState(handle, resolved, entry)
+        return resolved
     }
 
     // A full state the invocation already read for the same object and version, or for the object without a version.
@@ -449,13 +463,14 @@ extension GesVirtualMachine {
     }
 
     // Caches a state for the invocation under the handle and the views it also answers; a state the host holds lends the
-    // handles of those views, so a later invocation adds them without allocating.
+    // handles of the full view, so a later invocation adds them without allocating.
     func cacheHandleState(_ handle: GesHandle, _ resolved: GesHandleState, _ held: GesHandleCache.Entry? = nil) {
         handleStateUsed = true
         handleStates[GesHandleStateComparer(handle)] = resolved
         if resolved.notVisible { handleContext?.recordHandleNotVisible(handle.description) }
-        // A read without a version picks up the resolved one, so a later read of that version sees the same state.
-        if !handle.hasVersion && !resolved.version.isNothing { addState(held?.alias(resolved.version) ?? handle.withView(resolved.version, handle.projection), resolved) }
+        // A read without a version picks up the resolved one, so a later read of that version sees the same state; a
+        // state the host holds is found through its object instead, without a handle for the version.
+        if !handle.hasVersion && !resolved.version.isNothing && held == nil { addState(handle.withView(resolved.version, handle.projection), resolved) }
         if resolved.full.isNothing { return }
         let full = GesHandleState(state: resolved.full, version: resolved.fullVersion)
         addState(held?.fullAlias ?? handle.withView(.nothing, ""), full)

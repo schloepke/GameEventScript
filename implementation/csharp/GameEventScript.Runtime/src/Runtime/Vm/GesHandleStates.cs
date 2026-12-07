@@ -28,18 +28,36 @@ internal enum GesHandleSourceKind : byte
 
 // A resolved handle state: the normalized state Record of the read view, or Nothing for a missing or not visible object,
 // and the view's version. A projected read answered with the full state also keeps that state and its version, so the
-// cache serves later reads of other views.
-internal readonly struct GesHandleState(GesValue state, GesValue version, bool notVisible = false, GesValue full = default, GesValue fullVersion = default)
+// cache serves later reads of other views; they live apart, so the states the VM copies on every read stay small.
+internal readonly struct GesHandleState
 {
-    internal GesValue State { get; } = state;
-    internal GesValue Version { get; } = version;
-    internal bool NotVisible { get; } = notVisible;
-    internal GesValue Full { get; } = full;
-    internal GesValue FullVersion { get; } = fullVersion;
+    private readonly GesHandleFullState? _full;
+
+    internal GesHandleState(GesValue state, GesValue version, bool notVisible = false, GesValue full = default, GesValue fullVersion = default)
+    {
+        State = state;
+        Version = version;
+        NotVisible = notVisible;
+        // Only a full state or a full version other than the view's needs the separate part.
+        if (!full.IsNothing || (!fullVersion.IsNothing && !GesHandleStates.VersionEquals(fullVersion, version))) _full = new GesHandleFullState(full, fullVersion);
+    }
+
+    internal GesValue State { get; }
+    internal GesValue Version { get; }
+    internal bool NotVisible { get; }
+    internal GesValue Full => _full is { } full ? full.State : default;
+    internal GesValue FullVersion => _full is { } full ? full.Version : Version;
 
     // The version the answer carried, which a later read passes as the held version: that of the full state when the
     // answer had one, else that of the view; nothing for an answer without a state.
-    internal GesValue AnswerVersion => State.IsNothing ? default : !FullVersion.IsNothing ? FullVersion : Version;
+    internal GesValue AnswerVersion => State.IsNothing ? default : FullVersion;
+}
+
+// The full state and its version of a projected read answered with the full state.
+internal sealed class GesHandleFullState(GesValue state, GesValue version)
+{
+    internal GesValue State { get; } = state;
+    internal GesValue Version { get; } = version;
 }
 
 // Keys of a state cache: type and identity as handle equality has them, the carried version and the projection.
@@ -146,7 +164,7 @@ internal static class GesHandleStates
             return held;
         }
 
-        var symbol = handle.ToString();
+        var symbol = new Symbol(handle);
         var passed = call.Version;
         if (answer is GesHandleResolveCall.AnswerKind.None or GesHandleResolveCall.AnswerKind.Several)
             throw Fault(GesDiagnosticCodes.RuntimeInvalidHandleState, $"The resolver of @{handle.TypeName} must give exactly one answer.", symbol);
@@ -197,7 +215,7 @@ internal static class GesHandleStates
     internal static GesHandleState Narrow(GesHandleType type, GesHandle handle, GesSchema projection, GesHandleState wider)
     {
         if (wider.State.IsNothing) return new GesHandleState(default, wider.Version, wider.NotVisible);
-        var symbol = handle.ToString();
+        var symbol = new Symbol(handle);
         var projected = Project(projection.Declaration, wider.State, symbol);
         if (projected.IsNothing) return default;
         if (type.Version != GesHandleVersionKind.GesHash) return new GesHandleState(projected, wider.Version);
@@ -214,7 +232,7 @@ internal static class GesHandleStates
         return GesValue.GesBytes(bytes);
     }
 
-    private static GesValue Project(GesResolvedDeclaration view, GesValue state, string symbol)
+    private static GesValue Project(GesResolvedDeclaration view, GesValue state, Symbol symbol)
     {
         try
         {
@@ -287,7 +305,7 @@ internal static class GesHandleStates
 
     // The version of a revision or hash type: the passed one, which must match the carried one, else the carried one. A
     // state needs one of them; a missing object may have none.
-    private static GesValue Resolved(GesHandleType type, GesHandle handle, GesValue passed, string symbol, bool required)
+    private static GesValue Resolved(GesHandleType type, GesHandle handle, GesValue passed, Symbol symbol, bool required)
     {
         if (type.Version == GesHandleVersionKind.None) return default;
         if (passed.IsNothing)
@@ -306,7 +324,7 @@ internal static class GesHandleStates
     // (specs/HostRuntime.md#sources); null when it does not fit the state schema.
     internal static GesValue? Normalized(GesHandleType type, GesValue record)
     {
-        var symbol = "@" + type.Name;
+        var symbol = new Symbol("@" + type.Name);
         try
         {
             CheckedRecord(type, null, record, symbol, false, out var state);
@@ -321,7 +339,7 @@ internal static class GesHandleStates
     // A model answer: the model must name the state schema, the read projection or one between them with the schema hash the
     // host knows. Its value already holds the defaults and computed fields and leaves out absent optional fields, so the host
     // keeps it as it is; with model checks the host checks its stored value like a Record answer instead.
-    private static GesResolvedDeclaration ModelState(GesHandleType type, GesSchema? projection, IGesModel model, string symbol, bool checks, out GesValue state)
+    private static GesResolvedDeclaration ModelState(GesHandleType type, GesSchema? projection, IGesModel model, Symbol symbol, bool checks, out GesValue state)
     {
         if (AnswerDeclaration(type, projection, model.SchemaName) is not { } declaration || declaration.Public.Hash != model.SchemaHash)
             throw Fault(GesDiagnosticCodes.RuntimeInvalidHandleState, $"The model answering {symbol} is no {Expected(type, projection)} model of this schema set.", symbol);
@@ -333,7 +351,7 @@ internal static class GesHandleStates
     // A Record answer checked directly against the schema it names, as a document answer would be checked after printing it
     // (GesSchemaValueCheck), as a Record with defaults applied and, for a state a script reads, computed fields added; returns
     // that schema. No text is printed or read.
-    private static GesResolvedDeclaration CheckedRecord(GesHandleType type, GesSchema? projection, GesValue record, string symbol, bool derive, out GesValue state)
+    private static GesResolvedDeclaration CheckedRecord(GesHandleType type, GesSchema? projection, GesValue record, Symbol symbol, bool derive, out GesValue state)
     {
         if (record.ObjectValue is not GesCustomObject || AnswerDeclaration(type, projection, record.CustomTypeName) is not { } declaration)
             throw Fault(GesDiagnosticCodes.RuntimeInvalidHandleState, $"The state of {symbol} is no {Expected(type, projection)} Record.", symbol);
@@ -352,7 +370,7 @@ internal static class GesHandleStates
 
     // The document read and checked against the schema it names, as a Record with defaults applied and, for a state a script
     // reads, computed fields added; returns that schema. A committed state keeps only its stored fields.
-    private static GesResolvedDeclaration CheckedState(GesHandleType type, GesSchema? projection, string text, string symbol, bool derive, out GesValue state)
+    private static GesResolvedDeclaration CheckedState(GesHandleType type, GesSchema? projection, string text, Symbol symbol, bool derive, out GesValue state)
     {
         try
         {
@@ -413,6 +431,21 @@ internal static class GesHandleStates
     // A list of handles the resolver gave that the store read cannot use.
     internal static GesVmException InvalidHandles(GesHandleType type, string reason)
         => Fault(GesDiagnosticCodes.RuntimeHandleResolveFailed, $"The resolver of @{type.Name} listed {reason}.", "@" + type.Name);
+
+    // The text form of the handle or type a fault names, written only when a fault is thrown, so a valid answer costs no text.
+    private readonly struct Symbol
+    {
+        private readonly GesHandle? _handle;
+        private readonly string? _text;
+
+        internal Symbol(GesHandle handle) => _handle = handle;
+
+        internal Symbol(string text) => _text = text;
+
+        public override string ToString() => _text ?? _handle!.ToString();
+    }
+
+    private static GesVmException Fault(string code, string message, Symbol symbol, Exception? inner = null) => Fault(code, message, symbol.ToString(), inner);
 
     internal static GesVmException Fault(string code, string message, string symbol, Exception? inner = null)
         => new(new GesDiagnostic(GesDiagnosticPhase.Runtime, code, message, Symbol: symbol,

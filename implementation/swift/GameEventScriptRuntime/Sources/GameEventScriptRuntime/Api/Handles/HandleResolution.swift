@@ -234,19 +234,20 @@ public final class GesHandleResolveCall {
         case several
     }
 
-    private var currentHandle: GesHandle?
-    private var currentHandleType: GesHandleType?
-    private var currentProjection: GesSchema?
-    private var currentParty = 0
-    private var repeated = false
-    private var currentHeldVersion = GesValue.nothing
+    // A call is used serially, by one resolver invocation at a time, so its fields need no exclusivity checks.
+    @exclusivity(unchecked) private var currentHandle: GesHandle?
+    @exclusivity(unchecked) private var currentHandleType: GesHandleType?
+    @exclusivity(unchecked) private var currentProjection: GesSchema?
+    @exclusivity(unchecked) private var currentParty = 0
+    @exclusivity(unchecked) private var repeated = false
+    @exclusivity(unchecked) private var currentHeldVersion = GesValue.nothing
     /// The answer the resolver gave so far; network tests read it through the SPI.
     @_spi(Network)
-    public private(set) var answer = AnswerKind.none
-    private(set) var record = GesValue.nothing
-    private(set) var text: String?
-    private(set) var version = GesValue.nothing
-    private var answeredModel: (any GesModel)?
+    @exclusivity(unchecked) public private(set) var answer = AnswerKind.none
+    @exclusivity(unchecked) private(set) var record = GesValue.nothing
+    @exclusivity(unchecked) private(set) var text: String?
+    @exclusivity(unchecked) private(set) var version = GesValue.nothing
+    @exclusivity(unchecked) private var answeredModel: (any GesModel)?
 
     init() {}
 

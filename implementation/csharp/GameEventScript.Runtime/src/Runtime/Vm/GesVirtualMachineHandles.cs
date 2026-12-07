@@ -31,6 +31,9 @@ internal partial class GesVirtualMachine
     // without a lookup; dropped with every state the invocation forgets.
     private GesHandle? _lastHandle;
     private GesHandleState _lastState;
+    // The binding found last and the bindings of the Program it belongs to.
+    private GesHandleBinding? _lastBinding;
+    private IReadOnlyDictionary<string, GesHandleBinding>? _lastBindings;
 
     // The party state reads are for: 0 for the host itself (specs/HostRuntime.md#handles).
     internal int HandleParty { get; set; }
@@ -156,8 +159,16 @@ internal partial class GesVirtualMachine
         => HandleBinding(handle) is { } binding && binding.Type.FindProjection(handle.Projection) is { } view &&
            binding.Type.FindProjection(projection) is { } target && target.Declaration.Narrows(view.Declaration);
 
+    // The binding of the handle's type; the last one found is kept for the reads that follow, of its Program.
     private GesHandleBinding? HandleBinding(GesHandle handle)
-        => ActiveProgram!.HandleResolvers is { } resolvers && resolvers.TryGetValue(handle.TypeName, out var binding) ? binding : null;
+    {
+        if (ActiveProgram!.HandleResolvers is not { } resolvers) return null;
+        if (_lastBinding is { } last && ReferenceEquals(_lastBindings, resolvers) && string.Equals(last.Type.Name, handle.TypeName, StringComparison.Ordinal)) return last;
+        if (!resolvers.TryGetValue(handle.TypeName, out var binding)) return null;
+        _lastBindings = resolvers;
+        _lastBinding = binding;
+        return binding;
+    }
 
     // A handle passing to a parameter or field of a projected type: an unpinned view drops the version, a pinned one
     // carries the projection's version (specs/Language.md#projections). Nothing when the version cannot be computed or
@@ -465,17 +476,19 @@ internal partial class GesVirtualMachine
             }
         }
 
-        if (!ResolveBatch(binding, handle, projection, states))
-        {
-            // The first read of the invocation passes the version of a state the host holds; an unchanged answer keeps it.
-            var held = HandleCache?.Find(binding.Type, handle, HandleParty);
-            var resolved = GesHandleStates.Resolve(binding, _handleResolveCall ??= new GesHandleResolveCall(), handle, projection, HandleParty, ModelChecks, held);
-            var entry = HandleCache?.Store(binding.Type, handle, HandleParty, resolved, held);
-            Cache(states, handle, resolved, entry);
-            return resolved;
-        }
+        var held = HandleCache?.Find(binding.Type, handle, HandleParty);
+        // A read of the version an earlier read without one picked up finds that state through the object the host holds.
+        if (handle.HasVersion && held is not null && states.TryGetValue(held.Handle, out var picked) && GesHandleStates.VersionEquals(picked.Version, handle.Version))
+            return picked;
+        if (ResolveBatch(binding, handle, projection, states)) return states[handle];
 
-        return states[handle];
+        // The first read of the invocation passes the version of a state the host holds; an unchanged answer keeps it, and
+        // the entry only moves up in use order.
+        var call = _handleResolveCall ??= new GesHandleResolveCall();
+        var resolved = GesHandleStates.Resolve(binding, call, handle, projection, HandleParty, ModelChecks, held);
+        var entry = held is not null && call.Unchanged ? HandleCache!.Touch(held) : HandleCache?.Store(binding.Type, handle, HandleParty, resolved, held);
+        Cache(states, handle, in resolved, entry);
+        return resolved;
     }
 
     // A full state the invocation already read for the same object and version, or for the object without a version.
@@ -487,14 +500,14 @@ internal partial class GesVirtualMachine
     }
 
     // Caches a state for the invocation under the handle and the views it also answers; a state the host holds lends the
-    // handles of those views, so a later invocation adds them without allocating.
-    private void Cache(Dictionary<GesHandle, GesHandleState> states, GesHandle handle, GesHandleState resolved, GesHandleCache.Entry? held = null)
+    // handles of the full view, so a later invocation adds them without allocating.
+    private void Cache(Dictionary<GesHandle, GesHandleState> states, GesHandle handle, in GesHandleState resolved, GesHandleCache.Entry? held = null)
     {
         states[handle] = resolved;
         if (resolved.NotVisible) _handleContext?.RecordHandleNotVisible(handle.ToString());
-        // A read without a version picks up the resolved one, so a later read of that version sees the same state.
-        if (!handle.HasVersion && !resolved.Version.IsNothing)
-            states.TryAdd(held?.VersionAlias(resolved.Version) ?? handle.WithView(resolved.Version, handle.Projection), resolved);
+        // A read without a version picks up the resolved one, so a later read of that version sees the same state; a
+        // state the host holds is found through its object instead, without a handle for the version.
+        if (!handle.HasVersion && !resolved.Version.IsNothing && held is null) states.TryAdd(handle.WithView(resolved.Version, handle.Projection), resolved);
         if (resolved.Full.IsNothing) return;
         var full = new GesHandleState(resolved.Full, resolved.FullVersion);
         states.TryAdd(held?.FullAlias ?? handle.WithView(default, ""), full);

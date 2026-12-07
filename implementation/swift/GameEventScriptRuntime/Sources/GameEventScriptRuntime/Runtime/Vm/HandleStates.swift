@@ -35,7 +35,7 @@ enum GesHandleSourceKind {
 
 // A resolved handle state: the normalized state Record of the read view, or Nothing for a missing or not visible object,
 // and the view's version. A projected read answered with the full state also keeps that state and its version, so the
-// cache serves later reads of other views.
+// cache serves later reads of other views; they live apart, so the states the VM copies on every read stay small.
 @_spi(Network)
 public struct GesHandleState {
     /// The normalized state Record of the read view, or Nothing for a missing or not visible object.
@@ -44,12 +44,35 @@ public struct GesHandleState {
     public let version: GesValue
     /// Whether the object exists but is not visible to the reading party.
     public var notVisible = false
-    var full = GesValue.nothing
-    var fullVersion = GesValue.nothing
+    private var fullState: GesHandleFullState?
+
+    init(state: GesValue, version: GesValue, notVisible: Bool = false, full: GesValue = .nothing, fullVersion: GesValue = .nothing) {
+        self.state = state
+        self.version = version
+        self.notVisible = notVisible
+        // Only a full state or a full version other than the view's needs the separate part.
+        if !full.isNothing || (!fullVersion.isNothing && !GesHandleStates.versionEquals(fullVersion, version)) {
+            fullState = GesHandleFullState(state: full, version: fullVersion)
+        }
+    }
+
+    var full: GesValue { fullState?.state ?? .nothing }
+    var fullVersion: GesValue { fullState?.version ?? version }
 
     /// The version the answer carried, which a later read passes as the held version: that of the full state when the
     /// answer had one, else that of the view; Nothing for an answer without a state.
-    public var answerVersion: GesValue { state.isNothing ? .nothing : !fullVersion.isNothing ? fullVersion : version }
+    public var answerVersion: GesValue { state.isNothing ? .nothing : fullVersion }
+}
+
+// The full state and its version of a projected read answered with the full state.
+final class GesHandleFullState {
+    let state: GesValue
+    let version: GesValue
+
+    init(state: GesValue, version: GesValue) {
+        self.state = state
+        self.version = version
+    }
 }
 
 /// Resolves handle states for the VM and refs for the host (specs/HostRuntime.md#handles).
@@ -115,7 +138,7 @@ public enum GesHandleStates {
             }
             return held ?? GesHandleState(state: .nothing, version: .nothing)
         }
-        let symbol = handle.description
+        let symbol = Symbol(handle: handle)
         let passed = call.version
         if answer == .none || answer == .several {
             throw fault(GesDiagnosticCodes.runtimeInvalidHandleState, "The resolver of @\(handle.typeName) must give exactly one answer.", symbol)
@@ -167,7 +190,7 @@ public enum GesHandleStates {
     // handle carries must be the view's. An object outside a filtered view reads as nothing, without version.
     static func narrow(_ type: GesHandleType, _ handle: GesHandle, _ projection: GesSchema, _ wider: GesHandleState) throws -> GesHandleState {
         if wider.state.isNothing { return GesHandleState(state: .nothing, version: wider.version, notVisible: wider.notVisible) }
-        let symbol = handle.description
+        let symbol = Symbol(handle: handle)
         let projected = try project(projection.declaration, wider.state, symbol)
         if projected.isNothing { return GesHandleState(state: .nothing, version: .nothing) }
         if type.version != .gesHash { return GesHandleState(state: projected, version: wider.version) }
@@ -182,7 +205,7 @@ public enum GesHandleStates {
         GesValue.bytes(try GesSchemaValues.projectedHash(type, declaration, state).bytes)
     }
 
-    private static func project(_ view: GesResolvedDeclaration, _ state: GesValue, _ symbol: String) throws -> GesValue {
+    private static func project(_ view: GesResolvedDeclaration, _ state: GesValue, _ symbol: Symbol) throws -> GesValue {
         do {
             return try GesSchemaValues.project(view, state)
         } catch let error as GesWireError {
@@ -252,7 +275,7 @@ public enum GesHandleStates {
 
     // The version of a revision or hash type: the passed one, which must match the carried one, else the carried one. A
     // state needs one of them; a missing object may have none.
-    private static func resolved(_ type: GesHandleType, _ handle: GesHandle, _ passed: GesValue, _ symbol: String, required: Bool) throws -> GesValue {
+    private static func resolved(_ type: GesHandleType, _ handle: GesHandle, _ passed: GesValue, _ symbol: Symbol, required: Bool) throws -> GesValue {
         if type.version == .none { return .nothing }
         if passed.isNothing {
             if required && !handle.hasVersion {
@@ -269,7 +292,7 @@ public enum GesHandleStates {
     // The state Record a block commits to an external type, checked and normalized as a resolver's answer is
     // (specs/HostRuntime.md#sources); nil when it does not fit the state schema.
     static func normalized(_ type: GesHandleType, _ record: GesValue) -> GesValue? {
-        let symbol = "@" + type.name
+        let symbol = Symbol(text: "@" + type.name)
         do {
             return try checkedRecord(type, nil, record, symbol, derive: false).1
         } catch {
@@ -280,7 +303,7 @@ public enum GesHandleStates {
     // A model answer: the model must name the state schema, the read projection or one between them with the schema hash the
     // host knows. Its value already holds the defaults and computed fields and leaves out absent optional fields, so the host
     // keeps it as it is; with model checks the host checks its stored value like a Record answer instead.
-    private static func modelState(_ type: GesHandleType, _ projection: GesSchema?, _ model: any GesModel, _ symbol: String, checks: Bool) throws -> (GesResolvedDeclaration, GesValue) {
+    private static func modelState(_ type: GesHandleType, _ projection: GesSchema?, _ model: any GesModel, _ symbol: Symbol, checks: Bool) throws -> (GesResolvedDeclaration, GesValue) {
         let named = Swift.type(of: model)
         guard let declaration = answerDeclaration(type, projection, named.schemaName), declaration.schema?.hash == named.schemaHash else {
             throw fault(GesDiagnosticCodes.runtimeInvalidHandleState, "The model answering \(symbol) is no \(expected(type, projection)) model of this schema set.", symbol)
@@ -292,7 +315,7 @@ public enum GesHandleStates {
     // A Record answer checked directly against the schema it names, as a document answer would be checked after printing it
     // (GesSchemaValueCheck), as a Record with defaults applied and, for a state a script reads, computed fields added, with
     // that schema. No text is printed or read.
-    private static func checkedRecord(_ type: GesHandleType, _ projection: GesSchema?, _ record: GesValue, _ symbol: String, derive: Bool) throws -> (GesResolvedDeclaration, GesValue) {
+    private static func checkedRecord(_ type: GesHandleType, _ projection: GesSchema?, _ record: GesValue, _ symbol: Symbol, derive: Bool) throws -> (GesResolvedDeclaration, GesValue) {
         guard record.kind == .record, let declaration = answerDeclaration(type, projection, record.customTypeName) else {
             throw fault(GesDiagnosticCodes.runtimeInvalidHandleState, "The state of \(symbol) is no \(expected(type, projection)) Record.", symbol)
         }
@@ -311,7 +334,7 @@ public enum GesHandleStates {
         _ type: GesHandleType,
         _ projection: GesSchema?,
         _ text: String,
-        _ symbol: String,
+        _ symbol: Symbol,
         derive: Bool
     ) throws -> (GesResolvedDeclaration, GesValue) {
         do {
@@ -366,6 +389,22 @@ public enum GesHandleStates {
     /// - Returns: The runtime error.
     public static func invalidHandles(_ type: GesHandleType, _ reason: String) -> any Error {
         fault(GesDiagnosticCodes.runtimeHandleResolveFailed, "The resolver of @\(type.name) listed \(reason).", "@" + type.name)
+    }
+
+    // The text form of the handle or type a fault names, written only when a fault is thrown, so a valid answer costs no text.
+    struct Symbol: CustomStringConvertible {
+        var handle: GesHandle?
+        var text: String?
+
+        init(handle: GesHandle) { self.handle = handle }
+
+        init(text: String) { self.text = text }
+
+        var description: String { text ?? handle!.description }
+    }
+
+    private static func fault(_ code: String, _ message: String, _ symbol: Symbol, _ inner: (any Error)? = nil) -> GesRuntimeError {
+        fault(code, message, symbol.description, inner)
     }
 
     static func fault(_ code: String, _ message: String, _ symbol: String, _ inner: (any Error)? = nil) -> GesRuntimeError {

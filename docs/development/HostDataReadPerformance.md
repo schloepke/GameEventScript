@@ -414,6 +414,91 @@ counting listed above, which remains on real objects, and the value objects of r
 - C# references and the `HostDataReadBenchmarkTests` ratchets stay: C# code did not change, and the Swift ratchets
   already equal the measured counts.
 
+## 8. Step 16: host data reads without documents
+
+Measured on 2026-12-07 on the same machine (Swift 6.4.3 Release, .NET 8.0.34). Step 16 targets a game server with 64
+bots, each a host pumped at 60 frames per second, so every microsecond per handler counts 3,840 times a second. No
+bytecode, opcode, language or wire format changed.
+
+### Phases A–E
+
+| Phase | Change | C# | Swift |
+| --- | --- | --- | --- |
+| A | Record answers are checked on the value with the rules the document check shares (`GesSchemaRules`), instead of printing and reading a document | resolver read 26 → 11 µs, 20,600 → 5,600 B | 30.5 → 13.5 µs, 264 → 113 allocations |
+| B | Resolvers answer generated models (`IGesModel`, `GesModel`); the host trusts them after the schema identity check | model answer 10.4 → 4.5 µs | 12.9 → 3.3 µs |
+| B addendum | Generated models leave absent optional fields out | sparse model 8.0 → 2.5 µs, 3,456 → 1,600 B | 9.0 → 2.2 µs, 22 → 11 allocations |
+| C | Unchanged answers: `HeldVersion` and `SetUnchanged()` | — | — |
+| D | The host holds versioned states across handlers (LRU, 1024 entries, pinned while read) | unchanged read 5.5 → ~1.5 µs, 1,832 → 0 B | 3.3 → 1.4 µs, 18 → 0 allocations |
+| E | Network owners pass the held version and answer unchanged entries without check, hash or encoding | resolve request per unchanged entry 4.6 → 0.6 µs, 14.7 → 2.4 KB | 21.7 → 2.6 µs |
+
+The repository test `HandleStateCheckPrintsNoDocuments` keeps document printing out of the state check, the state cache,
+the VM's handle reads, the resolve call and the model API in both ports. A resolver that answers a document is still read,
+since the document is its answer; no run-time path prints a value and reads it back.
+
+### Phase F: small records and the frame
+
+`HostDataFrameBenchmarkTests` (both runtimes, Release) measures:
+
+- the small model answer: a `:BodyState` record (a point, a vector and four quantities) answered as a generated-style
+  model with a new version on every read, split into `toGesValue()` alone, resolve without the VM (the host's check,
+  call object, version compare and cache entry) and a handler that reads six of its fields;
+- a frame-shaped handler: 1 entity view and 8 part views, both answered unchanged, and 8 small state records with a new
+  version each, reached through the parts.
+
+Changes, each measured on its own:
+
+1. `GesHandleState` holds only state, version and visibility; a full state of a projection with its own version moves
+   into a separate object that only projections create. The VM copies the smaller struct on every read.
+2. Diagnostic symbols are kept as the handle and written as text only when a fault is raised; before, every check built
+   the `@Type(id)` text.
+3. One cache lookup per read: the entry found for the held version is reused for the per-invocation lookup and for
+   storing the answer, instead of finding it again.
+4. No version alias handle: the host no longer allocates a handle with the version for every new version; the
+   invocation's states find a held entry by its unversioned handle and compare versions.
+5. An unchanged answer touches the held entry (pin and use order) instead of storing it again; it is checked only
+   against the version rule.
+6. The last handle binding is remembered (same resolver set, same type name), so a frame of reads of one type looks up
+   its binding once.
+7. Swift: the fields of cache entries, the resolve call and the VM's handle bookkeeping are `@exclusivity(unchecked)`;
+   only the VM touches them, serially, so the dynamic exclusivity checks (`swift_beginAccess`) were pure overhead.
+8. C# external getters: the declared field type is applied by its resolved kind and unit instead of a switch over the
+   type name text, as Swift already did (External path 2.3 → 2.1 µs per handler).
+
+| Measure | C# before | C# after | Swift before | Swift after |
+| --- | ---: | ---: | ---: | ---: |
+| `toGesValue()` of the small record | 0.93 µs, 720 B | unchanged | 0.91 µs, 10 allocations | unchanged |
+| Small model resolve without the VM | 1.9–2.4 µs, 864 B | 1.18 µs, 720 B | 1.47 µs | 1.26 µs |
+| Handler reading six fields of it | 4.2 µs, 1,032 B | 3.6 µs, 720 B | 2.6 µs, 11 allocations | 2.1–2.2 µs, 10 allocations |
+| Frame handler (1 + 8 unchanged views, 8 new states) | 32.1 µs, 8,256 B | 24.5 µs, 5,760 B | 27.0 µs, 90 allocations | 18.5–18.9 µs, 82 allocations |
+| Unchanged path of `HostDataReadCostPerPath` | ~1.5 µs, 0 B | ~1.8 µs, 0 B (noise) | 1.31 µs | 0.80 µs |
+
+The host now adds about 0.25 µs in C# and 0.35 µs in Swift around `toGesValue()` and allocates nothing beyond it in
+either runtime: the cache entry is reused and the held state is the record itself. In the frame, every allocated byte in
+C# is the 8 × 720 B of `toGesValue()`; in Swift 80 of 82 allocations are those of the 8 records.
+
+Ratchets: `SmallModelAnswerCost` and `FrameCost` assert C# 720 B and 5,760 B and Swift 10 and 82 allocations per handler;
+the per-path C# budgets fall to Model 1,350, SparseModel 1,300, Resolver 5,200, SparseResolver 4,100 and Store 450 B.
+
+### Left above the targets
+
+These are candidates for the lazy-values step:
+
+- `toGesValue()` is most of a new small state: C# sorts and validates the field names of every Record it builds
+  (`UniqueEntries`), and Swift allocates the point and vector objects, the record and its arrays (10 allocations). A
+  model that the host reads lazily, field by field, would need none of it.
+- Script member reads and quantity arithmetic dominate the rest of the frame handler (about 60 % in both runtimes):
+  every `state.position.x` copies a value and checks units. That is VM cost, not host-read cost.
+- Held states are still entered in the per-invocation state table on their first read in a handler. Reading through
+  the pinned cache entry would save that insert, but the table also keeps the states of paused handlers across
+  `ForgetHandleStates()` and of batches, which the change would have to preserve.
+- Swift: releasing the replaced state of a changed entry and the reference counting of state copies remain; C#: the
+  write barriers of copying states into the register file.
+- External values (proposal 5): C# allocates a 32-byte wrapper whenever a getter returns a nested external value.
+  Dropping the wrapper would make two reads of the same object equal, which the wrapper's identity now prevents in
+  both ports, so it changes equality and is left for a decision. The remaining C# cost is the getters
+  (`GetField(string)`), which proposal 8 addresses.
+- The owner's hashed full-state check stays open, as agreed.
+
 ## Reproduction
 
 ```bash
@@ -421,7 +506,15 @@ dotnet test implementation/csharp/GameEventScript.Compiler/tests --configuration
 ```
 
 ```bash
+dotnet test implementation/csharp/GameEventScript.Compiler/tests --configuration Release --filter "FullyQualifiedName~HostDataFrameBenchmarkTests" --logger "console;verbosity=detailed"
+```
+
+```bash
 cd implementation/swift/GameEventScriptConformance && swift test -c release --disable-build-manifest-caching --filter HostDataReadBenchmarkTests
+```
+
+```bash
+cd implementation/swift/GameEventScriptConformance && swift test -c release --disable-build-manifest-caching --filter HostDataFrameBenchmarkTests
 ```
 
 ```bash
@@ -429,5 +522,5 @@ sh scripts/test-swift-performance.sh
 python3 scripts/verify-swift-dispatch.py
 ```
 
-Both tests print their tables. `HostDataReadCostPerPath` asserts the allocation ratchets (C# bytes, Swift allocation
+The tests print their tables. `HostDataReadCostPerPath`, `SmallModelAnswerCost` and `FrameCost` assert the allocation ratchets (C# bytes, Swift allocation
 counts) and is part of the ordinary Release test runs; times are printed, not asserted.

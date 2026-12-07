@@ -42,15 +42,24 @@ public sealed class GameEventScriptPublicApiSurfaceTests
     [TestMethod]
     public void HandleStateCheckPrintsNoDocuments()
     {
-        // A value answer is checked on the value itself (specs/HostRuntime.md); only whether a value could be printed is asked.
+        // A value or model answer is checked on the value itself and an unchanged answer keeps the held state
+        // (specs/HostRuntime.md); no read path, cache included, prints a document. Only whether a value could be printed is asked.
         var pattern = new System.Text.RegularExpressions.Regex(@"GesDocumentFormatter\.(?!(?:Is|is)Printable\b)\w+|\bnew GesDocument\(|\.Print\(|\.text\(format");
-        var swift = Path.Combine(TestRepositoryPaths.Root, "implementation", "swift", "GameEventScriptRuntime", "Sources", "GameEventScriptRuntime", "Runtime", "Vm");
+        var swift = Path.Combine(TestRepositoryPaths.Root, "implementation", "swift", "GameEventScriptRuntime", "Sources", "GameEventScriptRuntime");
         string[] files =
         [
             Path.Combine(TestRepositoryPaths.LibraryProjectDirectory, "Runtime", "Vm", "GesHandleStates.cs"),
             Path.Combine(TestRepositoryPaths.LibraryProjectDirectory, "Runtime", "Vm", "GesSchemaValueCheck.cs"),
-            Path.Combine(swift, "HandleStates.swift"),
-            Path.Combine(swift, "SchemaValueCheck.swift")
+            Path.Combine(TestRepositoryPaths.LibraryProjectDirectory, "Runtime", "Vm", "GesHandleCache.cs"),
+            Path.Combine(TestRepositoryPaths.LibraryProjectDirectory, "Runtime", "Vm", "GesVirtualMachineHandles.cs"),
+            Path.Combine(TestRepositoryPaths.LibraryProjectDirectory, "Api", "GesHandleResolution.cs"),
+            Path.Combine(TestRepositoryPaths.LibraryProjectDirectory, "Api", "IGesModel.cs"),
+            Path.Combine(swift, "Runtime", "Vm", "HandleStates.swift"),
+            Path.Combine(swift, "Runtime", "Vm", "SchemaValueCheck.swift"),
+            Path.Combine(swift, "Runtime", "Vm", "HandleCache.swift"),
+            Path.Combine(swift, "Runtime", "Vm", "VirtualMachineHandles.swift"),
+            Path.Combine(swift, "Api", "Handles", "HandleResolution.swift"),
+            Path.Combine(swift, "Api", "Handles", "Model.swift")
         ];
         foreach (var file in files)
         {

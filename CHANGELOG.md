@@ -479,6 +479,13 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   integer-range loops and Map/Record member reads borrow instead of copy, and values without a payload are copied
   field by field. ARC calls per VM instruction fall from 1.49 to 1.04 and the compute benchmark from about 11.5 to
   9.9 ms (docs/development/HostDataReadPerformance.md#7-step-15-reference-counting-and-short-lived-objects).
+- Performance: reading host states of small records and unchanged views costs less in both runtimes. Handle states are
+  smaller to copy, fault texts are written only on a fault, a read looks up the state cache once, a new version needs no
+  extra handle, an unchanged answer touches the held entry instead of storing it again, and Swift skips the dynamic
+  exclusivity checks of the cache and resolve call. A handler that reads 1 entity and 8 part views answered unchanged
+  and 8 small state records with new versions: C# 32.1 → 24.5 µs and 8,256 → 5,760 B, Swift 27.0 → 18.9 µs and 90 → 82
+  allocations; what remains is the records' `ToGesValue()`. C# external getters apply the declared field type without
+  comparing type names (docs/development/HostDataReadPerformance.md#8-step-16-host-data-reads-without-documents).
 - Host states: a resolver, store file or external store may answer a Record holding the geometry library's `:Box`,
   `:Poly` and `:Disc` values where the state schema declares them, checked like their document forms (unit, axes,
   radius), instead of failing with `runtime.invalidHandleState`; the host adds the state's computed fields, which read as

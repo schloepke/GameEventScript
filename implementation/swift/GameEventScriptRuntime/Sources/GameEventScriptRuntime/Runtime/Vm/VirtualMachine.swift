@@ -38,12 +38,12 @@ final class GesVirtualMachine {
     let extensionCall = GesExtensionCall()
     lazy var constructorCall = GesExternalTypeConstructorCall()
     // The states the running handler invocation has read; it survives pauses and ends with the invocation.
-    var handleStates: [GesHandleStateComparer: GesHandleState] = [:]
+    @exclusivity(unchecked) var handleStates: [GesHandleStateComparer: GesHandleState] = [:]
     // The handles of the running message's snapshot: its `resolved` arguments and the handles that came with it, each
     // with whether it was answered missing (specs/HostRuntime.md#resolved-arguments).
-    var handleSnapshot: [GesHandle: Bool]?
+    @exclusivity(unchecked) var handleSnapshot: [GesHandle: Bool]?
     // The snapshot itself, from which a commit drops the entries it wrote.
-    var heldSnapshot: GesHeldSnapshot?
+    @exclusivity(unchecked) var heldSnapshot: GesHeldSnapshot?
     // The normalization loop's position among the pending rows and the row transactionNext read last.
     var transactionCursor = 0
     var transactionRow = -1
@@ -53,8 +53,8 @@ final class GesVirtualMachine {
     lazy var handleResolveBatch = GesHandleResolveBatch()
     var handleBatchSeen: Set<GesHandleStateComparer> = []
     // The Lists of the message that hold handles, collected at the first uncached read of the invocation.
-    var handleLists: [[GesValue]] = []
-    var handleListsCollected = false
+    @exclusivity(unchecked) var handleLists: [[GesValue]] = []
+    @exclusivity(unchecked) var handleListsCollected = false
     // The handles each store or root's parts the running invocation listed, in key order; nil for a type that does not
     // enumerate. It survives pauses and ends with the invocation like the state cache.
     var storeHandles: [StoreKey: [GesHandle]?] = [:]
@@ -65,15 +65,18 @@ final class GesVirtualMachine {
     // Whether the running invocation filled one of the handle and store caches above, which reset then clears.
     @exclusivity(unchecked) var handleStateUsed = false
     // The party state reads are for: 0 for the host itself (specs/HostRuntime.md#handles).
-    var handleParty = 0
+    @exclusivity(unchecked) var handleParty = 0
     // Whether model answers are checked like Record answers (GesHostBuilder.withModelChecks).
-    var modelChecks = false
+    @exclusivity(unchecked) var modelChecks = false
     // The states the host holds across invocations (specs/HostRuntime.md#state-cache).
-    var handleCache: GesHandleCache?
+    @exclusivity(unchecked) var handleCache: GesHandleCache?
     // The handle object the invocation read last and its state, so the members a script reads one after another find it
     // without a lookup; dropped with every state the invocation forgets.
-    var lastHandle: GesHandle?
-    var lastHandleState = GesHandleState(state: .nothing, version: .nothing)
+    @exclusivity(unchecked) var lastHandle: GesHandle?
+    @exclusivity(unchecked) var lastHandleState = GesHandleState(state: .nothing, version: .nothing)
+    // The binding found last and the Program it belongs to.
+    @exclusivity(unchecked) var lastBinding: GesHandleBinding?
+    @exclusivity(unchecked) var lastBindingProgram: GesLinkedProgram?
     // The message the running invocation processes.
     @exclusivity(unchecked) var processingMessage: GameEventScriptMessage?
     // Whether the root frame's return value is kept, for construct, and the value it kept.

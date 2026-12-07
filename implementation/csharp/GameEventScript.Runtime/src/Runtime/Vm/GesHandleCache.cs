@@ -33,14 +33,10 @@ internal sealed class GesHandleCache(int limit)
         internal Entry? Older { get; set; }
         internal long Pin { get; set; }
 
-        private GesHandle? _versionAlias;
         private GesHandle? _fullAlias;
         private GesHandle? _fullVersionAlias;
 
-        // The handle of the read view with the version, kept so a later invocation caches its alias without allocating.
-        internal GesHandle VersionAlias(GesValue version)
-            => _versionAlias is { } alias && GesHandleStates.VersionEquals(alias.Version, version) ? alias : _versionAlias = Handle.WithView(version, Projection);
-
+        // The handles of the full view without and with the version, kept so a later invocation caches them without allocating.
         internal GesHandle FullAlias => _fullAlias ??= Handle.WithView(default, "");
 
         internal GesHandle FullVersionAlias(GesValue version)
@@ -100,6 +96,19 @@ internal sealed class GesHandleCache(int limit)
         _newest = entry;
         _oldest ??= entry;
         if (Count > Limit) Trim();
+        return entry;
+    }
+
+    // Keeps an entry whose state an unchanged answer kept as the most recently used one.
+    internal Entry Touch(Entry entry)
+    {
+        entry.Pin = _pinning ? _stamp : 0;
+        if (ReferenceEquals(_newest, entry)) return entry;
+        Unlink(entry);
+        entry.Older = _newest;
+        if (_newest is not null) _newest.Newer = entry;
+        _newest = entry;
+        _oldest ??= entry;
         return entry;
     }
 

@@ -993,7 +993,15 @@ internal static partial class GesSwiftModelEmitter
             // parameters needs no Record of them.
             var set = type.Kind == GesSchemaKind.Messages;
             if (set) arguments.Add("message");
-            if (schema)
+            if (schema && type.Shared)
+            {
+                // A used part writes itself, with the other generation's helpers for its computed fields.
+                code.Open($"static func value(_ record: {reference}, stored: Bool) -> GesValue {{");
+                code.Line("stored ? record.toStoredValue() : record.toGesValue()");
+                code.Close();
+                code.Blank();
+            }
+            else if (schema)
             {
                 // A stored value leaves out the computed fields at every depth, as a store keeps the record.
                 var absentable = GesModelPlanner.Absentable(type, fields);

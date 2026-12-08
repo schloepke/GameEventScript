@@ -2712,7 +2712,8 @@ stays in this generation, so a projection that converts from a schema that the o
 declared again, and so is every root of this generation. Generated code names a used part qualified, `global::A.B.Name`
 in C# and `A.B.Name` in Swift, together with its nested types, and declares no type, protocol, handle or tag set for it;
 with `--values` and `--documents` this generation still reads, converts and builds values of the used parts, through
-their initializers. The other generation must therefore declare `--values` whenever this one does. The header names the
+their initializers, and writes them through their own `ToGesValue` and `ToStoredValue` (Swift `toGesValue()` and
+`toStoredValue()`), so their computed fields keep the other generation's helpers. The other generation must therefore declare `--values` whenever this one does. The header names the
 other namespace and the used parts in ordinal order (`Uses the models in 'A.B' for :Named, :Shape, @Map.`), or says
 `for none of its parts`; the [split](#split-output) manifest names `useModels` and `useModelRoots` only when given.
 

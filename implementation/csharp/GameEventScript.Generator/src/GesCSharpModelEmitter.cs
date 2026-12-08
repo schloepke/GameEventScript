@@ -1202,7 +1202,13 @@ internal static partial class GesCSharpModelEmitter
             var schema = type.Kind == GesSchemaKind.Schema;
             // A set reads its parameters with the message it carries, which its constructor takes first.
             var carried = type.Kind != GesSchemaKind.Messages ? "" : fields.Count > 0 ? "message, " : "message";
-            if (schema)
+            if (schema && type.Shared)
+            {
+                // A used part writes itself, with the other generation's helpers for its computed fields.
+                code.Line($"internal static GesValue Value({record} record, bool stored) => stored ? record.ToStoredValue() : record.ToGesValue();");
+                code.Blank();
+            }
+            else if (schema)
             {
                 // One statement per field, so that the pattern variables of optional fields stay apart.
                 // A stored value leaves out the computed fields at every depth, as a store keeps the record.

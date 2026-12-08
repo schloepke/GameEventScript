@@ -11,7 +11,7 @@ final class GeneratedSharedModelsTests: XCTestCase {
         let entity = try SharedData.Entity(
             document: ":Schema(:Entity)\nbody: [shape: [name: 'Box', kind: #box, extent: 2m], mass: 5kg]\n"
                 + "look: [shape: [name: 'Ball', kind: #sphere, size: 3m, extent: :Vector(x: 1m, y: 2m, z: 3m)]]\nmap: @Map:north\nrain: #snow\n"
-                + "shapes: [[name: 'Cone', kind: #box, extent: 1m]]\n"
+                + "shapes: [[name: 'Cone', kind: #box, extent: 1m]]\nfootprint: [length: 4m, width: 2m, cornerRadius: 50cm]\n"
         )
 
         let shape: SharedView.BodyShape = entity.body.shape
@@ -25,9 +25,13 @@ final class GeneratedSharedModelsTests: XCTestCase {
         XCTAssertEqual(entity.rain, SharedView.Precipitation.snow)
         XCTAssertEqual(entity.map, SharedView.MapHandle(uncheckedId: "north"))
         XCTAssertEqual(entity.shapes.map(\.name), ["Cone"])
+        // Computed fields of a used part, one reading another, are the other generation's and travel in this one's values.
+        let footprint: SharedView.Footprint = try XCTUnwrap(entity.footprint)
+        XCTAssertEqual(footprint.innerHalfLength, 1.5)
+        XCTAssertEqual(footprint.reach, (2.5).squareRoot() + 0.5, accuracy: 1e-12)
 
         // A view built from the parts holds them as they are, and both generations' values read each other's parts.
-        let view = SharedView.EntityView(look: SharedView.BodyLook(shape: entity.body.shape), weather: entity.weather, map: entity.map)
+        let view = SharedView.EntityView(look: SharedView.BodyLook(shape: entity.body.shape), weather: entity.weather, map: entity.map, footprint: entity.footprint)
         XCTAssertEqual(try SharedView.BodyShape(gesValue: shape.toGesValue()), shape)
         XCTAssertEqual(try SharedData.Entity(gesValue: entity.toGesValue()), entity)
         XCTAssertEqual(try SharedView.EntityView(gesValue: view.toGesValue()), view)

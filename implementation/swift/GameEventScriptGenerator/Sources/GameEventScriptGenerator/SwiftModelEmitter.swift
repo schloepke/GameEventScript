@@ -964,7 +964,13 @@ enum GesSwiftModelEmitter {
             let set = type.kind == .messages
             if set { argumentList.append("message") }
             let arguments = argumentList.joined(separator: ", ")
-            if schema {
+            if schema && type.shared {
+                // A used part writes itself, with the other generation's helpers for its computed fields.
+                code.open("static func value(_ record: \(reference), stored: Bool) -> GesValue {")
+                code.line("stored ? record.toStoredValue() : record.toGesValue()")
+                code.close()
+                code.blank()
+            } else if schema {
                 // A stored value leaves out the computed fields at every depth, as a store keeps the record.
                 let absentable = GesModelPlanner.absentable(type, fields)
 

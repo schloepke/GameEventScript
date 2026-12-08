@@ -49,7 +49,7 @@ public sealed class GesSharedModelsGeneratedCodeTests
     {
         var entity = Data.Entity.FromDocument(":Schema(:Entity)\nbody: [shape: [name: 'Box', kind: #box, extent: 2m], mass: 5kg]\n"
             + "look: [shape: [name: 'Ball', kind: #sphere, size: 3m, extent: :Vector(x: 1m, y: 2m, z: 3m)]]\nmap: @Map:north\nrain: #snow\n"
-            + "shapes: [[name: 'Cone', kind: #box, extent: 1m]]\n");
+            + "shapes: [[name: 'Cone', kind: #box, extent: 1m]]\nfootprint: [length: 4m, width: 2m, cornerRadius: 50cm]\n");
 
         View.BodyShape shape = entity.Body.Shape;
         View.INamed named = shape;
@@ -62,9 +62,13 @@ public sealed class GesSharedModelsGeneratedCodeTests
         Assert.AreEqual(View.Precipitation.Snow, entity.Rain);
         Assert.AreEqual(new View.MapHandle("north"), entity.Map);
         Assert.AreEqual("Cone", entity.Shapes[0].Name);
+        // Computed fields of a used part, one reading another, are the other generation's and travel in this one's values.
+        View.Footprint footprint = entity.Footprint!;
+        Assert.AreEqual(1.5, footprint.InnerHalfLength);
+        Assert.AreEqual(Math.Sqrt(2.5) + 0.5, footprint.Reach, 1e-12);
 
         // A view built from the parts holds them as they are, and both generations' values read each other's parts.
-        var view = new View.EntityView(new View.BodyLook(entity.Body.Shape), entity.Weather, entity.Map);
+        var view = new View.EntityView(new View.BodyLook(entity.Body.Shape), entity.Weather, entity.Map, entity.Footprint);
         Assert.AreEqual(shape, View.BodyShape.FromGesValue(shape.ToGesValue()));
         Assert.AreEqual(entity, Data.Entity.FromGesValue(entity.ToGesValue()));
         Assert.AreEqual(view, View.EntityView.FromGesValue(view.ToGesValue()));

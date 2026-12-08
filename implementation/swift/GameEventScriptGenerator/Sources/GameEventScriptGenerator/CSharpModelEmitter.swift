@@ -1190,7 +1190,11 @@ enum GesCSharpModelEmitter {
             let schema = type.kind == .schema
             // A set reads its parameters with the message it carries, which its constructor takes first.
             let carried = type.kind != .messages ? "" : !fields.isEmpty ? "message, " : "message"
-            if schema {
+            if schema && type.shared {
+                // A used part writes itself, with the other generation's helpers for its computed fields.
+                code.line("internal static GesValue Value(\(record) record, bool stored) => stored ? record.ToStoredValue() : record.ToGesValue();")
+                code.blank()
+            } else if schema {
                 // One statement per field, so that the pattern variables of optional fields stay apart.
                 // A stored value leaves out the computed fields at every depth, as a store keeps the record.
                 let absentable = GesModelPlanner.absentable(type, fields)

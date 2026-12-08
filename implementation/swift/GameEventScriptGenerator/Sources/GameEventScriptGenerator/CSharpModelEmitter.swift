@@ -274,14 +274,14 @@ enum GesCSharpModelEmitter {
 
         code.line(
             type.kind == .message
-                ? "/// <summary>The model of the message <c>\(type.name)</c>: its arguments and a Boolean per tag, a plain value that is never encoded and compares by value.</summary>"
+                ? "/// <summary>The model of the message <c>\(type.declared)</c>: its arguments and a Boolean per tag, a plain value that is never encoded and compares by value.</summary>"
                 : "/// <summary>The model of the schema <c>:\(type.name)</c>: a plain value that is never encoded and compares by value.</summary>"
         )
         code.line("\(access) sealed class \(type.name) : IEquatable<\(type.name)>\(GesModelPlanner.adopted(layout, type, swift: false).map { ", " + $0 }.joined())\(values != nil && type.kind != .message ? ", IGesModel" : "")")
         code.open("{")
         code.line(
             type.kind == .message
-                ? "/// <summary>The hash of the message <c>\(type.name)</c>, which wire code of it carries too; a test that compares it notices stale generated code.</summary>"
+                ? "/// <summary>The hash of the message <c>\(type.declared)</c>, which wire code of it carries too; a test that compares it notices stale generated code.</summary>"
                 : "/// <summary>The hash of the schema <c>:\(type.name)</c>, which wire records of it carry too; a test that compares it notices stale generated code.</summary>"
         )
         code.line("public const ulong SchemaHash = 0x\(GesSchemaLayoutJson.hex(type.hash))UL;")
@@ -403,7 +403,7 @@ enum GesCSharpModelEmitter {
             code.line("/// the schema, with the <c>document.*</c> or <c>wire.*</c> code, the line, the column and the field path.</exception>")
             code.line("public static \(type.name) FromDocument(string text)")
             code.open("{")
-            code.line("var document = \(documents)(text, \(GesSchemaPlanner.literal(type.name, swift: false)));")
+            code.line("var document = \(documents)(text, \(GesSchemaPlanner.literal(type.declared, swift: false)));")
             code.line("try")
             code.open("{")
             code.line("return FromGesValue(document.Value);")
@@ -616,7 +616,7 @@ enum GesCSharpModelEmitter {
             code.line("/// <exception cref=\"GesDocumentException\">The text is no document, names another schema or breaks the schema.</exception>")
             code.line("public static \(type.name) FromDocument(string text)")
             code.open("{")
-            code.line("var document = \(documents)(text, \(GesSchemaPlanner.literal(type.name, swift: false)));")
+            code.line("var document = \(documents)(text, \(GesSchemaPlanner.literal(type.declared, swift: false)));")
             code.line("try")
             code.open("{")
             code.line("return FromGesValue(document.Value);")
@@ -1180,7 +1180,7 @@ enum GesCSharpModelEmitter {
             let fields = GesModelPlanner.fields(type)
             let record = qualifier + type.name
             let names = type.name + "Fields"
-            let typeLiteral = literal(type.name)
+            let typeLiteral = literal(type.declared)
             if typeIndex > 0 { code.blank() }
             code.line("private static readonly string[] \(names) = { \(fields.map { literal($0.field.name) }.joined(separator: ", ")) };")
             code.blank()
@@ -1436,11 +1436,11 @@ enum GesCSharpModelEmitter {
             code.open("{")
             code.line("/// <summary>The declaration that every value of the type shares.</summary>")
             code.line("internal static readonly GesExternalTypeDefinition Declaration = new GesExternalTypeDefinition(")
-            code.line("    \(literal(type.name)),")
+            code.line("    \(literal(type.declared)),")
             var definitions = fields.map { definition($0.field.name, $0.value, "Field") }
             for field in type.computed { definitions.append(computedDefinition(field)) }
             code.line("    new[] { \(definitions.joined(separator: ", "))\(definitions.isEmpty ? "" : ", ")new GesExternalTypeFieldDefinition(\"fields\", GesBytecodeTypeKind.Map) },")
-            code.line("    new[] { new GesExternalTypeConstructorDefinition(\(literal(type.name)), new[] { new GesExternalTypeParameterDefinition(\"fields\", GesBytecodeTypeKind.Map) }) });")
+            code.line("    new[] { new GesExternalTypeConstructorDefinition(\(literal(type.declared)), new[] { new GesExternalTypeParameterDefinition(\"fields\", GesBytecodeTypeKind.Map) }) });")
             code.blank()
             code.line("internal static readonly string[] Names = { \(fields.map { literal($0.field.name) }.joined(separator: ", ")) };")
             code.blank()

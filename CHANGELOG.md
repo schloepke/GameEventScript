@@ -254,8 +254,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 - `ges schema generate --message-suffix <text>` (`GesSchemaGenerateOptions.MessageSuffix`, Swift `messageSuffix`)
   appends a suffix to every generated message type name, such as `MoveMessage`. Hashes, documents and wire bytes keep the
   declared names, so generations with different suffixes interoperate; a message type that collides with another
-  generated type is `generate.nameCollision` (specs/Schemas.md#message-type-names). With `--models`, suffixed wire
-  messages convert to their models too.
+  generated type is `generate.nameCollision` (specs/Schemas.md#message-type-names). Model code takes the suffix too, so
+  a command `Shield` and its component `:Shield` may share a name in one model group (`ShieldMessage` beside `Shield`;
+  set cases and GES message names stay `Shield`). With `--models`, suffixed wire messages convert to the models of the
+  same suffix.
 - Schema message arguments take `default <literal>` under the rules of field defaults; the default enters the canonical
   form and the hash, while the wire always carries every argument. `GesSchemaValues.CompleteMessage` (Swift
   `completeMessage(_:_:)`), for a `GesSchema` without binding as for a bound schema, fills left-out arguments with their defaults and optional ones with `nothing`, reporting

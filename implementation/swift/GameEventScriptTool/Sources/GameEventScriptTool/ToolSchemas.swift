@@ -42,8 +42,9 @@ extension ToolHelp {
           --access <level>          The visibility of the generated types: public (default) or internal.
           --values                  Also convert generated records and models to and from GES values and messages.
           --checked-exclusivity     Keep the dynamic exclusivity checks of generated Swift classes.
-          --message-suffix <text>   Append the text to every generated message type name, such as Message for MoveMessage;
-                                    only wire code. Hashes, documents and wire bytes keep the declared names.
+          --message-suffix <text>   Append the text to every generated message type name, such as Message for MoveMessage,
+                                    in wire and model code; wire code with --models names the models' messages with it too.
+                                    Hashes, documents and wire bytes keep the declared names.
           --extend-namespace <A>    Extend this leading part of the Swift namespace, which another generation of the module
                                     declares, instead of declaring it; wire code with --models does so for the part it shares.
           --schemas <Name>          Declare the schema set type <Name>, which holds the embedded sources and parameter values
@@ -190,7 +191,6 @@ extension Tool {
             throw ToolError.usage("\(command) requires one of --root, --all-roots, --wire and --model.")
         }
         if modelGroup != nil && checkedExclusivity { throw ToolError.usage("--checked-exclusivity concerns wire code, not --model.") }
-        if modelGroup != nil && messageSuffix != nil { throw ToolError.usage("--message-suffix concerns wire code, not --model.") }
         if bindings && modelGroup == nil { throw ToolError.usage("--bindings concerns model code and requires --model.") }
         if documents && modelGroup == nil { throw ToolError.usage("--documents concerns model code and requires --model.") }
         if stores && modelGroup == nil { throw ToolError.usage("--stores concerns model code and requires --model.") }

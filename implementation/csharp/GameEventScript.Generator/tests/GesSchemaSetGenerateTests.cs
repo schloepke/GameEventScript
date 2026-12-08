@@ -88,7 +88,7 @@ public sealed class GesSchemaSetGenerateTests
             foreach (var suffix in new[] { "a-b", "Ä", " " })
                 Assert.AreEqual("generate.usage", Code(() => Messages(["Shield()"], suffix, language)));
             StringAssert.Contains(Messages(["Move"], "1x", language), "Move1x");
-            Assert.AreEqual("generate.usage", Code(() => GesSchemaGenerator.GenerateModels(set, [":Shield"], new() { Language = language, MessageSuffix = "Message" })));
+            Assert.AreEqual("generate.usage", Code(() => GesSchemaGenerator.GenerateModels(set, [":Shield"], new() { Language = language, MessageSuffix = "a-b" })));
         }
 
         // Set members keep the declared names; only the message types they hold take the suffix.
@@ -123,6 +123,46 @@ public sealed class GesSchemaSetGenerateTests
     }
 
     [TestMethod]
+    public void AMessageSuffixNamesModelMessages()
+    {
+        // A component and the command of its system share a name in one model group.
+        const string source = "model schema :Components as { shield: :Shield optional }\nschema :Shield as { strength: :Number integer between 0 and 100 }\n"
+            + "message Shield(level: :Number integer between 0 and 10)\nmessage Move(x: :Number integer between 0 and 255)\nmodel messages Actions as (Shield, Move)\n";
+        var set = GesSchemaSet.Parse(source);
+        var roots = GesSchemaGenerator.ModelRoots(set, "default");
+        foreach (var language in Languages)
+        {
+            string Models(string suffix) => GesSchemaGenerator.GenerateModels(set, roots, new() { Language = language, Namespace = "Game", MessageSuffix = suffix });
+            var collision = Assert.ThrowsExactly<GesGeneratorException>(() => Models(""));
+            Assert.AreEqual("generate.nameCollision", collision.Code);
+            StringAssert.Contains(collision.Message, "--message-suffix");
+
+            // The message types take the suffix; the set, its members and cases, the GES message names and hashes do not.
+            var code = Models("Message");
+            StringAssert.Contains(code, language == GesSchemaLanguage.CSharp ? "public sealed class ShieldMessage" : "struct ShieldMessage");
+            StringAssert.Contains(code, language == GesSchemaLanguage.CSharp ? "public sealed class Shield " : "struct Shield:");
+            StringAssert.Contains(code, language == GesSchemaLanguage.CSharp ? "public sealed class Shield : Case" : "case shield(ShieldMessage)");
+            StringAssert.Contains(code, language == GesSchemaLanguage.CSharp ? "public Shield(global::Game.ShieldMessage value)" : "case move(MoveMessage)");
+            StringAssert.Contains(code, language == GesSchemaLanguage.CSharp ? "GameEventScriptMessage.Create(\"Shield\"" : "message(\"Shield\"");
+            Assert.DoesNotContain("\"ShieldMessage\"", code);
+            Assert.DoesNotContain(language == GesSchemaLanguage.CSharp ? "class ActionsMessage" : "struct ActionsMessage", code);
+
+            // Split output names a declaration's file after its generated type and finds the source of a message by its declared name.
+            var files = GesSchemaGenerator.GenerateModelFiles(set, roots, new() { Language = language, Namespace = "Game", MessageSuffix = "Message", Split = GesSchemaSplit.Schema });
+            var extension = language == GesSchemaLanguage.CSharp ? ".g.cs" : ".swift";
+            Assert.IsTrue(files.Any(file => file.Path == "Game.ShieldMessage" + extension), string.Join(", ", files.Select(file => file.Path)));
+            Assert.IsTrue(files.Any(file => file.Path == "Game.Shield" + extension));
+            Assert.IsNotEmpty(GesSchemaGenerator.GenerateModelFiles(set, roots, new() { Language = language, Namespace = "Game", MessageSuffix = "Message", Split = GesSchemaSplit.File }));
+            Assert.AreEqual("generate.usage", Code(() => Models("Ä")));
+        }
+
+        // The language-neutral layout lists both under their declared names.
+        var layout = GesSchemaGenerator.ModelLayout(set, roots);
+        StringAssert.Contains(layout, "\"name\": \"Shield\",\n      \"kind\": \"schema\"");
+        StringAssert.Contains(layout, "\"name\": \"Shield\",\n      \"kind\": \"message\"");
+    }
+
+    [TestMethod]
     public void WireCodeCountsOnlyTheModelGroupsItConvertsTo()
     {
         const string shield = "schema :Shield as { maxShield: :Number between 0 and 100_000 }\n"
@@ -140,7 +180,7 @@ public sealed class GesSchemaSetGenerateTests
             var wire = GesSchemaGenerator.Generate(set, roots, new GesSchemaParameters(), options);
             StringAssert.Contains(wire, language == GesSchemaLanguage.CSharp ? "ToModel()" : "toModel()");
 
-            // A suffixed wire message still converts to its model, which keeps the declared name.
+            // A suffixed wire message converts to its model, which the model generation names with the same suffix.
             var suffixed = GesSchemaGenerator.Generate(set, roots, new GesSchemaParameters(), new GesSchemaGenerateOptions
             {
                 Language = language,
@@ -152,20 +192,25 @@ public sealed class GesSchemaSetGenerateTests
             var conversions = Regex.Count(wire, language == GesSchemaLanguage.CSharp ? @"\bToModel\(\)" : @"\btoModel\(\)");
             Assert.IsGreaterThan(0, conversions);
             Assert.AreEqual(conversions, Regex.Count(suffixed, language == GesSchemaLanguage.CSharp ? @"\bToModel\(\)" : @"\btoModel\(\)"));
+            StringAssert.Contains(suffixed, "Commands.ShieldMessage");
 
-            // A wire root that reaches data as well puts both groups into the models' namespace, where Shield collides.
+            // A wire root that reaches data as well puts both groups into the models' namespace, where Shield collides
+            // unless the message types take a suffix.
             var both = GesSchemaSet.Parse(shield.Replace("schema :Components", "wire schema :Components"));
+            var bothRoots = GesSchemaGenerator.WireRoots(both, "default");
             var collision = Assert.ThrowsExactly<GesGeneratorException>(() => GesSchemaGenerator.Generate(
-                both, GesSchemaGenerator.WireRoots(both, "default"), new GesSchemaParameters(), new GesSchemaGenerateOptions
-                {
-                    Language = language,
-                    Namespace = "Wire",
-                    Models = "Commands",
-                    MessageSuffix = "Message",
-                }));
+                both, bothRoots, new GesSchemaParameters(), new GesSchemaGenerateOptions { Language = language, Namespace = "Wire", Models = "Commands" }));
             Assert.AreEqual("generate.nameCollision", collision.Code);
-            StringAssert.Contains(collision.Message, "'commands'");
-            StringAssert.Contains(collision.Message, "'data'");
+            StringAssert.Contains(collision.Message, "--message-suffix");
+            var apart = GesSchemaGenerator.Generate(both, bothRoots, new GesSchemaParameters(), new GesSchemaGenerateOptions
+            {
+                Language = language,
+                Namespace = "Wire",
+                Models = "Commands",
+                MessageSuffix = "Message",
+            });
+            StringAssert.Contains(apart, "Commands.ShieldMessage");
+            StringAssert.Contains(apart, "Commands.Shield ");
         }
     }
 

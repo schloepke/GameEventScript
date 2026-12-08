@@ -100,7 +100,7 @@ final class SchemaSetTests: XCTestCase {
                 XCTAssertEqual(code { _ = try messages(["Shield()"], suffix, language) }, "generate.usage")
             }
             XCTAssertTrue(try messages(["Move"], "1x", language).contains("Move1x"))
-            XCTAssertEqual(code { _ = try GesSchemaGenerator.generateModels(set, roots: [":Shield"], options: GesSchemaGenerateOptions(language: language, messageSuffix: "Message")) }, "generate.usage")
+            XCTAssertEqual(code { _ = try GesSchemaGenerator.generateModels(set, roots: [":Shield"], options: GesSchemaGenerateOptions(language: language, messageSuffix: "a-b")) }, "generate.usage")
         }
         // Set members keep the declared names; only the message types they hold take the suffix.
         let actions = try messages(["Actions"], "Message")
@@ -141,6 +141,66 @@ final class SchemaSetTests: XCTestCase {
         XCTAssertEqual(try set.schema("Lobby()").kind, .message)
     }
 
+    func testAMessageSuffixNamesModelMessages() throws {
+        // A component and the command of its system share a name in one model group.
+        let source =
+            "model schema :Components as { shield: :Shield optional }\nschema :Shield as { strength: :Number integer between 0 and 100 }\n"
+            + "message Shield(level: :Number integer between 0 and 10)\nmessage Move(x: :Number integer between 0 and 255)\nmodel messages Actions as (Shield, Move)\n"
+        let set = try GesSchemaSet(parsing: source)
+        let roots = GesSchemaGenerator.modelRoots(set, group: "default")
+        for language in [GesSchemaLanguage.csharp, .swift] {
+            func models(_ suffix: String) throws -> String {
+                try GesSchemaGenerator.generateModels(set, roots: roots, options: GesSchemaGenerateOptions(language: language, namespace: "Game", messageSuffix: suffix))
+            }
+
+            func code(_ action: () throws -> Void) -> String {
+                do {
+                    try action()
+                    return ""
+                } catch let error as GesGeneratorError {
+                    return error.code
+                } catch {
+                    return "\(error)"
+                }
+            }
+
+            do {
+                _ = try models("")
+                XCTFail("Expected a name collision")
+            } catch let error as GesGeneratorError {
+                XCTAssertEqual(error.code, "generate.nameCollision")
+                XCTAssertTrue(error.message.contains("--message-suffix"), error.message)
+            }
+            // The message types take the suffix; the set, its members and cases, the GES message names and hashes do not.
+            let generated = try models("Message")
+            let csharp = language == .csharp
+            XCTAssertTrue(generated.contains(csharp ? "public sealed class ShieldMessage" : "struct ShieldMessage"))
+            XCTAssertTrue(generated.contains(csharp ? "public sealed class Shield " : "struct Shield:"))
+            XCTAssertTrue(generated.contains(csharp ? "public sealed class Shield : Case" : "case shield(ShieldMessage)"))
+            XCTAssertTrue(generated.contains(csharp ? "public Shield(global::Game.ShieldMessage value)" : "case move(MoveMessage)"))
+            XCTAssertTrue(generated.contains(csharp ? "GameEventScriptMessage.Create(\"Shield\"" : "message(\"Shield\""))
+            XCTAssertFalse(generated.contains("\"ShieldMessage\""))
+            XCTAssertFalse(generated.contains(csharp ? "class ActionsMessage" : "struct ActionsMessage"))
+            // Split output names a declaration's file after its generated type and finds the source of a message by its declared name.
+            let files = try GesSchemaGenerator.generateModelFiles(
+                set,
+                roots: roots,
+                options: GesSchemaGenerateOptions(language: language, namespace: "Game", split: .schema, messageSuffix: "Message")
+            )
+            let fileExtension = csharp ? ".g.cs" : ".swift"
+            XCTAssertTrue(files.contains { $0.path == "Game.ShieldMessage" + fileExtension }, files.map(\.path).joined(separator: ", "))
+            XCTAssertTrue(files.contains { $0.path == "Game.Shield" + fileExtension })
+            XCTAssertFalse(
+                try GesSchemaGenerator.generateModelFiles(set, roots: roots, options: GesSchemaGenerateOptions(language: language, namespace: "Game", split: .file, messageSuffix: "Message")).isEmpty
+            )
+            XCTAssertEqual(code { _ = try models("Ä") }, "generate.usage")
+        }
+        // The language-neutral layout lists both under their declared names.
+        let layout = try GesSchemaGenerator.modelLayout(set, roots: roots)
+        XCTAssertTrue(layout.contains("\"name\": \"Shield\",\n      \"kind\": \"schema\""))
+        XCTAssertTrue(layout.contains("\"name\": \"Shield\",\n      \"kind\": \"message\""))
+    }
+
     func testWireCodeCountsOnlyTheModelGroupsItConvertsTo() throws {
         let shield =
             "schema :Shield as { maxShield: :Number between 0 and 100_000 }\n"
@@ -172,18 +232,25 @@ final class SchemaSetTests: XCTestCase {
             let wire = try generate(set, roots)
             XCTAssertGreaterThan(conversions(wire, language), 0)
 
-            // A suffixed wire message still converts to its model, which keeps the declared name.
-            XCTAssertEqual(conversions(try generate(set, roots, suffix: "Message"), language), conversions(wire, language))
+            // A suffixed wire message converts to its model, which the model generation names with the same suffix.
+            let suffixed = try generate(set, roots, suffix: "Message")
+            XCTAssertEqual(conversions(suffixed, language), conversions(wire, language))
+            XCTAssertTrue(suffixed.contains("Commands.ShieldMessage"))
 
-            // A wire root that reaches data as well puts both groups into the models' namespace, where Shield collides.
+            // A wire root that reaches data as well puts both groups into the models' namespace, where Shield collides
+            // unless the message types take a suffix.
             let both = try GesSchemaSet(parsing: shield.replacingOccurrences(of: "schema :Components", with: "wire schema :Components"))
+            let bothRoots = GesSchemaGenerator.wireRoots(both, group: "default")
             do {
-                _ = try generate(both, GesSchemaGenerator.wireRoots(both, group: "default"), suffix: "Message")
+                _ = try generate(both, bothRoots)
                 XCTFail("Expected a name collision")
             } catch let error as GesGeneratorError {
                 XCTAssertEqual(error.code, "generate.nameCollision")
-                XCTAssertTrue(error.message.contains("'commands'") && error.message.contains("'data'"), error.message)
+                XCTAssertTrue(error.message.contains("--message-suffix"), error.message)
             }
+            let apart = try generate(both, bothRoots, suffix: "Message")
+            XCTAssertTrue(apart.contains("Commands.ShieldMessage"))
+            XCTAssertTrue(apart.contains("Commands.Shield "))
         }
     }
 

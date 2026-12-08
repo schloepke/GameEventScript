@@ -119,7 +119,7 @@ public static class GesSchemaGenerator
         var packed = layout.Types.FindAll(type => type.PackedWidth > 0).ConvertAll(type => type.Name);
         var shared = packed.Count > 0 && options.Models is null ? GesModelLayoutBuilder.Build(set, layout.Types.FindAll(type => type.PackedWidth > 0).ConvertAll(type => type.Lookup)) : null;
         // With models, wire records that a model root reaches convert to their model directly.
-        var models = options.Models is null ? null : GesModelLayoutBuilder.Converted(set, layout);
+        var models = options.Models is null ? null : GesModelLayoutBuilder.Converted(set, layout, options.MessageSuffix);
         // Where one namespace continues the other, its next component must not take the name of a type in the shorter one. The
         // models' namespace holds every type of the model groups whose models the wire code converts to;
         // the wire namespace holds the wire types without the packed ones, which the models declare, and instead the
@@ -179,7 +179,7 @@ public static class GesSchemaGenerator
     {
         if (set is null) throw new ArgumentNullException(nameof(set));
         if (roots is null) throw new ArgumentNullException(nameof(roots));
-        return GesModelLayoutJson.Write(GesModelLayoutBuilder.Build(set, roots));
+        return GesModelLayoutJson.Write(GesModelLayoutBuilder.Build(set, roots, checkNames: false));
     }
 
     /// <summary>
@@ -224,7 +224,11 @@ public static class GesSchemaGenerator
         if (roots is null) throw new ArgumentNullException(nameof(roots));
         if (options is null) throw new ArgumentNullException(nameof(options));
         var document = Models(set, roots, options, out var layout);
-        return GesCodeFiles.Split(document, options.Split, set.SourceName, set.HandleSourceName, files => Manifest(options, model: true, layout.Roots, root => (layout.Type(root).Hash, null), [], files));
+        // A message type may carry the message suffix, so its source is found by its declared name.
+        string Source(string owner) => layout.Types.Find(type => type.Name == owner) is { } type
+            ? type.Kind == GesSchemaKind.Schema ? set.SourceName(type.Declared) : set.MessageSourceName(type.Declared)
+            : set.SourceName(owner);
+        return GesCodeFiles.Split(document, options.Split, Source, set.HandleSourceName, files => Manifest(options, model: true, layout.Roots, root => (layout.Type(root).Hash, null), [], files));
     }
 
     // How many leading components of the namespace another generation declares: those of ExtendNamespace, which is Swift's
@@ -246,11 +250,11 @@ public static class GesSchemaGenerator
     private static GesCodeDocument Models(GesSchemaSet set, IReadOnlyList<string> roots, GesSchemaGenerateOptions options, out GesModelLayout layout)
     {
         if (options.CheckedExclusivity) throw new GesGeneratorException(GesGeneratorException.Usage, "Checked exclusivity concerns wire code, not models.");
-        if (options.MessageSuffix.Length > 0) throw new GesGeneratorException(GesGeneratorException.Usage, "A message suffix concerns wire code; models hold no messages.");
+        CheckMessageSuffix(options.MessageSuffix);
         var extended = CheckExtendNamespace(options);
         if (options.Language == GesSchemaLanguage.Swift) GesSchemaPlanner.CheckSwiftNamespace(GesSchemaPlanner.Namespace(options.Namespace, GesSwiftEmitter.Keywords), options.Namespace, null);
         if (options.Models is not null) throw new GesGeneratorException(GesGeneratorException.Usage, "Models concern wire code, which shares their types; models do not name another namespace.");
-        layout = GesModelLayoutBuilder.Build(set, roots);
+        layout = GesModelLayoutBuilder.Build(set, roots, options.MessageSuffix);
         // Reading documents converts through the plain values, and stores read documents.
         var effective = (options.Documents || options.Stores) && !(options.Values && options.Documents)
             ? new GesSchemaGenerateOptions
@@ -266,7 +270,8 @@ public static class GesSchemaGenerator
                 ExtendNamespace = options.ExtendNamespace,
                 SchemaSet = options.SchemaSet,
                 UseSchemaSet = options.UseSchemaSet,
-                Imports = options.Imports
+                Imports = options.Imports,
+                MessageSuffix = options.MessageSuffix
             }
             : options;
         return effective.Language == GesSchemaLanguage.CSharp ? GesCSharpModelEmitter.Emit(layout, effective) : GesSwiftModelEmitter.Emit(layout, effective, extended);

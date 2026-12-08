@@ -18,18 +18,18 @@ internal static partial class GesSwiftModelEmitter
         var what = set ? "message set" : "message";
         code.Blank();
         code.Line(set && type.Fields.Count > 0
-            ? $"/// Converts the set into its GES message `{type.Name}`: its parameters, then the carried message as `message`."
+            ? $"/// Converts the set into its GES message `{type.Declared}`: its parameters, then the carried message as `message`."
             : set
                 ? "/// Converts the set into the GES message it carries."
                 : "/// Converts the record into its GES message: its arguments in declared order and the tags that are true.");
         code.Line($"{access}func toMessage() -> GameEventScriptMessage {{ {values}.message(self) }}");
         code.Blank();
-        code.Line($"/// Reads a GES message of the {what} `{type.Name}` as `GesSchemaValues` encodes it: every argument in declared order with");
+        code.Line($"/// Reads a GES message of the {what} `{type.Declared}` as `GesSchemaValues` encodes it: every argument in declared order with");
         code.Line("/// its label.");
         code.Line("/// - Throws: `GesWireError` with the code and path of the value path; another message is `wire.typeMismatch` at the empty path.");
         code.Line($"{access}init(message: GameEventScriptMessage) throws(GesWireError) {{ self = try {values}.read{type.Name}Message(message, \"\") }}");
         code.Blank();
-        code.Line($"/// Reads a GES message of the {what} `{type.Name}` after completing it with the lenient read: arguments it leaves out");
+        code.Line($"/// Reads a GES message of the {what} `{type.Declared}` after completing it with the lenient read: arguments it leaves out");
         code.Line("/// take their defaults or absence.");
         code.Line("/// - Throws: `GesWireError` with the code and path of the value path, or `GesSchemaError` when the runtime no longer");
         code.Line("///   parses the embedded schema sources.");
@@ -120,7 +120,7 @@ internal static partial class GesSwiftModelEmitter
         foreach (var member in type.Members)
         {
             code.Line($"/// The message `{member}`.");
-            code.Line($"case {Member(member)}({member})");
+            code.Line($"case {Member(member)}({layout.MemberType(member)})");
         }
 
         code.Blank();
@@ -154,7 +154,7 @@ internal static partial class GesSwiftModelEmitter
     {
         var arguments = fields.FindAll(field => !field.Tag);
         var tags = fields.FindAll(field => field.Tag);
-        var name = GesSchemaPlanner.Literal(type.Name, true);
+        var name = GesSchemaPlanner.Literal(type.Declared, true);
         var encoded = arguments.ConvertAll(field => $"({GesSchemaPlanner.Literal(field.Field.Unlabeled ? "_" : field.Field.Name, true)}, {Encode(field.Value, type.Name, "record." + Member(field.Base), helper, support, plain: true)})");
         code.Blank();
         code.Open($"static func message(_ record: {type.Name}) -> GameEventScriptMessage {{");
@@ -191,9 +191,9 @@ internal static partial class GesSwiftModelEmitter
         => $"try argument(arguments, {index.ToString(CultureInfo.InvariantCulture)}, {count}, {GesSchemaPlanner.Literal(field.Field.Unlabeled ? "_" : field.Field.Name, true)}, fieldPath(path, {GesSchemaPlanner.Literal(field.Field.Name, true)}))";
 
     // The values enum's conversion of a model set to and from the GES message it carries or its envelope.
-    private static void SetValues(GesSchemaPlanner.Code code, GesModelType type, List<GesModelPlanField> fields, string helper, string support)
+    private static void SetValues(GesSchemaPlanner.Code code, GesModelLayout layout, GesModelType type, List<GesModelPlanField> fields, string helper, string support)
     {
-        var name = GesSchemaPlanner.Literal(type.Name, true);
+        var name = GesSchemaPlanner.Literal(type.Declared, true);
         // Without parameters nothing precedes these functions in the type's section.
         if (fields.Count > 0) code.Blank();
         code.Open($"static func message(_ value: {type.Name}.Case) -> GameEventScriptMessage {{");
@@ -240,7 +240,7 @@ internal static partial class GesSwiftModelEmitter
         code.Blank();
         code.Open($"static func read{type.Name}Case(_ message: GameEventScriptMessage, _ path: String) throws(GesWireError) -> {type.Name}.Case {{");
         foreach (var member in type.Members)
-            code.Line($"if same(message.name, {GesSchemaPlanner.Literal(member, true)}) {{ return .{Member(member)}(try read{member}Message(message, path)) }}");
+            code.Line($"if same(message.name, {GesSchemaPlanner.Literal(member, true)}) {{ return .{Member(member)}(try read{layout.MemberType(member)}Message(message, path)) }}");
         code.Line("throw GesWireError(code: GesWireError.typeMismatch, path: path)");
         code.Close();
     }

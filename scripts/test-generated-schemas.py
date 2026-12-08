@@ -79,7 +79,10 @@ SETS = ((ROLES, ROLE_FILES, ["--wire", "world", "--param", "worldWidth=2000m", "
         (ROOT / "conformance/fixtures/SchemaGeneration", ["network.gess"], ["--all-roots", "--param", "worldSize=64m", "--values", "--schemas", "GameSchemas"], "SetGame", "SetGame", None),
         # Wire code that converts only to the model group of its roots, beside a schema of the same name in another group.
         (ROOT / "conformance/fixtures/SchemaGeneration", ["shield.gess"], ["--model", "commands", "--values"], "ShieldModel", "ShieldModel", None),
-        (ROOT / "conformance/fixtures/SchemaGeneration", ["shield.gess"], ["--wire", "default", "--values", "--schemas", "Schemas", "--models", "ShieldModel"], "ShieldWire", "ShieldWire", None))
+        (ROOT / "conformance/fixtures/SchemaGeneration", ["shield.gess"], ["--wire", "default", "--values", "--schemas", "Schemas", "--models", "ShieldModel"], "ShieldWire", "ShieldWire", None),
+        # A component and a command of one name in one model group, whose models and wire code take a message suffix.
+        (ROOT / "conformance/fixtures/SchemaGeneration", ["components.gess"], ["--model", "default", "--message-suffix", "Message"], "ComponentModel", "ComponentModel", None),
+        (ROOT / "conformance/fixtures/SchemaGeneration", ["components.gess"], ["--wire", "default", "--message-suffix", "Message", "--models", "ComponentModel"], "ComponentWire", "ComponentWire", None))
 GENERATED_SWIFT = ROOT / "implementation/swift/GameEventScriptConformance/Tests/GameEventScriptConformanceTests/Generated"
 # A schema and a message of one name, told apart in generated code by a message suffix: two generations with different
 # suffixes are the same code apart from the message type names, and each reads the other's bytes.
@@ -350,7 +353,7 @@ def csharp_program(entries):
     lines += ["            default: return \"none\";", "        }", "    }", "",
               "    private static byte[] Bytes(string text) => Convert.FromHexString(text == \".\" ? \"\" : text);", "",
               "    private static bool Same(GameEventScript.Runtime.Values.GesValue a, GameEventScript.Runtime.Values.GesValue b) => a.Equals(b) || a.ToJson() == b.ToJson();", "",
-              "    // Generations with different message suffixes read each other's bytes.",
+              "    // Generations with different message suffixes read each other's bytes, and suffixed model messages convert.",
               "    private static string Suffixes()", "    {",
               "        var shield = new SuffixA.ShieldMessage { Level = 7 };", "        var other = new SuffixB.ShieldMsg();", "        other.Read(shield.ToBytes());",
               "        if (other.Level != 7) return \"message mismatch\";",
@@ -358,7 +361,16 @@ def csharp_program(entries):
               "        var read = new SuffixA.Actions();", "        read.Read(actions.ToBytes());",
               "        if (read.Selected != SuffixA.Actions.Member.Move || read.Move.X != 200) return \"message set mismatch\";",
               "        var schema = new SuffixA.Shield { Strength = 42 };", "        var copy = new SuffixB.Shield();", "        copy.Read(schema.ToBytes());",
-              "        return copy.Strength == 42 ? \"ok\" : \"schema mismatch\";", "    }", "",
+              "        if (copy.Strength != 42) return \"schema mismatch\";",
+              "        // Suffixed model messages beside a schema of their name: wire code converts to them, and they keep the GES name.",
+              "        var wire = new ComponentWire.Actions { Selected = ComponentWire.Actions.Member.Shield, Shield = new ComponentWire.ShieldMessage { Level = 4 } };",
+              "        var model = wire.ToModel();",
+              "        if (!(model.Message is ComponentModel.Actions.Case.Shield held) || held.Value.Level != 4) return \"model message mismatch\";",
+              "        var message = model.ToMessage();",
+              "        if (message.Name != \"Shield\" || !ComponentModel.Actions.FromMessage(message).Equals(model)) return \"model message roundtrip mismatch\";",
+              "        var back = new ComponentWire.Actions();", "        back.CopyFrom(model);",
+              "        if (Hex(back.ToBytes()) != Hex(wire.ToBytes())) return \"model message bytes mismatch\";",
+              "        return new ComponentModel.Components().Shield is null ? \"ok\" : \"component mismatch\";", "    }", "",
               "    private static void Main(string[] args)", "    {", "        if (args.Length > 0)", "        {", "            Console.WriteLine(Suffixes());", "            return;", "        }",
               "        string? line;", "        while ((line = Console.ReadLine()) != null)", "        {",
               "            var parts = line.Split(' ');", "            var limit = parts[4] == \"-\" ? long.MaxValue : long.Parse(parts[4]);",
@@ -420,14 +432,24 @@ def swift_program(entries):
                       "        if try round.encoded() != record.encoded() { return \"model mismatch\" }"]
         lines += ["        return \"ok \\(count) \" + hex(try record.encoded())"]
     lines += ["    default:", "        return \"none\"", "    }", "}", "",
-              "// Generations with different message suffixes read each other's bytes.",
+              "// Generations with different message suffixes read each other's bytes, and suffixed model messages convert.",
               "func suffixes() throws(GesWireError) -> String {",
               "    var shield = SuffixA.ShieldMessage()", "    shield.level = 7", "    var other = SuffixB.ShieldMsg()", "    _ = try other.read(from: shield.encoded())",
               "    if other.level != 7 { return \"message mismatch\" }",
               "    var actions = SuffixB.Actions()", "    actions.selected = .move", "    actions.move.x = 200", "    var read = SuffixA.Actions()", "    _ = try read.read(from: actions.encoded())",
               "    if read.selected != .move || read.move.x != 200 { return \"message set mismatch\" }",
               "    var schema = SuffixA.Shield()", "    schema.strength = 42", "    var copy = SuffixB.Shield()", "    _ = try copy.read(from: schema.encoded())",
-              "    return copy.strength == 42 ? \"ok\" : \"schema mismatch\"", "}", "",
+              "    if copy.strength != 42 { return \"schema mismatch\" }",
+              "    // Suffixed model messages beside a schema of their name: wire code converts to them, and they keep the GES name.",
+              "    var wire = ComponentWire.Actions()", "    wire.selected = .shield", "    wire.shield.level = 4",
+              "    let model = wire.toModel()",
+              "    guard case .shield(let held) = model.message, held.level == 4 else { return \"model message mismatch\" }",
+              "    let message = model.toMessage()",
+              "    let reread = try ComponentModel.Actions(message: message)",
+              "    if message.name != \"Shield\" || reread != model { return \"model message roundtrip mismatch\" }",
+              "    var back = ComponentWire.Actions()", "    back.read(model: model)",
+              "    if try back.encoded() != wire.encoded() { return \"model message bytes mismatch\" }",
+              "    return ComponentModel.Components().shield == nil ? \"ok\" : \"component mismatch\"", "}", "",
               "if CommandLine.arguments.count > 1 {", "    do { print(try suffixes()) } catch { print(\"error \\(error.code) \\(error.path)\") }", "} else {",
               "    while let line = readLine() {", "        let parts = line.split(separator: \" \", omittingEmptySubsequences: false)",
               "        let limit = parts[4] == \"-\" ? Int.max : Int(parts[4])!", "        do {",

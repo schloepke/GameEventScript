@@ -220,20 +220,20 @@ enum GesSwiftModelEmitter {
 
         code.line(
             type.kind == .message
-                ? "/// The model of the message `\(type.name)`: its arguments and a Boolean per tag, a plain value that is never encoded."
+                ? "/// The model of the message `\(type.declared)`: its arguments and a Boolean per tag, a plain value that is never encoded."
                 : "/// The model of the schema `:\(type.name)`: a plain value that is never encoded."
         )
         let adopted = GesModelPlanner.adopted(layout, type, swift: true).map { ", " + $0 }.joined() + (values != nil && type.kind != .message ? ", GesModel" : "")
         code.open("\(access)struct \(type.name): Hashable, Sendable, Codable\(key == nil ? "" : ", Identifiable")\(adopted) {")
         code.line(
             type.kind == .message
-                ? "/// The hash of the message `\(type.name)`, which wire code of it carries too; a test that compares it notices stale generated code."
+                ? "/// The hash of the message `\(type.declared)`, which wire code of it carries too; a test that compares it notices stale generated code."
                 : "/// The hash of the schema `:\(type.name)`, which wire records of it carry too; a test that compares it notices stale generated code."
         )
         code.line("\(access)static let schemaHash: UInt64 = 0x\(GesSchemaLayoutJson.hex(type.hash))")
         if values != nil, type.kind != .message {
             code.line("/// The name of the schema `:\(type.name)`, which a resolver that answers this model names.")
-            code.line("\(access)static let schemaName = \(GesSchemaPlanner.literal(type.name, swift: true))")
+            code.line("\(access)static let schemaName = \(GesSchemaPlanner.literal(type.declared, swift: true))")
         }
         GesSwiftEmitter.lets(&code, type.constants, access, "Int")
         if !fields.isEmpty { code.blank() }
@@ -299,7 +299,7 @@ enum GesSwiftModelEmitter {
             code.line("/// - Throws: `GesDocumentError` when the text is no document, names another schema (`document.schemaMismatch`), or breaks the")
             code.line("///   schema, with the `document.*` or `wire.*` code, the line, the column and the field path.")
             code.open("\(access)init(document text: String) throws(GesDocumentError) {")
-            code.line("let document = try \(documents)\(GesSchemaPlanner.literal(type.name, swift: true))])")
+            code.line("let document = try \(documents)\(GesSchemaPlanner.literal(type.declared, swift: true))])")
             code.open("do {")
             code.line("self = try Self(gesValue: document.value)")
             code.close("} catch {")
@@ -378,7 +378,7 @@ enum GesSwiftModelEmitter {
         code.line("\(access)static let schemaHash: UInt64 = 0x\(GesSchemaLayoutJson.hex(type.hash))")
         if values != nil, type.kind != .message {
             code.line("/// The name of the schema `:\(type.name)`, which a resolver that answers this model names.")
-            code.line("\(access)static let schemaName = \(GesSchemaPlanner.literal(type.name, swift: true))")
+            code.line("\(access)static let schemaName = \(GesSchemaPlanner.literal(type.declared, swift: true))")
         }
         code.blank()
         code.line("/// The bits that the fields take, those of the record on the wire; the word's other bits are zero.")
@@ -492,7 +492,7 @@ enum GesSwiftModelEmitter {
             code.line("/// Reads a record from GES document text with the header `:Schema(:\(type.name))`, as the records of this file do.")
             code.line("/// - Throws: `GesDocumentError` when the text is no document, names another schema or breaks the schema.")
             code.open("\(access)init(document text: String) throws(GesDocumentError) {")
-            code.line("let document = try \(documents)\(GesSchemaPlanner.literal(type.name, swift: true))])")
+            code.line("let document = try \(documents)\(GesSchemaPlanner.literal(type.declared, swift: true))])")
             code.open("do {")
             code.line("self = try Self(gesValue: document.value)")
             code.close("} catch {")
@@ -809,7 +809,7 @@ enum GesSwiftModelEmitter {
             code.line("/// A `:\(type.name)` held by a script.")
             code.open("final class \(type.name)Value: GesExternalValue {")
             code.line("nonisolated(unsafe) static let definition = try! GesExternalTypeDefinition(")
-            code.line("    name: \(literal(type.name)),")
+            code.line("    name: \(literal(type.declared)),")
             var definitions = fields.map { definition($0.field.name, $0.value) }
             for field in type.computed {
                 let name = literal(field.name)
@@ -827,7 +827,7 @@ enum GesSwiftModelEmitter {
                 }
             }
             code.line("    fields: [\(definitions.joined(separator: ", "))\(definitions.isEmpty ? "" : ", ")try! .init(name: \"fields\", kind: .map)],")
-            code.line("    constructors: [try! .init(typeName: \(literal(type.name)), parameters: [try! .init(name: \"fields\", kind: .map)])]")
+            code.line("    constructors: [try! .init(typeName: \(literal(type.declared)), parameters: [try! .init(name: \"fields\", kind: .map)])]")
             code.line(")")
             code.line("static let names = [\(names)]")
             code.line("let record: \(type.name)")
@@ -935,7 +935,7 @@ enum GesSwiftModelEmitter {
         for (typeIndex, type) in layout.types.enumerated() {
             let fields = GesModelPlanner.fields(type)
             let names = type.name + "Fields"
-            let typeLiteral = literal(type.name)
+            let typeLiteral = literal(type.declared)
             var argumentList = fields.enumerated().map { "\(GesSchemaPlanner.camel($0.element.base)): field\($0.offset)" }
             if typeIndex > 0 { code.blank() }
             // A set without parameters reads no Record; a message without arguments needs the element type of its empty list.
@@ -1017,7 +1017,7 @@ enum GesSwiftModelEmitter {
                 code.close()
             }
             if type.kind == .message { messageValues(&code, type, fields, name, support) }
-            if set { setValues(&code, type, fields, name, support) }
+            if set { setValues(&code, layout, type, fields, name, support) }
             if schema {
                 code.blank()
                 code.open("static func decode\(type.name)(_ value: GesValue) -> \(type.name)? {")

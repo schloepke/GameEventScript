@@ -892,7 +892,7 @@ port.
 `WireRoots` and `ModelRoots` list the [roots of a group](Schemas.md#roles) in declaration order, empty when it has none.
 `ModelLayout` and `GenerateModels` write the [model layout](Schemas.md#model-layout) and the
 [model types](Schemas.md#model-types) of schema roots and the [model sets](Schemas.md#model-message-sets) of message set
-roots, where `Values` adds their plain values; any other root fails with `generate.usage`, and so do the wire-only options `CheckedExclusivity`, `Models` and a non-empty `MessageSuffix` ([message type names](Schemas.md#message-type-names)); `Generate` rejects the model-only options
+roots, where `Values` adds their plain values; any other root fails with `generate.usage`, and so do the wire-only options `CheckedExclusivity` and `Models`; `MessageSuffix` names the model messages as it names wire messages ([message type names](Schemas.md#message-type-names)); `Generate` rejects the model-only options
 `Bindings`, `Documents` and `Stores` with `generate.usage`. A reached type without a model type fails with `generate.unsupported`.
 `Stores` (*Since: Unreleased*) adds the [model stores](Schemas.md#model-stores) and includes `Documents`. With `Values`, a model's
 `ToStoredValue()` (Swift `toStoredValue()`, *Since: Unreleased*) gives its value without computed fields, which a store

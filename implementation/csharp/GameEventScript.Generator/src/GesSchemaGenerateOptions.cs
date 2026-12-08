@@ -161,9 +161,11 @@ public sealed class GesSchemaGenerateOptions
     /// <summary>
     /// Gets or sets the text appended to the name of every generated message type, empty for none, the default: with
     /// <c>Message</c>, the message <c>Move</c> generates the type <c>MoveMessage</c>. It consists of ASCII letters, digits and
-    /// underscores, else generation fails with <c>generate.usage</c>. It changes only generated type names: the cases and fields
-    /// of message sets, route members, hashes, documents and wire bytes keep the declared name, so generations with different
-    /// suffixes interoperate. Model generation, which holds no messages, rejects a suffix with <c>generate.usage</c>.
+    /// underscores, else generation fails with <c>generate.usage</c>. It names the messages of wire code and the model messages
+    /// of model code alike, and wire code with <see cref="Models"/> names the models' messages with it, so those models take the
+    /// same suffix. It changes only generated type names: message sets, the cases and fields of message sets, route members,
+    /// GES message names, hashes, documents and wire bytes keep the declared name, so generations with different suffixes
+    /// interoperate.
     /// </summary>
     public string MessageSuffix { get; set; } = "";
 }

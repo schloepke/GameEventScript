@@ -63,7 +63,7 @@ extension GesCSharpModelEmitter {
         let what = set ? "message set" : "message"
         code.blank()
         if set && !type.fields.isEmpty {
-            code.line("/// <summary>Converts the set into its GES message <c>\(type.name)</c>: its parameters, then the carried message as <c>message</c>.</summary>")
+            code.line("/// <summary>Converts the set into its GES message <c>\(type.declared)</c>: its parameters, then the carried message as <c>message</c>.</summary>")
         } else if set {
             code.line("/// <summary>Converts the set into the GES message it carries.</summary>")
         } else {
@@ -72,7 +72,7 @@ extension GesCSharpModelEmitter {
         code.line("/// <returns>The message.</returns>")
         code.line("public GameEventScriptMessage ToMessage() => \(values).Message(this);")
         code.blank()
-        code.line("/// <summary>Reads a GES message of the \(what) <c>\(type.name)</c> as <see cref=\"GesSchemaValues\"/> encodes it: every argument in")
+        code.line("/// <summary>Reads a GES message of the \(what) <c>\(type.declared)</c> as <see cref=\"GesSchemaValues\"/> encodes it: every argument in")
         code.line("/// declared order with its label.</summary>")
         code.line("/// <param name=\"message\">The message.</param>")
         code.line("/// <returns>The \(set ? "set" : "record").</returns>")
@@ -82,7 +82,7 @@ extension GesCSharpModelEmitter {
             "public static \(type.name) FromMessage(GameEventScriptMessage message) => \(values).Read\(type.name)Message(message ?? throw new global::System.ArgumentNullException(nameof(message)), \"\");"
         )
         code.blank()
-        code.line("/// <summary>Reads a GES message of the \(what) <c>\(type.name)</c> after completing it with the lenient read: arguments it")
+        code.line("/// <summary>Reads a GES message of the \(what) <c>\(type.declared)</c> after completing it with the lenient read: arguments it")
         code.line("/// leaves out take their defaults or absence.</summary>")
         code.line("/// <param name=\"message\">The message.</param>")
         code.line("/// <returns>The \(set ? "set" : "record").</returns>")
@@ -223,7 +223,7 @@ extension GesCSharpModelEmitter {
             code.close("};")
         }
         for (index, member) in type.members.enumerated() {
-            let model = qualifier + member
+            let model = qualifier + layout.memberType(member)
             code.blank()
             code.line("/// <summary>The message <c>\(member)</c>.</summary>")
             code.line("public sealed class \(member) : Case")
@@ -267,14 +267,14 @@ extension GesCSharpModelEmitter {
         let tags = fields.filter(\.tag)
         code.line("var tags = new List<string>(\(tags.count));")
         for tag in tags { code.line("if (record.\(tag.base)) tags.Add(\(literal(tag.field.name)));") }
-        code.line("return GameEventScriptMessage.Create(\(literal(type.name)), arguments, tags);")
+        code.line("return GameEventScriptMessage.Create(\(literal(type.declared)), arguments, tags);")
         code.close()
         code.blank()
         // The arguments in declared order with their labels and only declared tags, as encoding a message requires, read as the
         // Record of the model's fields.
         code.line("internal static \(record) Read\(type.name)Message(GameEventScriptMessage message, string path)")
         code.open("{")
-        code.line("if (message.Name != \(literal(type.name))) throw new GesWireException(GesWireException.TypeMismatch, path);")
+        code.line("if (message.Name != \(literal(type.declared))) throw new GesWireException(GesWireException.TypeMismatch, path);")
         if tags.isEmpty {
             code.line("if (message.Tags.Count > 0) throw new GesWireException(GesWireException.UnknownTag, path);")
         } else {
@@ -288,7 +288,7 @@ extension GesCSharpModelEmitter {
         for (index, tag) in tags.enumerated() {
             code.line("values[\(arguments.count + index)] = GesValue.GesBoolean(HasTag(message, \(literal(tag.field.name))));")
         }
-        code.line("return Read\(type.name)(GesValue.GesRecord(\(literal(type.name)), \(type.name)Fields, values), path);")
+        code.line("return Read\(type.name)(GesValue.GesRecord(\(literal(type.declared)), \(type.name)Fields, values), path);")
         code.close()
     }
 
@@ -323,7 +323,7 @@ extension GesCSharpModelEmitter {
                 )
             }
             code.line("arguments[\(fields.count)] = new GesMessageArgument(\"message\", GesValue.GesMessage(carried));")
-            code.line("return GameEventScriptMessage.Create(\(literal(type.name)), arguments, global::System.Array.Empty<string>());")
+            code.line("return GameEventScriptMessage.Create(\(literal(type.declared)), arguments, global::System.Array.Empty<string>());")
         }
         code.close()
         code.blank()
@@ -333,7 +333,7 @@ extension GesCSharpModelEmitter {
             code.line("return new \(record)(Read\(type.name)Case(message, path));")
         } else {
             // The envelope: the parameters in declared order, then the carried message as `message`.
-            code.line("if (message.Name != \(literal(type.name))) throw new GesWireException(GesWireException.TypeMismatch, path);")
+            code.line("if (message.Name != \(literal(type.declared))) throw new GesWireException(GesWireException.TypeMismatch, path);")
             // The envelope carries no tags of its own; the carried message keeps its tags.
             code.line("if (message.Tags.Count > 0) throw new GesWireException(GesWireException.UnknownTag, path);")
             code.line("var last = message.Arguments.Count - 1;")
@@ -353,7 +353,7 @@ extension GesCSharpModelEmitter {
             }
             code.line("if (last != \(fields.count)) throw new GesWireException(GesWireException.TypeMismatch, path);")
             code.line("var held = Read\(type.name)Case(carried, Path(path, \"message\"));")
-            code.line("return Read\(type.name)(GesValue.GesRecord(\(literal(type.name)), \(type.name)Fields, values), path, held);")
+            code.line("return Read\(type.name)(GesValue.GesRecord(\(literal(type.declared)), \(type.name)Fields, values), path, held);")
         }
         code.close()
         code.blank()
@@ -363,7 +363,7 @@ extension GesCSharpModelEmitter {
         code.open("{")
         for member in type.members {
             code.line("case \(literal(member)):")
-            code.line("    return new \(record).Case.\(member)(Read\(member)Message(message, path));")
+            code.line("    return new \(record).Case.\(member)(Read\(layout.memberType(member))Message(message, path));")
         }
         code.line("default:")
         code.line("    throw new GesWireException(GesWireException.TypeMismatch, path);")

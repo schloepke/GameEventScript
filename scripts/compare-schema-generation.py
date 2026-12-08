@@ -186,6 +186,8 @@ MESSAGES_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/messages.gess"
 SETS_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/sets.gess"
 # A message and a schema of one name in different model groups, which wire code with --models converts apart.
 SHIELD_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/shield.gess"
+# A component and a command of one name in one model group, which models and wire code tell apart with a message suffix.
+COMPONENTS_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/components.gess"
 ROLE_FILES = ["World.gess", "Panels.gess", "View.gess"]
 CSHARP_GENERATED = ROOT / "implementation/csharp/GameEventScript.Generator/tests/Generated"
 SWIFT_GENERATED = ROOT / "implementation/swift/GameEventScriptConformance/Tests/GameEventScriptConformanceTests/Generated"
@@ -306,7 +308,10 @@ SET_OUTPUTS = tuple((directory, files, selection, language, space)
     + ((NETWORK_FIXTURE.parent, [NETWORK_FIXTURE.name], ["--root", "Game", "--param", "worldSize=64m", "--values", "--schemas", "GameSchemas", "--import", "Foundation", "--import", "Shared"], "swift", "SetImports"),) \
     + tuple((MESSAGES_FIXTURE.parent, [MESSAGES_FIXTURE.name], ["--root", ":Game", "--values", "--message-suffix", "Message"], language, "Suffixed") for language in ("csharp", "swift")) \
     + tuple((SHIELD_FIXTURE.parent, [SHIELD_FIXTURE.name], [*selection, "--values", "--schemas", "Schemas", "--models", "Commands"], language, "Wire")
-            for selection in (["--wire", "default"], ["--wire", "default", "--message-suffix", "Message"]) for language in ("csharp", "swift"))
+            for selection in (["--wire", "default"], ["--wire", "default", "--message-suffix", "Message"]) for language in ("csharp", "swift")) \
+    + tuple((COMPONENTS_FIXTURE.parent, [COMPONENTS_FIXTURE.name], [*selection, "--message-suffix", "Message"], language, space)
+            for selection, space in ((["--model", "default", "--values"], "ComponentModel"), (["--wire", "default", "--values", "--models", "ComponentModel"], "ComponentWire"))
+            for language in ("csharp", "swift"))
 
 
 def set_outputs(csharp, swift, work):

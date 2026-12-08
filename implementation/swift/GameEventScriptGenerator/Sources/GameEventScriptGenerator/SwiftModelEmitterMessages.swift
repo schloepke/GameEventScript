@@ -11,19 +11,19 @@ extension GesSwiftModelEmitter {
         code.blank()
         code.line(
             set && !type.fields.isEmpty
-                ? "/// Converts the set into its GES message `\(type.name)`: its parameters, then the carried message as `message`."
+                ? "/// Converts the set into its GES message `\(type.declared)`: its parameters, then the carried message as `message`."
                 : set
                     ? "/// Converts the set into the GES message it carries."
                     : "/// Converts the record into its GES message: its arguments in declared order and the tags that are true."
         )
         code.line("\(access)func toMessage() -> GameEventScriptMessage { \(values).message(self) }")
         code.blank()
-        code.line("/// Reads a GES message of the \(what) `\(type.name)` as `GesSchemaValues` encodes it: every argument in declared order with")
+        code.line("/// Reads a GES message of the \(what) `\(type.declared)` as `GesSchemaValues` encodes it: every argument in declared order with")
         code.line("/// its label.")
         code.line("/// - Throws: `GesWireError` with the code and path of the value path; another message is `wire.typeMismatch` at the empty path.")
         code.line("\(access)init(message: GameEventScriptMessage) throws(GesWireError) { self = try \(values).read\(type.name)Message(message, \"\") }")
         code.blank()
-        code.line("/// Reads a GES message of the \(what) `\(type.name)` after completing it with the lenient read: arguments it leaves out")
+        code.line("/// Reads a GES message of the \(what) `\(type.declared)` after completing it with the lenient read: arguments it leaves out")
         code.line("/// take their defaults or absence.")
         code.line("/// - Throws: `GesWireError` with the code and path of the value path, or `GesSchemaError` when the runtime no longer")
         code.line("///   parses the embedded schema sources.")
@@ -107,7 +107,7 @@ extension GesSwiftModelEmitter {
         code.open("\(access)enum Case: Hashable, Sendable, Codable {")
         for name in type.members {
             code.line("/// The message `\(name)`.")
-            code.line("case \(member(name))(\(name))")
+            code.line("case \(member(name))(\(layout.memberType(name)))")
         }
         code.blank()
         code.line("/// The member the case holds.")
@@ -137,7 +137,7 @@ extension GesSwiftModelEmitter {
     static func messageValues(_ code: inout Code, _ type: GesModelType, _ fields: [GesModelPlanField], _ helper: String, _ support: String) {
         let arguments = fields.filter { !$0.tag }
         let tags = fields.filter(\.tag)
-        let name = literal(type.name)
+        let name = literal(type.declared)
         let encoded = arguments.map { field in
             "(\(literal(field.field.unlabeled ? "_" : field.field.name)), \(encode(field.value, type.name, "record." + member(field.base), helper, support, plain: true)))"
         }
@@ -179,8 +179,8 @@ extension GesSwiftModelEmitter {
     }
 
     // The values enum's conversion of a model set to and from the GES message it carries or its envelope.
-    static func setValues(_ code: inout Code, _ type: GesModelType, _ fields: [GesModelPlanField], _ helper: String, _ support: String) {
-        let name = literal(type.name)
+    static func setValues(_ code: inout Code, _ layout: GesModelLayout, _ type: GesModelType, _ fields: [GesModelPlanField], _ helper: String, _ support: String) {
+        let name = literal(type.declared)
         // Without parameters nothing precedes these functions in the type's section.
         if !fields.isEmpty { code.blank() }
         code.open("static func message(_ value: \(type.name).Case) -> GameEventScriptMessage {")
@@ -229,7 +229,7 @@ extension GesSwiftModelEmitter {
         code.blank()
         code.open("static func read\(type.name)Case(_ message: GameEventScriptMessage, _ path: String) throws(GesWireError) -> \(type.name).Case {")
         for member in type.members {
-            code.line("if same(message.name, \(literal(member))) { return .\(Self.member(member))(try read\(member)Message(message, path)) }")
+            code.line("if same(message.name, \(literal(member))) { return .\(Self.member(member))(try read\(layout.memberType(member))Message(message, path)) }")
         }
         code.line("throw GesWireError(code: GesWireError.typeMismatch, path: path)")
         code.close()

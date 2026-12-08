@@ -70,14 +70,14 @@ internal static partial class GesCSharpModelEmitter
         var what = type.Kind == GesSchemaKind.Messages ? "message set" : "message";
         code.Blank();
         code.Line(type.Kind == GesSchemaKind.Messages && type.Fields.Count > 0
-            ? $"/// <summary>Converts the set into its GES message <c>{type.Name}</c>: its parameters, then the carried message as <c>message</c>.</summary>"
+            ? $"/// <summary>Converts the set into its GES message <c>{type.Declared}</c>: its parameters, then the carried message as <c>message</c>.</summary>"
             : type.Kind == GesSchemaKind.Messages
                 ? "/// <summary>Converts the set into the GES message it carries.</summary>"
                 : "/// <summary>Converts the record into its GES message: its arguments in declared order and the tags that are true.</summary>");
         code.Line("/// <returns>The message.</returns>");
         code.Line($"public GameEventScriptMessage ToMessage() => {values}.Message(this);");
         code.Blank();
-        code.Line($"/// <summary>Reads a GES message of the {what} <c>{type.Name}</c> as <see cref=\"GesSchemaValues\"/> encodes it: every argument in");
+        code.Line($"/// <summary>Reads a GES message of the {what} <c>{type.Declared}</c> as <see cref=\"GesSchemaValues\"/> encodes it: every argument in");
         code.Line("/// declared order with its label.</summary>");
         code.Line("/// <param name=\"message\">The message.</param>");
         code.Line($"/// <returns>The {(type.Kind == GesSchemaKind.Messages ? "set" : "record")}.</returns>");
@@ -85,7 +85,7 @@ internal static partial class GesCSharpModelEmitter
         code.Line("/// <c>wire.typeMismatch</c> at the empty path.</exception>");
         code.Line($"public static {type.Name} FromMessage(GameEventScriptMessage message) => {values}.Read{type.Name}Message(message ?? throw new global::System.ArgumentNullException(nameof(message)), \"\");");
         code.Blank();
-        code.Line($"/// <summary>Reads a GES message of the {what} <c>{type.Name}</c> after completing it with the lenient read: arguments it");
+        code.Line($"/// <summary>Reads a GES message of the {what} <c>{type.Declared}</c> after completing it with the lenient read: arguments it");
         code.Line("/// leaves out take their defaults or absence.</summary>");
         code.Line("/// <param name=\"message\">The message.</param>");
         code.Line($"/// <returns>The {(type.Kind == GesSchemaKind.Messages ? "set" : "record")}.</returns>");
@@ -228,7 +228,7 @@ internal static partial class GesCSharpModelEmitter
         for (var index = 0; index < type.Members.Count; index++)
         {
             var member = type.Members[index];
-            var model = qualifier + member;
+            var model = qualifier + layout.MemberType(member);
             code.Blank();
             code.Line($"/// <summary>The message <c>{member}</c>.</summary>");
             code.Line($"public sealed class {member} : Case");
@@ -275,14 +275,14 @@ internal static partial class GesCSharpModelEmitter
         var tags = fields.FindAll(field => field.Tag);
         code.Line($"var tags = new List<string>({Depth(tags.Count)});");
         foreach (var tag in tags) code.Line($"if (record.{tag.Base}) tags.Add({GesSchemaPlanner.Literal(tag.Field.Name, false)});");
-        code.Line($"return GameEventScriptMessage.Create({GesSchemaPlanner.Literal(type.Name, false)}, arguments, tags);");
+        code.Line($"return GameEventScriptMessage.Create({GesSchemaPlanner.Literal(type.Declared, false)}, arguments, tags);");
         code.Close();
         code.Blank();
         // The arguments in declared order with their labels and only declared tags, as encoding a message requires, read as the
         // Record of the model's fields.
         code.Line($"internal static {record} Read{type.Name}Message(GameEventScriptMessage message, string path)");
         code.Open("{");
-        code.Line($"if (message.Name != {GesSchemaPlanner.Literal(type.Name, false)}) throw new GesWireException(GesWireException.TypeMismatch, path);");
+        code.Line($"if (message.Name != {GesSchemaPlanner.Literal(type.Declared, false)}) throw new GesWireException(GesWireException.TypeMismatch, path);");
         if (tags.Count == 0) code.Line("if (message.Tags.Count > 0) throw new GesWireException(GesWireException.UnknownTag, path);");
         else
         {
@@ -295,7 +295,7 @@ internal static partial class GesCSharpModelEmitter
         code.Line($"if (message.Arguments.Count != {Depth(arguments.Count)}) throw new GesWireException(GesWireException.TypeMismatch, path);");
         for (var index = 0; index < tags.Count; index++)
             code.Line($"values[{Depth(arguments.Count + index)}] = GesValue.GesBoolean(HasTag(message, {GesSchemaPlanner.Literal(tags[index].Field.Name, false)}));");
-        code.Line($"return Read{type.Name}(GesValue.GesRecord({GesSchemaPlanner.Literal(type.Name, false)}, {type.Name}Fields, values), path);");
+        code.Line($"return Read{type.Name}(GesValue.GesRecord({GesSchemaPlanner.Literal(type.Declared, false)}, {type.Name}Fields, values), path);");
         code.Close();
     }
 
@@ -336,7 +336,7 @@ internal static partial class GesCSharpModelEmitter
             }
 
             code.Line($"arguments[{Depth(fields.Count)}] = new GesMessageArgument(\"message\", GesValue.GesMessage(carried));");
-            code.Line($"return GameEventScriptMessage.Create({GesSchemaPlanner.Literal(type.Name, false)}, arguments, global::System.Array.Empty<string>());");
+            code.Line($"return GameEventScriptMessage.Create({GesSchemaPlanner.Literal(type.Declared, false)}, arguments, global::System.Array.Empty<string>());");
         }
 
         code.Close();
@@ -347,7 +347,7 @@ internal static partial class GesCSharpModelEmitter
         else
         {
             // The envelope: the parameters in declared order, then the carried message as `message`.
-            code.Line($"if (message.Name != {GesSchemaPlanner.Literal(type.Name, false)}) throw new GesWireException(GesWireException.TypeMismatch, path);");
+            code.Line($"if (message.Name != {GesSchemaPlanner.Literal(type.Declared, false)}) throw new GesWireException(GesWireException.TypeMismatch, path);");
             // The envelope carries no tags of its own; the carried message keeps its tags.
             code.Line("if (message.Tags.Count > 0) throw new GesWireException(GesWireException.UnknownTag, path);");
             code.Line("var last = message.Arguments.Count - 1;");
@@ -370,7 +370,7 @@ internal static partial class GesCSharpModelEmitter
 
             code.Line($"if (last != {Depth(fields.Count)}) throw new GesWireException(GesWireException.TypeMismatch, path);");
             code.Line($"var held = Read{type.Name}Case(carried, Path(path, \"message\"));");
-            code.Line($"return Read{type.Name}(GesValue.GesRecord({GesSchemaPlanner.Literal(type.Name, false)}, {type.Name}Fields, values), path, held);");
+            code.Line($"return Read{type.Name}(GesValue.GesRecord({GesSchemaPlanner.Literal(type.Declared, false)}, {type.Name}Fields, values), path, held);");
         }
 
         code.Close();
@@ -382,7 +382,7 @@ internal static partial class GesCSharpModelEmitter
         foreach (var member in type.Members)
         {
             code.Line($"case {GesSchemaPlanner.Literal(member, false)}:");
-            code.Line($"    return new {record}.Case.{member}(Read{member}Message(message, path));");
+            code.Line($"    return new {record}.Case.{member}(Read{layout.MemberType(member)}Message(message, path));");
         }
 
         code.Line("default:");

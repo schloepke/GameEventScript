@@ -214,18 +214,18 @@ internal static partial class GesSwiftModelEmitter
         GesSchemaPlanner.Unique(type.Name, names, GesModelPlanner.TopLevel(layout, swift: true));
 
         code.Line(type.Kind == GesSchemaKind.Message
-            ? $"/// The model of the message `{type.Name}`: its arguments and a Boolean per tag, a plain value that is never encoded."
+            ? $"/// The model of the message `{type.Declared}`: its arguments and a Boolean per tag, a plain value that is never encoded."
             : $"/// The model of the schema `:{type.Name}`: a plain value that is never encoded.");
         var adopted = string.Concat(GesModelPlanner.Adopted(layout, type, swift: true).ConvertAll(name => ", " + name)) + (values is not null && type.Kind != GesSchemaKind.Message ? ", GesModel" : "");
         code.Open($"{access}struct {type.Name}: Hashable, Sendable, Codable{(key is null ? "" : ", Identifiable")}{adopted} {{");
         code.Line(type.Kind == GesSchemaKind.Message
-            ? $"/// The hash of the message `{type.Name}`, which wire code of it carries too; a test that compares it notices stale generated code."
+            ? $"/// The hash of the message `{type.Declared}`, which wire code of it carries too; a test that compares it notices stale generated code."
             : $"/// The hash of the schema `:{type.Name}`, which wire records of it carry too; a test that compares it notices stale generated code.");
         code.Line($"{access}static let schemaHash: UInt64 = 0x{GesSchemaLayoutJson.Hex(type.Hash)}");
         if (values is not null && type.Kind != GesSchemaKind.Message)
         {
             code.Line($"/// The name of the schema `:{type.Name}`, which a resolver that answers this model names.");
-            code.Line($"{access}static let schemaName = {GesSchemaPlanner.Literal(type.Name, true)}");
+            code.Line($"{access}static let schemaName = {GesSchemaPlanner.Literal(type.Declared, true)}");
         }
         GesSwiftEmitter.Lets(code, type.Constants, access, "Int");
         if (fields.Count > 0) code.Blank();
@@ -306,7 +306,7 @@ internal static partial class GesSwiftModelEmitter
             code.Line("/// - Throws: `GesDocumentError` when the text is no document, names another schema (`document.schemaMismatch`), or breaks the");
             code.Line("///   schema, with the `document.*` or `wire.*` code, the line, the column and the field path.");
             code.Open($"{access}init(document text: String) throws(GesDocumentError) {{");
-            code.Line($"let document = try {documents}{GesSchemaPlanner.Literal(type.Name, true)}])");
+            code.Line($"let document = try {documents}{GesSchemaPlanner.Literal(type.Declared, true)}])");
             code.Open("do {");
             code.Line("self = try Self(gesValue: document.value)");
             code.Close("} catch {");
@@ -379,7 +379,7 @@ internal static partial class GesSwiftModelEmitter
         if (values is not null && type.Kind != GesSchemaKind.Message)
         {
             code.Line($"/// The name of the schema `:{type.Name}`, which a resolver that answers this model names.");
-            code.Line($"{access}static let schemaName = {GesSchemaPlanner.Literal(type.Name, true)}");
+            code.Line($"{access}static let schemaName = {GesSchemaPlanner.Literal(type.Declared, true)}");
         }
         code.Blank();
         code.Line("/// The bits that the fields take, those of the record on the wire; the word's other bits are zero.");
@@ -506,7 +506,7 @@ internal static partial class GesSwiftModelEmitter
             code.Line($"/// Reads a record from GES document text with the header `:Schema(:{type.Name})`, as the records of this file do.");
             code.Line("/// - Throws: `GesDocumentError` when the text is no document, names another schema or breaks the schema.");
             code.Open($"{access}init(document text: String) throws(GesDocumentError) {{");
-            code.Line($"let document = try {documents}{GesSchemaPlanner.Literal(type.Name, true)}])");
+            code.Line($"let document = try {documents}{GesSchemaPlanner.Literal(type.Declared, true)}])");
             code.Open("do {");
             code.Line("self = try Self(gesValue: document.value)");
             code.Close("} catch {");
@@ -795,7 +795,7 @@ internal static partial class GesSwiftModelEmitter
             code.Line($"/// A `:{type.Name}` held by a script.");
             code.Open($"final class {type.Name}Value: GesExternalValue {{");
             code.Line("nonisolated(unsafe) static let definition = try! GesExternalTypeDefinition(");
-            code.Line($"    name: {GesSchemaPlanner.Literal(type.Name, true)},");
+            code.Line($"    name: {GesSchemaPlanner.Literal(type.Declared, true)},");
             var definitions = fields.ConvertAll(field => Definition(field.Field.Name, field.Value));
             foreach (var field in type.Computed)
             {
@@ -814,7 +814,7 @@ internal static partial class GesSwiftModelEmitter
             }
 
             code.Line($"    fields: [{string.Join(", ", definitions)}{(definitions.Count > 0 ? ", " : "")}try! .init(name: \"fields\", kind: .map)],");
-            code.Line($"    constructors: [try! .init(typeName: {GesSchemaPlanner.Literal(type.Name, true)}, parameters: [try! .init(name: \"fields\", kind: .map)])]");
+            code.Line($"    constructors: [try! .init(typeName: {GesSchemaPlanner.Literal(type.Declared, true)}, parameters: [try! .init(name: \"fields\", kind: .map)])]");
             code.Line(")");
             code.Line($"static let names = [{string.Join(", ", fields.ConvertAll(field => GesSchemaPlanner.Literal(field.Field.Name, true)))}]");
             code.Line($"let record: {type.Name}");
@@ -959,7 +959,7 @@ internal static partial class GesSwiftModelEmitter
         {
             var fields = GesModelPlanner.Fields(type);
             var names = type.Name + "Fields";
-            var typeLiteral = GesSchemaPlanner.Literal(type.Name, true);
+            var typeLiteral = GesSchemaPlanner.Literal(type.Declared, true);
             var arguments = new List<string>();
             for (var index = 0; index < fields.Count; index++) arguments.Add($"{GesSchemaPlanner.Camel(fields[index].Base)}: field{index}");
             if (!first) code.Blank();
@@ -1057,7 +1057,7 @@ internal static partial class GesSwiftModelEmitter
             }
 
             if (type.Kind == GesSchemaKind.Message) MessageValues(code, type, fields, name, support);
-            if (set) SetValues(code, type, fields, name, support);
+            if (set) SetValues(code, layout, type, fields, name, support);
             if (schema)
             {
                 code.Blank();

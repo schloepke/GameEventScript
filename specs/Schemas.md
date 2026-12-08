@@ -2309,8 +2309,8 @@ in declaration order, and `--model <group>` the model roots, which `layout` then
 and `generate` writes as [model types](#model-types). Exactly one of `--root`, `--all-roots`, `--wire` and `--model` is
 given, a run names one group, and a group without a root in the files fails with `generate.usage`; wire and model code go to
 separate files. A `--param` that no root reaches fails with `schema.unknownName`, and so does a reached parameter without a
-value; models reach no parameter, so every `--param` of a `--model` run fails, and `--checked-exclusivity` and
-`--message-suffix` are usage errors there.
+value; models reach no parameter, so every `--param` of a `--model` run fails, and `--checked-exclusivity` is a usage
+error there.
 
 `generate` takes the same roots and parameters and writes code in the language of `--language`,
 `csharp` (C# 9, for Unity) or `swift` (Swift 6, without Foundation); every CLI writes every language,
@@ -2431,15 +2431,16 @@ a type or member of the same name could hide, such as `global::System.Math` and 
 
 A message and a schema, message set, tag set or network may share a name ([declarations](#declarations)), but generated
 code declares both as types of one namespace. `--message-suffix <text>` (option `MessageSuffix`, Swift `messageSuffix`,
-empty by default) names every generated message type `<Name><text>`, such as `MoveMessage` for a message `Move`; the
-text holds only ASCII letters, digits and `_`, else `generate.usage`, and model generation, which declares no messages,
-rejects a non-empty suffix with `generate.usage`. Everything else keeps the declared name: the members, cases and `Case`
-types of a message set, the constants, functions and handler names of a network route, schema hashes, canonical forms,
-the generation layout's `name`, documents, diagnostics, field paths and wire bytes. Generations with different suffixes
-therefore exchange the same bytes and interoperate. A generated message type that takes the name of another generated
-type, a tag set or a network, such as a message `Shield` beside `:Shield` without a suffix or `Shield` with the suffix
-`Message` beside `:ShieldMessage`, is `generate.nameCollision`, whose message names both declarations and suggests
-`--message-suffix`.
+empty by default) names every generated message type `<Name><text>`, such as `MoveMessage` for a message `Move`, in wire
+code and in the [model messages](#model-message-sets) of model code alike; the text holds only ASCII letters, digits and
+`_`, else `generate.usage`. Everything else keeps the declared name: message sets, the members, cases and `Case` types of
+a message set, the constants, functions and handler names of a network route, the name of the GES message a model
+converts to and from, schema hashes, canonical forms, the `name` of the generation and model layouts, documents,
+diagnostics, field paths and wire bytes. Generations with different suffixes therefore exchange the same bytes and
+messages and interoperate. A generated message type that takes the name of another generated type, a tag set or a
+network, such as a message `Shield` beside `:Shield` without a suffix or `Shield` with the suffix `Message` beside
+`:ShieldMessage`, is `generate.nameCollision`, whose message names both declarations and suggests `--message-suffix`.
+*Since: Unreleased — model messages.*
 
 #### Packed records and models
 
@@ -2484,10 +2485,12 @@ types but not the packed types that the models declare, or a model type of a gro
 whose namespace holds them all; a `<Name>Wire` that another type of the generation already names is
 `generate.nameCollision` too. The wire code converts to the models of exactly the groups whose model roots reach one of its
 records, messages or sets; another group, such as one of schemas that only a model root reaches, is generated into
-another namespace and does not count. Two counted groups whose model types share a name, such as a message `Shield` in
-one and a schema `:Shield` in the other, would declare that name twice in the models' namespace and are
-`generate.nameCollision`, whose message names both groups and suggests generating the wire roots that reach each group
-separately, each with that group's namespace in `--models`. *Since: Unreleased — only converted groups count.* A Swift file declares its namespace components as enums, extending those that another
+another namespace and does not count. The wire code names the model messages with its own `--message-suffix`, so the
+models of those groups are generated with the same suffix. Two counted groups whose model types share a name, such as a
+message `Shield` in one and a schema `:Shield` in the other without a suffix, would declare that name twice in the models'
+namespace and are `generate.nameCollision`, whose message names both groups and suggests generating the wire roots that
+reach each group separately, each with that group's namespace in `--models`, or a message suffix where a message is
+involved. *Since: Unreleased — only converted groups count.* A Swift file declares its namespace components as enums, extending those that another
 generation of the module declares, and then extends the whole namespace with its declarations (`enum Wire {}` then
 `extension Wire { … }`), as split files do; there Swift finds neither the members of an enclosing component nor a later
 component of the namespace. Swift wire code that shares packed types names the models' types through their namespace
@@ -3000,10 +3003,12 @@ it reaches, which every model set of the generation shares. Neither reads nor wr
   `static PropulsionCommands.Case? From(DroneCommands.Case other)`. It gives the same message when this set has it as a
   member and else `nil`; parameters belong to the sets, not to their cases, so converting a case drops them.
 - A model set is no field type and reaches its members only, never schemas through another model root; the schemas the
-  messages hold become model types as for a model schema. A name that the model types of the generation take twice,
-  such as a message `Move` beside a schema `:Move`, is `generate.nameCollision` (wire code's `--message-suffix` does not
-  apply to models); its message suggests putting the roots that reach them into different model groups, generated into
-  different namespaces.
+  messages hold become model types as for a model schema. A model message takes the [message suffix](#message-type-names)
+  (`ShieldMessage` beside a schema `:Shield`), which the case of its member does not (Swift `.shield(ShieldMessage)`, C#
+  `Case.Shield` holding a `ShieldMessage`). A generated name that the model types of the generation take twice, such as a
+  message `Move` beside a schema `:Move` without a suffix, is `generate.nameCollision`; its message suggests
+  `--message-suffix` where a message is involved, or putting the roots that reach them into different model groups,
+  generated into different namespaces. The [model layout](#model-layout) lists both under their declared names.
 
 ### Model documents
 

@@ -34,11 +34,19 @@ internal sealed class GesModelLayout
     internal List<GesModelProtocol> Protocols { get; } = [];
 
     internal GesModelType Type(string name) => Types.Find(type => type.Name == name) ?? throw new InvalidOperationException($"Type '{name}' is not in the model.");
+
+    // The suffix of the generated message type names, which a set's members, named as declared, take for their types.
+    internal string MessageSuffix { get; set; } = "";
+
+    internal string MemberType(string member) => member + MessageSuffix;
 }
 
 internal sealed class GesModelType
 {
+    // The generated type name, which a message takes with the message suffix, and the declared name, which GES messages,
+    // records, documents and the layout keep.
     internal string Name = "";
+    internal string Declared = "";
     internal ulong Hash;
 
     // A schema, a message reached by a model set or a model set; the name a schema set looks it up by.
@@ -217,7 +225,9 @@ internal sealed class GesModelValue
 
 internal static class GesModelLayoutBuilder
 {
-    internal static GesModelLayout Build(GesSchemaSet set, IReadOnlyList<string> roots)
+    // The suffix names the message types; generation checks that no two types share a generated name, while the
+    // language-neutral layout lists a message beside a schema of its name.
+    internal static GesModelLayout Build(GesSchemaSet set, IReadOnlyList<string> roots, string messageSuffix = "", bool checkNames = true)
     {
         if (roots.Count == 0) throw new GesGeneratorException(GesGeneratorException.Usage, "Specify at least one root.");
         var reached = new SortedDictionary<string, GesSchema>(StringComparer.Ordinal);
@@ -230,8 +240,10 @@ internal static class GesModelLayoutBuilder
             if (schema.Kind == GesSchemaKind.Message) throw new GesGeneratorException(GesGeneratorException.Usage, $"The model root '{root}' is a message; a model root is a schema or message set.");
             if (schema.IsAbstract) throw new GesGeneratorException(GesGeneratorException.Usage, $"The model root '{root}' is abstract; only its protocol is generated, where a model takes it.");
             rootNames.Add(schema.Name);
-            Reach(schema, reached, handles);
+            Reach(schema, reached, handles, messageSuffix);
         }
+
+        if (checkNames) CheckNames(reached.Values, messageSuffix);
 
         // A model root that is the state of a handle type with a Text id of its own reaches that type, whose store holds it.
         foreach (var handle in set.HandleTypes)
@@ -244,7 +256,8 @@ internal static class GesModelLayoutBuilder
         {
             var type = new GesModelType
             {
-                Name = schema.Name,
+                Name = GesSchemaLayoutBuilder.TypeName(schema, messageSuffix),
+                Declared = schema.Name,
                 Hash = schema.Hash,
                 Kind = schema.Kind,
                 Lookup = set.RootName(schema),
@@ -271,7 +284,7 @@ internal static class GesModelLayoutBuilder
             types.Add(type);
         }
 
-        var layout = new GesModelLayout(rootNames, types);
+        var layout = new GesModelLayout(rootNames, types) { MessageSuffix = messageSuffix };
         foreach (var handle in handles.Values)
         {
             var model = GesModelHandle.Of(handle);
@@ -359,7 +372,7 @@ internal static class GesModelLayoutBuilder
     // other, and those groups whose roots reach a wire type lie in the models' namespace: their types, laid out as the group's
     // generation lays them out, may not share a name there. A group that reaches no wire type is not part of that namespace,
     // so its types count for nothing, even where they share a name with a model the wire code converts to.
-    internal static GesModelLayout? Converted(GesSchemaSet set, GesSchemaLayout wire)
+    internal static GesModelLayout? Converted(GesSchemaSet set, GesSchemaLayout wire, string messageSuffix)
     {
         var wanted = new HashSet<string>(StringComparer.Ordinal);
         foreach (var type in wire.Types) wanted.Add(type.Lookup);
@@ -379,7 +392,7 @@ internal static class GesModelLayoutBuilder
             var converts = false;
             foreach (var schema in seen) converts |= wanted.Contains(set.RootName(schema));
             if (!converts) continue;
-            var layout = Build(set, roots);
+            var layout = Build(set, roots, messageSuffix);
             foreach (var type in layout.Types)
             {
                 if (types.TryGetValue(type.Name, out var known))
@@ -389,7 +402,8 @@ internal static class GesModelLayoutBuilder
                     throw new GesGeneratorException(
                         GesGeneratorException.NameCollision,
                         $"The wire code converts to the models of the groups '{owners[known.Name]}' and '{group}', whose model types of {Describe(set, known)} and {Describe(set, type)} "
-                        + $"are both named '{type.Name}' in the models' namespace; generate the wire roots that reach each group separately, each with the namespace of that group's models in --models.");
+                        + $"are both named '{type.Name}' in the models' namespace; generate the wire roots that reach each group separately, each with the namespace of that group's models in --models"
+                        + (known.Kind == GesSchemaKind.Message || type.Kind == GesSchemaKind.Message ? ", or give the message types a suffix with --message-suffix." : "."));
                 }
 
                 types.Add(type.Name, type);
@@ -403,7 +417,7 @@ internal static class GesModelLayoutBuilder
         }
 
         if (types.Count == 0) return null;
-        var converted = new GesModelLayout([], [.. types.Values]);
+        var converted = new GesModelLayout([], [.. types.Values]) { MessageSuffix = messageSuffix };
         converted.Protocols.AddRange(protocols.Values);
         converted.Handles.AddRange(handles.Values);
         return converted;
@@ -483,22 +497,45 @@ internal static class GesModelLayoutBuilder
         }
     }
 
-    private static void Reach(GesSchema schema, SortedDictionary<string, GesSchema> reached, SortedDictionary<string, GesHandleType> handles)
+    // Schemas, messages and sets have separate namespaces, so each kind has its own key, which sorts as the generated name.
+    private static string Key(GesSchema schema, string messageSuffix) => schema.Kind switch
     {
-        if (reached.TryGetValue(schema.Name, out var known))
+        GesSchemaKind.Message => schema.Name + messageSuffix + "\u0001",
+        GesSchemaKind.Messages => schema.Name + "\u0002",
+        _ => schema.Name
+    };
+
+    private static void Reach(GesSchema schema, SortedDictionary<string, GesSchema> reached, SortedDictionary<string, GesHandleType> handles, string messageSuffix)
+    {
+        var key = Key(schema, messageSuffix);
+        if (reached.ContainsKey(key)) return;
+        reached.Add(key, schema);
+        foreach (var field in schema.Fields)
+            foreach (var type in field.Alternatives) Reach(type, reached, handles, messageSuffix);
+        foreach (var member in schema.Members) Reach(member, reached, handles, messageSuffix);
+    }
+
+    // Model types share one namespace: a message beside a schema or set of its generated name has no second type name.
+    private static void CheckNames(IEnumerable<GesSchema> reached, string messageSuffix)
+    {
+        var names = new Dictionary<string, GesSchema>(StringComparer.Ordinal);
+        foreach (var schema in reached)
         {
-            // Model types share one namespace: a message beside a schema of its name has no second type name.
-            if (ReferenceEquals(known, schema)) return;
+            var name = GesSchemaLayoutBuilder.TypeName(schema, messageSuffix);
+            if (!names.TryGetValue(name, out var known))
+            {
+                names.Add(name, schema);
+                continue;
+            }
+
+            var message = known.Kind == GesSchemaKind.Message ? known : schema;
             throw new GesGeneratorException(
                 GesGeneratorException.NameCollision,
-                $"The model types of {Describe(known)} and {Describe(schema)} are both named '{schema.Name}'; models take declared names without a message suffix, "
-                + "so put the roots that reach them into different model groups, generated into different namespaces.");
+                $"The model types of {Describe(known)} and {Describe(schema)} are both named '{name}'; "
+                + (message.Kind == GesSchemaKind.Message
+                    ? "give the message types a suffix with --message-suffix, or put the roots that reach them into different model groups, generated into different namespaces."
+                    : "put the roots that reach them into different model groups, generated into different namespaces."));
         }
-
-        reached.Add(schema.Name, schema);
-        foreach (var field in schema.Fields)
-            foreach (var type in field.Alternatives) Reach(type, reached, handles);
-        foreach (var member in schema.Members) Reach(member, reached, handles);
     }
 
     private static string Describe(GesSchema schema) => schema.Kind switch
@@ -508,11 +545,11 @@ internal static class GesModelLayoutBuilder
         _ => "the schema :" + schema.Name
     };
 
-    private static void Reach(GesSchemaType type, SortedDictionary<string, GesSchema> reached, SortedDictionary<string, GesHandleType> handles)
+    private static void Reach(GesSchemaType type, SortedDictionary<string, GesSchema> reached, SortedDictionary<string, GesHandleType> handles, string messageSuffix)
     {
-        if (type.Schema is { } schema) Reach(schema, reached, handles);
+        if (type.Schema is { } schema) Reach(schema, reached, handles, messageSuffix);
         if (type.HandleType is { } handle) Reach(handle, handles);
-        foreach (var element in type.Element) Reach(element, reached, handles);
+        foreach (var element in type.Element) Reach(element, reached, handles, messageSuffix);
     }
 
     // A handle type brings its `<Name>Handle` and the root handle type of a type with a part, whose `<Name>Handle` it holds. It never brings
@@ -666,7 +703,7 @@ internal static class GesModelLayoutJson
         foreach (var type in layout.Types)
         {
             json.BeginObject();
-            json.String("name", type.Name);
+            json.String("name", type.Declared);
             if (kinds) json.String("kind", type.Kind switch { GesSchemaKind.Message => "message", GesSchemaKind.Messages => "messages", _ => "schema" });
             json.String("hash", GesSchemaLayoutJson.Hex(type.Hash));
             if (type.Packed?.Type(type.Name) is { } packed)

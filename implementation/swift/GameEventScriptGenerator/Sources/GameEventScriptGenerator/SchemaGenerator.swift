@@ -87,7 +87,7 @@ public enum GesSchemaGenerator {
         let packed = layout.types.filter { $0.packedWidth > 0 }.map(\.name)
         let shared = !packed.isEmpty && options.models == nil ? try GesModelLayoutBuilder.build(set, roots: layout.types.filter { $0.packedWidth > 0 }.map(\.lookup)) : nil
         // With models, wire records that a model root reaches convert to their model directly.
-        let models = options.models == nil ? nil : try GesModelLayoutBuilder.converted(set, wire: layout)
+        let models = options.models == nil ? nil : try GesModelLayoutBuilder.converted(set, wire: layout, messageSuffix: options.messageSuffix)
         // Where one namespace continues the other, its next component must not take the name of a type in the shorter one. The
         // models' namespace holds every type of the model groups whose models the wire code converts to;
         // the wire namespace holds the wire types without the packed ones, which the models declare, and instead the
@@ -145,7 +145,7 @@ public enum GesSchemaGenerator {
     /// - Throws: `GesSchemaError` when a root is not declared, and `GesGeneratorError` when no root is given, a root is no
     ///   schema, or a reached type has no model type.
     public static func modelLayout(_ set: GesSchemaSet, roots: [String]) throws -> String {
-        GesModelLayoutJson.write(try GesModelLayoutBuilder.build(set, roots: roots))
+        GesModelLayoutJson.write(try GesModelLayoutBuilder.build(set, roots: roots, checkNames: false))
     }
 
     /// Generates model types for the roots and every schema they reach: plain values with value equality that are never
@@ -179,20 +179,27 @@ public enum GesSchemaGenerator {
     ///   that differ only in ASCII case collide, or a reached type has no model type.
     public static func generateModelFiles(_ set: GesSchemaSet, roots: [String], options: GesSchemaGenerateOptions) throws -> [GesGeneratedFile] {
         let (document, layout) = try models(set, roots, options)
-        return try GesCodeFiles.split(document, options.split, sourceOf: set.sourceName(of:), handleSourceOf: set.handleSourceName(of:)) { files in
+
+        // A message type may carry the message suffix, so its source is found by its declared name.
+        func source(_ owner: String) -> String {
+            guard let type = layout.types.first(where: { $0.name == owner }) else { return set.sourceName(of: owner) }
+            return type.kind == .schema ? set.sourceName(of: type.declared) : set.messageSourceName(of: type.declared)
+        }
+
+        return try GesCodeFiles.split(document, options.split, sourceOf: source, handleSourceOf: set.handleSourceName(of:)) { files in
             manifest(options, model: true, layout.roots, { root in (layout.type(root).hash, nil) }, [], files)
         }
     }
 
     private static func models(_ set: GesSchemaSet, _ roots: [String], _ options: GesSchemaGenerateOptions) throws -> (document: GesCodeDocument, layout: GesModelLayout) {
         if options.checkedExclusivity { throw GesGeneratorError(GesGeneratorError.usage, "Checked exclusivity concerns wire code, not models.") }
-        if !options.messageSuffix.isEmpty { throw GesGeneratorError(GesGeneratorError.usage, "A message suffix concerns wire code; models hold no messages.") }
+        try checkMessageSuffix(options.messageSuffix)
         let extended = try checkExtendNamespace(options)
         if options.language == .swift { try GesSchemaPlanner.checkSwiftNamespace(try GesSchemaPlanner.namespace(options.namespace, GesSwiftEmitter.keywords), options.namespace, role: nil) }
         if options.models != nil {
             throw GesGeneratorError(GesGeneratorError.usage, "Models concern wire code, which shares their types; models do not name another namespace.")
         }
-        let layout = try GesModelLayoutBuilder.build(set, roots: roots)
+        let layout = try GesModelLayoutBuilder.build(set, roots: roots, messageSuffix: options.messageSuffix)
         // Reading documents converts through the plain values, and stores read documents.
         var effective = options
         if options.documents || options.stores {

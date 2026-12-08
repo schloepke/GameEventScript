@@ -1,0 +1,10 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+// The fixture of suffixed model messages: a component and the command of its system share a name in one model group,
+// which generated models tell apart only with a message suffix, and wire code with --models converts its messages to the
+// models of that suffix.
+model schema :Components as { shield: :Shield optional }
+schema :Shield as { strength: :Number integer between 0 and 100 }
+message Shield(level: :Number integer between 0 and 10)
+message Move(x: :Number integer between 0 and 255)
+wire model messages Actions as (Shield, Move)

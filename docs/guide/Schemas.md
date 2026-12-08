@@ -757,13 +757,15 @@ let copy = try Model.DroneCommands(lenientMessage: message)   // also init(messa
 C# writes `new DroneCommands(new DroneCommands.Case.MoveTo(new MoveTo(point)), ids)`, `ToMessage()`, `FromMessage` and
 `FromMessageLenient`. Two model sets that share messages convert their cases into each other where the case fits.
 
-A message may share its name with a schema, such as a message `Shield` beside `:Shield`. Generated wire code declares
-both in one namespace, so `--message-suffix Message` (`GesSchemaGenerateOptions.MessageSuffix`, Swift `messageSuffix`)
-names the message type `ShieldMessage`. Hashes, documents and bytes keep the declared name, so both sides may choose
-different suffixes:
+A message may share its name with a schema, such as a command `Shield` beside the component `:Shield`. Generated wire
+and model code declare both in one namespace, so `--message-suffix Message` (`GesSchemaGenerateOptions.MessageSuffix`,
+Swift `messageSuffix`) names the message type `ShieldMessage`; scripts still send `Shield`. Hashes, documents, GES
+messages and bytes keep the declared name, so both sides may choose different suffixes. Wire code with `--models` names
+the model messages with its own suffix, so generate those models with the same one:
 
 ```bash
 ges schema generate drones.gess --wire drones --language csharp --namespace Game.Net --message-suffix Message -o Drones.g.cs
+ges schema generate drones.gess --model commands --language csharp --namespace Game.Commands --message-suffix Message -o Commands.g.cs
 ```
 
 See [Set parameters](../../specs/Schemas.md#set-parameters), [Model message sets](../../specs/Schemas.md#model-message-sets)

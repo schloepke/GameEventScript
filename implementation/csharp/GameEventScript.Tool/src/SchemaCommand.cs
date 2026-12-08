@@ -47,8 +47,9 @@ Options:
   --access <level>          The visibility of the generated types: public (default) or internal.
   --values                  Also convert generated records and models to and from GES values and messages.
   --checked-exclusivity     Keep the dynamic exclusivity checks of generated Swift classes.
-  --message-suffix <text>   Append the text to every generated message type name, such as Message for MoveMessage;
-                            only wire code. Hashes, documents and wire bytes keep the declared names.
+  --message-suffix <text>   Append the text to every generated message type name, such as Message for MoveMessage,
+                            in wire and model code; wire code with --models names the models' messages with it too.
+                            Hashes, documents and wire bytes keep the declared names.
   --extend-namespace <A>    Extend this leading part of the Swift namespace, which another generation of the module
                             declares, instead of declaring it; wire code with --models does so for the part it shares.
   --schemas <Name>          Declare the schema set type <Name>, which holds the embedded sources and parameter values
@@ -193,7 +194,6 @@ Options:
         if (command is "layout" or "generate" && (roots.Count > 0 ? 1 : 0) + (allRoots ? 1 : 0) + (wireGroup is null && modelGroup is null ? 0 : 1) != 1)
             return UsageError($"{command} requires one of --root, --all-roots, --wire and --model.");
         if (modelGroup is not null && checkedExclusivity) return UsageError("--checked-exclusivity concerns wire code, not --model.");
-        if (modelGroup is not null && messageSuffix is not null) return UsageError("--message-suffix concerns wire code, not --model.");
         if (bindings && modelGroup is null) return UsageError("--bindings concerns model code and requires --model.");
         if (documents && modelGroup is null) return UsageError("--documents concerns model code and requires --model.");
         if (stores && modelGroup is null) return UsageError("--stores concerns model code and requires --model.");

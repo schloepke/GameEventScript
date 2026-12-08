@@ -19,10 +19,18 @@ struct GesModelLayout {
     var handles: [GesModelHandle] = []
 
     func type(_ name: String) -> GesModelType { types.first { $0.name == name }! }
+
+    // The suffix of the generated message type names, which a set's members, named as declared, take for their types.
+    var messageSuffix = ""
+
+    func memberType(_ member: String) -> String { member + messageSuffix }
 }
 
 struct GesModelType {
+    // The generated type name, which a message takes with the message suffix, and the declared name, which GES messages,
+    // records, documents and the layout keep.
     var name = ""
+    var declared = ""
     var hash: UInt64 = 0
 
     // A schema, a message reached by a model set or a model set; the name a schema set looks it up by.
@@ -166,7 +174,9 @@ final class GesModelValue {
 }
 
 enum GesModelLayoutBuilder {
-    static func build(_ set: GesSchemaSet, roots: [String]) throws -> GesModelLayout {
+    // The suffix names the message types; generation checks that no two types share a generated name, while the
+    // language-neutral layout lists a message beside a schema of its name.
+    static func build(_ set: GesSchemaSet, roots: [String], messageSuffix: String = "", checkNames: Bool = true) throws -> GesModelLayout {
         guard !roots.isEmpty else { throw GesGeneratorError(GesGeneratorError.usage, "Specify at least one root.") }
         var reached: [String: GesSchema] = [:]
         var handles: [String: GesHandleType] = [:]
@@ -181,8 +191,9 @@ enum GesModelLayoutBuilder {
                 throw GesGeneratorError(GesGeneratorError.usage, "The model root '\(root)' is abstract; only its protocol is generated, where a model takes it.")
             }
             rootNames.append(schema.name)
-            try reach(schema, &reached, &handles)
+            reach(schema, &reached, &handles, messageSuffix)
         }
+        if checkNames { try self.checkNames(reached, messageSuffix) }
         // A model root that is the state of a handle type with a Text id of its own reaches that type, whose store holds it.
         // A handle's state is a schema, which a message of the same name does not stand for.
         for handle in set.handleTypes
@@ -194,7 +205,14 @@ enum GesModelLayoutBuilder {
         var types: [GesModelType] = []
         for name in reached.keys.sorted(by: GesSchemaLayoutBuilder.ordinal) {
             let schema = reached[name]!
-            var type = GesModelType(name: schema.name, hash: schema.hash, kind: schema.kind, lookup: set.rootName(of: schema), constants: GesLayoutConstant.of(schema))
+            var type = GesModelType(
+                name: GesSchemaLayoutBuilder.typeName(schema, messageSuffix),
+                declared: schema.name,
+                hash: schema.hash,
+                kind: schema.kind,
+                lookup: set.rootName(of: schema),
+                constants: GesLayoutConstant.of(schema)
+            )
             type.computed = schema.computedFields
             type.matches = set.schemas.compactMap { $0.source === schema ? $0.match : nil }
             if schema.packedWidth > 0 { type.packed = try GesSchemaLayoutBuilder.build(set, roots: [set.rootName(of: schema)], parameters: GesSchemaParameters()) }
@@ -216,6 +234,7 @@ enum GesModelLayoutBuilder {
             types.append(type)
         }
         var layout = GesModelLayout(roots: rootNames, types: types)
+        layout.messageSuffix = messageSuffix
         for name in handles.keys.sorted(by: GesSchemaLayoutBuilder.ordinal) {
             let handle = handles[name]!
             var model = GesModelHandle.of(handle)
@@ -293,27 +312,51 @@ enum GesModelLayoutBuilder {
         }
     }
 
-    private static func reach(_ schema: GesSchema, _ reached: inout [String: GesSchema], _ handles: inout [String: GesHandleType]) throws {
-        if let known = reached[schema.name] {
-            // Model types share one namespace: a message beside a schema of its name has no second type name.
-            if known === schema { return }
+    // Schemas, messages and sets have separate namespaces, so each kind has its own key, which sorts as the generated name.
+    private static func key(_ schema: GesSchema, _ messageSuffix: String) -> String {
+        switch schema.kind {
+        case .message: schema.name + messageSuffix + "\u{1}"
+        case .messages: schema.name + "\u{2}"
+        default: schema.name
+        }
+    }
+
+    private static func reach(_ schema: GesSchema, _ reached: inout [String: GesSchema], _ handles: inout [String: GesHandleType], _ messageSuffix: String) {
+        let key = key(schema, messageSuffix)
+        if reached[key] != nil { return }
+        reached[key] = schema
+        for field in schema.fields {
+            for type in field.alternatives { reach(type, &reached, &handles, messageSuffix) }
+        }
+        for member in schema.members { reach(member, &reached, &handles, messageSuffix) }
+    }
+
+    // Model types share one namespace: a message beside a schema or set of its generated name has no second type name.
+    private static func checkNames(_ reached: [String: GesSchema], _ messageSuffix: String) throws {
+        var names: [String: GesSchema] = [:]
+        for key in reached.keys.sorted(by: GesSchemaLayoutBuilder.ordinal) {
+            let schema = reached[key]!
+            let name = GesSchemaLayoutBuilder.typeName(schema, messageSuffix)
+            guard let known = names[name] else {
+                names[name] = schema
+                continue
+            }
+            let message = known.kind == .message || schema.kind == .message
             throw GesGeneratorError(
                 GesGeneratorError.nameCollision,
-                "The model types of \(describe(known)) and \(describe(schema)) are both named '\(schema.name)'; models take declared names without a message suffix, so put the roots that reach them into different model groups, generated into different namespaces."
+                "The model types of \(describe(known)) and \(describe(schema)) are both named '\(name)'; "
+                    + (message
+                        ? "give the message types a suffix with --message-suffix, or put the roots that reach them into different model groups, generated into different namespaces."
+                        : "put the roots that reach them into different model groups, generated into different namespaces.")
             )
         }
-        reached[schema.name] = schema
-        for field in schema.fields {
-            for type in field.alternatives { try reach(type, &reached, &handles) }
-        }
-        for member in schema.members { try reach(member, &reached, &handles) }
     }
 
     // The models that wire code generated with `--models` converts to. Each model group is generated with `--model` like any
     // other, and those groups whose roots reach a wire type lie in the models' namespace: their types, laid out as the group's
     // generation lays them out, may not share a name there. A group that reaches no wire type is not part of that namespace,
     // so its types count for nothing, even where they share a name with a model the wire code converts to.
-    static func converted(_ set: GesSchemaSet, wire: GesSchemaLayout) throws -> GesModelLayout? {
+    static func converted(_ set: GesSchemaSet, wire: GesSchemaLayout, messageSuffix: String) throws -> GesModelLayout? {
         let wanted = Set(wire.types.map(\.lookup))
         var groups: [String] = []
         for schema in set.schemas {
@@ -328,14 +371,15 @@ enum GesModelLayoutBuilder {
             var seen: [ObjectIdentifier: GesSchema] = [:]
             for root in roots { collect(try set.schema(root), &seen) }
             guard seen.values.contains(where: { wanted.contains(set.rootName(of: $0)) }) else { continue }
-            let layout = try build(set, roots: roots)
+            let layout = try build(set, roots: roots, messageSuffix: messageSuffix)
             for type in layout.types {
                 if let known = types[type.name] {
                     // One schema in several groups is one model type; two schemas of one name are two.
                     if known.lookup == type.lookup { continue }
                     throw GesGeneratorError(
                         GesGeneratorError.nameCollision,
-                        "The wire code converts to the models of the groups '\(owners[known.name]!)' and '\(group)', whose model types of \(describe(try set.schema(known.lookup))) and \(describe(try set.schema(type.lookup))) are both named '\(type.name)' in the models' namespace; generate the wire roots that reach each group separately, each with the namespace of that group's models in --models."
+                        "The wire code converts to the models of the groups '\(owners[known.name]!)' and '\(group)', whose model types of \(describe(try set.schema(known.lookup))) and \(describe(try set.schema(type.lookup))) are both named '\(type.name)' in the models' namespace; generate the wire roots that reach each group separately, each with the namespace of that group's models in --models"
+                            + (known.kind == .message || type.kind == .message ? ", or give the message types a suffix with --message-suffix." : ".")
                     )
                 }
                 types[type.name] = type
@@ -346,6 +390,7 @@ enum GesModelLayoutBuilder {
         }
         if types.isEmpty { return nil }
         var converted = GesModelLayout(roots: [], types: types.keys.sorted(by: GesSchemaLayoutBuilder.ordinal).map { types[$0]! })
+        converted.messageSuffix = messageSuffix
         converted.protocols = protocols.keys.sorted(by: GesSchemaLayoutBuilder.ordinal).map { protocols[$0]! }
         converted.handles = handles.keys.sorted(by: GesSchemaLayoutBuilder.ordinal).map { handles[$0]! }
         return converted
@@ -373,10 +418,10 @@ enum GesModelLayoutBuilder {
         }
     }
 
-    private static func reach(_ type: GesSchemaType, _ reached: inout [String: GesSchema], _ handles: inout [String: GesHandleType]) throws {
-        if let schema = type.schema { try reach(schema, &reached, &handles) }
+    private static func reach(_ type: GesSchemaType, _ reached: inout [String: GesSchema], _ handles: inout [String: GesHandleType], _ messageSuffix: String) {
+        if let schema = type.schema { reach(schema, &reached, &handles, messageSuffix) }
         if let handle = type.handleType { reach(handle, &handles) }
-        for element in type.element { try reach(element, &reached, &handles) }
+        for element in type.element { reach(element, &reached, &handles, messageSuffix) }
     }
 
     // A handle type brings its `<Name>Handle` and the root handle type of a type with a part, whose `<Name>Handle` it holds. It never brings
@@ -500,7 +545,7 @@ enum GesModelLayoutJson {
         let kinds = layout.types.contains { $0.kind == .messages }
         for type in layout.types {
             json.beginObject()
-            json.string("name", type.name)
+            json.string("name", type.declared)
             if kinds { json.string("kind", type.kind == .message ? "message" : type.kind == .messages ? "messages" : "schema") }
             json.string("hash", GesSchemaLayoutJson.hex(type.hash))
             if let packed = type.packed?.type(type.name) {

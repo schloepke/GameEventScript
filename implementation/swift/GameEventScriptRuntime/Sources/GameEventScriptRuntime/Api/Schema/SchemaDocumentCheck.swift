@@ -15,6 +15,8 @@ struct GesSchemaDocumentCheck {
         let offset: Int
         // The value path of the field that fails, as the value path and generated code name it, such as `units[].name`.
         let path: String
+        // What the value breaks beyond its code, such as `deeper than depth 3`; empty for most codes.
+        var detail = ""
     }
 
     private struct Attempt: Hashable {
@@ -60,6 +62,9 @@ struct GesSchemaDocumentCheck {
         var made: [Attempt: [Made]] = [:]
         var direct: [Made] = []
         var levels: [ObjectIdentifier: Int] = [:]
+        // The too-deep failure of each alternative that failed only for data deeper than a recursive List's depth, which the
+        // union reports where no alternative holds, at the List where the depth runs out instead of at the union.
+        var deep: [Attempt: Failure] = [:]
         // The fixed List types of fields whose default fills them, which may be shorter.
         var filled: Set<ObjectIdentifier> = []
         // The path of the value being checked, and its exact path with list indices.
@@ -71,13 +76,14 @@ struct GesSchemaDocumentCheck {
     private let attempts = Attempts()
 
     static func check(_ syntax: GesDocumentSyntax, _ schema: GesResolvedDeclaration, _ parameters: GesSchemaParameters?) throws {
-        if let failure = try failing(syntax, schema, parameters) {
+        if let failure = try run(syntax, schema, parameters, rootStart: 0).failure {
+            let (line, column) = syntax.location(failure.offset)
             throw GesSchemaError(
                 code: failure.code,
                 sourceName: "",
-                line: failure.line,
-                column: failure.column,
-                message: "The document breaks its schema (\(failure.code)) at line \(failure.line), column \(failure.column)."
+                line: line,
+                column: column,
+                message: "The document breaks its schema (\(failure.code)) at line \(line), column \(column)\(failure.detail.isEmpty ? "" : ": " + failure.detail)."
             )
         }
     }
@@ -90,6 +96,17 @@ struct GesSchemaDocumentCheck {
 
     // The first error, or nil with the alternative that held for each union of several.
     static func choosing(_ syntax: GesDocumentSyntax, _ schema: GesResolvedDeclaration, _ parameters: GesSchemaParameters?, rootStart: Int = 0) throws -> (failure: GesDocumentError?, chosen: [Choice: GesResolvedType]) {
+        let (failure, chosen) = try run(syntax, schema, parameters, rootStart: rootStart)
+        guard let failure else { return (nil, chosen) }
+        let (line, column) = syntax.location(failure.offset)
+        if failure.detail.isEmpty { return (GesDocumentError(code: failure.code, line: line, column: column, path: failure.path), [:]) }
+        let field = failure.path.isEmpty ? "" : ", field '\(failure.path)'"
+        let message = "Invalid GES document (\(failure.code)) at line \(line), column \(column)\(field): \(failure.detail)."
+        return (GesDocumentError(code: failure.code, line: line, column: column, path: failure.path, message: message), [:])
+    }
+
+    // The first failure, or nil with the alternative that held for each union of several.
+    private static func run(_ syntax: GesDocumentSyntax, _ schema: GesResolvedDeclaration, _ parameters: GesSchemaParameters?, rootStart: Int) throws -> (failure: Failure?, chosen: [Choice: GesResolvedType]) {
         if let parameters { try GesSchemaBinder.checkParameters(schema, parameters) }
         let check = Self(parameters: parameters)
         do {
@@ -97,8 +114,7 @@ struct GesSchemaDocumentCheck {
             try check.fields(keys, values, keyOffsets, valueOffsets, start: rootStart, schema)
             return (nil, check.attempts.chosen)
         } catch let failure as Failure {
-            let (line, column) = syntax.location(failure.offset)
-            return (GesDocumentError(code: failure.code, line: line, column: column, path: failure.path), [:])
+            return (failure, [:])
         }
     }
 
@@ -170,9 +186,10 @@ struct GesSchemaDocumentCheck {
                     attempts.holds[attempt] = true
                     attempts.made[attempt] = Array(attempts.direct[direct...])
                     attempts.direct.removeSubrange(direct...)
-                } catch is Failure {
+                } catch let failure as Failure {
                     // The next alternative may hold; the unions inside this one chose nothing.
                     revert(mark)
+                    if failure.code == GesSchemaRules.tooDeep { attempts.deep[attempt] = failure }
                     attempts.direct.removeSubrange(direct...)
                     attempts.holds[attempt] = false
                     continue
@@ -181,6 +198,10 @@ struct GesSchemaDocumentCheck {
             choose(Choice(attempts.position, alternatives), alternative)
             attempts.direct.append(Made(position: attempts.position, alternatives: alternatives, alternative: alternative, attempt: attempt))
             return
+        }
+        // Data deeper than a recursive List's depth is reported where the depth runs out, not as a value no alternative holds.
+        for alternative in alternatives {
+            if let deep = attempts.deep[Attempt(type: ObjectIdentifier(alternative), value: value, start: start)] { throw deep }
         }
         throw fail(Self.fieldType, start)
     }
@@ -283,7 +304,11 @@ struct GesSchemaDocumentCheck {
         case .list:
             guard case .list(let items, let offsets) = value else { return try require(false) }
             let reached = type.recursion.map { attempts.levels[ObjectIdentifier($0)] ?? 0 } ?? 0
-            try rule(GesSchemaRules.list(type, items.count, reached: reached, filled: attempts.filled.contains(ObjectIdentifier(type))))
+            if let failure = GesSchemaRules.list(type, items.count, reached: reached, filled: attempts.filled.contains(ObjectIdentifier(type))) {
+                var deep = fail(failure, start)
+                if failure == GesSchemaRules.tooDeep { deep.detail = "deeper than depth \(type.depth)" }
+                throw deep
+            }
             if let element = type.element {
                 for (index, item) in items.enumerated() { try under("[]", index: index) { try union(element, item, offsets[index]) } }
             }

@@ -473,6 +473,9 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `throws(GesWireError)`, so callers add `try` (specs/PublicApi.md#handle-api).
 
 ### Fixed
+- A document whose data is deeper than a recursive List's `depth` reports `document.tooDeep` at the List where the
+  depth runs out also inside a union, instead of `document.fieldType` at the outermost union element; the message names
+  the depth (`deeper than depth 3`).
 - Generated documentation of network routes spells each route as its network declares it, including its rate
   (`server publishes :World latest at most every 50ms`); message sets keep their bare name.
 - `install-swift-tool.sh` builds the Swift `ges` for macOS 15 like the release archives, without the linker warnings

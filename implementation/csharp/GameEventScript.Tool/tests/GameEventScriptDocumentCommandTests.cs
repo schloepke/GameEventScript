@@ -118,6 +118,19 @@ public sealed class GameEventScriptDocumentCommandTests
         if (arguments.Length > 1) StringAssert.Contains(result.StandardError, "cli.usage");
     }
 
+    /// <summary>Verifies that data deeper than a recursive List's depth inside a union is reported at the List where the depth
+    /// runs out, with the depth in the message.</summary>
+    [TestMethod]
+    public void CheckReportsDataTooDeepWhereTheDepthRunsOut()
+    {
+        Write("deep.gess", "schema :Loadout as { root: :Bind }\nschema :Bind as {\n  name: :Text max 8\n  units: :List(id: :Text max 8 | bind: :Bind) max 4 depth 3\n}\n");
+        Write("deep.gesd", ":Schema(:Loadout)\nroot: [name: 'a', units: [[name: 'b', units: [[name: 'c', units: ['z']]]]]]\n");
+        var check = Run("document", "check", "deep.gesd", "--schema", "deep.gess");
+        Assert.AreEqual(1, check.ExitCode);
+        StringAssert.Contains(check.StandardError, "deep.gesd(2,66): error document.tooDeep: ");
+        StringAssert.Contains(check.StandardError, ": deeper than depth 3.");
+    }
+
     /// <summary>
     /// Verifies that check with <c>--schema</c> checks each document against the schema its header names: a pinned
     /// reference in an unpinned handle field breaks it, which reading alone accepts.

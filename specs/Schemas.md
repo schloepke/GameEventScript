@@ -743,8 +743,10 @@ schema nest in each other where `d` is the `depth`. A tree of binds needs one sc
 - **Deeper data.** A record in the List at the depth is deeper than the depth: writing fails with `wire.tooDeep` at the
   List's path, with the detail `deeper than depth <d>` in its message, such as
   `wire.tooDeep at 'root.units[].units[].units': deeper than depth 3`, and a document check with `document.tooDeep` at
-  the List. Data cannot be deeper, since a decoder reads nothing there. In a union element the record at the depth is a
-  value that no alternative holds, so the element around it is `document.fieldType`, as in any union.
+  the List, whose message also names the depth. Data cannot be deeper, since a decoder reads nothing there. In a union
+  element, too, a document check reports `document.tooDeep` at the List where the depth runs out, not
+  `document.fieldType` at the union elements around it: a union whose alternatives all fail and one of them only for
+  data deeper than a depth reports that failure. *Since: Unreleased — the position in a union.*
 - **Taken by `with`.** Where [`with`](#declarations) copies a recursive List into another schema, it is an ordinary List
   of the declaring schema there, whose records nest up to the depth below it. The copy counts as a reference to the
   declaring schema, so a schema that holds it inside the declaring one forms a cycle.

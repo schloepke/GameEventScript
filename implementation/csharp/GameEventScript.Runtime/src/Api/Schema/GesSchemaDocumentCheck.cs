@@ -18,9 +18,12 @@ internal sealed class GesSchemaDocumentCheck
     internal const string FieldType = GesSchemaRules.FieldType;
     internal const string OutOfRange = GesSchemaRules.OutOfRange;
 
-    private sealed class Failure(string code, int offset, string path) : Exception(code)
+    private sealed class Failure(string code, int offset, string path, string detail = "") : Exception(code)
     {
         internal string Code { get; } = code;
+
+        // What the value breaks beyond its code, such as `deeper than depth 3`; empty for most codes.
+        internal string Detail { get; } = detail;
 
         internal int Offset { get; } = offset;
 
@@ -56,6 +59,10 @@ internal sealed class GesSchemaDocumentCheck
     // How many records of each schema enclose the value being checked, which a recursive List counts against its depth.
     private readonly Dictionary<GesResolvedDeclaration, int> _levels = new();
 
+    // The too-deep failure of each alternative that failed only for data deeper than a recursive List's depth, which the union
+    // reports where no alternative holds, at the List where the depth runs out instead of at the union.
+    private readonly Dictionary<(GesResolvedType Type, GesDocumentNode Value), Failure> _deep = new();
+
     // The path of the value being checked, and its exact path with list indices.
     private string _path = "";
     private string _position = "";
@@ -64,8 +71,10 @@ internal sealed class GesSchemaDocumentCheck
 
     internal static void Check(string text, GesDocumentNode root, GesResolvedDeclaration schema, GesSchemaParameters? parameters)
     {
-        if (Failing(text, root, schema, parameters) is { } failure)
-            throw new GesSchemaException(failure.Code, "", failure.Line, failure.Column, $"The document breaks its schema ({failure.Code}) at line {failure.Line}, column {failure.Column}.");
+        if (Run(root, schema, parameters, 0, out _) is not { } failure) return;
+        var (line, column) = GesDocumentSyntax.Location(text, failure.Offset);
+        var detail = failure.Detail.Length == 0 ? "" : ": " + failure.Detail;
+        throw new GesSchemaException(failure.Code, "", line, column, $"The document breaks its schema ({failure.Code}) at line {line}, column {column}{detail}.");
     }
 
     // The first error of a document against its schema, with its position and field path, or null.
@@ -82,6 +91,22 @@ internal sealed class GesSchemaDocumentCheck
         out IReadOnlyDictionary<(string Position, GesResolvedType[] Alternatives), GesResolvedType> chosen,
         int rootStart = 0)
     {
+        if (Run(root, schema, parameters, rootStart, out chosen) is not { } failure) return null;
+        var (line, column) = GesDocumentSyntax.Location(text, failure.Offset);
+        if (failure.Detail.Length == 0) return new GesDocumentException(failure.Code, line, column, path: failure.Path);
+        var field = failure.Path.Length == 0 ? "" : $", field '{failure.Path}'";
+        return new GesDocumentException(failure.Code, line, column, path: failure.Path,
+            message: $"Invalid GES document ({failure.Code}) at line {line}, column {column}{field}: {failure.Detail}.");
+    }
+
+    // The first failure, or null with the alternative that held for each union of several.
+    private static Failure? Run(
+        GesDocumentNode root,
+        GesResolvedDeclaration schema,
+        GesSchemaParameters? parameters,
+        int rootStart,
+        out IReadOnlyDictionary<(string Position, GesResolvedType[] Alternatives), GesResolvedType> chosen)
+    {
         if (parameters is not null) GesSchemaBinder.CheckParameters(schema, parameters);
         var check = new GesSchemaDocumentCheck(parameters);
         chosen = check._chosen;
@@ -92,12 +117,11 @@ internal sealed class GesSchemaDocumentCheck
         }
         catch (Failure failure)
         {
-            var (line, column) = GesDocumentSyntax.Location(text, failure.Offset);
-            return new GesDocumentException(failure.Code, line, column, path: failure.Path);
+            return failure;
         }
     }
 
-    private Failure Fail(string code, int offset, string? path = null) => new(code, offset, path ?? _path);
+    private Failure Fail(string code, int offset, string? path = null, string detail = "") => new(code, offset, path ?? _path, detail);
 
     internal static string Join(string path, string name) => path.Length == 0 ? name : path + "." + name;
 
@@ -193,10 +217,11 @@ internal sealed class GesSchemaDocumentCheck
                     _direct.CopyTo(direct, made, 0, made.Length);
                     _made[(alternative, value)] = made;
                 }
-                catch (Failure)
+                catch (Failure failure)
                 {
                     // The next alternative may hold; the unions inside this one chose nothing.
                     Revert(mark);
+                    if (failure.Code == GesSchemaRules.TooDeep) _deep[(alternative, value)] = failure;
                 }
 
                 _direct.RemoveRange(direct, _direct.Count - direct);
@@ -215,6 +240,9 @@ internal sealed class GesSchemaDocumentCheck
             }
         }
 
+        // Data deeper than a recursive List's depth is reported where the depth runs out, not as a value no alternative holds.
+        foreach (var alternative in alternatives)
+            if (_deep.TryGetValue((alternative, value), out var deep)) throw deep;
         throw Fail(FieldType, value.Start);
     }
 
@@ -287,7 +315,8 @@ internal sealed class GesSchemaDocumentCheck
             case GesSchemaTypeKind.List:
                 Require(value, value.Kind == GesDocumentNodeKind.List);
                 var reached = type.Recursion is { } recursion && _levels.TryGetValue(recursion, out var level) ? level : 0;
-                Rule(GesSchemaRules.List(type, value.Children.Length, reached, _filled.Contains(type)), value.Start);
+                if (GesSchemaRules.List(type, value.Children.Length, reached, _filled.Contains(type)) is { } failure)
+                    throw Fail(failure, value.Start, detail: failure == GesSchemaRules.TooDeep ? $"deeper than depth {type.Depth}" : "");
                 if (type.Element is { } element)
                 {
                     for (var index = 0; index < value.Children.Length; index++)

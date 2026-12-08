@@ -6367,8 +6367,8 @@ schema:
 
 ## Test: a document unit id deeper than the depth
 
-The deepest bind holds a unit id, so no alternative of the elements around it holds them, and the outermost element
-that none holds is `document.fieldType`, as in any union.
+The deepest bind holds a unit id, but the List at the depth holds nothing: `document.tooDeep` at that List, not
+`document.fieldType` at the union elements around it.
 
 ### Case description
 
@@ -6388,9 +6388,38 @@ gesBlock: expect
 schema:
   document:
     error:
-      code: "document.fieldType"
+      code: "document.tooDeep"
       line: 2
-      column: 27
+      column: 66
+```
+
+---
+
+## Test: a document bind deeper than the depth in a union
+
+A bind in the List at the depth is reported there, at the List where the depth runs out, with the error of its own.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-too-deep-union-record
+schemaApi:
+  sources:
+    - "schema :Loadout as { root: :Bind }\nschema :Bind as {\n  name: :Text max 8\n  units: :List(id: :Text max 8 | bind: :Bind) max 4 depth 3\n}\n"
+  document: ":Schema(:Loadout)\nroot: [name: 'a', units: ['x', [name: 'b', units: [[name: 'c', units: [[name: 'd', units: []]]]]]]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.tooDeep"
+      line: 2
+      column: 71
 ```
 
 ---

@@ -71,6 +71,16 @@ final class DocumentTests: XCTestCase {
         XCTAssertEqual(try String(contentsOfFile: previous, encoding: .utf8), "previous")
     }
 
+    // Data deeper than a recursive List's depth inside a union is reported at the List where the depth runs out.
+    func testCheckReportsDataTooDeepWhereTheDepthRunsOut() throws {
+        let schema = try tool.file("deep.gess", "schema :Loadout as { root: :Bind }\nschema :Bind as {\n  name: :Text max 8\n  units: :List(id: :Text max 8 | bind: :Bind) max 4 depth 3\n}\n")
+        let document = try tool.file("deep.gesd", ":Schema(:Loadout)\nroot: [name: 'a', units: [[name: 'b', units: [[name: 'c', units: ['z']]]]]]\n")
+        let check = tool.run(["document", "check", document, "--schema", schema])
+        XCTAssertEqual(check.code, 1)
+        XCTAssertTrue(check.error.contains("deep.gesd(2,66): error document.tooDeep: "), check.error)
+        XCTAssertTrue(check.error.contains(": deeper than depth 3."), check.error)
+    }
+
     // A pinned reference in an unpinned handle field breaks the schema, which reading alone accepts.
     func testCheckWithSchemasChecksEachDocumentAgainstItsHeader() throws {
         let state = try tool.file("state.gess", "schema :Composition as { name: :Text max 32 }\nhandle @Unit of :Composition with id :Text max 64 versioned by hash(#ges)\n")

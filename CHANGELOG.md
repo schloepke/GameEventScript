@@ -447,6 +447,9 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   (specs/Network.md#stores).
 
 ### Changed
+- Reading a store checks ids, references and state schemas in one pass after the files are read: a repeated or
+  invalid id no longer hides the unknown references and schema errors of other entries; all are reported together,
+  sorted by file and position. The entry with the rejected key is not checked further.
 - Handle state answers given as a Record or Map are checked directly on the value, by the same rules as a store
   document, instead of being printed and read again; a resolver answer costs well under half the time and a quarter of
   the allocations (specs/HostRuntime.md#handles).

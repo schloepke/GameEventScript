@@ -584,14 +584,17 @@ Reading reports every error instead of the first one. Each error has a code, a m
 that is not part of the contract, the root, path, line and column of its position, the
 field path of a schema error, optionally a second position and, for an unknown
 reference, the suggested id. Errors are ordered by file in reading order and by position
-within a file. Reading proceeds in three steps; a step runs only when the previous one
-found no error:
+within a file. Reading proceeds in two steps; the second runs only when the first found
+no error:
 
 1. Every file is read. A file reports at most its first reading error, with the codes and
    positions of [documents](#errors); import errors are reported at the import's path.
-2. Ids are checked, per type.
-3. References are resolved and every entry is checked against the state schema; an entry
-   reports at most one schema error.
+2. Ids are checked, per type, and in the same pass references are resolved and every entry
+   is checked against the state schema; an entry reports at most one schema error. The
+   entry check skips an entry whose key the id check rejects: an invalid id, a module of a
+   type without modules, or an id that repeats an earlier one. So a repeated id and an
+   unknown reference or schema error of another entry are reported together. *Since:
+   Unreleased — one pass.*
 
 Errors of all types of a read share this order and fail the whole read.
 

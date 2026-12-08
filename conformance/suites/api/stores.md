@@ -1126,7 +1126,7 @@ schema:
 
 ## Test: ids that are too long or repeat
 
-An id longer than the id max is `store.invalidId` at its key; a repeated id is `store.duplicateId` at the later key and names the first; references are not checked while ids fail.
+An id longer than the id max is `store.invalidId` at its key; a repeated id is `store.duplicateId` at the later key and names the first. The entry check runs in the same pass for the entries the id check keeps, so the unknown reference of the first `scout` is reported beside them, in file and position order.
 
 ### Case description
 
@@ -1159,6 +1159,12 @@ gesBlock: expect
 schema:
   store:
     errors:
+      - code: "store.unknownReference"
+        location:
+          root: "content"
+          path: "units.gesd"
+          line: 2
+          column: 32
       - code: "store.invalidId"
         location:
           root: "content"
@@ -1187,6 +1193,58 @@ schema:
           path: "units.gesd"
           line: 2
           column: 1
+```
+
+---
+
+## Test: id and schema errors in one pass
+
+A schema error of an entry that the id check keeps is reported beside a repeated id; the entry with the repeated id is not checked against the schema.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-id-and-schema-errors
+schemaApi:
+  sources: ["schema :Hull as { name: :Text max 32, armor: :Number integer between 0 and 100 }\nhandle @Hull of :Hull with id :Text max 32 versioned by hash(#ges)\nschema :Composition as { name: :Text max 64, hull: @Hull~ optional, escort: @Unit optional, leader: @Unit~ optional, cost: :Number integer between 0 and 1000 default 10, tag: @Tag optional, rivals: :Map(@Unit → :Number integer between 0 and 9) max 4 optional }\nhandle @Unit of :Composition with id :Text max 16 versioned by hash(#ges)\nschema :Contact as { label: :Text max 16 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Tag of :Contact with id :Text max 16\nhandle @Slot of :Contact attached to @Tag with part :Number integer between 0 and 15\n"]
+  store:
+    files:
+      - root: "content"
+        path: "units.gesd"
+        text: ":Store(@Unit)\nscout: [name: 'Scout']\nscout: [name: 'Twice', cost: 5000]\nheavy: [name: 'Heavy', cost: 5000]\n"
+    stores:
+      - type: "Unit"
+        roots:
+          - name: "content"
+            path: "units.gesd"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  store:
+    errors:
+      - code: "store.duplicateId"
+        location:
+          root: "content"
+          path: "units.gesd"
+          line: 3
+          column: 1
+        other:
+          root: "content"
+          path: "units.gesd"
+          line: 2
+          column: 1
+      - code: "document.outOfRange"
+        location:
+          root: "content"
+          path: "units.gesd"
+          line: 4
+          column: 30
+        fieldPath: "cost"
 ```
 
 ---

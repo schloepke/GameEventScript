@@ -601,6 +601,8 @@ public final class GesStore: GesHandleResolver {
         // The resolved references and handles of the value, in reading order.
         var links: [Link] = []
         var broken = false
+        // Whether the id check kept the entry: its key fits its type's id form and its id is the first of its store.
+        var kept = false
         // 0 unvisited, 1 on the current pin chain, 2 checked, 3 failed or skipped.
         var state = 0
         var entry: GesStoreEntry?
@@ -802,8 +804,12 @@ public final class GesStore: GesHandleResolver {
                     report(first.file, first.syntax.headerOffset, GesStoreError.typeNotInHeader, "No root file's header names @\(name).")
                 }
             }
-            if diagnostics.isEmpty { checkIds() }
-            if diagnostics.isEmpty { try checkEntries() }
+            // Ids and entries are checked in one pass: an entry whose key the id check rejects is skipped by the entry check,
+            // so a duplicate id and an unknown reference elsewhere are reported together.
+            if diagnostics.isEmpty {
+                checkIds()
+                try checkEntries()
+            }
             if !diagnostics.isEmpty { throw GesStoreError(diagnostics: sorted()) }
             let read = try sources?.read() ?? []
             return types.map { type in
@@ -975,6 +981,7 @@ public final class GesStore: GesHandleResolver {
                     continue
                 }
                 owner.ids[pending.id] = pending
+                pending.kept = true
             }
         }
 
@@ -1041,12 +1048,12 @@ public final class GesStore: GesHandleResolver {
         // Step 3: references resolve, pinned entries are checked before the entries that pin them, every state is checked.
         private mutating func checkEntries() throws {
             for owner in reading.values { owner.sortedIds = owner.ids.keys.sorted(by: ordinalLess) }
-            for pending in pendingEntries {
+            for pending in pendingEntries where pending.kept {
                 checkRoot(pending)
                 var counter = 0
                 collect(pending, pending.value, pending.owner.stateTypes, &counter)
             }
-            for pending in pendingEntries { try visit(pending) }
+            for pending in pendingEntries where pending.kept { try visit(pending) }
         }
 
         // The root of an entry of a type with a root is an entry of the root type's store when that store is read here or

@@ -671,6 +671,9 @@ public sealed class GesStore : IGesHandleResolver
 
         internal bool Broken { get; set; }
 
+        // Whether the id check kept the entry: its key fits its type's id form and its id is the first of its store.
+        internal bool Kept { get; set; }
+
         // 0 unvisited, 1 on the current pin chain, 2 checked, 3 failed or skipped.
         internal int State { get; set; }
 
@@ -839,8 +842,13 @@ public sealed class GesStore : IGesHandleResolver
                         Report(first, firstSyntax.HeaderOffset, GesStoreException.TypeNotInHeader, $"No root file's header names @{name}.");
             }
 
-            if (_diagnostics.Count == 0) CheckIds();
-            if (_diagnostics.Count == 0) CheckEntries();
+            // Ids and entries are checked in one pass: an entry whose key the id check rejects is skipped by the entry check,
+            // so a duplicate id and an unknown reference elsewhere are reported together.
+            if (_diagnostics.Count == 0)
+            {
+                CheckIds();
+                CheckEntries();
+            }
             if (_diagnostics.Count > 0) throw new GesStoreException(Sorted());
             var read = sources?.Read() ?? [];
             var result = new GesStore[_types.Length];
@@ -1066,6 +1074,7 @@ public sealed class GesStore : IGesHandleResolver
                 }
 
                 pending.Owner.Ids.Add(pending.Id, pending);
+                pending.Kept = true;
             }
         }
 
@@ -1141,12 +1150,14 @@ public sealed class GesStore : IGesHandleResolver
 
             foreach (var pending in _pending)
             {
+                if (!pending.Kept) continue;
                 CheckRoot(pending);
                 Collect(pending, pending.Value, pending.Owner.StateTypes);
             }
 
             var stack = new List<Pending>();
-            foreach (var pending in _pending) Visit(pending, stack);
+            foreach (var pending in _pending)
+                if (pending.Kept) Visit(pending, stack);
         }
 
         // The root of an entry of a type with a root is an entry of the root type's store when that store is read here or known as

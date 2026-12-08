@@ -60,7 +60,8 @@ final class GenerateTests: XCTestCase {
 
     func testRouteDocumentationSpellsTheDeclaredRoute() throws {
         // A message set goes by its bare name, a schema with `:`, and a rate in the largest of s and ms that writes it exactly.
-        let source = "wire schema :X as {\n  a: :Number integer between 0 and 255\n}\nwire schema :Y as {\n  a: :Boolean\n}\nwire messages Commands as (Go)\nmessage Go()\n"
+        let source =
+            "wire schema :X as {\n  a: :Number integer between 0 and 255\n}\nwire schema :Y as {\n  a: :Boolean\n}\nwire messages Commands as (Go)\nmessage Go()\n"
             + "network :Net as {\n  client sends Commands reliable\n  server publishes :X latest at most every 1.5ms\n  server publishes :Y reliable at most every 2s\n}\n"
         for (language, open, close) in [(GesSchemaLanguage.csharp, "<c>", "</c>"), (.swift, "`", "`")] {
             let code = try generate(source, "Net", language)

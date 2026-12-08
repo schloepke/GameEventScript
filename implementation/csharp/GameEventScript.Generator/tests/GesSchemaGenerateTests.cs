@@ -106,6 +106,21 @@ public sealed class GesSchemaGenerateTests
     }
 
     [TestMethod]
+    public void RouteDocumentationSpellsTheDeclaredRoute()
+    {
+        // A message set goes by its bare name, a schema with `:`, and a rate in the largest of s and ms that writes it exactly.
+        const string source = "wire schema :X as {\n  a: :Number integer between 0 and 255\n}\nwire schema :Y as {\n  a: :Boolean\n}\nwire messages Commands as (Go)\nmessage Go()\n"
+            + "network :Net as {\n  client sends Commands reliable\n  server publishes :X latest at most every 1.5ms\n  server publishes :Y reliable at most every 2s\n}\n";
+        foreach (var (language, open, close) in new[] { (GesSchemaLanguage.CSharp, "<c>", "</c>"), (GesSchemaLanguage.Swift, "`", "`") })
+        {
+            var code = Generate(source, "Net", language);
+            foreach (var route in new[] { "client sends Commands reliable", "server publishes :X latest at most every 1.5ms", "server publishes :Y reliable at most every 2s" })
+                StringAssert.Contains(code, $"The index of the route {open}{route}{close}", language.ToString());
+            Assert.DoesNotContain(" :Commands", code);
+        }
+    }
+
+    [TestMethod]
     public void TypedEndsHandleTheStoreEventsOfTheirOwners()
     {
         // The end with a store of the other side learns its updates, an owner accepting changes their requests, and the

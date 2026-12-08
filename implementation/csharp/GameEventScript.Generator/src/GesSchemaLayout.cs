@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using GameEventScript.Api;
 using GameEventScript.Syntax;
 
@@ -168,6 +169,18 @@ internal sealed class GesLayoutRoute(int index, string side, string verb, string
     internal string Class { get; } = deliveryClass;
 
     internal long RateMicroseconds { get; } = rateMicroseconds;
+
+    // The route as its network declares it, with its rate in seconds or milliseconds, for generated documentation.
+    internal string Spelling => $"{Side} {Verb} {Written} {Class}" + (RateMicroseconds > 0 ? " at most every " + Rate(RateMicroseconds) : "");
+
+    // A rate in the largest of `s` and `ms` that writes it exactly, as many digits as it needs.
+    internal static string Rate(long microseconds)
+    {
+        if (microseconds % 1_000_000 == 0) return (microseconds / 1_000_000).ToString(CultureInfo.InvariantCulture) + "s";
+        var whole = (microseconds / 1000).ToString(CultureInfo.InvariantCulture);
+        var fraction = microseconds % 1000;
+        return fraction == 0 ? whole + "ms" : whole + "." + fraction.ToString("000", CultureInfo.InvariantCulture).TrimEnd('0') + "ms";
+    }
 
     // The name of the route's constants: side, verb and root, which identify a route within its network.
     internal string Name => (Side == "client" ? "Client" : "Server") + (Verb == "sends" ? "Sends" : "Publishes") + Root;

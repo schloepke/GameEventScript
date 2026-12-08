@@ -865,7 +865,7 @@ extension NetworkWire {
         /// The index of the route `client sends Commands reliable`.
         static let clientSendsCommands = 0
 
-        /// The index of the route `server publishes :World latest`.
+        /// The index of the route `server publishes :World latest at most every 50ms`.
         static let serverPublishesWorld = 1
 
         /// The shortest interval between two updates of the topic `:World` in microseconds.
@@ -886,7 +886,7 @@ extension NetworkWire {
             return connection.send(route: clientSendsCommands, payload: UnsafeRawBufferPointer(rebasing: buffer[..<count]))
         }
 
-        /// Encodes a record into a buffer and publishes it on the route `server publishes :World latest`.
+        /// Encodes a record into a buffer and publishes it on the route `server publishes :World latest at most every 50ms`.
         /// - Parameters:
         ///   - value: The record.
         ///   - connection: The server's connection.
@@ -1013,7 +1013,7 @@ extension NetworkWire {
             case connected(security: GesNetworkSecurity)
             /// The connection closed, with its code, its detail and whether the server closed it.
             case disconnected(code: String, detail: String, byPeer: Bool)
-            /// A record arrived on the route `server publishes :World latest`.
+            /// A record arrived on the route `server publishes :World latest at most every 50ms`.
             case world(World)
             /// A record arrived on the route `server sends :Chunk bulk`.
             case chunk(Chunk)
@@ -1055,7 +1055,7 @@ extension NetworkWire {
             /// - Throws: `GesApiError.invalidArgument` when the client is not connected to the end.
             func connection(client: Int) throws -> GesNetworkConnection { try end.connection(client: client) }
 
-            /// Encodes a record and publishes it on the route `server publishes :World latest`, to the subscribed clients.
+            /// Encodes a record and publishes it on the route `server publishes :World latest at most every 50ms`, to the subscribed clients.
             /// - Parameter value: The record.
             /// - Returns: The status of `GesNetworkServerEnd.publish(route:payload:)`.
             /// - Throws: `GesWireError` when a value does not fit its field.
@@ -1137,7 +1137,7 @@ extension NetworkWire {
 
             /// The topics the server publishes.
             enum Topic: Int, Sendable {
-                /// The topic `server publishes :World latest`.
+                /// The topic `server publishes :World latest at most every 50ms`.
                 case world = 1
             }
 

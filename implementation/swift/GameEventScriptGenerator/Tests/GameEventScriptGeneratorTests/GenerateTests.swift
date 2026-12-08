@@ -58,6 +58,19 @@ final class GenerateTests: XCTestCase {
         XCTAssertTrue(try generate(network("Void", "Game"), "Game", .csharp).contains("Void"))
     }
 
+    func testRouteDocumentationSpellsTheDeclaredRoute() throws {
+        // A message set goes by its bare name, a schema with `:`, and a rate in the largest of s and ms that writes it exactly.
+        let source = "wire schema :X as {\n  a: :Number integer between 0 and 255\n}\nwire schema :Y as {\n  a: :Boolean\n}\nwire messages Commands as (Go)\nmessage Go()\n"
+            + "network :Net as {\n  client sends Commands reliable\n  server publishes :X latest at most every 1.5ms\n  server publishes :Y reliable at most every 2s\n}\n"
+        for (language, open, close) in [(GesSchemaLanguage.csharp, "<c>", "</c>"), (.swift, "`", "`")] {
+            let code = try generate(source, "Net", language)
+            for route in ["client sends Commands reliable", "server publishes :X latest at most every 1.5ms", "server publishes :Y reliable at most every 2s"] {
+                XCTAssertTrue(code.contains("/// The index of the route \(open)\(route)\(close)") || code.contains("/// <summary>The index of the route \(open)\(route)\(close)"), "\(language) \(route)")
+            }
+            XCTAssertFalse(code.contains(" :Commands"), "\(language)")
+        }
+    }
+
     func testCaseFieldsOfTypedEndsStayDistinct() throws {
         // Message-set roots Foo_Bar with Baz and Foo with Bar_Baz would share one case field if its parts joined with one `_`.
         let source = "wire messages Foo_Bar as (Baz, Qux)\nwire messages Foo as (Bar_Baz, Qux)\nmessage Baz()\nmessage Qux()\nmessage Bar_Baz()\n\nnetwork :Net as {\n  client sends Foo_Bar reliable\n  client sends Foo reliable\n}\n"

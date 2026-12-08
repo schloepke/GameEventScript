@@ -114,6 +114,20 @@ struct GesLayoutRoute {
     // The root as the route spells it in source: a schema with `:`, a message or message set by its name.
     var written: String { isSchema ? ":" + root : root }
 
+    // The route as its network declares it, with its rate in seconds or milliseconds, for generated documentation.
+    var spelling: String { "\(side) \(verb) \(written) \(deliveryClass)" + (rateMicroseconds > 0 ? " at most every " + Self.rate(rateMicroseconds) : "") }
+
+    // A rate in the largest of `s` and `ms` that writes it exactly, as many digits as it needs.
+    static func rate(_ microseconds: Int64) -> String {
+        if microseconds % 1_000_000 == 0 { return "\(microseconds / 1_000_000)s" }
+        let fraction = microseconds % 1000
+        if fraction == 0 { return "\(microseconds / 1000)ms" }
+        var digits = String(fraction)
+        while digits.count < 3 { digits = "0" + digits }
+        while digits.hasSuffix("0") { digits.removeLast() }
+        return "\(microseconds / 1000).\(digits)ms"
+    }
+
     // The name of the route's constants: side, verb and root, which identify a route within its network.
     var name: String { (side == "client" ? "Client" : "Server") + (verb == "sends" ? "Sends" : "Publishes") + root }
 }

@@ -1183,7 +1183,7 @@ internal static partial class GesSwiftEmitter
         {
             var name = GesSchemaPlanner.Camel(route.Name);
             code.Blank();
-            code.Line($"/// The index of the route `{route.Side} {route.Verb} {route.Written} {route.Class}`.");
+            code.Line($"/// The index of the route `{route.Spelling}`.");
             code.Line($"{access}static let {name} = {route.Index}");
             if (route.RateMicroseconds == 0) continue;
             code.Blank();
@@ -1199,7 +1199,7 @@ internal static partial class GesSwiftEmitter
             var type = root.Type;
             var write = root.Write("value", "buffer");
             code.Blank();
-            code.Line($"/// Encodes a record into a buffer and {(publishes ? "publishes" : "sends")} it on the route `{route.Side} {route.Verb} {route.Written} {route.Class}`.");
+            code.Line($"/// Encodes a record into a buffer and {(publishes ? "publishes" : "sends")} it on the route `{route.Spelling}`.");
             code.Line("/// - Parameters:");
             code.Line("///   - value: The record.");
             code.Line($"///   - connection: The {route.Side}'s connection.");
@@ -1294,7 +1294,7 @@ internal static partial class GesSwiftEmitter
             var root = roots(route.Type);
             var publishes = route.Verb == "publishes";
             var verb = publishes ? "publish" : "send";
-            var what = $"`{route.Side} {route.Verb} {route.Written} {route.Class}`";
+            var what = $"`{route.Spelling}`";
             var targets = new List<(string Parameters, string Arguments, string Doc)> { ("", "", publishes ? "to the subscribed clients" : isClient ? "to the server" : "to every client") };
             if (!isClient && !publishes) targets.Add((", client: Int", ", client: client", "to one client"));
             foreach (var (parameters, arguments, doc) in targets)
@@ -1386,7 +1386,7 @@ internal static partial class GesSwiftEmitter
             code.Open($"{access}enum Topic: Int, Sendable {{");
             foreach (var route in end.Topics)
             {
-                code.Line($"/// The topic `{route.Side} {route.Verb} {route.Written} {route.Class}`.");
+                code.Line($"/// The topic `{route.Spelling}`.");
                 code.Line($"case {Case(route.Root)} = {route.Index}");
             }
 
@@ -1550,7 +1550,7 @@ internal static partial class GesSwiftEmitter
         foreach (var (route, name) in end.Incoming)
         {
             var root = roots(route.Type);
-            Case($"A {(root.IsSet ? "message" : "record")} arrived on the route `{route.Side} {route.Verb} {route.Written} {route.Class}`.", $"{Name(GesSchemaPlanner.Camel(name))}({client}{(root.IsSet ? root.Type + ".Case" : root.Type)})");
+            Case($"A {(root.IsSet ? "message" : "record")} arrived on the route `{route.Spelling}`.", $"{Name(GesSchemaPlanner.Camel(name))}({client}{(root.IsSet ? root.Type + ".Case" : root.Type)})");
         }
 
         Case("A tick is complete; the events of its changed members precede it.", $"tick({client}number: Int)");

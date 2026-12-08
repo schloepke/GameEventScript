@@ -1164,7 +1164,7 @@ enum GesCSharpEmitter {
         }
         for route in network.routes {
             code.blank()
-            code.line("/// <summary>The index of the route <c>\(route.side) \(route.verb) \(route.written) \(route.deliveryClass)</c>.</summary>")
+            code.line("/// <summary>The index of the route <c>\(route.spelling)</c>.</summary>")
             code.line("public const int \(route.name) = \(route.index);")
             if route.rateMicroseconds == 0 { continue }
             code.blank()
@@ -1175,7 +1175,7 @@ enum GesCSharpEmitter {
             let publishes = route.verb == "publishes"
             let verb = publishes ? "Publish" : "Send"
             code.blank()
-            code.line("/// <summary>Encodes <paramref name=\"value\"/> into <paramref name=\"buffer\"/> and \(publishes ? "publishes" : "sends") it on the route <c>\(route.side) \(route.verb) \(route.written) \(route.deliveryClass)</c>.</summary>")
+            code.line("/// <summary>Encodes <paramref name=\"value\"/> into <paramref name=\"buffer\"/> and \(publishes ? "publishes" : "sends") it on the route <c>\(route.spelling)</c>.</summary>")
             code.line("/// <param name=\"connection\">The \(route.side)'s connection.</param>")
             code.line("/// <param name=\"value\">The record.</param>")
             code.line("/// <param name=\"buffer\">The buffer the record is encoded into; its <c>MaxByteCount</c> bytes always suffice.</param>")
@@ -1270,7 +1270,7 @@ enum GesCSharpEmitter {
             let root = roots(route.type)
             let publishes = route.verb == "publishes"
             let verb = publishes ? "Publish" : "Send"
-            let what = "<c>\(route.side) \(route.verb) \(route.written) \(route.deliveryClass)</c>"
+            let what = "<c>\(route.spelling)</c>"
             var targets: [(parameters: String, arguments: String, doc: String)] = [("", "", publishes ? "to the subscribed clients" : isClient ? "to the server" : "to every client")]
             if !isClient && !publishes { targets.append((", int client", ", client", "to one client")) }
             for (parameters, arguments, doc) in targets {
@@ -1478,7 +1478,7 @@ enum GesCSharpEmitter {
         code.line("public enum Topic")
         code.open("{")
         for route in end.topics {
-            code.line("/// <summary>The topic <c>\(route.side) \(route.verb) \(route.written) \(route.deliveryClass)</c>.</summary>")
+            code.line("/// <summary>The topic <c>\(route.spelling)</c>.</summary>")
             code.line("\(route.root) = \(route.name),")
         }
         code.close()
@@ -1573,7 +1573,7 @@ enum GesCSharpEmitter {
         for (route, name) in end.incoming {
             let root = roots(route.type)
             method(
-                "A \(root.isSet ? "message" : "record") arrived on the route <c>\(route.side) \(route.verb) \(route.written) \(route.deliveryClass)</c>.",
+                "A \(root.isSet ? "message" : "record") arrived on the route <c>\(route.spelling)</c>.",
                 "On\(name)(\(client)\(eventParameter(root)) value)",
                 "/// <param name=\"value\">The \(root.isSet ? "message, whose record" : "record, which") is valid until the method returns.</param>"
             )

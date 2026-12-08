@@ -473,6 +473,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `throws(GesWireError)`, so callers add `try` (specs/PublicApi.md#handle-api).
 
 ### Fixed
+- Generated documentation of network routes spells each route as its network declares it, including its rate
+  (`server publishes :World latest at most every 50ms`); message sets keep their bare name.
 - `install-swift-tool.sh` builds the Swift `ges` for macOS 15 like the release archives, without the linker warnings
   about the SDK's Swift runtime libraries; the store loader no longer warns about an unused `load` result. The CLI
   package now requires macOS 13 (was 10.15.4), the target of those libraries, so source builds and tests link without

@@ -919,7 +919,7 @@ namespace GameEventScript.Tests.Generator.Network.Wire
         /// <summary>The index of the route <c>client sends Commands reliable</c>.</summary>
         public const int ClientSendsCommands = 0;
 
-        /// <summary>The index of the route <c>server publishes :World latest</c>.</summary>
+        /// <summary>The index of the route <c>server publishes :World latest at most every 50ms</c>.</summary>
         public const int ServerPublishesWorld = 1;
 
         /// <summary>The shortest interval between two updates of the topic <c>:World</c> in microseconds.</summary>
@@ -937,7 +937,7 @@ namespace GameEventScript.Tests.Generator.Network.Wire
         public static GesNetworkSendStatus ClientSendCommands(GesNetworkConnection connection, in global::GameEventScript.Tests.Generator.Network.Wire.Commands value, Span<byte> buffer)
             => connection.Send(ClientSendsCommands, buffer.Slice(0, value.Write(buffer)));
 
-        /// <summary>Encodes <paramref name="value"/> into <paramref name="buffer"/> and publishes it on the route <c>server publishes :World latest</c>.</summary>
+        /// <summary>Encodes <paramref name="value"/> into <paramref name="buffer"/> and publishes it on the route <c>server publishes :World latest at most every 50ms</c>.</summary>
         /// <param name="connection">The server's connection.</param>
         /// <param name="value">The record.</param>
         /// <param name="buffer">The buffer the record is encoded into; its <c>MaxByteCount</c> bytes always suffice.</param>
@@ -1114,7 +1114,7 @@ namespace GameEventScript.Tests.Generator.Network.Wire
             {
             }
 
-            /// <summary>A record arrived on the route <c>server publishes :World latest</c>.</summary>
+            /// <summary>A record arrived on the route <c>server publishes :World latest at most every 50ms</c>.</summary>
             /// <param name="value">The record, which is valid until the method returns.</param>
             void OnWorld(in global::GameEventScript.Tests.Generator.Network.Wire.World value)
             {
@@ -1189,7 +1189,7 @@ namespace GameEventScript.Tests.Generator.Network.Wire
             /// <exception cref="global::System.ArgumentException">The client is not connected to the end.</exception>
             public GesNetworkConnection Connection(int client) => End.Connection(client);
 
-            /// <summary>Encodes a record and publishes it on the route <c>server publishes :World latest</c>, to the subscribed clients.</summary>
+            /// <summary>Encodes a record and publishes it on the route <c>server publishes :World latest at most every 50ms</c>, to the subscribed clients.</summary>
             /// <param name="value">The record.</param>
             /// <returns>The status of <see cref="GesNetworkServerEnd.Publish(int, ReadOnlySpan{byte})"/>.</returns>
             /// <exception cref="GesWireException">A value does not fit its field.</exception>
@@ -1248,7 +1248,7 @@ namespace GameEventScript.Tests.Generator.Network.Wire
             /// <summary>The topics the server publishes.</summary>
             public enum Topic
             {
-                /// <summary>The topic <c>server publishes :World latest</c>.</summary>
+                /// <summary>The topic <c>server publishes :World latest at most every 50ms</c>.</summary>
                 World = ServerPublishesWorld,
             }
 

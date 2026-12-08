@@ -1095,7 +1095,7 @@ enum GesSwiftEmitter {
         for route in network.routes {
             let name = GesSchemaPlanner.camel(route.name)
             code.blank()
-            code.line("/// The index of the route `\(route.side) \(route.verb) \(route.written) \(route.deliveryClass)`.")
+            code.line("/// The index of the route `\(route.spelling)`.")
             code.line("\(access)static let \(name) = \(route.index)")
             if route.rateMicroseconds == 0 { continue }
             code.blank()
@@ -1109,7 +1109,7 @@ enum GesSwiftEmitter {
             let type = root.type
             let write = root.write("value", "buffer")
             code.blank()
-            code.line("/// Encodes a record into a buffer and \(publishes ? "publishes" : "sends") it on the route `\(route.side) \(route.verb) \(route.written) \(route.deliveryClass)`.")
+            code.line("/// Encodes a record into a buffer and \(publishes ? "publishes" : "sends") it on the route `\(route.spelling)`.")
             code.line("/// - Parameters:")
             code.line("///   - value: The record.")
             code.line("///   - connection: The \(route.side)'s connection.")
@@ -1196,7 +1196,7 @@ enum GesSwiftEmitter {
             let root = roots(route.type)
             let publishes = route.verb == "publishes"
             let verb = publishes ? "publish" : "send"
-            let what = "`\(route.side) \(route.verb) \(route.written) \(route.deliveryClass)`"
+            let what = "`\(route.spelling)`"
             var targets: [(parameters: String, arguments: String, doc: String)] = [("", "", publishes ? "to the subscribed clients" : isClient ? "to the server" : "to every client")]
             if !isClient && !publishes { targets.append((", client: Int", ", client: client", "to one client")) }
             for (parameters, arguments, doc) in targets {
@@ -1356,7 +1356,7 @@ enum GesSwiftEmitter {
         code.line("/// The topics the \(end.client ? "client" : "server") publishes.")
         code.open("\(access)enum Topic: Int, Sendable {")
         for route in end.topics {
-            code.line("/// The topic `\(route.side) \(route.verb) \(route.written) \(route.deliveryClass)`.")
+            code.line("/// The topic `\(route.spelling)`.")
             code.line("case \(name(GesSchemaPlanner.camel(route.root))) = \(route.index)")
         }
         code.close()
@@ -1426,7 +1426,7 @@ enum GesSwiftEmitter {
         for (route, name) in end.incoming {
             let root = roots(route.type)
             event(
-                "A \(root.isSet ? "message" : "record") arrived on the route `\(route.side) \(route.verb) \(route.written) \(route.deliveryClass)`.",
+                "A \(root.isSet ? "message" : "record") arrived on the route `\(route.spelling)`.",
                 "\(self.name(GesSchemaPlanner.camel(name)))(\(client)\(root.isSet ? root.type + ".Case" : root.type))"
             )
         }

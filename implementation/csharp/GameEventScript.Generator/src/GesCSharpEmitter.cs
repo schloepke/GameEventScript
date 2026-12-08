@@ -1221,7 +1221,7 @@ internal static partial class GesCSharpEmitter
         foreach (var route in network.Routes)
         {
             code.Blank();
-            code.Line($"/// <summary>The index of the route <c>{route.Side} {route.Verb} {route.Written} {route.Class}</c>.</summary>");
+            code.Line($"/// <summary>The index of the route <c>{route.Spelling}</c>.</summary>");
             code.Line($"public const int {route.Name} = {route.Index};");
             if (route.RateMicroseconds == 0) continue;
             code.Blank();
@@ -1234,7 +1234,7 @@ internal static partial class GesCSharpEmitter
             var publishes = route.Verb == "publishes";
             var verb = publishes ? "Publish" : "Send";
             code.Blank();
-            code.Line($"/// <summary>Encodes <paramref name=\"value\"/> into <paramref name=\"buffer\"/> and {(publishes ? "publishes" : "sends")} it on the route <c>{route.Side} {route.Verb} {route.Written} {route.Class}</c>.</summary>");
+            code.Line($"/// <summary>Encodes <paramref name=\"value\"/> into <paramref name=\"buffer\"/> and {(publishes ? "publishes" : "sends")} it on the route <c>{route.Spelling}</c>.</summary>");
             code.Line($"/// <param name=\"connection\">The {route.Side}'s connection.</param>");
             code.Line($"/// <param name=\"value\">The record.</param>");
             code.Line($"/// <param name=\"buffer\">The buffer the record is encoded into; its <c>MaxByteCount</c> bytes always suffice.</param>");
@@ -1340,7 +1340,7 @@ internal static partial class GesCSharpEmitter
             var root = roots(route.Type);
             var publishes = route.Verb == "publishes";
             var verb = publishes ? "Publish" : "Send";
-            var what = $"<c>{route.Side} {route.Verb} {route.Written} {route.Class}</c>";
+            var what = $"<c>{route.Spelling}</c>";
             var targets = new List<(string Parameters, string Arguments, string Doc)> { ("", "", publishes ? "to the subscribed clients" : isClient ? "to the server" : "to every client") };
             if (!isClient && !publishes) targets.Add((", int client", ", client", "to one client"));
             foreach (var (parameters, arguments, doc) in targets)
@@ -1422,7 +1422,7 @@ internal static partial class GesCSharpEmitter
             code.Open("{");
             foreach (var route in end.Topics)
             {
-                code.Line($"/// <summary>The topic <c>{route.Side} {route.Verb} {route.Written} {route.Class}</c>.</summary>");
+                code.Line($"/// <summary>The topic <c>{route.Spelling}</c>.</summary>");
                 code.Line($"{route.Root} = {route.Name},");
             }
 
@@ -1671,7 +1671,7 @@ internal static partial class GesCSharpEmitter
         {
             var root = roots(route.Type);
             Method(
-                $"A {(root.IsSet ? "message" : "record")} arrived on the route <c>{route.Side} {route.Verb} {route.Written} {route.Class}</c>.",
+                $"A {(root.IsSet ? "message" : "record")} arrived on the route <c>{route.Spelling}</c>.",
                 $"On{name}({client}{EventParameter(root)} value)",
                 $"/// <param name=\"value\">The {(root.IsSet ? "message, whose record" : "record, which")} is valid until the method returns.</param>");
         }

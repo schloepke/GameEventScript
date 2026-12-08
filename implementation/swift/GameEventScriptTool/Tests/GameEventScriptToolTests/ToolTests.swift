@@ -247,7 +247,19 @@ final class ToolTests: XCTestCase {
         XCTAssertEqual(run(["schema", "generate", shared, "--model", "data", "--use-models", "view=Game.View", "--namespace", "Game.Data", "--language", "csharp", "-d", dataDirectory]).code, 0)
         let manifest = try String(contentsOfFile: dataDirectory + "/.ges-generated.json", encoding: .utf8)
         XCTAssertTrue(manifest.contains("\"useModels\": \"Game.View\""), manifest)
-        for malformed in ["view", "view=", "=Game.View"] {
+        // Models at the top level are named unqualified in Swift and in the global namespace in C#.
+        let top = run(["schema", "generate", shared, "--model", "data", "--use-models", "view=", "--namespace", "Data", "--language", "swift"])
+        XCTAssertEqual(top.code, 0, top.error)
+        XCTAssertTrue(top.output.contains("//     Uses the top-level models for :Shape."), top.output)
+        XCTAssertTrue(top.output.contains("public var shape: Shape"), top.output)
+        let global = run(["schema", "generate", shared, "--model", "data", "--use-models", "view=", "--namespace", "Data", "--language", "csharp"])
+        XCTAssertEqual(global.code, 0, global.error)
+        XCTAssertTrue(global.output.contains("public global::Shape Shape { get; set; }"), global.output)
+        let hidden = run(["schema", "generate", shared, "--model", "data", "--use-models", "view=", "--namespace", "View.Data", "--language", "swift"])
+        XCTAssertEqual(hidden.code, 1)
+        XCTAssertTrue(hidden.error.contains("error generate.nameCollision"), hidden.error)
+        XCTAssertEqual(run(["schema", "generate", shared, "--model", "data", "--use-models", "view=", "--language", "swift"]).code, 1)
+        for malformed in ["view", "=Game.View"] {
             XCTAssertEqual(run(["schema", "generate", shared, "--model", "data", "--use-models", malformed, "--language", "csharp"]).code, 2, malformed)
         }
         XCTAssertEqual(run(["schema", "generate", shared, "--root", "Data", "--use-models", "view=Game.View", "--language", "csharp"]).code, 2)

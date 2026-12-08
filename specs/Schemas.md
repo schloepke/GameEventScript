@@ -2713,14 +2713,22 @@ declared again, and so is every root of this generation. Generated code names a 
 in C# and `A.B.Name` in Swift, together with its nested types, and declares no type, protocol, handle or tag set for it;
 with `--values` and `--documents` this generation still reads, converts and builds values of the used parts, through
 their initializers, and writes them through their own `ToGesValue` and `ToStoredValue` (Swift `toGesValue()` and
-`toStoredValue()`), so their computed fields keep the other generation's helpers. The other generation must therefore declare `--values` whenever this one does. The header names the
-other namespace and the used parts in ordinal order (`Uses the models in 'A.B' for :Named, :Shape, @Map.`), or says
-`for none of its parts`; the [split](#split-output) manifest names `useModels` and `useModelRoots` only when given.
+`toStoredValue()`), so their computed fields keep the other generation's helpers. The other generation must therefore
+declare `--values` whenever this one does. The header names the other namespace and the used parts in ordinal order
+(`Uses the models in 'A.B' for :Named, :Shape, @Map.`), or says `for none of its parts`; the [split](#split-output)
+manifest names `useModels` and `useModelRoots` only when given.
+
+An empty namespace, `--use-models <group>=`, uses the models of a generation without `--namespace`, whose types stand at
+the top level of the module: Swift names them unqualified (`Name`), C# in the global namespace (`global::Name`), and the
+header says `Uses the top-level models for …`. Within this generation's namespace no declaration of its own can hide a
+used name, since one layout holds both and names each type once. Where this generation's namespace continues the other
+one, the top level included, its next part must not be the name of a type, protocol, handle type or tag set of the other
+generation, which stands beside it (`--namespace View.Data` beside the type `View`).
 
 `--use-models` concerns model code and requires `--model`; wire code with the option, a group without model roots,
-`--bindings` together with it and a malformed value fail with `generate.usage` (the CLI's malformed value with
-`cli.usage`), and the namespace of this generation, or with Swift a type of this generation named like the first part of
-the other namespace, with `generate.nameCollision`. Swift generations of one module need distinct first namespace parts,
+`--bindings` together with it fail with `generate.usage`, and a value without `=` or without a group with `cli.usage`.
+The namespace of this generation, also when both are empty, a namespace part as above, and with Swift a type of this
+generation named like the first part of the other namespace fail with `generate.nameCollision`. Swift generations of one module need distinct first namespace parts,
 or [`--extend-namespace`](#packed-records-and-models). Without the option the generated code is unchanged.
 
 ### Split output

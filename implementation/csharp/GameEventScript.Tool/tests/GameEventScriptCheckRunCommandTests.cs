@@ -525,7 +525,19 @@ public sealed class GameEventScriptCheckRunCommandTests
         StringAssert.Contains(swift.StandardOutput, "public var shape: View.Shape");
         Assert.AreEqual(0, Run("schema", "generate", "s.gess", "--model", "data", "--use-models", "view=Game.View", "--namespace", "Game.Data", "--language", "csharp", "-d", "Data").ExitCode);
         StringAssert.Contains(File.ReadAllText(Path.Combine(_directory, "Data", ".ges-generated.json")), "\"useModels\": \"Game.View\"");
-        foreach (var malformed in new[] { "view", "view=", "=Game.View" })
+        // Models at the top level are named unqualified in Swift and in the global namespace in C#.
+        var top = Run("schema", "generate", "s.gess", "--model", "data", "--use-models", "view=", "--namespace", "Data", "--language", "swift");
+        Assert.AreEqual(0, top.ExitCode, top.StandardError);
+        StringAssert.Contains(top.StandardOutput, "//     Uses the top-level models for :Shape.");
+        StringAssert.Contains(top.StandardOutput, "public var shape: Shape");
+        var global = Run("schema", "generate", "s.gess", "--model", "data", "--use-models", "view=", "--namespace", "Data", "--language", "csharp");
+        Assert.AreEqual(0, global.ExitCode, global.StandardError);
+        StringAssert.Contains(global.StandardOutput, "public global::Shape Shape { get; set; }");
+        var hidden = Run("schema", "generate", "s.gess", "--model", "data", "--use-models", "view=", "--namespace", "View.Data", "--language", "swift");
+        Assert.AreEqual(1, hidden.ExitCode);
+        StringAssert.Contains(hidden.StandardError, "error generate.nameCollision");
+        Assert.AreEqual(1, Run("schema", "generate", "s.gess", "--model", "data", "--use-models", "view=", "--language", "swift").ExitCode);
+        foreach (var malformed in new[] { "view", "=Game.View" })
         {
             Assert.AreEqual(2, Run("schema", "generate", "s.gess", "--model", "data", "--use-models", malformed, "--language", "csharp").ExitCode);
         }

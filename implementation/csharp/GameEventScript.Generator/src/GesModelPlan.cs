@@ -555,7 +555,7 @@ internal static partial class GesModelPlanner
             foreach (var name in layout.SharedTagSets) shared.Add(":" + name);
             foreach (var handle in layout.Handles)
                 if (handle.Shared) shared.Add("@" + handle.Name);
-            text.Append("//     Uses the models in '").Append(used).Append("' for ").Append(shared.Count == 0 ? "none of its parts" : string.Join(", ", shared)).Append(".\n");
+            text.Append(used.Length == 0 ? "//     Uses the top-level models for " : "//     Uses the models in '" + used + "' for ").Append(shared.Count == 0 ? "none of its parts" : string.Join(", ", shared)).Append(".\n");
         }
 
         text.Append("// </auto-generated>\n");

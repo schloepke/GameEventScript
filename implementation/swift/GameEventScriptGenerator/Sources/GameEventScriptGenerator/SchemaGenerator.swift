@@ -235,7 +235,18 @@ public enum GesSchemaGenerator {
             )
         }
         layout.usedModels = useModels
-        GesModelLayoutBuilder.share(&layout, try GesModelLayoutBuilder.build(set, roots: options.useModelRoots, messageSuffix: options.messageSuffix))
+        let otherLayout = try GesModelLayoutBuilder.build(set, roots: options.useModelRoots, messageSuffix: options.messageSuffix)
+        GesModelLayoutBuilder.share(&layout, otherLayout)
+        // Where this namespace continues the other one, at the top level too, its next component must not take the name of a
+        // type there, which the other generation declares beside it.
+        var common = 0
+        while common < other.count && common < space.count && other[common] == space[common] { common += 1 }
+        if common == other.count && common < space.count && GesModelPlanner.topLevel(otherLayout, swift: swift).contains(space[common]) {
+            throw GesGeneratorError(
+                GesGeneratorError.nameCollision,
+                "The namespace '\(options.namespace)' of this generation continues the namespace of the used models with '\(space[common])', the name of a type there."
+            )
+        }
         // Swift names a type of the other namespace from within this one by the namespace's first component, which a type of
         // this generation must not hide; C# writes `global::`.
         if swift, let first = other.first {

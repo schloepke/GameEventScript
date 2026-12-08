@@ -298,7 +298,16 @@ public static class GesSchemaGenerator
                 GesGeneratorException.NameCollision,
                 $"The used models live in the namespace of this generation ('{options.Namespace}'); each generation of a module needs a namespace of its own.");
         layout.UsedModels = options.UseModels;
-        GesModelLayoutBuilder.Share(layout, GesModelLayoutBuilder.Build(set, options.UseModelRoots, options.MessageSuffix));
+        var otherLayout = GesModelLayoutBuilder.Build(set, options.UseModelRoots, options.MessageSuffix);
+        GesModelLayoutBuilder.Share(layout, otherLayout);
+        // Where this namespace continues the other one, at the top level too, its next component must not take the name of a
+        // type there, which the other generation declares beside it.
+        var common = 0;
+        while (common < other.Count && common < space.Count && other[common] == space[common]) common++;
+        if (common == other.Count && common < space.Count && GesModelPlanner.TopLevel(otherLayout, swift).Contains(space[common]))
+            throw new GesGeneratorException(
+                GesGeneratorException.NameCollision,
+                $"The namespace '{options.Namespace}' of this generation continues the namespace of the used models with '{space[common]}', the name of a type there.");
         // Swift names a type of the other namespace from within this one by the namespace's first component, which a type of
         // this generation must not hide; C# writes `global::`.
         if (swift && other.Count > 0)

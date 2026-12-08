@@ -58,8 +58,8 @@ extension ToolHelp {
           --models <namespace>      Share the packed types of the model code in that namespace ("" for the global one) and
                                     convert wire records directly to and from the models of their schemas; only wire code.
           --use-models <group>=<namespace>
-                                    Use the models that the generation of the model group in that namespace ("" for the global
-                                    one) declares alike, instead of generating them again; only model code, without --bindings.
+                                    Use the models that the generation of the model group in that namespace (empty for the top
+                                    level) declares alike, instead of generating them again; only model code, without --bindings.
           -d, --out-dir <dir>       Write the code as several files into a directory that generate owns, with a manifest.
           --split <kind>            With --out-dir, one file per declaration (schema, the default) or per schema file (file).
           --check                   Compare the generated code with the output file or directory instead of writing it;
@@ -204,7 +204,7 @@ extension Tool {
         if models != nil && modelGroup != nil { throw ToolError.usage("--models concerns wire code, not --model.") }
         if useModels != nil && modelGroup == nil { throw ToolError.usage("--use-models concerns model code and requires --model.") }
         let usedModels = useModels?.firstIndex(of: "=").map { (group: String(useModels![..<$0]), space: String(useModels![useModels!.index(after: $0)...])) }
-        if useModels != nil && (usedModels?.group.isEmpty != false || usedModels?.space.isEmpty != false) { throw ToolError.usage("--use-models is written group=namespace.") }
+        if useModels != nil && usedModels?.group.isEmpty != false { throw ToolError.usage("--use-models is written group=namespace.") }
         if command == "generate" && language != "csharp" && language != "swift" { throw ToolError.usage("generate requires --language csharp or --language swift.") }
         if extendNamespace != nil && language != "swift" {
             throw ToolError.usage("--extend-namespace concerns Swift, whose namespaces are enums; C# merges namespaces.")

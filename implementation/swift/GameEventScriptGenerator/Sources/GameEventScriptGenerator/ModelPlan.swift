@@ -427,7 +427,7 @@ enum GesModelPlanner {
             for name in layout.sharedTagSets { shared.insert(":" + name) }
             for handle in layout.handles where handle.shared { shared.insert("@" + handle.name) }
             let names = shared.sorted(by: GesSchemaLayoutBuilder.ordinal)
-            text += "//     Uses the models in '\(used)' for \(names.isEmpty ? "none of its parts" : names.joined(separator: ", ")).\n"
+            text += (used.isEmpty ? "//     Uses the top-level models for " : "//     Uses the models in '\(used)' for ") + "\(names.isEmpty ? "none of its parts" : names.joined(separator: ", ")).\n"
         }
         text += "// </auto-generated>\n"
         return text

@@ -63,8 +63,8 @@ Options:
   --models <namespace>      Share the packed types of the model code in that namespace ("" for the global one) and
                             convert wire records directly to and from the models of their schemas; only wire code.
   --use-models <group>=<namespace>
-                            Use the models that the generation of the model group in that namespace ("" for the global
-                            one) declares alike, instead of generating them again; only model code, without --bindings.
+                            Use the models that the generation of the model group in that namespace (empty for the top
+                            level) declares alike, instead of generating them again; only model code, without --bindings.
   -d, --out-dir <dir>       Write the code as several files into a directory that generate owns, with a manifest.
   --split <kind>            With --out-dir, one file per declaration (schema, the default) or per schema file (file).
   --check                   Compare the generated code with the output file or directory instead of writing it;
@@ -206,7 +206,7 @@ Options:
         if (stores && modelGroup is null) return UsageError("--stores concerns model code and requires --model.");
         if (models is not null && modelGroup is not null) return UsageError("--models concerns wire code, not --model.");
         if (useModels is not null && modelGroup is null) return UsageError("--use-models concerns model code and requires --model.");
-        if (useModels is not null && (useModels.IndexOf('=') <= 0 || useModels.EndsWith('='))) return UsageError("--use-models is written group=namespace.");
+        if (useModels is not null && useModels.IndexOf('=') <= 0) return UsageError("--use-models is written group=namespace.");
         if (command == "generate" && language is not ("csharp" or "swift")) return UsageError("generate requires --language csharp or --language swift.");
         if (extendNamespace is not null && language != "swift") return UsageError("--extend-namespace concerns Swift, whose namespaces are enums; C# merges namespaces.");
         if (schemaSet is not null && useSchemaSet is not null) return UsageError("--schemas declares a schema set and --use-schemas uses another one; give one of them.");

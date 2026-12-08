@@ -34,6 +34,7 @@ GENERATED_CSHARP = ROOT / "implementation/csharp/GameEventScript.Generator/tests
 ROLES = ROOT / "conformance/fixtures/SchemaGeneration/roles"
 ROLE_FILES = ["World.gess", "Panels.gess", "View.gess"]
 PACKED = ROOT / "conformance/fixtures/SchemaGeneration/packed.gess"
+SHARED = ROOT / "conformance/fixtures/SchemaGeneration/sharedmodels.gess"
 # Split wire code in a namespace beside split models in the global namespace, which share packed types and convert directly:
 # their extensions must stand at file scope, and a wire record and a model of one name must not hide each other.
 # A second wire generation, split by schema, shares the same models: each declares the wire members of a shared packed
@@ -58,7 +59,10 @@ HIDING = (("HidingPrefix", ((["--model", "packed"], "Cell"),
                             (["--model", "packed"], "Shared"),
                             (["--wire", "packed", "--models", "Shared"], "Net.Shared"))),
           ("HidingGlobal", ((["--model", "packed"], ""),
-                            (["--wire", "packed", "--models", ""], "Wire.Cell"))))
+                            (["--wire", "packed", "--models", ""], "Wire.Cell"))),
+          # Models at the top level of a module, whose parts a model generation in a namespace uses unqualified.
+          ("SharedTop", ((["--model", "view", "--values"], "", SHARED),
+                         (["--model", "data", "--documents", "--use-models", "view="], "SharedTop", SHARED))))
 # Split output of the role fixture: each split once for wire code and once for models, so that the files of one generation
 # reach each other's types and helpers and the shared file declares the namespace, nested for two of them.
 SPLITS = (("schema", ["--wire", "world", "--param", "worldWidth=2000m", "--values"], "SchemaSplit.Wire"),
@@ -638,12 +642,13 @@ def main():
         if renamed != suffixed["Msg", language]:
             mismatches.append(f"{language}: the generations with the suffixes Message and Msg differ beyond the message type names")
     for target, generations in HIDING:
-        for index, (selection, space) in enumerate(generations):
+        for index, (selection, space, *source) in enumerate(generations):
+            schema = source[0] if source else PACKED
             (WORK / "swift/Sources" / target).mkdir(parents=True, exist_ok=True)
-            run = subprocess.run(["dotnet", str(CSHARP_CLI), "schema", "generate", PACKED.name, *selection, "--language", "swift", "--namespace", space,
-                                  "--access", "internal", "-o", str(WORK / "swift/Sources" / target / f"Generation{index}.swift")], cwd=PACKED.parent, capture_output=True, check=False)
+            run = subprocess.run(["dotnet", str(CSHARP_CLI), "schema", "generate", schema.name, *selection, "--language", "swift", "--namespace", space,
+                                  "--access", "internal", "-o", str(WORK / "swift/Sources" / target / f"Generation{index}.swift")], cwd=schema.parent, capture_output=True, check=False)
             if run.returncode != 0:
-                raise SystemExit(f"The packed fixture does not generate for {target}: {run.stderr.decode('utf-8', 'replace').strip()}")
+                raise SystemExit(f"The fixture {schema.name} does not generate for {target}: {run.stderr.decode('utf-8', 'replace').strip()}")
     (csharp / "Harness.cs").write_text(csharp_program(entries), encoding="utf-8")
     (csharp / "Harness.csproj").write_text(f"""<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
@@ -688,6 +693,11 @@ let package = Package(
         ),
         .target(
             name: "HidingGlobal",
+            dependencies: [.product(name: "GameEventScriptRuntime", package: "GameEventScriptRuntime")],
+            swiftSettings: [.unsafeFlags(["-warnings-as-errors"])]
+        ),
+        .target(
+            name: "SharedTop",
             dependencies: [.product(name: "GameEventScriptRuntime", package: "GameEventScriptRuntime")],
             swiftSettings: [.unsafeFlags(["-warnings-as-errors"])]
         ),

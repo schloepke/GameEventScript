@@ -20,6 +20,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import time
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "conformance/runner"))
@@ -516,6 +517,20 @@ def self_test():
     print("Generated schema controls passed.")
 
 
+def remove_work():
+    """Removes the previous workspace; a build service that still finishes writing into it gets a few more tries."""
+    for attempt in range(5):
+        if not WORK.exists():
+            return
+        try:
+            shutil.rmtree(WORK)
+            return
+        except OSError:
+            if attempt == 4:
+                raise
+            time.sleep(1 + attempt)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--self-test", action="store_true", help="only check the comparison with negative controls")
@@ -523,8 +538,7 @@ def main():
     if args.self_test:
         self_test()
         return 0
-    if WORK.exists():
-        shutil.rmtree(WORK)
+    remove_work()
     csharp, swift = WORK / "csharp", WORK / "swift/Sources/Harness"
     csharp.mkdir(parents=True)
     swift.mkdir(parents=True)

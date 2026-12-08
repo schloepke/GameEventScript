@@ -194,6 +194,10 @@ and ANSI text preservation.
 ```
 
 ```highlight
+{"name":"schema shared constant","language":"gess","source":"shared constant $cap be 3\nshared schema :S as { n: :Number }\n","expect":[{"text":"shared","occurrence":0,"kind":"keyword"},{"text":"constant","kind":"keyword"},{"text":"$cap","kind":"constant"},{"text":"shared","occurrence":1,"kind":"keyword"}],"diagnostics":[{"code":"schema.syntax","text":"s","occurrence":3}]}
+```
+
+```highlight
 {"name":"schema network routes","language":"gess","source":"wire schema :World as { tick: :Boolean }\nwire messages Commands as (Move)\nmessage Move()\nnetwork :Game as {\n  client sends Commands reliable\n  server publishes :World latest at most every 50ms\n  server sends :World bulk\n}\n","expect":[{"text":"network","kind":"keyword"},{"text":":Game","kind":"type"},{"text":"client","kind":"keyword"},{"text":"sends","occurrence":0,"kind":"keyword"},{"text":"reliable","kind":"keyword"},{"text":"server","occurrence":0,"kind":"keyword"},{"text":"publishes","kind":"keyword"},{"text":":World","occurrence":1,"kind":"type"},{"text":"latest","kind":"keyword"},{"text":"at","kind":"keyword"},{"text":"most","kind":"keyword"},{"text":"every","kind":"keyword"},{"text":"50ms","kind":"number"},{"text":"bulk","kind":"keyword"}],"diagnostics":[]}
 ```
 

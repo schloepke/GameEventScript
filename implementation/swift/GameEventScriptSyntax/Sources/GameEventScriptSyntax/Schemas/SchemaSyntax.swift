@@ -455,6 +455,8 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     @_spi(Syntax) public var computed: [GesSchemaFieldSyntax] = []
     /// An abstract schema only lends its fields with `with`.
     @_spi(Syntax) public var isAbstract = false
+    /// A shared constant is visible in every source of its schema set.
+    @_spi(Syntax) public var isShared = false
     /// A packed schema is one machine word.
     @_spi(Syntax) public var isPacked = false
     /// The width of a schema written `packed(width)`, 8, 16, 32 or 64; 0 otherwise.

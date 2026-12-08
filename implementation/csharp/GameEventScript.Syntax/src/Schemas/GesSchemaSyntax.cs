@@ -390,6 +390,9 @@ internal sealed class GesSchemaDeclarationSyntax
     // An abstract schema only lends its fields with `with`.
     internal bool Abstract { get; set; }
 
+    // A shared constant is visible in every source of its schema set.
+    internal bool Shared { get; set; }
+
     // A packed schema is one machine word; its width is 8, 16, 32 or 64 when written as `packed(width)`, else 0.
     internal bool Packed { get; set; }
 

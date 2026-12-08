@@ -11,6 +11,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- Shared schema constants: `shared constant $name be literal` declares a constant once for every `.gess` source of a
+  set. A file constant with a shared constant's name, and two shared constants of one name, are `schema.duplicateName`;
+  the error of a repeated constant also names the other declaration (`GesSchemaException.Other`, Swift
+  `GesSchemaError.other`). The canonical form, the hash and generated code are those of the literal.
 - Model answers: a resolver may answer a generated model itself (`GesHandleResolveCall.SetState(IGesModel)`, Swift
   `setState(_:version:)` with a `GesModel`); after checking the schema name and hash the host trusts its value and skips
   the field check, so an answer costs about half of a Record answer. `GesHostBuilder.WithModelChecks()` (Swift

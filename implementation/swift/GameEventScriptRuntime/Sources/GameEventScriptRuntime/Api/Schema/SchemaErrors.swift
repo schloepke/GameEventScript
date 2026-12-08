@@ -14,6 +14,9 @@ public struct GesSchemaError: Error, Sendable, Equatable {
     public let column: Int
     /// Informative text, not a portable comparison value.
     public let message: String
+    /// The other declaration a conflict involves, such as the first of two shared constants of one name, or `nil`; its
+    /// `moduleName` is empty.
+    public internal(set) var other: GesSourceLocation? = nil
 }
 
 /// A value that cannot be encoded, or data that is not a valid encoding. The error names the field path and holds no value

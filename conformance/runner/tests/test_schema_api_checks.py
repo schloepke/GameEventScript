@@ -4,7 +4,7 @@ import copy
 import unittest
 from pathlib import Path
 from core.corpus import InvalidDocument, read_corpus
-from checks.schema_api_checks import compare, prepare
+from checks.schema_api_checks import SCHEMA_CODE, DOCUMENT_CODE, compare, positioned, prepare
 
 
 class SchemaApiExternalInputTests(unittest.TestCase):
@@ -24,6 +24,21 @@ class SchemaApiExternalInputTests(unittest.TestCase):
         self.assertEqual('a', request['failingField'])
         self.assertEqual(['pos'], prepare(self.cases['external-value-nested'])['externalFields'])
         self.assertTrue(prepare(self.cases['external-baseline-delta'])['baselineExternal'])
+
+    def test_a_schema_error_may_name_its_source_and_the_other_declaration(self):
+        other = {'source': 'schema0.gess', 'line': 1, 'column': 1}
+        positioned({'code': 'schema.duplicateName', 'source': 'schema1.gess', 'other': other}, SCHEMA_CODE, located=True)
+        for wrong in [{'source': 'schema0.gess'}, {**other, 'path': 'x'}, {**other, 'line': -1}, {**other, 'source': ''}]:
+            with self.assertRaises(InvalidDocument):
+                positioned({'code': 'schema.duplicateName', 'other': wrong}, SCHEMA_CODE, located=True)
+        with self.assertRaises(InvalidDocument):
+            positioned({'code': 'document.syntax', 'source': 'a.gesd'}, DOCUMENT_CODE)
+        case = self.cases['error-shared-constant-twice']
+        error = case.expected['schema']['error']
+        self.assertEqual('passed', compare(case, {'status': 'ok', 'schema': {'error': {**error, 'message': 'extra'}}})[0])
+        moved = {**error, 'other': {**error['other'], 'line': 2}}
+        self.assertEqual('failed', compare(case, {'status': 'ok', 'schema': {'error': moved}})[0])
+        self.assertEqual('failed', compare(case, {'status': 'ok', 'schema': {'error': {k: v for k, v in error.items() if k != 'other'}}})[0])
 
     def test_only_records_can_be_external(self):
         number = {'type': ':Number.int64', 'value': '7'}

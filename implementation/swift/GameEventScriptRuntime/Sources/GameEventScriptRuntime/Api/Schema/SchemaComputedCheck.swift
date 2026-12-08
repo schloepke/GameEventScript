@@ -277,7 +277,7 @@ extension GesFileScope {
         case .boolean:
             return Checked(node: GesComputedNode(.literal, .boolean, literal: .of(boolean: syntax.boolean)))
         case .constant:
-            guard let constant = constants[syntax.name] else { throw error(Code.unknownName, syntax.offset, "Constant '$\(syntax.name)' is not declared in this file.") }
+            guard let constant = constants[syntax.name] else { throw error(Code.unknownName, syntax.offset, "Constant '$\(syntax.name)' is neither declared in this file nor shared.") }
             return Checked(node: Self.literal(constant.value, constant.unit, constant.isPercent))
         case .name:
             return try name(syntax, context)

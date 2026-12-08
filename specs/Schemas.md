@@ -76,7 +76,7 @@ packed      = "packed" [ "(" ( "8" | "16" | "32" | "64" ) ")" ]
 tagsdecl    = "tags" ":" TypeName "as" tagset
 roles       = role [ role ]
 role        = ( "wire" | "model" ) [ "(" LowerName ")" ]
-constant    = "constant" "$" ConstantName "be" literal
+constant    = [ "shared" ] "constant" "$" ConstantName "be" literal
 parameter   = "parameter" LowerName ":" ( ":Number" | ":Percentage" | quantity )
 schema      = "schema" ":" TypeName "as" "{" { field | let | with } "}"
 with        = "with" ":" TypeName [ "all" "optional" ] [ "without" "(" LowerName { "," LowerName } ")" ]
@@ -197,6 +197,10 @@ A source is a sequence of declarations in any order; a reference may come before
 
 - **`constant $name be literal`** names one value of this file. It is replaced where it is used
   and leaves no trace in the [canonical form](#canonical-form).
+- **`shared constant $name be literal`** names one value of every file of the set: each file uses it like a constant of
+  its own, so `$maxWeight` declared once can bound fields in several files. Like a file constant it is replaced where it
+  is used, so the canonical form, the hash and [generated code](#tools) are those of the literal written in its place.
+  *Since: Unreleased.*
 - **`parameter name: kind`** names a value that is supplied at [binding](#binding), with its
   kind and unit and no other constraint. It serves only as a bound of a range in this file. A
   parameter that a root does not reach is not part of that root.
@@ -312,7 +316,7 @@ schema :World_Bot as { id: :Number integer between 0 and 255 key }
   there and is no root of that group, so generating the group pulls in nothing else of the root's own group.
 - A declaration takes at most one `wire` and one `model` role, so `wire(world) model(view) schema :Arena` and
   `wire model messages Orders` are both. A model root is a schema or message set; a message is a model part only, reached
-  through a model set. A role on a constant or a parameter, `model` on a message, a word in the place of a role that is neither `wire` nor `model`, and a group that is no
+  through a model set. A role on a constant, shared or not, or a parameter, `model` on a message, a word in the place of a role that is neither `wire` nor `model`, and a group that is no
   `LowerName` are `schema.invalidRole`; a second `wire` or `model` role is `schema.duplicateRole`.
 - **A wire root must be encodable.** Reading the sources reports `schema.notEncodable` for a wire root that reaches a
   document-only type, as far as it is decided without parameter values: the conditions and the order of
@@ -1176,15 +1180,17 @@ Together, the type and the constraints decide a field's [encoding](#field-encodi
   a reader keep their running lists without allocating; deeper lists are
   `schema.notEncodable`.
 - A [computed field](#computed-fields) is derived from the other fields and is never encoded.
-- Constants and parameters are visible only in the file that declares them, and lets only in their schema. Schema,
-  message and message set names are visible across all sources.
+- Constants and parameters are visible only in the file that declares them, and lets only in their schema. Shared
+  constants, schema, message and message set names are visible across all sources.
 - A `max` is positive.
 - A position relative to something else, such as a carrier, is a schema of its own
   with its own bounds.
 - Names are unique: declarations of schemas, tag sets and networks together, of messages and message sets together,
-  of constants and parameters per file, fields and lets within a schema, a let and the parameters of its file, arguments within a
+  of constants and parameters per file, of shared constants across all sources, fields and lets within a schema, a let and the parameters of its file, arguments within a
   message or within a message set's parameters, axes within a block, tags within a set or Flags, members within a message set. A Message's labels and their order are part of its
-  signature, as everywhere in GES.
+  signature, as everywhere in GES. A file constant cannot take the name of a shared constant of another file, so a
+  name never means two values. The error of a repeated constant is at the later declaration, that of a file constant
+  with a shared constant's name at the file constant; both also name the other declaration (see [source errors](#source-errors)).
 
 ### Encodable and document-only types
 
@@ -1212,7 +1218,9 @@ be encoded; binding a schema that reaches another type for encoding fails with
 ### Source errors
 
 Source errors use the phase `schema` with line and column, in the manner of
-[document errors](Documents.md#errors):
+[document errors](Documents.md#errors). An error between two declarations, a repeated constant or a file constant that
+takes a shared constant's name, also names the source, line and column of the other declaration. *Since: Unreleased —
+the other declaration.*
 
 | Code | Condition |
 | --- | --- |

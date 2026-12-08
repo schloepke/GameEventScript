@@ -512,7 +512,7 @@ extension GesFileScope {
     private func rateMicroseconds(_ value: GesSchemaValueSyntax) throws -> Int64 {
         var literal = value
         if !value.constant.isEmpty {
-            guard let constant = constants[value.constant] else { throw error(Code.unknownName, value.offset, "Constant '$\(value.constant)' is not declared in this file.") }
+            guard let constant = constants[value.constant] else { throw error(Code.unknownName, value.offset, "Constant '$\(value.constant)' is neither declared in this file nor shared.") }
             literal = constant
         }
         if literal.unit != .second || literal.isPercent { throw error(Code.invalidRoute, value.offset, "A rate is a time quantity.") }

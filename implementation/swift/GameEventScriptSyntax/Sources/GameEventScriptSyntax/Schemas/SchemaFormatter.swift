@@ -13,7 +13,7 @@
             role("wire", declaration.wireGroup, &output)
             role("model", declaration.modelGroup, &output)
             switch declaration.kind {
-            case .constant: output += "constant $\(declaration.name) be \(declaration.value!.text)\n"
+            case .constant: output += (declaration.isShared ? "shared " : "") + "constant $\(declaration.name) be \(declaration.value!.text)\n"
             case .parameter:
                 output += "parameter \(declaration.name): "
                 type(declaration.type!, &output, "")

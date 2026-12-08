@@ -66,6 +66,18 @@
             wordOffset = position
             written = word()
         }
+        // `shared constant` makes a constant visible in every source of the schema set.
+        var isShared = false
+        if written == "shared" && position < bytes.count && (bytes[position] == 32 || bytes[position] == 9) {
+            if wire != nil || model != nil {
+                throw Failure(offset: offset, message: "Only a schema, message or message set can be a root.", code: Code.invalidRole)
+            }
+            isShared = true
+            skipSpaces()
+            wordOffset = position
+            written = word()
+            if written != "constant" { throw Failure(offset: wordOffset, message: "Expected 'constant' after 'shared'.") }
+        }
         var isAbstract = false
         if written == "abstract" && position < bytes.count && (bytes[position] == 32 || bytes[position] == 9) {
             if wire != nil || model != nil {
@@ -118,6 +130,7 @@
         }
         var result = try declaration(offset: offset, wordOffset: wordOffset, word: written)
         result.isAbstract = isAbstract
+        result.isShared = isShared
         result.isPacked = isPacked
         result.packedWidth = packedWidth
         result.packedOffset = packedOffset
@@ -131,7 +144,7 @@
         if position < bytes.count && bytes[position] == 40 { return true }
         let start = position
         skipSpaces()
-        let role = position > start && (atWord("schema") || atWord("message") || atWord("messages") || atWord("abstract") || atWord("packed") || atWord("projection"))
+        let role = position > start && (atWord("schema") || atWord("message") || atWord("messages") || atWord("abstract") || atWord("packed") || atWord("shared") || atWord("projection"))
         position = start
         return role
     }

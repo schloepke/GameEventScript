@@ -105,6 +105,21 @@ final class ToolTests: XCTestCase {
         XCTAssertEqual(result.output, "")
     }
 
+    func testSchemaSharedConstantsSpanFiles() throws {
+        let limits = try file("limits.gess", "shared   constant $cap be 7\nconstant $local be 1\n")
+        let box = try file("box.gess", "schema :Crate as { n: :Number integer between 0 and $cap }\n")
+        let clash = try file("clash.gess", "constant $cap be 3\n")
+        let format = run(["schema", "format", limits])
+        XCTAssertEqual(format.code, 0, format.error)
+        XCTAssertEqual(format.output, "shared constant $cap be 7\nconstant $local be 1\n")
+        let hash = run(["schema", "hash", limits, box, "--root", "Crate"])
+        XCTAssertEqual(hash.code, 0, hash.error)
+        let failed = run(["schema", "hash", limits, box, clash, "--root", "Crate"])
+        XCTAssertEqual(failed.code, 1)
+        XCTAssertTrue(failed.error.contains("clash.gess(1,1): error schema.duplicateName: Constant 'cap' shadows the shared constant at "), failed.error)
+        XCTAssertTrue(failed.error.contains("limits.gess(1,1)."), failed.error)
+    }
+
     func testSchemaFormatBreaksLongUnions() throws {
         let source = try file(
             "union.gess",

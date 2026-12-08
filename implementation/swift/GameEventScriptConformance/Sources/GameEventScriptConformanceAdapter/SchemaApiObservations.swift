@@ -65,7 +65,9 @@ enum SchemaApiObservations {
                 }
             }
         } catch let error as GesSchemaError {
-            return ["status": "ok", "schema": ["error": ["code": error.code, "line": error.line, "column": error.column]]]
+            var reported: [String: Any] = ["code": error.code, "line": error.line, "column": error.column, "source": error.sourceName]
+            if let other = error.other { reported["other"] = ["source": other.sourceName, "line": other.line ?? 0, "column": other.column ?? 0] }
+            return ["status": "ok", "schema": ["error": reported]]
         }
         return ["status": "ok", "schema": result]
     }

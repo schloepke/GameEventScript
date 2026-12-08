@@ -538,7 +538,7 @@ internal sealed partial class GesFileScope
     {
         var literal = value;
         if (value.Constant.Length > 0 && !_constants.TryGetValue(value.Constant, out literal!))
-            throw Error(Code.UnknownName, value.Offset, $"Constant '${value.Constant}' is not declared in this file.");
+            throw Error(Code.UnknownName, value.Offset, $"Constant '${value.Constant}' is neither declared in this file nor shared.");
         if (literal.Unit != GesQuantityUnit.UnitSecond || literal.IsPercent)
             throw Error(Code.InvalidRoute, value.Offset, "A rate is a time quantity.");
         var significand = literal.Value.Significand;

@@ -260,11 +260,13 @@ public sealed class GesSchemaSet
 
         var tagSets = new Dictionary<string, GesSchemaDeclarationSyntax>(StringComparer.Ordinal);
         var networkNames = new HashSet<string>(StringComparer.Ordinal);
+        var shared = new Dictionary<string, (GesFileScope Scope, GesSchemaDeclarationSyntax Declaration)>(StringComparer.Ordinal);
         foreach (var file in files)
         {
-            file.DeclareNames(_declarations, _messages, _ordered, tagSets, networkNames, _handles, _orderedHandles);
+            file.DeclareNames(_declarations, _messages, _ordered, tagSets, networkNames, _handles, _orderedHandles, shared);
             foreach (var name in tagSets.Keys) _tagSetSources.TryAdd(name, file.SourceName);
         }
+        foreach (var file in files) file.ShareConstants(shared);
         foreach (var file in files) file.ResolveHandles(_declarations);
         var handleTypes = new List<GesHandleType>();
         foreach (var handle in _orderedHandles)
@@ -583,7 +585,11 @@ internal sealed partial class GesFileScope
 {
     private readonly GesSchemaSource _source;
     private readonly GesSchemaSourceSyntax _syntax;
+    // The constants this source sees: its own and, once the set is declared, the shared constants of the other sources.
     private readonly Dictionary<string, GesSchemaValueSyntax> _constants = new(StringComparer.Ordinal);
+
+    // The constants this source declares, for the first location of a repeated name.
+    private readonly Dictionary<string, GesSchemaDeclarationSyntax> _ownConstants = new(StringComparer.Ordinal);
     private readonly List<GesResolvedDeclaration> _own = [];
     private Dictionary<string, GesSchemaDeclarationSyntax> _tagSets = new(StringComparer.Ordinal);
     private readonly List<GesSchemaDeclarationSyntax> _networks = [];
@@ -606,10 +612,35 @@ internal sealed partial class GesFileScope
 
     internal string SourceName => _source.Name;
 
-    internal GesSchemaException Error(string code, int offset, string message)
+    internal GesSchemaException Error(string code, int offset, string message, GesSourceLocation? other = null)
     {
         var (line, column) = GesDocumentSyntax.Location(_syntax.Text, offset);
-        return new GesSchemaException(code, _source.Name, line, column, message);
+        return new GesSchemaException(code, _source.Name, line, column, message, other);
+    }
+
+    // Where a declaration of this source starts, as the other location of a conflict.
+    internal GesSourceLocation Location(int offset)
+    {
+        var (line, column) = GesDocumentSyntax.Location(_syntax.Text, offset);
+        return new GesSourceLocation(_source.Name, line, column, ModuleName: "");
+    }
+
+    private static string Place(GesSourceLocation location) => $"{location.SourceName}({location.Line},{location.Column})";
+
+    // Makes the shared constants of the other sources visible here; a constant of this source must not shadow one.
+    internal void ShareConstants(Dictionary<string, (GesFileScope Scope, GesSchemaDeclarationSyntax Declaration)> shared)
+    {
+        foreach (var declaration in _syntax.Declarations)
+        {
+            if (declaration.Kind == GesSchemaDeclarationKind.Constant && shared.TryGetValue(declaration.Name, out var other) && other.Scope != this)
+            {
+                var location = other.Scope.Location(other.Declaration.Offset);
+                throw Error(Code.DuplicateName, declaration.Offset, $"Constant '{declaration.Name}' shadows the shared constant at {Place(location)}.", location);
+            }
+        }
+
+        foreach (var (name, (scope, declaration)) in shared)
+            if (scope != this) _constants.Add(name, declaration.Value!);
     }
 
     internal void DeclareNames(
@@ -619,7 +650,8 @@ internal sealed partial class GesFileScope
         Dictionary<string, GesSchemaDeclarationSyntax> tagSets,
         HashSet<string> networks,
         Dictionary<string, GesResolvedHandle> handles,
-        List<GesResolvedHandle> orderedHandles)
+        List<GesResolvedHandle> orderedHandles,
+        Dictionary<string, (GesFileScope Scope, GesSchemaDeclarationSyntax Declaration)> shared)
     {
         _tagSets = tagSets;
         _handles = handles;
@@ -654,7 +686,21 @@ internal sealed partial class GesFileScope
                     break;
                 }
                 case GesSchemaDeclarationKind.Constant:
-                    if (!_constants.TryAdd(declaration.Name, declaration.Value!)) throw Error(Code.DuplicateName, declaration.Offset, $"Constant '{declaration.Name}' is declared twice.");
+                    if (_ownConstants.TryGetValue(declaration.Name, out var first))
+                    {
+                        var location = Location(first.Offset);
+                        throw Error(Code.DuplicateName, declaration.Offset, $"Constant '{declaration.Name}' is declared twice, first at {Place(location)}.", location);
+                    }
+
+                    if (declaration.Shared && shared.TryGetValue(declaration.Name, out var other))
+                    {
+                        var location = other.Scope.Location(other.Declaration.Offset);
+                        throw Error(Code.DuplicateName, declaration.Offset, $"Shared constant '{declaration.Name}' is declared twice, first at {Place(location)}.", location);
+                    }
+
+                    _ownConstants.Add(declaration.Name, declaration);
+                    _constants.Add(declaration.Name, declaration.Value!);
+                    if (declaration.Shared) shared.Add(declaration.Name, (this, declaration));
                     break;
                 case GesSchemaDeclarationKind.Parameter:
                     if (!Parameters.TryAdd(declaration.Name, declaration.Type!)) throw Error(Code.DuplicateName, declaration.Offset, $"Parameter '{declaration.Name}' is declared twice.");
@@ -1161,7 +1207,7 @@ internal sealed partial class GesFileScope
             if (Parameters.ContainsKey(let.Name)) throw Error(Code.DuplicateName, let.Offset, $"'{let.Name}' is a parameter of this file.");
             var literal = let.Value;
             if (literal.Constant.Length > 0 && !_constants.TryGetValue(literal.Constant, out literal!))
-                throw Error(Code.UnknownName, let.Value.Offset, $"Constant '${let.Value.Constant}' is not declared in this file.");
+                throw Error(Code.UnknownName, let.Value.Offset, $"Constant '${let.Value.Constant}' is neither declared in this file nor shared.");
             var kind = literal.IsPercent ? GesSchemaTypeKind.Percentage : literal.Unit != GesQuantityUnit.UnitNone ? GesSchemaTypeKind.Quantity : GesSchemaTypeKind.Number;
             var resolved = new GesResolvedLet { Name = let.Name, Kind = kind, Unit = literal.Unit, Value = literal.Value, Offset = let.Offset };
             resolved.Integer = GesSchemaBinder.CheckLet(this, resolved);
@@ -1377,7 +1423,7 @@ internal sealed partial class GesFileScope
         }
 
         var literal = value;
-        if (value.Constant.Length > 0 && !_constants.TryGetValue(value.Constant, out literal!)) throw Error(Code.UnknownName, value.Offset, $"Constant '${value.Constant}' is not declared in this file.");
+        if (value.Constant.Length > 0 && !_constants.TryGetValue(value.Constant, out literal!)) throw Error(Code.UnknownName, value.Offset, $"Constant '${value.Constant}' is neither declared in this file nor shared.");
         if (literal.Unit != unit || literal.IsPercent != percentage) throw Error(Code.UnitMismatch, value.Offset, "A value has another unit than its field.");
         return new GesResolvedValue { Value = literal.Value, Offset = value.Offset };
     }

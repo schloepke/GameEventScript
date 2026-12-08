@@ -128,7 +128,9 @@ internal static class SchemaApiObservations
         }
         catch (GesSchemaException exception)
         {
-            return new { status = "ok", schema = new { error = new { code = exception.Code, line = exception.Line, column = exception.Column } } };
+            var error = new Dictionary<string, object?> { ["code"] = exception.Code, ["line"] = exception.Line, ["column"] = exception.Column, ["source"] = exception.SourceName };
+            if (exception.Other is { } other) error["other"] = new { source = other.SourceName, line = other.Line, column = other.Column };
+            return new { status = "ok", schema = new { error } };
         }
 
         return new { status = "ok", schema = result };

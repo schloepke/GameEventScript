@@ -289,7 +289,7 @@ internal sealed partial class GesFileScope
             case GesSchemaExpressionKind.Boolean:
                 return new Checked(new GesComputedNode { Op = GesComputedOp.Literal, Type = GesComputedType.Boolean, Literal = GesComputedValue.OfBoolean(syntax.Boolean) });
             case GesSchemaExpressionKind.Constant:
-                if (!_constants.TryGetValue(syntax.Name, out var constant)) throw Error(Code.UnknownName, syntax.Offset, $"Constant '${syntax.Name}' is not declared in this file.");
+                if (!_constants.TryGetValue(syntax.Name, out var constant)) throw Error(Code.UnknownName, syntax.Offset, $"Constant '${syntax.Name}' is neither declared in this file nor shared.");
                 return new Checked(Literal(constant.Value, constant.Unit, constant.IsPercent));
             case GesSchemaExpressionKind.Name:
                 return Name(syntax, context);

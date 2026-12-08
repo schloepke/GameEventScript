@@ -296,6 +296,7 @@ relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesSourceArch
 relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesSourceArchiveSegment :: struct GesSourceArchiveSegment","target":"Swift.RandomAccessCollection"}
 relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesSourceArchiveSegment :: struct GesSourceArchiveSegment","target":"Swift.Sendable"}
 relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesSourceArchiveSegment :: struct GesSourceArchiveSegment","target":"Swift.Sequence"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesSourceLocation :: struct GesSourceLocation","target":"Swift.Equatable"}
 relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesSourceLocation :: struct GesSourceLocation","target":"Swift.Sendable"}
 relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesSourceMapEntry :: struct GesSourceMapEntry","target":"Swift.Sendable"}
 relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesSourceMapSegment :: struct GesSourceMapSegment","target":"Swift.Sendable"}
@@ -2370,6 +2371,7 @@ symbol {"access":"public","declaration":"var networks: [GesNetwork] { get }","ki
 symbol {"access":"public","declaration":"var nextMessageDelay: Int64? { get }","kind":"swift.property","path":"GameEventScriptRuntime.GameEventScriptHost.nextMessageDelay"}
 symbol {"access":"public","declaration":"var normalizeResultAsPredicate: Bool { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesBytecodeInstruction.normalizeResultAsPredicate"}
 symbol {"access":"public","declaration":"var normalized: GesVector? { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesVector.normalized"}
+symbol {"access":"public","declaration":"var other: GesSourceLocation? { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesSchemaError.other"}
 symbol {"access":"public","declaration":"var parameters: [GesSchemaParameterInfo] { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesSchema.parameters"}
 symbol {"access":"public","declaration":"var parameters: [String] { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesMessageSignature.parameters"}
 symbol {"access":"public","declaration":"var party: Int { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesHandleResolveCall.party"}

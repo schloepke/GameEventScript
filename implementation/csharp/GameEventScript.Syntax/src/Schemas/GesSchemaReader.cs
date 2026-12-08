@@ -81,6 +81,18 @@ internal sealed partial class GesSchemaSourceReader
             word = ReadWord();
         }
 
+        // `shared constant` makes a constant visible in every source of the schema set.
+        var shared = false;
+        if (word == "shared" && _position < _text.Length && _text[_position] is ' ' or '\t')
+        {
+            if (wire is not null || model is not null) throw new SyntaxFailure(offset, "Only a schema, message or message set can be a root.", Code.InvalidRole);
+            shared = true;
+            SkipSpaces();
+            wordOffset = _position;
+            word = ReadWord();
+            if (word != "constant") throw new SyntaxFailure(wordOffset, "Expected 'constant' after 'shared'.");
+        }
+
         var isAbstract = false;
         if (word == "abstract" && _position < _text.Length && _text[_position] is ' ' or '\t')
         {
@@ -128,6 +140,7 @@ internal sealed partial class GesSchemaSourceReader
 
         var declaration = ReadDeclaration(offset, wordOffset, word);
         declaration.Abstract = isAbstract;
+        declaration.Shared = shared;
         declaration.Packed = packed;
         declaration.PackedWidth = packedWidth;
         declaration.PackedOffset = packedOffset;
@@ -142,7 +155,7 @@ internal sealed partial class GesSchemaSourceReader
         if (_position < _text.Length && _text[_position] == '(') return true;
         var start = _position;
         SkipSpaces();
-        var role = _position > start && (AtWord("schema") || AtWord("message") || AtWord("messages") || AtWord("abstract") || AtWord("packed") || AtWord("projection"));
+        var role = _position > start && (AtWord("schema") || AtWord("message") || AtWord("messages") || AtWord("abstract") || AtWord("packed") || AtWord("shared") || AtWord("projection"));
         _position = start;
         return role;
     }

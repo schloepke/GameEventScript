@@ -42,14 +42,26 @@ def positive(raw):
     return raw
 
 
-def positioned(raw, pattern):
-    closed(raw, {'code', 'line', 'column'}, 'schema error')
+def positioned(raw, pattern, located=False):
+    """A code with an optional position; a schema error may also name its source and the other location of a conflict."""
+    closed(raw, {'code', 'line', 'column', 'source', 'other'} if located else {'code', 'line', 'column'}, 'schema error')
     if not isinstance(raw.get('code'), str) or not pattern.fullmatch(raw['code']):
         raise InvalidDocument('Invalid schema error code')
+    location(raw)
+    if 'other' in raw:
+        closed(raw['other'], {'source', 'line', 'column'}, 'other location')
+        if set(raw['other']) != {'source', 'line', 'column'}:
+            raise InvalidDocument('An other location has a source, a line and a column')
+        location(raw['other'])
+    return raw
+
+
+def location(raw):
     for key in ('line', 'column'):
         if key in raw and (type(raw[key]) is not int or raw[key] < 0):
             raise InvalidDocument('Invalid schema error position')
-    return raw
+    if 'source' in raw and (not isinstance(raw['source'], str) or not raw['source']):
+        raise InvalidDocument('Invalid schema error source')
 
 
 def wire_error(raw):
@@ -154,7 +166,7 @@ def prepare(case):
     if 'error' in expected:
         if set(expected) != {'error'}:
             raise InvalidDocument('A schema error stands alone')
-        positioned(expected['error'], SCHEMA_CODE)
+        positioned(expected['error'], SCHEMA_CODE, located=True)
     if 'canonical' in expected:
         text(expected['canonical'], 'canonical')
     if 'network' in expected:

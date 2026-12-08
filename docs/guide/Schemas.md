@@ -170,8 +170,12 @@ Each binding fixes all widths, here 19 bits for `x` and `y`. You can bind one sc
 times with different values, for two zones of different size in one session. The wire does not
 say which binding a record uses, so choose it from your own context, such as the connection.
 
-A constant and a parameter stay in their file. When both sides of a connection need a value, declare it
-with `let` inside the schema instead:
+A constant and a parameter stay in their file. To use a constant in several files of one set, declare it once
+as `shared constant $maxWeight be 500kg`; every file of the set can then name `$maxWeight`, and a file constant of the
+same name is an error that names both places. Like a file constant, it only stands for its literal and changes neither
+the hash nor generated code.
+
+When both sides of a connection need a value, declare it with `let` inside the schema instead:
 
 ```gess
 schema :SoundView as {

@@ -293,6 +293,25 @@ public sealed class GameEventScriptCheckRunCommandTests
             format.StandardOutput.Replace("\r\n", "\n"));
     }
 
+    /// <summary>Verifies that a shared constant is formatted with its marker, bounds a schema of another file and reports a
+    /// repeated name with both places.</summary>
+    [TestMethod]
+    public void SchemaSharedConstantsSpanFiles()
+    {
+        Write("limits.gess", "shared   constant $cap be 7\nconstant $local be 1\n");
+        Write("box.gess", "schema :Crate as { n: :Number integer between 0 and $cap }\n");
+        Write("clash.gess", "constant $cap be 3\n");
+        var format = Run("schema", "format", "limits.gess");
+        Assert.AreEqual(0, format.ExitCode, format.StandardError);
+        Assert.AreEqual("shared constant $cap be 7\nconstant $local be 1\n", format.StandardOutput.Replace("\r\n", "\n"));
+        var hash = Run("schema", "hash", "limits.gess", "box.gess", "--root", "Crate");
+        Assert.AreEqual(0, hash.ExitCode, hash.StandardError);
+        var clash = Run("schema", "hash", "limits.gess", "box.gess", "clash.gess", "--root", "Crate");
+        Assert.AreEqual(1, clash.ExitCode);
+        StringAssert.Contains(clash.StandardError, "clash.gess(1,1): error schema.duplicateName: Constant 'cap' shadows the shared constant at ");
+        StringAssert.Contains(clash.StandardError, "limits.gess(1,1).");
+    }
+
     /// <summary>Verifies the schema layout command: several roots, all roots, parameters, output files and usage errors.</summary>
     [TestMethod]
     public void SchemaLayoutCoversSeveralRoots()

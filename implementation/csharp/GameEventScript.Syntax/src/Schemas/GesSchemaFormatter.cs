@@ -23,6 +23,7 @@ internal static class GesSchemaFormatter
             switch (declaration.Kind)
             {
                 case GesSchemaDeclarationKind.Constant:
+                    if (declaration.Shared) builder.Append("shared ");
                     builder.Append("constant $").Append(declaration.Name).Append(" be ").Append(declaration.Value!.Text).Append('\n');
                     break;
                 case GesSchemaDeclarationKind.Parameter:

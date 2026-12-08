@@ -11,12 +11,13 @@ namespace GameEventScript.Api;
 /// </summary>
 public sealed class GesSchemaException : Exception
 {
-    internal GesSchemaException(string code, string sourceName, int line, int column, string message) : base(message)
+    internal GesSchemaException(string code, string sourceName, int line, int column, string message, GesSourceLocation? other = null) : base(message)
     {
         Code = code;
         SourceName = sourceName;
         Line = line;
         Column = column;
+        Other = other;
     }
 
     /// <summary>Gets the stable <c>schema.*</c> code.</summary>
@@ -30,6 +31,12 @@ public sealed class GesSchemaException : Exception
 
     /// <summary>Gets the one-based Unicode-scalar column, or 0 when the error has no position.</summary>
     public int Column { get; }
+
+    /// <summary>
+    /// Gets the other declaration a conflict involves, such as the first of two shared constants of one name, or
+    /// <see langword="null"/>; its <see cref="GesSourceLocation.ModuleName"/> is empty.
+    /// </summary>
+    public GesSourceLocation? Other { get; }
 }
 
 /// <summary>

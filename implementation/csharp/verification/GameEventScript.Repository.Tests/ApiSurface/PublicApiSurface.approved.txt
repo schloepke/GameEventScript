@@ -1467,6 +1467,7 @@ struct GameEventScript.Api.GesSchemaDumpResult
   property System.Boolean IsValid { get }
   property System.String Text { get }
 sealed class GameEventScript.Api.GesSchemaException
+  property GameEventScript.Api.GesSourceLocation Other { get }
   property System.Int32 Column { get }
   property System.Int32 Line { get }
   property System.String Code { get }

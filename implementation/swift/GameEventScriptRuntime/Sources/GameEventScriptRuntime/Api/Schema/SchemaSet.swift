@@ -54,11 +54,13 @@ public final class GesSchemaSet: @unchecked Sendable {
         }
         var tagSets: [String: GesSchemaDeclarationSyntax] = [:]
         var networkNames: Set<String> = []
+        var shared: [String: (scope: GesFileScope, declaration: GesSchemaDeclarationSyntax)] = [:]
         var orderedHandles: [GesResolvedHandle] = []
         for file in files {
-            try file.declareNames(&declarations, &messages, &ordered, &tagSets, &networkNames, &handles, &orderedHandles)
+            try file.declareNames(&declarations, &messages, &ordered, &tagSets, &networkNames, &handles, &orderedHandles, &shared)
             for name in tagSets.keys where tagSetSources[name] == nil { tagSetSources[name] = file.sourceName }
         }
+        for file in files { try file.shareConstants(shared) }
         for file in files { try file.resolveHandles(declarations, handles) }
         let handleTypes = orderedHandles.map { handle in
             let type = GesHandleType(handle, declarations)
@@ -507,7 +509,10 @@ final class GesResolvedDeclaration {
 final class GesFileScope {
     private let source: GesSchemaSource
     private let syntax: GesSchemaSourceSyntax
+    /// The constants this source sees: its own and, once the set is declared, the shared constants of the other sources.
     private(set) var constants: [String: GesSchemaValueSyntax] = [:]
+    /// The constants this source declares, for the first location of a repeated name.
+    private var ownConstants: [String: GesSchemaDeclarationSyntax] = [:]
     private var own: [GesResolvedDeclaration] = []
     private var tagSets: [String: GesSchemaDeclarationSyntax] = [:]
     private var ownHandles: [GesResolvedHandle] = []
@@ -526,9 +531,28 @@ final class GesFileScope {
         self.syntax = syntax
     }
 
-    func error(_ code: String, _ offset: Int, _ message: String) -> GesSchemaError {
+    func error(_ code: String, _ offset: Int, _ message: String, other: GesSourceLocation? = nil) -> GesSchemaError {
         let (line, column) = GesDocumentSyntax.location(syntax.bytes, offset)
-        return GesSchemaError(code: code, sourceName: source.name, line: line, column: column, message: message)
+        return GesSchemaError(code: code, sourceName: source.name, line: line, column: column, message: message, other: other)
+    }
+
+    /// Where a declaration of this source starts, as the other location of a conflict.
+    func location(_ offset: Int) -> GesSourceLocation {
+        let (line, column) = GesDocumentSyntax.location(syntax.bytes, offset)
+        return GesSourceLocation(sourceName: source.name, line: line, column: column, moduleName: "")
+    }
+
+    private static func place(_ location: GesSourceLocation) -> String { "\(location.sourceName)(\(location.line ?? 0),\(location.column ?? 0))" }
+
+    /// Makes the shared constants of the other sources visible here; a constant of this source must not shadow one.
+    func shareConstants(_ shared: [String: (scope: GesFileScope, declaration: GesSchemaDeclarationSyntax)]) throws {
+        for declaration in syntax.declarations where declaration.kind == .constant {
+            if let other = shared[declaration.name], other.scope !== self {
+                let location = other.scope.location(other.declaration.offset)
+                throw error(Code.duplicateName, declaration.offset, "Constant '\(declaration.name)' shadows the shared constant at \(Self.place(location)).", other: location)
+            }
+        }
+        for (name, other) in shared where other.scope !== self { constants[name] = other.declaration.value }
     }
 
     func declareNames(
@@ -538,7 +562,8 @@ final class GesFileScope {
         _ tagSets: inout [String: GesSchemaDeclarationSyntax],
         _ networks: inout Set<String>,
         _ handles: inout [String: GesResolvedHandle],
-        _ orderedHandles: inout [GesResolvedHandle]
+        _ orderedHandles: inout [GesResolvedHandle],
+        _ shared: inout [String: (scope: GesFileScope, declaration: GesSchemaDeclarationSyntax)]
     ) throws {
         for declaration in syntax.declarations {
             switch declaration.kind {
@@ -569,8 +594,17 @@ final class GesFileScope {
                 orderedHandles.append(handle)
                 ownHandles.append(handle)
             case .constant:
-                if constants[declaration.name] != nil { throw error(Code.duplicateName, declaration.offset, "Constant '\(declaration.name)' is declared twice.") }
+                if let first = ownConstants[declaration.name] {
+                    let firstLocation = location(first.offset)
+                    throw error(Code.duplicateName, declaration.offset, "Constant '\(declaration.name)' is declared twice, first at \(Self.place(firstLocation)).", other: firstLocation)
+                }
+                if declaration.isShared, let other = shared[declaration.name] {
+                    let location = other.scope.location(other.declaration.offset)
+                    throw error(Code.duplicateName, declaration.offset, "Shared constant '\(declaration.name)' is declared twice, first at \(Self.place(location)).", other: location)
+                }
+                ownConstants[declaration.name] = declaration
                 constants[declaration.name] = declaration.value
+                if declaration.isShared { shared[declaration.name] = (self, declaration) }
             case .parameter:
                 if parameters[declaration.name] != nil { throw error(Code.duplicateName, declaration.offset, "Parameter '\(declaration.name)' is declared twice.") }
                 parameters[declaration.name] = declaration.type
@@ -712,7 +746,7 @@ final class GesFileScope {
             var literal = declared.value
             if !literal.constant.isEmpty {
                 guard let constant = constants[literal.constant] else {
-                    throw error(Code.unknownName, declared.value.offset, "Constant '$\(declared.value.constant)' is not declared in this file.")
+                    throw error(Code.unknownName, declared.value.offset, "Constant '$\(declared.value.constant)' is neither declared in this file nor shared.")
                 }
                 literal = constant
             }
@@ -1280,7 +1314,7 @@ final class GesFileScope {
         }
         var literal = value
         if !value.constant.isEmpty {
-            guard let constant = constants[value.constant] else { throw error(Code.unknownName, value.offset, "Constant '$\(value.constant)' is not declared in this file.") }
+            guard let constant = constants[value.constant] else { throw error(Code.unknownName, value.offset, "Constant '$\(value.constant)' is neither declared in this file nor shared.") }
             literal = constant
         }
         if literal.unit != unit || literal.isPercent != percentage { throw error(Code.unitMismatch, value.offset, "A value has another unit than its field.") }

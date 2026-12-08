@@ -10,7 +10,7 @@ extension GesCSharpModelEmitter {
         let handle = store.handle
         let name = store.name
         let state = qualifier + handle.state
-        let handleType = qualifier + GesModelPlanner.handleName(handle.name)
+        let handleType = (handle.space ?? qualifier) + GesModelPlanner.handleName(handle.name)
         let dependencies = store.dependencies.map { (name: $0, parameter: parameter($0), type: qualifier + $0 + "Store") }
         let parameters = dependencies.map { ", \($0.type)? \($0.parameter) = null" }.joined()
         let passed = dependencies.isEmpty ? "null" : "__Dependencies(" + dependencies.map(\.parameter).joined(separator: ", ") + ")"

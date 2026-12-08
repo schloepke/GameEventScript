@@ -511,6 +511,36 @@ public sealed class GameEventScriptCheckRunCommandTests
         StringAssert.Contains(check.StandardError, "bad.gess(1,29): error schema.notEncodable");
     }
 
+    /// <summary>Verifies that --use-models takes the shared parts from another generation's namespace, and its usage errors.</summary>
+    [TestMethod]
+    public void SchemaGenerateUsesTheModelsOfAnotherGeneration()
+    {
+        Write("s.gess", "schema :Shape as { name: :Text }\nmodel(view) schema :View as { shape: :Shape }\nmodel(data) schema :Data as { shape: :Shape }\n");
+        var csharp = Run("schema", "generate", "s.gess", "--model", "data", "--use-models", "view=Game.View", "--namespace", "Game.Data", "--language", "csharp");
+        Assert.AreEqual(0, csharp.ExitCode, csharp.StandardError);
+        StringAssert.Contains(csharp.StandardOutput, "//     Uses the models in 'Game.View' for :Shape.");
+        StringAssert.Contains(csharp.StandardOutput, "public global::Game.View.Shape Shape { get; set; }");
+        var swift = Run("schema", "generate", "s.gess", "--model", "data", "--use-models", "view=View", "--namespace", "Data", "--language", "swift");
+        Assert.AreEqual(0, swift.ExitCode, swift.StandardError);
+        StringAssert.Contains(swift.StandardOutput, "public var shape: View.Shape");
+        Assert.AreEqual(0, Run("schema", "generate", "s.gess", "--model", "data", "--use-models", "view=Game.View", "--namespace", "Game.Data", "--language", "csharp", "-d", "Data").ExitCode);
+        StringAssert.Contains(File.ReadAllText(Path.Combine(_directory, "Data", ".ges-generated.json")), "\"useModels\": \"Game.View\"");
+        foreach (var malformed in new[] { "view", "view=", "=Game.View" })
+        {
+            Assert.AreEqual(2, Run("schema", "generate", "s.gess", "--model", "data", "--use-models", malformed, "--language", "csharp").ExitCode);
+        }
+        Assert.AreEqual(2, Run("schema", "generate", "s.gess", "--root", "Data", "--use-models", "view=Game.View", "--language", "csharp").ExitCode);
+        var none = Run("schema", "generate", "s.gess", "--model", "data", "--use-models", "none=Game.View", "--language", "csharp");
+        Assert.AreEqual(1, none.ExitCode);
+        StringAssert.Contains(none.StandardError, "error generate.usage: The files have no model root in the group 'none' of --use-models.");
+        var same = Run("schema", "generate", "s.gess", "--model", "data", "--use-models", "view=Game.Data", "--namespace", "Game.Data", "--language", "csharp");
+        Assert.AreEqual(1, same.ExitCode);
+        StringAssert.Contains(same.StandardError, "error generate.nameCollision");
+        var bindings = Run("schema", "generate", "s.gess", "--model", "data", "--use-models", "view=Game.View", "--bindings", "--language", "csharp");
+        Assert.AreEqual(1, bindings.ExitCode);
+        StringAssert.Contains(bindings.StandardError, "error generate.usage");
+    }
+
     /// <summary>Verifies the schema commands: check, canonical form, hash, formatting, dump and error reports.</summary>
     [TestMethod]
     public void SchemaCommandsCheckHashFormatAndDump()

@@ -95,6 +95,7 @@ public static class GesSchemaGenerator
         if (options.Bindings) throw new GesGeneratorException(GesGeneratorException.Usage, "Bindings concern model code; wire code converts through Values.");
         if (options.Documents) throw new GesGeneratorException(GesGeneratorException.Usage, "Documents concern model code; wire code converts through Values.");
         if (options.Stores) throw new GesGeneratorException(GesGeneratorException.Usage, "Stores concern model code; wire code converts through Values.");
+        if (options.UseModels is not null) throw new GesGeneratorException(GesGeneratorException.Usage, "Using another generation's models concerns model code; wire code shares models through Models.");
         // Both namespaces are checked first, so that an invalid one reports itself rather than a collision.
         var keywords = options.Language == GesSchemaLanguage.CSharp ? GesCSharpEmitter.Keywords : GesSwiftEmitter.Keywords;
         var wireSpace = GesSchemaPlanner.Namespace(options.Namespace, keywords);
@@ -255,6 +256,7 @@ public static class GesSchemaGenerator
         if (options.Language == GesSchemaLanguage.Swift) GesSchemaPlanner.CheckSwiftNamespace(GesSchemaPlanner.Namespace(options.Namespace, GesSwiftEmitter.Keywords), options.Namespace, null);
         if (options.Models is not null) throw new GesGeneratorException(GesGeneratorException.Usage, "Models concern wire code, which shares their types; models do not name another namespace.");
         layout = GesModelLayoutBuilder.Build(set, roots, options.MessageSuffix);
+        if (options.UseModels is not null) UseModels(set, layout, options);
         // Reading documents converts through the plain values, and stores read documents.
         var effective = (options.Documents || options.Stores) && !(options.Values && options.Documents)
             ? new GesSchemaGenerateOptions
@@ -271,10 +273,46 @@ public static class GesSchemaGenerator
                 SchemaSet = options.SchemaSet,
                 UseSchemaSet = options.UseSchemaSet,
                 Imports = options.Imports,
-                MessageSuffix = options.MessageSuffix
+                MessageSuffix = options.MessageSuffix,
+                UseModels = options.UseModels,
+                UseModelRoots = options.UseModelRoots
             }
             : options;
         return effective.Language == GesSchemaLanguage.CSharp ? GesCSharpModelEmitter.Emit(layout, effective) : GesSwiftModelEmitter.Emit(layout, effective, extended);
+    }
+
+    // References what the generation that UseModels names declares alike instead of generating it again
+    // (specs/Schemas.md#shared-models).
+    private static void UseModels(GesSchemaSet set, GesModelLayout layout, GesSchemaGenerateOptions options)
+    {
+        var swift = options.Language == GesSchemaLanguage.Swift;
+        if (options.Bindings)
+            throw new GesGeneratorException(GesGeneratorException.Usage, "Bindings register the external types of this generation's models; a generation that uses another one's models has none.");
+        if (options.UseModelRoots is null || options.UseModelRoots.Count == 0)
+            throw new GesGeneratorException(GesGeneratorException.Usage, $"Name the model roots of the generation in '{options.UseModels}' whose models this generation uses.");
+        var space = GesSchemaPlanner.Namespace(options.Namespace, swift ? GesSwiftEmitter.Keywords : GesCSharpEmitter.Keywords);
+        var other = GesSchemaPlanner.Namespace(options.UseModels!, swift ? GesSwiftEmitter.Keywords : GesCSharpEmitter.Keywords);
+        if (swift) GesSchemaPlanner.CheckSwiftNamespace(other, options.UseModels!, "used models");
+        if (string.Join(".", other) == string.Join(".", space))
+            throw new GesGeneratorException(
+                GesGeneratorException.NameCollision,
+                $"The used models live in the namespace of this generation ('{options.Namespace}'); each generation of a module needs a namespace of its own.");
+        layout.UsedModels = options.UseModels;
+        GesModelLayoutBuilder.Share(layout, GesModelLayoutBuilder.Build(set, options.UseModelRoots, options.MessageSuffix));
+        // Swift names a type of the other namespace from within this one by the namespace's first component, which a type of
+        // this generation must not hide; C# writes `global::`.
+        if (swift && other.Count > 0)
+        {
+            var declared = GesModelPlanner.TopLevel(layout, swift: true);
+            foreach (var type in layout.Types)
+                if (type.Shared) declared.Remove(type.Name);
+            if (declared.Contains(other[0]))
+                throw new GesGeneratorException(
+                    GesGeneratorException.NameCollision,
+                    $"The type '{other[0]}' of this generation hides the namespace '{options.UseModels}' of the used models, which its code names.");
+        }
+
+        GesModelLayoutBuilder.Qualify(layout, swift ? string.Concat(other.ConvertAll(part => part + ".")) : "global::" + string.Concat(other.ConvertAll(part => part + ".")));
     }
 
     // The manifest of split output: the options, the roots with their hashes, the parameters and the files, so that a tool
@@ -321,6 +359,12 @@ public static class GesSchemaGenerator
         if (options.SchemaSet is { } schemaSet) json.String("schemaSet", schemaSet);
         if (options.UseSchemaSet is { } useSchemaSet) json.String("useSchemaSet", useSchemaSet);
         if (options.Imports.Count > 0) json.Strings("imports", options.Imports);
+        if (options.UseModels is { } useModels)
+        {
+            json.String("useModels", useModels);
+            json.Strings("useModelRoots", options.UseModelRoots);
+        }
+
         json.BeginArray("roots");
         foreach (var root in roots)
         {

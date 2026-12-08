@@ -61,7 +61,8 @@ enum GesCSharpModelEmitter {
         let schemas = "__GesModelSchemas" + suffix
         // Bindings and documents concern the schemas only.
         let plain = schemasOnly(layout)
-        for type in layout.types {
+        // What another generation declares for this one, it references in that generation's namespace instead.
+        for type in layout.types where !type.shared {
             let reads = plain.roots.contains(type.name) ? documents : nil
             document.units.append(
                 GesCodeUnit(owner: type.name) { code in
@@ -88,13 +89,13 @@ enum GesCSharpModelEmitter {
                 }
             )
         }
-        for protocolType in layout.protocols {
+        for protocolType in layout.protocols where !protocolType.shared {
             document.units.append(GesCodeUnit(owner: protocolType.name) { code in interfaceDeclaration(&code, layout, protocolType, access) })
         }
-        for handleType in layout.handles {
+        for handleType in layout.handles where !handleType.shared {
             document.units.append(GesCodeUnit(owner: GesModelPlanner.handleName(handleType.name), write: { code in handle(&code, layout.handles, handleType, access) }, handle: handleType.name))
         }
-        for set in GesModelPlanner.tagSets(layout) {
+        for set in GesModelPlanner.tagSets(layout) where !layout.sharedTagSets.contains(set.name) {
             document.units.append(
                 GesCodeUnit(owner: set.name) { code in
                     try tagEnum(&code, set.name, set.tags, access, "/// <summary>The tag set <c>:\(set.name)</c>, in declared order.</summary>")
@@ -218,7 +219,7 @@ enum GesCSharpModelEmitter {
 
     /// The read-only properties of the fields a schema lends with `with`.
     private static func interfaceDeclaration(_ code: inout Code, _ layout: GesModelLayout, _ protocolType: GesModelProtocol, _ access: String) {
-        let refines = protocolType.takes.map { GesModelPlanner.protocolName(layout, $0, swift: false) }
+        let refines = protocolType.takes.map { GesModelPlanner.protocolReference(layout, $0, swift: false) }
         code.line("/// <summary>The fields of the schema <c>:\(protocolType.name)</c>, which every model type that takes them unchanged with <c>with</c> has.</summary>")
         code.line("\(access) interface \(GesModelPlanner.protocolName(layout, protocolType.name, swift: false))\(refines.isEmpty ? "" : " : " + refines.joined(separator: ", "))")
         code.open("{")
@@ -390,7 +391,7 @@ enum GesCSharpModelEmitter {
                 code.line("/// <returns>The projected value.</returns>")
                 if !packed { code.line("/// <exception cref=\"ArgumentNullException\">Thrown when <paramref name=\"source\"/> is null.</exception>") }
                 let argument = packed ? "source" : "source ?? throw new ArgumentNullException(nameof(source))"
-                code.line("public static \(type.name) From(\(qualifier)\(conversion.source) source) => \(values).\(type.name)__\(conversion.source)(\(argument));")
+                code.line("public static \(type.name) From(\(layout.type(conversion.source).space ?? qualifier)\(conversion.source) source) => \(values).\(type.name)__\(conversion.source)(\(argument));")
             }
         }
         if let documents {
@@ -670,7 +671,8 @@ enum GesCSharpModelEmitter {
     static func type(_ value: GesModelPlanValue, _ qualifier: String = "", _ owner: String? = nil) -> String { plain(value, qualifier, owner) + (value.nullable ? "?" : "") }
 
     static func nested(_ value: GesModelPlanValue, _ qualifier: String, _ owner: String?) -> String {
-        if !value.tagSet.isEmpty { return qualifier + value.tagSet }
+        if !value.tagSet.isEmpty { return (value.model.space ?? qualifier) + value.tagSet }
+        if let space = value.ownerSpace { return space + value.nested }
         return owner.map { qualifier + $0 + "." + value.nested } ?? value.nested
     }
 
@@ -690,9 +692,9 @@ enum GesCSharpModelEmitter {
         case .disc: "GesDisc"
         case .map: "GesDataMap"
         case .values: "GesDataList"
-        case .handle: qualifier + GesModelPlanner.handleName(value.model.handle)
+        case .handle: (value.model.space ?? qualifier) + GesModelPlanner.handleName(value.model.handle)
         case .handleMap: "Dictionary<\(type(value.key!, qualifier, owner)), \(type(value.element!, qualifier, owner))>"
-        case .schema: qualifier + value.model.schema
+        case .schema: (value.model.space ?? qualifier) + value.model.schema
         case .union, .nothing, .flags: nested(value, qualifier, owner)
         }
     }
@@ -808,8 +810,8 @@ enum GesCSharpModelEmitter {
         case .tag where !value.closedTag: return "\"\""
         case .list, .dice, .handleMap: return "new \(plain(value))()"
         case .schema where value.model.packed: return ""
-        case .schema: return "new \(value.model.schema)()"
-        case .union: return "new \(value.nested).\(value.alternatives[0].label)(\(zero(value.alternatives[0])))"
+        case .schema: return "new \(value.model.space ?? "")\(value.model.schema)()"
+        case .union: return "new \(value.ownerSpace ?? "")\(value.nested).\(value.alternatives[0].label)(\(zero(value.alternatives[0])))"
         case .poly: return "new GesPoly(global::System.Array.Empty<GesPoint>())"
         default: return ""
         }
@@ -1178,7 +1180,7 @@ enum GesCSharpModelEmitter {
         var emitted: Set<String> = []
         for (typeIndex, type) in layout.types.enumerated() {
             let fields = GesModelPlanner.fields(type)
-            let record = qualifier + type.name
+            let record = (type.space ?? qualifier) + type.name
             let names = type.name + "Fields"
             let typeLiteral = literal(type.declared)
             if typeIndex > 0 { code.blank() }
@@ -1279,7 +1281,7 @@ enum GesCSharpModelEmitter {
                 code.blank()
                 code.line("private static readonly string[][] \(type.name)__\(conversion.source)Paths = { \(paths.joined(separator: ", ")) };")
                 code.blank()
-                code.line("internal static \(record) \(type.name)__\(conversion.source)(\(qualifier)\(conversion.source) source)")
+                code.line("internal static \(record) \(type.name)__\(conversion.source)(\(layout.type(conversion.source).space ?? qualifier)\(conversion.source) source)")
                 code.line("    => Read\(type.name)(Select(Value(source, false), \(typeLiteral), \(names), \(type.name)__\(conversion.source)Paths), \"\");")
             }
             var found: [GesModelPlanValue] = []
@@ -1429,7 +1431,7 @@ enum GesCSharpModelEmitter {
         code.close()
         for type in ordered {
             let fields = GesModelPlanner.fields(type)
-            let name = qualifier + type.name
+            let name = (type.space ?? qualifier) + type.name
             code.blank()
             code.line("/// <summary>A <c>:\(type.name)</c> held by a script.</summary>")
             code.line("internal sealed class \(type.name)Value : IGesExternalValue")

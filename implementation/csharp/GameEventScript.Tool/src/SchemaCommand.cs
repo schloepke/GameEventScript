@@ -24,7 +24,8 @@ Usage:
   dotnet ges schema generate <schema.gess> [more.gess ...] (--root <Name> ... | --all-roots | --wire <group> | --model <group>)
                              [--param <name>=<literal> ...]
                              --language csharp|swift [--namespace <A.B>] [--access public|internal] [--values]
-                             [--checked-exclusivity] [--message-suffix <text>] [--bindings] [--documents] [--stores] [--models <namespace>] [--extend-namespace <A>]
+                             [--checked-exclusivity] [--message-suffix <text>] [--bindings] [--documents] [--stores] [--models <namespace>]
+                             [--use-models <group>=<namespace>] [--extend-namespace <A>]
                              [--schemas <Name> | --use-schemas <A.Name>] [--import <Module> ...]
                              [-o <file> | -d <dir> [--split schema|file]] [--check]
 
@@ -61,6 +62,9 @@ Options:
   --stores                Also generate a typed store per handle type whose state is a model root; includes --documents.
   --models <namespace>      Share the packed types of the model code in that namespace ("" for the global one) and
                             convert wire records directly to and from the models of their schemas; only wire code.
+  --use-models <group>=<namespace>
+                            Use the models that the generation of the model group in that namespace ("" for the global
+                            one) declares alike, instead of generating them again; only model code, without --bindings.
   -d, --out-dir <dir>       Write the code as several files into a directory that generate owns, with a manifest.
   --split <kind>            With --out-dir, one file per declaration (schema, the default) or per schema file (file).
   --check                   Compare the generated code with the output file or directory instead of writing it;
@@ -105,6 +109,7 @@ Options:
         string? outDir = null;
         string? split = null;
         string? models = null;
+        string? useModels = null;
         string? schemaSet = null;
         string? useSchemaSet = null;
         string? messageSuffix = null;
@@ -129,7 +134,7 @@ Options:
             else if (argument == "--documents" && command == "generate") documents = true;
             else if (argument == "--stores" && command == "generate") stores = true;
             else if (argument is "--root" or "--data" or "--baseline" or "--param" or "-o" or "--output" or "--language" or "--namespace" or "--access" or "--wire" or "--model" or "-d" or "--out-dir"
-                or "--split" or "--models" or "--extend-namespace" or "--schemas" or "--use-schemas" or "--import" or "--message-suffix")
+                or "--split" or "--models" or "--use-models" or "--extend-namespace" or "--schemas" or "--use-schemas" or "--import" or "--message-suffix")
             {
                 var applies = argument switch
                 {
@@ -137,7 +142,8 @@ Options:
                     "--wire" or "--model" => command is "layout" or "generate",
                     "--param" => command is "hash" or "dump" or "layout" or "generate",
                     "--data" or "--baseline" => command == "dump",
-                    "--language" or "--namespace" or "--access" or "-d" or "--out-dir" or "--split" or "--models" or "--extend-namespace" or "--schemas" or "--use-schemas" or "--import" or "--message-suffix" => command == "generate",
+                    "--language" or "--namespace" or "--access" or "-d" or "--out-dir" or "--split" or "--models" or "--use-models" or "--extend-namespace" or "--schemas" or "--use-schemas" or "--import"
+                        or "--message-suffix" => command == "generate",
                     _ => command is "format" or "layout" or "generate"
                 };
                 if (!applies) return UsageError($"Unknown schema {command} option '{argument}'.");
@@ -164,6 +170,7 @@ Options:
                 else if (argument is "-d" or "--out-dir") outDir = next;
                 else if (argument == "--split") split = next;
                 else if (argument == "--models") models = next;
+                else if (argument == "--use-models") useModels = next;
                 else if (argument == "--extend-namespace") extendNamespace = next;
                 else if (argument == "--schemas") schemaSet = next;
                 else if (argument == "--use-schemas") useSchemaSet = next;
@@ -198,6 +205,8 @@ Options:
         if (documents && modelGroup is null) return UsageError("--documents concerns model code and requires --model.");
         if (stores && modelGroup is null) return UsageError("--stores concerns model code and requires --model.");
         if (models is not null && modelGroup is not null) return UsageError("--models concerns wire code, not --model.");
+        if (useModels is not null && modelGroup is null) return UsageError("--use-models concerns model code and requires --model.");
+        if (useModels is not null && (useModels.IndexOf('=') <= 0 || useModels.EndsWith('='))) return UsageError("--use-models is written group=namespace.");
         if (command == "generate" && language is not ("csharp" or "swift")) return UsageError("generate requires --language csharp or --language swift.");
         if (extendNamespace is not null && language != "swift") return UsageError("--extend-namespace concerns Swift, whose namespaces are enums; C# merges namespaces.");
         if (schemaSet is not null && useSchemaSet is not null) return UsageError("--schemas declares a schema set and --use-schemas uses another one; give one of them.");
@@ -261,6 +270,8 @@ Options:
                         Models = models,
                         SchemaSet = schemaSet,
                         UseSchemaSet = useSchemaSet,
+                        UseModels = useModels is null ? null : useModels[(useModels.IndexOf('=') + 1)..],
+                        UseModelRoots = useModels is null ? [] : GesSchemaGenerator.ModelRoots(set, useModels[..useModels.IndexOf('=')]),
                         Imports = imports,
                         MessageSuffix = messageSuffix ?? ""
                     };
@@ -273,6 +284,12 @@ Options:
                             Console.Error.WriteLine($"schema: error generate.usage: The files have no {(wireGroup is not null ? "wire" : "model")} root in the group '{group}'.");
                             return 1;
                         }
+                    }
+
+                    if (useModels is not null && options is { UseModelRoots.Count: 0 })
+                    {
+                        Console.Error.WriteLine($"schema: error generate.usage: The files have no model root in the group '{useModels[..useModels.IndexOf('=')]}' of --use-models.");
+                        return 1;
                     }
 
                     return Layout(set, allRoots ? AllRoots(set) : roots, parameters, output, outDir, options, check, modelGroup is not null);

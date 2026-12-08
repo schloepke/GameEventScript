@@ -45,7 +45,11 @@ extension GesCSharpModelEmitter {
         if key.isText { code.line("/// <exception cref=\"ArgumentNullException\">Thrown when <paramref name=\"\(keyName)\"/> is null.</exception>") }
         code.line("/// <exception cref=\"ArgumentOutOfRangeException\">Thrown when the \(keyName) is out of its declared \(key.isText ? "length" : "range").</exception>")
         let parameters =
-            if withPart { "\(GesModelPlanner.handleName(root!.name)) root, \(keyType) part" + (keyed && version != nil ? ", \(version!)? version = null" : "") } else if let version { "\(keyType) id, \(version)? version = null" } else {
+            if withPart {
+                "\(root!.space ?? "")\(GesModelPlanner.handleName(root!.name)) root, \(keyType) part" + (keyed && version != nil ? ", \(version!)? version = null" : "")
+            } else if let version {
+                "\(keyType) id, \(version)? version = null"
+            } else {
                 "\(keyType) id"
             }
         code.line("public \(name)(\(parameters))")
@@ -73,7 +77,7 @@ extension GesCSharpModelEmitter {
 
         if withPart {
             code.line("/// <summary>Gets the root.</summary>")
-            code.line("public \(GesModelPlanner.handleName(root!.name)) Root { get; }")
+            code.line("public \(root!.space ?? "")\(GesModelPlanner.handleName(root!.name)) Root { get; }")
             code.blank()
             code.line("/// <summary>Gets the part of the root's object.</summary>")
             code.line("public \(keyType) Part { get; }")
@@ -225,7 +229,7 @@ extension GesCSharpModelEmitter {
         // A text form with a part but without a version reads as attached, so only a version marks the form.
         code.line("if (handle.TypeName != \(literalName) || \(withPart ? "!" : "")handle.HasPart\(withPart ? " || (handle.HasVersion && \(keyed ? "!" : "")handle.IsKeyed)" : "")) return false;")
         if let root {
-            let rootName = GesModelPlanner.handleName(root.name)
+            let rootName = (root.space ?? "") + GesModelPlanner.handleName(root.name)
             let rootLiteral = GesSchemaPlanner.literal(root.name, swift: false)
             let rootHandle = root.version == .none || keyed ? "GesHandle.Create(\(rootLiteral), handle.Id)" : "GesHandle.Create(\(rootLiteral), handle.Id, handle.Version)"
             code.line("if (!\(rootName).TryFrom(\(rootHandle), out var root)) return false;")

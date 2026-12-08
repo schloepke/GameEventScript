@@ -11,6 +11,11 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- Shared models: `schema generate --model <group> --use-models <other>=<A.B>` (options `UseModels` and `UseModelRoots`,
+  Swift `useModels` and `useModelRoots`) uses the types that the model generation of `other` declared in the namespace
+  `A.B` for every schema, protocol, handle type and tag set that both generations lay out alike, instead of declaring them
+  again, so a value of one generation stands in a field of the other; the header names the used parts
+  (specs/Schemas.md#shared-models).
 - Shared schema constants: `shared constant $name be literal` declares a constant once for every `.gess` source of a
   set. A file constant with a shared constant's name, and two shared constants of one name, are `schema.duplicateName`;
   the error of a repeated constant also names the other declaration (`GesSchemaException.Other`, Swift

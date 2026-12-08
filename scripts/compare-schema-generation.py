@@ -188,6 +188,8 @@ SETS_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/sets.gess"
 SHIELD_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/shield.gess"
 # A component and a command of one name in one model group, which models and wire code tell apart with a message suffix.
 COMPONENTS_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/components.gess"
+# Two model groups that reach the same parts, whose second generation uses the first one's models (--use-models).
+SHARED_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/sharedmodels.gess"
 ROLE_FILES = ["World.gess", "Panels.gess", "View.gess"]
 CSHARP_GENERATED = ROOT / "implementation/csharp/GameEventScript.Generator/tests/Generated"
 SWIFT_GENERATED = ROOT / "implementation/swift/GameEventScriptConformance/Tests/GameEventScriptConformanceTests/Generated"
@@ -240,6 +242,11 @@ GOLDENS = (
     (SETS_FIXTURE.parent, [SETS_FIXTURE.name], ["--model", "sets", "--values"], "swift", "SetsModel", SWIFT_GENERATED / "SetsModel.swift"),
     (SETS_FIXTURE.parent, [SETS_FIXTURE.name], ["--wire", "sets", "--values", "--models", "GameEventScript.Tests.Generator.Sets.Model"], "csharp", "GameEventScript.Tests.Generator.Sets.Wire", CSHARP_GENERATED / "SetsWire.g.cs"),
     (SETS_FIXTURE.parent, [SETS_FIXTURE.name], ["--wire", "sets", "--values", "--models", "SetsModel"], "swift", "SetsWire", SWIFT_GENERATED / "SetsWire.swift"),
+    (SHARED_FIXTURE.parent, [SHARED_FIXTURE.name], ["--model", "view", "--values"], "csharp", "GameEventScript.Tests.Generator.Shared.View", CSHARP_GENERATED / "SharedView.g.cs"),
+    (SHARED_FIXTURE.parent, [SHARED_FIXTURE.name], ["--model", "data", "--documents", "--use-models", "view=GameEventScript.Tests.Generator.Shared.View"], "csharp",
+     "GameEventScript.Tests.Generator.Shared.Data", CSHARP_GENERATED / "SharedData.g.cs"),
+    (SHARED_FIXTURE.parent, [SHARED_FIXTURE.name], ["--model", "view", "--values"], "swift", "SharedView", SWIFT_GENERATED / "SharedView.swift"),
+    (SHARED_FIXTURE.parent, [SHARED_FIXTURE.name], ["--model", "data", "--documents", "--use-models", "view=SharedView"], "swift", "SharedData", SWIFT_GENERATED / "SharedData.swift"),
 )
 # The layouts of the role fixture, which both CLIs must print identically.
 ROLE_LAYOUTS = (["--wire", "world", "--param", "worldWidth=2000m"], ["--wire", "panels"], ["--model", "view"])

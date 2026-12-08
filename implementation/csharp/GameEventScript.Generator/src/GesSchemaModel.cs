@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using GameEventScript.Api;
 
 namespace GameEventScript.Generator;
@@ -39,6 +40,12 @@ internal sealed class GesModelLayout
     internal string MessageSuffix { get; set; } = "";
 
     internal string MemberType(string member) => member + MessageSuffix;
+
+    // The named tag sets that another generation's namespace declares for this one, which it references there.
+    internal HashSet<string> SharedTagSets { get; } = new(StringComparer.Ordinal);
+
+    // The namespace of the models this generation uses (`--use-models`), or null.
+    internal string? UsedModels { get; set; }
 }
 
 internal sealed class GesModelType
@@ -77,6 +84,11 @@ internal sealed class GesModelType
 
     // The conversions of a projection from the schemas it narrows that the layout holds, nearest first.
     internal List<GesModelConversion> Conversions = [];
+
+    // Whether another generation's namespace declares the type for this one, and that namespace as the emitter writes a
+    // reference to it, such as `global::Model.` or `Model.`; null for a type this generation declares.
+    internal bool Shared;
+    internal string? Space;
 }
 
 // A projection's conversion from one schema it narrows: per taken field, the field names of its path within that schema.
@@ -109,6 +121,10 @@ internal sealed class GesModelHandle
     // The projections of the state that the layout holds, by name.
     internal List<string> Projections = [];
 
+    // Whether another generation's namespace declares the handle's model type, and that namespace as a reference prefix.
+    internal bool Shared;
+    internal string? Space;
+
     internal bool HasPart => Root is not null;
 
     // Whether the type is keyed by its root and has a part, so that it holds its own version beside its root.
@@ -138,6 +154,10 @@ internal sealed class GesModelProtocol
     internal bool Abstract;
     internal List<string> Takes = [];
     internal List<GesModelField> Fields = [];
+
+    // Whether another generation's namespace declares the protocol, and that namespace as a reference prefix.
+    internal bool Shared;
+    internal string? Space;
 }
 
 internal sealed class GesModelField
@@ -221,6 +241,10 @@ internal sealed class GesModelValue
     // The handle type of a handle or a handle Map's key, and whether a handle carries its version.
     internal string Handle = "";
     internal bool Versioned;
+
+    // The namespace, as a reference prefix, of the schema, handle type or named tag set this value names where another
+    // generation declares it; null where this generation does.
+    internal string? Space;
 }
 
 internal static class GesModelLayoutBuilder
@@ -421,6 +445,105 @@ internal static class GesModelLayoutBuilder
         converted.Protocols.AddRange(protocols.Values);
         converted.Handles.AddRange(handles.Values);
         return converted;
+    }
+
+    // Marks what another model generation of the module declares for this one (`--use-models`): the schemas, protocols,
+    // handle types and named tag sets that the other generation's layout holds exactly alike, apart from this generation's
+    // roots, as long as everything they name is shared too. Messages and sets stay with their generation.
+    internal static void Share(GesModelLayout layout, GesModelLayout other)
+    {
+        var types = new Dictionary<string, GesModelType>(StringComparer.Ordinal);
+        foreach (var type in other.Types)
+            if (type.Kind == GesSchemaKind.Schema) types[type.Name] = type;
+        foreach (var type in layout.Types)
+            type.Shared = type.Kind == GesSchemaKind.Schema && !layout.Roots.Contains(type.Declared) && types.TryGetValue(type.Name, out var held) && held.Lookup == type.Lookup
+                && GesModelLayoutJson.Signature(held) == GesModelLayoutJson.Signature(type);
+        foreach (var protocol in layout.Protocols)
+            protocol.Shared = other.Protocols.Find(candidate => candidate.Name == protocol.Name) is { } held && GesModelLayoutJson.Signature(held) == GesModelLayoutJson.Signature(protocol);
+        foreach (var handle in layout.Handles)
+            handle.Shared = other.Handles.Find(candidate => candidate.Name == handle.Name) is { } held && GesModelLayoutJson.Signature(held) == GesModelLayoutJson.Signature(handle);
+        var otherSets = GesModelPlanner.TagSets(other);
+        foreach (var (name, tags) in GesModelPlanner.TagSets(layout))
+            if (otherSets.Exists(candidate => candidate.Name == name && candidate.Tags.SequenceEqual(tags))) layout.SharedTagSets.Add(name);
+
+        // What a shared declaration names must be shared too, so that it is the type the other generation's declaration names.
+        for (var changed = true; changed;)
+        {
+            changed = false;
+            foreach (var type in layout.Types)
+            {
+                if (!type.Shared) continue;
+                var shared = type.Fields.TrueForAll(field => Shared(layout, field.Value))
+                    && type.Takes.TrueForAll(name => layout.Protocols.Find(protocol => protocol.Name == name)?.Shared != false)
+                    && layout.Protocols.Find(protocol => protocol.Name == type.Name)?.Shared != false
+                    && type.Conversions.TrueForAll(conversion => layout.Type(conversion.Source).Shared);
+                if (shared) continue;
+                type.Shared = false;
+                changed = true;
+            }
+
+            foreach (var protocol in layout.Protocols)
+            {
+                if (!protocol.Shared) continue;
+                var shared = protocol.Fields.TrueForAll(field => Shared(layout, field.Value))
+                    && protocol.Takes.TrueForAll(name => layout.Protocols.Find(candidate => candidate.Name == name)?.Shared != false);
+                if (shared) continue;
+                protocol.Shared = false;
+                changed = true;
+            }
+
+            foreach (var handle in layout.Handles)
+            {
+                if (!handle.Shared || handle.Root is not { } root || layout.Handles.Find(candidate => candidate.Name == root)?.Shared != false) continue;
+                handle.Shared = false;
+                changed = true;
+            }
+        }
+    }
+
+    private static bool Shared(GesModelLayout layout, GesModelValue value) => value.Kind switch
+    {
+        GesModelKind.Schema => layout.Type(value.Schema).Shared,
+        GesModelKind.Handle => layout.Handles.Find(handle => handle.Name == value.Handle)?.Shared != false,
+        GesModelKind.HandleMap => layout.Handles.Find(handle => handle.Name == value.Handle)?.Shared != false && Shared(layout, value.Element!.Value),
+        GesModelKind.Tag => value.TagSet.Length == 0 || layout.SharedTagSets.Contains(value.TagSet),
+        GesModelKind.List => Shared(layout, value.Element!.Value),
+        GesModelKind.Union => value.Alternatives.TrueForAll(alternative => Shared(layout, alternative.Value)),
+        _ => true
+    };
+
+    // Writes where a reference names a shared declaration: `space` is the other generation's namespace as the emitter
+    // prefixes a type name with it.
+    internal static void Qualify(GesModelLayout layout, string space)
+    {
+        foreach (var type in layout.Types)
+        {
+            if (type.Shared) type.Space = space;
+            foreach (var field in type.Fields) Qualify(layout, field.Value, space);
+        }
+
+        foreach (var protocol in layout.Protocols)
+        {
+            if (protocol.Shared) protocol.Space = space;
+            foreach (var field in protocol.Fields) Qualify(layout, field.Value, space);
+        }
+
+        foreach (var handle in layout.Handles)
+            if (handle.Shared) handle.Space = space;
+    }
+
+    private static void Qualify(GesModelLayout layout, GesModelValue value, string space)
+    {
+        var shared = value.Kind switch
+        {
+            GesModelKind.Schema => layout.Type(value.Schema).Shared,
+            GesModelKind.Handle or GesModelKind.HandleMap => layout.Handles.Find(handle => handle.Name == value.Handle)?.Shared == true,
+            GesModelKind.Tag => layout.SharedTagSets.Contains(value.TagSet),
+            _ => false
+        };
+        if (shared) value.Space = space;
+        if (value.Element is { } element) Qualify(layout, element.Value, space);
+        foreach (var alternative in value.Alternatives) Qualify(layout, alternative.Value, space);
     }
 
     // Every schema that a model of the schema names, as Reach finds them, without the check of their names.
@@ -700,64 +823,12 @@ internal static class GesModelLayoutJson
         json.BeginArray("types");
         // Only a generation with a model set tells its kinds of types apart, so that other layouts stay unchanged.
         var kinds = layout.Types.Exists(type => type.Kind == GesSchemaKind.Messages);
-        foreach (var type in layout.Types)
-        {
-            json.BeginObject();
-            json.String("name", type.Declared);
-            if (kinds) json.String("kind", type.Kind switch { GesSchemaKind.Message => "message", GesSchemaKind.Messages => "messages", _ => "schema" });
-            json.String("hash", GesSchemaLayoutJson.Hex(type.Hash));
-            if (type.Packed?.Type(type.Name) is { } packed)
-            {
-                json.Number("packedWidth", packed.PackedWidth);
-                json.Number("packedBits", packed.PackedBits);
-            }
-
-            if (type.Kind != GesSchemaKind.Messages || type.Fields.Count > 0)
-            {
-                json.BeginArray("fields");
-                foreach (var field in type.Fields) Field(json, field, member: true);
-                json.EndArray();
-            }
-
-            if (type.Kind == GesSchemaKind.Message) json.Strings("tags", type.Tags);
-            if (type.Kind == GesSchemaKind.Messages) json.Strings("members", type.Members);
-            GesSchemaLayoutJson.Constants(json, type.Constants);
-            GesSchemaLayoutJson.Computed(json, type.Computed);
-            GesSchemaLayoutJson.Matches(json, type.Matches);
-            if (type.Takes.Count > 0) json.Strings("takes", type.Takes);
-            if (type.Conversions.Count > 0)
-            {
-                json.BeginArray("conversions");
-                foreach (var conversion in type.Conversions)
-                {
-                    json.BeginObject();
-                    json.String("source", conversion.Source);
-                    json.Strings("paths", conversion.Paths.ConvertAll(path => string.Join(".", path)));
-                    json.EndObject();
-                }
-
-                json.EndArray();
-            }
-
-            json.EndObject();
-        }
-
+        foreach (var type in layout.Types) Type(json, type, kinds);
         json.EndArray();
         if (layout.Protocols.Count > 0)
         {
             json.BeginArray("protocols");
-            foreach (var protocol in layout.Protocols)
-            {
-                json.BeginObject();
-                json.String("name", protocol.Name);
-                json.Boolean("abstract", protocol.Abstract);
-                json.Strings("takes", protocol.Takes);
-                json.BeginArray("fields");
-                foreach (var field in protocol.Fields) Field(json, field, member: true);
-                json.EndArray();
-                json.EndObject();
-            }
-
+            foreach (var protocol in layout.Protocols) Protocol(json, protocol);
             json.EndArray();
         }
 
@@ -765,28 +836,48 @@ internal static class GesModelLayoutJson
         if (layout.Handles.Count > 0)
         {
             json.BeginArray("handles");
-            foreach (var handle in layout.Handles)
+            foreach (var handle in layout.Handles) Handle(json, handle);
+            json.EndArray();
+        }
+
+        json.EndObject();
+        return json.ToString();
+    }
+
+    // A type as the layout lists it; `kinds` tells schemas, messages and sets apart.
+    private static void Type(GesSchemaLayoutJson.Writer json, GesModelType type, bool kinds)
+    {
+        json.BeginObject();
+        json.String("name", type.Declared);
+        if (kinds) json.String("kind", type.Kind switch { GesSchemaKind.Message => "message", GesSchemaKind.Messages => "messages", _ => "schema" });
+        json.String("hash", GesSchemaLayoutJson.Hex(type.Hash));
+        if (type.Packed?.Type(type.Name) is { } packed)
+        {
+            json.Number("packedWidth", packed.PackedWidth);
+            json.Number("packedBits", packed.PackedBits);
+        }
+
+        if (type.Kind != GesSchemaKind.Messages || type.Fields.Count > 0)
+        {
+            json.BeginArray("fields");
+            foreach (var field in type.Fields) Field(json, field, member: true);
+            json.EndArray();
+        }
+
+        if (type.Kind == GesSchemaKind.Message) json.Strings("tags", type.Tags);
+        if (type.Kind == GesSchemaKind.Messages) json.Strings("members", type.Members);
+        GesSchemaLayoutJson.Constants(json, type.Constants);
+        GesSchemaLayoutJson.Computed(json, type.Computed);
+        GesSchemaLayoutJson.Matches(json, type.Matches);
+        if (type.Takes.Count > 0) json.Strings("takes", type.Takes);
+        if (type.Conversions.Count > 0)
+        {
+            json.BeginArray("conversions");
+            foreach (var conversion in type.Conversions)
             {
                 json.BeginObject();
-                json.String("name", handle.Name);
-                json.String("hash", GesSchemaLayoutJson.Hex(handle.Hash));
-                if (handle.State.Length > 0) json.String("state", handle.State);
-                json.String("version", GesLayoutHandle.VersionName(handle.Version));
-                if ((handle.Root ?? handle.PartlessRoot) is not null) json.String("form", handle.Keyed ? "keyed" : "attached");
-                if (handle.Root is { } root)
-                {
-                    json.String("root", root);
-                    json.Key("part");
-                    Key(json, handle.Part);
-                }
-                else
-                {
-                    if (handle.PartlessRoot is { } partless) json.String("root", partless);
-                    json.Key("id");
-                    Key(json, handle.Id);
-                }
-
-                if (handle.Projections.Count > 0) json.Strings("projections", handle.Projections);
+                json.String("source", conversion.Source);
+                json.Strings("paths", conversion.Paths.ConvertAll(path => string.Join(".", path)));
                 json.EndObject();
             }
 
@@ -794,6 +885,64 @@ internal static class GesModelLayoutJson
         }
 
         json.EndObject();
+    }
+
+    private static void Protocol(GesSchemaLayoutJson.Writer json, GesModelProtocol protocol)
+    {
+        json.BeginObject();
+        json.String("name", protocol.Name);
+        json.Boolean("abstract", protocol.Abstract);
+        json.Strings("takes", protocol.Takes);
+        json.BeginArray("fields");
+        foreach (var field in protocol.Fields) Field(json, field, member: true);
+        json.EndArray();
+        json.EndObject();
+    }
+
+    private static void Handle(GesSchemaLayoutJson.Writer json, GesModelHandle handle)
+    {
+        json.BeginObject();
+        json.String("name", handle.Name);
+        json.String("hash", GesSchemaLayoutJson.Hex(handle.Hash));
+        if (handle.State.Length > 0) json.String("state", handle.State);
+        json.String("version", GesLayoutHandle.VersionName(handle.Version));
+        if ((handle.Root ?? handle.PartlessRoot) is not null) json.String("form", handle.Keyed ? "keyed" : "attached");
+        if (handle.Root is { } root)
+        {
+            json.String("root", root);
+            json.Key("part");
+            Key(json, handle.Part);
+        }
+        else
+        {
+            if (handle.PartlessRoot is { } partless) json.String("root", partless);
+            json.Key("id");
+            Key(json, handle.Id);
+        }
+
+        if (handle.Projections.Count > 0) json.Strings("projections", handle.Projections);
+        json.EndObject();
+    }
+
+    // What decides how a schema's model type is generated: its layout entry and the fields renamed after a lending schema.
+    internal static string Signature(GesModelType type)
+    {
+        var json = new GesSchemaLayoutJson.Writer();
+        Type(json, type, kinds: true);
+        return json + string.Concat(type.Fields.ConvertAll(field => field.Renamed ? "1" : "0"));
+    }
+
+    internal static string Signature(GesModelProtocol protocol)
+    {
+        var json = new GesSchemaLayoutJson.Writer();
+        Protocol(json, protocol);
+        return json + string.Concat(protocol.Fields.ConvertAll(field => field.Renamed ? "1" : "0"));
+    }
+
+    internal static string Signature(GesModelHandle handle)
+    {
+        var json = new GesSchemaLayoutJson.Writer();
+        Handle(json, handle);
         return json.ToString();
     }
 

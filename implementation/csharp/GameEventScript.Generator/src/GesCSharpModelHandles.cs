@@ -51,7 +51,7 @@ internal static partial class GesCSharpModelEmitter
         if (key.IsText) code.Line($"/// <exception cref=\"ArgumentNullException\">Thrown when <paramref name=\"{keyName}\"/> is null.</exception>");
         code.Line($"/// <exception cref=\"ArgumentOutOfRangeException\">Thrown when the {keyName} is out of its declared {(key.IsText ? "length" : "range")}.</exception>");
         var parameters = withPart
-            ? $"{GesModelPlanner.HandleName(root!.Name)} root, {keyType} part" + (keyed && version is not null ? $", {version}? version = null" : "")
+            ? $"{root!.Space}{GesModelPlanner.HandleName(root.Name)} root, {keyType} part" + (keyed && version is not null ? $", {version}? version = null" : "")
             : version is null ? $"{keyType} id" : $"{keyType} id, {version}? version = null";
         code.Line($"public {name}({parameters})");
         code.Open("{");
@@ -80,7 +80,7 @@ internal static partial class GesCSharpModelEmitter
         if (withPart)
         {
             code.Line("/// <summary>Gets the root.</summary>");
-            code.Line($"public {GesModelPlanner.HandleName(root!.Name)} Root {{ get; }}");
+            code.Line($"public {root!.Space}{GesModelPlanner.HandleName(root.Name)} Root {{ get; }}");
             code.Blank();
             code.Line("/// <summary>Gets the part of the root's object.</summary>");
             code.Line($"public {keyType} Part {{ get; }}");
@@ -238,7 +238,7 @@ internal static partial class GesCSharpModelEmitter
         code.Line($"if (handle.TypeName != {GesSchemaPlanner.Literal(handle.Name, false)} || {(withPart ? "!" : "")}handle.HasPart{(withPart ? $" || (handle.HasVersion && {(keyed ? "!" : "")}handle.IsKeyed)" : "")}) return false;");
         if (withPart)
         {
-            var rootName = GesModelPlanner.HandleName(root!.Name);
+            var rootName = root!.Space + GesModelPlanner.HandleName(root.Name);
             var rootHandle = root.Version == GesHandleVersionKind.None || keyed
                 ? $"GesHandle.Create({GesSchemaPlanner.Literal(root.Name, false)}, handle.Id)"
                 : $"GesHandle.Create({GesSchemaPlanner.Literal(root.Name, false)}, handle.Id, handle.Version)";

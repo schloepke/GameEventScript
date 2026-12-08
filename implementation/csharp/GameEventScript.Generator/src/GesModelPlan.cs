@@ -42,6 +42,10 @@ internal sealed class GesModelPlanValue
     internal GesModelPlanValue? Key;
     internal List<GesModelPlanValue> Alternatives = [];
 
+    // The owner of a nested type of a record that another generation declares, as a reference prefix that ends with the
+    // owner's name and a dot, such as `global::Model.Unit.`; null for a record of this generation.
+    internal string? OwnerSpace;
+
     internal bool ClosedTag => Kind == GesModelKind.Tag && Model.Tags.Count > 0;
 
     // Whether the value holds a schema record, also as a List or Map element or a union alternative: its stored value
@@ -169,7 +173,7 @@ internal static partial class GesModelPlanner
         {
             var pascal = GesSchemaPlanner.Pascal(field.Name);
             var member = pascal == type.Name || field.Renamed ? pascal + "Value" : pascal;
-            var value = Value(field.Value, member, "");
+            var value = Value(field.Value, member, "", type.Space is { } space ? space + type.Name + "." : null);
             value.Nullable |= field.Optional;
             fields.Add(new GesModelPlanField { Field = field, Base = member, Value = value });
         }
@@ -195,7 +199,7 @@ internal static partial class GesModelPlanner
         return indexes;
     }
 
-    private static GesModelPlanValue Value(GesModelValue model, string name, string label)
+    private static GesModelPlanValue Value(GesModelValue model, string name, string label, string? owner)
     {
         if (model.Kind == GesModelKind.Union)
         {
@@ -203,17 +207,17 @@ internal static partial class GesModelPlanner
             var nullable = present.Count < model.Alternatives.Count;
             if (present.Count == 1)
             {
-                var single = Value(present[0].Value, name, label);
+                var single = Value(present[0].Value, name, label, owner);
                 single.Nullable = true;
                 return single;
             }
 
-            var union = new GesModelPlanValue { Kind = GesModelKind.Union, Model = model, Nullable = nullable, Nested = name + "Alternative", Label = label };
-            foreach (var alternative in present) union.Alternatives.Add(Value(alternative.Value, name + GesSchemaPlanner.Pascal(alternative.Name), GesSchemaPlanner.Pascal(alternative.Name)));
+            var union = new GesModelPlanValue { Kind = GesModelKind.Union, Model = model, Nullable = nullable, Nested = name + "Alternative", Label = label, OwnerSpace = owner };
+            foreach (var alternative in present) union.Alternatives.Add(Value(alternative.Value, name + GesSchemaPlanner.Pascal(alternative.Name), GesSchemaPlanner.Pascal(alternative.Name), owner));
             return union;
         }
 
-        var value = new GesModelPlanValue { Kind = model.Kind, Model = model, Label = label };
+        var value = new GesModelPlanValue { Kind = model.Kind, Model = model, Label = label, OwnerSpace = owner };
         if (value.ClosedTag)
         {
             value.TagSet = model.TagSet;
@@ -221,11 +225,11 @@ internal static partial class GesModelPlanner
         }
 
         if (model.Kind == GesModelKind.Flags) value.Nested = name + "Flags";
-        if (model.Kind == GesModelKind.List) value.Element = Value(model.Element!.Value, name + "Item", "");
+        if (model.Kind == GesModelKind.List) value.Element = Value(model.Element!.Value, name + "Item", "", owner);
         if (model.Kind == GesModelKind.HandleMap)
         {
-            value.Element = Value(model.Element!.Value, name + "Item", "");
-            var key = new GesModelValue { Kind = GesModelKind.Handle, Handle = model.Handle };
+            value.Element = Value(model.Element!.Value, name + "Item", "", owner);
+            var key = new GesModelValue { Kind = GesModelKind.Handle, Handle = model.Handle, Space = model.Space };
             value.Key = new GesModelPlanValue { Kind = GesModelKind.Handle, Model = key };
         }
 
@@ -241,11 +245,15 @@ internal static partial class GesModelPlanner
     internal static string ProtocolName(GesModelLayout layout, string name, bool swift)
         => !swift ? "I" + name : layout.Protocols.Find(protocol => protocol.Name == name)!.Abstract ? name : name + "Fields";
 
+    // A protocol's name as a reference: in the namespace of another generation that declares it.
+    internal static string ProtocolReference(GesModelLayout layout, string name, bool swift)
+        => layout.Protocols.Find(protocol => protocol.Name == name)!.Space + ProtocolName(layout, name, swift);
+
     // The protocols a type adopts: those of the schemas it takes unchanged and, for a plain schema that others take, its own.
     internal static List<string> Adopted(GesModelLayout layout, GesModelType type, bool swift)
     {
-        var adopted = type.Takes.ConvertAll(name => ProtocolName(layout, name, swift));
-        if (layout.Protocols.Exists(protocol => protocol.Name == type.Name)) adopted.Add(ProtocolName(layout, type.Name, swift));
+        var adopted = type.Takes.ConvertAll(name => ProtocolReference(layout, name, swift));
+        if (layout.Protocols.Exists(protocol => protocol.Name == type.Name)) adopted.Add(ProtocolReference(layout, type.Name, swift));
         return adopted;
     }
 
@@ -536,6 +544,20 @@ internal static partial class GesModelPlanner
         text.Append("//     Do not edit it; generate it again when a schema changes.\n");
         foreach (var root in layout.Roots)
             text.Append("//     ").Append(root).Append(": schema hash ").Append(GesSchemaLayoutJson.Hex(layout.Type(root).Hash)).Append(".\n");
+        // The declarations that the models of another namespace give this generation, by their declared names.
+        if (layout.UsedModels is { } used)
+        {
+            var shared = new SortedSet<string>(System.StringComparer.Ordinal);
+            foreach (var type in layout.Types)
+                if (type.Shared) shared.Add(":" + type.Declared);
+            foreach (var protocol in layout.Protocols)
+                if (protocol.Shared) shared.Add(":" + protocol.Name);
+            foreach (var name in layout.SharedTagSets) shared.Add(":" + name);
+            foreach (var handle in layout.Handles)
+                if (handle.Shared) shared.Add("@" + handle.Name);
+            text.Append("//     Uses the models in '").Append(used).Append("' for ").Append(shared.Count == 0 ? "none of its parts" : string.Join(", ", shared)).Append(".\n");
+        }
+
         text.Append("// </auto-generated>\n");
         return text.ToString();
     }

@@ -16,7 +16,7 @@ internal static partial class GesCSharpModelEmitter
         var handle = store.Handle;
         var name = store.Name;
         var state = qualifier + handle.State;
-        var handleType = qualifier + GesModelPlanner.HandleName(handle.Name);
+        var handleType = (handle.Space ?? qualifier) + GesModelPlanner.HandleName(handle.Name);
         var dependencies = store.Dependencies.ConvertAll(dependency => (Name: dependency, Parameter: Parameter(dependency), Type: qualifier + dependency + "Store"));
         var parameters = string.Concat(dependencies.ConvertAll(dependency => $", {dependency.Type}? {dependency.Parameter} = null"));
         var passed = dependencies.Count == 0 ? "null" : "__Dependencies(" + string.Join(", ", dependencies.ConvertAll(dependency => dependency.Parameter)) + ")";

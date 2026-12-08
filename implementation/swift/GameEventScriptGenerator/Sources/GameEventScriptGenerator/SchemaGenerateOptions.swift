@@ -107,6 +107,16 @@ public struct GesSchemaGenerateOptions: Sendable {
     /// generated type names: message sets, the cases and fields of message sets, route members, GES message names, hashes,
     /// documents and wire bytes keep the declared name, so generations with different suffixes interoperate.
     public var messageSuffix: String
+    /// The namespace of another model generation of the same module or assembly whose model types this model generation
+    /// uses, or nil for none, the default; an empty string is the global namespace. Every schema, protocol, handle type and
+    /// tag set that `useModelRoots` reach and that this generation lays out exactly alike, together with everything it holds,
+    /// is referenced in that namespace instead of being generated again; the roots of this generation and everything else
+    /// are generated as before (specs/Schemas.md#shared-models). The other generation converts values whenever this one
+    /// does. It must differ from `namespace`, and it excludes `bindings`. Only model generation takes it.
+    public var useModels: String?
+    /// The model roots of the generation that `useModels` names, as that generation was given them; `useModels` requires at
+    /// least one.
+    public var useModelRoots: [String]
 
     /// Creates options.
     /// - Parameters:
@@ -125,6 +135,8 @@ public struct GesSchemaGenerateOptions: Sendable {
     ///   - useSchemaSet: The qualified name of a schema set type that another generation declares, or nil for none.
     ///   - imports: The Swift modules that the generated files import beside the runtime.
     ///   - messageSuffix: The text appended to the name of every generated message type, empty for none.
+    ///   - useModels: The namespace of another model generation whose model types this one uses, or nil for none.
+    ///   - useModelRoots: The model roots of the generation that `useModels` names.
     public init(
         language: GesSchemaLanguage = .csharp,
         namespace: String = "",
@@ -140,7 +152,9 @@ public struct GesSchemaGenerateOptions: Sendable {
         schemaSet: String? = nil,
         useSchemaSet: String? = nil,
         imports: [String] = [],
-        messageSuffix: String = ""
+        messageSuffix: String = "",
+        useModels: String? = nil,
+        useModelRoots: [String] = []
     ) {
         self.language = language
         self.namespace = namespace
@@ -157,6 +171,8 @@ public struct GesSchemaGenerateOptions: Sendable {
         self.useSchemaSet = useSchemaSet
         self.imports = imports
         self.messageSuffix = messageSuffix
+        self.useModels = useModels
+        self.useModelRoots = useModelRoots
     }
 }
 

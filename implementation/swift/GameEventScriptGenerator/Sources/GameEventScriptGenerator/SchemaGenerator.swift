@@ -62,6 +62,9 @@ public enum GesSchemaGenerator {
         if options.bindings { throw GesGeneratorError(GesGeneratorError.usage, "Bindings concern model code; wire code converts through Values.") }
         if options.documents { throw GesGeneratorError(GesGeneratorError.usage, "Documents concern model code; wire code converts through Values.") }
         if options.stores { throw GesGeneratorError(GesGeneratorError.usage, "Stores concern model code; wire code converts through Values.") }
+        if options.useModels != nil {
+            throw GesGeneratorError(GesGeneratorError.usage, "Using another generation's models concerns model code; wire code shares models through Models.")
+        }
         // Both namespaces are checked first, so that an invalid one reports itself rather than a collision.
         let keywords = options.language == .csharp ? GesCSharpEmitter.keywords : GesSwiftEmitter.keywords
         let wireSpace = try GesSchemaPlanner.namespace(options.namespace, keywords)
@@ -199,7 +202,8 @@ public enum GesSchemaGenerator {
         if options.models != nil {
             throw GesGeneratorError(GesGeneratorError.usage, "Models concern wire code, which shares their types; models do not name another namespace.")
         }
-        let layout = try GesModelLayoutBuilder.build(set, roots: roots, messageSuffix: options.messageSuffix)
+        var layout = try GesModelLayoutBuilder.build(set, roots: roots, messageSuffix: options.messageSuffix)
+        if options.useModels != nil { try useModels(set, &layout, options) }
         // Reading documents converts through the plain values, and stores read documents.
         var effective = options
         if options.documents || options.stores {
@@ -208,6 +212,41 @@ public enum GesSchemaGenerator {
         }
         let document = effective.language == .csharp ? try GesCSharpModelEmitter.emit(layout, effective) : try GesSwiftModelEmitter.emit(layout, effective, extended: extended)
         return (document, layout)
+    }
+
+    // References what the generation that useModels names declares alike instead of generating it again
+    // (specs/Schemas.md#shared-models).
+    private static func useModels(_ set: GesSchemaSet, _ layout: inout GesModelLayout, _ options: GesSchemaGenerateOptions) throws {
+        let swift = options.language == .swift
+        if options.bindings {
+            throw GesGeneratorError(GesGeneratorError.usage, "Bindings register the external types of this generation's models; a generation that uses another one's models has none.")
+        }
+        guard let useModels = options.useModels, !options.useModelRoots.isEmpty else {
+            throw GesGeneratorError(GesGeneratorError.usage, "Name the model roots of the generation in '\(options.useModels ?? "")' whose models this generation uses.")
+        }
+        let keywords = swift ? GesSwiftEmitter.keywords : GesCSharpEmitter.keywords
+        let space = try GesSchemaPlanner.namespace(options.namespace, keywords)
+        let other = try GesSchemaPlanner.namespace(useModels, keywords)
+        if swift { try GesSchemaPlanner.checkSwiftNamespace(other, useModels, role: "used models") }
+        if other == space {
+            throw GesGeneratorError(
+                GesGeneratorError.nameCollision,
+                "The used models live in the namespace of this generation ('\(options.namespace)'); each generation of a module needs a namespace of its own."
+            )
+        }
+        layout.usedModels = useModels
+        GesModelLayoutBuilder.share(&layout, try GesModelLayoutBuilder.build(set, roots: options.useModelRoots, messageSuffix: options.messageSuffix))
+        // Swift names a type of the other namespace from within this one by the namespace's first component, which a type of
+        // this generation must not hide; C# writes `global::`.
+        if swift, let first = other.first {
+            var declared = GesModelPlanner.topLevel(layout, swift: true)
+            for type in layout.types where type.shared { declared.remove(type.name) }
+            if declared.contains(first) {
+                throw GesGeneratorError(GesGeneratorError.nameCollision, "The type '\(first)' of this generation hides the namespace '\(useModels)' of the used models, which its code names.")
+            }
+        }
+        let prefix = other.map { $0 + "." }.joined()
+        GesModelLayoutBuilder.qualify(&layout, swift ? prefix : "global::" + prefix)
     }
 
     // The suffix continues a type name in C# and Swift: ASCII letters, digits and underscores.
@@ -261,6 +300,10 @@ public enum GesSchemaGenerator {
         if let schemaSet = options.schemaSet { json.string("schemaSet", schemaSet) }
         if let useSchemaSet = options.useSchemaSet { json.string("useSchemaSet", useSchemaSet) }
         if !options.imports.isEmpty { json.strings("imports", options.imports) }
+        if let useModels = options.useModels {
+            json.string("useModels", useModels)
+            json.strings("useModelRoots", options.useModelRoots)
+        }
         json.beginArray("roots")
         for root in roots {
             let (hash, bindingHash) = hashes(root)

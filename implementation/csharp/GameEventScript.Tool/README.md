@@ -807,6 +807,9 @@ parameters, `Bind`, `BindNetwork`, `ReadDocument` and, per network, `Bound`; con
 use it. `--use-schemas <A.Name>` uses the set of another generation instead, such as models beside wire code, and
 `--import <Module>` adds a Swift import line, for a set in another module. See
 [Schema sets](../../../specs/Schemas.md#schema-sets).
+`--use-models <group>=<A.B>` lets a model generation use the types that the model generation of `group` declared in the
+namespace `A.B` for the parts both lay out alike, so a value of one generation stands in a field of the other. See
+[Shared models](../../../specs/Schemas.md#shared-models).
 
 `layout` prints the language-neutral generation layout of one or more roots, or of every
 declaration with `--all-roots`, as JSON, and with `--model` the model layout; a type that several roots share appears once. `hash` prints the schema hash and, with parameters, the binding hash. `dump` lists each field of

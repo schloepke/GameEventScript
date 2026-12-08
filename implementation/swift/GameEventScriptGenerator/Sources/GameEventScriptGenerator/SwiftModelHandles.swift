@@ -23,7 +23,7 @@ extension GesSwiftModelEmitter {
         // A version of its own: every type except one attached to a root with a part, which carries its root's.
         let own = !withPart || keyed
         let root = withPart ? handles.first { $0.name == handle.root }! : nil
-        let rootName = root.map { GesModelPlanner.handleName($0.name) } ?? ""
+        let rootName = root.map { ($0.space ?? "") + GesModelPlanner.handleName($0.name) } ?? ""
         let version = versionType(handle.version)
         let describe =
             switch handle.version {

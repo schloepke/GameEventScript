@@ -19,7 +19,8 @@ extension ToolHelp {
           ges schema generate <schema.gess> [more.gess ...] (--root <Name> ... | --all-roots | --wire <group> | --model <group>)
                               [--param <name>=<literal> ...]
                               --language csharp|swift [--namespace <A.B>] [--access public|internal] [--values]
-                              [--checked-exclusivity] [--message-suffix <text>] [--bindings] [--documents] [--stores] [--models <namespace>] [--extend-namespace <A>]
+                              [--checked-exclusivity] [--message-suffix <text>] [--bindings] [--documents] [--stores] [--models <namespace>]
+                              [--use-models <group>=<namespace>] [--extend-namespace <A>]
                               [--schemas <Name> | --use-schemas <A.Name>] [--import <Module> ...]
                               [-o <file> | -d <dir> [--split schema|file]] [--check]
 
@@ -56,6 +57,9 @@ extension ToolHelp {
           --stores                Also generate a typed store per handle type whose state is a model root; includes --documents.
           --models <namespace>      Share the packed types of the model code in that namespace ("" for the global one) and
                                     convert wire records directly to and from the models of their schemas; only wire code.
+          --use-models <group>=<namespace>
+                                    Use the models that the generation of the model group in that namespace ("" for the global
+                                    one) declares alike, instead of generating them again; only model code, without --bindings.
           -d, --out-dir <dir>       Write the code as several files into a directory that generate owns, with a manifest.
           --split <kind>            With --out-dir, one file per declaration (schema, the default) or per schema file (file).
           --check                   Compare the generated code with the output file or directory instead of writing it;
@@ -91,6 +95,7 @@ extension Tool {
         var documents = false
         var stores = false
         var models: String?
+        var useModels: String?
         var schemaSet: String?
         var useSchemaSet: String?
         var messageSuffix: String?
@@ -130,7 +135,7 @@ extension Tool {
                 stores = true
             } else if [
                 "--root", "--data", "--baseline", "--param", "-o", "--output", "--language", "--namespace", "--access", "--wire", "--model", "-d", "--out-dir", "--split", "--models", "--extend-namespace", "--schemas", "--use-schemas", "--import",
-                "--message-suffix",
+                "--message-suffix", "--use-models",
             ].contains(argument) {
                 let applies: Bool
                 switch argument {
@@ -138,7 +143,8 @@ extension Tool {
                 case "--wire", "--model": applies = command == "layout" || command == "generate"
                 case "--param": applies = ["hash", "dump", "layout", "generate"].contains(command)
                 case "--data", "--baseline": applies = command == "dump"
-                case "--language", "--namespace", "--access", "-d", "--out-dir", "--split", "--models", "--extend-namespace", "--schemas", "--use-schemas", "--import", "--message-suffix": applies = command == "generate"
+                case "--language", "--namespace", "--access", "-d", "--out-dir", "--split", "--models", "--use-models", "--extend-namespace", "--schemas", "--use-schemas", "--import", "--message-suffix":
+                    applies = command == "generate"
                 default: applies = ["format", "layout", "generate"].contains(command)
                 }
                 guard applies else { throw ToolError.usage("Unknown schema \(command) option '\(argument)'.") }
@@ -162,6 +168,7 @@ extension Tool {
                 case "-d", "--out-dir": outDir = next
                 case "--split": split = next
                 case "--models": models = next
+                case "--use-models": useModels = next
                 case "--extend-namespace": extendNamespace = next
                 case "--schemas": schemaSet = next
                 case "--use-schemas": useSchemaSet = next
@@ -195,6 +202,9 @@ extension Tool {
         if documents && modelGroup == nil { throw ToolError.usage("--documents concerns model code and requires --model.") }
         if stores && modelGroup == nil { throw ToolError.usage("--stores concerns model code and requires --model.") }
         if models != nil && modelGroup != nil { throw ToolError.usage("--models concerns wire code, not --model.") }
+        if useModels != nil && modelGroup == nil { throw ToolError.usage("--use-models concerns model code and requires --model.") }
+        let usedModels = useModels?.firstIndex(of: "=").map { (group: String(useModels![..<$0]), space: String(useModels![useModels!.index(after: $0)...])) }
+        if useModels != nil && (usedModels?.group.isEmpty != false || usedModels?.space.isEmpty != false) { throw ToolError.usage("--use-models is written group=namespace.") }
         if command == "generate" && language != "csharp" && language != "swift" { throw ToolError.usage("generate requires --language csharp or --language swift.") }
         if extendNamespace != nil && language != "swift" {
             throw ToolError.usage("--extend-namespace concerns Swift, whose namespaces are enums; C# merges namespaces.")
@@ -251,7 +261,9 @@ extension Tool {
                         schemaSet: schemaSet,
                         useSchemaSet: useSchemaSet,
                         imports: imports,
-                        messageSuffix: messageSuffix ?? ""
+                        messageSuffix: messageSuffix ?? "",
+                        useModels: usedModels?.space,
+                        useModelRoots: usedModels.map { GesSchemaGenerator.modelRoots(set, group: $0.group) } ?? []
                     )
                 if let group = wireGroup ?? modelGroup {
                     roots = wireGroup != nil ? GesSchemaGenerator.wireRoots(set, group: group) : GesSchemaGenerator.modelRoots(set, group: group)
@@ -259,6 +271,10 @@ extension Tool {
                         io.line("schema: error generate.usage: The files have no \(wireGroup != nil ? "wire" : "model") root in the group '\(group)'.", toError: true)
                         return 1
                     }
+                }
+                if let usedModels, options?.useModelRoots.isEmpty == true {
+                    io.line("schema: error generate.usage: The files have no model root in the group '\(usedModels.group)' of --use-models.", toError: true)
+                    return 1
                 }
                 return try layout(set, allRoots ? Self.allRoots(set) : roots, parameters, output, outDir, options, check, model: modelGroup != nil)
             default: break

@@ -159,6 +159,23 @@ public sealed class GesSchemaGenerateOptions
     public IReadOnlyList<string> Imports { get; set; } = [];
 
     /// <summary>
+    /// Gets or sets the namespace of another model generation of the same module or assembly whose model types this model
+    /// generation uses, or null for none, the default; an empty string is the global namespace. Every schema, protocol, handle
+    /// type and tag set that <see cref="UseModelRoots"/> reach and that this generation lays out exactly alike, together with
+    /// everything it holds, is referenced in that namespace instead of being generated again; the roots of this generation and
+    /// everything else are generated as before (specs/Schemas.md#shared-models). The other generation converts values whenever
+    /// this one does. It must differ from <see cref="Namespace"/>, and it excludes <see cref="Bindings"/>. Only model
+    /// generation takes it.
+    /// </summary>
+    public string? UseModels { get; set; }
+
+    /// <summary>
+    /// Gets or sets the model roots of the generation that <see cref="UseModels"/> names, as that generation was given them;
+    /// <see cref="UseModels"/> requires at least one.
+    /// </summary>
+    public IReadOnlyList<string> UseModelRoots { get; set; } = [];
+
+    /// <summary>
     /// Gets or sets the text appended to the name of every generated message type, empty for none, the default: with
     /// <c>Message</c>, the message <c>Move</c> generates the type <c>MoveMessage</c>. It consists of ASCII letters, digits and
     /// underscores, else generation fails with <c>generate.usage</c>. It names the messages of wire code and the model messages

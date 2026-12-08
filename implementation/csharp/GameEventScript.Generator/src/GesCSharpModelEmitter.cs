@@ -64,16 +64,18 @@ internal static partial class GesCSharpModelEmitter
         var schemas = "__GesModelSchemas" + suffix;
         // Bindings and documents concern the schemas only.
         var plain = Schemas(layout);
-        foreach (var type in layout.Types)
+        // What another generation declares for this one, it references in that generation's namespace instead.
+        foreach (var type in layout.Types.FindAll(type => !type.Shared))
             document.Units.Add(new GesCodeUnit(type.Name, code =>
             {
                 if (type.Kind == GesSchemaKind.Messages) MessageSet(code, layout, type, access, support, qualifier, values, schemas);
                 else if (type.Kind == GesSchemaKind.Message) Record(code, layout, type, access, support, qualifier, false, null, computed, null, values, schemas);
                 else Record(code, layout, type, access, support, qualifier, options.Bindings, valued ? values : null, computed, plain.Roots.Contains(type.Name) ? documents : null);
             }));
-        foreach (var protocol in layout.Protocols) document.Units.Add(new GesCodeUnit(protocol.Name, code => Interface(code, layout, protocol, access)));
-        foreach (var handle in layout.Handles) document.Units.Add(new GesCodeUnit(GesModelPlanner.HandleName(handle.Name), code => Handle(code, layout.Handles, handle, access), handle: handle.Name));
-        foreach (var (name, tags) in GesModelPlanner.TagSets(layout))
+        foreach (var protocol in layout.Protocols.FindAll(protocol => !protocol.Shared)) document.Units.Add(new GesCodeUnit(protocol.Name, code => Interface(code, layout, protocol, access)));
+        foreach (var handle in layout.Handles.FindAll(handle => !handle.Shared))
+            document.Units.Add(new GesCodeUnit(GesModelPlanner.HandleName(handle.Name), code => Handle(code, layout.Handles, handle, access), handle: handle.Name));
+        foreach (var (name, tags) in GesModelPlanner.TagSets(layout).FindAll(set => !layout.SharedTagSets.Contains(set.Name)))
             document.Units.Add(new GesCodeUnit(name, code => TagEnum(code, name, tags, access, $"/// <summary>The tag set <c>:{name}</c>, in declared order.</summary>")));
         var stores = options.Stores ? GesModelPlanner.Stores(layout, topLevel) : [];
         var storeSet = schemaSet is not null ? schemaSet.Qualified + ".Set" : "__GesModelDocuments" + suffix + ".Set";
@@ -212,7 +214,7 @@ internal static partial class GesCSharpModelEmitter
     // The read-only properties of the fields a schema lends with `with`.
     private static void Interface(GesSchemaPlanner.Code code, GesModelLayout layout, GesModelProtocol protocol, string access)
     {
-        var refines = protocol.Takes.ConvertAll(name => GesModelPlanner.ProtocolName(layout, name, swift: false));
+        var refines = protocol.Takes.ConvertAll(name => GesModelPlanner.ProtocolReference(layout, name, swift: false));
         code.Line($"/// <summary>The fields of the schema <c>:{protocol.Name}</c>, which every model type that takes them unchanged with <c>with</c> has.</summary>");
         code.Line($"{access} interface {GesModelPlanner.ProtocolName(layout, protocol.Name, swift: false)}{(refines.Count > 0 ? " : " + string.Join(", ", refines) : "")}");
         code.Open("{");
@@ -390,7 +392,7 @@ internal static partial class GesCSharpModelEmitter
                 code.Line("/// <param name=\"source\">The value to narrow.</param>");
                 code.Line("/// <returns>The projected value.</returns>");
                 if (!packed) code.Line("/// <exception cref=\"ArgumentNullException\">Thrown when <paramref name=\"source\"/> is null.</exception>");
-                code.Line($"public static {type.Name} From({qualifier}{conversion.Source} source) => {values}.{type.Name}__{conversion.Source}({(packed ? "source" : "source ?? throw new ArgumentNullException(nameof(source))")});");
+                code.Line($"public static {type.Name} From({layout.Type(conversion.Source).Space ?? qualifier}{conversion.Source} source) => {values}.{type.Name}__{conversion.Source}({(packed ? "source" : "source ?? throw new ArgumentNullException(nameof(source))")});");
             }
         }
 
@@ -706,14 +708,16 @@ internal static partial class GesCSharpModelEmitter
         GesModelKind.Disc => "GesDisc",
         GesModelKind.Map => "GesDataMap",
         GesModelKind.Values => "GesDataList",
-        GesModelKind.Handle => qualifier + GesModelPlanner.HandleName(value.Model.Handle),
+        GesModelKind.Handle => (value.Model.Space ?? qualifier) + GesModelPlanner.HandleName(value.Model.Handle),
         GesModelKind.HandleMap => $"Dictionary<{Type(value.Key!, qualifier, owner)}, {Type(value.Element!, qualifier, owner)}>",
-        GesModelKind.Schema => qualifier + value.Model.Schema,
+        GesModelKind.Schema => (value.Model.Space ?? qualifier) + value.Model.Schema,
         _ => Nested(value, qualifier, owner)
     };
 
     private static string Nested(GesModelPlanValue value, string? qualifier, string? owner)
-        => value.TagSet.Length > 0 ? qualifier + value.TagSet : owner is null ? value.Nested : qualifier + owner + "." + value.Nested;
+        => value.TagSet.Length > 0 ? (value.Model.Space ?? qualifier) + value.TagSet
+            : value.OwnerSpace is { } space ? space + value.Nested
+            : owner is null ? value.Nested : qualifier + owner + "." + value.Nested;
 
     private static bool IsReference(GesModelPlanValue value) => value.Kind is GesModelKind.Text or GesModelKind.Bytes or GesModelKind.List or GesModelKind.Dice or GesModelKind.Union or GesModelKind.Poly or GesModelKind.HandleMap
         || (value.Kind == GesModelKind.Schema && !value.Model.Packed) || (value.Kind == GesModelKind.Tag && !value.ClosedTag);
@@ -819,8 +823,8 @@ internal static partial class GesCSharpModelEmitter
             GesModelKind.Bytes => "global::System.Array.Empty<byte>()",
             GesModelKind.List or GesModelKind.Dice or GesModelKind.HandleMap => $"new {Plain(value)}()",
             GesModelKind.Schema when value.Model.Packed => "",
-            GesModelKind.Schema => $"new {value.Model.Schema}()",
-            GesModelKind.Union => $"new {value.Nested}.{value.Alternatives[0].Label}({Zero(value.Alternatives[0])})",
+            GesModelKind.Schema => $"new {value.Model.Space}{value.Model.Schema}()",
+            GesModelKind.Union => $"new {value.OwnerSpace}{value.Nested}.{value.Alternatives[0].Label}({Zero(value.Alternatives[0])})",
             GesModelKind.Poly => "new GesPoly(global::System.Array.Empty<GesPoint>())",
             _ => ""
         };
@@ -1188,7 +1192,7 @@ internal static partial class GesCSharpModelEmitter
         foreach (var type in layout.Types)
         {
             var fields = GesModelPlanner.Fields(type);
-            var record = qualifier + type.Name;
+            var record = (type.Space ?? qualifier) + type.Name;
             var names = type.Name + "Fields";
             if (!first) code.Blank();
             first = false;
@@ -1298,7 +1302,7 @@ internal static partial class GesCSharpModelEmitter
                 code.Blank();
                 code.Line($"private static readonly string[][] {type.Name}__{conversion.Source}Paths = {{ {string.Join(", ", paths)} }};");
                 code.Blank();
-                code.Line($"internal static {record} {type.Name}__{conversion.Source}({qualifier}{conversion.Source} source)");
+                code.Line($"internal static {record} {type.Name}__{conversion.Source}({layout.Type(conversion.Source).Space ?? qualifier}{conversion.Source} source)");
                 code.Line($"    => Read{type.Name}(Select(Value(source, false), {GesSchemaPlanner.Literal(type.Declared, false)}, {names}, {type.Name}__{conversion.Source}Paths), \"\");");
             }
 
@@ -1448,7 +1452,7 @@ internal static partial class GesCSharpModelEmitter
         foreach (var type in ordered)
         {
             var fields = GesModelPlanner.Fields(type);
-            var name = qualifier + type.Name;
+            var name = (type.Space ?? qualifier) + type.Name;
             code.Blank();
             code.Line($"/// <summary>A <c>:{type.Name}</c> held by a script.</summary>");
             code.Line($"internal sealed class {type.Name}Value : IGesExternalValue");

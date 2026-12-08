@@ -1,0 +1,118 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+
+using GameEventScript.Api;
+using GameEventScript.Generator;
+using Data = GameEventScript.Tests.Generator.Shared.Data;
+using View = GameEventScript.Tests.Generator.Shared.View;
+
+namespace GameEventScript.Tests.Generator;
+
+// The checked-in code of conformance/fixtures/SchemaGeneration/sharedmodels.gess: the data generation uses the models of the
+// view generation (`--use-models`), so a shape, a weather, a tag set and a handle are one type in both.
+[TestClass]
+public sealed class GesSharedModelsGeneratedCodeTests
+{
+    private const string ViewSpace = "GameEventScript.Tests.Generator.Shared.View";
+
+    private static GesSchemaSet Set()
+    {
+        var fixture = Path.Combine(TestRepositoryPaths.ConformanceDirectory, "fixtures", "SchemaGeneration", "sharedmodels.gess");
+        return GesSchemaSet.Parse(new GesSchemaSource("sharedmodels.gess", File.ReadAllText(fixture)));
+    }
+
+    private static GesSchemaGenerateOptions DataOptions(GesSchemaSet set, GesSchemaLanguage language, string space, string used) => new()
+    {
+        Language = language,
+        Namespace = space,
+        Access = GesSchemaAccess.Internal,
+        Documents = true,
+        UseModels = used,
+        UseModelRoots = GesSchemaGenerator.ModelRoots(set, "view")
+    };
+
+    [TestMethod]
+    public void CheckedInCodeIsCurrent()
+    {
+        var set = Set();
+        var csharp = Path.Combine(TestRepositoryPaths.CSharpDirectory, "GameEventScript.Generator", "tests", "Generated");
+        var swift = Path.Combine(TestRepositoryPaths.Root, "implementation", "swift", "GameEventScriptConformance", "Tests", "GameEventScriptConformanceTests", "Generated");
+        var data = GesSchemaGenerator.ModelRoots(set, "data");
+        Assert.AreEqual(File.ReadAllText(Path.Combine(csharp, "SharedData.g.cs")),
+            GesSchemaGenerator.GenerateModels(set, data, DataOptions(set, GesSchemaLanguage.CSharp, "GameEventScript.Tests.Generator.Shared.Data", ViewSpace)));
+        Assert.AreEqual(File.ReadAllText(Path.Combine(swift, "SharedData.swift")),
+            GesSchemaGenerator.GenerateModels(set, data, DataOptions(set, GesSchemaLanguage.Swift, "SharedData", "SharedView")));
+    }
+
+    [TestMethod]
+    public void ReadsADocumentIntoTheModelsOfTheOtherGeneration()
+    {
+        var entity = Data.Entity.FromDocument(":Schema(:Entity)\nbody: [shape: [name: 'Box', kind: #box, extent: 2m], mass: 5kg]\n"
+            + "look: [shape: [name: 'Ball', kind: #sphere, size: 3m, extent: :Vector(x: 1m, y: 2m, z: 3m)]]\nmap: @Map:north\nrain: #snow\n"
+            + "shapes: [[name: 'Cone', kind: #box, extent: 1m]]\n");
+
+        View.BodyShape shape = entity.Body.Shape;
+        View.INamed named = shape;
+        Assert.AreEqual("Box", named.Name);
+        Assert.AreEqual(View.BodyShape.KindTag.Box, shape.Kind);
+        Assert.AreEqual(new View.BodyShape.ExtentAlternative.Quantity(2), shape.Extent);
+        Assert.AreEqual(2, shape.Span);
+        Assert.AreEqual(new View.BodyShape.ExtentAlternative.Vector(new GesVector(1, 2, 3)), entity.Look.Shape.Extent);
+        Assert.AreEqual(new View.Weather { Wind = 2 }, entity.Weather);
+        Assert.AreEqual(View.Precipitation.Snow, entity.Rain);
+        Assert.AreEqual(new View.MapHandle("north"), entity.Map);
+        Assert.AreEqual("Cone", entity.Shapes[0].Name);
+
+        // A view built from the parts holds them as they are, and both generations' values read each other's parts.
+        var view = new View.EntityView(new View.BodyLook(entity.Body.Shape), entity.Weather, entity.Map);
+        Assert.AreEqual(shape, View.BodyShape.FromGesValue(shape.ToGesValue()));
+        Assert.AreEqual(entity, Data.Entity.FromGesValue(entity.ToGesValue()));
+        Assert.AreEqual(view, View.EntityView.FromGesValue(view.ToGesValue()));
+    }
+
+    [TestMethod]
+    public void KeepsWhatTheOtherGenerationLaysOutDifferently()
+    {
+        // The data generation's projection converts from the body, which the view generation does not reach, so each declares
+        // its own; the body and the root stay with their generation.
+        Assert.AreNotEqual(typeof(View.BodyLook), typeof(Data.BodyLook));
+        Assert.AreEqual(typeof(View.BodyShape), typeof(Data.BodyLook).GetProperty("Shape")!.PropertyType);
+        Assert.IsNull(typeof(Data.Entity).Assembly.GetType("GameEventScript.Tests.Generator.Shared.Data.BodyShape"));
+        Assert.IsNull(typeof(Data.Entity).Assembly.GetType("GameEventScript.Tests.Generator.Shared.Data.Weather"));
+        Assert.IsNotNull(typeof(Data.Entity).Assembly.GetType("GameEventScript.Tests.Generator.Shared.Data.Body"));
+    }
+
+    [TestMethod]
+    public void RejectsWhatCannotShare()
+    {
+        var set = Set();
+        var data = GesSchemaGenerator.ModelRoots(set, "data");
+        var bound = DataOptions(set, GesSchemaLanguage.CSharp, "Data", "View");
+        bound.Bindings = true;
+        Assert.AreEqual("generate.usage", Assert.Throws<GesGeneratorException>(() => GesSchemaGenerator.GenerateModels(set, data, bound)).Code);
+        var same = DataOptions(set, GesSchemaLanguage.CSharp, "Data", "Data");
+        Assert.AreEqual("generate.nameCollision", Assert.Throws<GesGeneratorException>(() => GesSchemaGenerator.GenerateModels(set, data, same)).Code);
+        var rootless = DataOptions(set, GesSchemaLanguage.CSharp, "Data", "View");
+        rootless.UseModelRoots = [];
+        Assert.AreEqual("generate.usage", Assert.Throws<GesGeneratorException>(() => GesSchemaGenerator.GenerateModels(set, data, rootless)).Code);
+        var wire = new GesSchemaGenerateOptions { UseModels = "View", UseModelRoots = ["EntityView"] };
+        Assert.AreEqual("generate.usage", Assert.Throws<GesGeneratorException>(() => GesSchemaGenerator.Generate(set, ["Weather"], new GesSchemaParameters(), wire)).Code);
+        // A Swift type of the generation named like the first component of the used namespace would hide it.
+        var hidden = DataOptions(set, GesSchemaLanguage.Swift, "Data", "Body.Models");
+        Assert.AreEqual("generate.nameCollision", Assert.Throws<GesGeneratorException>(() => GesSchemaGenerator.GenerateModels(set, data, hidden)).Code);
+    }
+
+    [TestMethod]
+    public void SharesOnlyWhatTheOtherGenerationReaches()
+    {
+        var set = Set();
+        var data = GesSchemaGenerator.ModelRoots(set, "data");
+        var weather = DataOptions(set, GesSchemaLanguage.CSharp, "Data", "View");
+        weather.UseModelRoots = ["Weather"];
+        var code = GesSchemaGenerator.GenerateModels(set, data, weather);
+        StringAssert.Contains(code, "Uses the models in 'View' for :Precipitation, :Weather.");
+        StringAssert.Contains(code, "public global::View.Weather Weather { get; set; }");
+        StringAssert.Contains(code, "internal sealed class BodyShape");
+        Assert.DoesNotContain("enum Precipitation", code);
+    }
+}

@@ -29,7 +29,7 @@ internal static partial class GesSwiftModelEmitter
         // A version of its own: every type except one attached to a root with a part, which carries its root's.
         var own = !withPart || keyed;
         var root = withPart ? handles.Find(candidate => candidate.Name == handle.Root)! : null;
-        var rootName = root is null ? "" : GesModelPlanner.HandleName(root.Name);
+        var rootName = root is null ? "" : root.Space + GesModelPlanner.HandleName(root.Name);
         var version = VersionType(handle.Version);
         var describe = handle.Version switch
         {

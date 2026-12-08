@@ -11,7 +11,7 @@ extension GesSwiftModelEmitter {
         let handle = store.handle
         let name = store.name
         let state = handle.state
-        let handleType = GesModelPlanner.handleName(handle.name)
+        let handleType = (handle.space ?? "") + GesModelPlanner.handleName(handle.name)
         let dependencies = store.dependencies.map { (name: $0, label: label($0), use: member($0), type: $0 + "Store") }
         let parameters = dependencies.map { ", \($0.label): \($0.type)? = nil" }.joined()
         let passed = dependencies.isEmpty ? "" : ", dependencies: dependencies(" + dependencies.map { "\($0.label): \($0.use)" }.joined(separator: ", ") + ")"

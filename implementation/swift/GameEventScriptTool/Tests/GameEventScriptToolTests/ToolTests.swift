@@ -234,6 +234,34 @@ final class ToolTests: XCTestCase {
         XCTAssertTrue(check.error.contains("(1,29): error schema.notEncodable"), check.error)
     }
 
+    func testSchemaGenerateUsesTheModelsOfAnotherGeneration() throws {
+        let shared = try file("s.gess", "schema :Shape as { name: :Text }\nmodel(view) schema :View as { shape: :Shape }\nmodel(data) schema :Data as { shape: :Shape }\n")
+        let csharp = run(["schema", "generate", shared, "--model", "data", "--use-models", "view=Game.View", "--namespace", "Game.Data", "--language", "csharp"])
+        XCTAssertEqual(csharp.code, 0, csharp.error)
+        XCTAssertTrue(csharp.output.contains("//     Uses the models in 'Game.View' for :Shape."), csharp.output)
+        XCTAssertTrue(csharp.output.contains("public global::Game.View.Shape Shape { get; set; }"), csharp.output)
+        let swift = run(["schema", "generate", shared, "--model", "data", "--use-models", "view=View", "--namespace", "Data", "--language", "swift"])
+        XCTAssertEqual(swift.code, 0, swift.error)
+        XCTAssertTrue(swift.output.contains("public var shape: View.Shape"), swift.output)
+        let dataDirectory = directory.appendingPathComponent("Data").path
+        XCTAssertEqual(run(["schema", "generate", shared, "--model", "data", "--use-models", "view=Game.View", "--namespace", "Game.Data", "--language", "csharp", "-d", dataDirectory]).code, 0)
+        let manifest = try String(contentsOfFile: dataDirectory + "/.ges-generated.json", encoding: .utf8)
+        XCTAssertTrue(manifest.contains("\"useModels\": \"Game.View\""), manifest)
+        for malformed in ["view", "view=", "=Game.View"] {
+            XCTAssertEqual(run(["schema", "generate", shared, "--model", "data", "--use-models", malformed, "--language", "csharp"]).code, 2, malformed)
+        }
+        XCTAssertEqual(run(["schema", "generate", shared, "--root", "Data", "--use-models", "view=Game.View", "--language", "csharp"]).code, 2)
+        let none = run(["schema", "generate", shared, "--model", "data", "--use-models", "none=Game.View", "--language", "csharp"])
+        XCTAssertEqual(none.code, 1)
+        XCTAssertTrue(none.error.contains("error generate.usage: The files have no model root in the group 'none' of --use-models."), none.error)
+        let same = run(["schema", "generate", shared, "--model", "data", "--use-models", "view=Game.Data", "--namespace", "Game.Data", "--language", "csharp"])
+        XCTAssertEqual(same.code, 1)
+        XCTAssertTrue(same.error.contains("error generate.nameCollision"), same.error)
+        let bindings = run(["schema", "generate", shared, "--model", "data", "--use-models", "view=Game.View", "--bindings", "--language", "csharp"])
+        XCTAssertEqual(bindings.code, 1)
+        XCTAssertTrue(bindings.error.contains("error generate.usage"), bindings.error)
+    }
+
     func testSchemaGenerateWritesAndChecksCode() throws {
         let drone = try file("drone.gess", "schema :Drone as {\n  id: :Number integer between 0 and 255 key\n  on: :Boolean\n}\n")
         let csharp = run(["schema", "generate", drone, "--root", "Drone", "--language", "csharp", "--namespace", "Game.Net"])

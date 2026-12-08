@@ -47,7 +47,8 @@ enum GesSwiftModelEmitter {
         let schemas = "__GesModelSchemas" + suffix
         // Bindings and documents concern the schemas only.
         let plain = GesCSharpModelEmitter.schemasOnly(layout)
-        for type in layout.types {
+        // What another generation declares for this one, it references in that generation's namespace instead.
+        for type in layout.types where !type.shared {
             let reads = plain.roots.contains(type.name) ? documents : nil
             document.units.append(
                 GesCodeUnit(owner: type.name) { code in
@@ -61,13 +62,13 @@ enum GesSwiftModelEmitter {
                 }
             )
         }
-        for protocolType in layout.protocols {
+        for protocolType in layout.protocols where !protocolType.shared {
             document.units.append(GesCodeUnit(owner: protocolType.name) { code in protocolDeclaration(&code, layout, protocolType, access) })
         }
-        for handle in layout.handles {
+        for handle in layout.handles where !handle.shared {
             document.units.append(GesCodeUnit(owner: GesModelPlanner.handleName(handle.name), write: { code in self.handle(&code, layout.handles, handle, access) }, handle: handle.name))
         }
-        for set in GesModelPlanner.tagSets(layout) {
+        for set in GesModelPlanner.tagSets(layout) where !layout.sharedTagSets.contains(set.name) {
             document.units.append(
                 GesCodeUnit(owner: set.name) { code in
                     tagEnum(&code, set.name, set.tags, access, "/// The tag set `:\(set.name)`, in declared order; the raw value is the tag's name.")
@@ -164,7 +165,7 @@ enum GesSwiftModelEmitter {
 
     /// The read-only properties of the fields a schema lends with `with`.
     private static func protocolDeclaration(_ code: inout Code, _ layout: GesModelLayout, _ protocolType: GesModelProtocol, _ access: String) {
-        let refines = protocolType.takes.map { GesModelPlanner.protocolName(layout, $0, swift: true) }
+        let refines = protocolType.takes.map { GesModelPlanner.protocolReference(layout, $0, swift: true) }
         code.line("/// The fields of the schema `:\(protocolType.name)`, which every model type that takes them unchanged with `with` has.")
         code.open("\(access)protocol \(GesModelPlanner.protocolName(layout, protocolType.name, swift: true))\(refines.isEmpty ? "" : ": " + refines.joined(separator: ", ")) {")
         for (index, field) in GesModelPlanner.fields(GesModelType(name: protocolType.name, fields: protocolType.fields)).enumerated() {
@@ -289,7 +290,7 @@ enum GesSwiftModelEmitter {
                 code.blank()
                 code.line("/// Narrows a `:\(conversion.source)` to this projection: every taken field along its path, absent where an optional Record")
                 code.line("/// on the path is absent. It never fails, since the source holds valid values.")
-                code.line("\(access)init(_ source: \(conversion.source)) { self = \(values).\(type.name)__\(conversion.source)(source) }")
+                code.line("\(access)init(_ source: \(layout.type(conversion.source).space ?? "")\(conversion.source)) { self = \(values).\(type.name)__\(conversion.source)(source) }")
             }
         }
         if let documents {
@@ -484,7 +485,7 @@ enum GesSwiftModelEmitter {
                 code.blank()
                 code.line("/// Narrows a `:\(conversion.source)` to this projection: every taken field along its path, absent where an optional Record")
                 code.line("/// on the path is absent. It never fails, since the source holds valid values.")
-                code.line("\(access)init(_ source: \(conversion.source)) { self = \(values).\(type.name)__\(conversion.source)(source) }")
+                code.line("\(access)init(_ source: \(layout.type(conversion.source).space ?? "")\(conversion.source)) { self = \(values).\(type.name)__\(conversion.source)(source) }")
             }
         }
         if let documents {
@@ -519,7 +520,7 @@ enum GesSwiftModelEmitter {
         let bits = GesCSharpEmitter.packedLayout(packedLayout, packedLayout.type(type.name))
         return fields.indices.map { index in
             let field = GesCSharpEmitter.PackedField(field: bits[index].field, shift: bits[index].shift, width: bits[index].width, member: fields[index].base, type: "", nestedRaw: nil)
-            return GesSwiftEmitter.packedFits(field) == nil ? nil : "\(type.name).fits\(fields[index].base)"
+            return GesSwiftEmitter.packedFits(field) == nil ? nil : "\(type.space ?? "")\(type.name).fits\(fields[index].base)"
         }
     }
 
@@ -597,7 +598,7 @@ enum GesSwiftModelEmitter {
         switch value.kind {
         case .boolean: "Bool"
         case .number: value.model.integer ? "Int" : "Double"
-        case .tag: value.closedTag ? value.nested : "String"
+        case .tag: value.closedTag ? nested(value) : "String"
         case .text: "String"
         case .bytes: "[UInt8]"
         case .list: "[\(type(value.element!))]"
@@ -609,12 +610,15 @@ enum GesSwiftModelEmitter {
         case .box: "GesBox"
         case .poly: "GesPoly"
         case .disc: "GesDisc"
-        case .schema: value.model.schema
-        case .union, .nothing, .flags: value.nested
-        case .handle: GesModelPlanner.handleName(value.model.handle)
+        case .schema: (value.model.space ?? "") + value.model.schema
+        case .union, .nothing, .flags: nested(value)
+        case .handle: (value.model.space ?? "") + GesModelPlanner.handleName(value.model.handle)
         case .handleMap: "[\(plain(value.key!)): \(type(value.element!))]"
         }
     }
+
+    // A nested type, or a named tag set, in the namespace of another generation that declares it.
+    private static func nested(_ value: GesModelPlanValue) -> String { ((value.tagSet.isEmpty ? value.ownerSpace : value.model.space) ?? "") + value.nested }
 
     // A closed Tag's enum, nested in its record or, for a named tag set, declared once beside the records.
     private static func tagEnum(_ code: inout Code, _ name: String, _ tags: [String], _ access: String, _ summary: String) {
@@ -700,7 +704,7 @@ enum GesSwiftModelEmitter {
         case .text: return "\(support).text(\(expression))"
         case .bytes: return "\(support).bytes(\(expression))"
         case .tag where value.closedTag:
-            return "\(support).tag(\(expression)).flatMap(\(value.tagSet.isEmpty ? owner + "." + value.nested : value.tagSet).init(rawValue:))"
+            return "\(support).tag(\(expression)).flatMap(\(value.tagSet.isEmpty ? (value.ownerSpace ?? owner + ".") + value.nested : (value.model.space ?? "") + value.tagSet).init(rawValue:))"
         case .tag: return "\(support).tag(\(expression))"
         case .list: return "\(support).list(\(expression), { \(decode(value.element!, owner, "$0", helper, support, plain: plain)) })"
         case .dice: return "\(support).dice(\(expression))"
@@ -711,7 +715,7 @@ enum GesSwiftModelEmitter {
         case .box: return "GesBox(\(expression), unit: \(unit(value.model.unit)))"
         case .poly: return "GesPoly(\(expression), unit: \(unit(value.model.unit)))"
         case .disc: return "GesDisc(\(expression), unit: \(unit(value.model.unit)))"
-        case .schema: return plain ? "\(helper).decode\(value.model.schema)(\(expression))" : "\(value.model.schema)(externalValue: \(expression))"
+        case .schema: return plain ? "\(helper).decode\(value.model.schema)(\(expression))" : "\(value.model.space ?? "")\(value.model.schema)(externalValue: \(expression))"
         case .union, .nothing, .flags: return "\(helper).decode\(owner)\(value.nested)(\(expression))"
         case .handle: return "\(Self.plain(value)).read(\(expression), versioned: \(value.model.versioned ? "true" : "false"))"
         case .handleMap:
@@ -896,7 +900,7 @@ enum GesSwiftModelEmitter {
         var found: [GesModelPlanValue] = []
         for field in fields { unions(field.value, &found) }
         for union in found {
-            let name = owner + "." + union.nested
+            let name = (union.ownerSpace ?? owner + ".") + union.nested
             code.blank()
             if union.kind == .flags {
                 let names = "\(owner)\(union.nested)Names"
@@ -936,6 +940,8 @@ enum GesSwiftModelEmitter {
             let fields = GesModelPlanner.fields(type)
             let names = type.name + "Fields"
             let typeLiteral = literal(type.declared)
+            // The type in the namespace of another generation that declares it.
+            let reference = (type.space ?? "") + type.name
             var argumentList = fields.enumerated().map { "\(GesSchemaPlanner.camel($0.element.base)): field\($0.offset)" }
             if typeIndex > 0 { code.blank() }
             // A set without parameters reads no Record; a message without arguments needs the element type of its empty list.
@@ -970,7 +976,7 @@ enum GesSwiftModelEmitter {
                     code.line("static let \(type.name)Absentable = [\(absentable.map(String.init).joined(separator: ", "))]")
                     code.blank()
                 }
-                code.open("static func value(_ record: \(type.name), stored: Bool) -> GesValue {")
+                code.open("static func value(_ record: \(reference), stored: Bool) -> GesValue {")
                 if type.computed.isEmpty {
                     code.line(absentable.isEmpty ? ".record(typeName: \(typeLiteral), keys: \(keys), values: [" : "present(\(typeLiteral), \(keys), [")
                     for field in fields { code.line("    " + encode(field.value, type.name, "record." + member(field.base), name, support, plain: true, stored: "stored") + ",") }
@@ -990,10 +996,10 @@ enum GesSwiftModelEmitter {
                 code.blank()
             }
             if !set || !fields.isEmpty {
-                code.open("static func read\(type.name)(_ value: GesValue, _ path: String\(set ? ", _ message: \(type.name).Case" : "")) throws(GesWireError) -> \(type.name) {")
+                code.open("static func read\(type.name)(_ value: GesValue, _ path: String\(set ? ", _ message: \(type.name).Case" : "")) throws(GesWireError) -> \(reference) {")
                 if fields.isEmpty {
                     code.line("guard recordFields(value, \(typeLiteral), \(names)) != nil else { throw failure(value, path) }")
-                    code.line("return \(type.name)()")
+                    code.line("return \(reference)()")
                 } else {
                     code.line("guard let fields = recordFields(value, \(typeLiteral), \(names)) else { throw failure(value, path) }")
                     for index in GesModelPlanner.readOrder(fields) {
@@ -1012,7 +1018,7 @@ enum GesSwiftModelEmitter {
                             }
                         }
                     }
-                    construct(&code, type.name, arguments, fields)
+                    construct(&code, reference, arguments, fields)
                 }
                 code.close()
             }
@@ -1020,7 +1026,7 @@ enum GesSwiftModelEmitter {
             if set { setValues(&code, layout, type, fields, name, support) }
             if schema {
                 code.blank()
-                code.open("static func decode\(type.name)(_ value: GesValue) -> \(type.name)? {")
+                code.open("static func decode\(type.name)(_ value: GesValue) -> \(reference)? {")
                 if fields.isEmpty {
                     code.line("guard recordFields(value, \(typeLiteral), \(names)) != nil else { return nil }")
                 } else {
@@ -1034,7 +1040,7 @@ enum GesSwiftModelEmitter {
                     code.dedent()
                     code.line("else { return nil }")
                 }
-                construct(&code, type.name, arguments, fields)
+                construct(&code, reference, arguments, fields)
                 code.close()
             }
             for conversion in type.conversions {
@@ -1042,7 +1048,7 @@ enum GesSwiftModelEmitter {
                 code.blank()
                 code.line("static let \(type.name)__\(conversion.source)Paths = [\(paths.joined(separator: ", "))]")
                 code.blank()
-                code.open("static func \(type.name)__\(conversion.source)(_ source: \(conversion.source)) -> \(type.name) {")
+                code.open("static func \(type.name)__\(conversion.source)(_ source: \(layout.type(conversion.source).space ?? "")\(conversion.source)) -> \(reference) {")
                 code.line("// The source holds valid values, so its fields read back.")
                 code.line("try! read\(type.name)(select(value(source, stored: false), \(typeLiteral), \(names), \(type.name)__\(conversion.source)Paths), \"\")")
                 code.close()

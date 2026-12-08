@@ -17,7 +17,7 @@ internal static partial class GesSwiftModelEmitter
         var handle = store.Handle;
         var name = store.Name;
         var state = handle.State;
-        var handleType = GesModelPlanner.HandleName(handle.Name);
+        var handleType = handle.Space + GesModelPlanner.HandleName(handle.Name);
         var dependencies = store.Dependencies.ConvertAll(dependency => (Name: dependency, Label: Label(dependency), Use: Member(dependency), Type: dependency + "Store"));
         var parameters = string.Concat(dependencies.ConvertAll(dependency => $", {dependency.Label}: {dependency.Type}? = nil"));
         var passed = dependencies.Count == 0 ? "" : ", dependencies: dependencies(" + string.Join(", ", dependencies.ConvertAll(dependency => $"{dependency.Label}: {dependency.Use}")) + ")";

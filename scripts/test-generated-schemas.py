@@ -83,7 +83,11 @@ SETS = ((ROLES, ROLE_FILES, ["--wire", "world", "--param", "worldWidth=2000m", "
         (ROOT / "conformance/fixtures/SchemaGeneration", ["shield.gess"], ["--wire", "default", "--values", "--schemas", "Schemas", "--models", "ShieldModel"], "ShieldWire", "ShieldWire", None),
         # A component and a command of one name in one model group, whose models and wire code take a message suffix.
         (ROOT / "conformance/fixtures/SchemaGeneration", ["components.gess"], ["--model", "default", "--message-suffix", "Message"], "ComponentModel", "ComponentModel", None),
-        (ROOT / "conformance/fixtures/SchemaGeneration", ["components.gess"], ["--wire", "default", "--message-suffix", "Message", "--models", "ComponentModel"], "ComponentWire", "ComponentWire", None))
+        (ROOT / "conformance/fixtures/SchemaGeneration", ["components.gess"], ["--wire", "default", "--message-suffix", "Message", "--models", "ComponentModel"], "ComponentWire", "ComponentWire", None),
+        # Two model groups of one module that reach the same parts: the second generation, split by schema, takes the shape,
+        # protocol, weather, tag set and handle type from the first one's namespace and declares the rest itself.
+        (ROOT / "conformance/fixtures/SchemaGeneration", ["sharedmodels.gess"], ["--model", "view", "--values"], "SharedView", "SharedView", None),
+        (ROOT / "conformance/fixtures/SchemaGeneration", ["sharedmodels.gess"], ["--model", "data", "--documents", "--use-models", "view=SharedView"], "SharedData", "SharedData", "schema"))
 GENERATED_SWIFT = ROOT / "implementation/swift/GameEventScriptConformance/Tests/GameEventScriptConformanceTests/Generated"
 # A schema and a message of one name, told apart in generated code by a message suffix: two generations with different
 # suffixes are the same code apart from the message type names, and each reads the other's bytes.

@@ -2690,6 +2690,38 @@ with the model sources and no parameters.
 imports, for a set or models in another module; with C# it fails with `generate.usage`, since C# names the set
 qualified. The [split](#split-output) manifest names `schemaSet`, `useSchemaSet` and `imports` only when given. Without these options the generated code is unchanged.
 
+### Shared models
+
+> **Since: Unreleased**
+
+Two model generations of one module, such as a client's `view` and its `data`, often reach the same schemas. Each would
+declare its own type for them, so a value of one could not stand in a field of the other. `--use-models <group>=<A.B>`
+(options `UseModels`, the namespace, and `UseModelRoots`, the model roots that the group marks; Swift `useModels` and
+`useModelRoots`) lets a model generation use the types that the generation of that group declared in the namespace `A.B`
+instead of declaring them again. The generation builds both [model layouts](#model-layout) with the same message suffix
+and uses a part of the other one when that part has the same name and lookup and an equal layout:
+
+- a schema type that is no root of this generation, compared with its fields, defaults, computed fields, nested types,
+  protocols and conversion sources, and with which of its fields a projection renames;
+- the protocol of an abstract schema and a [handle type](#handles), compared the same way;
+- a tag set with the same name and tags.
+
+A part is used only when every part it names is used too: the types, handles, tag sets, lists, unions and handle maps of
+its fields, the protocols it takes or declares, the sources it converts from and the root of a handle. What is not used
+stays in this generation, so a projection that converts from a schema that the other generation does not reach is
+declared again, and so is every root of this generation. Generated code names a used part qualified, `global::A.B.Name`
+in C# and `A.B.Name` in Swift, together with its nested types, and declares no type, protocol, handle or tag set for it;
+with `--values` and `--documents` this generation still reads, converts and builds values of the used parts, through
+their initializers. The other generation must therefore declare `--values` whenever this one does. The header names the
+other namespace and the used parts in ordinal order (`Uses the models in 'A.B' for :Named, :Shape, @Map.`), or says
+`for none of its parts`; the [split](#split-output) manifest names `useModels` and `useModelRoots` only when given.
+
+`--use-models` concerns model code and requires `--model`; wire code with the option, a group without model roots,
+`--bindings` together with it and a malformed value fail with `generate.usage` (the CLI's malformed value with
+`cli.usage`), and the namespace of this generation, or with Swift a type of this generation named like the first part of
+the other namespace, with `generate.nameCollision`. Swift generations of one module need distinct first namespace parts,
+or [`--extend-namespace`](#packed-records-and-models). Without the option the generated code is unchanged.
+
 ### Split output
 
 > **Since: 0.5.0**
@@ -2725,7 +2757,7 @@ roots and hashes, so that it changes only with its own declarations; the single 
 The directory holds the manifest `.ges-generated.json`, canonical JSON with the members `manifest` (1), `code` (`wire` or
 `model`), `language`, `split` (`schema` or `file`), `namespace`, `access`, `values` (also `true` with `documents`, whose
 code includes the value conversions, so that equal code has an equal manifest), `bindings`, `documents` only when given, `checkedExclusivity`,
-`extendNamespace` (the part that `--extend-namespace` names) only when given, `schemaSet`, `useSchemaSet` and `imports` only when given, `roots` (each with `name`, `hash` and for wire code `bindingHash`, which a network leaves out), `parameters` (as in the
+`extendNamespace` (the part that `--extend-namespace` names) only when given, `schemaSet`, `useSchemaSet` and `imports` only when given, `useModels` and `useModelRoots` only when given, `roots` (each with `name`, `hash` and for wire code `bindingHash`, which a network leaves out), `parameters` (as in the
 [generation layout](#generation-layout); empty for models) and `files`, the generated file names in ordinal order without
 the manifest. Without `--check`, `generate` writes every file whose bytes changed, keeps unchanged files with their time
 stamps, removes the files that the previous manifest lists and that are no longer generated, and leaves every other file

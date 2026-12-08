@@ -24,6 +24,12 @@ struct GesModelLayout {
     var messageSuffix = ""
 
     func memberType(_ member: String) -> String { member + messageSuffix }
+
+    // The named tag sets that another generation's namespace declares for this one, which it references there.
+    var sharedTagSets: Set<String> = []
+
+    // The namespace of the models this generation uses (`--use-models`), or nil.
+    var usedModels: String?
 }
 
 struct GesModelType {
@@ -57,6 +63,11 @@ struct GesModelType {
 
     // The conversions of a projection from the schemas it narrows that the layout holds, nearest first.
     var conversions: [GesModelConversion] = []
+
+    // Whether another generation's namespace declares the type for this one, and that namespace as the emitter writes a
+    // reference to it, such as `global::Model.` or `Model.`; nil for a type this generation declares.
+    var shared = false
+    var space: String?
 }
 
 // A projection's conversion from one schema it narrows: per taken field, the field names of its path within that schema.
@@ -83,6 +94,10 @@ struct GesModelHandle {
 
     // The projections of the state that the layout holds, by name.
     var projections: [String] = []
+
+    // Whether another generation's namespace declares the handle's model type, and that namespace as a reference prefix.
+    var shared = false
+    var space: String?
 
     var hasPart: Bool { root != nil }
 
@@ -115,6 +130,10 @@ struct GesModelProtocol {
     var isAbstract = false
     var takes: [String] = []
     var fields: [GesModelField] = []
+
+    // Whether another generation's namespace declares the protocol, and that namespace as a reference prefix.
+    var shared = false
+    var space: String?
 }
 
 final class GesModelField {
@@ -171,6 +190,10 @@ final class GesModelValue {
     // The handle type of a handle or a handle Map's key, and whether a handle carries its version.
     var handle = ""
     var versioned = false
+
+    // The namespace, as a reference prefix, of the schema, handle type or named tag set this value names where another
+    // generation declares it; nil where this generation does.
+    var space: String?
 }
 
 enum GesModelLayoutBuilder {
@@ -396,6 +419,102 @@ enum GesModelLayoutBuilder {
         return converted
     }
 
+    // Marks what another model generation of the module declares for this one (`--use-models`): the schemas, protocols,
+    // handle types and named tag sets that the other generation's layout holds exactly alike, apart from this generation's
+    // roots, as long as everything they name is shared too. Messages and sets stay with their generation.
+    static func share(_ layout: inout GesModelLayout, _ other: GesModelLayout) {
+        var types: [String: GesModelType] = [:]
+        for type in other.types where type.kind == .schema { types[type.name] = type }
+        for index in layout.types.indices {
+            let type = layout.types[index]
+            layout.types[index].shared =
+                type.kind == .schema && !layout.roots.contains(type.declared)
+                && types[type.name].map {
+                    $0.lookup == type.lookup && GesModelLayoutJson.signature($0) == GesModelLayoutJson.signature(type)
+                } == true
+        }
+        for index in layout.protocols.indices {
+            let protocolType = layout.protocols[index]
+            layout.protocols[index].shared = other.protocols.first { $0.name == protocolType.name }.map { GesModelLayoutJson.signature($0) == GesModelLayoutJson.signature(protocolType) } == true
+        }
+        for index in layout.handles.indices {
+            let handle = layout.handles[index]
+            layout.handles[index].shared = other.handles.first { $0.name == handle.name }.map { GesModelLayoutJson.signature($0) == GesModelLayoutJson.signature(handle) } == true
+        }
+        let otherSets = GesModelPlanner.tagSets(other)
+        for (name, tags) in GesModelPlanner.tagSets(layout) where otherSets.contains(where: { $0.name == name && $0.tags == tags }) { layout.sharedTagSets.insert(name) }
+
+        // What a shared declaration names must be shared too, so that it is the type the other generation's declaration names.
+        var changed = true
+        while changed {
+            changed = false
+            for index in layout.types.indices where layout.types[index].shared {
+                let type = layout.types[index]
+                let shared =
+                    type.fields.allSatisfy { isShared(layout, $0.value) }
+                    && type.takes.allSatisfy { name in layout.protocols.first { $0.name == name }?.shared != false }
+                    && layout.protocols.first { $0.name == type.name }?.shared != false
+                    && type.conversions.allSatisfy { layout.type($0.source).shared }
+                if shared { continue }
+                layout.types[index].shared = false
+                changed = true
+            }
+            for index in layout.protocols.indices where layout.protocols[index].shared {
+                let protocolType = layout.protocols[index]
+                let shared =
+                    protocolType.fields.allSatisfy { isShared(layout, $0.value) }
+                    && protocolType.takes.allSatisfy { name in layout.protocols.first { $0.name == name }?.shared != false }
+                if shared { continue }
+                layout.protocols[index].shared = false
+                changed = true
+            }
+            for index in layout.handles.indices where layout.handles[index].shared {
+                guard let root = layout.handles[index].root, layout.handles.first(where: { $0.name == root })?.shared == false else { continue }
+                layout.handles[index].shared = false
+                changed = true
+            }
+        }
+    }
+
+    private static func isShared(_ layout: GesModelLayout, _ value: GesModelValue) -> Bool {
+        switch value.kind {
+        case .schema: layout.type(value.schema).shared
+        case .handle: layout.handles.first { $0.name == value.handle }?.shared != false
+        case .handleMap: layout.handles.first { $0.name == value.handle }?.shared != false && isShared(layout, value.element!.value)
+        case .tag: value.tagSet.isEmpty || layout.sharedTagSets.contains(value.tagSet)
+        case .list: isShared(layout, value.element!.value)
+        case .union: value.alternatives.allSatisfy { isShared(layout, $0.value) }
+        default: true
+        }
+    }
+
+    // Writes where a reference names a shared declaration: `space` is the other generation's namespace as the emitter
+    // prefixes a type name with it.
+    static func qualify(_ layout: inout GesModelLayout, _ space: String) {
+        for index in layout.types.indices {
+            if layout.types[index].shared { layout.types[index].space = space }
+            for field in layout.types[index].fields { qualify(layout, field.value, space) }
+        }
+        for index in layout.protocols.indices {
+            if layout.protocols[index].shared { layout.protocols[index].space = space }
+            for field in layout.protocols[index].fields { qualify(layout, field.value, space) }
+        }
+        for index in layout.handles.indices where layout.handles[index].shared { layout.handles[index].space = space }
+    }
+
+    private static func qualify(_ layout: GesModelLayout, _ value: GesModelValue, _ space: String) {
+        let shared =
+            switch value.kind {
+            case .schema: layout.type(value.schema).shared
+            case .handle, .handleMap: layout.handles.first { $0.name == value.handle }?.shared == true
+            case .tag: layout.sharedTagSets.contains(value.tagSet)
+            default: false
+            }
+        if shared { value.space = space }
+        if let element = value.element { qualify(layout, element.value, space) }
+        for alternative in value.alternatives { qualify(layout, alternative.value, space) }
+    }
+
     // Every schema that a model of the schema names, as reach finds them, without the check of their names.
     private static func collect(_ schema: GesSchema, _ seen: inout [ObjectIdentifier: GesSchema]) {
         if seen.updateValue(schema, forKey: ObjectIdentifier(schema)) != nil { return }
@@ -543,79 +662,105 @@ enum GesModelLayoutJson {
         json.beginArray("types")
         // Only a generation with a model set tells its kinds of types apart, so that other layouts stay unchanged.
         let kinds = layout.types.contains { $0.kind == .messages }
-        for type in layout.types {
-            json.beginObject()
-            json.string("name", type.declared)
-            if kinds { json.string("kind", type.kind == .message ? "message" : type.kind == .messages ? "messages" : "schema") }
-            json.string("hash", GesSchemaLayoutJson.hex(type.hash))
-            if let packed = type.packed?.type(type.name) {
-                json.number("packedWidth", Int64(packed.packedWidth))
-                json.number("packedBits", Int64(packed.packedBits))
-            }
-            if type.kind != .messages || !type.fields.isEmpty {
-                json.beginArray("fields")
-                for field in type.fields { self.field(&json, field, member: true) }
-                json.endArray()
-            }
-            if type.kind == .message { json.strings("tags", type.tags) }
-            if type.kind == .messages { json.strings("members", type.members) }
-            GesSchemaLayoutJson.constants(&json, type.constants)
-            GesSchemaLayoutJson.computed(&json, type.computed)
-            GesSchemaLayoutJson.matches(&json, type.matches)
-            if !type.takes.isEmpty { json.strings("takes", type.takes) }
-            if !type.conversions.isEmpty {
-                json.beginArray("conversions")
-                for conversion in type.conversions {
-                    json.beginObject()
-                    json.string("source", conversion.source)
-                    json.strings("paths", conversion.paths.map { $0.joined(separator: ".") })
-                    json.endObject()
-                }
-                json.endArray()
-            }
-            json.endObject()
-        }
+        for type in layout.types { self.type(&json, type, kinds: kinds) }
         json.endArray()
         if !layout.protocols.isEmpty {
             json.beginArray("protocols")
-            for protocolType in layout.protocols {
-                json.beginObject()
-                json.string("name", protocolType.name)
-                json.boolean("abstract", protocolType.isAbstract)
-                json.strings("takes", protocolType.takes)
-                json.beginArray("fields")
-                for field in protocolType.fields { self.field(&json, field, member: true) }
-                json.endArray()
-                json.endObject()
-            }
+            for protocolType in layout.protocols { self.protocolType(&json, protocolType) }
             json.endArray()
         }
         // Only a model that reaches handle types names them, so that other layouts stay unchanged.
         if !layout.handles.isEmpty {
             json.beginArray("handles")
-            for handle in layout.handles {
+            for handle in layout.handles { self.handle(&json, handle) }
+            json.endArray()
+        }
+        json.endObject()
+        return json.text + "\n"
+    }
+
+    // A type as the layout lists it; `kinds` tells schemas, messages and sets apart.
+    private static func type(_ json: inout GesSchemaLayoutJson.Writer, _ type: GesModelType, kinds: Bool) {
+        json.beginObject()
+        json.string("name", type.declared)
+        if kinds { json.string("kind", type.kind == .message ? "message" : type.kind == .messages ? "messages" : "schema") }
+        json.string("hash", GesSchemaLayoutJson.hex(type.hash))
+        if let packed = type.packed?.type(type.name) {
+            json.number("packedWidth", Int64(packed.packedWidth))
+            json.number("packedBits", Int64(packed.packedBits))
+        }
+        if type.kind != .messages || !type.fields.isEmpty {
+            json.beginArray("fields")
+            for field in type.fields { self.field(&json, field, member: true) }
+            json.endArray()
+        }
+        if type.kind == .message { json.strings("tags", type.tags) }
+        if type.kind == .messages { json.strings("members", type.members) }
+        GesSchemaLayoutJson.constants(&json, type.constants)
+        GesSchemaLayoutJson.computed(&json, type.computed)
+        GesSchemaLayoutJson.matches(&json, type.matches)
+        if !type.takes.isEmpty { json.strings("takes", type.takes) }
+        if !type.conversions.isEmpty {
+            json.beginArray("conversions")
+            for conversion in type.conversions {
                 json.beginObject()
-                json.string("name", handle.name)
-                json.string("hash", GesSchemaLayoutJson.hex(handle.hash))
-                if !handle.state.isEmpty { json.string("state", handle.state) }
-                json.string("version", GesLayoutHandle.versionName(handle.version))
-                if (handle.root ?? handle.partlessRoot) != nil { json.string("form", handle.keyed ? "keyed" : "attached") }
-                if let root = handle.root {
-                    json.string("root", root)
-                    json.key("part")
-                    key(&json, handle.part!)
-                } else {
-                    if let partless = handle.partlessRoot { json.string("root", partless) }
-                    json.key("id")
-                    key(&json, handle.id!)
-                }
-                if !handle.projections.isEmpty { json.strings("projections", handle.projections) }
+                json.string("source", conversion.source)
+                json.strings("paths", conversion.paths.map { $0.joined(separator: ".") })
                 json.endObject()
             }
             json.endArray()
         }
         json.endObject()
-        return json.text + "\n"
+    }
+
+    private static func protocolType(_ json: inout GesSchemaLayoutJson.Writer, _ protocolType: GesModelProtocol) {
+        json.beginObject()
+        json.string("name", protocolType.name)
+        json.boolean("abstract", protocolType.isAbstract)
+        json.strings("takes", protocolType.takes)
+        json.beginArray("fields")
+        for field in protocolType.fields { self.field(&json, field, member: true) }
+        json.endArray()
+        json.endObject()
+    }
+
+    private static func handle(_ json: inout GesSchemaLayoutJson.Writer, _ handle: GesModelHandle) {
+        json.beginObject()
+        json.string("name", handle.name)
+        json.string("hash", GesSchemaLayoutJson.hex(handle.hash))
+        if !handle.state.isEmpty { json.string("state", handle.state) }
+        json.string("version", GesLayoutHandle.versionName(handle.version))
+        if (handle.root ?? handle.partlessRoot) != nil { json.string("form", handle.keyed ? "keyed" : "attached") }
+        if let root = handle.root {
+            json.string("root", root)
+            json.key("part")
+            key(&json, handle.part!)
+        } else {
+            if let partless = handle.partlessRoot { json.string("root", partless) }
+            json.key("id")
+            key(&json, handle.id!)
+        }
+        if !handle.projections.isEmpty { json.strings("projections", handle.projections) }
+        json.endObject()
+    }
+
+    // What decides how a schema's model type is generated: its layout entry and the fields renamed after a lending schema.
+    static func signature(_ type: GesModelType) -> String {
+        var json = GesSchemaLayoutJson.Writer()
+        self.type(&json, type, kinds: true)
+        return json.text + type.fields.map { $0.renamed ? "1" : "0" }.joined()
+    }
+
+    static func signature(_ protocolType: GesModelProtocol) -> String {
+        var json = GesSchemaLayoutJson.Writer()
+        self.protocolType(&json, protocolType)
+        return json.text + protocolType.fields.map { $0.renamed ? "1" : "0" }.joined()
+    }
+
+    static func signature(_ handle: GesModelHandle) -> String {
+        var json = GesSchemaLayoutJson.Writer()
+        self.handle(&json, handle)
+        return json.text
     }
 
     private static func key(_ json: inout GesSchemaLayoutJson.Writer, _ key: GesHandleKey) {

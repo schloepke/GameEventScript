@@ -69,7 +69,11 @@ here.
   Also evaluate importing `.gess` schemas as the source of record shapes, so
   the compiler checks field names, Tag sets and `:Flags` members (for example a
   misspelled `#enmy`) against them. Schemas cannot declare external functions
-  and predicates; those stay in declaration modules.
+  and predicates; those stay in declaration modules. With imported schemas,
+  scripts also see tag sets and message sets by name: a `:TagSet` value kind
+  beside `:Type` and `:HandlerSet` would carry a tag set as an enum type
+  (`:Type(:Severity)`, `tone is :Severity`), and `m is GeneratorActions` would
+  test a message against a message set.
 - Offer a C# incremental source generator for `[GesExtension]` and `[GesType]` declarations, so that
   Unity IL2CPP builds need neither Reflection nor `link.xml` entries for annotated types, with the
   same rules as the Reflection registries and the Swift macros. Generated adapters would also lift the

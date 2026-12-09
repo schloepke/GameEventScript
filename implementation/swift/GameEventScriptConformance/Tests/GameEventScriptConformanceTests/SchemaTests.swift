@@ -128,6 +128,13 @@ final class SchemaTests: XCTestCase {
         withExtendedLifetime(bound) { XCTAssertNotNil(box.schema) }
     }
 
+    func testASchemaNameThatIsNoSchemaSaysWhatItIs() throws {
+        let set = try GesSchemaSet(parsing: "tags :Gear as (#low, #high)\nunion :Speed as :Percentage | :Boolean\nschema :S as { a: :Speed }\n")
+        for (name, message) in [(":Speed", "':Speed' is a named union, not a schema."), (":Gear", "':Gear' is a tag set, not a schema."), (":Other", "':Other' is not declared.")] {
+            XCTAssertThrowsError(try set.schema(name)) { error in XCTAssertEqual((error as? GesSchemaError)?.message, message) }
+        }
+    }
+
     func testANamedUnionNamesItsAlternativesOnlyWhereItStandsAlone() throws {
         let set = try GesSchemaSet(parsing: "union :Speed as :Percentage | :Quantity(m/s)\nschema :S as {\n  a: :Speed\n  b: :Speed | :Text max 4\n  c: :List(:Speed) max 2\n}\n")
         let schema = try set.schema("S")

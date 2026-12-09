@@ -5,7 +5,7 @@
 // comments. The diagnostic is the reader's.
 enum GesSchemaHighlighting {
     private static let keywords: Set<String> = [
-        "schema", "message", "messages", "constant", "parameter", "as", "be", "between", "and", "wrapping", "step", "delta", "within", "integer", "optional", "key", "max", "exactly", "depth", "tags", "union",
+        "schema", "message", "messages", "constant", "parameter", "as", "be", "between", "and", "wrapping", "step", "delta", "within", "integer", "optional", "key", "max", "exactly", "depth", "tags",
         "wire", "model", "let", "default", "true", "false", "abstract", "shared", "packed",
         "with", "all", "without", "computed", "by", "when", "otherwise", "or", "not", "of", "min", "clamp", "abs", "has",
         "sqrt", "cbrt", "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "hypot", "exp", "ln", "floor", "ceil", "truncate", "round", "rad", "deg",
@@ -57,12 +57,14 @@ enum GesSchemaHighlighting {
                 // The words of `round half even`, `round half up` and `round half down` are keywords only there, and
                 // `state` is a keyword only in `sending state`, `changes` and `from` only in `accepting changes from`; `to`, `id`, `part`, `revision` and `hash` only in a handle's
                 // `attached to`, `with id`, `with part`, `versioned by revision` and `versioned by hash`; `keep` and `reject` only in
-                // `conflicts keep` and `conflicts reject`, `overwrite` only in `without overwrite`.
+                // `conflicts keep` and `conflicts reject`, `overwrite` only in `without overwrite`; `union` only before the type name
+                // of a declaration, `union :Name`, so a field or label `union:` stays a name.
                 let mode =
                     previous == "round" && word == "half" || previous == "half" && (word == "even" || word == "up" || word == "down") || previous == "sending" && word == "state"
                     || previous == "accepting" && word == "changes" || previous == "changes" && word == "from"
                     || previous == "attached" && word == "to" || previous == "with" && (word == "id" || word == "part") || previous == "by" && (word == "revision" || word == "hash")
                     || previous == "conflicts" && (word == "keep" || word == "reject") || previous == "without" && word == "overwrite"
+                    || word == "union" && declaresName(bytes, position)
                 kind = keywords.contains(word) || mode ? .keyword : GesNames.upper(byte) ? .message : .identifier
                 previous = word
                 spans.add(start, position, kind)
@@ -90,6 +92,13 @@ enum GesSchemaHighlighting {
         var position = start
         while position < bytes.count && GesNames.alnum(bytes[position]) { position += 1 }
         return position
+    }
+
+    // Whether spaces and then a type name `:Name` follow the word that ends at `position`.
+    private static func declaresName(_ bytes: [UInt8], _ position: Int) -> Bool {
+        var at = position
+        while at < bytes.count && (bytes[at] == 32 || bytes[at] == 9) { at += 1 }
+        return at > position && at + 1 < bytes.count && bytes[at] == 58 && GesNames.upper(bytes[at + 1])
     }
 
     private static func isNumberEnd(_ bytes: [UInt8], _ index: Int) -> Bool {

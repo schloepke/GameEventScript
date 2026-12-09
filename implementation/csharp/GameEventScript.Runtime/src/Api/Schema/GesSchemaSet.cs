@@ -46,6 +46,7 @@ public sealed class GesSchemaSet
     private readonly Dictionary<string, GesResolvedDeclaration> _messages = new(StringComparer.Ordinal);
     private readonly List<GesResolvedDeclaration> _ordered = [];
     private readonly Dictionary<string, string> _tagSetSources = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _unionNames = new(StringComparer.Ordinal);
     private readonly Dictionary<string, GesNetwork> _networks = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _networkSources = new(StringComparer.Ordinal);
     // Handle types, always written with `@`, have a namespace of their own.
@@ -222,11 +223,15 @@ public sealed class GesSchemaSet
         return found ? declaration! : throw new GesSchemaException(Code.UnknownName, "", 0, 0, $"'{root}' is not declared.");
     }
 
-    // A schema, as a document header or a `:Name` names it; a message set named so gets a hint at its spelling.
+    // A schema, as a document header or a `:Name` names it; a message set named so gets a hint at its spelling, and a named
+    // union, tag set or network the kind it is.
     internal GesResolvedDeclaration TypeDeclaration(string name)
         => _declarations.TryGetValue(name, out var declaration) ? declaration
             : throw new GesSchemaException(Code.UnknownName, "", 0, 0, _messages.TryGetValue(name, out var set) && set.Kind == GesSchemaKind.Messages
                 ? $"':{name}' is not declared; a message set is named without ':', as '{name}' or '{name}()'."
+                : _unionNames.Contains(name) ? $"':{name}' is a named union, not a schema."
+                : _tagSetSources.ContainsKey(name) ? $"':{name}' is a tag set, not a schema."
+                : _networkSources.ContainsKey(name) ? $"':{name}' is a network, not a schema."
                 : $"':{name}' is not declared.");
 
     // The name of the source that declares a schema, tag set or network, which places its generated code in split output.
@@ -267,6 +272,8 @@ public sealed class GesSchemaSet
             file.DeclareNames(_declarations, _messages, _ordered, tagSets, networkNames, _handles, _orderedHandles, shared, unions);
             foreach (var name in tagSets.Keys) _tagSetSources.TryAdd(name, file.SourceName);
         }
+        foreach (var (name, declaration) in tagSets)
+            if (declaration.Kind == GesSchemaDeclarationKind.Union) _unionNames.Add(name);
         foreach (var file in files) file.ShareConstants(shared);
         foreach (var file in files) file.ResolveHandles(_declarations);
         var handleTypes = new List<GesHandleType>();
@@ -635,6 +642,9 @@ internal sealed partial class GesFileScope
 
     // The lets of the schema being resolved, which its fields can name; none while a named union is resolved.
     private Dictionary<string, GesResolvedLet> _lets = new(StringComparer.Ordinal);
+
+    // Whether a named union is being resolved, whose values name no let or parameter.
+    private bool _inNamedUnion;
 
     // Record literals of fields, resolved once every schema is composed, since they name the fields of another schema.
     private readonly List<(GesResolvedRecord Record, GesResolvedDeclaration Schema, GesSchemaDefaultSyntax Syntax)> _records = [];
@@ -1358,11 +1368,13 @@ internal sealed partial class GesFileScope
     }
 
     // Resolves a named union in the file that declares it, without the lets of a schema. Its alternatives are at least two,
-    // hold no List with depth and bound no value by a parameter, since they belong to no schema and no file of their own.
+    // hold no List with depth and name no let or parameter, since they belong to no schema and no file of their own.
     internal GesResolvedType[] ResolveNamedUnion(GesSchemaDeclarationSyntax syntax, Dictionary<string, GesResolvedDeclaration> all)
     {
         var lets = _lets;
+        var inNamedUnion = _inNamedUnion;
         _lets = new Dictionary<string, GesResolvedLet>(StringComparer.Ordinal);
+        _inNamedUnion = true;
         try
         {
             var types = ResolveUnion(syntax.Union, all);
@@ -1378,21 +1390,14 @@ internal sealed partial class GesFileScope
         finally
         {
             _lets = lets;
+            _inNamedUnion = inNamedUnion;
         }
     }
 
     private void CheckNamed(GesResolvedType type)
     {
         if (type.Depth > 0) throw Error(Code.InvalidConstraint, type.Offset, "A named union holds no List with depth; depth stands on a field's List of the schema that declares it.");
-        CheckNamed(type.Constraints);
-        foreach (var axis in type.Axes ?? []) CheckNamed(axis.Constraints);
         foreach (var element in type.Element ?? []) CheckNamed(element);
-    }
-
-    private void CheckNamed(GesResolvedConstraints constraints)
-    {
-        foreach (var bound in new[] { constraints.Lower, constraints.Upper })
-            if (bound is { IsParameter: true }) throw Error(Code.InvalidUnion, bound.Offset, "A named union's bounds are literals or constants, never parameters.");
     }
 
     // A copy of a named union's alternative where a field uses it, at whose position the errors of binding the field stand.
@@ -1519,9 +1524,14 @@ internal sealed partial class GesFileScope
         };
     }
 
+    // A named union belongs to no schema and is the same for every file that uses it, so it names no let and no parameter.
+    private GesSchemaException NamedUnionValue(string name, int offset)
+        => Error(Code.InvalidUnion, offset, $"'{name}' names a let or parameter; the values of a named union are literals or constants.");
+
     // A maximum that names a let takes its whole unitless value, which has at most 12 digits like a written one.
     private long LetMax(GesSchemaTypeSyntax type)
     {
+        if (_inNamedUnion) throw NamedUnionValue(type.MaxName, type.MaxOffset);
         if (!_lets.TryGetValue(type.MaxName, out var let)) throw Error(Code.UnknownName, type.MaxOffset, $"'{type.MaxName}' is no let of this schema.");
         if (let.Kind != GesSchemaTypeKind.Number) throw Error(Code.UnitMismatch, type.MaxOffset, $"Let '{type.MaxName}' has a unit; a maximum is a whole number.");
         if (!let.Integer || let.Value.Significand <= 0 || let.Value.Exponent + Digits(let.Value.Significand) > 12)
@@ -1569,6 +1579,7 @@ internal sealed partial class GesFileScope
         if (value is null) return null;
         if (value.Name.Length > 0)
         {
+            if (_inNamedUnion) throw NamedUnionValue(value.Name, value.Offset);
             if (_lets.TryGetValue(value.Name, out var let))
             {
                 if (let.Unit != unit || (let.Kind == GesSchemaTypeKind.Percentage) != percentage) throw Error(Code.UnitMismatch, value.Offset, $"Let '{value.Name}' has another kind or unit than its field.");

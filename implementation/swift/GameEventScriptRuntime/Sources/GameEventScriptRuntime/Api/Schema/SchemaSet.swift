@@ -34,6 +34,7 @@ public final class GesSchemaSet: @unchecked Sendable {
     private var messages: [String: GesResolvedDeclaration] = [:]
     private var ordered: [GesResolvedDeclaration] = []
     private var tagSetSources: [String: String] = [:]
+    private var unionNames: Set<String> = []
     private var networkSources: [String: String] = [:]
     private var networksByName: [String: GesNetwork] = [:]
     // Handle types, always written with `@`, have a namespace of their own.
@@ -61,6 +62,7 @@ public final class GesSchemaSet: @unchecked Sendable {
             try file.declareNames(&declarations, &messages, &ordered, &tagSets, &networkNames, &handles, &orderedHandles, &shared, unions)
             for name in tagSets.keys where tagSetSources[name] == nil { tagSetSources[name] = file.sourceName }
         }
+        for (name, declaration) in tagSets where declaration.kind == .union { unionNames.insert(name) }
         for file in files { file.shareNames(tagSets, unions) }
         for file in files { try file.shareConstants(shared) }
         for file in files { try file.resolveHandles(declarations, handles) }
@@ -294,12 +296,22 @@ public final class GesSchemaSet: @unchecked Sendable {
         return found
     }
 
-    // A schema, as a document header or a `:Name` names it; a message set named so gets a hint at its spelling.
+    // A schema, as a document header or a `:Name` names it; a message set named so gets a hint at its spelling, and a named
+    // union, tag set or network the kind it is.
     func typeDeclaration(_ name: String) throws -> GesResolvedDeclaration {
         guard let found = declarations[name] else {
-            let message =
-                messages[name]?.kind == .messages
-                ? "':\(name)' is not declared; a message set is named without ':', as '\(name)' or '\(name)()'." : "':\(name)' is not declared."
+            let message: String
+            if messages[name]?.kind == .messages {
+                message = "':\(name)' is not declared; a message set is named without ':', as '\(name)' or '\(name)()'."
+            } else if unionNames.contains(name) {
+                message = "':\(name)' is a named union, not a schema."
+            } else if tagSetSources[name] != nil {
+                message = "':\(name)' is a tag set, not a schema."
+            } else if networkSources[name] != nil {
+                message = "':\(name)' is a network, not a schema."
+            } else {
+                message = "':\(name)' is not declared."
+            }
             throw GesSchemaError(code: Code.unknownName, sourceName: "", line: 0, column: 0, message: message)
         }
         return found
@@ -558,6 +570,9 @@ final class GesFileScope {
     private(set) var networkSyntaxes: [GesSchemaDeclarationSyntax] = []
     /// The lets of the schema being resolved, which its fields can name; none while a named union is resolved.
     private var lets: [String: GesResolvedLet] = [:]
+
+    // Whether a named union is being resolved, whose values name no let or parameter.
+    private var inNamedUnion = false
     /// Record literals of fields, resolved once every schema is composed, since they name the fields of another schema.
     private var records: [(record: GesResolvedRecord, schema: GesResolvedDeclaration, syntax: GesSchemaDefaultSyntax)] = []
     private(set) var parameters: [String: GesSchemaTypeSyntax] = [:]
@@ -1206,11 +1221,16 @@ final class GesFileScope {
     }
 
     // Resolves a named union in the file that declares it, without the lets of a schema. Its alternatives are at least two,
-    // hold no List with depth and bound no value by a parameter, since they belong to no schema and no file of their own.
+    // hold no List with depth and name no let or parameter, since they belong to no schema and no file of their own.
     func resolveNamedUnion(_ syntax: GesSchemaDeclarationSyntax, _ all: [String: GesResolvedDeclaration]) throws -> [GesResolvedType] {
         let saved = lets
+        let savedInNamedUnion = inNamedUnion
         lets = [:]
-        defer { lets = saved }
+        inNamedUnion = true
+        defer {
+            lets = saved
+            inNamedUnion = savedInNamedUnion
+        }
         let types = try resolveUnion(syntax.union, all)
         if types.count < 2 { throw error(Code.invalidUnion, syntax.offset, "A named union has at least two alternatives.") }
         for type in types {
@@ -1224,15 +1244,7 @@ final class GesFileScope {
         if type.depth > 0 {
             throw error(Code.invalidConstraint, type.offset, "A named union holds no List with depth; depth stands on a field's List of the schema that declares it.")
         }
-        try checkNamed(type.constraints)
-        for axis in type.axes ?? [] { try checkNamed(axis.constraints) }
         for element in type.element ?? [] { try checkNamed(element) }
-    }
-
-    private func checkNamed(_ constraints: GesResolvedConstraints) throws {
-        for bound in [constraints.lower, constraints.upper] {
-            if let bound, bound.isParameter { throw error(Code.invalidUnion, bound.offset, "A named union's bounds are literals or constants, never parameters.") }
-        }
     }
 
     // A copy of a named union's alternative where a field uses it, at whose position the errors of binding the field stand.
@@ -1429,8 +1441,14 @@ final class GesFileScope {
         }
     }
 
+    /// A named union belongs to no schema and is the same for every file that uses it, so it names no let and no parameter.
+    private func namedUnionValue(_ name: String, _ offset: Int) -> GesSchemaError {
+        error(Code.invalidUnion, offset, "'\(name)' names a let or parameter; the values of a named union are literals or constants.")
+    }
+
     /// A maximum that names a let takes its whole unitless value, which has at most 12 digits like a written one.
     private func letMax(_ type: GesSchemaTypeSyntax) throws -> Int64 {
+        if inNamedUnion { throw namedUnionValue(type.maxName, type.maxOffset) }
         guard let declared = lets[type.maxName] else { throw error(Code.unknownName, type.maxOffset, "'\(type.maxName)' is no let of this schema.") }
         if declared.kind != .number { throw error(Code.unitMismatch, type.maxOffset, "Let '\(type.maxName)' has a unit; a maximum is a whole number.") }
         let significand = declared.value.significand
@@ -1463,6 +1481,7 @@ final class GesFileScope {
     private func resolveValue(_ value: GesSchemaValueSyntax?, _ unit: GesQuantityUnit, _ percentage: Bool, bound: Bool) throws -> GesResolvedValue? {
         guard let value else { return nil }
         if !value.name.isEmpty {
+            if inNamedUnion { throw namedUnionValue(value.name, value.offset) }
             if let declared = lets[value.name] {
                 if declared.unit != unit || (declared.kind == .percentage) != percentage {
                     throw error(Code.unitMismatch, value.offset, "Let '\(value.name)' has another kind or unit than its field.")

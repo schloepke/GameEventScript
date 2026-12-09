@@ -15,8 +15,9 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   (field, argument, List element, Map value), `:Name` is that union written in place, with the same constraints,
   encoding, values, canonical form and hash; as an alternative of a bigger union it is flattened. Generated models
   declare one type per named union that every field of it takes (shared through `--use-models` like a tag set), and
-  `GesSchemaType.Union` (Swift `union`) names it. Formatting and highlighting know the declaration
-  (specs/Schemas.md#declarations).
+  `GesSchemaType.Union` (Swift `union`) names it. Its values are literals or constants; a name in a bound, step or
+  maximum is `schema.invalidUnion`. Formatting and highlighting know the declaration, where `union` is a keyword only
+  before the declared type name, so a field or label `union` stays a name (specs/Schemas.md#declarations).
 - Shared models: `schema generate --model <group> --use-models <other>=<A.B>` (options `UseModels` and `UseModelRoots`,
   Swift `useModels` and `useModelRoots`) uses the types that the model generation of `other` declared in the namespace
   `A.B` for every schema, protocol, handle type and tag set that both generations lay out alike, instead of declaring them
@@ -487,6 +488,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `throws(GesWireError)`, so callers add `try` (specs/PublicApi.md#handle-api).
 
 ### Fixed
+- A schema root or document header that names a named union, tag set or network, such as `:Schema(:Speed)`, reports
+  that the name is that kind and no schema instead of `':Speed' is not declared.` (`schema.unknownName` either way).
 - Two decoders of model values (`--values`, `--bindings`) of one name are `generate.nameCollision` in both ports instead
   of generated code that does not compile or decodes the wrong type: two fields such as `bC` of `:A` and `c` of `:AB`, a
   record `:SXAlternative` beside the union field `x` of `:S`, or the types of named unions and tag sets, such as the List

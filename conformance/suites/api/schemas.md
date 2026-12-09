@@ -801,6 +801,33 @@ schema:
 
 ---
 
+## Test: a let name in a named union
+
+A named union has no lets, so a maximum or step that names one is an error of the union, not an unknown name.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-named-union-let-name
+schemaApi:
+  sources:
+    - "union :S as :Text max n | :Boolean\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidUnion"
+    line: 1
+    column: 23
+```
+
+---
+
 ## Test: a named union flattened beside its own alternative
 
 Flattened into a bigger union, a named union's alternatives follow the rules of a union written there; the error stands at the use.

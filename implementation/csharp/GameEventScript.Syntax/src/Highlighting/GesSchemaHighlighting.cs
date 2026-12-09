@@ -14,7 +14,7 @@ internal static class GesSchemaHighlighting
     private static readonly HashSet<string> Keywords = new(System.StringComparer.Ordinal)
     {
         "schema", "message", "messages", "constant", "parameter", "as", "be", "between", "and", "wrapping", "step", "delta",
-        "within", "integer", "optional", "key", "max", "exactly", "depth", "tags", "union", "wire", "model", "let",
+        "within", "integer", "optional", "key", "max", "exactly", "depth", "tags", "wire", "model", "let",
         "default", "true", "false", "abstract", "shared", "packed", "with", "all", "without", "computed", "by", "when", "otherwise", "or", "not", "of",
         "min", "clamp", "abs", "has", "sqrt", "cbrt", "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "hypot", "exp", "ln",
         "floor", "ceil", "truncate", "round", "rad", "deg", "network", "client", "server", "sends", "publishes", "reliable",
@@ -79,11 +79,13 @@ internal static class GesSchemaHighlighting
                 // The words of `round half even`, `round half up` and `round half down` are keywords only there, and
                 // `state` is a keyword only in `sending state`, `changes` and `from` only in `accepting changes from`; `to`, `id`, `part`, `revision` and `hash` only in a handle's
                 // `attached to`, `with id`, `with part`, `versioned by revision` and `versioned by hash`; `keep` and `reject` only in
-                // `conflicts keep` and `conflicts reject`, `overwrite` only in `without overwrite`.
+                // `conflicts keep` and `conflicts reject`, `overwrite` only in `without overwrite`; `union` only before the type name
+                // of a declaration, `union :Name`, so a field or label `union:` stays a name.
                 var mode = previous == "round" && word == "half" || previous == "half" && word is "even" or "up" or "down" || previous == "sending" && word == "state"
                     || previous == "accepting" && word == "changes" || previous == "changes" && word == "from"
                     || previous == "attached" && word == "to" || previous == "with" && word is "id" or "part" || previous == "by" && word is "revision" or "hash"
-                    || previous == "conflicts" && word is "keep" or "reject" || previous == "without" && word == "overwrite";
+                    || previous == "conflicts" && word is "keep" or "reject" || previous == "without" && word == "overwrite"
+                    || word == "union" && DeclaresName(text, position);
                 kind = Keywords.Contains(word) || mode ? GesSyntaxKind.Keyword : char.IsUpper(c) ? GesSyntaxKind.Message : GesSyntaxKind.Identifier;
                 previous = word;
                 spans.Add(start, position - start, kind);
@@ -119,6 +121,14 @@ internal static class GesSchemaHighlighting
     {
         while (position < text.Length && (GesText.IsAsciiLetter(text[position]) || text[position] is >= '0' and <= '9')) position++;
         return position;
+    }
+
+    // Whether spaces and then a type name `:Name` follow the word that ends at `position`.
+    private static bool DeclaresName(string text, int position)
+    {
+        var at = position;
+        while (at < text.Length && text[at] is ' ' or '\t') at++;
+        return at > position && at + 1 < text.Length && text[at] == ':' && GesText.IsAsciiUpper(text[at + 1]);
     }
 
     private static bool IsNumberEnd(string text, int index)

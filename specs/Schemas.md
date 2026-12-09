@@ -270,7 +270,8 @@ A source is a sequence of declarations in any order; a reference may come before
   the union written in place, so `:Name` is no key and takes a default only from another field. The use takes no label
   (`schema.invalidUnion`), since the alternatives keep their own. A named union has at least two alternatives
   (`schema.invalidUnion` at the declaration); it is resolved once in its file, without the lets of a schema, so its
-  bounds are literals or constants, never [parameters](#set-parameters) (`schema.invalidUnion`), and it holds no List
+  bounds, steps and maxima are literals or constants, never lets or [parameters](#set-parameters) (`schema.invalidUnion`
+  at the name), and it holds no List
   with `depth` (`schema.invalidConstraint`). A named union that reaches itself through the unions it names is
   `schema.cycle` at the name that closes the cycle; one where only a single type stands, such as a handle's id, is
   `schema.invalidUnion`. It is no root and takes no role. There are no generic unions. [Generated

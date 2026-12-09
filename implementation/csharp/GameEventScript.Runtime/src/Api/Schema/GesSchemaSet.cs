@@ -220,19 +220,22 @@ public sealed class GesSchemaSet
             return what is null ? other : throw new GesSchemaException(Code.AmbiguousName, "", 0, 0, $"'{root}' names a {what} and a {sent}; write ':{root}' or '{root}()'.");
         }
 
-        return found ? declaration! : throw new GesSchemaException(Code.UnknownName, "", 0, 0, $"'{root}' is not declared.");
+        return found ? declaration! : throw NoSchema(root, root);
     }
 
-    // A schema, as a document header or a `:Name` names it; a message set named so gets a hint at its spelling, and a named
-    // union, tag set or network the kind it is.
+    // A schema, as a document header or a `:Name` names it.
     internal GesResolvedDeclaration TypeDeclaration(string name)
-        => _declarations.TryGetValue(name, out var declaration) ? declaration
-            : throw new GesSchemaException(Code.UnknownName, "", 0, 0, _messages.TryGetValue(name, out var set) && set.Kind == GesSchemaKind.Messages
-                ? $"':{name}' is not declared; a message set is named without ':', as '{name}' or '{name}()'."
-                : _unionNames.Contains(name) ? $"':{name}' is a named union, not a schema."
-                : _tagSetSources.ContainsKey(name) ? $"':{name}' is a tag set, not a schema."
-                : _networkSources.ContainsKey(name) ? $"':{name}' is a network, not a schema."
-                : $"':{name}' is not declared.");
+        => _declarations.TryGetValue(name, out var declaration) ? declaration : throw NoSchema(":" + name, name);
+
+    // The error of a root, written as `written`, that names no schema: a message or message set named `:Name` gets a hint at
+    // its spelling, and a named union, tag set or network the kind it is.
+    private GesSchemaException NoSchema(string written, string name)
+        => new(Code.UnknownName, "", 0, 0, written[0] == ':' && _messages.TryGetValue(name, out var sent)
+            ? $"'{written}' is not declared; a {(sent.Kind == GesSchemaKind.Message ? "message" : "message set")} is named without ':', as '{name}' or '{name}()'."
+            : _unionNames.Contains(name) ? $"'{written}' is a named union, not a schema."
+            : _tagSetSources.ContainsKey(name) ? $"'{written}' is a tag set, not a schema."
+            : _networkSources.ContainsKey(name) ? $"'{written}' is a network, not a schema."
+            : $"'{written}' is not declared.");
 
     // The name of the source that declares a schema, tag set or network, which places its generated code in split output.
     internal string SourceName(string name)

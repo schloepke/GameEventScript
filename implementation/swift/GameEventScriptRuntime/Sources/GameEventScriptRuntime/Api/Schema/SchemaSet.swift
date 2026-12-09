@@ -292,29 +292,32 @@ public final class GesSchemaSet: @unchecked Sendable {
                 message: "'\(root)' names a \(what) and a \(sent); write ':\(root)' or '\(root)()'."
             )
         }
-        guard let found else { throw GesSchemaError(code: Code.unknownName, sourceName: "", line: 0, column: 0, message: "'\(root)' is not declared.") }
+        guard let found else { throw noSchema(root, root) }
         return found
     }
 
-    // A schema, as a document header or a `:Name` names it; a message set named so gets a hint at its spelling, and a named
-    // union, tag set or network the kind it is.
+    // A schema, as a document header or a `:Name` names it.
     func typeDeclaration(_ name: String) throws -> GesResolvedDeclaration {
-        guard let found = declarations[name] else {
-            let message: String
-            if messages[name]?.kind == .messages {
-                message = "':\(name)' is not declared; a message set is named without ':', as '\(name)' or '\(name)()'."
-            } else if unionNames.contains(name) {
-                message = "':\(name)' is a named union, not a schema."
-            } else if tagSetSources[name] != nil {
-                message = "':\(name)' is a tag set, not a schema."
-            } else if networkSources[name] != nil {
-                message = "':\(name)' is a network, not a schema."
-            } else {
-                message = "':\(name)' is not declared."
-            }
-            throw GesSchemaError(code: Code.unknownName, sourceName: "", line: 0, column: 0, message: message)
-        }
+        guard let found = declarations[name] else { throw noSchema(":" + name, name) }
         return found
+    }
+
+    // The error of a root, written as `written`, that names no schema: a message or message set named `:Name` gets a hint at
+    // its spelling, and a named union, tag set or network the kind it is.
+    private func noSchema(_ written: String, _ name: String) -> GesSchemaError {
+        let message: String
+        if written.hasPrefix(":"), let sent = messages[name] {
+            message = "'\(written)' is not declared; a \(sent.kind == .message ? "message" : "message set") is named without ':', as '\(name)' or '\(name)()'."
+        } else if unionNames.contains(name) {
+            message = "'\(written)' is a named union, not a schema."
+        } else if tagSetSources[name] != nil {
+            message = "'\(written)' is a tag set, not a schema."
+        } else if networkSources[name] != nil {
+            message = "'\(written)' is a network, not a schema."
+        } else {
+            message = "'\(written)' is not declared."
+        }
+        return GesSchemaError(code: Code.unknownName, sourceName: "", line: 0, column: 0, message: message)
     }
 
     // Reference cycles and too deep nesting. A declaration already finished at this depth or deeper holds no error, so

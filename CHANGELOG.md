@@ -488,8 +488,9 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `throws(GesWireError)`, so callers add `try` (specs/PublicApi.md#handle-api).
 
 ### Fixed
-- A schema root or document header that names a named union, tag set or network, such as `:Schema(:Speed)`, reports
-  that the name is that kind and no schema instead of `':Speed' is not declared.` (`schema.unknownName` either way).
+- A schema root or document header that names a named union, tag set or network, such as `:Schema(:Speed)` or the root
+  `Speed`, reports that the name is that kind and no schema instead of `':Speed' is not declared.`, and `:Fire` for a
+  message gets the spelling hint a message set gets (`schema.unknownName` either way).
 - Two decoders of model values (`--values`, `--bindings`) of one name are `generate.nameCollision` in both ports instead
   of generated code that does not compile or decodes the wrong type: two fields such as `bC` of `:A` and `c` of `:AB`, a
   record `:SXAlternative` beside the union field `x` of `:S`, or the types of named unions and tag sets, such as the List

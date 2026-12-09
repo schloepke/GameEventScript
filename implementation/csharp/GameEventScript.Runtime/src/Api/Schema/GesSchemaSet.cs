@@ -227,14 +227,14 @@ public sealed class GesSchemaSet
     internal GesResolvedDeclaration TypeDeclaration(string name)
         => _declarations.TryGetValue(name, out var declaration) ? declaration : throw NoSchema(":" + name, name);
 
-    // The error of a root, written as `written`, that names no schema: a message or message set named `:Name` gets a hint at
-    // its spelling, and a named union, tag set or network the kind it is.
+    // The error of a root, written as `written`, that names no schema: a named union, tag set or network gets the kind it is,
+    // which shares the namespace of schemas, and otherwise a message or message set named `:Name` a hint at its spelling.
     private GesSchemaException NoSchema(string written, string name)
-        => new(Code.UnknownName, "", 0, 0, written[0] == ':' && _messages.TryGetValue(name, out var sent)
-            ? $"'{written}' is not declared; a {(sent.Kind == GesSchemaKind.Message ? "message" : "message set")} is named without ':', as '{name}' or '{name}()'."
-            : _unionNames.Contains(name) ? $"'{written}' is a named union, not a schema."
+        => new(Code.UnknownName, "", 0, 0, _unionNames.Contains(name) ? $"'{written}' is a named union, not a schema."
             : _tagSetSources.ContainsKey(name) ? $"'{written}' is a tag set, not a schema."
             : _networkSources.ContainsKey(name) ? $"'{written}' is a network, not a schema."
+            : written.StartsWith(":", StringComparison.Ordinal) && _messages.TryGetValue(name, out var sent)
+                ? $"'{written}' is not declared; a {(sent.Kind == GesSchemaKind.Message ? "message" : "message set")} is named without ':', as '{name}' or '{name}()'."
             : $"'{written}' is not declared.");
 
     // The name of the source that declares a schema, tag set or network, which places its generated code in split output.

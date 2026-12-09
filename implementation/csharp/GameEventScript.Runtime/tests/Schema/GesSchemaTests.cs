@@ -109,13 +109,14 @@ public sealed class GesSchemaTests
     [TestMethod]
     public void ASchemaNameThatIsNoSchemaSaysWhatItIs()
     {
-        var set = GesSchemaSet.Parse("tags :Gear as (#low, #high)\nunion :Speed as :Percentage | :Boolean\nwire(w) schema :S as { a: :Speed }\nnetwork :Net as {\n  server sends :S reliable\n}\nmessage Fire(a: :Boolean)\nmessages Moves as (Fire)\n");
+        var set = GesSchemaSet.Parse("tags :Gear as (#low, #high)\nunion :Speed as :Percentage | :Boolean\nwire(w) schema :S as { a: :Speed }\nnetwork :Net as {\n  server sends :S reliable\n}\nmessage Fire(a: :Boolean)\nmessages Moves as (Fire)\nmessage Gear(a: :Boolean)\n");
         Assert.AreEqual("':Speed' is a named union, not a schema.", Assert.ThrowsExactly<GesSchemaException>(() => set.Schema(":Speed")).Message);
         Assert.AreEqual("':Gear' is a tag set, not a schema.", Assert.ThrowsExactly<GesSchemaException>(() => set.Schema(":Gear")).Message);
         Assert.AreEqual("':Net' is a network, not a schema.", Assert.ThrowsExactly<GesSchemaException>(() => set.Schema(":Net")).Message);
         Assert.AreEqual("':Other' is not declared.", Assert.ThrowsExactly<GesSchemaException>(() => set.Schema(":Other")).Message);
+        Assert.AreEqual("'' is not declared.", Assert.ThrowsExactly<GesSchemaException>(() => set.Schema("")).Message);
         Assert.AreEqual("'Speed' is a named union, not a schema.", Assert.ThrowsExactly<GesSchemaException>(() => set.Schema("Speed")).Message);
-        Assert.AreEqual("'Gear' is a tag set, not a schema.", Assert.ThrowsExactly<GesSchemaException>(() => set.Schema("Gear")).Message);
+        Assert.AreEqual("'Net' is a network, not a schema.", Assert.ThrowsExactly<GesSchemaException>(() => set.Schema("Net")).Message);
         Assert.AreEqual("':Fire' is not declared; a message is named without ':', as 'Fire' or 'Fire()'.", Assert.ThrowsExactly<GesSchemaException>(() => set.Schema(":Fire")).Message);
         Assert.AreEqual("':Moves' is not declared; a message set is named without ':', as 'Moves' or 'Moves()'.", Assert.ThrowsExactly<GesSchemaException>(() => set.Schema(":Moves")).Message);
         Assert.AreEqual("':Speed' is a named union, not a schema.", Assert.ThrowsExactly<GesSchemaException>(() => set.CheckDocument(":Schema(:Speed)\na: 1\n")).Message);

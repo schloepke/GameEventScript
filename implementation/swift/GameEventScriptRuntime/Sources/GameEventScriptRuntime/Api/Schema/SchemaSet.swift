@@ -302,18 +302,18 @@ public final class GesSchemaSet: @unchecked Sendable {
         return found
     }
 
-    // The error of a root, written as `written`, that names no schema: a message or message set named `:Name` gets a hint at
-    // its spelling, and a named union, tag set or network the kind it is.
+    // The error of a root, written as `written`, that names no schema: a named union, tag set or network gets the kind it is,
+    // which shares the namespace of schemas, and otherwise a message or message set named `:Name` a hint at its spelling.
     private func noSchema(_ written: String, _ name: String) -> GesSchemaError {
         let message: String
-        if written.hasPrefix(":"), let sent = messages[name] {
-            message = "'\(written)' is not declared; a \(sent.kind == .message ? "message" : "message set") is named without ':', as '\(name)' or '\(name)()'."
-        } else if unionNames.contains(name) {
+        if unionNames.contains(name) {
             message = "'\(written)' is a named union, not a schema."
         } else if tagSetSources[name] != nil {
             message = "'\(written)' is a tag set, not a schema."
         } else if networkSources[name] != nil {
             message = "'\(written)' is a network, not a schema."
+        } else if written.hasPrefix(":"), let sent = messages[name] {
+            message = "'\(written)' is not declared; a \(sent.kind == .message ? "message" : "message set") is named without ':', as '\(name)' or '\(name)()'."
         } else {
             message = "'\(written)' is not declared."
         }

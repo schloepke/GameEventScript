@@ -44,6 +44,12 @@ internal sealed class GesModelLayout
     // The named tag sets that another generation's namespace declares for this one, which it references there.
     internal HashSet<string> SharedTagSets { get; } = new(StringComparer.Ordinal);
 
+    // The named unions that fields, List elements and Map values hold by name, each as a field of that name, by name.
+    internal SortedDictionary<string, GesModelField> Unions { get; } = new(StringComparer.Ordinal);
+
+    // The named unions that another generation's namespace declares for this one, which it references there.
+    internal HashSet<string> SharedUnions { get; } = new(StringComparer.Ordinal);
+
     // The namespace of the models this generation uses (`--use-models`), or null.
     internal string? UsedModels { get; set; }
 }
@@ -221,6 +227,9 @@ internal sealed class GesModelValue
     // A closed tag set, empty for any tag, or the members of Flags; the documented maximum of a Tag, Text, List or Dice.
     internal List<string> Tags = [];
     internal string TagSet = "";
+
+    // The named union a union is, written by name; empty for one written in place.
+    internal string Union = "";
     internal long? Max;
 
     // A List of exactly Max elements.
@@ -242,8 +251,8 @@ internal sealed class GesModelValue
     internal string Handle = "";
     internal bool Versioned;
 
-    // The namespace, as a reference prefix, of the schema, handle type or named tag set this value names where another
-    // generation declares it; null where this generation does.
+    // The namespace, as a reference prefix, of the schema, handle type, named tag set or named union this value names where
+    // another generation declares it; null where this generation does.
     internal string? Space;
 }
 
@@ -276,6 +285,7 @@ internal static class GesModelLayoutBuilder
                 Reach(handle, handles);
 
         var types = new List<GesModelType>();
+        var unions = new SortedDictionary<string, GesModelField>(StringComparer.Ordinal);
         foreach (var schema in reached.Values)
         {
             var type = new GesModelType
@@ -293,6 +303,7 @@ internal static class GesModelLayoutBuilder
             foreach (var info in schema.Fields)
             {
                 var field = Field(info.Name, info.Name, info.Alternatives);
+                Unions(info.Alternatives, unions);
                 field.Optional = info.IsOptional;
                 field.Key = info.IsKey;
                 field.Unlabeled = schema.Kind != GesSchemaKind.Schema && info.IsUnlabeled;
@@ -309,6 +320,7 @@ internal static class GesModelLayoutBuilder
         }
 
         var layout = new GesModelLayout(rootNames, types) { MessageSuffix = messageSuffix };
+        foreach (var (name, union) in unions) layout.Unions.Add(name, union);
         foreach (var handle in handles.Values)
         {
             var model = GesModelHandle.Of(handle);
@@ -345,6 +357,17 @@ internal static class GesModelLayoutBuilder
 
         RenameLent(layout);
         return layout;
+    }
+
+    // The named unions that alternatives hold by name, also as a List element or Map value, each laid out once.
+    private static void Unions(GesReadOnlyArray<GesSchemaType> alternatives, SortedDictionary<string, GesModelField> unions)
+    {
+        // A union that leaves one alternative besides Nothing is a nullable value of it, with no type of its own.
+        var present = 0;
+        foreach (var alternative in alternatives)
+            if (alternative.Kind != GesSchemaTypeKind.Nothing) present++;
+        if (present > 1 && alternatives[0].Union is { Length: > 0 } name && !unions.ContainsKey(name)) unions.Add(name, Field(name, name, alternatives));
+        foreach (var alternative in alternatives) Unions(alternative.Element, unions);
     }
 
     // The rule tests of the set's filtered projections whose immediate source is the declaration.
@@ -407,6 +430,7 @@ internal static class GesModelLayoutBuilder
         var protocols = new SortedDictionary<string, GesModelProtocol>(StringComparer.Ordinal);
         var handles = new SortedDictionary<string, GesModelHandle>(StringComparer.Ordinal);
         var owners = new Dictionary<string, string>(StringComparer.Ordinal);
+        var unions = new SortedDictionary<string, GesModelField>(StringComparer.Ordinal);
         foreach (var group in groups)
         {
             var roots = GesSchemaGenerator.ModelRoots(set, group);
@@ -438,12 +462,14 @@ internal static class GesModelLayoutBuilder
                 if (!protocols.ContainsKey(protocol.Name)) protocols.Add(protocol.Name, protocol);
             foreach (var handle in layout.Handles)
                 if (!handles.ContainsKey(handle.Name)) handles.Add(handle.Name, handle);
+            foreach (var (name, union) in layout.Unions) unions.TryAdd(name, union);
         }
 
         if (types.Count == 0) return null;
         var converted = new GesModelLayout([], [.. types.Values]) { MessageSuffix = messageSuffix };
         converted.Protocols.AddRange(protocols.Values);
         converted.Handles.AddRange(handles.Values);
+        foreach (var (name, union) in unions) converted.Unions.Add(name, union);
         return converted;
     }
 
@@ -465,6 +491,8 @@ internal static class GesModelLayoutBuilder
         var otherSets = GesModelPlanner.TagSets(other);
         foreach (var (name, tags) in GesModelPlanner.TagSets(layout))
             if (otherSets.Exists(candidate => candidate.Name == name && candidate.Tags.SequenceEqual(tags))) layout.SharedTagSets.Add(name);
+        foreach (var (name, union) in layout.Unions)
+            if (other.Unions.TryGetValue(name, out var held) && GesModelLayoutJson.Signature(held) == GesModelLayoutJson.Signature(union)) layout.SharedUnions.Add(name);
 
         // What a shared declaration names must be shared too, so that it is the type the other generation's declaration names.
         for (var changed = true; changed;)
@@ -498,6 +526,13 @@ internal static class GesModelLayoutBuilder
                 handle.Shared = false;
                 changed = true;
             }
+
+            foreach (var (name, union) in layout.Unions)
+            {
+                if (!layout.SharedUnions.Contains(name) || union.Value.Alternatives.TrueForAll(alternative => Shared(layout, alternative.Value))) continue;
+                layout.SharedUnions.Remove(name);
+                changed = true;
+            }
         }
     }
 
@@ -508,7 +543,7 @@ internal static class GesModelLayoutBuilder
         GesModelKind.HandleMap => layout.Handles.Find(handle => handle.Name == value.Handle)?.Shared != false && Shared(layout, value.Element!.Value),
         GesModelKind.Tag => value.TagSet.Length == 0 || layout.SharedTagSets.Contains(value.TagSet),
         GesModelKind.List => Shared(layout, value.Element!.Value),
-        GesModelKind.Union => value.Alternatives.TrueForAll(alternative => Shared(layout, alternative.Value)),
+        GesModelKind.Union => (value.Union.Length == 0 || layout.SharedUnions.Contains(value.Union)) && value.Alternatives.TrueForAll(alternative => Shared(layout, alternative.Value)),
         _ => true
     };
 
@@ -539,6 +574,7 @@ internal static class GesModelLayoutBuilder
             GesModelKind.Schema => layout.Type(value.Schema).Shared,
             GesModelKind.Handle or GesModelKind.HandleMap => layout.Handles.Find(handle => handle.Name == value.Handle)?.Shared == true,
             GesModelKind.Tag => layout.SharedTagSets.Contains(value.TagSet),
+            GesModelKind.Union => layout.SharedUnions.Contains(value.Union),
             _ => false
         };
         if (shared) value.Space = space;
@@ -608,7 +644,7 @@ internal static class GesModelLayoutBuilder
         {
             case GesModelKind.Union:
                 var present = value.Alternatives.FindAll(alternative => alternative.Value.Kind != GesModelKind.Nothing);
-                return present.Count == 1 && Shared(present[0].Value);
+                return present.Count == 1 ? Shared(present[0].Value) : value.Union.Length > 0;
             case GesModelKind.Flags:
                 return false;
             case GesModelKind.Tag:
@@ -694,7 +730,7 @@ internal static class GesModelLayoutBuilder
             return field;
         }
 
-        field.Value = new GesModelValue { Kind = GesModelKind.Union };
+        field.Value = new GesModelValue { Kind = GesModelKind.Union, Union = alternatives[0].Union };
         foreach (var alternative in alternatives)
         {
             var type = alternative.Kind switch
@@ -939,6 +975,13 @@ internal static class GesModelLayoutJson
         return json + string.Concat(protocol.Fields.ConvertAll(field => field.Renamed ? "1" : "0"));
     }
 
+    internal static string Signature(GesModelField union)
+    {
+        var json = new GesSchemaLayoutJson.Writer();
+        Field(json, union, member: false);
+        return json.ToString();
+    }
+
     internal static string Signature(GesModelHandle handle)
     {
         var json = new GesSchemaLayoutJson.Writer();
@@ -1034,6 +1077,7 @@ internal static class GesModelLayoutJson
                 json.String("name", value.Schema);
                 break;
             case GesModelKind.Union:
+                if (value.Union.Length > 0) json.String("union", value.Union);
                 json.BeginArray("alternatives");
                 foreach (var alternative in value.Alternatives) Field(json, alternative, member: false);
                 json.EndArray();

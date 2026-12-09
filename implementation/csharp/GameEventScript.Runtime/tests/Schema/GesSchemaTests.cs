@@ -107,6 +107,23 @@ public sealed class GesSchemaTests
     }
 
     [TestMethod]
+    public void DescriptionNamesANamedUnionUsedAlone()
+    {
+        var set = GesSchemaSet.Parse("tags :Gear as (#low, #high)\nunion :Speed as :Percentage | gear: :Gear\n"
+            + "schema :S as {\n  a: :Speed\n  b: :Speed | :Boolean\n  c: :List(:Speed) max 2\n  d: :Gear\n}\n");
+        var fields = set.Schema("S").Fields;
+        Assert.AreEqual(2, fields[0].Alternatives.Length);
+        Assert.IsTrue(fields[0].Alternatives.All(alternative => alternative.Union == "Speed"));
+        Assert.AreEqual("Gear", fields[0].Alternatives[1].TagSet);
+        Assert.AreEqual("gear", fields[0].Alternatives[1].Label);
+        // Flattened into a bigger union, the alternatives no longer come from the named union alone.
+        Assert.AreEqual(3, fields[1].Alternatives.Length);
+        Assert.IsTrue(fields[1].Alternatives.All(alternative => alternative.Union.Length == 0));
+        Assert.IsTrue(fields[2].Alternatives[0].Element.All(alternative => alternative.Union == "Speed"));
+        Assert.AreEqual("", fields[3].Alternatives[0].Union);
+    }
+
+    [TestMethod]
     public void RepeatedPresenceReadsOneBit()
     {
         var bound = GesSchemaSet.Parse("schema :S as {\n  a: :Boolean optional\n  b: :Boolean\n}\n").Schema("S").Bind();

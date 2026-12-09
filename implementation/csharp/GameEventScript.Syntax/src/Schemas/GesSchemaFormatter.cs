@@ -15,7 +15,7 @@ internal static class GesSchemaFormatter
         GesSchemaDeclarationKind? previous = null;
         foreach (var declaration in source.Declarations)
         {
-            var simple = declaration.Kind is GesSchemaDeclarationKind.Constant or GesSchemaDeclarationKind.Parameter or GesSchemaDeclarationKind.TagSet;
+            var simple = declaration.Kind is GesSchemaDeclarationKind.Constant or GesSchemaDeclarationKind.Parameter or GesSchemaDeclarationKind.TagSet or GesSchemaDeclarationKind.Union;
             if (previous is { } last && !(simple && last == declaration.Kind)) builder.Append('\n');
             previous = declaration.Kind;
             Role("wire", declaration.WireGroup, builder);
@@ -81,6 +81,23 @@ internal static class GesSchemaFormatter
                     Tags(declaration.Tags, builder);
                     builder.Append('\n');
                     break;
+                case GesSchemaDeclarationKind.Union:
+                {
+                    // Like a schema field's union: on one line while it fits, else each further alternative on a line of its own.
+                    var head = "union :" + declaration.Name + " as ";
+                    var inline = new StringBuilder(head);
+                    Union(declaration.Union, inline, "");
+                    var text = inline.ToString();
+                    if (text.IndexOf('\n') < 0 && Scalars(text) <= LineWidth) builder.Append(text);
+                    else
+                    {
+                        builder.Append(head);
+                        Union(declaration.Union, builder, "", broken: true);
+                    }
+
+                    builder.Append('\n');
+                    break;
+                }
                 case GesSchemaDeclarationKind.Network:
                     builder.Append("network :").Append(declaration.Name).Append(" as {\n");
                     foreach (var route in declaration.Routes)

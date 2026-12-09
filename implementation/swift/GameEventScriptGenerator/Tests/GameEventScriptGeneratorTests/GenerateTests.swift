@@ -1,6 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+import Foundation
 import GameEventScriptGenerator
 import GameEventScriptRuntime
 import XCTest
@@ -9,6 +10,27 @@ import XCTest
 final class GenerateTests: XCTestCase {
     private func generate(_ source: String, _ root: String, _ language: GesSchemaLanguage, _ namespace: String = "") throws -> String {
         try GesSchemaGenerator.generate(try GesSchemaSet(parsing: source), roots: [root], parameters: GesSchemaParameters(), options: GesSchemaGenerateOptions(language: language, namespace: namespace))
+    }
+
+    func testCheckedInUnionsCodeIsCurrent() throws {
+        // The goldens of conformance/fixtures/SchemaGeneration/unions.gess, which the Conformance tests compile and run.
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../../../")
+        let source = try String(contentsOf: root.appendingPathComponent("conformance/fixtures/SchemaGeneration/unions.gess"), encoding: .utf8)
+        let generated = root.appendingPathComponent("implementation/swift/GameEventScriptConformance/Tests/GameEventScriptConformanceTests/Generated")
+        let set = try GesSchemaSet(sources: [GesSchemaSource(name: "unions.gess", text: source)])
+        let model = try GesSchemaGenerator.generateModels(
+            set,
+            roots: GesSchemaGenerator.modelRoots(set, group: "commands"),
+            options: GesSchemaGenerateOptions(language: .swift, namespace: "UnionsModel", access: .internal, values: true)
+        )
+        XCTAssertEqual(model, try String(contentsOf: generated.appendingPathComponent("UnionsModel.swift"), encoding: .utf8))
+        let wire = try GesSchemaGenerator.generate(
+            set,
+            roots: GesSchemaGenerator.wireRoots(set, group: "commands"),
+            parameters: GesSchemaParameters(),
+            options: GesSchemaGenerateOptions(language: .swift, namespace: "UnionsWire", access: .internal, values: true, models: "UnionsModel")
+        )
+        XCTAssertEqual(wire, try String(contentsOf: generated.appendingPathComponent("UnionsWire.swift"), encoding: .utf8))
     }
 
     func testTheValuesOfRecordDefaultsTakeNoTypeName() throws {

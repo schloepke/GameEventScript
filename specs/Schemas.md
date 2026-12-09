@@ -71,9 +71,10 @@ messages Combat as (Hit, Died)
 ### Grammar
 
 ```text
-source      = { constant | parameter | tagsdecl | network | handle | "abstract" schema | [ roles ] ( [ packed ] schema | projection | message | messages ) }
+source      = { constant | parameter | tagsdecl | uniondecl | network | handle | "abstract" schema | [ roles ] ( [ packed ] schema | projection | message | messages ) }
 packed      = "packed" [ "(" ( "8" | "16" | "32" | "64" ) ")" ]
 tagsdecl    = "tags" ":" TypeName "as" tagset
+uniondecl   = "union" ":" TypeName "as" union
 roles       = role [ role ]
 role        = ( "wire" | "model" ) [ "(" LowerName ")" ]
 constant    = [ "shared" ] "constant" "$" ConstantName "be" literal
@@ -261,6 +262,19 @@ A source is a sequence of declarations in any order; a reference may come before
   [canonical form](#canonical-form), so the name belongs to no hash and renaming a set changes no bytes. A set
   is no root, and a union cannot hold it beside another Tag. [Generated code](#tools) declares one type per set
   that every field of it uses, instead of one per field. *Since: 0.5.0.*
+- **`union :Name as :A | label: :B`** names a union, with the labels, constraints, tag sets and schema types of any
+  union. Wherever a union stands, as a field, argument, List element or Map value, `:Name` is that union written in
+  place: the same constraints, encoding, values, [canonical form](#canonical-form) and hash, so the name belongs to no
+  hash. As an alternative of a bigger union, as in `:Name | :Text max 8`, its alternatives are flattened into it under
+  the rules of a union written there; an error they cause stands at the use. `optional`, `key` and `default` follow
+  the union written in place, so `:Name` is no key and takes a default only from another field. The use takes no label
+  (`schema.invalidUnion`), since the alternatives keep their own. A named union has at least two alternatives
+  (`schema.invalidUnion` at the declaration); it is resolved once in its file, without the lets of a schema, so its
+  bounds are literals or constants, never [parameters](#set-parameters) (`schema.invalidUnion`), and it holds no List
+  with `depth` (`schema.invalidConstraint`). A named union that reaches itself through the unions it names is
+  `schema.cycle` at the name that closes the cycle; one where only a single type stands, such as a handle's id, is
+  `schema.invalidUnion`. It is no root and takes no role. There are no generic unions. [Generated
+  code](#model-types) declares one model type per named union. *Since: Unreleased.*
 
 - **`network :Name as { ... }`** declares the routes between a client and a server: which side sends or publishes
   which wire root in which delivery class. [GES network](Network.md#declaration) owns its rules, errors, binding and
@@ -271,7 +285,7 @@ A source is a sequence of declarations in any order; a reference may come before
   another schema, through which a handle can be read; `where rule` makes it a
   [filtered projection](#filtered-projections). *Since: Unreleased.*
 
-Schemas, tag sets and networks share one namespace across all sources, the data namespace; messages and message sets
+Schemas, tag sets, named unions and networks share one namespace across all sources, the data namespace; messages and message sets
 share the other, the message namespace. Handle types, always written with `@`, have a third, so `handle @Unit of :Unit`
 is valid. `:Name` always names data and a plain name what is sent: a message set lists
 messages and a [network route](Network.md#declaration) names a message or message set without `:`
@@ -1187,7 +1201,7 @@ Together, the type and the constraints decide a field's [encoding](#field-encodi
 - A `max` is positive.
 - A position relative to something else, such as a carrier, is a schema of its own
   with its own bounds.
-- Names are unique: declarations of schemas, tag sets and networks together, of messages and message sets together,
+- Names are unique: declarations of schemas, tag sets, named unions and networks together, of messages and message sets together,
   of constants and parameters per file, of shared constants across all sources, fields and lets within a schema, a let and the parameters of its file, arguments within a
   message or within a message set's parameters, axes within a block, tags within a set or Flags, members within a message set. A Message's labels and their order are part of its
   signature, as everywhere in GES. A file constant cannot take the name of a shared constant of another file, so a
@@ -2704,13 +2718,14 @@ and uses a part of the other one when that part has the same name and lookup and
 - a schema type that is no root of this generation, compared with its fields, defaults, computed fields, nested types,
   protocols and conversion sources, and with which of its fields a projection renames;
 - the protocol of an abstract schema and a [handle type](#handles), compared the same way;
-- a tag set with the same name and tags.
+- a tag set with the same name and tags;
+- a [named union](#declarations) with the same name and an equal layout of its alternatives. *Since: Unreleased.*
 
 A part is used only when every part it names is used too: the types, handles, tag sets, lists, unions and handle maps of
 its fields, the protocols it takes or declares, the sources it converts from and the root of a handle. What is not used
 stays in this generation, so a projection that converts from a schema that the other generation does not reach is
 declared again, and so is every root of this generation. Generated code names a used part qualified, `global::A.B.Name`
-in C# and `A.B.Name` in Swift, together with its nested types, and declares no type, protocol, handle or tag set for it;
+in C# and `A.B.Name` in Swift, together with its nested types, and declares no type, protocol, handle, tag set or named union for it;
 with `--values` and `--documents` this generation still reads, converts and builds values of the used parts, through
 their initializers, and writes them through their own `ToGesValue` and `ToStoredValue` (Swift `toGesValue()` and
 `toStoredValue()`), so their computed fields keep the other generation's helpers. The other generation must therefore
@@ -2738,7 +2753,8 @@ or [`--extend-namespace`](#packed-records-and-models). Without the option the ge
 `-o` writes one file, and without it `generate` prints that file. `-d <dir>` (`--out-dir`) instead writes several files
 into a directory that `generate` owns, which compiles on several cores and turns a schema change into a diff of the files
 it touches. `--split schema`, the default, writes one file per declaration: a schema, message or message set with its
-nested types (list items, closed tags, Flags and union alternatives), a [tag set](#declarations), and for models the
+nested types (list items, closed tags, Flags and union alternatives), a [tag set](#declarations), for models a
+[named union](#declarations) with the nested types of its alternatives, and for models the
 protocol of an [abstract schema](#declarations) in a file of its own, while the protocol of another schema stands in that
 schema's file. `--split file` writes one file per `.gess` source with every type it declares. A type always goes into the
 file of its declaration, so a type that another source reaches is never duplicated. `-o` together with `-d`, and `--split`
@@ -2810,11 +2826,23 @@ needs no ranges, steps or parameters, and every reached schema becomes one type,
 | `:Map(@Name → T)` | `[NameHandle: T]` | `Dictionary<NameHandle, T>` |
 | `:List` without an element type | `GesDataList` | `GesDataList` |
 | union | an enum `<Field>Alternative` with one case and value per alternative | an abstract class `<Field>Alternative` with one sealed subclass per alternative, named after it, holding `Value` |
+| `:Name` of a [named union](#declarations) | one enum `Name` beside the records, as above, for every field of it | one abstract class `Name` beside the records, as above |
 | `optional`, `:Nothing` alternative | `Optional`; `nil` is absent or `nothing` | nullable; `null` is absent or `nothing` |
 
 A union with a `:Nothing` alternative becomes a nullable value without it, and when one alternative remains, that
 alternative's type. A list element type is named `<Field>Item`, so a closed Tag in a list is `<Field>ItemTag`. `:Range`,
 `:Series`, `:Message` and `:Handler` have no model type yet: `generate.unsupported`.
+
+**Named unions.** *Since: Unreleased.* A field, argument, List element or Map value that is a [named union](#declarations)
+alone, `:Speed`, takes the one model type `Speed` that the generation declares beside the records, in name order after
+them like a tag set, with its cases named as above, by label, else by type. The nested types of its alternatives, a closed
+Tag, Flags or a union inside a List, stand inside that type and are named from its alternatives alone (`Speed.ModeTag`,
+`Speed.ListItemAlternative`). Its conversions to and from values, its wire conversions and the lenient read are those of
+the union written in place, emitted once per union. A named union flattened into a bigger union keeps the per-field type
+`<Field>Alternative`, and a `:Nothing` alternative makes the field nullable: with one alternative left, its type, else
+the union's type. Wire code is unchanged, holding the alternatives in each record; with `--models` it converts to the
+union's model type. A generated name of the union, its cases or nested types that collides is `generate.nameCollision`.
+A schema set without named unions generates the code it did before.
 
 **Projections.** *Since: Unreleased.* A [projection](#projections) is a model type like a schema with its taken fields. It
 also converts from every schema it narrows that the generation declares: Swift `init(_ source: Composition)`, C# `static
@@ -3192,7 +3220,8 @@ protocols it refines) and `fields` (the shared fields it requires besides those)
 `name`, `path`, `optional`, `key`, `default` as in the generation layout when it has one, and `type`. A type has `kind` and the members of its kind: `number` adds `type`, `unit`,
 `integer`, `wrapping`, `lower`, `upper` and `step`, a bound as its canonical decimal or parameter name or `null`; `tag` adds
 `tags` and `max`, `flags` adds `tags`, `text` and `bytes` add `max`, `list` adds `max`, `fixed` (`true`) only for a [fixed List](#fixed-lists), `depth` only for a [recursive List](#recursion), and `element`, `dice` adds `max`, `lower` and `upper`, `point` and
-`vector` add `unit` and `axes` (the names of an axis block), so do `box` and `disc`, whose axes may name `radius`, `poly` adds `unit`, `axes` and `max`, `schema` adds `name`, `union` adds `alternatives`, `handle` adds `name` and `versioned`, and `handleMap` adds `key`, the
+`vector` add `unit` and `axes` (the names of an axis block), so do `box` and `disc`, whose axes may name `radius`, `poly` adds `unit`, `axes` and `max`, `schema` adds `name`, `union` adds `alternatives` and, for a [named union](#declarations) that stands alone, `union`
+with its name (*Since: Unreleased*), `handle` adds `name` and `versioned`, and `handleMap` adds `key`, the
 handle type, `max` and `value`, a field named `[]` (*Since: Unreleased* — handles);
 `boolean`, `nothing`, `map` and `values`, a `:List` without an element type, have none. A missing `max` is `null`.
 A [model message](#model-message-sets) is a type with `kind` `message`, its arguments as `fields` and `tags`, and a model

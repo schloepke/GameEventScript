@@ -1714,6 +1714,7 @@ symbol {"access":"public","declaration":"let typeName: String","kind":"swift.pro
 symbol {"access":"public","declaration":"let types: [GesExternalTypeDefinition]","kind":"swift.property","path":"GameEventScriptRuntime.GesDeclaredExternalTypeCatalog.types"}
 symbol {"access":"public","declaration":"let uint16IndexLists: GesUInt16IndexListSegment","kind":"swift.property","path":"GameEventScriptRuntime.GameEventScriptProgram.uint16IndexLists"}
 symbol {"access":"public","declaration":"let underlyingError: (any Error)?","kind":"swift.property","path":"GameEventScriptRuntime.GesHandleError.underlyingError"}
+symbol {"access":"public","declaration":"let union: String","kind":"swift.property","path":"GameEventScriptRuntime.GesSchemaType.union"}
 symbol {"access":"public","declaration":"let unit: GesQuantityUnit","kind":"swift.property","path":"GameEventScriptRuntime.GesExternalTypeFieldDefinition.unit"}
 symbol {"access":"public","declaration":"let unit: GesQuantityUnit","kind":"swift.property","path":"GameEventScriptRuntime.GesExternalTypeParameterDefinition.unit"}
 symbol {"access":"public","declaration":"let unit: GesQuantityUnit","kind":"swift.property","path":"GameEventScriptRuntime.GesSchemaComputedFieldInfo.unit"}

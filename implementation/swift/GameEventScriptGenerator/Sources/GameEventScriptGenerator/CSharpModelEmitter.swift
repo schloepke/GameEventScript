@@ -102,6 +102,19 @@ enum GesCSharpModelEmitter {
                 }
             )
         }
+        for union in GesModelPlanner.unions(layout) where !layout.sharedUnions.contains(union.union) {
+            let unionTopLevel = topLevel
+            document.units.append(
+                GesCodeUnit(owner: union.union) { code in
+                    // The nested types of the alternatives lie within the union's class, beside its alternatives.
+                    var names: Names = reserved.map { ($0, "the inherited member " + $0) }
+                    for alternative in union.alternatives { names.append((alternative.label, "the alternative " + alternative.label)) }
+                    names.append(contentsOf: GesModelPlanner.unionTypes(union))
+                    try GesSchemaPlanner.unique(union.union, names, unionTopLevel)
+                    try declarations(&code, union, support, qualifier, union: union.union, access: access)
+                }
+            )
+        }
         let stores = options.stores ? try GesModelPlanner.stores(layout, topLevel) : []
         let storeSet = schemaSet.map { $0.qualified + ".Set" } ?? "__GesModelDocuments" + suffix + ".Set"
         for store in stores { document.units.append(GesCodeUnit(owner: store.name, write: { code in self.store(&code, store, access, qualifier, storeSet) }, handle: store.handle.name)) }
@@ -648,7 +661,7 @@ enum GesCSharpModelEmitter {
     }
 
     static func nested(_ value: GesModelPlanValue, _ names: inout Names, _ field: String) {
-        if !value.nested.isEmpty && value.tagSet.isEmpty { names.append((value.nested, GesSchemaPlanner.nestedTypeOrigin + "of the field " + field)) }
+        if !value.nested.isEmpty && !value.beside { names.append((value.nested, GesSchemaPlanner.nestedTypeOrigin + "of the field " + field)) }
         if let element = value.element { nested(element, &names, field) }
         for alternative in value.alternatives { nested(alternative, &names, field) }
     }
@@ -672,6 +685,7 @@ enum GesCSharpModelEmitter {
 
     static func nested(_ value: GesModelPlanValue, _ qualifier: String, _ owner: String?) -> String {
         if !value.tagSet.isEmpty { return (value.model.space ?? qualifier) + value.tagSet }
+        if value.inUnion { return (value.space ?? qualifier) + value.holder + value.nested }
         if let space = value.ownerSpace { return space + value.nested }
         return owner.map { qualifier + $0 + "." + value.nested } ?? value.nested
     }
@@ -811,7 +825,7 @@ enum GesCSharpModelEmitter {
         case .list, .dice, .handleMap: return "new \(plain(value))()"
         case .schema where value.model.packed: return ""
         case .schema: return "new \(value.model.space ?? "")\(value.model.schema)()"
-        case .union: return "new \(value.ownerSpace ?? "")\(value.nested).\(value.alternatives[0].label)(\(zero(value.alternatives[0])))"
+        case .union: return "new \(value.inUnion ? (value.space ?? "") + value.holder : value.ownerSpace ?? "")\(value.nested).\(value.alternatives[0].label)(\(zero(value.alternatives[0])))"
         case .poly: return "new GesPoly(global::System.Array.Empty<GesPoint>())"
         default: return ""
         }
@@ -822,8 +836,8 @@ enum GesCSharpModelEmitter {
         switch value.kind {
         case .boolean: return "false"
         case .number: return value.model.integer ? "0L" : "0d"
-        case .tag where value.closedTag: return "default(\(value.nested))"
-        case .flags: return "default(\(value.nested))"
+        case .tag where value.closedTag: return "default(\(value.inUnion ? plain(value) : value.nested))"
+        case .flags: return "default(\(value.inUnion ? plain(value) : value.nested))"
         case .point, .vector, .box, .disc, .map, .values, .handle: return "default(\(plain(value)))"
         default: return initial(value)
         }
@@ -870,28 +884,50 @@ enum GesCSharpModelEmitter {
         code.close()
     }
 
-    static func declarations(_ code: inout Code, _ value: GesModelPlanValue, _ support: String, _ qualifier: String) throws(GesGeneratorError) {
+    // The nested types of a value, in its record; those of a named union, beside the records in the unit of that union.
+    static func declarations(
+        _ code: inout Code,
+        _ value: GesModelPlanValue,
+        _ support: String,
+        _ qualifier: String,
+        union: String? = nil,
+        access: String = "public"
+    ) throws(GesGeneratorError) {
+        if value.inUnion && (union == nil || (!value.union.isEmpty && value.union != union)) { return }
+        let top = !value.union.isEmpty && value.union == union
         if value.closedTag {
             if !value.tagSet.isEmpty { return }
             code.blank()
-            try tagEnum(&code, value.nested, value.model.tags, "public", "/// <summary>The tags, in declared order.</summary>")
+            try tagEnum(&code, value.nested, value.model.tags, access, "/// <summary>The tags, in declared order.</summary>")
         } else if value.kind == .flags {
             try GesSchemaPlanner.unique(value.nested, value.model.tags.map { (GesSchemaPlanner.pascal($0), "the member #" + $0) })
-            GesCSharpEmitter.flagsDeclaration(&code, value.nested, value.model.tags)
+            GesCSharpEmitter.flagsDeclaration(&code, value.nested, value.model.tags, access)
         } else if value.kind == .union {
-            try union(&code, value, support, qualifier)
+            try self.union(&code, value, support, qualifier, union, access, top)
         } else if let element = value.element {
-            try declarations(&code, element, support, qualifier)
+            try declarations(&code, element, support, qualifier, union: union, access: access)
         }
     }
 
-    private static func union(_ code: inout Code, _ value: GesModelPlanValue, _ support: String, _ qualifier: String) throws(GesGeneratorError) {
+    private static func union(
+        _ code: inout Code,
+        _ value: GesModelPlanValue,
+        _ support: String,
+        _ qualifier: String,
+        _ union: String?,
+        _ access: String,
+        _ top: Bool
+    ) throws(GesGeneratorError) {
         var names: Names = reserved.map { ($0, "the inherited member " + $0) }
         for alternative in value.alternatives { names.append((alternative.label, "the alternative " + alternative.label)) }
         try GesSchemaPlanner.unique(value.nested, names)
-        code.blank()
-        code.line("/// <summary>The alternatives, one sealed subclass each, in declared order.</summary>")
-        code.line("public abstract class \(value.nested) : IEquatable<\(value.nested)>")
+        if !top { code.blank() }
+        code.line(
+            top
+                ? "/// <summary>The union <c>:\(value.union)</c>: its alternatives, one sealed subclass each, in declared order.</summary>"
+                : "/// <summary>The alternatives, one sealed subclass each, in declared order.</summary>"
+        )
+        code.line("\(access) abstract class \(value.nested) : IEquatable<\(value.nested)>")
         code.open("{")
         code.line("private \(value.nested)()")
         code.open("{")
@@ -932,8 +968,13 @@ enum GesCSharpModelEmitter {
             code.line("public override int GetHashCode() => unchecked((\(index) * 397) ^ \(hash(alternative, "Value", support)));")
             code.close()
         }
+        if top {
+            for alternative in value.alternatives { try declarations(&code, alternative, support, qualifier, union: union, access: "public") }
+        }
         code.close()
-        for alternative in value.alternatives { try declarations(&code, alternative, support, qualifier) }
+        if !top {
+            for alternative in value.alternatives { try declarations(&code, alternative, support, qualifier, union: union, access: access) }
+        }
     }
 
     // Equality and hashing helpers of the file, named after its header so that two generated files can share a namespace, and
@@ -1123,7 +1164,7 @@ enum GesCSharpModelEmitter {
         case .disc: return "\(support).Disc(\(expression), \(unitName(value.model.unit)), \(target))"
         case .poly: return "\(support).Poly(\(expression), \(unitName(value.model.unit)), \(target))"
         case .schema: return "Decode\(value.model.schema)(\(expression), \(target))"
-        case .union, .nothing, .flags: return "Decode\(owner)\(value.nested)(\(expression), \(target))"
+        case .union, .nothing, .flags: return "Decode\(GesModelPlanner.conversionName(owner, value))(\(expression), \(target))"
         }
     }
 
@@ -1290,7 +1331,7 @@ enum GesCSharpModelEmitter {
             }
             var found: [GesModelPlanValue] = []
             for field in fields { conversions(field.value, &found) }
-            for conversion in found where conversion.tagSet.isEmpty || emitted.insert(conversion.tagSet).inserted {
+            for conversion in found where !conversion.beside || emitted.insert(GesModelPlanner.conversionName(type.name, conversion)).inserted {
                 self.conversion(&code, type.name, qualifier, support, conversion, plain: true)
             }
         }
@@ -1517,7 +1558,7 @@ enum GesCSharpModelEmitter {
             code.close()
             var found: [GesModelPlanValue] = []
             for field in fields { conversions(field.value, &found) }
-            for conversion in found where conversion.tagSet.isEmpty || emitted.insert(conversion.tagSet).inserted {
+            for conversion in found where !conversion.beside || emitted.insert(GesModelPlanner.conversionName(type.name, conversion)).inserted {
                 self.conversion(&code, type.name, qualifier, support, conversion)
             }
         }
@@ -1580,12 +1621,12 @@ enum GesCSharpModelEmitter {
             return
         }
         if value.kind == .flags {
-            let names = "\(owner)\(value.nested)Names"
+            let names = "\(GesModelPlanner.conversionName(owner, value))Names"
             code.line("private static readonly string[] \(names) = { \(value.model.tags.map(literal).joined(separator: ", ")) };")
             code.blank()
             code.line("private static GesValue Value(\(name) value) => \(support).Flags(\(names), (ulong)value);")
             code.blank()
-            code.line("private static bool Decode\(owner)\(value.nested)(in GesValue value, out \(name) result)")
+            code.line("private static bool \(decoder)(in GesValue value, out \(name) result)")
             code.open("{")
             code.line("var valid = \(support).Flags(value, \(names), out var mask);")
             code.line("result = (\(name))mask;")
@@ -1603,7 +1644,7 @@ enum GesCSharpModelEmitter {
         code.line("_ => GesValue.GesNothing()")
         code.close("};")
         code.blank()
-        code.line("private static bool Decode\(owner)\(value.nested)(in GesValue value, out \(name) result)")
+        code.line("private static bool \(decoder)(in GesValue value, out \(name) result)")
         code.open("{")
         for (index, alternative) in value.alternatives.enumerated() {
             code.line("if (\(decode(alternative, owner, "value", "out var alternative\(index)", qualifier, support)))")

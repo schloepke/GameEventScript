@@ -186,6 +186,10 @@ and ANSI text preservation.
 ```
 
 ```highlight
+{"name":"schema named union","language":"gess","source":"union :Speed as :Percentage | gear: :Tag(#low, #high)\nschema :S as { s: :Speed }\n","expect":[{"text":"union","kind":"keyword"},{"text":":Speed","occurrence":0,"kind":"type"},{"text":"as","occurrence":0,"kind":"keyword"},{"text":"gear","kind":"identifier"},{"text":"#low","kind":"tag"},{"text":":Speed","occurrence":1,"kind":"type"}],"diagnostics":[]}
+```
+
+```highlight
 {"name":"schema roles","language":"gess","source":"wire(world) model(view) schema :Arena as { size: :Number integer between 1 and 64 }\nwire messages Events as (Hit)\nmessage Hit()\n","expect":[{"text":"wire","occurrence":0,"kind":"keyword"},{"text":"model","kind":"keyword"},{"text":"schema","kind":"keyword"},{"text":"wire","occurrence":1,"kind":"keyword"},{"text":"messages","kind":"keyword"}],"diagnostics":[]}
 ```
 

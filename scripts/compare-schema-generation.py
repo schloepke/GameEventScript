@@ -190,6 +190,8 @@ SHIELD_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/shield.gess"
 COMPONENTS_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/components.gess"
 # Two model groups that reach the same parts, whose second generation uses the first one's models (--use-models).
 SHARED_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/sharedmodels.gess"
+# Named unions, whose models declare one type per union that every field of it takes, and wire code converting to them.
+UNIONS_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/unions.gess"
 ROLE_FILES = ["World.gess", "Panels.gess", "View.gess"]
 CSHARP_GENERATED = ROOT / "implementation/csharp/GameEventScript.Generator/tests/Generated"
 SWIFT_GENERATED = ROOT / "implementation/swift/GameEventScriptConformance/Tests/GameEventScriptConformanceTests/Generated"
@@ -247,6 +249,11 @@ GOLDENS = (
      "GameEventScript.Tests.Generator.Shared.Data", CSHARP_GENERATED / "SharedData.g.cs"),
     (SHARED_FIXTURE.parent, [SHARED_FIXTURE.name], ["--model", "view", "--values"], "swift", "SharedView", SWIFT_GENERATED / "SharedView.swift"),
     (SHARED_FIXTURE.parent, [SHARED_FIXTURE.name], ["--model", "data", "--documents", "--use-models", "view=SharedView"], "swift", "SharedData", SWIFT_GENERATED / "SharedData.swift"),
+    (UNIONS_FIXTURE.parent, [UNIONS_FIXTURE.name], ["--model", "commands", "--values"], "csharp", "GameEventScript.Tests.Generator.Unions.Model", CSHARP_GENERATED / "UnionsModel.g.cs"),
+    (UNIONS_FIXTURE.parent, [UNIONS_FIXTURE.name], ["--model", "commands", "--values"], "swift", "UnionsModel", SWIFT_GENERATED / "UnionsModel.swift"),
+    (UNIONS_FIXTURE.parent, [UNIONS_FIXTURE.name], ["--wire", "commands", "--values", "--models", "GameEventScript.Tests.Generator.Unions.Model"], "csharp",
+     "GameEventScript.Tests.Generator.Unions.Wire", CSHARP_GENERATED / "UnionsWire.g.cs"),
+    (UNIONS_FIXTURE.parent, [UNIONS_FIXTURE.name], ["--wire", "commands", "--values", "--models", "UnionsModel"], "swift", "UnionsWire", SWIFT_GENERATED / "UnionsWire.swift"),
 )
 # The layouts of the role fixture, which both CLIs must print identically.
 ROLE_LAYOUTS = (["--wire", "world", "--param", "worldWidth=2000m"], ["--wire", "panels"], ["--model", "view"])

@@ -261,9 +261,10 @@ public sealed class GesSchemaSet
         var tagSets = new Dictionary<string, GesSchemaDeclarationSyntax>(StringComparer.Ordinal);
         var networkNames = new HashSet<string>(StringComparer.Ordinal);
         var shared = new Dictionary<string, (GesFileScope Scope, GesSchemaDeclarationSyntax Declaration)>(StringComparer.Ordinal);
+        var unions = new GesNamedUnions();
         foreach (var file in files)
         {
-            file.DeclareNames(_declarations, _messages, _ordered, tagSets, networkNames, _handles, _orderedHandles, shared);
+            file.DeclareNames(_declarations, _messages, _ordered, tagSets, networkNames, _handles, _orderedHandles, shared, unions);
             foreach (var name in tagSets.Keys) _tagSetSources.TryAdd(name, file.SourceName);
         }
         foreach (var file in files) file.ShareConstants(shared);
@@ -276,6 +277,7 @@ public sealed class GesSchemaSet
         }
 
         HandleTypes = new GesReadOnlyArray<GesHandleType>(handleTypes);
+        unions.ResolveAll(_declarations);
         foreach (var file in files) file.Resolve(_declarations, _messages);
         var composed = new HashSet<GesResolvedDeclaration>();
         foreach (var declaration in _ordered)
@@ -470,6 +472,10 @@ internal sealed class GesResolvedType
     // The label of a union alternative, or empty.
     internal string Label { get; set; } = "";
 
+    // The named union of a field, List element or Map value that is that union written by name, on each of its alternatives;
+    // empty for a union written in place or one a named union is flattened into.
+    internal string Union { get; set; } = "";
+
     internal int Offset { get; init; }
 }
 
@@ -580,6 +586,35 @@ internal sealed class GesResolvedDeclaration
     internal GesSchema Public { get; set; } = null!;
 }
 
+// The named unions of a set in declared order, each resolved once in the file that declares it: on its first use, or after
+// the handle types for one that nothing uses. A union that holds itself through others is a cycle.
+internal sealed class GesNamedUnions
+{
+    private readonly List<(GesSchemaDeclarationSyntax Syntax, GesFileScope Scope)> _declared = [];
+    private readonly Dictionary<string, GesResolvedType[]?> _resolved = new(StringComparer.Ordinal);
+
+    internal void Declare(GesSchemaDeclarationSyntax syntax, GesFileScope scope) => _declared.Add((syntax, scope));
+
+    internal GesResolvedType[] Resolve(string name, Dictionary<string, GesResolvedDeclaration> all, GesFileScope user, int offset)
+    {
+        if (_resolved.TryGetValue(name, out var known))
+            return known ?? throw user.Error(Code.Cycle, offset, $"The named union ':{name}' holds itself.");
+        var (syntax, scope) = _declared.Find(declared => declared.Syntax.Name == name);
+        _resolved[name] = null;
+        var types = scope.ResolveNamedUnion(syntax, all);
+        _resolved[name] = types;
+        return types;
+    }
+
+    // The alternatives of a union already resolved.
+    internal GesResolvedType[] Resolved(string name) => _resolved[name]!;
+
+    internal void ResolveAll(Dictionary<string, GesResolvedDeclaration> all)
+    {
+        foreach (var (syntax, scope) in _declared) Resolve(syntax.Name, all, scope, syntax.Offset);
+    }
+}
+
 /// <summary>One source: its constants and parameters, which only its own declarations see.</summary>
 internal sealed partial class GesFileScope
 {
@@ -591,13 +626,15 @@ internal sealed partial class GesFileScope
     // The constants this source declares, for the first location of a repeated name.
     private readonly Dictionary<string, GesSchemaDeclarationSyntax> _ownConstants = new(StringComparer.Ordinal);
     private readonly List<GesResolvedDeclaration> _own = [];
+    // The named tag sets and unions of the set, by name.
     private Dictionary<string, GesSchemaDeclarationSyntax> _tagSets = new(StringComparer.Ordinal);
+    private GesNamedUnions _unions = new();
     private readonly List<GesSchemaDeclarationSyntax> _networks = [];
     private readonly List<GesResolvedHandle> _ownHandles = [];
     private Dictionary<string, GesResolvedHandle> _handles = new(StringComparer.Ordinal);
 
-    // The lets of the schema being resolved, which its fields can name.
-    private readonly Dictionary<string, GesResolvedLet> _lets = new(StringComparer.Ordinal);
+    // The lets of the schema being resolved, which its fields can name; none while a named union is resolved.
+    private Dictionary<string, GesResolvedLet> _lets = new(StringComparer.Ordinal);
 
     // Record literals of fields, resolved once every schema is composed, since they name the fields of another schema.
     private readonly List<(GesResolvedRecord Record, GesResolvedDeclaration Schema, GesSchemaDefaultSyntax Syntax)> _records = [];
@@ -651,9 +688,11 @@ internal sealed partial class GesFileScope
         HashSet<string> networks,
         Dictionary<string, GesResolvedHandle> handles,
         List<GesResolvedHandle> orderedHandles,
-        Dictionary<string, (GesFileScope Scope, GesSchemaDeclarationSyntax Declaration)> shared)
+        Dictionary<string, (GesFileScope Scope, GesSchemaDeclarationSyntax Declaration)> shared,
+        GesNamedUnions unions)
     {
         _tagSets = tagSets;
+        _unions = unions;
         _handles = handles;
         foreach (var declaration in _syntax.Declarations)
         {
@@ -670,6 +709,14 @@ internal sealed partial class GesFileScope
                         if (!members.Add(tag)) throw Error(Code.DuplicateName, declaration.Offset, $"Tag '#{tag}' is listed twice.");
                     break;
                 }
+                // A named union shares the data namespace with schemas, tag sets and networks.
+                case GesSchemaDeclarationKind.Union:
+                    if (GesSchemaTypeNames.IsBuiltIn(declaration.Name))
+                        throw Error(Code.DuplicateName, declaration.Offset, $"'{declaration.Name}' is a built-in type.");
+                    if (all.ContainsKey(declaration.Name) || networks.Contains(declaration.Name) || !tagSets.TryAdd(declaration.Name, declaration))
+                        throw Error(Code.DuplicateName, declaration.Offset, $"'{declaration.Name}' is declared twice.");
+                    unions.Declare(declaration, this);
+                    break;
                 case GesSchemaDeclarationKind.Network:
                     if (GesSchemaTypeNames.IsBuiltIn(declaration.Name))
                         throw Error(Code.DuplicateName, declaration.Offset, $"'{declaration.Name}' is a built-in type.");
@@ -1184,9 +1231,16 @@ internal sealed partial class GesFileScope
     // levels deep; every other cycle stays an error.
     private void CheckDepth(GesSchemaTypeSyntax[] written, GesResolvedType[] resolved, GesResolvedDeclaration owner, bool top)
     {
-        for (var index = 0; index < written.Length; index++)
+        // The alternatives of a named union, which hold no depth, stand where its name is written.
+        for (int index = 0, at = 0; index < written.Length; index++, at++)
         {
-            var type = resolved[index];
+            if (NamedUnion(written[index]) is { } named)
+            {
+                at += _unions.Resolved(named.Name).Length - 1;
+                continue;
+            }
+
+            var type = resolved[at];
             if (type.Depth > 0 && !(top && written.Length == 1 && type.Element is { } element && SelfElement(element, owner)))
                 throw Error(Code.InvalidConstraint, written[index].DepthOffset, "depth stands on a field's List whose element is the schema that declares it, alone or as the one schema of a union of scalars.");
             if (type.Depth == 1) throw Error(Code.InvalidConstraint, written[index].DepthOffset, "A depth of 1 leaves the List always empty; it counts the records that nest, at least 2.");
@@ -1234,45 +1288,148 @@ internal sealed partial class GesFileScope
         return new GesResolvedField { Name = field.Name, Unlabeled = field.Unlabeled, Alternatives = alternatives, Marker = field.Marker, Offset = field.Offset, Scope = this };
     }
 
+    // The declaration of a named union that a written alternative names, or null.
+    private GesSchemaDeclarationSyntax? NamedUnion(GesSchemaTypeSyntax type)
+        => type.Kind == GesSchemaTypeKind.Reference && _tagSets.TryGetValue(type.Name, out var named) && named.Kind == GesSchemaDeclarationKind.Union ? named : null;
+
+    // A named union stands for its alternatives written in place, which keep its name when it stands alone. Each alternative
+    // is checked against those before it as soon as it is resolved.
     private GesResolvedType[] ResolveUnion(GesSchemaTypeSyntax[] alternatives, Dictionary<string, GesResolvedDeclaration> all)
     {
-        var result = new GesResolvedType[alternatives.Length];
+        var result = new List<GesResolvedType>(alternatives.Length);
+        var labelOffsets = new List<int>(alternatives.Length);
+        var union = alternatives.Length > 1 || NamedUnion(alternatives[0]) is not null;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var labels = new HashSet<string>(StringComparer.Ordinal);
-        for (var index = 0; index < result.Length; index++)
+        foreach (var alternative in alternatives)
         {
-            var alternative = alternatives[index];
-            result[index] = ResolveType(alternative, all);
-            if (alternative.Label.Length > 0)
+            var start = result.Count;
+            if (NamedUnion(alternative) is { } named)
             {
-                if (alternatives.Length == 1) throw Error(Code.InvalidUnion, alternative.LabelOffset, "A label names an alternative of a union.");
-                if (result[index].Kind == GesSchemaTypeKind.Nothing) throw Error(Code.InvalidUnion, alternative.LabelOffset, "A :Nothing alternative holds no value to label.");
-                result[index].Label = alternative.Label;
+                if (alternative.Label.Length > 0)
+                    throw Error(Code.InvalidUnion, alternative.LabelOffset, $"':{named.Name}' is a named union; its alternatives keep their own labels.");
+                foreach (var type in _unions.Resolve(named.Name, all, this, alternative.Offset))
+                {
+                    var copy = Relocate(type, alternative.Offset);
+                    copy.Union = alternatives.Length == 1 ? named.Name : "";
+                    result.Add(copy);
+                    labelOffsets.Add(alternative.Offset);
+                }
+            }
+            else
+            {
+                var type = ResolveType(alternative, all);
+                result.Add(type);
+                labelOffsets.Add(alternative.LabelOffset);
+                if (alternative.Label.Length > 0)
+                {
+                    if (!union) throw Error(Code.InvalidUnion, alternative.LabelOffset, "A label names an alternative of a union.");
+                    if (type.Kind == GesSchemaTypeKind.Nothing) throw Error(Code.InvalidUnion, alternative.LabelOffset, "A :Nothing alternative holds no value to label.");
+                    type.Label = alternative.Label;
+                }
             }
 
-            if (alternatives.Length == 1) continue;
-            // The type name decides: a unit does not distinguish alternatives, and a named tag set is a Tag.
-            // `@Name` and `@Name~` share their name, so one union never holds both.
-            var name = result[index].Kind switch
+            if (!union) continue;
+            for (var index = start; index < result.Count; index++)
             {
-                GesSchemaTypeKind.Reference => ":" + alternative.Name,
-                GesSchemaTypeKind.Handle => "@" + alternative.Name,
-                _ => result[index].Kind.ToString()
-            };
-            if (!seen.Add(name))
-                throw result[index].Kind == GesSchemaTypeKind.Handle
-                    && Array.Exists(result, other => other is not null && other != result[index] && other.Kind == GesSchemaTypeKind.Handle && other.Handle == result[index].Handle && other.Projection != result[index].Projection)
-                    ? Error(Code.InvalidProjection, alternative.Offset, $"A union holds '@{alternative.Name}' with two projections or with and without one.")
-                    : Error(Code.InvalidUnion, alternative.Offset, "A union repeats a type name; a unit does not distinguish alternatives.");
-            if (alternative.Constraints.Delta is not null) throw Error(Code.InvalidUnion, alternative.Offset, "A union alternative has no delta within.");
-            // Generated code names an alternative after its label or its type, so both must stay apart.
-            var label = alternative.Label.Length > 0 ? char.ToUpperInvariant(alternative.Label[0]) + alternative.Label.Substring(1)
-                : result[index].Kind is GesSchemaTypeKind.Reference or GesSchemaTypeKind.Handle ? alternative.Name : result[index].Kind.ToString();
-            if (!labels.Add(label)) throw Error(Code.DuplicateName, alternative.Label.Length > 0 ? alternative.LabelOffset : alternative.Offset, $"Two alternatives are both named '{label}'.");
+                var type = result[index];
+                // The type name decides: a unit does not distinguish alternatives, and a named tag set is a Tag.
+                // `@Name` and `@Name~` share their name, so one union never holds both.
+                var name = type.Kind switch
+                {
+                    GesSchemaTypeKind.Reference => ":" + type.ReferenceName,
+                    GesSchemaTypeKind.Handle => "@" + type.ReferenceName,
+                    _ => type.Kind.ToString()
+                };
+                if (!seen.Add(name))
+                    throw type.Kind == GesSchemaTypeKind.Handle
+                        && result.Exists(other => other != type && other.Kind == GesSchemaTypeKind.Handle && other.Handle == type.Handle && other.Projection != type.Projection)
+                        ? Error(Code.InvalidProjection, type.Offset, $"A union holds '@{type.ReferenceName}' with two projections or with and without one.")
+                        : Error(Code.InvalidUnion, type.Offset, "A union repeats a type name; a unit does not distinguish alternatives.");
+                if (type.Constraints.Delta is not null) throw Error(Code.InvalidUnion, type.Offset, "A union alternative has no delta within.");
+                // Generated code names an alternative after its label or its type, so both must stay apart.
+                var label = type.Label.Length > 0 ? char.ToUpperInvariant(type.Label[0]) + type.Label.Substring(1)
+                    : type.Kind is GesSchemaTypeKind.Reference or GesSchemaTypeKind.Handle ? type.ReferenceName : type.Kind.ToString();
+                if (!labels.Add(label)) throw Error(Code.DuplicateName, type.Label.Length > 0 ? labelOffsets[index] : type.Offset, $"Two alternatives are both named '{label}'.");
+            }
         }
 
-        return result;
+        return result.ToArray();
     }
+
+    // Resolves a named union in the file that declares it, without the lets of a schema. Its alternatives are at least two,
+    // hold no List with depth and bound no value by a parameter, since they belong to no schema and no file of their own.
+    internal GesResolvedType[] ResolveNamedUnion(GesSchemaDeclarationSyntax syntax, Dictionary<string, GesResolvedDeclaration> all)
+    {
+        var lets = _lets;
+        _lets = new Dictionary<string, GesResolvedLet>(StringComparer.Ordinal);
+        try
+        {
+            var types = ResolveUnion(syntax.Union, all);
+            if (types.Length < 2) throw Error(Code.InvalidUnion, syntax.Offset, "A named union has at least two alternatives.");
+            foreach (var type in types)
+            {
+                CheckNamed(type);
+                type.Union = "";
+            }
+
+            return types;
+        }
+        finally
+        {
+            _lets = lets;
+        }
+    }
+
+    private void CheckNamed(GesResolvedType type)
+    {
+        if (type.Depth > 0) throw Error(Code.InvalidConstraint, type.Offset, "A named union holds no List with depth; depth stands on a field's List of the schema that declares it.");
+        CheckNamed(type.Constraints);
+        foreach (var axis in type.Axes ?? []) CheckNamed(axis.Constraints);
+        foreach (var element in type.Element ?? []) CheckNamed(element);
+    }
+
+    private void CheckNamed(GesResolvedConstraints constraints)
+    {
+        foreach (var bound in new[] { constraints.Lower, constraints.Upper })
+            if (bound is { IsParameter: true }) throw Error(Code.InvalidUnion, bound.Offset, "A named union's bounds are literals or constants, never parameters.");
+    }
+
+    // A copy of a named union's alternative where a field uses it, at whose position the errors of binding the field stand.
+    private static GesResolvedType Relocate(GesResolvedType type, int offset) => new()
+    {
+        Kind = type.Kind,
+        Unit = type.Unit,
+        Tags = type.Tags,
+        Max = type.Max,
+        Exact = type.Exact,
+        Element = type.Element is { } element ? Array.ConvertAll(element, item => Relocate(item, offset)) : null,
+        Depth = type.Depth,
+        Constraints = Relocate(type.Constraints, offset),
+        Axes = type.Axes is { } axes ? Array.ConvertAll(axes, axis => new GesResolvedAxis { Axis = axis.Axis, Constraints = Relocate(axis.Constraints, offset) }) : null,
+        Reference = type.Reference,
+        Handle = type.Handle,
+        Versioned = type.Versioned,
+        Projection = type.Projection,
+        ReferenceName = type.ReferenceName,
+        TagSet = type.TagSet,
+        Label = type.Label,
+        Union = type.Union,
+        Offset = offset
+    };
+
+    private static GesResolvedConstraints Relocate(GesResolvedConstraints constraints, int offset) => new()
+    {
+        Integer = constraints.Integer,
+        Wrapping = constraints.Wrapping,
+        Lower = Relocate(constraints.Lower, offset),
+        Upper = Relocate(constraints.Upper, offset),
+        Step = Relocate(constraints.Step, offset),
+        Delta = Relocate(constraints.Delta, offset)
+    };
+
+    private static GesResolvedValue? Relocate(GesResolvedValue? value, int offset)
+        => value is null ? null : new GesResolvedValue { Value = value.Value, Parameter = value.Parameter, Offset = offset };
 
     // `@Name(:P)` names a projection that narrows the state of a handle type without a root. Narrowing follows the declared sources by name, since projections are composed only later.
     private GesResolvedDeclaration HandleProjection(GesResolvedHandle handle, GesSchemaTypeSyntax type, Dictionary<string, GesResolvedDeclaration> all)
@@ -1307,7 +1464,9 @@ internal sealed partial class GesFileScope
 
         // A named tag set stands for a Tag with its members; only its name differs, which belongs to no hash.
         if (type.Kind == GesSchemaTypeKind.Reference && _tagSets.TryGetValue(type.Name, out var tagSet))
-            return new GesResolvedType { Kind = GesSchemaTypeKind.Tag, Tags = tagSet.Tags, TagSet = tagSet.Name, Offset = type.Offset };
+            return tagSet.Kind == GesSchemaDeclarationKind.Union
+                ? throw Error(Code.InvalidUnion, type.Offset, $"':{type.Name}' is a named union, which stands only where a union does.")
+                : new GesResolvedType { Kind = GesSchemaTypeKind.Tag, Tags = tagSet.Tags, TagSet = tagSet.Name, Offset = type.Offset };
         GesResolvedDeclaration? reference = null;
         if (type.Kind == GesSchemaTypeKind.Reference && (!all.TryGetValue(type.Name, out reference) || reference.Kind != GesSchemaKind.Schema))
             throw Error(Code.UnknownName, type.Offset, $"Schema '{type.Name}' is not declared.");

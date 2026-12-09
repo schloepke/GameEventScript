@@ -65,6 +65,15 @@ internal static partial class GesSwiftModelEmitter
             document.Units.Add(new GesCodeUnit(GesModelPlanner.HandleName(handle.Name), code => Handle(code, layout.Handles, handle, access), handle: handle.Name));
         foreach (var (name, tags) in GesModelPlanner.TagSets(layout).FindAll(set => !layout.SharedTagSets.Contains(set.Name)))
             document.Units.Add(new GesCodeUnit(name, code => TagEnum(code, name, tags, access, $"/// The tag set `:{name}`, in declared order; the raw value is the tag's name.")));
+        foreach (var union in GesModelPlanner.Unions(layout).FindAll(union => !layout.SharedUnions.Contains(union.Union)))
+            document.Units.Add(new GesCodeUnit(union.Union, code =>
+            {
+                // The nested types of the alternatives lie within the union's type, beside its cases.
+                var names = union.Alternatives.ConvertAll(alternative => (GesSchemaPlanner.Camel(alternative.Label), "the alternative " + alternative.Label));
+                names.AddRange(GesModelPlanner.UnionTypes(union));
+                GesSchemaPlanner.Unique(union.Union, names, topLevel);
+                Declarations(code, union, access, union.Union);
+            }));
         var stores = options.Stores ? GesModelPlanner.Stores(layout, topLevel) : [];
         var storeSet = schemaSet is not null ? schemaSet.Qualified + ".set" : "__GesModelDocuments" + suffix + ".set.get()";
         foreach (var store in stores) document.Units.Add(new GesCodeUnit(store.Name, code => Store(code, store, access, storeSet), handle: store.Handle.Name));
@@ -524,7 +533,7 @@ internal static partial class GesSwiftModelEmitter
     // The nested types that a model value declares, which the wire code's conversion checks against the wire namespace too.
     internal static void Nested(GesModelPlanValue value, List<(string, string)> names, string field)
     {
-        if (value.Nested.Length > 0 && value.TagSet.Length == 0) names.Add((value.Nested, GesSchemaPlanner.NestedTypeOrigin + "of the field " + field));
+        if (value.Nested.Length > 0 && !value.Beside) names.Add((value.Nested, GesSchemaPlanner.NestedTypeOrigin + "of the field " + field));
         if (value.Element is not null) Nested(value.Element, names, field);
         foreach (var alternative in value.Alternatives) Nested(alternative, names, field);
     }
@@ -609,8 +618,12 @@ internal static partial class GesSwiftModelEmitter
         _ => Nested(value)
     };
 
-    // A nested type, or a named tag set, in the namespace of another generation that declares it.
-    private static string Nested(GesModelPlanValue value) => (value.TagSet.Length > 0 ? value.Model.Space : value.OwnerSpace) + value.Nested;
+    // A nested type, or a named tag set or union, in the namespace of another generation that declares it.
+    private static string Nested(GesModelPlanValue value) => (value.TagSet.Length > 0 ? value.Model.Space : value.InUnion ? value.Space + value.Holder : value.OwnerSpace) + value.Nested;
+
+    // A nested type as code outside its record names it: through its record, or beside the records.
+    private static string NestedReference(GesModelPlanValue value, string owner)
+        => value.TagSet.Length > 0 ? value.Model.Space + value.TagSet : value.InUnion ? value.Space + value.Holder + value.Nested : (value.OwnerSpace ?? owner + ".") + value.Nested;
 
     // A closed Tag's enum, nested in its record or, for a named tag set, declared once beside the records.
     private static void TagEnum(GesSchemaPlanner.Code code, string name, List<string> tags, string access, string summary)
@@ -626,8 +639,11 @@ internal static partial class GesSwiftModelEmitter
         code.Close();
     }
 
-    private static void Declarations(GesSchemaPlanner.Code code, GesModelPlanValue value, string access)
+    // The nested types of a value, in its record; those of a named union, beside the records in the unit of that union.
+    private static void Declarations(GesSchemaPlanner.Code code, GesModelPlanValue value, string access, string? union = null)
     {
+        if (value.InUnion && (union is null || (value.Union.Length > 0 && value.Union != union))) return;
+        var top = value.Union.Length > 0 && value.Union == union;
         if (value.ClosedTag)
         {
             if (value.TagSet.Length > 0) return;
@@ -643,8 +659,8 @@ internal static partial class GesSwiftModelEmitter
             var cases = new List<(string, string)>();
             foreach (var alternative in value.Alternatives) cases.Add((GesSchemaPlanner.Camel(alternative.Label), "the alternative " + alternative.Label));
             GesSchemaPlanner.Unique(value.Nested, cases);
-            code.Blank();
-            code.Line("/// The alternatives, in declared order.");
+            if (!top) code.Blank();
+            code.Line(top ? $"/// The union `:{value.Union}`: its alternatives in declared order." : "/// The alternatives, in declared order.");
             code.Open($"{access}enum {value.Nested}: Hashable, Sendable, Codable {{");
             foreach (var alternative in value.Alternatives)
             {
@@ -652,10 +668,11 @@ internal static partial class GesSwiftModelEmitter
                 code.Line($"case {Member(alternative.Label)}({Type(alternative)})");
             }
 
+            if (top) foreach (var alternative in value.Alternatives) Declarations(code, alternative, access, union);
             code.Close();
-            foreach (var alternative in value.Alternatives) Declarations(code, alternative, access);
+            if (!top) foreach (var alternative in value.Alternatives) Declarations(code, alternative, access, union);
         }
-        else if (value.Element is not null) Declarations(code, value.Element, access);
+        else if (value.Element is not null) Declarations(code, value.Element, access, union);
     }
 
     private static string Unit(string unit) => "." + unit;
@@ -701,7 +718,7 @@ internal static partial class GesSwiftModelEmitter
             GesModelKind.Number => $"{support}.number({expression}, {Unit(value.Model.Unit)})",
             GesModelKind.Text => $"{support}.text({expression})",
             GesModelKind.Bytes => $"{support}.bytes({expression})",
-            GesModelKind.Tag when value.ClosedTag => $"{support}.tag({expression}).flatMap({(value.TagSet.Length > 0 ? value.Model.Space + value.TagSet : (value.OwnerSpace ?? owner + ".") + value.Nested)}.init(rawValue:))",
+            GesModelKind.Tag when value.ClosedTag => $"{support}.tag({expression}).flatMap({NestedReference(value, owner)}.init(rawValue:))",
             GesModelKind.Tag => $"{support}.tag({expression})",
             GesModelKind.List => $"{support}.list({expression}, {{ {Decode(value.Element!, owner, "$0", helper, support, plain: plain)} }})",
             GesModelKind.Dice => $"{support}.dice({expression})",
@@ -715,7 +732,7 @@ internal static partial class GesSwiftModelEmitter
             GesModelKind.Schema => plain ? $"{helper}.decode{value.Model.Schema}({expression})" : $"{value.Model.Space}{value.Model.Schema}(externalValue: {expression})",
             GesModelKind.Handle => $"{Plain(value)}.read({expression}, versioned: {(value.Model.Versioned ? "true" : "false")})",
             GesModelKind.HandleMap => $"{support}.handleMap({expression}, {{ {Decode(value.Key!, owner, "$0", helper, support, plain: plain)} }}, {{ {Decode(value.Element!, owner, "$0", helper, support, plain: plain)} }})",
-            _ => $"{helper}.decode{owner}{value.Nested}({expression})"
+            _ => $"{helper}.decode{GesModelPlanner.ConversionName(owner, value)}({expression})"
         };
     }
 
@@ -793,6 +810,7 @@ internal static partial class GesSwiftModelEmitter
         code.Line("default: return try nextRegistry?.resolve(reference)");
         code.Line("}");
         code.Close();
+        var emitted = new HashSet<string>(StringComparer.Ordinal);
         foreach (var type in ordered)
         {
             var fields = GesModelPlanner.Fields(type);
@@ -871,7 +889,7 @@ internal static partial class GesSwiftModelEmitter
             }
             code.Close();
             code.Close();
-            Conversions(code, type.Name, fields, "GesTypes", support, false);
+            Conversions(code, type.Name, fields, "GesTypes", support, false, emitted);
         }
 
         code.Close();
@@ -916,23 +934,26 @@ internal static partial class GesSwiftModelEmitter
         code.Line($"{access}func toStoredValue() -> GesValue {{ {values}.value(self, stored: true) }}");
     }
 
-    // The conversions of the unions and Flags of a type, including those in lists and alternatives.
-    private static void Conversions(GesSchemaPlanner.Code code, string owner, List<GesModelPlanField> fields, string helper, string support, bool plain)
+    // The conversions of the unions and Flags of a type, including those in lists and alternatives; those of a named union
+    // once for all types.
+    private static void Conversions(GesSchemaPlanner.Code code, string owner, List<GesModelPlanField> fields, string helper, string support, bool plain, HashSet<string> emitted)
     {
         var unions = new List<GesModelPlanValue>();
         foreach (var field in fields) Unions(field.Value, unions);
         foreach (var union in unions)
         {
-            var name = (union.OwnerSpace ?? owner + ".") + union.Nested;
+            var conversion = GesModelPlanner.ConversionName(owner, union);
+            if (union.InUnion && !emitted.Add(conversion)) continue;
+            var name = NestedReference(union, owner);
             code.Blank();
             if (union.Kind == GesModelKind.Flags)
             {
-                var names = $"{owner}{union.Nested}Names";
+                var names = $"{conversion}Names";
                 code.Line($"static let {names} = [{string.Join(", ", union.Model.Tags.ConvertAll(member => GesSchemaPlanner.Literal(member, true)))}]");
                 code.Blank();
                 code.Line($"static func value(_ value: {name}) -> GesValue {{ {support}.flags({names}, value.rawValue) }}");
                 code.Blank();
-                code.Line($"static func decode{owner}{union.Nested}(_ value: GesValue) -> {name}? {{ {support}.flags(value, {names}).map({name}.init(rawValue:)) }}");
+                code.Line($"static func decode{conversion}(_ value: GesValue) -> {name}? {{ {support}.flags(value, {names}).map({name}.init(rawValue:)) }}");
                 continue;
             }
 
@@ -945,7 +966,7 @@ internal static partial class GesSwiftModelEmitter
             code.Line("    }");
             code.Line("}");
             code.Blank();
-            code.Open($"static func decode{owner}{union.Nested}(_ value: GesValue) -> {name}? {{");
+            code.Open($"static func decode{conversion}(_ value: GesValue) -> {name}? {{");
             foreach (var alternative in union.Alternatives) code.Line($"if let alternative = {Decode(alternative, owner, "value", helper, support, plain: plain)} {{ return .{Member(alternative.Label)}(alternative) }}");
             code.Line("return nil");
             code.Close();
@@ -960,6 +981,7 @@ internal static partial class GesSwiftModelEmitter
         code.Line("/// The plain GES values of the models of this file, as `GesSchemaValues` reads and writes them.");
         code.Open($"enum {name} {{");
         var first = true;
+        var emitted = new HashSet<string>(StringComparer.Ordinal);
         foreach (var type in layout.Types)
         {
             var fields = GesModelPlanner.Fields(type);
@@ -1106,7 +1128,7 @@ internal static partial class GesSwiftModelEmitter
                 code.Close();
             }
 
-            Conversions(code, type.Name, fields, name, support, true);
+            Conversions(code, type.Name, fields, name, support, true, emitted);
         }
 
         if (layout.Types.Exists(type => type.Conversions.Count > 0))

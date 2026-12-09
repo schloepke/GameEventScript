@@ -11,6 +11,12 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- Named unions in schemas: `union :Name as :A | label: :B` names a union in the data namespace. Wherever a union stands
+  (field, argument, List element, Map value), `:Name` is that union written in place, with the same constraints,
+  encoding, values, canonical form and hash; as an alternative of a bigger union it is flattened. Generated models
+  declare one type per named union that every field of it takes (shared through `--use-models` like a tag set), and
+  `GesSchemaType.Union` (Swift `union`) names it. Formatting and highlighting know the declaration
+  (specs/Schemas.md#declarations).
 - Shared models: `schema generate --model <group> --use-models <other>=<A.B>` (options `UseModels` and `UseModelRoots`,
   Swift `useModels` and `useModelRoots`) uses the types that the model generation of `other` declared in the namespace
   `A.B` for every schema, protocol, handle type and tag set that both generations lay out alike, instead of declaring them

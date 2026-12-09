@@ -133,6 +133,7 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     case network
     case handle
     case projection
+    case union
 }
 
 @_spi(Syntax) public enum GesSchemaRouteClass: Sendable, Equatable {
@@ -464,6 +465,8 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     /// The UTF-8 offset of the word `packed`.
     @_spi(Syntax) public var packedOffset = 0
     @_spi(Syntax) public var tags: [String] = []
+    /// The alternatives of a named union, `union :Name as :A | :B`.
+    @_spi(Syntax) public var union: [GesSchemaTypeSyntax] = []
     @_spi(Syntax) public var members: [String] = []
     @_spi(Syntax) public var memberOffsets: [Int] = []
     /// The routes of a network in declared order.

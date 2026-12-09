@@ -128,6 +128,18 @@ final class SchemaTests: XCTestCase {
         withExtendedLifetime(bound) { XCTAssertNotNil(box.schema) }
     }
 
+    func testANamedUnionNamesItsAlternativesOnlyWhereItStandsAlone() throws {
+        let set = try GesSchemaSet(parsing: "union :Speed as :Percentage | :Quantity(m/s)\nschema :S as {\n  a: :Speed\n  b: :Speed | :Text max 4\n  c: :List(:Speed) max 2\n}\n")
+        let schema = try set.schema("S")
+        XCTAssertEqual(schema.fields[0].alternatives.map(\.union), ["Speed", "Speed"])
+        XCTAssertEqual(schema.fields[1].alternatives.map(\.union), ["", "", ""])
+        XCTAssertEqual(schema.fields[2].alternatives[0].union, "")
+        XCTAssertEqual(schema.fields[2].alternatives[0].element.map(\.union), ["Speed", "Speed"])
+        // The union is exactly the union written in place.
+        let written = try GesSchemaSet(parsing: "schema :S as {\n  a: :Percentage | :Quantity(m/s)\n  b: :Percentage | :Quantity(m/s) | :Text max 4\n  c: :List(:Percentage | :Quantity(m/s)) max 2\n}\n")
+        XCTAssertEqual(try written.schema("S").hash, schema.hash)
+    }
+
     func testRepeatedPresenceReadsOneBit() throws {
         let bound = try GesSchemaSet(parsing: "schema :S as {\n  a: :Boolean optional\n  b: :Boolean\n}\n").schema("S").bind()
         let (a, b) = (bound.field("a")!, bound.field("b")!)

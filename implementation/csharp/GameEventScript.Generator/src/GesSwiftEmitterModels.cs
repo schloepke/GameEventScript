@@ -212,7 +212,7 @@ internal static partial class GesSwiftEmitter
     }
 
     private static string ModelNested(GesModelPlanValue value, string owner, ModelConversion conversion)
-        => conversion.Qualifier + (value.TagSet.Length > 0 ? value.TagSet : owner + "." + value.Nested);
+        => conversion.Qualifier + (value.TagSet.Length > 0 ? value.TagSet : value.InUnion ? value.Holder + value.Nested : owner + "." + value.Nested);
 
     private static string WireMember(string owner, GesPlanValue value) => $"{owner}.{Member(value.Base)}";
 

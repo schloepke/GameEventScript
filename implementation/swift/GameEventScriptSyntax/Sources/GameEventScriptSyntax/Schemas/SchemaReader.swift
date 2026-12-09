@@ -119,13 +119,13 @@
             if written == "handle" {
                 throw Failure(offset: offset, message: "A handle type takes no role; the schemas that name it reach it.", code: Code.invalidHandle)
             }
-            if written == "constant" || written == "parameter" || written == "tags" || written == "network" {
+            if written == "constant" || written == "parameter" || written == "tags" || written == "union" || written == "network" {
                 throw Failure(offset: offset, message: "Only a schema, message or message set can be a root.", code: Code.invalidRole)
             }
             if model != nil && written == "message" {
                 throw Failure(offset: offset, message: "A model root is a schema or message set.", code: Code.invalidRole)
             }
-        } else if !written.isEmpty && !["constant", "parameter", "schema", "message", "messages", "tags", "network", "handle", "projection"].contains(written) && atRoleEnd() {
+        } else if !written.isEmpty && !["constant", "parameter", "schema", "message", "messages", "tags", "union", "network", "handle", "projection"].contains(written) && atRoleEnd() {
             throw Failure(offset: offset, message: "'\(written)' is no role; a root is marked wire or model.", code: Code.invalidRole)
         }
         var result = try declaration(offset: offset, wordOffset: wordOffset, word: written)
@@ -261,6 +261,13 @@
             try expectWord("as")
             skipSpaces()
             result.tags = try tagSet()
+        case "union":
+            result.kind = .union
+            result.name = try typeName()
+            skipSpaces()
+            try expectWord("as")
+            skipSpaces()
+            result.union = try union()
         case "network":
             result.kind = .network
             result.name = try typeName()

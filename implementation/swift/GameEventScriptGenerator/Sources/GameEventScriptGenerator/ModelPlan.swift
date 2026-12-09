@@ -24,6 +24,14 @@ final class GesModelPlanValue {
     var nested = ""
     // The named tag set of a closed Tag, whose enum is declared once beside the records, or empty.
     var tagSet = ""
+    // The named union of a union, whose type is declared once beside the records, or empty.
+    var union = ""
+    // Whether the value is a named union or part of one: the union's type is declared beside the records, in the namespace
+    // space of another generation that declares it or this one's (nil), and the nested types of its alternatives within it,
+    // which holder then names with a dot.
+    var inUnion = false
+    var space: String?
+    var holder = ""
     // The label of a union alternative, its case or subclass.
     var label = ""
     var element: GesModelPlanValue?
@@ -37,6 +45,10 @@ final class GesModelPlanValue {
     var ownerSpace: String?
 
     var closedTag: Bool { kind == .tag && !model.tags.isEmpty }
+
+    // Whether the nested type is declared once beside the records, for a named tag set or as part of a named union, rather
+    // than in its record.
+    var beside: Bool { !tagSet.isEmpty || inUnion }
 
     // Whether the value holds a schema record, also as a List or Map element or a union alternative: its stored value
     // (toStoredValue) then differs in how it gives that record.
@@ -61,8 +73,45 @@ enum GesModelPlanner {
         return sets
     }
 
-    // The name of the conversion functions of a closed Tag, Flags or union: per owner, or once per named tag set.
-    static func conversionName(_ owner: String, _ value: GesModelPlanValue) -> String { value.tagSet.isEmpty ? owner + value.nested : value.tagSet }
+    // The named unions the types use, in order of first use, each as the value of its first use.
+    static func unions(_ layout: GesModelLayout) -> [GesModelPlanValue] {
+        var unions: [GesModelPlanValue] = []
+        var seen: Set<String> = []
+
+        func visit(_ value: GesModelPlanValue) {
+            if !value.union.isEmpty && seen.insert(value.union).inserted { unions.append(value) }
+            if let element = value.element { visit(element) }
+            for alternative in value.alternatives { visit(alternative) }
+        }
+
+        for type in layout.types {
+            for field in fields(type) { visit(field.value) }
+        }
+        return unions
+    }
+
+    // The nested types that the alternatives of a named union declare within its type, but no named tag set or other named
+    // union, each with the alternative that declares it.
+    static func unionTypes(_ union: GesModelPlanValue) -> [(name: String, origin: String)] {
+        var names: [(name: String, origin: String)] = []
+
+        func visit(_ value: GesModelPlanValue, _ alternative: String) {
+            if !value.union.isEmpty { return }
+            if !value.nested.isEmpty && value.tagSet.isEmpty { names.append((value.nested, GesSchemaPlanner.nestedTypeOrigin + "of the alternative " + alternative)) }
+            if let element = value.element { visit(element, alternative) }
+            for inner in value.alternatives { visit(inner, alternative) }
+        }
+
+        for alternative in union.alternatives { visit(alternative, alternative.label) }
+        return names
+    }
+
+    // The name of the conversion functions of a closed Tag, Flags or union: per owner, or once for a named tag set and for a
+    // named union and the types within it.
+    static func conversionName(_ owner: String, _ value: GesModelPlanValue) -> String {
+        if !value.tagSet.isEmpty { return value.tagSet }
+        return value.inUnion ? String(value.holder.filter { $0 != "." }) + value.nested : owner + value.nested
+    }
 
     static func fields(_ type: GesModelType) -> [GesModelPlanField] {
         var fields = type.fields.map { field in
@@ -94,22 +143,36 @@ enum GesModelPlanner {
         return fields.indices.filter { fields[$0].field.optional && !fields[$0].tag }
     }
 
-    private static func value(_ model: GesModelValue, _ name: String, _ label: String, _ owner: String?) -> GesModelPlanValue {
+    private static func within(_ value: GesModelPlanValue, _ within: (space: String?, holder: String)?) {
+        guard let within else { return }
+        value.inUnion = true
+        value.space = within.space
+        value.holder = within.holder
+        value.ownerSpace = nil
+    }
+
+    private static func value(_ model: GesModelValue, _ name: String, _ label: String, _ owner: String?, _ within: (space: String?, holder: String)? = nil) -> GesModelPlanValue {
         if model.kind == .union {
             let present = model.alternatives.filter { $0.value.kind != .nothing }
             if present.count == 1 {
-                let single = self.value(present[0].value, name, label, owner)
+                let single = self.value(present[0].value, name, label, owner, within)
                 single.nullable = true
                 return single
             }
+            // A named union is its own type, the same in every field, and holds the types of its alternatives.
+            let named = !model.union.isEmpty
             let union = GesModelPlanValue()
             union.kind = .union
             union.model = model
             union.nullable = present.count < model.alternatives.count
-            union.nested = name + "Alternative"
+            union.nested = named ? model.union : name + "Alternative"
+            union.union = model.union
             union.label = label
             union.ownerSpace = owner
-            union.alternatives = present.map { self.value($0.value, name + GesSchemaPlanner.pascal($0.name), GesSchemaPlanner.pascal($0.name), owner) }
+            self.within(union, named ? (model.space, "") : within)
+            let prefix = named ? "" : name
+            let inner = named ? (space: model.space, holder: model.union + ".") : within
+            union.alternatives = present.map { self.value($0.value, prefix + GesSchemaPlanner.pascal($0.name), GesSchemaPlanner.pascal($0.name), owner, inner) }
             return union
         }
         let value = GesModelPlanValue()
@@ -117,14 +180,15 @@ enum GesModelPlanner {
         value.model = model
         value.label = label
         value.ownerSpace = owner
+        self.within(value, within)
         if value.closedTag {
             value.tagSet = model.tagSet
             value.nested = model.tagSet.isEmpty ? name + "Tag" : model.tagSet
         }
         if model.kind == .flags { value.nested = name + "Flags" }
-        if model.kind == .list { value.element = self.value(model.element!.value, name + "Item", "", owner) }
+        if model.kind == .list { value.element = self.value(model.element!.value, name + "Item", "", owner, within) }
         if model.kind == .handleMap {
-            value.element = self.value(model.element!.value, name + "Item", "", owner)
+            value.element = self.value(model.element!.value, name + "Item", "", owner, within)
             let key = GesModelValue()
             key.kind = .handle
             key.handle = model.handle
@@ -163,6 +227,7 @@ enum GesModelPlanner {
     static func topLevel(_ layout: GesModelLayout, swift: Bool) -> Set<String> {
         var names = Set(layout.types.map(\.name))
         for set in tagSets(layout) { names.insert(set.name) }
+        for union in unions(layout) { names.insert(union.union) }
         for protocolType in layout.protocols { names.insert(protocolName(layout, protocolType.name, swift: swift)) }
         for handle in layout.handles { names.insert(handleName(handle.name)) }
         return names
@@ -172,6 +237,7 @@ enum GesModelPlanner {
     static func checkProtocols(_ layout: GesModelLayout, swift: Bool) throws(GesGeneratorError) {
         var names: [(name: String, origin: String)] = layout.types.map { ($0.name, "the type " + $0.name) }
         for set in tagSets(layout) { names.append((set.name, "the tag set " + set.name)) }
+        for union in unions(layout) { names.append((union.union, "the union " + union.union)) }
         for protocolType in layout.protocols { names.append((protocolName(layout, protocolType.name, swift: swift), "the protocol of " + protocolType.name)) }
         for handle in layout.handles { names.append((handleName(handle.name), "the handle type @" + handle.name)) }
         try GesSchemaPlanner.unique("the generated file", names)
@@ -243,7 +309,7 @@ enum GesModelPlanner {
     static func documentType(_ layout: GesModelLayout, _ space: [String]) throws(GesGeneratorError) -> String {
         let name = space.isEmpty ? "ModelDocument" : "Document"
         if layout.types.contains(where: { $0.name == name }) || layout.protocols.contains(where: { $0.name == name }) || tagSets(layout).contains(where: { $0.name == name })
-            || layout.handles.contains(where: { handleName($0.name) == name })
+            || unions(layout).contains(where: { $0.union == name }) || layout.handles.contains(where: { handleName($0.name) == name })
         {
             throw GesGeneratorError(GesGeneratorError.nameCollision, "The document type '\(name)' takes the name of a generated type; choose another namespace.")
         }
@@ -425,6 +491,7 @@ enum GesModelPlanner {
             for type in layout.types where type.shared { shared.insert(":" + type.declared) }
             for protocolType in layout.protocols where protocolType.shared { shared.insert(":" + protocolType.name) }
             for name in layout.sharedTagSets { shared.insert(":" + name) }
+            for name in layout.sharedUnions { shared.insert(":" + name) }
             for handle in layout.handles where handle.shared { shared.insert("@" + handle.name) }
             let names = shared.sorted(by: GesSchemaLayoutBuilder.ordinal)
             text += (used.isEmpty ? "//     Uses the top-level models for " : "//     Uses the models in '\(used)' for ") + "\(names.isEmpty ? "none of its parts" : names.joined(separator: ", ")).\n"

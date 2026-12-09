@@ -5,13 +5,13 @@ import GameEventScriptRuntime
 import XCTest
 
 /// Code generated from conformance/fixtures/SchemaGeneration/sharedmodels.gess: the data generation uses the models of the
-/// view generation (`--use-models`), so a shape, a weather, a tag set and a handle are one type in both.
+/// view generation (`--use-models`), so a shape, a weather, a tag set, a named union and a handle are one type in both.
 final class GeneratedSharedModelsTests: XCTestCase {
     func testReadsADocumentIntoTheModelsOfTheOtherGeneration() throws {
         let entity = try SharedData.Entity(
             document: ":Schema(:Entity)\nbody: [shape: [name: 'Box', kind: #box, extent: 2m], mass: 5kg]\n"
                 + "look: [shape: [name: 'Ball', kind: #sphere, size: 3m, extent: :Vector(x: 1m, y: 2m, z: 3m)]]\nmap: @Map:north\nrain: #snow\n"
-                + "shapes: [[name: 'Cone', kind: #box, extent: 1m]]\nfootprint: [length: 4m, width: 2m, cornerRadius: 50cm]\n"
+                + "shapes: [[name: 'Cone', kind: #box, extent: 1m]]\nfootprint: [length: 4m, width: 2m, cornerRadius: 50cm]\ncourse: #hail\n"
         )
 
         let shape: SharedView.BodyShape = entity.body.shape
@@ -25,6 +25,11 @@ final class GeneratedSharedModelsTests: XCTestCase {
         XCTAssertEqual(entity.rain, SharedView.Precipitation.snow)
         XCTAssertEqual(entity.map, SharedView.MapHandle(uncheckedId: "north"))
         XCTAssertEqual(entity.shapes.map(\.name), ["Cone"])
+        // The named union is the view generation's type, both as the data generation's field and within the shared weather.
+        let course: SharedView.Heading = entity.course
+        XCTAssertEqual(course, .tag(.hail))
+        XCTAssertTrue(type(of: \SharedData.Entity.course) == WritableKeyPath<SharedData.Entity, SharedView.Heading>.self)
+        XCTAssertTrue(type(of: \SharedView.Weather.heading) == WritableKeyPath<SharedView.Weather, SharedView.Heading?>.self)
         // Computed fields of a used part, one reading another, are the other generation's and travel in this one's values.
         let footprint: SharedView.Footprint = try XCTUnwrap(entity.footprint)
         XCTAssertEqual(footprint.innerHalfLength, 1.5)

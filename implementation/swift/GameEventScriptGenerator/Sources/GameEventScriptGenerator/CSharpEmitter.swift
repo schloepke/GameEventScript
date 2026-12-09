@@ -1653,11 +1653,11 @@ enum GesCSharpEmitter {
     }
 
     // One bit per member in declared order, so the enum value is the wire mask; the empty value needs no name.
-    static func flagsDeclaration(_ code: inout Code, _ name: String, _ members: [String]) {
+    static func flagsDeclaration(_ code: inout Code, _ name: String, _ members: [String], _ access: String = "public") {
         code.blank()
         code.line("/// <summary>The members of the field, one bit each in declared order.</summary>")
         code.line("[global::System.Flags]")
-        code.line("public enum \(name) : ulong")
+        code.line("\(access) enum \(name) : ulong")
         code.open("{")
         for (index, member) in members.enumerated() {
             code.line("/// <summary>The member <c>#\(member)</c>.</summary>")

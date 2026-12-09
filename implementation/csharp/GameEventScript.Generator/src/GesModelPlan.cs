@@ -34,6 +34,16 @@ internal sealed class GesModelPlanValue
     // The named tag set of a closed Tag, whose enum is declared once beside the records, or empty.
     internal string TagSet = "";
 
+    // The named union of a union, whose type is declared once beside the records, or empty.
+    internal string Union = "";
+
+    // Whether the value is a named union or part of one: the union's type is declared beside the records, in the namespace
+    // Space of another generation that declares it or this one's (null), and the nested types of its alternatives within it,
+    // which Holder then names with a dot.
+    internal bool InUnion;
+    internal string? Space;
+    internal string Holder = "";
+
     // The label of a union alternative, its case or subclass.
     internal string Label = "";
     internal GesModelPlanValue? Element;
@@ -47,6 +57,10 @@ internal sealed class GesModelPlanValue
     internal string? OwnerSpace;
 
     internal bool ClosedTag => Kind == GesModelKind.Tag && Model.Tags.Count > 0;
+
+    // Whether the nested type is declared once beside the records, for a named tag set or as part of a named union, rather
+    // than in its record.
+    internal bool Beside => TagSet.Length > 0 || InUnion;
 
     // Whether the value holds a schema record, also as a List or Map element or a union alternative: its stored value
     // (ToStoredValue) then differs in how it gives that record.
@@ -72,8 +86,44 @@ internal static partial class GesModelPlanner
         foreach (var alternative in value.Alternatives) TagSets(alternative, sets, seen);
     }
 
-    // The name of the conversion functions of a closed Tag, Flags or union: per owner, or once per named tag set.
-    internal static string ConversionName(string owner, GesModelPlanValue value) => value.TagSet.Length > 0 ? value.TagSet : owner + value.Nested;
+    // The named unions the types use, in order of first use, each as the value of its first use.
+    internal static List<GesModelPlanValue> Unions(GesModelLayout layout)
+    {
+        var unions = new List<GesModelPlanValue>();
+        var seen = new HashSet<string>(System.StringComparer.Ordinal);
+        foreach (var type in layout.Types)
+            foreach (var field in Fields(type)) Unions(field.Value, unions, seen);
+        return unions;
+    }
+
+    private static void Unions(GesModelPlanValue value, List<GesModelPlanValue> unions, HashSet<string> seen)
+    {
+        if (value.Union.Length > 0 && seen.Add(value.Union)) unions.Add(value);
+        if (value.Element is not null) Unions(value.Element, unions, seen);
+        foreach (var alternative in value.Alternatives) Unions(alternative, unions, seen);
+    }
+
+    // The nested types that the alternatives of a named union declare within its type, but no named tag set or other named
+    // union, each with the alternative that declares it.
+    internal static List<(string Name, string Origin)> UnionTypes(GesModelPlanValue union)
+    {
+        var names = new List<(string, string)>();
+        foreach (var alternative in union.Alternatives) UnionTypes(alternative, names, alternative.Label);
+        return names;
+    }
+
+    private static void UnionTypes(GesModelPlanValue value, List<(string, string)> names, string alternative)
+    {
+        if (value.Union.Length > 0) return;
+        if (value.Nested.Length > 0 && value.TagSet.Length == 0) names.Add((value.Nested, GesSchemaPlanner.NestedTypeOrigin + "of the alternative " + alternative));
+        if (value.Element is not null) UnionTypes(value.Element, names, alternative);
+        foreach (var inner in value.Alternatives) UnionTypes(inner, names, alternative);
+    }
+
+    // The name of the conversion functions of a closed Tag, Flags or union: per owner, or once for a named tag set and for a
+    // named union and the types within it.
+    internal static string ConversionName(string owner, GesModelPlanValue value)
+        => value.TagSet.Length > 0 ? value.TagSet : value.InUnion ? value.Holder.Replace(".", "") + value.Nested : owner + value.Nested;
 
     // The translator of a model layout's computed fields: paths read the fields of model types, with optional chaining
     // through optional fields, and a computed field through its property or exact value.
@@ -199,7 +249,16 @@ internal static partial class GesModelPlanner
         return indexes;
     }
 
-    private static GesModelPlanValue Value(GesModelValue model, string name, string label, string? owner)
+    private static void Within(GesModelPlanValue value, (string? Space, string Holder)? within)
+    {
+        if (within is not { } union) return;
+        value.InUnion = true;
+        value.Space = union.Space;
+        value.Holder = union.Holder;
+        value.OwnerSpace = null;
+    }
+
+    private static GesModelPlanValue Value(GesModelValue model, string name, string label, string? owner, (string? Space, string Holder)? within = null)
     {
         if (model.Kind == GesModelKind.Union)
         {
@@ -207,17 +266,27 @@ internal static partial class GesModelPlanner
             var nullable = present.Count < model.Alternatives.Count;
             if (present.Count == 1)
             {
-                var single = Value(present[0].Value, name, label, owner);
+                var single = Value(present[0].Value, name, label, owner, within);
                 single.Nullable = true;
                 return single;
             }
 
-            var union = new GesModelPlanValue { Kind = GesModelKind.Union, Model = model, Nullable = nullable, Nested = name + "Alternative", Label = label, OwnerSpace = owner };
-            foreach (var alternative in present) union.Alternatives.Add(Value(alternative.Value, name + GesSchemaPlanner.Pascal(alternative.Name), GesSchemaPlanner.Pascal(alternative.Name), owner));
+            // A named union is its own type, the same in every field, and holds the types of its alternatives.
+            var named = model.Union.Length > 0;
+            var union = new GesModelPlanValue { Kind = GesModelKind.Union, Model = model, Nullable = nullable, Nested = named ? model.Union : name + "Alternative", Union = model.Union, Label = label, OwnerSpace = owner };
+            Within(union, named ? (model.Space, "") : within);
+            if (named)
+            {
+                name = "";
+                within = (model.Space, model.Union + ".");
+            }
+
+            foreach (var alternative in present) union.Alternatives.Add(Value(alternative.Value, name + GesSchemaPlanner.Pascal(alternative.Name), GesSchemaPlanner.Pascal(alternative.Name), owner, within));
             return union;
         }
 
         var value = new GesModelPlanValue { Kind = model.Kind, Model = model, Label = label, OwnerSpace = owner };
+        Within(value, within);
         if (value.ClosedTag)
         {
             value.TagSet = model.TagSet;
@@ -225,10 +294,10 @@ internal static partial class GesModelPlanner
         }
 
         if (model.Kind == GesModelKind.Flags) value.Nested = name + "Flags";
-        if (model.Kind == GesModelKind.List) value.Element = Value(model.Element!.Value, name + "Item", "", owner);
+        if (model.Kind == GesModelKind.List) value.Element = Value(model.Element!.Value, name + "Item", "", owner, within);
         if (model.Kind == GesModelKind.HandleMap)
         {
-            value.Element = Value(model.Element!.Value, name + "Item", "", owner);
+            value.Element = Value(model.Element!.Value, name + "Item", "", owner, within);
             var key = new GesModelValue { Kind = GesModelKind.Handle, Handle = model.Handle, Space = model.Space };
             value.Key = new GesModelPlanValue { Kind = GesModelKind.Handle, Model = key };
         }
@@ -263,6 +332,7 @@ internal static partial class GesModelPlanner
         var names = new HashSet<string>(System.StringComparer.Ordinal);
         foreach (var type in layout.Types) names.Add(type.Name);
         foreach (var (name, _) in TagSets(layout)) names.Add(name);
+        foreach (var union in Unions(layout)) names.Add(union.Union);
         foreach (var protocol in layout.Protocols) names.Add(ProtocolName(layout, protocol.Name, swift));
         foreach (var handle in layout.Handles) names.Add(HandleName(handle.Name));
         return names;
@@ -274,6 +344,7 @@ internal static partial class GesModelPlanner
         var names = new List<(string, string)>();
         foreach (var type in layout.Types) names.Add((type.Name, "the type " + type.Name));
         foreach (var (name, _) in TagSets(layout)) names.Add((name, "the tag set " + name));
+        foreach (var union in Unions(layout)) names.Add((union.Union, "the union " + union.Union));
         foreach (var protocol in layout.Protocols) names.Add((ProtocolName(layout, protocol.Name, swift), "the protocol of " + protocol.Name));
         foreach (var handle in layout.Handles) names.Add((HandleName(handle.Name), "the handle type @" + handle.Name));
         GesSchemaPlanner.Unique("the generated file", names);
@@ -350,7 +421,7 @@ internal static partial class GesModelPlanner
     internal static string DocumentType(GesModelLayout layout, List<string> space)
     {
         var name = space.Count > 0 ? "Document" : "ModelDocument";
-        if (layout.Types.Exists(type => type.Name == name) || layout.Protocols.Exists(protocol => protocol.Name == name) || TagSets(layout).Exists(set => set.Name == name) || layout.Handles.Exists(handle => HandleName(handle.Name) == name))
+        if (layout.Types.Exists(type => type.Name == name) || layout.Protocols.Exists(protocol => protocol.Name == name) || TagSets(layout).Exists(set => set.Name == name) || Unions(layout).Exists(union => union.Union == name) || layout.Handles.Exists(handle => HandleName(handle.Name) == name))
             throw new GesGeneratorException(GesGeneratorException.NameCollision, $"The document type '{name}' takes the name of a generated type; choose another namespace.");
         return name;
     }
@@ -553,6 +624,7 @@ internal static partial class GesModelPlanner
             foreach (var protocol in layout.Protocols)
                 if (protocol.Shared) shared.Add(":" + protocol.Name);
             foreach (var name in layout.SharedTagSets) shared.Add(":" + name);
+            foreach (var name in layout.SharedUnions) shared.Add(":" + name);
             foreach (var handle in layout.Handles)
                 if (handle.Shared) shared.Add("@" + handle.Name);
             text.Append(used.Length == 0 ? "//     Uses the top-level models for " : "//     Uses the models in '" + used + "' for ").Append(shared.Count == 0 ? "none of its parts" : string.Join(", ", shared)).Append(".\n");

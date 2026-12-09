@@ -56,10 +56,12 @@ public final class GesSchemaSet: @unchecked Sendable {
         var networkNames: Set<String> = []
         var shared: [String: (scope: GesFileScope, declaration: GesSchemaDeclarationSyntax)] = [:]
         var orderedHandles: [GesResolvedHandle] = []
+        let unions = GesNamedUnions()
         for file in files {
-            try file.declareNames(&declarations, &messages, &ordered, &tagSets, &networkNames, &handles, &orderedHandles, &shared)
+            try file.declareNames(&declarations, &messages, &ordered, &tagSets, &networkNames, &handles, &orderedHandles, &shared, unions)
             for name in tagSets.keys where tagSetSources[name] == nil { tagSetSources[name] = file.sourceName }
         }
+        for file in files { file.shareNames(tagSets, unions) }
         for file in files { try file.shareConstants(shared) }
         for file in files { try file.resolveHandles(declarations, handles) }
         let handleTypes = orderedHandles.map { handle in
@@ -71,7 +73,8 @@ public final class GesSchemaSet: @unchecked Sendable {
             type.root = type.resolved.root?.publicType
         }
         self.handleTypes = handleTypes
-        for file in files { try file.resolve(declarations, messages, tagSets) }
+        try unions.resolveAll(declarations)
+        for file in files { try file.resolve(declarations, messages) }
         var composed: Set<ObjectIdentifier> = []
         for declaration in ordered where declaration.kind == .schema {
             var path: [GesResolvedDeclaration] = []
@@ -392,6 +395,9 @@ final class GesResolvedType {
     var projection: GesResolvedDeclaration?
     // The label of a union alternative, or empty.
     var label = ""
+    // The named union of a field, List element or Map value that is that union written by name, on each of its alternatives;
+    // empty for a union written in place or one a named union is flattened into.
+    var union = ""
     // The `depth` of a List whose element is the schema that declares it: how many records of it nest; 0 without one.
     var depth = 0
     // Whether a List was written `exactly n`: it always holds max elements (specs/Schemas.md#fixed-lists).
@@ -505,6 +511,35 @@ final class GesResolvedDeclaration {
     }
 }
 
+/// The named unions of a set in declared order, each resolved once in the file that declares it: on its first use, or after
+/// the handle types for one that nothing uses. A union that holds itself through others is a cycle.
+final class GesNamedUnions {
+    private var declared: [(syntax: GesSchemaDeclarationSyntax, scope: GesFileScope)] = []
+    // nil while a union is being resolved.
+    private var resolved: [String: [GesResolvedType]?] = [:]
+
+    func declare(_ syntax: GesSchemaDeclarationSyntax, _ scope: GesFileScope) { declared.append((syntax, scope)) }
+
+    func resolve(_ name: String, _ all: [String: GesResolvedDeclaration], _ user: GesFileScope, _ offset: Int) throws -> [GesResolvedType] {
+        if let known = resolved[name] {
+            guard let known else { throw user.error(Code.cycle, offset, "The named union ':\(name)' holds itself.") }
+            return known
+        }
+        let (syntax, scope) = declared.first { $0.syntax.name == name }!
+        resolved[name] = .some(nil)
+        let types = try scope.resolveNamedUnion(syntax, all)
+        resolved[name] = types
+        return types
+    }
+
+    /// The alternatives of a union already resolved.
+    func resolvedTypes(_ name: String) -> [GesResolvedType] { resolved[name]!! }
+
+    func resolveAll(_ all: [String: GesResolvedDeclaration]) throws {
+        for (syntax, scope) in declared { _ = try resolve(syntax.name, all, scope, syntax.offset) }
+    }
+}
+
 /// One source: its constants and parameters, which only its own declarations see.
 final class GesFileScope {
     private let source: GesSchemaSource
@@ -514,12 +549,14 @@ final class GesFileScope {
     /// The constants this source declares, for the first location of a repeated name.
     private var ownConstants: [String: GesSchemaDeclarationSyntax] = [:]
     private var own: [GesResolvedDeclaration] = []
+    /// The named tag sets and unions of the set, by name.
     private var tagSets: [String: GesSchemaDeclarationSyntax] = [:]
+    private var unions = GesNamedUnions()
     private var ownHandles: [GesResolvedHandle] = []
     private var handles: [String: GesResolvedHandle] = [:]
     /// The network declarations of this source, resolved once every declaration has its public description.
     private(set) var networkSyntaxes: [GesSchemaDeclarationSyntax] = []
-    /// The lets of the schema being resolved, which its fields can name.
+    /// The lets of the schema being resolved, which its fields can name; none while a named union is resolved.
     private var lets: [String: GesResolvedLet] = [:]
     /// Record literals of fields, resolved once every schema is composed, since they name the fields of another schema.
     private var records: [(record: GesResolvedRecord, schema: GesResolvedDeclaration, syntax: GesSchemaDefaultSyntax)] = []
@@ -563,7 +600,8 @@ final class GesFileScope {
         _ networks: inout Set<String>,
         _ handles: inout [String: GesResolvedHandle],
         _ orderedHandles: inout [GesResolvedHandle],
-        _ shared: inout [String: (scope: GesFileScope, declaration: GesSchemaDeclarationSyntax)]
+        _ shared: inout [String: (scope: GesFileScope, declaration: GesSchemaDeclarationSyntax)],
+        _ unions: GesNamedUnions
     ) throws {
         for declaration in syntax.declarations {
             switch declaration.kind {
@@ -579,6 +617,16 @@ final class GesFileScope {
                 for tag in declaration.tags where !members.insert(tag).inserted {
                     throw error(Code.duplicateName, declaration.offset, "Tag '#\(tag)' is listed twice.")
                 }
+            // A named union shares the data namespace with schemas, tag sets and networks.
+            case .union:
+                if GesSchemaTypeNames.isBuiltIn(declaration.name) {
+                    throw error(Code.duplicateName, declaration.offset, "'\(declaration.name)' is a built-in type.")
+                }
+                if all[declaration.name] != nil || networks.contains(declaration.name) || tagSets[declaration.name] != nil {
+                    throw error(Code.duplicateName, declaration.offset, "'\(declaration.name)' is declared twice.")
+                }
+                tagSets[declaration.name] = declaration
+                unions.declare(declaration, self)
             case .network:
                 if GesSchemaTypeNames.isBuiltIn(declaration.name) {
                     throw error(Code.duplicateName, declaration.offset, "'\(declaration.name)' is a built-in type.")
@@ -630,6 +678,12 @@ final class GesFileScope {
                 own.append(resolved)
             }
         }
+    }
+
+    /// Makes the named tag sets and unions of every source of the set visible here.
+    func shareNames(_ tagSets: [String: GesSchemaDeclarationSyntax], _ unions: GesNamedUnions) {
+        self.tagSets = tagSets
+        self.unions = unions
     }
 
     // A handle type's state, when it has one, is a declared, non-abstract schema; the root of a type attached to or keyed by one
@@ -690,8 +744,7 @@ final class GesFileScope {
         return handle
     }
 
-    func resolve(_ all: [String: GesResolvedDeclaration], _ messages: [String: GesResolvedDeclaration], _ tagSets: [String: GesSchemaDeclarationSyntax]) throws {
-        self.tagSets = tagSets
+    func resolve(_ all: [String: GesResolvedDeclaration], _ messages: [String: GesResolvedDeclaration]) throws {
         for declaration in own {
             let syntax = declaration.syntax
             if declaration.kind == .messages {
@@ -732,6 +785,7 @@ final class GesFileScope {
         // A declaration holds its scope, so the scope lets go of them once they are resolved.
         own = []
         self.tagSets = [:]
+        unions = GesNamedUnions()
         lets = [:]
     }
 
@@ -1089,39 +1143,136 @@ final class GesFileScope {
         return GesResolvedField(name: field.name, unlabeled: field.unlabeled, alternatives: alternatives, marker: field.marker, offset: field.offset, scope: self)
     }
 
+    /// The declaration of a named union that a written alternative names, or nil.
+    private func namedUnion(_ type: GesSchemaTypeSyntax) -> GesSchemaDeclarationSyntax? {
+        guard type.kind == .reference, let named = tagSets[type.name], named.kind == .union else { return nil }
+        return named
+    }
+
+    // A named union stands for its alternatives written in place, which keep its name when it stands alone. Each alternative
+    // is checked against those before it as soon as it is resolved.
     private func resolveUnion(_ alternatives: [GesSchemaTypeSyntax], _ all: [String: GesResolvedDeclaration]) throws -> [GesResolvedType] {
         var result: [GesResolvedType] = []
+        var labelOffsets: [Int] = []
+        let union = alternatives.count > 1 || namedUnion(alternatives[0]) != nil
         var seen: Set<String> = []
         var labels: Set<String> = []
         for alternative in alternatives {
-            let resolved = try resolveType(alternative, all)
-            result.append(resolved)
-            if !alternative.label.isEmpty {
-                if alternatives.count == 1 { throw error(Code.invalidUnion, alternative.labelOffset, "A label names an alternative of a union.") }
-                if resolved.kind == .nothing { throw error(Code.invalidUnion, alternative.labelOffset, "A :Nothing alternative holds no value to label.") }
-                resolved.label = alternative.label
+            let start = result.count
+            if let named = namedUnion(alternative) {
+                if !alternative.label.isEmpty {
+                    throw error(Code.invalidUnion, alternative.labelOffset, "':\(named.name)' is a named union; its alternatives keep their own labels.")
+                }
+                for type in try unions.resolve(named.name, all, self, alternative.offset) {
+                    let copy = Self.relocate(type, alternative.offset)
+                    copy.union = alternatives.count == 1 ? named.name : ""
+                    result.append(copy)
+                    labelOffsets.append(alternative.offset)
+                }
+            } else {
+                let type = try resolveType(alternative, all)
+                result.append(type)
+                labelOffsets.append(alternative.labelOffset)
+                if !alternative.label.isEmpty {
+                    if !union { throw error(Code.invalidUnion, alternative.labelOffset, "A label names an alternative of a union.") }
+                    if type.kind == .nothing { throw error(Code.invalidUnion, alternative.labelOffset, "A :Nothing alternative holds no value to label.") }
+                    type.label = alternative.label
+                }
             }
-            if alternatives.count == 1 { continue }
-            // The type name decides: a unit does not distinguish alternatives, and a named tag set is a Tag.
-            // `@Name` and `@Name~` share their name, so one union never holds both.
-            let name = resolved.kind == .reference ? ":" + alternative.name : resolved.kind == .handle ? "@" + alternative.name : resolved.kind.rawValue
-            if !seen.insert(name).inserted {
-                let projected =
-                    resolved.kind == .handle
-                    && result.contains { $0 !== resolved && $0.kind == .handle && $0.handle === resolved.handle && $0.projection !== resolved.projection }
-                throw projected
-                    ? error(Code.invalidProjection, alternative.offset, "A union holds '@\(alternative.name)' with two projections or with and without one.")
-                    : error(Code.invalidUnion, alternative.offset, "A union repeats a type name; a unit does not distinguish alternatives.")
-            }
-            if alternative.constraints.delta != nil { throw error(Code.invalidUnion, alternative.offset, "A union alternative has no delta within.") }
-            // Generated code names an alternative after its label or its type, so both must stay apart.
-            var label = resolved.kind == .reference || resolved.kind == .handle ? alternative.name : resolved.kind.rawValue
-            if !alternative.label.isEmpty { label = alternative.label.prefix(1).uppercased() + alternative.label.dropFirst() }
-            if !labels.insert(label).inserted {
-                throw error(Code.duplicateName, alternative.label.isEmpty ? alternative.offset : alternative.labelOffset, "Two alternatives are both named '\(label)'.")
+            if !union { continue }
+            for index in start..<result.count {
+                let type = result[index]
+                // The type name decides: a unit does not distinguish alternatives, and a named tag set is a Tag.
+                // `@Name` and `@Name~` share their name, so one union never holds both.
+                let name = type.kind == .reference ? ":" + type.referenceName : type.kind == .handle ? "@" + type.referenceName : type.kind.rawValue
+                if !seen.insert(name).inserted {
+                    let projected =
+                        type.kind == .handle
+                        && result.contains { $0 !== type && $0.kind == .handle && $0.handle === type.handle && $0.projection !== type.projection }
+                    throw projected
+                        ? error(Code.invalidProjection, type.offset, "A union holds '@\(type.referenceName)' with two projections or with and without one.")
+                        : error(Code.invalidUnion, type.offset, "A union repeats a type name; a unit does not distinguish alternatives.")
+                }
+                if type.constraints.delta != nil { throw error(Code.invalidUnion, type.offset, "A union alternative has no delta within.") }
+                // Generated code names an alternative after its label or its type, so both must stay apart.
+                var label = type.kind == .reference || type.kind == .handle ? type.referenceName : type.kind.rawValue
+                if !type.label.isEmpty { label = type.label.prefix(1).uppercased() + type.label.dropFirst() }
+                if !labels.insert(label).inserted {
+                    throw error(Code.duplicateName, type.label.isEmpty ? type.offset : labelOffsets[index], "Two alternatives are both named '\(label)'.")
+                }
             }
         }
         return result
+    }
+
+    // Resolves a named union in the file that declares it, without the lets of a schema. Its alternatives are at least two,
+    // hold no List with depth and bound no value by a parameter, since they belong to no schema and no file of their own.
+    func resolveNamedUnion(_ syntax: GesSchemaDeclarationSyntax, _ all: [String: GesResolvedDeclaration]) throws -> [GesResolvedType] {
+        let saved = lets
+        lets = [:]
+        defer { lets = saved }
+        let types = try resolveUnion(syntax.union, all)
+        if types.count < 2 { throw error(Code.invalidUnion, syntax.offset, "A named union has at least two alternatives.") }
+        for type in types {
+            try checkNamed(type)
+            type.union = ""
+        }
+        return types
+    }
+
+    private func checkNamed(_ type: GesResolvedType) throws {
+        if type.depth > 0 {
+            throw error(Code.invalidConstraint, type.offset, "A named union holds no List with depth; depth stands on a field's List of the schema that declares it.")
+        }
+        try checkNamed(type.constraints)
+        for axis in type.axes ?? [] { try checkNamed(axis.constraints) }
+        for element in type.element ?? [] { try checkNamed(element) }
+    }
+
+    private func checkNamed(_ constraints: GesResolvedConstraints) throws {
+        for bound in [constraints.lower, constraints.upper] {
+            if let bound, bound.isParameter { throw error(Code.invalidUnion, bound.offset, "A named union's bounds are literals or constants, never parameters.") }
+        }
+    }
+
+    // A copy of a named union's alternative where a field uses it, at whose position the errors of binding the field stand.
+    private static func relocate(_ type: GesResolvedType, _ offset: Int) -> GesResolvedType {
+        let copy = GesResolvedType(
+            kind: type.kind,
+            unit: type.unit,
+            tags: type.tags,
+            max: type.max,
+            element: type.element.map { element in element.map { relocate($0, offset) } },
+            constraints: relocate(type.constraints, offset),
+            axes: type.axes.map { axes in axes.map { GesResolvedAxis(axis: $0.axis, constraints: relocate($0.constraints, offset)) } },
+            reference: type.reference,
+            referenceName: type.referenceName,
+            tagSet: type.tagSet,
+            offset: offset
+        )
+        copy.exact = type.exact
+        copy.depth = type.depth
+        copy.handle = type.handle
+        copy.versioned = type.versioned
+        copy.projection = type.projection
+        copy.label = type.label
+        copy.union = type.union
+        return copy
+    }
+
+    private static func relocate(_ constraints: GesResolvedConstraints, _ offset: Int) -> GesResolvedConstraints {
+        var copy = GesResolvedConstraints()
+        copy.integer = constraints.integer
+        copy.wrapping = constraints.wrapping
+        copy.lower = relocate(constraints.lower, offset)
+        copy.upper = relocate(constraints.upper, offset)
+        copy.step = relocate(constraints.step, offset)
+        copy.delta = relocate(constraints.delta, offset)
+        return copy
+    }
+
+    private static func relocate(_ value: GesResolvedValue?, _ offset: Int) -> GesResolvedValue? {
+        value.map { GesResolvedValue(value: $0.value, parameter: $0.parameter, offset: offset) }
     }
 
     // `@Name(:P)` names a projection that narrows the state of a handle type without a root. Narrowing follows the declared
@@ -1172,6 +1323,9 @@ final class GesFileScope {
         }
         // A named tag set stands for a Tag with its members; only its name differs, which belongs to no hash.
         if type.kind == .reference, let tagSet = tagSets[type.name] {
+            if tagSet.kind == .union {
+                throw error(Code.invalidUnion, type.offset, "':\(type.name)' is a named union, which stands only where a union does.")
+            }
             return GesResolvedType(
                 kind: .tag,
                 unit: .none,
@@ -1252,7 +1406,15 @@ final class GesFileScope {
     // `depth` stands only on a field's List of the schema that declares the field, which may then hold itself that many
     // levels deep; every other cycle stays an error.
     private func checkDepth(_ written: [GesSchemaTypeSyntax], _ resolved: [GesResolvedType], _ owner: GesResolvedDeclaration, top: Bool) throws {
-        for (index, type) in resolved.enumerated() {
+        // The alternatives of a named union, which hold no depth, stand where its name is written.
+        var at = 0
+        for index in written.indices {
+            defer { at += 1 }
+            if let named = namedUnion(written[index]) {
+                at += unions.resolvedTypes(named.name).count - 1
+                continue
+            }
+            let type = resolved[at]
             if type.depth > 0 && !(top && written.count == 1 && Self.selfElement(type.element ?? [], owner)) {
                 throw error(
                     Code.invalidConstraint,

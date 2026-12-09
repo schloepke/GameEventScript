@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // The fixture of model generations that share parts (`--use-models`): the groups view and data both reach the shape with
 // its protocol, nested tag, union and computed field, the footprint, whose computed fields read each other, the weather,
-// the tag set and the handle type, which the data generation takes from the view generation. The projection, whose conversions differ between the groups, the body that
+// the tag set, the named union and the handle type, which the data generation takes from the view generation. The projection, whose conversions differ between the groups, the body that
 // only data reaches and the root of each group stay with their generation.
 tags :Precipitation as (#rain, #snow, #hail)
+
+union :Heading as :Quantity(°) | :Precipitation
 
 handle @Map with id :Text max 64
 
@@ -32,6 +34,7 @@ schema :Weather as {
   precipitation: :Precipitation optional
   wind: :Quantity(m/s) default 0m/s
   gusts: :List(:Quantity(m/s)) max 8 default []
+  heading: :Heading optional
 }
 
 schema :Body as { shape: :BodyShape, mass: :Quantity(kg) }
@@ -53,4 +56,5 @@ model(data) schema :Entity as {
   rain: :Precipitation
   shapes: :List(:BodyShape) max 4
   footprint: :Footprint optional
+  course: :Heading
 }

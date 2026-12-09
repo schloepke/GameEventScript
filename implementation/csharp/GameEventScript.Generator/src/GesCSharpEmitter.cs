@@ -1799,12 +1799,12 @@ internal static partial class GesCSharpEmitter
     }
 
     // One bit per member in declared order, so the enum value is the wire mask; the empty value needs no name.
-    internal static void FlagsDeclaration(GesSchemaPlanner.Code code, string name, List<string> members)
+    internal static void FlagsDeclaration(GesSchemaPlanner.Code code, string name, List<string> members, string access = "public")
     {
         code.Blank();
         code.Line("/// <summary>The members of the field, one bit each in declared order.</summary>");
         code.Line("[global::System.Flags]");
-        code.Line($"public enum {name} : ulong");
+        code.Line($"{access} enum {name} : ulong");
         code.Open("{");
         for (var index = 0; index < members.Count; index++)
         {

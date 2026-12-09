@@ -87,6 +87,10 @@ public struct GesSchemaType: Sendable {
     /// The name of the declared tag set a Tag takes its members from, or an empty string; the name belongs to no hash and
     /// does not change the encoding.
     public let tagSet: String
+    /// The name of the declared union, `union :Name as ...`, when the field, List element or Map value this alternative
+    /// belongs to is that union written by name, or an empty string; every alternative of it carries the name. A named union
+    /// flattened into another union leaves it empty; the name belongs to no hash and does not change the encoding.
+    public let union: String
     /// The label of a union alternative, as in `bind: :Loadout_UnitBind`, or an empty string; generated code names the
     /// alternative after it, and it belongs to no hash.
     public let label: String
@@ -123,6 +127,7 @@ public struct GesSchemaType: Sendable {
         delta = constraints.delta.map(GesSchemaBound.init)
         tags = type.tags ?? []
         tagSet = type.tagSet
+        union = type.union
         label = type.label
         max = type.max
         isExact = type.exact

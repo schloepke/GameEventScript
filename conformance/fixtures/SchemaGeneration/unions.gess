@@ -1,0 +1,19 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+// The fixture of named unions: the commands share their argument types by name, so generated models declare one type per
+// union beside the records, whose alternatives' own types lie within it, and every argument, List element and nested use
+// takes it. A named union flattened into another union, as `:Speed | :Text` or `:Reach | :Nothing`, keeps a type of its
+// field, as a union written in place does. Wire code of the commands converts to these models directly.
+tags :DriveSpeed as (#max, #stop, #reverse, #fullReverse)
+
+union :Speed as :Percentage | :Quantity(m/s) | :DriveSpeed
+union :Bearing as degrees: :Quantity(°) | point: :Tag max 16
+union :Reach as :Quantity(m) | :Percentage | :Bound | mode: :Tag(#near, #far) | :List(:Speed | :Text max 4) max 3
+union :Course as :Speed | :Boolean
+
+schema :Bound as { low: :Number integer between 0 and 9, high: :Number integer between 0 and 9 }
+
+wire(commands) model(commands) messages Commands as (Head, Cruise, Patrol)
+message Head(bearing: :Bearing, speed: :Speed optional, turnSpeed: :Speed optional, restoreSpeed: :Boolean optional)
+message Cruise(speed: :Speed, reach: :Reach | :Nothing, other: :Speed | :Text max 8)
+message Patrol(legs: :List(:Speed) max 4, reach: :Reach, course: :Course)

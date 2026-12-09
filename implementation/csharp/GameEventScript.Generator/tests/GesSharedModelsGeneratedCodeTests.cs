@@ -49,7 +49,7 @@ public sealed class GesSharedModelsGeneratedCodeTests
     {
         var entity = Data.Entity.FromDocument(":Schema(:Entity)\nbody: [shape: [name: 'Box', kind: #box, extent: 2m], mass: 5kg]\n"
             + "look: [shape: [name: 'Ball', kind: #sphere, size: 3m, extent: :Vector(x: 1m, y: 2m, z: 3m)]]\nmap: @Map:north\nrain: #snow\n"
-            + "shapes: [[name: 'Cone', kind: #box, extent: 1m]]\nfootprint: [length: 4m, width: 2m, cornerRadius: 50cm]\n");
+            + "shapes: [[name: 'Cone', kind: #box, extent: 1m]]\nfootprint: [length: 4m, width: 2m, cornerRadius: 50cm]\ncourse: #hail\n");
 
         View.BodyShape shape = entity.Body.Shape;
         View.INamed named = shape;
@@ -60,6 +60,8 @@ public sealed class GesSharedModelsGeneratedCodeTests
         Assert.AreEqual(new View.BodyShape.ExtentAlternative.Vector(new GesVector(1, 2, 3)), entity.Look.Shape.Extent);
         Assert.AreEqual(new View.Weather { Wind = 2 }, entity.Weather);
         Assert.AreEqual(View.Precipitation.Snow, entity.Rain);
+        // The named union is the view generation's type too.
+        Assert.AreEqual(new View.Heading.Tag(View.Precipitation.Hail), entity.Course);
         Assert.AreEqual(new View.MapHandle("north"), entity.Map);
         Assert.AreEqual("Cone", entity.Shapes[0].Name);
         // Computed fields of a used part, one reading another, are the other generation's and travel in this one's values.
@@ -114,9 +116,10 @@ public sealed class GesSharedModelsGeneratedCodeTests
         var weather = DataOptions(set, GesSchemaLanguage.CSharp, "Data", "View");
         weather.UseModelRoots = ["Weather"];
         var code = GesSchemaGenerator.GenerateModels(set, data, weather);
-        StringAssert.Contains(code, "Uses the models in 'View' for :Precipitation, :Weather.");
+        StringAssert.Contains(code, "Uses the models in 'View' for :Heading, :Precipitation, :Weather.");
         StringAssert.Contains(code, "public global::View.Weather Weather { get; set; }");
         StringAssert.Contains(code, "internal sealed class BodyShape");
         Assert.DoesNotContain("enum Precipitation", code);
+        Assert.DoesNotContain("class Heading", code);
     }
 }

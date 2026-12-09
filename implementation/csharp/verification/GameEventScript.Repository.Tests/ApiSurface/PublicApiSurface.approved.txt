@@ -1551,6 +1551,7 @@ sealed class GameEventScript.Api.GesSchemaType
   property System.Int64? Max { get }
   property System.String Label { get }
   property System.String TagSet { get }
+  property System.String Union { get }
 enum GameEventScript.Api.GesSchemaTypeKind
   enum-field Boolean = 0
   enum-field Number = 1

@@ -31,7 +31,8 @@ internal enum GesSchemaDeclarationKind : byte
     TagSet,
     Network,
     Handle,
-    Projection
+    Projection,
+    Union
 }
 
 internal enum GesSchemaRouteClass : byte
@@ -401,6 +402,9 @@ internal sealed class GesSchemaDeclarationSyntax
     internal int PackedOffset { get; set; }
 
     internal string[] Tags { get; init; } = [];
+
+    // The alternatives of a named union, `union :Name as :A | :B`.
+    internal GesSchemaTypeSyntax[] Union { get; init; } = [];
 
     internal string[] Members { get; init; } = [];
 

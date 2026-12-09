@@ -559,6 +559,437 @@ schema:
 
 ---
 
+## Test: a named union is its alternatives
+
+A field of a named union, alone or flattened into a bigger union, has the canonical form and hash of the same union written in place.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: canonical-named-union
+schemaApi:
+  sources:
+    - "tags :Gear as (#low, #high)\nunion :Speed as :Percentage | gear: :Gear\nschema :Bot as { speed: :Speed optional, legs: :List(:Speed | :Boolean) max 2 }\n"
+  root: "Bot"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema Bot\nfield speed Percentage | Tag(#low #high) optional\nfield legs List(Percentage | Tag(#low #high) | Boolean) max 2\n"
+  hash: "9626b64515b557a9"
+```
+
+---
+
+## Test: the union a named union stands for
+
+The union of `canonical-named-union` written in place: the same canonical form and hash.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: canonical-named-union-in-place
+schemaApi:
+  sources:
+    - "schema :Bot as { speed: :Percentage | gear: :Tag(#low, #high) optional, legs: :List(:Percentage | :Tag(#low, #high) | :Boolean) max 2 }\n"
+  root: "Bot"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema Bot\nfield speed Percentage | Tag(#low #high) optional\nfield legs List(Percentage | Tag(#low #high) | Boolean) max 2\n"
+  hash: "9626b64515b557a9"
+```
+
+---
+
+## Test: a named union encodes as written in place
+
+Values of a named union take the bytes of the same union written in place.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: encode-named-union
+schemaApi:
+  sources:
+    - "tags :Gear as (#low, #high)\nunion :Speed as :Percentage | gear: :Gear\nschema :Bot as { speed: :Speed optional, legs: :List(:Speed | :Boolean) max 2 }\n"
+  root: "Bot"
+  encode:
+    type: ":Bot"
+    entries:
+      - key: "legs"
+        value:
+          type: ":List"
+          items:
+            - type: ":Tag"
+              value: "high"
+            - type: ":Boolean"
+              value: true
+      - key: "speed"
+        value:
+          type: ":Percentage"
+          value: "0.25"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  encoded:
+    bytes: "01000000000040ff5803"
+```
+
+---
+
+## Test: the bytes of the union a named union stands for
+
+The union of `encode-named-union` written in place: the same bytes.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: encode-named-union-in-place
+schemaApi:
+  sources:
+    - "schema :Bot as { speed: :Percentage | gear: :Tag(#low, #high) optional, legs: :List(:Percentage | :Tag(#low, #high) | :Boolean) max 2 }\n"
+  root: "Bot"
+  encode:
+    type: ":Bot"
+    entries:
+      - key: "legs"
+        value:
+          type: ":List"
+          items:
+            - type: ":Tag"
+              value: "high"
+            - type: ":Boolean"
+              value: true
+      - key: "speed"
+        value:
+          type: ":Percentage"
+          value: "0.25"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  encoded:
+    bytes: "01000000000040ff5803"
+```
+
+---
+
+## Test: a named union that holds itself
+
+A named union cannot reach itself through the unions it names; the error stands at the name that closes the cycle.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-named-union-cycle
+schemaApi:
+  sources:
+    - "union :A as :B | :Boolean\nunion :B as :A | :Text max 4\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.cycle"
+    line: 2
+    column: 13
+```
+
+---
+
+## Test: a named union with one alternative
+
+A named union has at least two alternatives.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-named-union-single
+schemaApi:
+  sources:
+    - "union :S as :Percentage\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidUnion"
+    line: 1
+    column: 1
+```
+
+---
+
+## Test: a label on a named union
+
+The alternatives of a named union keep their own labels, so its use takes none.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-named-union-label
+schemaApi:
+  sources:
+    - "union :S as :Percentage | :Boolean\nschema :T as { s: x: :S }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidUnion"
+    line: 2
+    column: 19
+```
+
+---
+
+## Test: a parameter bound in a named union
+
+A named union is resolved once for every use, so its bounds are literals or constants.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-named-union-parameter
+schemaApi:
+  sources:
+    - "parameter w: :Number\nunion :S as :Number between 0 and w | :Boolean\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidUnion"
+    line: 2
+    column: 35
+```
+
+---
+
+## Test: a named union flattened beside its own alternative
+
+Flattened into a bigger union, a named union's alternatives follow the rules of a union written there; the error stands at the use.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-named-union-flatten-repeat
+schemaApi:
+  sources:
+    - "union :S as :Percentage | :Boolean\nschema :T as { s: :S | :Boolean }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidUnion"
+    line: 2
+    column: 24
+```
+
+---
+
+## Test: a List with depth in a named union
+
+depth stands only on a field's List of the schema that declares it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-named-union-depth
+schemaApi:
+  sources:
+    - "union :S as :List(:T) max 2 depth 2 | :Boolean\nschema :T as { s: :S }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidConstraint"
+    line: 1
+    column: 13
+```
+
+---
+
+## Test: a named union as a key
+
+A key is no union, written in place or by name.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-named-union-key
+schemaApi:
+  sources:
+    - "union :S as :Number integer between 0 and 3 | :Boolean\nschema :T as { s: :S key }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidKey"
+    line: 2
+    column: 16
+```
+
+---
+
+## Test: a named union named like a tag set
+
+A named union shares its name space with schemas, tag sets and networks.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-named-union-name-taken
+schemaApi:
+  sources:
+    - "tags :S as (#a)\nunion :S as :Percentage | :Boolean\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.duplicateName"
+    line: 2
+    column: 1
+```
+
+---
+
+## Test: a literal default of a named union
+
+A union takes its default only from another field, written in place or by name.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-named-union-default
+schemaApi:
+  sources:
+    - "union :S as :Percentage | :Boolean\nschema :T as { s: :S default 3 }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidDefault"
+    line: 2
+    column: 22
+```
+
+---
+
+## Test: a named union as a root
+
+Only a schema, message or message set takes a role.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-named-union-root
+schemaApi:
+  sources:
+    - "wire union :S as :Percentage | :Boolean\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidRole"
+    line: 1
+    column: 1
+```
+
+---
+
+## Test: a named union that wire code cannot encode
+
+The wire rules apply where a named union is used, and the error stands at the use.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-named-union-not-encodable
+schemaApi:
+  sources:
+    - "union :S as :Percentage | :Text\nwire schema :T as { s: :S }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.notEncodable"
+    line: 2
+    column: 24
+```
+
+---
+
 ## Test: a union label is no part of the hash
 
 A label only names an alternative for generated code, so the canonical form and hash leave it out.

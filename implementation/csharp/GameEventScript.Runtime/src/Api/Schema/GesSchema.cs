@@ -194,6 +194,7 @@ public sealed class GesSchemaType
         Delta = Bound(constraints.Delta);
         Tags = new GesReadOnlyArray<string>(type.Tags);
         TagSet = type.TagSet;
+        Union = type.Union;
         Label = type.Label;
         Max = type.Max;
         IsExact = type.Exact;
@@ -240,6 +241,12 @@ public sealed class GesSchemaType
     /// <summary>Gets the name of the declared tag set a Tag takes its members from, or an empty string; the name belongs to no
     /// hash and does not change the encoding.</summary>
     public string TagSet { get; }
+
+    /// <summary>Gets the name of the declared union, <c>union :Name as ...</c>, when the field, List element or Map value this
+    /// alternative belongs to is that union written by name, or an empty string; every alternative of it carries the name. A
+    /// named union flattened into another union leaves it empty; the name belongs to no hash and does not change the
+    /// encoding.</summary>
+    public string Union { get; }
 
     /// <summary>Gets the label of a union alternative, as in <c>bind: :Loadout_UnitBind</c>, or an empty string; generated code
     /// names the alternative after it, and it belongs to no hash.</summary>

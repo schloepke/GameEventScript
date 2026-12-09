@@ -77,6 +77,17 @@ internal static partial class GesCSharpModelEmitter
             document.Units.Add(new GesCodeUnit(GesModelPlanner.HandleName(handle.Name), code => Handle(code, layout.Handles, handle, access), handle: handle.Name));
         foreach (var (name, tags) in GesModelPlanner.TagSets(layout).FindAll(set => !layout.SharedTagSets.Contains(set.Name)))
             document.Units.Add(new GesCodeUnit(name, code => TagEnum(code, name, tags, access, $"/// <summary>The tag set <c>:{name}</c>, in declared order.</summary>")));
+        foreach (var union in GesModelPlanner.Unions(layout).FindAll(union => !layout.SharedUnions.Contains(union.Union)))
+            document.Units.Add(new GesCodeUnit(union.Union, code =>
+            {
+                // The nested types of the alternatives lie within the union's class, beside its alternatives.
+                var names = new List<(string, string)>();
+                foreach (var reserved in Reserved) names.Add((reserved, "the inherited member " + reserved));
+                foreach (var alternative in union.Alternatives) names.Add((alternative.Label, "the alternative " + alternative.Label));
+                names.AddRange(GesModelPlanner.UnionTypes(union));
+                GesSchemaPlanner.Unique(union.Union, names, topLevel);
+                Declarations(code, union, support, qualifier, union.Union, access);
+            }));
         var stores = options.Stores ? GesModelPlanner.Stores(layout, topLevel) : [];
         var storeSet = schemaSet is not null ? schemaSet.Qualified + ".Set" : "__GesModelDocuments" + suffix + ".Set";
         foreach (var store in stores) document.Units.Add(new GesCodeUnit(store.Name, code => Store(code, store, access, qualifier, storeSet), handle: store.Handle.Name));
@@ -677,7 +688,7 @@ internal static partial class GesCSharpModelEmitter
 
     private static void Nested(GesModelPlanValue value, List<(string, string)> names, string field)
     {
-        if (value.Nested.Length > 0 && value.TagSet.Length == 0) names.Add((value.Nested, GesSchemaPlanner.NestedTypeOrigin + "of the field " + field));
+        if (value.Nested.Length > 0 && !value.Beside) names.Add((value.Nested, GesSchemaPlanner.NestedTypeOrigin + "of the field " + field));
         if (value.Element is not null) Nested(value.Element, names, field);
         foreach (var alternative in value.Alternatives) Nested(alternative, names, field);
     }
@@ -716,6 +727,7 @@ internal static partial class GesCSharpModelEmitter
 
     private static string Nested(GesModelPlanValue value, string? qualifier, string? owner)
         => value.TagSet.Length > 0 ? (value.Model.Space ?? qualifier) + value.TagSet
+            : value.InUnion ? (value.Space ?? qualifier) + value.Holder + value.Nested
             : value.OwnerSpace is { } space ? space + value.Nested
             : owner is null ? value.Nested : qualifier + owner + "." + value.Nested;
 
@@ -824,7 +836,7 @@ internal static partial class GesCSharpModelEmitter
             GesModelKind.List or GesModelKind.Dice or GesModelKind.HandleMap => $"new {Plain(value)}()",
             GesModelKind.Schema when value.Model.Packed => "",
             GesModelKind.Schema => $"new {value.Model.Space}{value.Model.Schema}()",
-            GesModelKind.Union => $"new {value.OwnerSpace}{value.Nested}.{value.Alternatives[0].Label}({Zero(value.Alternatives[0])})",
+            GesModelKind.Union => $"new {(value.InUnion ? value.Space + value.Holder : value.OwnerSpace)}{value.Nested}.{value.Alternatives[0].Label}({Zero(value.Alternatives[0])})",
             GesModelKind.Poly => "new GesPoly(global::System.Array.Empty<GesPoint>())",
             _ => ""
         };
@@ -837,8 +849,8 @@ internal static partial class GesCSharpModelEmitter
         {
             GesModelKind.Boolean => "false",
             GesModelKind.Number => value.Model.Integer ? "0L" : "0d",
-            GesModelKind.Tag when value.ClosedTag => $"default({value.Nested})",
-            GesModelKind.Flags => $"default({value.Nested})",
+            GesModelKind.Tag when value.ClosedTag => $"default({(value.InUnion ? Plain(value) : value.Nested)})",
+            GesModelKind.Flags => $"default({(value.InUnion ? Plain(value) : value.Nested)})",
             GesModelKind.Point or GesModelKind.Vector or GesModelKind.Box or GesModelKind.Disc or GesModelKind.Map or GesModelKind.Values or GesModelKind.Handle => $"default({Plain(value)})",
             _ => Initial(value)
         };
@@ -878,23 +890,26 @@ internal static partial class GesCSharpModelEmitter
         return list.Kind == GesModelKind.Dice ? $"{x} => {x}" : $"{x} => " + Hash(list.Element!, x, support, depth + 1);
     }
 
-    private static void Declarations(GesSchemaPlanner.Code code, GesModelPlanValue value, string support, string qualifier)
+    // The nested types of a value, in its record; those of a named union, beside the records in the unit of that union.
+    private static void Declarations(GesSchemaPlanner.Code code, GesModelPlanValue value, string support, string qualifier, string? union = null, string access = "public")
     {
+        if (value.InUnion && (union is null || (value.Union.Length > 0 && value.Union != union))) return;
+        var top = value.Union.Length > 0 && value.Union == union;
         if (value.ClosedTag)
         {
             if (value.TagSet.Length > 0) return;
             code.Blank();
-            TagEnum(code, value.Nested, value.Model.Tags, "public", "/// <summary>The tags, in declared order.</summary>");
+            TagEnum(code, value.Nested, value.Model.Tags, access, "/// <summary>The tags, in declared order.</summary>");
         }
         else if (value.Kind == GesModelKind.Flags)
         {
             var members = new List<(string, string)>();
             foreach (var member in value.Model.Tags) members.Add((GesSchemaPlanner.Pascal(member), "the member #" + member));
             GesSchemaPlanner.Unique(value.Nested, members);
-            GesCSharpEmitter.FlagsDeclaration(code, value.Nested, value.Model.Tags);
+            GesCSharpEmitter.FlagsDeclaration(code, value.Nested, value.Model.Tags, access);
         }
-        else if (value.Kind == GesModelKind.Union) Union(code, value, support, qualifier);
-        else if (value.Element is not null) Declarations(code, value.Element, support, qualifier);
+        else if (value.Kind == GesModelKind.Union) Union(code, value, support, qualifier, union, access, top);
+        else if (value.Element is not null) Declarations(code, value.Element, support, qualifier, union, access);
     }
 
     // A closed Tag's enum, nested in its record or, for a named tag set, declared once beside the records.
@@ -915,15 +930,15 @@ internal static partial class GesCSharpModelEmitter
         code.Close();
     }
 
-    private static void Union(GesSchemaPlanner.Code code, GesModelPlanValue value, string support, string qualifier)
+    private static void Union(GesSchemaPlanner.Code code, GesModelPlanValue value, string support, string qualifier, string? union, string access, bool top)
     {
         var names = new List<(string, string)>();
         foreach (var reserved in Reserved) names.Add((reserved, "the inherited member " + reserved));
         foreach (var alternative in value.Alternatives) names.Add((alternative.Label, "the alternative " + alternative.Label));
         GesSchemaPlanner.Unique(value.Nested, names);
-        code.Blank();
-        code.Line("/// <summary>The alternatives, one sealed subclass each, in declared order.</summary>");
-        code.Line($"public abstract class {value.Nested} : IEquatable<{value.Nested}>");
+        if (!top) code.Blank();
+        code.Line(top ? $"/// <summary>The union <c>:{value.Union}</c>: its alternatives, one sealed subclass each, in declared order.</summary>" : "/// <summary>The alternatives, one sealed subclass each, in declared order.</summary>");
+        code.Line($"{access} abstract class {value.Nested} : IEquatable<{value.Nested}>");
         code.Open("{");
         code.Line($"private {value.Nested}()");
         code.Open("{");
@@ -967,8 +982,9 @@ internal static partial class GesCSharpModelEmitter
             code.Close();
         }
 
+        if (top) foreach (var alternative in value.Alternatives) Declarations(code, alternative, support, qualifier, union, "public");
         code.Close();
-        foreach (var alternative in value.Alternatives) Declarations(code, alternative, support, qualifier);
+        if (!top) foreach (var alternative in value.Alternatives) Declarations(code, alternative, support, qualifier, union, access);
     }
 
     // Equality and hashing helpers of the file, named after its header so that two generated files can share a namespace, and
@@ -1129,7 +1145,7 @@ internal static partial class GesCSharpModelEmitter
             GesModelKind.Poly => $"{support}.Poly({expression}, {UnitName(value.Model.Unit)}, {target})",
             GesModelKind.Disc => $"{support}.Disc({expression}, {UnitName(value.Model.Unit)}, {target})",
             GesModelKind.Schema => $"Decode{value.Model.Schema}({expression}, {target})",
-            _ => $"Decode{owner}{value.Nested}({expression}, {target})"
+            _ => $"Decode{GesModelPlanner.ConversionName(owner, value)}({expression}, {target})"
         };
     }
 
@@ -1315,7 +1331,7 @@ internal static partial class GesCSharpModelEmitter
             var conversions = new List<GesModelPlanValue>();
             foreach (var field in fields) Conversions(field.Value, conversions);
             foreach (var conversion in conversions)
-                if (conversion.TagSet.Length == 0 || emitted.Add(conversion.TagSet)) Conversion(code, type.Name, qualifier, support, conversion, plain: true);
+                if (!conversion.Beside || emitted.Add(GesModelPlanner.ConversionName(type.Name, conversion))) Conversion(code, type.Name, qualifier, support, conversion, plain: true);
         }
 
         if (layout.Types.Exists(type => type.Conversions.Count > 0))
@@ -1544,7 +1560,7 @@ internal static partial class GesCSharpModelEmitter
             var conversions = new List<GesModelPlanValue>();
             foreach (var field in fields) Conversions(field.Value, conversions);
             foreach (var conversion in conversions)
-                if (conversion.TagSet.Length == 0 || emitted.Add(conversion.TagSet)) Conversion(code, type.Name, qualifier, support, conversion);
+                if (!conversion.Beside || emitted.Add(GesModelPlanner.ConversionName(type.Name, conversion))) Conversion(code, type.Name, qualifier, support, conversion);
         }
 
         code.Close();
@@ -1617,12 +1633,12 @@ internal static partial class GesCSharpModelEmitter
 
         if (value.Kind == GesModelKind.Flags)
         {
-            var names = $"{owner}{value.Nested}Names";
+            var names = $"{GesModelPlanner.ConversionName(owner, value)}Names";
             code.Line($"private static readonly string[] {names} = {{ {string.Join(", ", value.Model.Tags.ConvertAll(member => GesSchemaPlanner.Literal(member, false)))} }};");
             code.Blank();
             code.Line($"private static GesValue Value({name} value) => {support}.Flags({names}, (ulong)value);");
             code.Blank();
-            code.Line($"private static bool Decode{owner}{value.Nested}(in GesValue value, out {name} result)");
+            code.Line($"private static bool {decoder}(in GesValue value, out {name} result)");
             code.Open("{");
             code.Line($"var valid = {support}.Flags(value, {names}, out var mask);");
             code.Line($"result = ({name})mask;");
@@ -1640,7 +1656,7 @@ internal static partial class GesCSharpModelEmitter
         code.Line("_ => GesValue.GesNothing()");
         code.Close("};");
         code.Blank();
-        code.Line($"private static bool Decode{owner}{value.Nested}(in GesValue value, out {name} result)");
+        code.Line($"private static bool {decoder}(in GesValue value, out {name} result)");
         code.Open("{");
         for (var index = 0; index < value.Alternatives.Count; index++)
         {

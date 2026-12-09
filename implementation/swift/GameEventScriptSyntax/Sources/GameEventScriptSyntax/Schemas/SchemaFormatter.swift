@@ -7,7 +7,7 @@
         var output = ""
         var previous: GesSchemaDeclarationKind?
         for declaration in source.declarations {
-            let simple = declaration.kind == .constant || declaration.kind == .parameter || declaration.kind == .tagSet
+            let simple = declaration.kind == .constant || declaration.kind == .parameter || declaration.kind == .tagSet || declaration.kind == .union
             if let last = previous, !(simple && last == declaration.kind) { output += "\n" }
             previous = declaration.kind
             role("wire", declaration.wireGroup, &output)
@@ -78,6 +78,18 @@
             case .tagSet:
                 output += "tags :\(declaration.name) as "
                 tags(declaration.tags, &output)
+                output += "\n"
+            case .union:
+                // Like a schema field's union: on one line while it fits, else each further alternative on a line of its own.
+                let head = "union :\(declaration.name) as "
+                var inline = head
+                union(declaration.union, &inline, "")
+                if !inline.unicodeScalars.contains("\n") && inline.unicodeScalars.count <= lineWidth {
+                    output += inline
+                } else {
+                    output += head
+                    union(declaration.union, &output, "", broken: true)
+                }
                 output += "\n"
             case .network:
                 output += "network :\(declaration.name) as {\n"

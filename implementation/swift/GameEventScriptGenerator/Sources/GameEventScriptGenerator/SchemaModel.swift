@@ -28,6 +28,12 @@ struct GesModelLayout {
     // The named tag sets that another generation's namespace declares for this one, which it references there.
     var sharedTagSets: Set<String> = []
 
+    // The named unions that fields, List elements and Map values hold by name, each as a field of that name, by name.
+    var unions: [String: GesModelField] = [:]
+
+    // The named unions that another generation's namespace declares for this one, which it references there.
+    var sharedUnions: Set<String> = []
+
     // The namespace of the models this generation uses (`--use-models`), or nil.
     var usedModels: String?
 }
@@ -173,6 +179,9 @@ final class GesModelValue {
     // A closed tag set, empty for any tag, or the members of Flags; the documented maximum of a Tag, Text, List or Dice.
     var tags: [String] = []
     var tagSet = ""
+
+    // The named union a union is, written by name; empty for one written in place.
+    var union = ""
     var max: Int64?
     // A List of exactly max elements.
     var fixed = false
@@ -191,8 +200,8 @@ final class GesModelValue {
     var handle = ""
     var versioned = false
 
-    // The namespace, as a reference prefix, of the schema, handle type or named tag set this value names where another
-    // generation declares it; nil where this generation does.
+    // The namespace, as a reference prefix, of the schema, handle type, named tag set or named union this value names where
+    // another generation declares it; nil where this generation does.
     var space: String?
 }
 
@@ -226,6 +235,7 @@ enum GesModelLayoutBuilder {
             reach(handle, &handles)
         }
         var types: [GesModelType] = []
+        var unions: [String: GesModelField] = [:]
         for name in reached.keys.sorted(by: GesSchemaLayoutBuilder.ordinal) {
             let schema = reached[name]!
             var type = GesModelType(
@@ -241,6 +251,7 @@ enum GesModelLayoutBuilder {
             if schema.packedWidth > 0 { type.packed = try GesSchemaLayoutBuilder.build(set, roots: [set.rootName(of: schema)], parameters: GesSchemaParameters()) }
             for info in schema.fields {
                 let field = try self.field(info.name, info.name, info.alternatives)
+                try self.unions(info.alternatives, &unions)
                 field.optional = info.isOptional
                 field.key = info.isKey
                 field.unlabeled = schema.kind != .schema && info.isUnlabeled
@@ -258,6 +269,7 @@ enum GesModelLayoutBuilder {
         }
         var layout = GesModelLayout(roots: rootNames, types: types)
         layout.messageSuffix = messageSuffix
+        layout.unions = unions
         for name in handles.keys.sorted(by: GesSchemaLayoutBuilder.ordinal) {
             let handle = handles[name]!
             var model = GesModelHandle.of(handle)
@@ -327,12 +339,23 @@ enum GesModelLayoutBuilder {
         switch value.kind {
         case .union:
             let present = value.alternatives.filter { $0.value.kind != .nothing }
-            return present.count == 1 && shared(present[0].value)
+            return present.count == 1 ? shared(present[0].value) : !value.union.isEmpty
         case .flags: return false
         case .tag: return value.tags.isEmpty || !value.tagSet.isEmpty
         case .list: return value.element.map { shared($0.value) } ?? true
         default: return true
         }
+    }
+
+    // The named unions that alternatives hold by name, also as a List element or Map value, each laid out once.
+    private static func unions(_ alternatives: [GesSchemaType], _ unions: inout [String: GesModelField]) throws {
+        // A union that leaves one alternative besides Nothing is a nullable value of it, with no type of its own.
+        let present = alternatives.reduce(0) { $0 + ($1.kind == .nothing ? 0 : 1) }
+        if present > 1 && !alternatives[0].union.isEmpty && unions[alternatives[0].union] == nil {
+            let name = alternatives[0].union
+            unions[name] = try field(name, name, alternatives)
+        }
+        for alternative in alternatives { try self.unions(alternative.element, &unions) }
     }
 
     // Schemas, messages and sets have separate namespaces, so each kind has its own key, which sorts as the generated name.
@@ -389,6 +412,7 @@ enum GesModelLayoutBuilder {
         var protocols: [String: GesModelProtocol] = [:]
         var handles: [String: GesModelHandle] = [:]
         var owners: [String: String] = [:]
+        var unions: [String: GesModelField] = [:]
         for group in groups {
             let roots = GesSchemaGenerator.modelRoots(set, group: group)
             var seen: [ObjectIdentifier: GesSchema] = [:]
@@ -410,12 +434,14 @@ enum GesModelLayoutBuilder {
             }
             for protocolType in layout.protocols where protocols[protocolType.name] == nil { protocols[protocolType.name] = protocolType }
             for handle in layout.handles where handles[handle.name] == nil { handles[handle.name] = handle }
+            for (name, union) in layout.unions where unions[name] == nil { unions[name] = union }
         }
         if types.isEmpty { return nil }
         var converted = GesModelLayout(roots: [], types: types.keys.sorted(by: GesSchemaLayoutBuilder.ordinal).map { types[$0]! })
         converted.messageSuffix = messageSuffix
         converted.protocols = protocols.keys.sorted(by: GesSchemaLayoutBuilder.ordinal).map { protocols[$0]! }
         converted.handles = handles.keys.sorted(by: GesSchemaLayoutBuilder.ordinal).map { handles[$0]! }
+        converted.unions = unions
         return converted
     }
 
@@ -443,6 +469,9 @@ enum GesModelLayoutBuilder {
         }
         let otherSets = GesModelPlanner.tagSets(other)
         for (name, tags) in GesModelPlanner.tagSets(layout) where otherSets.contains(where: { $0.name == name && $0.tags == tags }) { layout.sharedTagSets.insert(name) }
+        for (name, union) in layout.unions {
+            if let held = other.unions[name], GesModelLayoutJson.signature(held) == GesModelLayoutJson.signature(union) { layout.sharedUnions.insert(name) }
+        }
 
         // What a shared declaration names must be shared too, so that it is the type the other generation's declaration names.
         var changed = true
@@ -473,6 +502,11 @@ enum GesModelLayoutBuilder {
                 layout.handles[index].shared = false
                 changed = true
             }
+            for (name, union) in layout.unions {
+                if !layout.sharedUnions.contains(name) || union.value.alternatives.allSatisfy({ isShared(layout, $0.value) }) { continue }
+                layout.sharedUnions.remove(name)
+                changed = true
+            }
         }
     }
 
@@ -483,7 +517,7 @@ enum GesModelLayoutBuilder {
         case .handleMap: layout.handles.first { $0.name == value.handle }?.shared != false && isShared(layout, value.element!.value)
         case .tag: value.tagSet.isEmpty || layout.sharedTagSets.contains(value.tagSet)
         case .list: isShared(layout, value.element!.value)
-        case .union: value.alternatives.allSatisfy { isShared(layout, $0.value) }
+        case .union: (value.union.isEmpty || layout.sharedUnions.contains(value.union)) && value.alternatives.allSatisfy { isShared(layout, $0.value) }
         default: true
         }
     }
@@ -508,6 +542,7 @@ enum GesModelLayoutBuilder {
             case .schema: layout.type(value.schema).shared
             case .handle, .handleMap: layout.handles.first { $0.name == value.handle }?.shared == true
             case .tag: layout.sharedTagSets.contains(value.tagSet)
+            case .union: layout.sharedUnions.contains(value.union)
             default: false
             }
         if shared { value.space = space }
@@ -561,6 +596,7 @@ enum GesModelLayoutBuilder {
             return field
         }
         field.value.kind = .union
+        field.value.union = alternatives[0].union
         for alternative in alternatives {
             let type =
                 switch alternative.kind {
@@ -757,6 +793,12 @@ enum GesModelLayoutJson {
         return json.text + protocolType.fields.map { $0.renamed ? "1" : "0" }.joined()
     }
 
+    static func signature(_ union: GesModelField) -> String {
+        var json = GesSchemaLayoutJson.Writer()
+        field(&json, union, member: false)
+        return json.text
+    }
+
     static func signature(_ handle: GesModelHandle) -> String {
         var json = GesSchemaLayoutJson.Writer()
         self.handle(&json, handle)
@@ -831,6 +873,7 @@ enum GesModelLayoutJson {
         case .schema:
             json.string("name", value.schema)
         case .union:
+            if !value.union.isEmpty { json.string("union", value.union) }
             json.beginArray("alternatives")
             for alternative in value.alternatives { field(&json, alternative, member: false) }
             json.endArray()

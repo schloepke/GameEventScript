@@ -199,7 +199,7 @@ extension GesSwiftEmitter {
     }
 
     private static func modelNested(_ value: GesModelPlanValue, _ owner: String, _ conversion: ModelConversion) -> String {
-        conversion.qualifier + (value.tagSet.isEmpty ? owner + "." + value.nested : value.tagSet)
+        conversion.qualifier + (!value.tagSet.isEmpty ? value.tagSet : value.inUnion ? value.holder + value.nested : owner + "." + value.nested)
     }
 
     private static func wireMember(_ owner: String, _ value: GesPlanValue) -> String { "\(owner).\(member(value.base))" }

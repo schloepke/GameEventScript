@@ -33,7 +33,8 @@ extension GesAstValidator {
         case .constant(let name): return constants[name].map(child) ?? "unknown"
         case .constructor("number", let args) where args.count == 2: return numberWithUnit(args)
         case .cast(_, let type), .constructor(let type, _): return type
-        case .check, .predicate, .between: return "boolean"
+        case .check, .signatureCheck, .predicate, .between: return "boolean"
+        case .typeValue: return "type"
         case .member(let value, let name):
             let target = child(value)
             // `h.@root` of attached or keyed types with one root type is a handle of that root type.
@@ -52,7 +53,7 @@ extension GesAstValidator {
             return typeName
         case .unary(let op, let value):
             if [.predicate, .empty, .hasValue, .chance].contains(op) { return "boolean" }
-            if op == .parse || op == .parseStrict { return "unknown" }
+            if op == .parse || op == .parseStrict || op == .typeOf { return "unknown" }
             if op == .negate { return child(value) }
             // abs and rounding keep a scalar Quantity's unit, so a statically unknown operand leaves the result unknown too.
             // Only abs accepts a vector, whose magnitude keeps a unit the nominal type does not expose; rounding a vector

@@ -24,6 +24,8 @@ internal enum GesDocumentNodeKind : byte
     // The message of `:Message(Done(v: 1))` before its tags.
     Message,
     Handler,
+    // The type value of `:Type(:Quantity(m))`, its canonical reference text in Name.
+    TypeValue,
     // A handle in its text form, built by Runtime.
     Handle,
     // A store reference such as `@hull.light`, which a store replaces by a handle (specs/Documents.md#references).
@@ -140,6 +142,8 @@ internal sealed class GesDocumentNode
         => new(GesDocumentNodeKind.Message) { Name = name, Labels = labels, Children = arguments, Offset = offset };
 
     internal static GesDocumentNode Handler(string name, string[] labels) => new(GesDocumentNodeKind.Handler) { Name = name, Labels = labels };
+
+    internal static GesDocumentNode TypeValue(string reference) => new(GesDocumentNodeKind.TypeValue) { Name = reference };
 }
 
 internal enum GesDocumentSchemaSyntax : byte

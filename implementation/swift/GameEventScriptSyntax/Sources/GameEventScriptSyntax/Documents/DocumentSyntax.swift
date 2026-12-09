@@ -30,6 +30,8 @@
     /// The message of `:Message(Done(v: 1))` before its tags.
     case message(name: String, labels: [String], arguments: [GesDocumentNode], offset: Int)
     case handler(name: String, labels: [String])
+    /// The type value of `:Type(:Quantity(m))` with its canonical reference text.
+    case typeValue(String)
 }
 
 /// The schema reference of a read document.

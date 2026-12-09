@@ -138,7 +138,7 @@ struct GesAstOptimizer {
     // its own, so that an unoptimized build does not reserve stack for every form on each level.
     func expression(_ e: GesExpression) -> GesExpression {
         switch e.kind {
-        case .assembly, .literal, .name, .handler, .dice, .series: return e
+        case .assembly, .literal, .name, .handler, .typeValue, .dice, .series: return e
         case .constant(let name): return constant(name, e)
         default: break
         }
@@ -161,8 +161,8 @@ struct GesAstOptimizer {
     // (nested lists at the nesting limit: 233 instead of 125 KB of stack, arm64).
     func optimizedChildren(_ kind: GesExpression.Kind) -> GesExpression.Kind? {
         switch kind {
-        case .assembly, .literal, .name, .constant, .handler, .dice, .series: return nil
-        case .unary, .member, .cast, .check, .predicate, .store, .storeRead: return optimizedOperand(kind)
+        case .assembly, .literal, .name, .constant, .handler, .typeValue, .dice, .series: return nil
+        case .unary, .member, .cast, .check, .signatureCheck, .predicate, .store, .storeRead: return optimizedOperand(kind)
         case .binary, .random, .seeded: return optimizedPair(kind)
         case .call, .extensionCall, .constructor, .message: return optimizedArguments(kind)
         case .between, .list, .combined, .intrinsic, .map: return optimizedItems(kind)
@@ -177,6 +177,7 @@ struct GesAstOptimizer {
         case .member(let target, let name): return changed(target).map { .member($0, name) }
         case .cast(let value, let type): return changed(value).map { .cast($0, type) }
         case .check(let value, let type): return changed(value).map { .check($0, type) }
+        case .signatureCheck(let value, let message, let labels): return changed(value).map { .signatureCheck($0, message, labels) }
         case .predicate(let value, let name): return value.flatMap(changed).map { .predicate($0, name) }
         case .store(let type, let root, let part):
             let optimizedRoot = root.flatMap(changed)

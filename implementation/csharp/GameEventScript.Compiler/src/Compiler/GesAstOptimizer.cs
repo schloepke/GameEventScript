@@ -304,6 +304,10 @@ internal sealed class GesAstOptimizer(IReadOnlyDictionary<string, GesExpressionN
             {
                 Value = OptimizeExpression(typeCheck.Value, knownTypeNames)
             },
+            GesSignatureCheckExpressionNode signatureCheck => signatureCheck with
+            {
+                Value = OptimizeExpression(signatureCheck.Value, knownTypeNames)
+            },
             GesNothingCheckExpressionNode nothingCheck => nothingCheck with
             {
                 Value = OptimizeExpression(nothingCheck.Value, knownTypeNames)

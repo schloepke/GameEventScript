@@ -496,6 +496,15 @@ internal partial class GesVirtualMachine
             case LoadHandler:
                 ExecuteLoadHandler(instruction.DestinationRegister, Program.UInt16IndexLists.Resolve(instruction.ListIndex));
                 break;
+            case LoadType:
+                ExecuteLoadType(instruction.DestinationRegister, instruction.StringIndex);
+                break;
+            case TypeOf:
+                ExecuteTypeOf(instruction.DestinationRegister, Register(instruction.XRegister));
+                break;
+            case CheckSignature:
+                ExecuteCheckSignature(instruction.DestinationRegister, Register(instruction.XRegister), Program.UInt16IndexLists.Resolve(instruction.ListIndex));
+                break;
             case LoadMessage:
                 ExecuteLoadMessage(instruction.DestinationRegister, Program.UInt16IndexLists.Resolve(instruction.SecondaryListIndex), Program.UInt16IndexLists.Resolve(instruction.ListIndex));
                 break;

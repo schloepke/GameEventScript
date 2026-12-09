@@ -78,6 +78,14 @@ internal sealed class GesLinkedProgram
     }
 
     private GesMapLayout?[]? _mapLayouts;
+    private GesTypeReference?[]? _typeReferences;
+
+    // The type value of a LoadType constant, parsed on first use; the validator guarantees canonical text.
+    internal GesTypeReference TypeReference(ushort stringIndex)
+    {
+        _typeReferences ??= new GesTypeReference?[StringPool.Length];
+        return _typeReferences[stringIndex] ??= GesTypeReference.Parse(StringPool[stringIndex]);
+    }
     private readonly Dictionary<uint, int[]?> _dataConstructionPositions = [];
 
     // Canonical key order of a constant map-literal key list, computed on first use.

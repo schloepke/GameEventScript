@@ -49,7 +49,8 @@ is as an argument label.
 
 > **Since: Unreleased** — transactions and deferred sends
 
-`transaction` is a keyword everywhere. A transaction verb, `handle` and the
+`transaction` is a keyword everywhere. A transaction verb, `handle`, `type` before `of`
+([type values](Language.md#type-values)) and the
 words of a [deferred send](Language.md#deferred-sends) are contextual: they are
 Keyword where the parser reads them as such, a verb only where it starts a
 statement, and Identifier where they name a variable, parameter or field, as in

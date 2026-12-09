@@ -333,7 +333,7 @@ internal static partial class GesCompiler
                 "GroupBuilderCreate" => "GroupBuilder",
                 "OrderBuilderCreate" => "OrderBuilder",
                 "LoadTrue" or "LoadFalse" or "LoadNothing" or "Equal" or "NotEqual" or "Less" or "Greater" or "LessOrEqual" or "GreaterOrEqual" or "HasValue" or "IsEmpty"
-                    or "CheckInteger" or "CheckFractional" or "CheckNumeric" or "CheckType" or "CheckCustomType" or "CheckUnit" or "Contains" or "ContainsAny" or "ContainsAll"
+                    or "CheckInteger" or "CheckFractional" or "CheckNumeric" or "CheckType" or "CheckCustomType" or "CheckSignature" or "CheckUnit" or "Contains" or "ContainsAny" or "ContainsAll"
                     or "HasAny" or "HasAll" or "HasPattern" or "StartsWith" or "EndsWith" => "boolean",
                 "Move" when line.Operands[1] is GesIdentifierExpressionNode name && state.TryGetValue(name.Name, out var kind) => kind,
                 _ => "value"

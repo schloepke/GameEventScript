@@ -1516,6 +1516,7 @@ The source language recognizes these built-in types:
 - `:Range`
 - `:Message`
 - `:Handler`
+- `:Type` ([type values](#type-values), *Since: Unreleased*)
 - `:Tag`
 - `:Text`
 - `:List`
@@ -2322,6 +2323,60 @@ Handler values are created with message-style parameter declarations:
 ```ges
 let callback be Done(value)
 ```
+
+> **Since: Unreleased** — signature checks
+
+`value is Name(labels)` tests a message signature: it is true for a Message or a
+Handler whose name and ordered argument labels equal it, and false for every other
+value. Each label is a name or `_` for an unlabeled position. `value is Name` is
+`value is Name()`, as `on Ready` is `on Ready()`. Tags take no part. A labeled
+argument list, as in `value is Hit(target: 1)`, still compares with that Message.
+
+```ges
+on Input(event) {
+  if event is Hit(target, _) { emit Struck(target: event.target) }
+  if event is not Stop { emit Busy() }
+}
+```
+
+A bare message name is no value: `let x be Hit` stays invalid.
+
+### Type values
+
+> **Since: Unreleased**
+
+A value of kind `:Type` holds a type reference: a built-in type from
+[Built-in Types](#built-in-types) except `:Nothing`, with `:Quantity(unit)` in its
+canonical unit and `:Quantity(none)` as `:Number`; a record, schema or external type
+`:Name`; or a handle type `@Name` or `@Name(:Projection)`. Source writes it only in the
+explicit form `:Type(reference)`; a bare type reference in an expression stays a
+constructor or cast operand. A handle type in it must be declared; a custom name
+need not be, as for type checks.
+
+```ges
+let speed be :Type(:Quantity(m/s))
+if type of value = :Type(:Unit) { emit IsUnit() }
+```
+
+`type of expression` gives the runtime type of a value; `type` is a keyword only
+before `of`, and `type of` binds like a prefix operator:
+
+| Value | `type of` |
+| --- | --- |
+| `nothing` | `nothing` |
+| Number | `:Type(:Number)` |
+| Quantity | `:Type(:Quantity(unit))` with its canonical unit |
+| Boolean, Percentage, Text, Tag, Vector, Point, Range, Series, List, Map, Dice, Bytes, Handler, Type | the built-in type |
+| Record, external value | `:Type(:Name)` |
+| handle | `:Type(@Name)`; a projection is static only |
+| Message | its signature as a Handler, such as `:Handler(Hit(target, _))` |
+
+Two type values are equal when their canonical texts are equal; they order by that
+text within rank 8 ([Determinism](Semantics/Determinism.md#ordering)). `as :Type`
+keeps a type value and gives `nothing` for every other value; `is :Type` tests the
+kind. There is no dynamic `is` or `as` with a type value: compare with
+`type of value = t`. `as :Text`, `parse`, `parse strict` and documents read and
+write `:Type(reference)`; `parse` does not resolve the name inside it.
 
 ### Handles
 
@@ -3623,6 +3678,7 @@ membership_operator ::= 'in' | '∈' | '∉' | 'has' 'value' | 'in' 'values' 'of
 type_operation_expression ::= relational_expression type_operation*
 type_operation ::= 'as' type_reference |
                    'is' [not_operator] ('nothing' | type_reference | HANDLE_TYPE | numeric_check | 'empty' | extension_reference | LOWER_NAME |
+                   signature_check |
                    'between' additive_expression 'and' additive_expression |
                    'at' ('least' | 'most') additive_expression | ('less' | 'more') 'than' additive_expression |
                    additive_expression ['or' ('less' | 'more')])
@@ -3633,7 +3689,10 @@ unary_expression ::= ('-' | '−' | not_operator | 'empty' | 'parse' ['strict'])
 not_operator ::= 'not' | '!' | '~' | '¬'
 power_expression ::= power_base_expression [('^' unary_expression) | '²' | '³']
 power_base_expression ::= parenthesized_intrinsic_expression | series_expression | extension_call_expression | intrinsic_call_expression |
-                          clamp_expression | variadic_expression | postfix_expression
+                          clamp_expression | variadic_expression | type_of_expression | postfix_expression
+type_of_expression ::= 'type' 'of' unary_expression
+signature_check ::= MESSAGE_NAME ['(' [signature_label (',' signature_label)*] ')']
+signature_label ::= LOWER_NAME | '_'
 
 unary_intrinsic_expression ::= unary_intrinsic unary_expression
 parenthesized_intrinsic_expression ::= unary_intrinsic '(' expression ')'
@@ -3658,7 +3717,8 @@ store_expression ::= HANDLE_TYPE ['(' expression [',' expression] ')']
 nullary_predicate_expression ::= 'is' [not_operator] LOWER_NAME
 call_expression ::= LOWER_NAME parenthesized_arguments
 uppercase_call_expression ::= MESSAGE_NAME parenthesized_arguments
-type_constructor_expression ::= (built_in_type_tag | custom_type_tag) parenthesized_arguments
+type_constructor_expression ::= (built_in_type_tag | custom_type_tag) parenthesized_arguments | type_value_expression
+type_value_expression ::= ':Type' '(' (type_reference | HANDLE_TYPE) ')'
 parenthesized_arguments ::= '(' [argument (',' argument)*] ')'
 argument ::= [argument_label ':'] expression
 argument_label ::= LOWER_NAME | label_word

@@ -80,7 +80,7 @@ extension GesCompiler {
         switch expression.kind {
         case .name(let identifier): return identifier == name
         case .call(let callee, let arguments): return callee == name || mayMention(arguments, name)
-        case .literal, .constant, .handler, .dice, .series: return false
+        case .literal, .constant, .handler, .typeValue, .dice, .series: return false
         case .message(_, let arguments), .extensionCall(_, _, let arguments), .constructor(_, let arguments): return mayMention(arguments, name)
         case .list(let items), .intrinsic(_, let items), .combined(_, let items): return mayMention(items, name)
         case .map(let entries): return entries.contains { mayMention($0.1, name) }
@@ -93,7 +93,7 @@ extension GesCompiler {
         case .choice(let branches, let otherwise): return branches.contains { mayMention($0.0, name) || mayMention($0.1, name) } || mayMention(otherwise, name)
         case .binary(_, let left, let right): return mayMention(left, name) || mayMention(right, name)
         case .predicate(let value, let predicate): return predicate == name || mayMention(value, name)
-        case .check(let value, _), .cast(let value, _), .member(let value, _): return mayMention(value, name)
+        case .check(let value, _), .cast(let value, _), .member(let value, _), .signatureCheck(let value, _, _): return mayMention(value, name)
         case .store(_, let root, let part): return mayMention(root, name) || mayMention(part, name)
         case .storeRead(_, let root, _): return mayMention(root, name)
         case .selector(let target, let selector): return mayMention(target, name) || mayMention(selector, name)

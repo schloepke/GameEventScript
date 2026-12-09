@@ -11,6 +11,14 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- Type values: `:Type(ref)` holds a type reference (`:Number`, `:Quantity(m/s)`, `:Unit`, `@Drone`, `@Drone(:View)`)
+  as an immutable value without resolving it; `type of x` gives the type of a value (a Message gives its Handler
+  signature, `nothing` gives `nothing`). Type values compare by their canonical text, sort after Handles and Ranges,
+  print, `parse`, read in documents and travel in product JSON as `{"type":"Type","value":":Quantity(m/s)"}`. `x is Hit`
+  and `x is Hit(target, _)` check that a Message or Handler has that name and those ordered labels; `x is Hit(target: 1)`
+  still compares with a Message. New opcodes `LoadType` (0x4E), `TypeOf` (0x4F) and `CheckSignature` (0xF2), type kind
+  0x13; API `GesTypeReference`, `GesValue.GesType` and `TypeReference` (Swift `GesTypeReference`, `.type(_:)`,
+  `typeReference`) (specs/Language.md#type-values).
 - Named unions in schemas: `union :Name as :A | label: :B` names a union in the data namespace. Wherever a union stands
   (field, argument, List element, Map value), `:Name` is that union written in place, with the same constraints,
   encoding, values, canonical form and hash; as an alternative of a bigger union it is flattened. Generated models

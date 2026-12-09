@@ -778,6 +778,103 @@ message:
 
 ---
 
+## Test: type-value
+
+This case verifies that a type value writes its canonical reference text and round-trips.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: "type-value"
+messageApi:
+  signature:
+    name: "Done"
+    parameters:
+      - "value"
+  message:
+    name: "Done"
+    args: []
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"type\":\"Type\",\"value\":\":Quantity(m/s²)\"}}],\"name\":\"Done\",\"tags\":[\"ready\"]},\"version\":1}"
+  roundTripJson: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+message:
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"type\":\"Type\",\"value\":\":Quantity(m/s²)\"}}],\"name\":\"Done\",\"tags\":[\"ready\"]},\"version\":1}"
+  messageSignatureId: "Done(value)"
+  argumentCount: 1
+```
+
+---
+
+## Test: type-value-handle
+
+This case verifies that a projected handle type round-trips as a type value.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: "type-value-handle"
+messageApi:
+  signature:
+    name: "Done"
+    parameters:
+      - "value"
+  message:
+    name: "Done"
+    args: []
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"type\":\"Type\",\"value\":\"@Drone(:View)\"}}],\"name\":\"Done\",\"tags\":[\"ready\"]},\"version\":1}"
+  roundTripJson: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+message:
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"type\":\"Type\",\"value\":\"@Drone(:View)\"}}],\"name\":\"Done\",\"tags\":[\"ready\"]},\"version\":1}"
+  messageSignatureId: "Done(value)"
+  argumentCount: 1
+```
+
+---
+
+## Test: type-value-non-canonical
+
+This case verifies that a type value with another unit spelling than the canonical one is invalid.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: "type-value-non-canonical"
+messageApi:
+  signature:
+    name: "Done"
+    parameters:
+      - "value"
+  message:
+    name: "Done"
+    args: []
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"type\":\"Type\",\"value\":\":Quantity(m/s^2)\"}}],\"name\":\"Done\",\"tags\":[\"ready\"]},\"version\":1}"
+  roundTripJson: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+message:
+  error: "message.invalidValue"
+```
+
+---
+
 ## Test: message
 
 This case verifies message.

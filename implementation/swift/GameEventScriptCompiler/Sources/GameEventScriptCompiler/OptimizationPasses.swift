@@ -279,7 +279,7 @@ extension GesBinaryBuilder {
             case .castCustom, .randomTake, .randomTakeFloat, .chance, .createDice, .oneRandom, .takeRandom, .oneWeighted, .takeWeighted, .shuffle,
                 .cast, .castUnit, .castNumeric, .checkType, .checkCustomType, .checkUnit, .checkNumeric, .checkInteger, .checkFractional, .move,
                 .memberAccess, .indexAccess, .propertyAccess, .bindHandler, .loadNothing, .loadTrue, .loadFalse, .loadInteger, .loadFloat,
-                .loadPercentage, .loadText, .loadTag, .loadHandler, .loadMessage, .createSeries, .createRange, .createRangeWithStep,
+                .loadPercentage, .loadText, .loadTag, .loadHandler, .loadType, .typeOf, .checkSignature, .loadMessage, .createSeries, .createRange, .createRangeWithStep,
                 .createRangeIterator, .createRangeIteratorWithStep, .createRangeIteratorShort, .hasValue, .isEmpty, .default, .or, .and, .xor,
                 .implies, .not, .equal, .notEqual, .less, .greater, .lessOrEqual, .greaterOrEqual, .add, .subtract, .multiply, .divide, .power,
                 .integerDivide, .modulo, .remainder, .min, .max, .negate, .abs, .logN, .clamp, .term, .exp, .floor, .ceil, .truncate,

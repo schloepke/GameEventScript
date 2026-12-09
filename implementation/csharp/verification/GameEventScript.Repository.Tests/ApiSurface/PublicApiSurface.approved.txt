@@ -301,6 +301,8 @@ enum GameEventScript.Api.GesBytecodeOpCode
   enum-field KeysOfParts = 75
   enum-field ValuesOfParts = 76
   enum-field EntriesOfParts = 77
+  enum-field LoadType = 78
+  enum-field TypeOf = 79
   enum-field Or = 80
   enum-field And = 81
   enum-field Xor = 82
@@ -455,6 +457,7 @@ enum GameEventScript.Api.GesBytecodeOpCode
   enum-field PublishOn = 239
   enum-field Subscribe = 240
   enum-field Unsubscribe = 241
+  enum-field CheckSignature = 242
 enum GameEventScript.Api.GesBytecodePatternKind
   enum-field CountAny = 0
   enum-field CountFace = 1
@@ -478,6 +481,7 @@ enum GameEventScript.Api.GesBytecodeTypeKind
   enum-field Handler = 16
   enum-field Message = 17
   enum-field Handle = 18
+  enum-field Type = 19
   enum-field List = 32
   enum-field Dice = 33
   enum-field Map = 34
@@ -1822,6 +1826,21 @@ enum GameEventScript.Api.GesTransactionReason
   enum-field Expired = 17
   enum-field NotFound = 18
   enum-field NotCompensable = 19
+sealed class GameEventScript.Api.GesTypeReference
+  method System.Boolean Equals(GameEventScript.Api.GesTypeReference other)
+  method System.Boolean Equals(System.Object obj)
+  method System.Int32 GetHashCode()
+  method System.String ToString()
+  method static GameEventScript.Api.GesTypeReference Parse(System.String text)
+  property GameEventScript.Api.GesQuantityUnit Unit { get }
+  property GameEventScript.Api.GesTypeReferenceKind Kind { get }
+  property System.String Name { get }
+  property System.String Projection { get }
+  property System.String Text { get }
+enum GameEventScript.Api.GesTypeReferenceKind
+  enum-field BuiltIn = 0
+  enum-field Custom = 1
+  enum-field Handle = 2
 struct GameEventScript.Api.GesUInt16IndexList
   property System.Int32 Length { get }
   property System.Int32 Start { get }
@@ -2512,6 +2531,7 @@ struct GameEventScript.Runtime.Values.GesValue
   method static GameEventScript.Runtime.Values.GesValue GesRecord(System.String typeName, System.ValueTuple<System.String, GameEventScript.Runtime.Values.GesValue>[] fields)
   method static GameEventScript.Runtime.Values.GesValue GesTag(System.String tag)
   method static GameEventScript.Runtime.Values.GesValue GesText(System.String text)
+  method static GameEventScript.Runtime.Values.GesValue GesType(GameEventScript.Api.GesTypeReference reference)
   method static GameEventScript.Runtime.Values.GesValue GesVector(System.Double x, System.Double y, System.Double z, GameEventScript.Api.GesQuantityUnit unit)
   method static GameEventScript.Runtime.Values.GesValue ParseLiteral(System.String input)
   method static GameEventScript.Runtime.Values.GesValue? ParseLiteralStrict(System.String input)
@@ -2522,6 +2542,7 @@ struct GameEventScript.Runtime.Values.GesValue
   property GameEventScript.Api.GesIntegerRange IntegerRange { get }
   property GameEventScript.Api.GesMessageSignature Handler { get }
   property GameEventScript.Api.GesQuantityUnit ValueUnit { get }
+  property GameEventScript.Api.GesTypeReference TypeReference { get }
   property GameEventScript.Api.IGesExternalValue ExternalValue { get }
   property GameEventScript.Runtime.Values.GesValue Item { get }
   property System.Boolean HasUnit { get }

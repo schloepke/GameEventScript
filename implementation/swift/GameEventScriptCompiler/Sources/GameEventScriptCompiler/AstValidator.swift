@@ -377,7 +377,7 @@ final class GesAstValidator {
 
     // A built-in constructor type or a quantity with a known unit.
     static func builtinConstructorType(_ type: String) -> Bool {
-        ["nothing", "tag", "text", "percentage", "vector", "point", "boolean", "number", "numeric", "series", "list", "range", "message", "handler", "map", "dice", "bytes"].contains(type)
+        ["nothing", "tag", "text", "percentage", "vector", "point", "boolean", "number", "numeric", "series", "list", "range", "message", "handler", "type", "map", "dice", "bytes"].contains(type)
             || type.hasPrefix("quantity:") && GesCompilerSupport.quantityUnit(String(type.dropFirst(9))) != nil
     }
 
@@ -554,7 +554,7 @@ final class GesAstValidator {
         case .name, .handler, .member, .map, .generated: namedReferences(e, types)
         case .store, .storeRead: storeReferences(e, types)
         case .call, .message, .constructor: argumentReferences(e, types)
-        case .predicate, .send, .watch, .cancel, .subscribe, .intrinsic, .seeded, .check, .cast: checkedOperands(e, types)
+        case .predicate, .send, .watch, .cancel, .subscribe, .intrinsic, .seeded, .check, .signatureCheck, .cast, .typeValue: checkedOperands(e, types)
         case .choice: choiceReferences(e, types)
         case .selector: selectorReferences(e, types)
         }
@@ -747,6 +747,14 @@ final class GesAstValidator {
         case .check(let value, let type):
             if GesHandleTypeNames.isHandleType(type) { handleTypeName(type, e.location) }
             expression(value, types)
+        case .signatureCheck(let value, _, _): expression(value, types)
+        // A type value names a type without constructing it; only a handle type must be declared.
+        case .typeValue(let type):
+            if GesTypeValueNames.referenceText(type) == nil {
+                report("validate.invalidTypeConstructor", e.location, symbol: type, kind: .type, message: "':Type' holds a built-in, record, schema, external or handle type, not '\(type)'.")
+            } else if GesHandleTypeNames.isHandleType(type) {
+                handleTypeName(type, e.location)
+            }
         case .cast(let value, let type):
             if type == "record" { report("validate.invalidTypeConstructor", e.location, symbol: "record", kind: .type, message: "':Record' is no cast target; use ':Record(type, fields)' to build a Record.") }
             // A handle has no constructor and no cast; only parameter and field types check handles (specs/Language.md#handles).

@@ -20,6 +20,7 @@ internal static partial class GesCompiler
             "LoadFloat" when line.Operands.Count == 3 => "wfq",
             "Cast" or "CheckType" => "wry",
             "CastUnit" or "CheckUnit" => "wrq",
+            "CheckSignature" => "wre",
             "CreateSeries" => "wz",
             "RandomPush" => "r",
             "RandomPushConstant" => "i",
@@ -91,6 +92,10 @@ internal static partial class GesCompiler
                 case "LoadFloat" when args.Count == 3: _builder.LoadFloat(registers[0], AssemblyNumber(args[1]), AssemblyUnit(args[2])); break;
                 case "Cast": _builder.Cast(registers[0], registers[1], AssemblyType(args[2])); break;
                 case "CheckType": _builder.CheckType(registers[0], registers[1], AssemblyType(args[2])); break;
+                case "CheckSignature":
+                    if (args[2] is not GesHandlerLiteralExpressionNode signature) throw AssemblyFailure("CheckSignature needs a handler signature such as Example(value).", line.Name);
+                    _builder.CheckSignature(registers[0], registers[1], MessageShape(signature.Message, signature.SignatureLabels));
+                    break;
                 case "CastUnit": _builder.CastUnit(registers[0], registers[1], AssemblyUnit(args[2])); break;
                 case "CheckUnit": _builder.CheckUnit(registers[0], registers[1], AssemblyUnit(args[2])); break;
                 case "CreateSeries": _builder.CreateSeries(registers[0], AssemblySeries(args[1])); break;

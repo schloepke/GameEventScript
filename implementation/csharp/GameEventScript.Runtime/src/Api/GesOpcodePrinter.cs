@@ -247,6 +247,9 @@ internal static class GesOpcodePrinter
             GesBytecodeOpCode.LoadText => [TargetRegister, Text],
             GesBytecodeOpCode.LoadTag => [TargetRegister, Tag],
             GesBytecodeOpCode.LoadHandler => [TargetRegister, MessageShapeList],
+            GesBytecodeOpCode.LoadType => [TargetRegister, TypeName],
+            GesBytecodeOpCode.TypeOf => [TargetRegister, SourceRegister],
+            GesBytecodeOpCode.CheckSignature => [TargetRegister, SourceRegister, MessageShapeList],
             GesBytecodeOpCode.LoadMessage => [TargetRegister, MessageShapeList, ArgumentRegisterList],
 
             GesBytecodeOpCode.StageRegister => [SourceRegister],

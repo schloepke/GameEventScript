@@ -564,6 +564,14 @@ internal sealed class GesDocumentReader
         SkipWhitespace();
         if (builtin is "handler" or "message" && _position < _text.Length && GesText.IsAsciiUpper(_text[_position]))
             return ReadMessageForm(depth + 1, builtin == "handler", formStart, open);
+        if (builtin == "type")
+        {
+            // `:Type(...)` holds one type reference, never a value.
+            if (GesTypeReferenceText.Read(_text, ref _position) is not { } reference) return Fail(Code.InvalidLiteral, formStart);
+            SkipWhitespace();
+            if (_position == _text.Length) return Fail(Code.UnclosedBracket, open);
+            return Consume(')') ? GesDocumentNode.TypeValue(reference.Text) : Fail(Code.InvalidLiteral, formStart);
+        }
         var labels = new List<string>();
         var values = new List<GesDocumentNode>();
         if (_position == _text.Length) return Fail(Code.UnclosedBracket, open);

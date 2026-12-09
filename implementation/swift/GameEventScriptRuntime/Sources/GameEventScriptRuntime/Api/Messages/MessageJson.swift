@@ -252,6 +252,7 @@ final class GesMessageJsonCodec {
             let signature = value.signatureValue!
             _ = try Self.messageName(.text(signature.name))
             return Self.typed("Handler", [("name", .text(signature.name)), ("labels", .list(signature.parameters.map(GesValue.text)))])
+        case .type: return Self.typed("Type", [("value", .text(value.typeReference!.text))])
         case .message: return Self.typed("Message", [("value", try encodeMessage(value.messageValue!, depth + 1))])
         case .handle: return try encodeHandle(value.handleValue!, depth)
         }
@@ -402,6 +403,12 @@ final class GesMessageJsonCodec {
                 return label
             }
             do { return .handler(try .init(name: Self.messageName(get("name")), parameters: labels)) } catch is GesMessageError { throw GesJson.error() }
+        case "Type":
+            try fields("value")
+            let text = try Self.string(get("value"))
+            // Only the canonical text reads, as for every other value object.
+            guard let parts = GesTypeReferenceText.parse(text), parts.text.unicodeScalars.elementsEqual(text.unicodeScalars) else { throw GesJson.error() }
+            return .type(GesTypeReference.fromParts(parts))
         case "Message":
             try fields("value")
             return .message(try decodeMessage(get("value"), depth + 1))

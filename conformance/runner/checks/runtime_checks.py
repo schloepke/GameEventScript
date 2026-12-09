@@ -84,7 +84,7 @@ def value(raw):
     field = {':Nothing': None, ':Text': 'value', ':Boolean': 'value', ':Number.int64': 'value',
              ':List': 'items', ':Map': 'entries', ':Tag': 'value', ':Dice': 'rolls', ':Bytes': 'value',
              ':Number.binary64': 'value', ':Quantity.int64': 'value', ':Quantity.binary64': 'value', ':Percentage': 'value',
-             ':Handle': 'value'}.get(kind, 'unsupported')
+             ':Handle': 'value', ':Type': 'value'}.get(kind, 'unsupported')
     if field == 'unsupported':
         raise InvalidDocument('Unsupported runtime value type: ' + str(kind))
     fields = ({'type', field} if field else {'type'}) | ({'unit'} if kind.startswith(':Quantity.') else set())
@@ -111,6 +111,10 @@ def value(raw):
         # The canonical text form. Document values keep a ref (~#tag, ~'text') as read; the host boundary rejects it.
         if not isinstance(raw['value'], str) or not re.fullmatch(r'@[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*:.+', raw['value'], re.S):
             raise InvalidDocument('Invalid handle transport')
+    elif kind == ':Type':
+        # The canonical text of the type reference, such as :Quantity(m/s) or @Drone(:View).
+        if not isinstance(raw['value'], str) or not re.fullmatch(r'[:@][A-Z][^\s]*', raw['value']):
+            raise InvalidDocument('Invalid type transport')
     elif kind == ':Bytes':
         if not isinstance(raw['value'], str) or not re.fullmatch(r'(?:[0-9a-f]{2})*', raw['value']):
             raise InvalidDocument('Invalid bytes transport')

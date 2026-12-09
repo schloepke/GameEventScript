@@ -204,6 +204,8 @@ internal sealed class GesMessageJsonCodec
                 for (var i = 0; i < labels.Length; i++)
                     labels[i] = Text(handler.Parameters[i]);
                 return Typed("Handler", ("name", Text(handler.Name)), ("labels", Array(labels)));
+            case GesBytecodeTypeKind.Type:
+                return Typed("Type", ("value", Text((value.TypeReference ?? throw Error()).Text)));
             case Message:
                 return Typed("Message", ("value", EncodeMessage(value.Message ?? throw Error(), depth + 1)));
             case GesBytecodeTypeKind.Handle:
@@ -449,6 +451,15 @@ internal sealed class GesMessageJsonCodec
                     throw Error();
                 }
 
+            case "Type":
+            {
+                Fields(value, "type", "value");
+                var text = String(Get(value, "value"));
+                // Only the canonical text reads, as for every other value object.
+                if (GesTypeReferenceText.Parse(text) is not { } parts || !string.Equals(parts.Text, text, StringComparison.Ordinal))
+                    throw Error();
+                return GesValue.GesType(GesTypeReference.FromParts(parts));
+            }
             case "Message":
                 Fields(value, "type", "value");
                 return GesValue.GesMessage(DecodeMessage(Get(value, "value"), depth + 1));

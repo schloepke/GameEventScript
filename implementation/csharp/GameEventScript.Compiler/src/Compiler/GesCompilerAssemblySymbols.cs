@@ -27,7 +27,7 @@ internal static partial class GesCompiler
                 return (send.Result ? "w" : "") + new string('e', expected - (send.Result ? 1 : 0));
             }
             if (line.Name is not ("Call" or "CallExternal" or "CreateList" or "CreateMap" or "CreateRecord" or "CreateExternalType" or "CreateVector" or "CreatePoint"
-                or "LoadMessage" or "LoadHandler" or "BindHandler" or "ConstructData")) return null;
+                or "LoadMessage" or "LoadHandler" or "LoadType" or "BindHandler" or "ConstructData")) return null;
             if (line.Operands.Count != 2) throw AssemblyFailure("Symbolic instruction requires a destination and a symbolic value.", line.Name);
             var value = line.Operands[1];
             var valid = line.Name switch
@@ -38,6 +38,7 @@ internal static partial class GesCompiler
                 "CreateMap" => value is GesMapLiteralExpressionNode,
                 "LoadMessage" => value is GesMessageLiteralExpressionNode,
                 "LoadHandler" => value is GesHandlerLiteralExpressionNode,
+                "LoadType" => value is GesTypeValueExpressionNode typeValue && GesTypeValueNames.ReferenceText(typeValue.TypeName) is not null,
                 "CreateVector" => value is GesTypeConstructorExpressionNode { TypeName: "vector" } vector && GetSpatialConstructorStageShape(vector.Arguments) is not null,
                 "CreatePoint" => value is GesTypeConstructorExpressionNode { TypeName: "point" } point && GetSpatialConstructorStageShape(point.Arguments) is not null,
                 "CreateRecord" => value is GesTypeConstructorExpressionNode record && module.TypeDefinitions.ContainsKey(record.TypeName),

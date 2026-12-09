@@ -251,7 +251,8 @@ internal enum GesUnaryOperator
     Tan,
     Asin,
     Acos,
-    Atan
+    Atan,
+    TypeOf
 }
 
 internal enum GesIntrinsicFunction
@@ -330,6 +331,7 @@ internal static class GesOperatorText
             GesUnaryOperator.Asin => "asin",
             GesUnaryOperator.Acos => "acos",
             GesUnaryOperator.Atan => "atan",
+            GesUnaryOperator.TypeOf => "type of",
             _ => op.ToString()
         };
 
@@ -440,6 +442,10 @@ internal sealed record GesBinaryExpressionNode(GesExpressionNode Left, GesBinary
 internal sealed record GesPredicateCallExpressionNode(GesExpressionNode? Value, string PredicateName) : GesExpressionNode;
 internal sealed record GesExtensionPredicateExpressionNode(GesExpressionNode Value, string ExtensionName, string FunctionName) : GesExpressionNode;
 internal sealed record GesTypeCheckExpressionNode(GesExpressionNode Value, string TypeName) : GesExpressionNode;
+// `:Type(reference)`: TypeName is the bound type name, such as `quantity:m/s`, `number`, `@Unit` or `Unit`.
+internal sealed record GesTypeValueExpressionNode(string TypeName) : GesExpressionNode;
+// `x is Hit(target, _)`: true for a Message or Handler of exactly this signature; Labels holds `_` for an unlabeled position.
+internal sealed record GesSignatureCheckExpressionNode(GesExpressionNode Value, string Message, IReadOnlyList<string> Labels) : GesExpressionNode;
 internal sealed record GesNothingCheckExpressionNode(GesExpressionNode Value) : GesExpressionNode;
 internal sealed record GesTypeCastExpressionNode(GesExpressionNode Value, string TypeName) : GesExpressionNode;
 internal sealed record GesDiceCountPatternNode(int Count, GesExpressionNode? Face) : GesDicePatternNode;

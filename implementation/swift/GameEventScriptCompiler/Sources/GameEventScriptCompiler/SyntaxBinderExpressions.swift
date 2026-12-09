@@ -224,6 +224,23 @@ extension GesSyntaxBinder {
             return combined(.binary(op, input, right), input, right, c.previous)
         }
         if c.is(.identifier) { return ranged(.predicate(input, try c.advance().text), input) }
+        if c.is(.message) {
+            // `is Hit` is the empty signature, as `on Ready` is `on Ready()`.
+            let message = try c.advance().text
+            var labels: [String] = []
+            if try c.match(.leftParen) {
+                try c.newlines()
+                if !c.is(.rightParen) {
+                    repeat {
+                        try c.newlines()
+                        labels.append(try c.match(.underscore) ? "_" : try c.identifier())
+                        try c.newlines()
+                    } while try c.match(.comma)
+                }
+                try c.expect(.rightParen)
+            }
+            return ranged(.signatureCheck(input, message, labels), input)
+        }
         // `is value`, optionally followed by `or less` or `or more`.
         let right = try expression(&c)
         try c.newlines()
@@ -247,6 +264,15 @@ extension GesSyntaxBinder {
     func unary(_ unary: GesSyntaxNode) throws -> GesExpression {
         var c = cursor(unary)
         let start = c.current
+        if start.kind == .identifier && start.text == "type" {
+            // `type of x`.
+            _ = try c.advance()
+            try c.newlines()
+            try c.expect(.of)
+            try c.newlines()
+            let value = try expression(&c)
+            return node(.unary(.typeOf, value), start, c.previous)
+        }
         if Self.prefixOperators.contains(start.kind) {
             let op = try c.advance().kind
             // `strict` directly after `parse` is the mode word.
@@ -436,6 +462,12 @@ extension GesSyntaxBinder {
         if type == "series" && (c.is(.fibonacci) || c.is(.factorial)) { return try seriesConstructor(&c, type, constructor.firstToken) }
         if type == "handler" && c.is(.message) { return try handlerConstructor(&c, type, constructor.firstToken) }
         if type == "message" && c.isNode(.messageExpression) { return try messageConstructor(&c, type, constructor.firstToken) }
+        if type == "type" && c.isNode(.typeReference) {
+            let reference = try typeName(c.takeNode())
+            try c.newlines()
+            try c.expect(.rightParen)
+            return node(.typeValue(reference), from: constructor.firstToken, to: c.previousToken)
+        }
         let arguments = try argumentsAfterOpening(&c)
         return node(.constructor(type, arguments), from: constructor.firstToken, to: c.previousToken)
     }

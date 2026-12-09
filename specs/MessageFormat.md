@@ -61,6 +61,7 @@ There are no public Integer/Binary64 value tags.
 | `Range` | `from`, `to`, `step`: unitless numeric Text |
 | `Series` | `kind`: `"fibonacci"` or `"factorial"`; `offset`: nonnegative Int64 numeric Text |
 | `Handler` | `name`: message name; `labels`: ordered argument labels |
+| `Type` | `value`: the canonical text of a [type value](Language.md#type-values), such as `":Quantity(m/s)"` or `"@Drone(:View)"`; any other spelling is invalid. *Since: Unreleased* |
 | `Message` | `value`: message object |
 | `Handle` | `name`: handle type name; `id`: a Number with integer storage and unit `""`, or a Text value object; for a type with a root `name` is that type's name and `id` its root's, and a handle with a part additionally has `part`: like `id`; a keyed handle with a part additionally has `keyed`: `true`; optionally `version`: a Number value object for a revision or a Bytes value object of 20 or 32 bytes; an attached handle's version is its root's, a keyed handle's its own. *Since: Unreleased* |
 

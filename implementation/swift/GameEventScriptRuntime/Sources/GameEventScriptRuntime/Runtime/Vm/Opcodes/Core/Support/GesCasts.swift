@@ -111,6 +111,7 @@ enum GesCasts {
         case .point: value.kind == .point
         case .range: value.kind == .integerRange || value.kind == .floatRange
         case .handler: value.kind == .handler
+        case .type: value.kind == .type
         case .message: value.kind == .message
         case .list: value.kind == .list
         case .dice: value.kind == .dice

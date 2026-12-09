@@ -294,6 +294,10 @@ public enum GesBytecodeTypeKind : byte
     /// Handle of an object outside the host: type, identity and optional version.
     /// </summary>
     Handle = 0x12,
+    /// <summary>
+    /// Type value: a reference to a built-in, custom or handle type.
+    /// </summary>
+    Type = 0x13,
 
     /// <summary>
     /// Ordered immutable value collection.
@@ -906,6 +910,14 @@ public enum GesBytecodeOpCode : byte
     /// Writes the parts of the root handle in <c>X</c> in the store <c>@Name</c> named by <c>TypeOperand</c> as a List of Maps with <c>key</c> and <c>value</c> in key order.
     /// </summary>
     EntriesOfParts = 0x4D,
+    /// <summary>
+    /// Loads the type value whose canonical reference text is the <c>StringIndex</c> constant, such as <c>:Quantity(m)</c>.
+    /// </summary>
+    LoadType = 0x4E,
+    /// <summary>
+    /// Writes the runtime type of <c>X</c>: a type value, the signature of a Message as a Handler, or Nothing for Nothing.
+    /// </summary>
+    TypeOf = 0x4F,
 
     #endregion
 
@@ -1532,6 +1544,11 @@ public enum GesBytecodeOpCode : byte
     /// the operands of <see cref="Subscribe"/>, and writes whether the instance held it to the destination register.
     /// </summary>
     Unsubscribe = 0xF1,
+    /// <summary>
+    /// Writes whether <c>X</c> is a Message or Handler of the signature in the message shape <c>ListIndex</c>, which is
+    /// <c>[messageNameStringIndex, argumentNameStringIndex...]</c>.
+    /// </summary>
+    CheckSignature = 0xF2,
 
     #endregion
 }

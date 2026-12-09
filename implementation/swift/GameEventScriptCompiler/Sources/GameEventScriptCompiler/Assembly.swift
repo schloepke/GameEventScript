@@ -281,7 +281,8 @@ extension GesCompiler {
         if line.name == "Not" && assemblyBooleanOperand(line.operands[1], state) { return "boolean" }
         if ["And", "Or", "Xor", "Implies"].contains(line.name) && assemblyBooleanOperand(line.operands[1], state) && assemblyBooleanOperand(line.operands[2], state) { return "boolean" }
         if [
-            "LoadTrue", "LoadFalse", "LoadNothing", "Equal", "NotEqual", "Less", "Greater", "LessOrEqual", "GreaterOrEqual", "HasValue", "IsEmpty", "CheckInteger", "CheckFractional", "CheckNumeric", "CheckType", "CheckCustomType", "CheckUnit",
+            "LoadTrue", "LoadFalse", "LoadNothing", "Equal", "NotEqual", "Less", "Greater", "LessOrEqual", "GreaterOrEqual", "HasValue", "IsEmpty", "CheckInteger", "CheckFractional", "CheckNumeric", "CheckType", "CheckCustomType", "CheckSignature",
+            "CheckUnit",
             "Contains", "ContainsAny", "ContainsAll", "HasAny", "HasAll", "HasPattern", "StartsWith", "EndsWith",
         ].contains(line.name) {
             return "boolean"

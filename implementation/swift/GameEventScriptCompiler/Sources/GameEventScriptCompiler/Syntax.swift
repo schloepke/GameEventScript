@@ -37,6 +37,8 @@ enum GesUnaryOperator {
     case asin
     case acos
     case atan
+    // `type of x`.
+    case typeOf
     case predicate
 
     // Function-style prefix operator after multi-word forms such as `wrap degree` are resolved.
@@ -186,6 +188,11 @@ final class GesExpression {
         case combined(String, [GesExpression])
         case cast(GesExpression, String)
         case check(GesExpression, String)
+        // `x is Hit(target, _)`: true for a Message or Handler of exactly this signature; the labels hold `_` for an
+        // unlabeled position.
+        case signatureCheck(GesExpression, String, [String])
+        // `:Type(reference)` with the bound type name, such as `quantity:m/s`, `number`, `@Unit` or `Unit`.
+        case typeValue(String)
         case predicate(GesExpression?, String)
         case intrinsic(String, [GesExpression])
         case range(GesExpression, GesExpression, GesExpression?)

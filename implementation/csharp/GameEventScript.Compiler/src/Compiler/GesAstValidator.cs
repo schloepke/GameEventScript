@@ -618,7 +618,10 @@ internal static class GesAstValidator
 
             case GesTagLiteralExpressionNode: return StaticExpressionInfo.Other("tag");
 
+            case GesTypeValueExpressionNode: return StaticExpressionInfo.Other("type");
+
             case GesTypeCheckExpressionNode:
+            case GesSignatureCheckExpressionNode:
             case GesNothingCheckExpressionNode:
             case GesPredicateCallExpressionNode:
             case GesExtensionPredicateExpressionNode: return StaticExpressionInfo.Boolean;
@@ -892,7 +895,7 @@ internal static class GesAstValidator
     {
         return unary.Operator switch
         {
-            GesUnaryOperator.Parse or GesUnaryOperator.ParseStrict => StaticExpressionInfo.Unknown,
+            GesUnaryOperator.Parse or GesUnaryOperator.ParseStrict or GesUnaryOperator.TypeOf => StaticExpressionInfo.Unknown,
             GesUnaryOperator.HasValue or GesUnaryOperator.Empty or GesUnaryOperator.Chance => StaticExpressionInfo.Boolean,
             GesUnaryOperator.Abs => ClassifyUnitPreserving(unary.Operand, vectorMagnitude: true, callables, typeDefinitions, declaredTypes, callableResults),
             GesUnaryOperator.Floor or GesUnaryOperator.Ceil or GesUnaryOperator.Truncate or
@@ -1186,6 +1189,15 @@ internal static class GesAstValidator
                     continue;
 
                 case GesNothingCheckExpressionNode nothingCheck: expression = nothingCheck.Value; continue;
+                case GesSignatureCheckExpressionNode signatureCheck: expression = signatureCheck.Value; continue;
+
+                case GesTypeValueExpressionNode typeValue:
+                    // A type value names a type without constructing it; only a handle type must be declared.
+                    if (GesTypeValueNames.ReferenceText(typeValue.TypeName) is null)
+                        errors.Add(parsedScriptContext, $"':Type' holds a built-in, record, schema, external or handle type, not '{typeValue.TypeName}'.", typeValue.TypeName, GesDiagnosticSymbolKind.Type,
+                            GesDiagnosticCodes.ValidateInvalidTypeConstructor, typeValue);
+                    else if (GesHandleTypeNames.IsHandleType(typeValue.TypeName)) ValidateHandleTypeName(parsedScriptContext, typeValue.TypeName, callables.HandleTypes, errors, typeValue);
+                    return;
 
                 case GesTypeCastExpressionNode typeCast:
                     if (typeCast.TypeName == "record")
@@ -1939,7 +1951,7 @@ internal static class GesAstValidator
     private static bool IsBuiltinConstructorType(string typeName)
         => typeName is "nothing" or "tag" or "text" or "percentage" or
             "vector" or "point" or "boolean" or "number" or "numeric" or "series" or
-            "list" or "range" or "message" or "handler" or "map" or "dice" or "bytes" ||
+            "list" or "range" or "message" or "handler" or "type" or "map" or "dice" or "bytes" ||
             GesQuantityUnits.ParseQuantityTypeName(typeName) is not null;
 
     private static bool IsKnownType(string typeName, IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions)

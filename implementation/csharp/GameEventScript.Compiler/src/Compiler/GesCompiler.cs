@@ -702,6 +702,11 @@ internal static partial class GesCompiler
                 case GesExtensionPredicateExpressionNode extensionPredicate: EmitExtensionPredicateInto(extensionPredicate, destination, context, state); return true;
                 case GesTypeCheckExpressionNode check: EmitCheckInto(destination, EmitExpressionForRead(check.Value, context, state), check.TypeName); return true;
                 case GesNothingCheckExpressionNode check: EmitCheckInto(destination, EmitExpressionForRead(check.Value, context, state), "nothing"); return true;
+                case GesSignatureCheckExpressionNode check: _builder.CheckSignature(destination, EmitExpressionForRead(check.Value, context, state), MessageShape(check.Message, check.Labels)); return true;
+                case GesTypeValueExpressionNode typeValue:
+                    _builder.LoadType(destination, GesTypeValueNames.ReferenceText(typeValue.TypeName)
+                        ?? throw CompileFailure(GesDiagnosticCodes.CompileUnsupportedConstruct, $"':Type' cannot hold '{typeValue.TypeName}'."));
+                    return true;
                 case GesTypeConstructorExpressionNode constructor: EmitTypeConstructorInto(constructor, destination, context, state); return true;
                 case GesMemberAccessExpressionNode member: EmitMemberAccessInto(member, destination, context, state); return true;
                 case GesCombinedCollectionExpressionNode combined: EmitCombinedCollection(destination, combined, context, state); return true;
@@ -2346,6 +2351,7 @@ internal static partial class GesCompiler
                 case GesUnaryOperator.Asin: _builder.Asin(destination, operand); return;
                 case GesUnaryOperator.Acos: _builder.Acos(destination, operand); return;
                 case GesUnaryOperator.Atan: _builder.Atan(destination, operand); return;
+                case GesUnaryOperator.TypeOf: _builder.TypeOf(destination, operand); return;
                 default: throw CompileFailure(GesDiagnosticCodes.CompileUnsupportedConstruct, $"GameEventScript binary compiler does not support unary operator '{operation.ToSourceText()}'.");
             }
         }
@@ -2558,6 +2564,7 @@ internal static partial class GesCompiler
                 "range" => GesBytecodeTypeKind.Range,
                 "message" => GesBytecodeTypeKind.Message,
                 "handler" => GesBytecodeTypeKind.Handler,
+                "type" => GesBytecodeTypeKind.Type,
                 "map" => GesBytecodeTypeKind.Map,
                 "dice" => GesBytecodeTypeKind.Dice,
                 "bytes" => GesBytecodeTypeKind.Bytes,

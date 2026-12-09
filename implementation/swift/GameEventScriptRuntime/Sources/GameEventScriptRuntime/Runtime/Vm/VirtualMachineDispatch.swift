@@ -313,6 +313,9 @@ extension GesVirtualMachine {
             }
             let signature = try GesMessageSignature(name: text(shape[0]), parameters: shape.dropFirst().map(text))
             if instruction.opcode == .loadHandler { setHandler(d, signature) } else if let message = signature.makeMessage(values(instruction.word2)) { setMessage(d, message) } else { setNothing(d) }
+        case .loadType: executeLoadType(d, instruction.word1)
+        case .typeOf: executeTypeOf(d, x)
+        case .checkSignature: executeCheckSignature(d, x, instruction.word2)
         case .createDice:
             let count = Int(instruction.signedWord1)
             let sides = Int(instruction.signedWord2)

@@ -80,6 +80,7 @@ enum RuntimeValues {
         case ":Text": return try .text(node.text("value"))
         case ":Tag": return try .tag(node.text("value"))
         case ":Handle": return .handle(try GesHandle(parsing: node.text("value")))
+        case ":Type": return .type(try GesTypeReference(parsing: node.text("value")))
         case ":Vector": return try .vector(x: parseNumber(node.text("x")), y: parseNumber(node.text("y")), z: parseNumber(node.text("z")), unit: unit)
         case ":Point": return try .point(x: parseNumber(node.text("x")), y: parseNumber(node.text("y")), z: parseNumber(node.text("z")), unit: unit)
         case ":List":
@@ -179,6 +180,7 @@ extension RuntimeValues {
         case .boolean: return ["type": ":Boolean", "value": value.asBoolean ? "true" : "false"]
         case .text, .tag: return ["type": value.valueKind == .text ? ":Text" : ":Tag", "value": value.textValue ?? ""]
         case .handle: return ["type": ":Handle", "value": value.handleValue!.description]
+        case .type: return ["type": ":Type", "value": value.typeReference!.text]
         case .integer, .float:
             result = ["type": (value.unit == .none ? ":Number." : ":Quantity.") + (value.valueKind == .integer ? "int64" : "binary64"), "value": value.valueKind == .integer ? String(value.integerValue!) : numberText(value.asNumber)]
         case .percentage: return ["type": ":Percentage", "value": numberText(value.asNumber)]

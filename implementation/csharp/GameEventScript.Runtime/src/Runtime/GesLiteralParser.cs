@@ -156,6 +156,13 @@ internal struct GesLiteralParser
         SkipWhitespace();
         if (builtin is "handler" or "message" && _position < _text.Length && GesText.IsAsciiUpper(_text[_position]))
             return ReadMessageForm(depth + 1, builtin == "handler", formStart);
+        if (builtin == "type")
+        {
+            // `:Type(...)` holds one type reference, never a value.
+            if (GesTypeReferenceText.Read(_text, ref _position) is not { } reference) return null;
+            SkipWhitespace();
+            return Consume(')') ? GesValue.GesType(GesTypeReference.FromParts(reference)) : null;
+        }
         var labels = new List<string>();
         // Labels are checked through a set: a form may hold up to MaxLiteralItems of them.
         var seen = new HashSet<string>(StringComparer.Ordinal);

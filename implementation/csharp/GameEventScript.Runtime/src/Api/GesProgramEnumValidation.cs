@@ -8,9 +8,9 @@ namespace GameEventScript.Api;
 internal static class GesProgramEnumValidation
 {
     internal static bool IsDefined(GesBytecodeOpCode value)
-        => (byte)value <= (byte)GesBytecodeOpCode.EntriesOfParts
+        => (byte)value <= (byte)GesBytecodeOpCode.TypeOf
             || (byte)value >= (byte)GesBytecodeOpCode.Or && (byte)value <= (byte)GesBytecodeOpCode.AngleBetween3D
-            || (byte)value >= (byte)GesBytecodeOpCode.TakeFirst && (byte)value <= (byte)GesBytecodeOpCode.Unsubscribe;
+            || (byte)value >= (byte)GesBytecodeOpCode.TakeFirst && (byte)value <= (byte)GesBytecodeOpCode.CheckSignature;
 
     internal static bool IsDefined(GesBinaryBindKind value)
         => value is GesBinaryBindKind.MessageHandler
@@ -42,6 +42,7 @@ internal static class GesProgramEnumValidation
             or GesBytecodeTypeKind.Bytes
             or GesBytecodeTypeKind.Handler
             or GesBytecodeTypeKind.Message
+            or GesBytecodeTypeKind.Type
             or GesBytecodeTypeKind.List
             or GesBytecodeTypeKind.Dice
             or GesBytecodeTypeKind.Map

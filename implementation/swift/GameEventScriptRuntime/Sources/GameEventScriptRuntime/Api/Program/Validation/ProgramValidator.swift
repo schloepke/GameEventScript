@@ -283,6 +283,11 @@ enum GesProgramValidator {
                 {
                     throw failure(.invalidOperand, 16, index)
                 }
+            } else if operand == .typeName && i.opcode == .loadType {
+                if Int(i.word1) >= p.stringConstants.count { throw failure(.invalidStringIndex, 16, index) }
+                // A type value is stored as its canonical reference text, such as `:Quantity(m)` or `@Unit`.
+                let reference = p.stringConstants[Int(i.word1)]
+                guard let parts = GesTypeReferenceText.parse(reference), parts.text.unicodeScalars.elementsEqual(reference.unicodeScalars) else { throw failure(.invalidOperand, 16, index) }
             } else if operand.isString {
                 let stringIndex = operand == .customTypeName ? i.word2 : i.word1
                 if Int(stringIndex) >= p.stringConstants.count { throw failure(.invalidStringIndex, 16, index) }
@@ -361,7 +366,9 @@ enum GesProgramValidator {
             let type = p.stringConstants[Int(i.word1)]
             if p.uint16IndexLists[Int(i.a)].count > GesLiteralForms.maxParameters { throw failure(.invalidOperand, 16, index) }
             let labels = p.uint16IndexLists[Int(i.a)].map { p.stringConstants[Int($0)] }
-            if type == "vector" || type == "point" || !GesLiteralForms.types.contains(type) || GesLiteralForms.positions(type, labels) == nil || labels.count != p.uint16IndexLists[Int(i.word2)].count { throw failure(.invalidOperand, 16, index) }
+            if type == "vector" || type == "point" || type == "type" || !GesLiteralForms.types.contains(type) || GesLiteralForms.positions(type, labels) == nil || labels.count != p.uint16IndexLists[Int(i.word2)].count {
+                throw failure(.invalidOperand, 16, index)
+            }
         }
     }
 

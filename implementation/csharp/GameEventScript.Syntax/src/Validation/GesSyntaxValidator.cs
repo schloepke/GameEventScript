@@ -958,6 +958,13 @@ internal static class GesSyntaxValidator
                 return;
             }
 
+            if (typeName == "type" && Child(node, NodeKind.TypeReference) is { } reference)
+            {
+                // A type value names a type and evaluates nothing.
+                if (validate && Text(reference.FirstToken)[0] == ':') RemovedType(GesText.CanonicalTypeName(Text(reference.FirstToken)[1..]), Range(node));
+                return;
+            }
+
             if (!validate)
             {
                 Elements(node, scope, false, shadow);
@@ -972,7 +979,15 @@ internal static class GesSyntaxValidator
             if (validate)
             {
                 var target = OwnToken(node, GesSyntaxRole.PredicateTarget);
-                if (target >= 0)
+                var message = OwnToken(node, GesSyntaxRole.MessageName);
+                if (message >= 0)
+                {
+                    // `is Hit(target, _)` checks the names of a handler literal.
+                    var parameters = new List<(GesSyntaxNode, int, bool, bool)>();
+                    foreach (var name in OwnTokens(node, GesSyntaxRole.Parameter)) parameters.Add((node, name, true, false));
+                    HandlerLiteral(Text(message), (message, message), parameters, ranged: false);
+                }
+                else if (target >= 0)
                 {
                     var name = Text(target);
                     if (!GesText.IsCallableName(name)) Report(InvalidIdentifierCase, $"Predicate test target '{name}' must use identifier casing (start lowercase)", name, GesSyntaxSymbolKind.Predicate, Range(node));

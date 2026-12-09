@@ -23,6 +23,7 @@ extension GesCompiler {
         "JumpIfNothing": (.jumpIfNothing, "rl", [1, 2]),
         "CastCustom": (.castCustom, "wrt", [0, 1, 2]),
         "ParseLiteral": (.parseLiteral, "wr", [0, 1]),
+        "TypeOf": (.typeOf, "wr", [0, 1]),
         "CastNumeric": (.castNumeric, "wr", [0, 1]),
         "CheckCustomType": (.checkCustomType, "wrt", [0, 1, 2]),
         "CountStore": (.countStore, "wt", [0, 2]),

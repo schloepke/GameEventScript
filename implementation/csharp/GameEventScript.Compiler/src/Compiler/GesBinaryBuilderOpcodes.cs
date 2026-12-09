@@ -111,6 +111,13 @@ internal sealed partial class GesBinaryBuilder
 
     public GesBinaryBuilder LoadHandler(GesRegisterRef destination, IReadOnlyList<string> shape) => AddOpcode(GesBytecodeOpCode.LoadHandler, dst: GesOperand.Register(destination), y: GesOperand.TextList(shape));
 
+    public GesBinaryBuilder LoadType(GesRegisterRef destination, string reference) => AddOpcode(GesBytecodeOpCode.LoadType, dst: GesOperand.Register(destination), x: GesOperand.Text(reference));
+
+    public GesBinaryBuilder TypeOf(GesRegisterRef destination, GesRegisterRef source) => AddOpcode(GesBytecodeOpCode.TypeOf, dst: GesOperand.Register(destination), x: GesOperand.Register(source));
+
+    public GesBinaryBuilder CheckSignature(GesRegisterRef destination, GesRegisterRef source, IReadOnlyList<string> shape)
+        => AddOpcode(GesBytecodeOpCode.CheckSignature, dst: GesOperand.Register(destination), x: GesOperand.Register(source), y: GesOperand.TextList(shape));
+
     public GesBinaryBuilder LoadMessage(GesRegisterRef destination, IReadOnlyList<string> shape, IReadOnlyList<GesRegisterRef> arguments)
         => AddOpcode(GesBytecodeOpCode.LoadMessage, dst: GesOperand.Register(destination), x: GesOperand.TextList(shape), y: GesOperand.RegisterList(arguments));
 

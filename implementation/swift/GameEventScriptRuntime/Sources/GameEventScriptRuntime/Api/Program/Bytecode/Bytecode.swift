@@ -231,6 +231,10 @@ public enum GesBytecodeOpCode: UInt8, Sendable, CaseIterable {
     case `valuesOfParts` = 0x4C
     /// Writes the parts of the root handle in `X` in the store `@Name` named by `TypeOperand` as a List of Maps with `key` and `value` in key order.
     case `entriesOfParts` = 0x4D
+    /// Loads the type value whose canonical reference text is the `StringIndex` constant, such as `:Quantity(m)`.
+    case `loadType` = 0x4E
+    /// Writes the runtime type of `X`: a type value, the signature of a Message as a Handler, or Nothing for Nothing.
+    case `typeOf` = 0x4F
     /// Tri-state boolean combine.
     case `or` = 0x50
     /// Tri-state boolean combine.
@@ -562,6 +566,9 @@ public enum GesBytecodeOpCode: UInt8, Sendable, CaseIterable {
     /// Ends the running instance's subscription to a store, a root's parts or an entry and stores whether it held one in
     /// the destination register; AU selects the entry, store or root form.
     case unsubscribe = 0xF1
+    /// Writes whether `X` is a Message or Handler of the signature in the message shape `ListIndex`, which is
+    /// `[messageNameStringIndex, argumentNameStringIndex...]`.
+    case checkSignature = 0xF2
 }
 
 /// The condition of an `emitOn` or `publishOn` instruction, in bits 0 to 3 of its DU word.
@@ -705,6 +712,8 @@ public enum GesBytecodeTypeKind: UInt16, Sendable, CaseIterable {
     case `message` = 0x11
     /// Handle of an object outside the host: type, identity and optional version.
     case `handle` = 0x12
+    /// Type value: a reference to a built-in, custom or handle type.
+    case `type` = 0x13
     /// Ordered immutable value collection.
     case `list` = 0x20
     /// Descending Int32 dice rolls.

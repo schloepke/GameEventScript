@@ -211,6 +211,7 @@ internal sealed class GesValidationErrors
             GesTypeCastExpressionNode cast => FindNodeInExpression(cast.Value, symbol),
             GesTypeCheckExpressionNode check => FindNodeInExpression(check.Value, symbol),
             GesNothingCheckExpressionNode check => FindNodeInExpression(check.Value, symbol),
+            GesSignatureCheckExpressionNode check => FindNodeInExpression(check.Value, symbol),
             GesPredicateCallExpressionNode predicateCall => predicateCall.Value is null ? null : FindNodeInExpression(predicateCall.Value, symbol),
             GesExtensionPredicateExpressionNode extensionPredicate => FindNodeInExpression(extensionPredicate.Value, symbol),
             GesMemberAccessExpressionNode member => FindNodeInExpression(member.Target, symbol),

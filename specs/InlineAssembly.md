@@ -285,6 +285,8 @@ initialization, context, effect and resource checks.
 | `KeysOfParts` | Symbolic text pool reference |
 | `ValuesOfParts` | Symbolic text pool reference |
 | `EntriesOfParts` | Symbolic text pool reference |
+| `LoadType` | Symbolic expansion |
+| `TypeOf` | Direct; typed operands |
 | `Or` | Direct; typed operands |
 | `And` | Direct; typed operands |
 | `Xor` | Direct; typed operands |
@@ -429,6 +431,7 @@ initialization, context, effect and resource checks.
 | `PublishOn` | Symbolic expansion |
 | `Subscribe` | Direct; typed operands |
 | `Unsubscribe` | Direct; typed operands |
+| `CheckSignature` | Symbolic expansion |
 
 Inventory: 214 defined opcodes; reserved numeric values are forbidden.
 The [experimental range 0xF8..0xFF](Bytecode.md#experimental-opcode-reservation)
@@ -454,6 +457,8 @@ Instruction names are case-sensitive. Immediate integers are range-checked.
 | `CreatePoint result, :Point(x: first, y: second)` | Construct a point with ordered components |
 | `ConstructData result, :Record('Sample', fields)` | Use an explicit data constructor |
 | `LoadHandler result, Example(value)` | Intern a handler signature |
+| `LoadType result, :Type(:Quantity(m))` | Load a type value |
+| `CheckSignature result, value, Example(value)` | Test a Message or Handler against a handler signature |
 | `LoadMessage result, Example(value: input)` | Construct a message value |
 | `emit Example(value: input) with #tag` | Ordinary statement send, including ordered tags |
 | `publish Example(value: input)` | Ordinary publication |

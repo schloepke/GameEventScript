@@ -56,11 +56,12 @@ extension GesCompiler {
             if count != line.operands.count { throw assemblyFailure(line.location, "Incorrect send operand count.", line.name) }
             return (send.result ? "w" : "") + String(repeating: "e", count: count - (send.result ? 1 : 0))
         }
-        if ["Call", "CallExternal", "CreateList", "CreateMap", "CreateRecord", "CreateExternalType", "CreateVector", "CreatePoint", "LoadMessage", "LoadHandler", "BindHandler", "ConstructData"].contains(line.name) {
+        if ["Call", "CallExternal", "CreateList", "CreateMap", "CreateRecord", "CreateExternalType", "CreateVector", "CreatePoint", "LoadMessage", "LoadHandler", "LoadType", "BindHandler", "ConstructData"].contains(line.name) {
             if line.operands.count != 2 { throw assemblyFailure(line.location, "Symbolic instruction requires a destination and value.", line.name) }
             let valid: Bool
             switch (line.name, line.operands[1].kind) {
             case ("Call", .call), ("BindHandler", .call), ("CallExternal", .extensionCall), ("CreateList", .list), ("CreateMap", .map), ("LoadMessage", .message), ("LoadHandler", .handler): valid = true
+            case ("LoadType", .typeValue(let type)): valid = GesTypeValueNames.referenceText(type) != nil
             case ("CreateVector", .constructor(let type, _)): valid = type == "vector"
             case ("CreatePoint", .constructor(let type, _)): valid = type == "point"
             case ("CreateRecord", .constructor(let type, _)): valid = records[type] != nil
@@ -81,6 +82,7 @@ extension GesCompiler {
         case "LoadFloat" where line.operands.count == 3: return "wfq"
         case "Cast", "CheckType": return "wry"
         case "CastUnit", "CheckUnit": return "wrq"
+        case "CheckSignature": return "wre"
         case "CreateSeries": return "wz"
         case "RandomPush": return "r"
         case "RandomPushConstant": return "i"
@@ -160,7 +162,7 @@ extension GesCompiler {
             try statements([.init(kind: .publish(line.name == "publish", line.operands[0], Array(line.operands.dropFirst())), location: line.location)], r, scope)
             return true
         }
-        if ["Call", "CallExternal", "CreateList", "CreateMap", "CreateRecord", "CreateExternalType", "CreateVector", "CreatePoint", "LoadMessage", "LoadHandler", "BindHandler", "ConstructData"].contains(line.name) {
+        if ["Call", "CallExternal", "CreateList", "CreateMap", "CreateRecord", "CreateExternalType", "CreateVector", "CreatePoint", "LoadMessage", "LoadHandler", "LoadType", "BindHandler", "ConstructData"].contains(line.name) {
             if line.name == "Call", case .call(let name, let args) = line.operands[1].kind {
                 let key = callableSignature(name, args.map(\.label))
                 guard let definition = definitions[key] else { throw compileError("compile.unresolvedSymbol", line.location, symbol: name, phase: .compile) }
@@ -251,6 +253,9 @@ extension GesCompiler {
         case "LoadInteger" where args.count == 3: r.emit(.loadInteger, regs[0], payload: UInt64(bitPattern: try assemblyInteger(args[1])), flags: try assemblyUnit(args[2]))
         case "LoadFloat" where args.count == 3: r.emit(.loadFloat, regs[0], payload: try assemblyNumber(args[1]).bitPattern, flags: try assemblyUnit(args[2]))
         case "Cast", "CheckType": r.emit(line.name == "Cast" ? .cast : .checkType, regs[0], regs[1], try assemblyType(args[2]))
+        case "CheckSignature":
+            guard case .handler(let name, let parameters) = args[2].kind else { throw assemblyFailure(line.location, "CheckSignature needs a handler signature such as Example(value).", line.name) }
+            r.emit(.checkSignature, regs[0], regs[1], builder.textList([name] + parameters.map(\.label)))
         case "CastUnit", "CheckUnit": r.emit(line.name == "CastUnit" ? .castUnit : .checkUnit, regs[0], regs[1], flags: try assemblyUnit(args[2]))
         case "CreateSeries": r.emit(.createSeries, regs[0], 0, try assemblySeries(args[1]))
         case "RandomPush": r.emit(.randomPush, 0, regs[0])

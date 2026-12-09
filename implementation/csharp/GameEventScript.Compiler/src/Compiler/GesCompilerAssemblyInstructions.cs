@@ -24,7 +24,7 @@ internal static partial class GesCompiler
             "JumpIfTrue" or "JumpIfFalse" or "JumpIfNotTrue" or "JumpIfNothing" => "rl",
             "CastCustom" or "CheckCustomType" or "CountParts" or "KeysOfParts" or "ValuesOfParts" or "EntriesOfParts" => "wrt",
             "CountStore" or "KeysOfStore" or "ValuesOfStore" or "EntriesOfStore" => "wt",
-            "ParseLiteral" or "CastNumeric" or "CheckNumeric" or "CheckInteger" or "CheckFractional" or "Move" or "HasValue" or "IsEmpty" or "Not" or "Negate" or "Abs" or "LogN" or "Chance" or "Exp" or "Floor" or "Ceil" or "Truncate" or
+            "ParseLiteral" or "TypeOf" or "CastNumeric" or "CheckNumeric" or "CheckInteger" or "CheckFractional" or "Move" or "HasValue" or "IsEmpty" or "Not" or "Negate" or "Abs" or "LogN" or "Chance" or "Exp" or "Floor" or "Ceil" or "Truncate" or
                 "RoundHalfEven" or "RoundHalfUp" or "RoundHalfDown" or "DegreeToRadians" or "DegreeFromRadians" or "WrapDegree" or "Sin" or "Cos" or "Tan" or "Asin" or "Acos" or "Atan" or "LengthSquared" or "Normalize" or "OneRandom" or
                 "Count" or "HasAny" or "HasAll" or "KeysOfMap" or "ValuesOfMap" or "EntriesOfMap" or "First" or "Last" or "Single" or "IteratorCreate" or "Distinct" or "SortAscending" or "SortDescending" or "Reverse" or "Shuffle" or
                 "ListBuilderFinish" or "MapBuilderFinish" or "DistinctBuilderFinish" or "GroupBuilderFinish" or "OrderBuilderFinishAscending" or "OrderBuilderFinishDescending" => "wr",
@@ -63,6 +63,7 @@ internal static partial class GesCompiler
                 case "JumpIfNothing": _builder.JumpIfNothing(registers[0], labels[AssemblyName(operands[1])]); break;
                 case "CastCustom": _builder.CastCustom(registers[0], registers[1], AssemblyText(operands[2])); break;
                 case "ParseLiteral": _builder.ParseLiteral(registers[0], registers[1]); break;
+                case "TypeOf": _builder.TypeOf(registers[0], registers[1]); break;
                 case "CastNumeric": _builder.CastNumeric(registers[0], registers[1]); break;
                 case "CheckCustomType": _builder.CheckCustomType(registers[0], registers[1], AssemblyText(operands[2])); break;
                 case "CountStore": AssemblyStoreRead(GameEventScript.Api.GesBytecodeOpCode.CountStore, registers[0], null, AssemblyText(operands[1])); break;

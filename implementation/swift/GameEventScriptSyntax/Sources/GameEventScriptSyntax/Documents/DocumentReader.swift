@@ -507,6 +507,7 @@
         let formStart = position
         if depth >= 64 { return setLimit("MaxLiteralDepth", 64, formStart) }
         guard let head = typedHead(formStart) else { return nil }
+        if head.type == "type" { return typeValueForm(head, formStart: formStart) }
         switch head.form {
         case .data: return typedArguments(depth: depth + 1, head, formStart: formStart)
         case .handler: return handlerForm(formStart: formStart, outerOpen: head.open)
@@ -541,6 +542,14 @@
             form = type == "handler" ? .handler : .message
         }
         return TypedHead(type: type, open: open, form: form)
+    }
+
+    // `:Type(...)` holds one type reference, never a value.
+    private mutating func typeValueForm(_ head: TypedHead, formStart: Int) -> GesDocumentNode? {
+        guard let reference = GesTypeReferenceText.read(bytes, &position) else { return fail(Code.invalidLiteral, formStart) }
+        whitespace()
+        if position == bytes.count { return fail(Code.unclosedBracket, head.open) }
+        return consume(41) ? .typeValue(reference.text) : fail(Code.invalidLiteral, formStart)
     }
 
     private mutating func typedArguments(depth: Int, _ head: TypedHead, formStart: Int) -> GesDocumentNode? {

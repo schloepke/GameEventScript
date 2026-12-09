@@ -348,6 +348,9 @@ enum Validation {
             } else if type == ":Handle" {
                 try fields(input, ["type", "value"])
                 try RuntimeValues.checkHandle(input.text("value"))
+            } else if type == ":Type" {
+                try fields(input, ["type", "value"])
+                _ = try RuntimeValues.decode(input)
             } else if type == ":Message" {
                 try fields(input, ["type", "message"])
                 try message(input.required("message"))

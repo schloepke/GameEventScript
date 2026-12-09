@@ -43,6 +43,8 @@ enum GesValueKind: Hashable {
     case handle
     /// Message-handler signature.
     case handler
+    /// Type value: a reference to a built-in, custom or handle type.
+    case type
     /// Lazy built-in numeric series.
     case series
     /// A host-provided external value.
@@ -179,6 +181,7 @@ public struct GesValue: Hashable, CustomStringConvertible {
         case .message: .message
         case .handle: .handle
         case .handler: .handler
+        case .type: .type
         case .series: .series
         }
     }
@@ -394,6 +397,8 @@ public struct GesValue: Hashable, CustomStringConvertible {
     }
 
     mutating func setHandler(_ value: GesMessageSignature) { setObject(.handler, value.storage) }
+
+    mutating func setTypeReference(_ value: GesValueObject<GesTypeReference>) { setObject(.type, value) }
 
     // Safety: `GesHandle` is a public final native Swift class and so cannot derive from the internal payload base.
     // Its reference is stored reinterpreted as that base: native retain and release act on the object's own header and
@@ -640,6 +645,13 @@ public struct GesValue: Hashable, CustomStringConvertible {
         return result
     }
 
+    /// Wraps a type reference as a type value.
+    public static func type(_ reference: GesTypeReference) -> Self {
+        var result = Self()
+        result.setTypeReference(GesValueObject(reference))
+        return result
+    }
+
     /// Wraps a built-in series descriptor without evaluating terms.
     @_spi(Compiler) public static func series(_ value: GesSeriesValue) -> Self {
         var result = Self()
@@ -793,6 +805,8 @@ public struct GesValue: Hashable, CustomStringConvertible {
     public var handleValue: GesHandle? { kind == .handle ? unsafeBitCast(object.unsafelyUnwrapped, to: GesHandle.self) : nil }
     /// Stored Handler signature, or nil for other kinds.
     public var signatureValue: GesMessageSignature? { kind == .handler ? .init(storage: unsafeDowncast(object!, to: GesSignatureStorage.self)) : nil }
+    /// Type reference of a type value, or nil for other kinds.
+    public var typeReference: GesTypeReference? { kind == .type ? payload(GesTypeReference.self) : nil }
     /// Stored series descriptor, or nil for other kinds.
     @_spi(Compiler) public var seriesValue: GesSeriesValue? { kind == .series ? payload(GesSeriesValue.self) : nil }
 
@@ -814,6 +828,7 @@ public struct GesValue: Hashable, CustomStringConvertible {
         case .message: return a.messageValue == b.messageValue
         case .handle: return a.handleValue! == b.handleValue!
         case .handler: return a.signatureValue == b.signatureValue
+        case .type: return a.typeReference == b.typeReference
         case .series: return a.seriesValue == b.seriesValue
         case .external: return a.externalStorage == b.externalStorage
         }
@@ -840,6 +855,7 @@ public struct GesValue: Hashable, CustomStringConvertible {
         case .message: hasher.combine(messageValue!)
         case .handle: hasher.combine(handleValue!)
         case .handler: hasher.combine(signatureValue!)
+        case .type: hasher.combine(typeReference!)
         case .series: hasher.combine(seriesValue!)
         case .external: hasher.combine(externalStorage!)
         }
@@ -916,6 +932,7 @@ public struct GesValue: Hashable, CustomStringConvertible {
         case .handler:
             let value = signatureValue!
             return ":Handler(" + value.signatureId.split(separator: ",", omittingEmptySubsequences: false).joined(separator: ", ") + ")"
+        case .type: return ":Type(" + typeReference!.text + ")"
         case .series:
             let value = seriesValue!
             return ":Series(\(value.signatureID), offset: \(value.offset))"

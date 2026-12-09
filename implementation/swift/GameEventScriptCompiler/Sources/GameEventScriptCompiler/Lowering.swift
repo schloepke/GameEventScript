@@ -207,11 +207,11 @@ extension GesCompiler {
         if try scalarLiteral(e, d, r) { return d }
         switch e.kind {
         case .name, .constant: break
-        case .assembly, .literal, .handler, .dice, .series: try leafExpression(e, d, r, scope)
+        case .assembly, .literal, .handler, .typeValue, .dice, .series: try leafExpression(e, d, r, scope)
         case .unary: try unaryExpression(e, d, r, scope)
         case .binary: try binaryExpression(e, d, r, scope)
         case .between: try betweenExpression(e, d, r, scope)
-        case .cast, .check: try castExpression(e, d, r, scope)
+        case .cast, .check, .signatureCheck: try castExpression(e, d, r, scope)
         case .call: try callExpression(e, d, r, scope)
         case .predicate: try predicateExpression(e, d, r, scope)
         case .extensionCall: try extensionCallExpression(e, d, r, scope)
@@ -268,6 +268,9 @@ extension GesCompiler {
         case .assembly(let block): try assembly(block, r, scope, destination: d)
         case .literal(let value): try literal(value, d, r)
         case .handler(let name, let parameters): r.emit(.loadHandler, d, 0, builder.textList([name] + parameters.map(\.label)))
+        case .typeValue(let typeName):
+            guard let reference = GesTypeValueNames.referenceText(typeName) else { throw compileError("compile.unsupportedConstruct", e.location, symbol: typeName, phase: .compile) }
+            r.emit(.loadType, d, builder.text(reference))
         case .dice(let count, let sides):
             if count > Int(Int16.max) || sides > Int(Int16.max) { throw compileError("compile.numericLimitExceeded", e.location, phase: .compile) }
             r.emit(.createDice, d, count, sides)
@@ -377,6 +380,9 @@ extension GesCompiler {
             let source = try expression(value, r, scope)
             try cast(d, source, type, r, stateReads: noteHandleStateCast(value, type, scope))
         case .check(let value, let type): try cast(d, expression(value, r, scope), type, r, check: true)
+        case .signatureCheck(let value, let message, let labels):
+            let source = try expression(value, r, scope)
+            r.emit(.checkSignature, d, source, builder.textList([message] + labels))
         default: preconditionFailure()
         }
     }
@@ -740,6 +746,7 @@ extension GesUnaryOperator {
         case .asin: .asin
         case .acos: .acos
         case .atan: .atan
+        case .typeOf: .typeOf
         case .predicate: .equal
         }
     }

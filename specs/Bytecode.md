@@ -202,6 +202,10 @@ instruction word are encoded by typed load opcodes:
   operand.
 - `LoadHandler` stores a `UShortListPool` message-shape index in `A`. The shape
   list is `[messageNameStringIndex, argumentNameStringIndex...]`.
+- `LoadType` stores a `StringPool` index in the primary `X` operand; the string is
+  the canonical text of a [type value](Language.md#type-values), such as
+  `:Quantity(m/s)` or `@Drone(:View)` (*Since: Unreleased*). The validator rejects
+  any other text.
 
 Constants are concrete. For example `1`, `1.0`, `1m`, and `1s` remain distinct
 loads. Runtime operations and explicit `:Number` casts may normalize finite
@@ -639,6 +643,7 @@ for `pc`-based execution.
 - `LoadText dst stringIndex`
 - `LoadTag dst stringIndex`
 - `LoadHandler dst messageNameIndex namedArgumentLayoutIndex`
+- `LoadType dst referenceStringIndex`
 - `Move dst src`
 - `StageRegister src`
 - `StageNothing`/`StageTrue`/`StageFalse`
@@ -657,11 +662,19 @@ for `pc`-based execution.
 - `CheckNumeric dst src`
 - `CheckInteger dst src`
 - `CheckFractional dst src`
+- `TypeOf dst src`
+- `CheckSignature dst src messageShapeIndex`
 
 `Cast` and `CheckType` use `TypeOperand` as `GesBytecodeTypeKind`. Bytes are
 kind `0x0B`; `Cast :Bytes` converts as [Bytes](Language.md#bytes) defines.
 Handles are kind `0x12` (*Since: Unreleased*); it is no `Cast` or `CheckType` operand, because
 handle types are checked by name with `CheckCustomType`.
+Type values are kind `0x13` (*Since: Unreleased*); `Cast :Type` keeps a type value and
+writes `nothing` for every other value, and `CheckType :Type` tests the kind.
+`TypeOf` writes the [runtime type](Language.md#type-values) of `X`: a type value, the
+signature of a Message as a Handler, or `nothing` for `nothing`. `CheckSignature`
+writes whether `X` is a Message or a Handler whose name and ordered labels equal the
+message shape, with `_` for an unlabeled position.
 Built-in types are direct kind operands. Custom/external record types use
 `CastCustom`/`CheckCustomType` with `TypeOperand` as the type-name `StringPool` index.
 Units are not declared type kinds: unit casts and checks use
@@ -1559,7 +1572,8 @@ nibble is a format convention, not a second runtime dispatch step.
 | 0x4B | `KeysOfParts` | - | result register | `XRegister`=root | `TypeOperand`=handle type string with a root and a part | - | Store read `@X(root)[:keys]`: the List of part handles of one root in key order, `nothing` if the root is no handle of the root type or the resolver does not enumerate. |
 | 0x4C | `ValuesOfParts` | - | result register | `XRegister`=root | `TypeOperand`=handle type string with a root and a part | - | Store read `@X(root)[:values]`: the List of part states of one root in key order, `nothing` if the root is no handle of the root type or the resolver does not enumerate. |
 | 0x4D | `EntriesOfParts` | - | result register | `XRegister`=root | `TypeOperand`=handle type string with a root and a part | - | Store read `@X(root)[:entries]`: the List of `{key, value}` Maps of one root in key order, `nothing` if the root is no handle of the root type or the resolver does not enumerate. |
-| 0x4E..0x4F | reserved | - | - | - | - | - | Reserved tail of Group 1. |
+| 0x4E | `LoadType` | - | result register | `StringIndex`=canonical type reference | - | - | Loads a type value, such as `:Type(:Quantity(m))`. *Since: Unreleased.* |
+| 0x4F | `TypeOf` | - | result register | `XRegister`=source | - | - | Writes the runtime type of `X`: a type value, a Message's signature as a Handler, `nothing` for `nothing`. *Since: Unreleased.* |
 
 ### Group 2 - Boolean Algebra, Comparison, Math And Random
 
@@ -1775,14 +1789,15 @@ remain protection limits, not additional optimizer-observable effects.
 | 0xEF | `PublishOn` | Repeat / WithTags / Indirect | Boolean result | binding ID or Message register | argument-register list, or zero if indirect | `AU`=tags if flagged, `BU`=watched register, `CU`=name register if named, `DU`=watch word | Sets up a deferred publish; see deferred-send instructions below. |
 | 0xF0 | `Subscribe` | - | Boolean result | target register | root register in mode 2, else zero | `AU`=mode | Subscribes the running instance; see subscription instructions below. |
 | 0xF1 | `Unsubscribe` | - | Boolean result | target register | root register in mode 2, else zero | `AU`=mode | Ends a subscription of the running instance; see subscription instructions below. |
-| 0xF2..0xFF | reserved | - | - | - | - | - | Reserved tail of Group 3: 0xF2..0xF7 for future standard opcodes; 0xF8..0xFF exclusively for local experiments. |
+| 0xF2 | `CheckSignature` | - | Boolean result | `XRegister`=source | `ListIndex`=message shape | - | Writes whether `X` is a Message or Handler of exactly the signature `[messageNameStringIndex, argumentNameStringIndex...]`. *Since: Unreleased.* |
+| 0xF3..0xFF | reserved | - | - | - | - | - | Reserved tail of Group 3: 0xF3..0xF7 for future standard opcodes; 0xF8..0xFF exclusively for local experiments. |
 
 ## Side-Table Summary
 
 | Pool / table | Used by |
 | --- | --- |
-| `StringPool` | `LoadText`, `LoadTag`, `MemberAccess`; indirectly through message/name lists in `UShortListPool` |
-| `UShortListPool` | `LoadHandler`, `EmitMessage*`, `PublishMessage*`, `CreateExternalType`, `CreateMap`, `BindHandler`, `CallExternal*` |
+| `StringPool` | `LoadText`, `LoadTag`, `LoadType`, `MemberAccess`; indirectly through message/name lists in `UShortListPool` |
+| `UShortListPool` | `LoadHandler`, `CheckSignature`, `EmitMessage*`, `PublishMessage*`, `CreateExternalType`, `CreateMap`, `BindHandler`, `CallExternal*` |
 | `OutboundMessageSignatures` / binary `OutboundMessage` binds | Statically shaped `emit`/`publish` message signatures, used by loaders without scanning code |
 
 Local calls, predicate calls, construction, extension calls, and collection/message

@@ -353,7 +353,33 @@ extension GesSyntaxParser {
             role(.predicateTarget)
             return try ranged(input)
         }
+        // `is Hit` and `is Hit(target, _)` test a message signature; `is Hit(target: 1)` stays a comparison with a Message.
+        if currentKind == .message && !(peekKind() == .leftParen && (peekKind(2) == .identifier || Self.labelKeywords.contains(peekKind(2))) && peekKind(3) == .colon) {
+            try signatureLabels(required: false)
+            return try ranged(input)
+        }
         return try equalityTest(input)
+    }
+
+    // A message name with its label list, each label a name or `_`, as in `Hit(target, _)`; the list is optional after `is`.
+    func signatureLabels(required: Bool) throws {
+        try expect(.message)
+        role(.messageName)
+        // Without `required`, only a parenthesis on the same line belongs to the name.
+        if !required && currentKind != .leftParen { return }
+        try expect(.leftParen)
+        newlines()
+        if currentKind != .rightParen {
+            repeat {
+                newlines()
+                if !match(.underscore) {
+                    _ = try identifier()
+                    role(.parameter)
+                }
+                newlines()
+            } while match(.comma)
+        }
+        try expect(.rightParen)
     }
 
     func betweenTest(_ input: Expression) throws -> Expression {
@@ -391,8 +417,11 @@ extension GesSyntaxParser {
     func isPrefixForm() -> Bool {
         let kind = currentKind
         return Self.prefixOperators.contains(kind) || Self.unaryIntrinsics.contains(kind) || Self.listIntrinsics.contains(kind) || kind == .clamp || (kind == .min || kind == .max) && peekKind() == .of
-            || isExtensionCallStart()
+            || isExtensionCallStart() || isTypeOfStart()
     }
+
+    // `type of x`: `type` is a keyword only before `of`.
+    func isTypeOfStart() -> Bool { current.isIdentifier("type") && peekKind() == .of }
 
     func prefixForm() throws -> Expression {
         let kind = currentKind
@@ -401,7 +430,18 @@ extension GesSyntaxParser {
         if Self.listIntrinsics.contains(kind) { return try listIntrinsic() }
         if kind == .clamp { return try clampIntrinsic() }
         if kind == .min || kind == .max, peekKind() == .of { return try variadicIntrinsic() }
+        if isTypeOfStart() { return try typeOfExpression() }
         return try extensionCall()
+    }
+
+    func typeOfExpression() throws -> Expression {
+        startNode(.unaryExpression)
+        let start = index
+        advanceKeyword()
+        newlines()
+        advance()
+        _ = try expression(15)
+        return finishNode(try node(start))
     }
 
     // A prefix operation measures one level deeper than its operand, as in C#.
@@ -822,6 +862,7 @@ extension GesSyntaxParser {
         try constructorParenthesis(start)
         if type == "series", isSeriesKindNext() { return try seriesConstructor(start) }
         if type == "handler", currentKind == .leftParen, peekKind() == .message { return try handlerConstructor(start) }
+        if type == "type", currentKind == .leftParen { return try typeValueConstructor(start) }
         if type == "message", currentKind == .leftParen, peekKind() == .message { return try messageConstructor(start) }
         try arguments(series: type == "series")
         return try node(start)
@@ -854,24 +895,21 @@ extension GesSyntaxParser {
         return try node(start)
     }
 
+    // The handler literal of this data form adds no level of its own.
     func handlerConstructor(_ start: Int) throws -> Expression {
         advance()
         newlines()
-        advance()
-        role(.messageName)
-        try expect(.leftParen)
+        try signatureLabels(required: true)
         newlines()
-        if currentKind != .rightParen {
-            repeat {
-                newlines()
-                if !match(.underscore) {
-                    _ = try identifier()
-                    role(.parameter)
-                }
-                newlines()
-            } while match(.comma)
-        }
         try expect(.rightParen)
+        return try node(start)
+    }
+
+    // A type value holds one type reference and adds no level of its own.
+    func typeValueConstructor(_ start: Int) throws -> Expression {
+        advance()
+        newlines()
+        try typeName(allowHandle: true)
         newlines()
         try expect(.rightParen)
         return try node(start)

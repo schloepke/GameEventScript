@@ -142,7 +142,7 @@ internal static partial class GesCompiler
                 case GesCallExpressionNode call: return call.Name == name || MayMention(call.ArgumentList, name);
                 case GesBooleanLiteralExpressionNode or GesNothingLiteralExpressionNode or GesIntegerLiteralExpressionNode or GesFloatLiteralExpressionNode or
                     GesPercentageLiteralExpressionNode or GesUnitIntegerLiteralExpressionNode or GesUnitFloatLiteralExpressionNode or GesTextLiteralExpressionNode or
-                    GesTagLiteralExpressionNode or GesConstantReferenceExpressionNode or GesHandlerLiteralExpressionNode or GesDiceExpressionNode or GesSeriesExpressionNode:
+                    GesTagLiteralExpressionNode or GesConstantReferenceExpressionNode or GesHandlerLiteralExpressionNode or GesTypeValueExpressionNode or GesDiceExpressionNode or GesSeriesExpressionNode:
                     return false;
                 case GesMessageLiteralExpressionNode message: return MayMention(message.ArgumentList, name);
                 case GesExtensionCallExpressionNode extension: return MayMention(extension.ArgumentList, name);
@@ -177,6 +177,7 @@ internal static partial class GesCompiler
                 case GesExtensionPredicateExpressionNode extensionPredicate: return MayMention(extensionPredicate.Value, name);
                 case GesTypeCheckExpressionNode check: return MayMention(check.Value, name);
                 case GesNothingCheckExpressionNode check: return MayMention(check.Value, name);
+                case GesSignatureCheckExpressionNode check: return MayMention(check.Value, name);
                 case GesTypeCastExpressionNode cast: return MayMention(cast.Value, name);
                 case GesMemberAccessExpressionNode member: return MayMention(member.Target, name);
                 case GesCombinedCollectionExpressionNode combined: return MayMention(combined.Sources, name);

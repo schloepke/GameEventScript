@@ -21,6 +21,7 @@ enum GesCallbacks {
         case "Range": kind = .range
         case "Message": kind = .message
         case "Handler": kind = .handler
+        case "Type": kind = .type
         case "List": kind = .list
         case "Map": kind = .map
         case "Dice": kind = .dice

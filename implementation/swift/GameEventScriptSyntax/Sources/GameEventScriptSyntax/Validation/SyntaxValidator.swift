@@ -690,6 +690,11 @@
                 handlerLiteral(text(messageToken), (messageToken, messageToken), ownTokens(node, .parameter).map { (node, $0, true, false) }, ranged: false)
                 return
             }
+            if typeName == "type", let reference = child(node, .typeReference) {
+                // A type value names a type and evaluates nothing.
+                if validate && text(reference.firstToken).unicodeScalars.first == ":" { removedType(GesSyntaxValidator.canonicalTypeName(String(text(reference.firstToken).dropFirst())), range(node)) }
+                return
+            }
             guard validate else { return elements(node, scope, validate: false, shadow: shadow) }
             arguments(node, typeName, .type, { "Type constructor ':\(typeName)' declares invalid argument label '\($0)'" }, scope, shadow: shadow)
         }
@@ -697,7 +702,11 @@
         func typeOperation(_ node: GesSyntaxNode, _ scope: Scope, validate: Bool, shadow: Bool) {
             if validate {
                 let target = ownToken(node, .predicateTarget)
-                if target >= 0 {
+                let message = ownToken(node, .messageName)
+                if message >= 0 {
+                    // `is Hit(target, _)` checks the names of a handler literal.
+                    handlerLiteral(text(message), (message, message), ownTokens(node, .parameter).map { (node, $0, true, false) }, ranged: false)
+                } else if target >= 0 {
                     let name = text(target)
                     callableCase(name, "Predicate test target '\(name)' must use identifier casing (start lowercase)", name, .predicate, range(node))
                 } else if let type = child(node, .typeReference), text(type.firstToken).unicodeScalars.first == ":" {
@@ -878,7 +887,7 @@
 
     // The canonical name of a source type name without its colon; built-in types are lowercase, such as `number`.
     static func canonicalTypeName(_ typeName: String) -> String {
-        ["Record", "Nothing", "Boolean", "Number", "Percentage", "Vector", "Point", "Series", "Range", "Message", "Handler", "Tag", "Text", "List", "Map", "Dice", "Bytes"].contains(typeName)
+        ["Record", "Nothing", "Boolean", "Number", "Percentage", "Vector", "Point", "Series", "Range", "Message", "Handler", "Type", "Tag", "Text", "List", "Map", "Dice", "Bytes"].contains(typeName)
             ? typeName.lowercased() : typeName
     }
 }

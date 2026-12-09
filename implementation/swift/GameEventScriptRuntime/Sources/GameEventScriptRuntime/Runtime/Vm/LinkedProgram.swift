@@ -36,6 +36,7 @@ final class GesLinkedProgram {
     private var mapLayouts: [GesMapLayout?]
 
     private var dataPositions: [UInt32: [Int]?] = [:]
+    private var typeReferences: [GesValueObject<GesTypeReference>?] = []
 
     deinit { code.deallocate() }
 
@@ -47,6 +48,15 @@ final class GesLinkedProgram {
         let positions = GesLiteralForms.positions(program.stringConstants[Int(type)], program.uint16IndexLists[Int(labels)].map { program.stringConstants[Int($0)] })
         dataPositions[key] = .some(positions)
         return positions
+    }
+
+    /// The type value of a LoadType constant, parsed on first use; the validator guarantees canonical text.
+    func typeReference(_ stringIndex: UInt16) -> GesValueObject<GesTypeReference> {
+        if typeReferences.isEmpty { typeReferences = .init(repeating: nil, count: program.stringConstants.count) }
+        if let reference = typeReferences[Int(stringIndex)] { return reference }
+        let reference = GesValueObject(GesTypeReference.fromParts(GesTypeReferenceText.parse(program.stringConstants[Int(stringIndex)])!))
+        typeReferences[Int(stringIndex)] = reference
+        return reference
     }
 
     /// Canonical key order of a constant map-literal key list, computed on first use.

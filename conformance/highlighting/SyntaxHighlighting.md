@@ -138,6 +138,14 @@ and ANSI text preservation.
 ```
 
 ```highlight
+{"name":"type values and signature checks","language":"ges","source":"let t be type of x\nlet ok be x is Hit(target, _) and t = :Type(:Quantity(m))\nlet type be 1","expect":[{"text":"type","occurrence":0,"kind":"keyword"},{"text":"of","occurrence":0,"kind":"keyword"},{"text":"Hit","kind":"message"},{"text":"target","kind":"identifier"},{"text":":Type","kind":"type"},{"text":":Quantity","kind":"type"},{"text":"type","occurrence":1,"kind":"identifier"}]}
+```
+
+```highlight
+{"name":"document type values","language":"gesd","source":"speed: :Type(:Quantity(m/s))\ndrone: :Type(@Drone(:View))\n","expect":[{"text":":Type","occurrence":0,"kind":"type"},{"text":":Quantity","kind":"type"},{"text":":Type","occurrence":1,"kind":"type"}],"diagnostics":[]}
+```
+
+```highlight
 {"name":"strict literal parsing","language":"ges","source":"let a be parse strict input\nlet b be parse input\nlet strict be 1","expect":[{"text":"parse","occurrence":0,"kind":"keyword"},{"text":"strict","occurrence":0,"kind":"keyword"},{"text":"input","occurrence":0,"kind":"identifier"},{"text":"parse","occurrence":1,"kind":"keyword"},{"text":"strict","occurrence":1,"kind":"identifier"}]}
 ```
 

@@ -165,6 +165,7 @@ only	csharp	Compiler	GesSequenceSliceSelectorNode
 only	csharp	Compiler	GesSeriesExpressionNode
 only	csharp	Compiler	GesSeriesTermSelectorNode
 only	csharp	Compiler	GesShuffleSelectorNode
+only	csharp	Compiler	GesSignatureCheckExpressionNode
 only	csharp	Compiler	GesSortSelectorNode
 only	csharp	Compiler	GesSourceDocument
 only	csharp	Compiler	GesStatementBodyNode
@@ -184,6 +185,7 @@ only	csharp	Compiler	GesTypeCheckExpressionNode
 only	csharp	Compiler	GesTypeConstructorExpressionNode
 only	csharp	Compiler	GesTypeDefinitionNode
 only	csharp	Compiler	GesTypeFieldDefinitionNode
+only	csharp	Compiler	GesTypeValueExpressionNode
 only	csharp	Compiler	GesUnaryExpressionNode
 only	csharp	Compiler	GesUnitFloatLiteralExpressionNode
 only	csharp	Compiler	GesUnitIntegerLiteralExpressionNode

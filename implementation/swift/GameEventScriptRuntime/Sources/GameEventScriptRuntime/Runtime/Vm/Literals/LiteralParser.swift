@@ -147,6 +147,7 @@ struct GesLiteralParser {
         let formStart = position
         if depth >= 64 { return setLimit("MaxLiteralDepth") }
         guard let head = typedHead(formStart) else { return nil }
+        if head.constructor == nil && head.type == "type" { return typeValueForm() }
         switch head.form {
         case .data: return typedArguments(depth: depth + 1, head, formStart: formStart)
         case .handler: return handlerForm()
@@ -154,6 +155,13 @@ struct GesLiteralParser {
             guard let message = messageArguments(depth: depth + 1, formStart: formStart) else { return nil }
             return messageEnd(depth: depth + 1, message, formStart: formStart)
         }
+    }
+
+    // `:Type(...)` holds one type reference, never a value.
+    private mutating func typeValueForm() -> GesValue? {
+        guard let reference = GesTypeReferenceText.read(bytes, &position) else { return nil }
+        whitespace()
+        return consume(41) ? .type(GesTypeReference.fromParts(reference)) : nil
     }
 
     private mutating func typedHead(_ formStart: Int) -> TypedHead? {

@@ -115,7 +115,7 @@ weight, fold accumulator, generated collection, deferred-send entry `as`
 without label, called and declared callables, predicate tests, argument
 labels, members, map keys, message names, inline-assembly declarations,
 opcodes and labels, and identifiers that the grammar reads as contextual
-keywords such as `between` or `first`, including `handle`, the verb words and their
+keywords such as `between` or `first`, including `handle`, `type` before `of`, the verb words and their
 connecting words such as `from` or `least` (**Since: Unreleased**). Other tokens have no role. Validation
 and highlighting read roles instead of reinterpreting the tokens.
 

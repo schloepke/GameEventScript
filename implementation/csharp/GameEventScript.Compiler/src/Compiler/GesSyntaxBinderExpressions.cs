@@ -300,6 +300,30 @@ internal sealed partial class GesSyntaxBinder
         }
 
         if (c.Is(Identifier)) return Merge(new GesPredicateCallExpressionNode(subject, c.Advance().Text), subject);
+        if (c.Is(GesTokenKind.Message))
+        {
+            // `is Hit` is the empty signature, as `on Ready` is `on Ready()`.
+            var message = c.Advance().Text;
+            var labels = new List<string>();
+            if (c.Match(LeftParen))
+            {
+                c.SkipNewLines();
+                if (!c.Is(RightParen))
+                {
+                    do
+                    {
+                        c.SkipNewLines();
+                        labels.Add(c.Match(Underscore) ? "_" : c.Expect(Identifier).Text);
+                        c.SkipNewLines();
+                    }
+                    while (c.Match(Comma));
+                }
+
+                c.Expect(RightParen);
+            }
+
+            return Merge(new GesSignatureCheckExpressionNode(subject, message, labels), subject);
+        }
 
         // `is value`, `is value or less` and `is value or more`.
         var threshold = Operand(ref c);
@@ -333,6 +357,17 @@ internal sealed partial class GesSyntaxBinder
     {
         var c = new Cursor(this, node);
         var start = c.Current;
+        if (start.Kind == Identifier && start.IsWord("type"))
+        {
+            // `type of x`.
+            c.Advance();
+            c.SkipNewLines();
+            c.Expect(Of);
+            c.SkipNewLines();
+            var typed = Operand(ref c);
+            return Set(new GesUnaryExpressionNode(GesUnaryOperator.TypeOf, typed), start, c.Previous);
+        }
+
         if (start.Kind is OperatorMinus or KeywordParse or Empty or OperatorNot)
         {
             c.Advance();
@@ -609,14 +644,14 @@ internal sealed partial class GesSyntaxBinder
         return expression;
     }
 
-    private GesTypeConstructorExpressionNode BindTypeConstructor(GesSyntaxNode node)
+    private GesExpressionNode BindTypeConstructor(GesSyntaxNode node)
     {
         var c = new Cursor(this, node);
         var start = c.Current;
         var typeName = BindTypeName(c.TakeNode(NodeKind.TypeReference));
         c.SkipNewLines();
         c.Expect(LeftParen);
-        if (typeName is "handler" or "message" or "series") c.SkipNewLines();
+        if (typeName is "handler" or "message" or "series" or "type") c.SkipNewLines();
         if (typeName == "handler" && c.Is(Message))
         {
             var name = c.Advance().Text;
@@ -667,6 +702,14 @@ internal sealed partial class GesSyntaxBinder
             var items = new List<GesArgumentNode> { new(null, message) };
             if (tags.Count > 0) items.Add(new GesArgumentNode("tags", new GesListLiteralExpressionNode(tags)));
             return Set(new GesTypeConstructorExpressionNode(typeName, new GesArgumentListNode(items)), start, c.Previous);
+        }
+
+        if (typeName == "type" && c.IsNode(NodeKind.TypeReference))
+        {
+            var reference = BindTypeName(c.TakeNode());
+            c.SkipNewLines();
+            c.Expect(RightParen);
+            return Set(new GesTypeValueExpressionNode(reference), start, c.Previous);
         }
 
         if (typeName == "series" && (c.Is(Fibonacci) || c.Is(Factorial)))

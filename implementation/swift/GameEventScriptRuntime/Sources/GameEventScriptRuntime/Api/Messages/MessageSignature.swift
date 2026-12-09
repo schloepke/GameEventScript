@@ -89,7 +89,7 @@ public struct GesMessageSignature: Hashable, CustomStringConvertible, Sendable {
     /// Hashes the signature identity; the numeric hash is process-local.
     public func hash(into hasher: inout Hasher) { GesText.hashScalars(signatureId, into: &hasher) }
 
-    private init(normalizedName: String, parameters: [String]) {
+    init(normalizedName: String, parameters: [String]) {
         storage = GesSignatureStorage(name: normalizedName, parameters: parameters, signatureId: normalizedName + "(" + parameters.joined(separator: ",") + ")")
     }
 }

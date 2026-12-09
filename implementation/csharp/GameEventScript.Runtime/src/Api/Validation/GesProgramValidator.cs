@@ -402,6 +402,16 @@ internal static class GesProgramValidator
                 continue;
             }
 
+            if (operand == GesOpcodePrinter.OperandPart.TypeName && instruction.OpCode == GesBytecodeOpCode.LoadType)
+            {
+                if (instruction.StringIndex >= program.StringConstants.Slices.Count) Throw(GesProgramFormatErrorCode.InvalidStringIndex, "Instruction references a missing string.", (ushort)GesSectionType.Code, instructionIndex);
+                // A type value is stored as its canonical reference text, such as `:Quantity(m)` or `@Unit`.
+                var reference = program.StringConstants.Resolve(instruction.StringIndex);
+                if (GameEventScript.Syntax.GesTypeReferenceText.Parse(reference) is not { } parts || !string.Equals(parts.Text, reference, StringComparison.Ordinal))
+                    InvalidOperand("LoadType needs the canonical text of a type reference.", instructionIndex);
+                continue;
+            }
+
             if (IsStringOperand(operand))
             {
                 var stringIndex = operand == GesOpcodePrinter.OperandPart.CustomTypeName ? instruction.SecondaryStringIndex : instruction.StringIndex;
@@ -468,7 +478,7 @@ internal static class GesProgramValidator
             if (names.Length > GameEventScript.Syntax.GesLiteralForms.MaxParameters) InvalidOperand("Invalid data constructor type or argument shape.", instructionIndex);
             var labels = new string[names.Length];
             for (var index = 0; index < labels.Length; index++) labels[index] = program.StringConstants.Resolve(names[index]);
-            if (type is "vector" or "point" || !GameEventScript.Runtime.GesDataConstruction.IsType(type) || GameEventScript.Runtime.GesDataConstruction.Positions(type, labels) is null
+            if (type is "vector" or "point" or "type" || !GameEventScript.Runtime.GesDataConstruction.IsType(type) || GameEventScript.Runtime.GesDataConstruction.Positions(type, labels) is null
                 || names.Length != program.UInt16IndexLists.Resolve(instruction.ListIndex).Length)
                 InvalidOperand("Invalid data constructor type or argument shape.", instructionIndex);
         }

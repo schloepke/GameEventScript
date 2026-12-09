@@ -40,6 +40,8 @@ internal partial class GesVirtualMachine
                 return ab.AsSpan().SequenceEqual(bb);
             case Handler when b.Kind is Handler && a.ObjectValue is GesMessageSignature asig && b.ObjectValue is GesMessageSignature bsig:
                 return asig.Equals(bsig);
+            case GesBytecodeTypeKind.Type when b.Kind is GesBytecodeTypeKind.Type && a.ObjectValue is GesTypeReference atype && b.ObjectValue is GesTypeReference btype:
+                return atype.Equals(btype);
             // Handles are equal by type and identity; the version takes no part.
             case Handle when b.Kind is Handle && a.ObjectValue is GesHandle ah && b.ObjectValue is GesHandle bh:
                 return ah.Equals(bh);

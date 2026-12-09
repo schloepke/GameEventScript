@@ -1824,6 +1824,79 @@ document:
 
 ---
 
+## Test: Type values read and print
+
+`:Type(...)` holds one type reference, which contains no whitespace; the unit of a quantity prints in its canonical
+spelling and a custom name is not resolved.
+
+### Case description
+
+```yaml
+gesBlock: "case"
+id: "type-values"
+kind: "documentApi"
+level: "atomic"
+documentApi:
+  text: "speed: :Type(:Quantity(m/s^2))\nunit: :Type(:Unit)\ndrone: :Type( @Drone(:View) )\nplain: :Type(:Quantity(none))"
+  print: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+document:
+  value:
+    type: ":Map"
+    entries:
+      - key: "drone"
+        value:
+          type: ":Type"
+          value: "@Drone(:View)"
+      - key: "plain"
+        value:
+          type: ":Type"
+          value: ":Number"
+      - key: "speed"
+        value:
+          type: ":Type"
+          value: ":Quantity(m/s²)"
+      - key: "unit"
+        value:
+          type: ":Type"
+          value: ":Unit"
+```
+
+---
+
+## Test: A Type value holds exactly one type reference
+
+`:Type(...)` with a value, a second reference or `:Nothing` is an invalid literal.
+
+### Case description
+
+```yaml
+gesBlock: "case"
+id: "type-value-invalid"
+kind: "documentApi"
+level: "atomic"
+documentApi:
+  text: "a: :Type(:Nothing)"
+```
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+document:
+  error:
+    code: "invalidLiteral"
+    line: 1
+    column: 4
+```
+
+---
+
 ## Test: A Bytes item above 255 is an invalid literal
 
 Each item of `:Bytes[…]` is an integer literal from 0 to 255.

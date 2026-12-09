@@ -2444,9 +2444,10 @@ generated Swift uses without qualification (`Any`, `AnyObject`, `Array`, `Bool`,
 `Equatable`, `Error`, `GameEventScriptRuntime`, `Hashable`, `Identifiable`, `Int`, `Int32`, `Int64`, `OptionSet`,
 `Protocol`, `Result`, `Self`, `Sendable`, `String`, `Swift`, `Type`, `UInt64`, `UInt8`, `UTF8`,
 `UnsafeMutableRawBufferPointer`, `UnsafeRawBufferPointer`, `Void`), when two decoders of model values (with `--values` or
-`--bindings`) take one name, each named after its record or after the owner and nested type of its closed Tag, Flags or
-union without the dot, such as a record `:ReachList` with a union field `item` (`ReachListItemAlternative`) beside a named
-union `:Reach` with a List of a union (`Reach.ListItemAlternative`), or two [split](#split-output) file names differ only in
+`--bindings`) take one name, each named after its record, its tag set or the owner and nested type of its closed Tag, Flags
+or union without the dot, such as a record `:ReachList` with a union field `item` (`ReachListItemAlternative`) beside a
+named union `:Reach` with a List of a union (`Reach.ListItemAlternative`), or two named unions or tag sets; the rule
+follows the C# decoders, so a collision of a closed Tag fails in Swift too, which reads closed Tags without one, or two [split](#split-output) file names differ only in
 case, `generate.invalidNamespace`, and `generate.usage` when the [Generator API](PublicApi.md#schema-code-generation)
 receives no root or a split that does not fit the call. Generated C# instead qualifies every platform type it uses that
 a type or member of the same name could hide, such as `global::System.Math` and `[global::System.Flags]`, so a schema

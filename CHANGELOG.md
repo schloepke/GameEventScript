@@ -16,9 +16,7 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   encoding, values, canonical form and hash; as an alternative of a bigger union it is flattened. Generated models
   declare one type per named union that every field of it takes (shared through `--use-models` like a tag set), and
   `GesSchemaType.Union` (Swift `union`) names it. Formatting and highlighting know the declaration
-  (specs/Schemas.md#declarations). Two decoders of model values of one name, such as the List alternative of a named
-  union `:Reach` beside a union field `item` of a record `:ReachList`, or a record `:SXAlternative` beside the union field
-  `x` of `:S`, are `generate.nameCollision` instead of colliding in the generated code.
+  (specs/Schemas.md#declarations).
 - Shared models: `schema generate --model <group> --use-models <other>=<A.B>` (options `UseModels` and `UseModelRoots`,
   Swift `useModels` and `useModelRoots`) uses the types that the model generation of `other` declared in the namespace
   `A.B` for every schema, protocol, handle type and tag set that both generations lay out alike, instead of declaring them
@@ -489,6 +487,12 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `throws(GesWireError)`, so callers add `try` (specs/PublicApi.md#handle-api).
 
 ### Fixed
+- Two decoders of model values (`--values`, `--bindings`) of one name are `generate.nameCollision` in both ports instead
+  of generated code that does not compile or decodes the wrong type: two fields such as `bC` of `:A` and `c` of `:AB`, a
+  record `:SXAlternative` beside the union field `x` of `:S`, or the types of named unions and tag sets, such as the List
+  alternative of a named union `:Reach` beside a union field `item` of `:ReachList` or a named union
+  `:ABItemAlternative` beside the List alternative `b` of a named union `:A`. The rule follows the C# decoders and holds
+  for Swift too (specs/Schemas.md#tools).
 - A document whose data is deeper than a recursive List's `depth` reports `document.tooDeep` at the List where the
   depth runs out also inside a union, instead of `document.fieldType` at the outermost union element; the message names
   the depth (`deeper than depth 3`).

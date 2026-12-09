@@ -353,7 +353,9 @@ internal static partial class GesModelPlanner
     // The values class holds a decoder per schema record, named after it, and per closed Tag, Flags and union, named by
     // ConversionName; two of one name, such as a record `ReachList` with a union field `item` beside the union in the List
     // alternative of a named union :Reach, would meet there. A named tag set or union and the types within it are one decoder
-    // however many fields use them.
+    // however many fields use them, so they count once per origin, and two of them with one name collide too. The rule is
+    // the same for both languages and follows the C# decoders: generated Swift reads a closed Tag without one, yet a
+    // collision of it is rejected there as well, so that one schema set generates in both or in neither.
     internal static void CheckDecoders(GesModelLayout layout)
     {
         var names = new List<(string, string)>();
@@ -371,7 +373,7 @@ internal static partial class GesModelPlanner
         {
             var name = ConversionName(owner, value);
             var origin = value.TagSet.Length > 0 ? "the tag set " + value.TagSet : value.InUnion ? value.Holder + value.Nested : owner + "." + value.Nested;
-            if (!value.Beside || beside.Add(name)) names.Add((name, "the decoder of " + origin));
+            if (!value.Beside || beside.Add(origin)) names.Add((name, "the decoder of " + origin));
         }
 
         if (value.Element is not null) Decoders(owner, value.Element, names, beside);

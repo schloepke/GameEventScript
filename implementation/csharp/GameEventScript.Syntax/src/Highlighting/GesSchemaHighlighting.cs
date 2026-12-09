@@ -123,12 +123,12 @@ internal static class GesSchemaHighlighting
         return position;
     }
 
-    // Whether spaces and then a type name `:Name` follow the word that ends at `position`.
+    // Whether a type name `:Name` follows, after optional spaces, the word that ends at `position`.
     private static bool DeclaresName(string text, int position)
     {
         var at = position;
         while (at < text.Length && text[at] is ' ' or '\t') at++;
-        return at > position && at + 1 < text.Length && text[at] == ':' && GesText.IsAsciiUpper(text[at + 1]);
+        return at + 1 < text.Length && text[at] == ':' && GesText.IsAsciiUpper(text[at + 1]);
     }
 
     private static bool IsNumberEnd(string text, int index)

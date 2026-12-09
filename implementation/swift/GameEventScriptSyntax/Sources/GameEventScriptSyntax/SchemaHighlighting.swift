@@ -94,11 +94,11 @@ enum GesSchemaHighlighting {
         return position
     }
 
-    // Whether spaces and then a type name `:Name` follow the word that ends at `position`.
+    // Whether a type name `:Name` follows, after optional spaces, the word that ends at `position`.
     private static func declaresName(_ bytes: [UInt8], _ position: Int) -> Bool {
         var at = position
         while at < bytes.count && (bytes[at] == 32 || bytes[at] == 9) { at += 1 }
-        return at > position && at + 1 < bytes.count && bytes[at] == 58 && GesNames.upper(bytes[at + 1])
+        return at + 1 < bytes.count && bytes[at] == 58 && GesNames.upper(bytes[at + 1])
     }
 
     private static func isNumberEnd(_ bytes: [UInt8], _ index: Int) -> Bool {

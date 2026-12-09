@@ -109,10 +109,12 @@ public sealed class GesSchemaTests
     [TestMethod]
     public void ASchemaNameThatIsNoSchemaSaysWhatItIs()
     {
-        var set = GesSchemaSet.Parse("tags :Gear as (#low, #high)\nunion :Speed as :Percentage | :Boolean\nschema :S as { a: :Speed }\n");
+        var set = GesSchemaSet.Parse("tags :Gear as (#low, #high)\nunion :Speed as :Percentage | :Boolean\nwire(w) schema :S as { a: :Speed }\nnetwork :Net as {\n  server sends :S reliable\n}\n");
         Assert.AreEqual("':Speed' is a named union, not a schema.", Assert.ThrowsExactly<GesSchemaException>(() => set.Schema(":Speed")).Message);
         Assert.AreEqual("':Gear' is a tag set, not a schema.", Assert.ThrowsExactly<GesSchemaException>(() => set.Schema(":Gear")).Message);
+        Assert.AreEqual("':Net' is a network, not a schema.", Assert.ThrowsExactly<GesSchemaException>(() => set.Schema(":Net")).Message);
         Assert.AreEqual("':Other' is not declared.", Assert.ThrowsExactly<GesSchemaException>(() => set.Schema(":Other")).Message);
+        Assert.AreEqual("':Speed' is a named union, not a schema.", Assert.ThrowsExactly<GesSchemaException>(() => set.CheckDocument(":Schema(:Speed)\na: 1\n")).Message);
     }
 
     [TestMethod]

@@ -828,6 +828,33 @@ schema:
 
 ---
 
+## Test: a let of the using schema in a named union
+
+A named union is resolved without the lets of the schema that uses it, so a step that names one of them is an error of the union.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-named-union-step-name
+schemaApi:
+  sources:
+    - "schema :T as {\n  let s be 1\n  a: :S\n}\nunion :S as :Number between 0 and 10 step s | :Boolean\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidUnion"
+    line: 5
+    column: 43
+```
+
+---
+
 ## Test: a named union flattened beside its own alternative
 
 Flattened into a bigger union, a named union's alternatives follow the rules of a union written there; the error stands at the use.

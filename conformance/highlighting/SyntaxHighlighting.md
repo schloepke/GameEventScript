@@ -190,6 +190,10 @@ and ANSI text preservation.
 ```
 
 ```highlight
+{"name":"schema named union without space","language":"gess","source":"union:Speed as :Percentage | :Boolean\n","expect":[{"text":"union","kind":"keyword"},{"text":":Speed","kind":"type"}],"diagnostics":[]}
+```
+
+```highlight
 {"name":"schema roles","language":"gess","source":"wire(world) model(view) schema :Arena as { size: :Number integer between 1 and 64 }\nwire messages Events as (Hit)\nmessage Hit()\n","expect":[{"text":"wire","occurrence":0,"kind":"keyword"},{"text":"model","kind":"keyword"},{"text":"schema","kind":"keyword"},{"text":"wire","occurrence":1,"kind":"keyword"},{"text":"messages","kind":"keyword"}],"diagnostics":[]}
 ```
 

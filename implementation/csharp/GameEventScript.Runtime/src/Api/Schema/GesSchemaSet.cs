@@ -1526,7 +1526,7 @@ internal sealed partial class GesFileScope
 
     // A named union belongs to no schema and is the same for every file that uses it, so it names no let and no parameter.
     private GesSchemaException NamedUnionValue(string name, int offset)
-        => Error(Code.InvalidUnion, offset, $"'{name}' names a let or parameter; the values of a named union are literals or constants.");
+        => Error(Code.InvalidUnion, offset, $"A named union's values are literals or constants, never a name such as '{name}'.");
 
     // A maximum that names a let takes its whole unitless value, which has at most 12 digits like a written one.
     private long LetMax(GesSchemaTypeSyntax type)

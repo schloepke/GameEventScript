@@ -49,6 +49,7 @@ internal static partial class GesSwiftModelEmitter
         var messages = layout.Types.Exists(type => type.Kind != GesSchemaKind.Schema);
         // Projections convert from their sources through it too.
         var valued = options.Values || messages || layout.Types.Exists(type => type.Conversions.Count > 0);
+        if (options.Bindings || valued) GesModelPlanner.CheckDecoders(layout);
         var schemas = "__GesModelSchemas" + suffix;
         // Bindings and documents concern the schemas only.
         var plain = GesCSharpModelEmitter.Schemas(layout);

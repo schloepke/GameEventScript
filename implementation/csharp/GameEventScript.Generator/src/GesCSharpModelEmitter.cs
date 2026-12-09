@@ -51,6 +51,7 @@ internal static partial class GesCSharpModelEmitter
         var values = "__GesModelValues" + suffix;
         var qualifier = "global::" + string.Concat(space.ConvertAll(part => part + "."));
         GesModelPlanner.CheckProtocols(layout, swift: false);
+        if (options.Bindings || valued) GesModelPlanner.CheckDecoders(layout);
         var document = new GesCodeDocument { Header = header, Prologue = prologue.ToString(), Space = space };
         var computed = GesModelPlanner.Computed(layout, GesComputedEmitter.Helper(options.Namespace, suffix), swift: false);
         // The callee that reads a document: the schema set's, or that of the helper holding the sources of this file.

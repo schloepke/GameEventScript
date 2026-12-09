@@ -243,6 +243,31 @@ enum GesModelPlanner {
         try GesSchemaPlanner.unique("the generated file", names)
     }
 
+    // The values class holds a decoder per schema record, named after it, and per closed Tag, Flags and union, named by
+    // conversionName; two of one name, such as a record `ReachList` with a union field `item` beside the union in the List
+    // alternative of a named union :Reach, would meet there. A named tag set or union and the types within it are one decoder
+    // however many fields use them.
+    static func checkDecoders(_ layout: GesModelLayout) throws(GesGeneratorError) {
+        var names: [(name: String, origin: String)] = []
+        var beside: Set<String> = []
+
+        func visit(_ owner: String, _ value: GesModelPlanValue) {
+            if value.kind == .union || value.kind == .flags || value.closedTag {
+                let name = conversionName(owner, value)
+                let origin = !value.tagSet.isEmpty ? "the tag set " + value.tagSet : value.inUnion ? value.holder + value.nested : owner + "." + value.nested
+                if !value.beside || beside.insert(name).inserted { names.append((name, "the decoder of " + origin)) }
+            }
+            if let element = value.element { visit(owner, element) }
+            for alternative in value.alternatives { visit(owner, alternative) }
+        }
+
+        for type in layout.types where type.kind == .schema { names.append((type.name, "the decoder of the record " + type.name)) }
+        for type in layout.types {
+            for field in fields(type) { visit(type.name, field.value) }
+        }
+        try GesSchemaPlanner.unique("the value conversions", names)
+    }
+
     // The order in which a record's fields are read: declared order, except that a field defaulting to a sibling follows it.
     static func readOrder(_ fields: [GesModelPlanField]) -> [Int] {
         var order: [Int] = []

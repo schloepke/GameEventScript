@@ -39,6 +39,30 @@ public sealed class GesSchemaGenerateTests
     }
 
     [TestMethod]
+    public void TheDecodersOfTheValuesTakeDistinctNames()
+    {
+        // Each source has two decoders of one name: the List alternative of :Reach and the field item of :ReachList, the
+        // fields bC of :A and c of :AB, the record :SXAlternative and the field x of :S.
+        string[] sources =
+        [
+            "union :Reach as :Percentage | :List(:Number | :Text max 4) max 3\nschema :ReachList as { item: :Number | :Boolean }\nschema :S as { reach: :Reach, list: :ReachList }\n",
+            "schema :A as { bC: :Number | :Boolean }\nschema :AB as { c: :Number | :Text max 4 }\nschema :S as { a: :A, ab: :AB }\n",
+            "schema :SXAlternative as { b: :Boolean }\nschema :S as { x: :Number | :Boolean, y: :SXAlternative }\n"
+        ];
+        foreach (var source in sources)
+        {
+            var set = GesSchemaSet.Parse(source);
+            foreach (var language in new[] { GesSchemaLanguage.CSharp, GesSchemaLanguage.Swift })
+            {
+                Assert.AreEqual("generate.nameCollision", Code(() => GesSchemaGenerator.GenerateModels(set, ["S"], new GesSchemaGenerateOptions { Language = language, Values = true })));
+                Assert.AreEqual("generate.nameCollision", Code(() => GesSchemaGenerator.GenerateModels(set, ["S"], new GesSchemaGenerateOptions { Language = language, Bindings = true })));
+                // Without values or bindings the models hold no decoders.
+                Assert.IsFalse(string.IsNullOrEmpty(GesSchemaGenerator.GenerateModels(set, ["S"], new GesSchemaGenerateOptions { Language = language })));
+            }
+        }
+    }
+
+    [TestMethod]
     public void NamesFollowTheLanguage()
     {
         const string source = "schema :S as {\n  default: :Boolean\n  state: :Tag(#idle, #in)\n}\n";

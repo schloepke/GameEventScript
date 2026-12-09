@@ -44,6 +44,7 @@ enum GesSwiftModelEmitter {
         let messages = layout.types.contains { $0.kind != .schema }
         // Projections convert from their sources through it too.
         let valued = options.values || messages || layout.types.contains { !$0.conversions.isEmpty }
+        if options.bindings || valued { try GesModelPlanner.checkDecoders(layout) }
         let schemas = "__GesModelSchemas" + suffix
         // Bindings and documents concern the schemas only.
         let plain = GesCSharpModelEmitter.schemasOnly(layout)

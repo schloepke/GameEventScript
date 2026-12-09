@@ -350,6 +350,34 @@ internal static partial class GesModelPlanner
         GesSchemaPlanner.Unique("the generated file", names);
     }
 
+    // The values class holds a decoder per schema record, named after it, and per closed Tag, Flags and union, named by
+    // ConversionName; two of one name, such as a record `ReachList` with a union field `item` beside the union in the List
+    // alternative of a named union :Reach, would meet there. A named tag set or union and the types within it are one decoder
+    // however many fields use them.
+    internal static void CheckDecoders(GesModelLayout layout)
+    {
+        var names = new List<(string, string)>();
+        var beside = new HashSet<string>(System.StringComparer.Ordinal);
+        foreach (var type in layout.Types)
+            if (type.Kind == GesSchemaKind.Schema) names.Add((type.Name, "the decoder of the record " + type.Name));
+        foreach (var type in layout.Types)
+            foreach (var field in Fields(type)) Decoders(type.Name, field.Value, names, beside);
+        GesSchemaPlanner.Unique("the value conversions", names);
+    }
+
+    private static void Decoders(string owner, GesModelPlanValue value, List<(string, string)> names, HashSet<string> beside)
+    {
+        if (value.Kind is GesModelKind.Union or GesModelKind.Flags || value.ClosedTag)
+        {
+            var name = ConversionName(owner, value);
+            var origin = value.TagSet.Length > 0 ? "the tag set " + value.TagSet : value.InUnion ? value.Holder + value.Nested : owner + "." + value.Nested;
+            if (!value.Beside || beside.Add(name)) names.Add((name, "the decoder of " + origin));
+        }
+
+        if (value.Element is not null) Decoders(owner, value.Element, names, beside);
+        foreach (var alternative in value.Alternatives) Decoders(owner, alternative, names, beside);
+    }
+
     // The order in which a record's fields are read: declared order, except that a field defaulting to a sibling follows it.
     internal static List<int> ReadOrder(List<GesModelPlanField> fields)
     {

@@ -33,6 +33,25 @@ final class GenerateTests: XCTestCase {
         XCTAssertEqual(wire, try String(contentsOf: generated.appendingPathComponent("UnionsWire.swift"), encoding: .utf8))
     }
 
+    func testTheDecodersOfTheValuesTakeDistinctNames() throws {
+        // Each source has two decoders of one name: the List alternative of :Reach and the field item of :ReachList, the
+        // fields bC of :A and c of :AB, the record :SXAlternative and the field x of :S.
+        let sources = [
+            "union :Reach as :Percentage | :List(:Number | :Text max 4) max 3\nschema :ReachList as { item: :Number | :Boolean }\nschema :S as { reach: :Reach, list: :ReachList }\n",
+            "schema :A as { bC: :Number | :Boolean }\nschema :AB as { c: :Number | :Text max 4 }\nschema :S as { a: :A, ab: :AB }\n",
+            "schema :SXAlternative as { b: :Boolean }\nschema :S as { x: :Number | :Boolean, y: :SXAlternative }\n",
+        ]
+        for source in sources {
+            let set = try GesSchemaSet(parsing: source)
+            for language in [GesSchemaLanguage.csharp, .swift] {
+                XCTAssertEqual(code { try GesSchemaGenerator.generateModels(set, roots: ["S"], options: GesSchemaGenerateOptions(language: language, values: true)) }, "generate.nameCollision")
+                XCTAssertEqual(code { try GesSchemaGenerator.generateModels(set, roots: ["S"], options: GesSchemaGenerateOptions(language: language, bindings: true)) }, "generate.nameCollision")
+                // Without values or bindings the models hold no decoders.
+                XCTAssertFalse(try GesSchemaGenerator.generateModels(set, roots: ["S"], options: GesSchemaGenerateOptions(language: language)).isEmpty)
+            }
+        }
+    }
+
     func testTheValuesOfRecordDefaultsTakeNoTypeName() throws {
         // The values of the record defaults of :S are held by SDefaults, which the schema of that name would also be.
         let set = try GesSchemaSet(parsing: "schema :C as { a: :Number default 1 }\nschema :SDefaults as { b: :Boolean }\nschema :S as {\n  c: :C default [:]\n  d: :SDefaults\n}\n")

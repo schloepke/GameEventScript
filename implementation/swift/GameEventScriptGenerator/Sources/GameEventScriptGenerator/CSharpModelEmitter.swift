@@ -45,6 +45,7 @@ enum GesCSharpModelEmitter {
         let values = "__GesModelValues" + suffix
         let qualifier = "global::" + space.map { $0 + "." }.joined()
         try GesModelPlanner.checkProtocols(layout, swift: false)
+        if options.bindings || valued { try GesModelPlanner.checkDecoders(layout) }
         var document = GesCodeDocument(header: header, prologue: prologue.text, space: space)
         let computed = GesModelPlanner.computed(layout, GesComputedEmitter.helper(options.namespace, suffix), swift: false)
         // The callee that reads a document: the schema set's, or that of the helper holding the sources of this file.

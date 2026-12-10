@@ -559,18 +559,18 @@ schema:
 
 ---
 
-## Test: a named union is its alternatives
+## Test: a named type is its alternatives
 
-A field of a named union, alone or flattened into a bigger union, has the canonical form and hash of the same union written in place.
+A field of a named type, alone or flattened into a bigger union, has the canonical form and hash of the same union written in place.
 
 ### Case description
 
 ```yaml
 gesBlock: case
-id: canonical-named-union
+id: canonical-named-type
 schemaApi:
   sources:
-    - "tags :Gear as (#low, #high)\nunion :Speed as :Percentage | gear: :Gear\nschema :Bot as { speed: :Speed optional, legs: :List(:Speed | :Boolean) max 2 }\n"
+    - "tags :Gear as (#low, #high)\ntype :Speed as :Percentage | gear: :Gear\nschema :Bot as { speed: :Speed optional, legs: :List(:Speed | :Boolean) max 2 }\n"
   root: "Bot"
 ```
 
@@ -585,15 +585,15 @@ schema:
 
 ---
 
-## Test: the union a named union stands for
+## Test: the union a named type stands for
 
-The union of `canonical-named-union` written in place: the same canonical form and hash.
+The union of `canonical-named-type` written in place: the same canonical form and hash.
 
 ### Case description
 
 ```yaml
 gesBlock: case
-id: canonical-named-union-in-place
+id: canonical-named-type-in-place
 schemaApi:
   sources:
     - "schema :Bot as { speed: :Percentage | gear: :Tag(#low, #high) optional, legs: :List(:Percentage | :Tag(#low, #high) | :Boolean) max 2 }\n"
@@ -611,18 +611,18 @@ schema:
 
 ---
 
-## Test: a named union encodes as written in place
+## Test: a named type encodes as written in place
 
-Values of a named union take the bytes of the same union written in place.
+Values of a named type take the bytes of the same union written in place.
 
 ### Case description
 
 ```yaml
 gesBlock: case
-id: encode-named-union
+id: encode-named-type
 schemaApi:
   sources:
-    - "tags :Gear as (#low, #high)\nunion :Speed as :Percentage | gear: :Gear\nschema :Bot as { speed: :Speed optional, legs: :List(:Speed | :Boolean) max 2 }\n"
+    - "tags :Gear as (#low, #high)\ntype :Speed as :Percentage | gear: :Gear\nschema :Bot as { speed: :Speed optional, legs: :List(:Speed | :Boolean) max 2 }\n"
   root: "Bot"
   encode:
     type: ":Bot"
@@ -652,15 +652,15 @@ schema:
 
 ---
 
-## Test: the bytes of the union a named union stands for
+## Test: the bytes of the union a named type stands for
 
-The union of `encode-named-union` written in place: the same bytes.
+The union of `encode-named-type` written in place: the same bytes.
 
 ### Case description
 
 ```yaml
 gesBlock: case
-id: encode-named-union-in-place
+id: encode-named-type-in-place
 schemaApi:
   sources:
     - "schema :Bot as { speed: :Percentage | gear: :Tag(#low, #high) optional, legs: :List(:Percentage | :Tag(#low, #high) | :Boolean) max 2 }\n"
@@ -693,18 +693,18 @@ schema:
 
 ---
 
-## Test: a named union that holds itself
+## Test: a named type that holds itself
 
-A named union cannot reach itself through the unions it names; the error stands at the name that closes the cycle.
+A named type cannot reach itself through the unions it names; the error stands at the name that closes the cycle.
 
 ### Case description
 
 ```yaml
 gesBlock: case
-id: error-named-union-cycle
+id: error-named-type-cycle
 schemaApi:
   sources:
-    - "union :A as :B | :Boolean\nunion :B as :A | :Text max 4\n"
+    - "type :A as :B | :Boolean\ntype :B as :A | :Text max 4\n"
 ```
 
 ### Expectation
@@ -715,23 +715,24 @@ schema:
   error:
     code: "schema.cycle"
     line: 2
-    column: 13
+    column: 12
 ```
 
 ---
 
-## Test: a named union with one alternative
+## Test: a named type of one alternative is that type
 
-A named union has at least two alternatives.
+A named type of one alternative stands wherever that type does, also as a key, and is no union.
 
 ### Case description
 
 ```yaml
 gesBlock: case
-id: error-named-union-single
+id: canonical-named-type-single
 schemaApi:
   sources:
-    - "union :S as :Percentage\n"
+    - "type :Id as :Number integer between 0 and 3\ntype :Name as :Text max 8\nschema :T as { id: :Id key, name: :Name optional, names: :List(:Name) max 2 }\n"
+  root: "T"
 ```
 
 ### Expectation
@@ -739,26 +740,24 @@ schemaApi:
 ```yaml
 gesBlock: expect
 schema:
-  error:
-    code: "schema.invalidUnion"
-    line: 1
-    column: 1
+  canonical: "gess1\nschema T\nfield id Number integer between 0e0 3e0 key\nfield name Text max 8 optional\nfield names List(Text max 8) max 2\n"
+  hash: "23ae88861e132a5b"
 ```
 
 ---
 
-## Test: a label on a named union
+## Test: a label on a named type
 
-The alternatives of a named union keep their own labels, so its use takes none.
+The alternatives of a named type keep their own labels, so its use takes none.
 
 ### Case description
 
 ```yaml
 gesBlock: case
-id: error-named-union-label
+id: error-named-type-label
 schemaApi:
   sources:
-    - "union :S as :Percentage | :Boolean\nschema :T as { s: x: :S }\n"
+    - "type :S as :Percentage | :Boolean\nschema :T as { s: x: :S }\n"
 ```
 
 ### Expectation
@@ -774,18 +773,18 @@ schema:
 
 ---
 
-## Test: a parameter bound in a named union
+## Test: a parameter bound in a named type
 
-A named union is resolved once for every use, so its bounds are literals or constants.
+A named type is resolved once for every use, so its bounds are literals or constants.
 
 ### Case description
 
 ```yaml
 gesBlock: case
-id: error-named-union-parameter
+id: error-named-type-parameter
 schemaApi:
   sources:
-    - "parameter w: :Number\nunion :S as :Number between 0 and w | :Boolean\n"
+    - "parameter w: :Number\ntype :S as :Number between 0 and w | :Boolean\n"
 ```
 
 ### Expectation
@@ -796,23 +795,23 @@ schema:
   error:
     code: "schema.invalidUnion"
     line: 2
-    column: 35
+    column: 34
 ```
 
 ---
 
-## Test: a let name in a named union
+## Test: a let name in a named type
 
-A named union has no lets, so a maximum or step that names one is an error of the union, not an unknown name.
+A named type has no lets, so a maximum or step that names one is an error of the union, not an unknown name.
 
 ### Case description
 
 ```yaml
 gesBlock: case
-id: error-named-union-let-name
+id: error-named-type-let-name
 schemaApi:
   sources:
-    - "union :S as :Text max n | :Boolean\n"
+    - "type :S as :Text max n | :Boolean\n"
 ```
 
 ### Expectation
@@ -823,23 +822,23 @@ schema:
   error:
     code: "schema.invalidUnion"
     line: 1
-    column: 23
+    column: 22
 ```
 
 ---
 
-## Test: a let of the using schema in a named union
+## Test: a let of the using schema in a named type
 
-A named union is resolved without the lets of the schema that uses it, so a step that names one of them is an error of the union.
+A named type is resolved without the lets of the schema that uses it, so a step that names one of them is an error of the union.
 
 ### Case description
 
 ```yaml
 gesBlock: case
-id: error-named-union-step-name
+id: error-named-type-step-name
 schemaApi:
   sources:
-    - "schema :T as {\n  let s be 1\n  a: :S\n}\nunion :S as :Number between 0 and 10 step s | :Boolean\n"
+    - "schema :T as {\n  let s be 1\n  a: :S\n}\ntype :S as :Number between 0 and 10 step s | :Boolean\n"
 ```
 
 ### Expectation
@@ -850,23 +849,23 @@ schema:
   error:
     code: "schema.invalidUnion"
     line: 5
-    column: 43
+    column: 42
 ```
 
 ---
 
-## Test: a named union flattened beside its own alternative
+## Test: a named type flattened beside its own alternative
 
-Flattened into a bigger union, a named union's alternatives follow the rules of a union written there; the error stands at the use.
+Flattened into a bigger union, a named type's alternatives follow the rules of a union written there; the error stands at the use.
 
 ### Case description
 
 ```yaml
 gesBlock: case
-id: error-named-union-flatten-repeat
+id: error-named-type-flatten-repeat
 schemaApi:
   sources:
-    - "union :S as :Percentage | :Boolean\nschema :T as { s: :S | :Boolean }\n"
+    - "type :S as :Percentage | :Boolean\nschema :T as { s: :S | :Boolean }\n"
 ```
 
 ### Expectation
@@ -882,7 +881,7 @@ schema:
 
 ---
 
-## Test: a List with depth in a named union
+## Test: a List with depth in a named type
 
 depth stands only on a field's List of the schema that declares it.
 
@@ -890,10 +889,10 @@ depth stands only on a field's List of the schema that declares it.
 
 ```yaml
 gesBlock: case
-id: error-named-union-depth
+id: error-named-type-depth
 schemaApi:
   sources:
-    - "union :S as :List(:T) max 2 depth 2 | :Boolean\nschema :T as { s: :S }\n"
+    - "type :S as :List(:T) max 2 depth 2 | :Boolean\nschema :T as { s: :S }\n"
 ```
 
 ### Expectation
@@ -904,12 +903,12 @@ schema:
   error:
     code: "schema.invalidConstraint"
     line: 1
-    column: 13
+    column: 12
 ```
 
 ---
 
-## Test: a named union as a key
+## Test: a named type of several alternatives as a key
 
 A key is no union, written in place or by name.
 
@@ -917,10 +916,10 @@ A key is no union, written in place or by name.
 
 ```yaml
 gesBlock: case
-id: error-named-union-key
+id: error-named-type-key
 schemaApi:
   sources:
-    - "union :S as :Number integer between 0 and 3 | :Boolean\nschema :T as { s: :S key }\n"
+    - "type :S as :Number integer between 0 and 3 | :Boolean\nschema :T as { s: :S key }\n"
 ```
 
 ### Expectation
@@ -936,18 +935,18 @@ schema:
 
 ---
 
-## Test: a named union named like a tag set
+## Test: a named type named like a tag set
 
-A named union shares its name space with schemas, tag sets and networks.
+A named type shares its name space with schemas, tag sets and networks.
 
 ### Case description
 
 ```yaml
 gesBlock: case
-id: error-named-union-name-taken
+id: error-named-type-name-taken
 schemaApi:
   sources:
-    - "tags :S as (#a)\nunion :S as :Percentage | :Boolean\n"
+    - "tags :S as (#a)\ntype :S as :Percentage | :Boolean\n"
 ```
 
 ### Expectation
@@ -963,7 +962,7 @@ schema:
 
 ---
 
-## Test: a literal default of a named union
+## Test: a literal default of a named type
 
 A union takes its default only from another field, written in place or by name.
 
@@ -971,10 +970,10 @@ A union takes its default only from another field, written in place or by name.
 
 ```yaml
 gesBlock: case
-id: error-named-union-default
+id: error-named-type-default
 schemaApi:
   sources:
-    - "union :S as :Percentage | :Boolean\nschema :T as { s: :S default 3 }\n"
+    - "type :S as :Percentage | :Boolean\nschema :T as { s: :S default 3 }\n"
 ```
 
 ### Expectation
@@ -990,7 +989,7 @@ schema:
 
 ---
 
-## Test: a named union as a root
+## Test: a named type as a root
 
 Only a schema, message or message set takes a role.
 
@@ -998,10 +997,10 @@ Only a schema, message or message set takes a role.
 
 ```yaml
 gesBlock: case
-id: error-named-union-root
+id: error-named-type-root
 schemaApi:
   sources:
-    - "wire union :S as :Percentage | :Boolean\n"
+    - "wire type :S as :Percentage | :Boolean\n"
 ```
 
 ### Expectation
@@ -1017,18 +1016,18 @@ schema:
 
 ---
 
-## Test: a named union that wire code cannot encode
+## Test: a named type that wire code cannot encode
 
-The wire rules apply where a named union is used, and the error stands at the use.
+The wire rules apply where a named type is used, and the error stands at the use.
 
 ### Case description
 
 ```yaml
 gesBlock: case
-id: error-named-union-not-encodable
+id: error-named-type-not-encodable
 schemaApi:
   sources:
-    - "union :S as :Percentage | :Text\nwire schema :T as { s: :S }\n"
+    - "type :S as :Percentage | :Text\nwire schema :T as { s: :S }\n"
 ```
 
 ### Expectation

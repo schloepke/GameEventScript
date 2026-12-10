@@ -262,20 +262,23 @@ A source is a sequence of declarations in any order; a reference may come before
   [canonical form](#canonical-form), so the name belongs to no hash and renaming a set changes no bytes. A set
   is no root, and a union cannot hold it beside another Tag. [Generated code](#tools) declares one type per set
   that every field of it uses, instead of one per field. *Since: 0.5.0.*
-- **`union :Name as :A | label: :B`** names a union, with the labels, constraints, tag sets and schema types of any
-  union. Wherever a union stands, as a field, argument, List element or Map value, `:Name` is that union written in
-  place: the same constraints, encoding, values, [canonical form](#canonical-form) and hash, so the name belongs to no
-  hash. As an alternative of a bigger union, as in `:Name | :Text max 8`, its alternatives are flattened into it under
-  the rules of a union written there; an error they cause stands at the use. `optional`, `key` and `default` follow
-  the union written in place, so `:Name` is no key and takes a default only from another field. The use takes no label
-  (`schema.invalidUnion`), since the alternatives keep their own. A named union has at least two alternatives
-  (`schema.invalidUnion` at the declaration); it is resolved once in its file, without the lets of a schema, so its
-  bounds, steps and maxima are literals or constants, never lets or [parameters](#set-parameters) (`schema.invalidUnion`
-  at the name), and it holds no List
-  with `depth` (`schema.invalidConstraint`). A named union that reaches itself through the unions it names is
-  `schema.cycle` at the name that closes the cycle; one where only a single type stands, such as a handle's id, is
-  `schema.invalidUnion`. It is no root and takes no role. There are no generic unions. [Generated
-  code](#model-types) declares one model type per named union. *Since: Unreleased.*
+- **`type :Name as :A | label: :B`** names a type of one or more alternatives, with the labels, constraints, tag sets
+  and schema types of any union. Wherever it stands, as a field, argument, List element or Map value, `:Name` is its
+  alternatives written in place: the same constraints, encoding, values, [canonical form](#canonical-form) and hash, so
+  the name belongs to no hash. A named type of one alternative, such as `type :Path as :Text max 128`, is that type and
+  no union: it stands wherever the type does, also as a key, a handle's id or with a default. A named type of several
+  alternatives is a named union. As an alternative of a bigger union, as in `:Name | :Text max 8`, its alternatives are
+  flattened into it under the rules of a union written there; an error they cause stands at the use. `optional`, `key`
+  and `default` follow the type written in place, so a named union is no key and takes a default only from another
+  field. The use takes no label (`schema.invalidUnion`), since the alternatives keep their own. A union never holds
+  two alternatives of the same type name, also not a Text beside a constrained Text (`schema.invalidUnion`); single-field
+  records such as `[text: "Pressure"]` and `[path: fault.text]` keep such values apart. A named type is resolved once
+  in its file, without the lets of a schema, so its bounds, steps and maxima are literals or constants, never lets or
+  [parameters](#set-parameters) (`schema.invalidUnion` at the name), and it holds no List with `depth`
+  (`schema.invalidConstraint`). A named type that reaches itself through the types it names is `schema.cycle` at the
+  name that closes the cycle; a named union where only a single type stands, such as a handle's id, is
+  `schema.invalidUnion`. It is no root and takes no role. There are no generic types. [Generated code](#model-types)
+  declares one model type per named union and none for a named type of one alternative. *Since: Unreleased.*
 
 - **`network :Name as { ... }`** declares the routes between a client and a server: which side sends or publishes
   which wire root in which delivery class. [GES network](Network.md#declaration) owns its rules, errors, binding and
@@ -286,7 +289,7 @@ A source is a sequence of declarations in any order; a reference may come before
   another schema, through which a handle can be read; `where rule` makes it a
   [filtered projection](#filtered-projections). *Since: Unreleased.*
 
-Schemas, tag sets, named unions and networks share one namespace across all sources, the data namespace; messages and message sets
+Schemas, tag sets, named types and networks share one namespace across all sources, the data namespace; messages and message sets
 share the other, the message namespace. Handle types, always written with `@`, have a third, so `handle @Unit of :Unit`
 is valid. `:Name` always names data and a plain name what is sent: a message set lists
 messages and a [network route](Network.md#declaration) names a message or message set without `:`
@@ -1202,7 +1205,7 @@ Together, the type and the constraints decide a field's [encoding](#field-encodi
 - A `max` is positive.
 - A position relative to something else, such as a carrier, is a schema of its own
   with its own bounds.
-- Names are unique: declarations of schemas, tag sets, named unions and networks together, of messages and message sets together,
+- Names are unique: declarations of schemas, tag sets, named types and networks together, of messages and message sets together,
   of constants and parameters per file, of shared constants across all sources, fields and lets within a schema, a let and the parameters of its file, arguments within a
   message or within a message set's parameters, axes within a block, tags within a set or Flags, members within a message set. A Message's labels and their order are part of its
   signature, as everywhere in GES. A file constant cannot take the name of a shared constant of another file, so a
@@ -2724,13 +2727,13 @@ and uses a part of the other one when that part has the same name and lookup and
   protocols and conversion sources, and with which of its fields a projection renames;
 - the protocol of an abstract schema and a [handle type](#handles), compared the same way;
 - a tag set with the same name and tags;
-- a [named union](#declarations) with the same name and an equal layout of its alternatives. *Since: Unreleased.*
+- a [named type](#declarations) with the same name and an equal layout of its alternatives. *Since: Unreleased.*
 
 A part is used only when every part it names is used too: the types, handles, tag sets, lists, unions and handle maps of
 its fields, the protocols it takes or declares, the sources it converts from and the root of a handle. What is not used
 stays in this generation, so a projection that converts from a schema that the other generation does not reach is
 declared again, and so is every root of this generation. Generated code names a used part qualified, `global::A.B.Name`
-in C# and `A.B.Name` in Swift, together with its nested types, and declares no type, protocol, handle, tag set or named union for it;
+in C# and `A.B.Name` in Swift, together with its nested types, and declares no type, protocol, handle, tag set or named type for it;
 with `--values` and `--documents` this generation still reads, converts and builds values of the used parts, through
 their initializers, and writes them through their own `ToGesValue` and `ToStoredValue` (Swift `toGesValue()` and
 `toStoredValue()`), so their computed fields keep the other generation's helpers. The other generation must therefore

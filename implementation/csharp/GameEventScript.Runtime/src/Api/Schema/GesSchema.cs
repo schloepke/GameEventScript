@@ -242,10 +242,10 @@ public sealed class GesSchemaType
     /// hash and does not change the encoding.</summary>
     public string TagSet { get; }
 
-    /// <summary>Gets the name of the declared union, <c>union :Name as ...</c>, when the field, List element or Map value this
-    /// alternative belongs to is that union written by name, or an empty string; every alternative of it carries the name. A
-    /// named union flattened into another union leaves it empty; the name belongs to no hash and does not change the
-    /// encoding.</summary>
+    /// <summary>Gets the name of the declared union, <c>type :Name as ...</c> with several alternatives, when the field, List
+    /// element or Map value this alternative belongs to is that union written by name, or an empty string; every alternative
+    /// of it carries the name. A named union flattened into another union, and a named type of one alternative, leave it
+    /// empty; the name belongs to no hash and does not change the encoding.</summary>
     public string Union { get; }
 
     /// <summary>Gets the label of a union alternative, as in <c>bind: :Loadout_UnitBind</c>, or an empty string; generated code

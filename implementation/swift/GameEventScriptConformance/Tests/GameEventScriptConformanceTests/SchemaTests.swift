@@ -130,12 +130,12 @@ final class SchemaTests: XCTestCase {
 
     func testASchemaNameThatIsNoSchemaSaysWhatItIs() throws {
         let set = try GesSchemaSet(
-            parsing: "tags :Gear as (#low, #high)\nunion :Speed as :Percentage | :Boolean\nwire(w) schema :S as { a: :Speed }\nnetwork :Net as {\n  server sends :S reliable\n}\n"
+            parsing: "tags :Gear as (#low, #high)\ntype :Speed as :Percentage | :Boolean\nwire(w) schema :S as { a: :Speed }\nnetwork :Net as {\n  server sends :S reliable\n}\n"
                 + "message Fire(a: :Boolean)\nmessages Moves as (Fire)\nmessage Gear(a: :Boolean)\n"
         )
         let expected = [
-            (":Speed", "':Speed' is a named union, not a schema."), (":Gear", "':Gear' is a tag set, not a schema."), (":Net", "':Net' is a network, not a schema."),
-            (":Other", "':Other' is not declared."), ("", "'' is not declared."), ("Speed", "'Speed' is a named union, not a schema."), ("Net", "'Net' is a network, not a schema."),
+            (":Speed", "':Speed' is a named type, not a schema."), (":Gear", "':Gear' is a tag set, not a schema."), (":Net", "':Net' is a network, not a schema."),
+            (":Other", "':Other' is not declared."), ("", "'' is not declared."), ("Speed", "'Speed' is a named type, not a schema."), ("Net", "'Net' is a network, not a schema."),
             (":Fire", "':Fire' is not declared; a message is named without ':', as 'Fire' or 'Fire()'."),
             (":Moves", "':Moves' is not declared; a message set is named without ':', as 'Moves' or 'Moves()'."),
         ]
@@ -143,12 +143,12 @@ final class SchemaTests: XCTestCase {
             XCTAssertThrowsError(try set.schema(name)) { error in XCTAssertEqual((error as? GesSchemaError)?.message, message) }
         }
         XCTAssertThrowsError(try set.checkDocument(":Schema(:Speed)\na: 1\n")) { error in
-            XCTAssertEqual((error as? GesSchemaError)?.message, "':Speed' is a named union, not a schema.")
+            XCTAssertEqual((error as? GesSchemaError)?.message, "':Speed' is a named type, not a schema.")
         }
     }
 
     func testANamedUnionNamesItsAlternativesOnlyWhereItStandsAlone() throws {
-        let set = try GesSchemaSet(parsing: "union :Speed as :Percentage | :Quantity(m/s)\nschema :S as {\n  a: :Speed\n  b: :Speed | :Text max 4\n  c: :List(:Speed) max 2\n}\n")
+        let set = try GesSchemaSet(parsing: "type :Speed as :Percentage | :Quantity(m/s)\nschema :S as {\n  a: :Speed\n  b: :Speed | :Text max 4\n  c: :List(:Speed) max 2\n}\n")
         let schema = try set.schema("S")
         XCTAssertEqual(schema.fields[0].alternatives.map(\.union), ["Speed", "Speed"])
         XCTAssertEqual(schema.fields[1].alternatives.map(\.union), ["", "", ""])

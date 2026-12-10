@@ -783,7 +783,7 @@ namespace GameEventScript.Tests.Generator.Shared.Data
                     "// only data reaches and the root of each group stay with their generation.",
                     "tags :Precipitation as (#rain, #snow, #hail)",
                     "",
-                    "union :Heading as :Quantity(\u00B0) | :Precipitation",
+                    "type :Heading as :Quantity(\u00B0) | :Precipitation",
                     "",
                     "handle @Map with id :Text max 64",
                     "",

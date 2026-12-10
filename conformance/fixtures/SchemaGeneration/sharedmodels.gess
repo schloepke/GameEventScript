@@ -6,7 +6,7 @@
 // only data reaches and the root of each group stay with their generation.
 tags :Precipitation as (#rain, #snow, #hail)
 
-union :Heading as :Quantity(°) | :Precipitation
+type :Heading as :Quantity(°) | :Precipitation
 
 handle @Map with id :Text max 64
 

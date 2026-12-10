@@ -119,13 +119,13 @@
             if written == "handle" {
                 throw Failure(offset: offset, message: "A handle type takes no role; the schemas that name it reach it.", code: Code.invalidHandle)
             }
-            if written == "constant" || written == "parameter" || written == "tags" || written == "union" || written == "network" {
+            if written == "constant" || written == "parameter" || written == "tags" || written == "type" || written == "network" {
                 throw Failure(offset: offset, message: "Only a schema, message or message set can be a root.", code: Code.invalidRole)
             }
             if model != nil && written == "message" {
                 throw Failure(offset: offset, message: "A model root is a schema or message set.", code: Code.invalidRole)
             }
-        } else if !written.isEmpty && !["constant", "parameter", "schema", "message", "messages", "tags", "union", "network", "handle", "projection"].contains(written) && atRoleEnd() {
+        } else if !written.isEmpty && !["constant", "parameter", "schema", "message", "messages", "tags", "type", "network", "handle", "projection"].contains(written) && atRoleEnd() {
             throw Failure(offset: offset, message: "'\(written)' is no role; a root is marked wire or model.", code: Code.invalidRole)
         }
         var result = try declaration(offset: offset, wordOffset: wordOffset, word: written)
@@ -261,7 +261,7 @@
             try expectWord("as")
             skipSpaces()
             result.tags = try tagSet()
-        case "union":
+        case "type":
             result.kind = .union
             result.name = try typeName()
             skipSpaces()
@@ -296,7 +296,7 @@
         case "projection":
             return try projection(offset)
         default:
-            throw Failure(offset: wordOffset, message: "Expected constant, parameter, tags, schema, message, messages, network, handle or projection.")
+            throw Failure(offset: wordOffset, message: "Expected constant, parameter, tags, type, schema, message, messages, network, handle or projection.")
         }
         return result
     }

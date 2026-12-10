@@ -81,7 +81,7 @@
                 output += "\n"
             case .union:
                 // Like a schema field's union: on one line while it fits, else each further alternative on a line of its own.
-                let head = "union :\(declaration.name) as "
+                let head = "type :\(declaration.name) as "
                 var inline = head
                 union(declaration.union, &inline, "")
                 if !inline.unicodeScalars.contains("\n") && inline.unicodeScalars.count <= lineWidth {

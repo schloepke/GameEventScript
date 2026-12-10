@@ -80,12 +80,12 @@ internal static class GesSchemaHighlighting
                 // `state` is a keyword only in `sending state`, `changes` and `from` only in `accepting changes from`; `to`, `id`, `part`, `revision` and `hash` only in a handle's
                 // `attached to`, `with id`, `with part`, `versioned by revision` and `versioned by hash`; `keep` and `reject` only in
                 // `conflicts keep` and `conflicts reject`, `overwrite` only in `without overwrite`; `union` only before the type name
-                // of a declaration, `union :Name`, so a field or label `union:` stays a name.
+                // of a declaration, `type :Name`, so a field or label `type:` stays a name.
                 var mode = previous == "round" && word == "half" || previous == "half" && word is "even" or "up" or "down" || previous == "sending" && word == "state"
                     || previous == "accepting" && word == "changes" || previous == "changes" && word == "from"
                     || previous == "attached" && word == "to" || previous == "with" && word is "id" or "part" || previous == "by" && word is "revision" or "hash"
                     || previous == "conflicts" && word is "keep" or "reject" || previous == "without" && word == "overwrite"
-                    || word == "union" && DeclaresName(text, position);
+                    || word == "type" && DeclaresName(text, position);
                 kind = Keywords.Contains(word) || mode ? GesSyntaxKind.Keyword : char.IsUpper(c) ? GesSyntaxKind.Message : GesSyntaxKind.Identifier;
                 previous = word;
                 spans.Add(start, position - start, kind);

@@ -202,11 +202,11 @@ and ANSI text preservation.
 ```
 
 ```highlight
-{"name":"schema named union","language":"gess","source":"union :Speed as :Percentage | gear: :Tag(#low, #high)\nschema :S as { s: :Speed, union: :Number | label: :Text max 4 }\n","expect":[{"text":"union","occurrence":0,"kind":"keyword"},{"text":"union","occurrence":1,"kind":"identifier"},{"text":":Speed","occurrence":0,"kind":"type"},{"text":"as","occurrence":0,"kind":"keyword"},{"text":"gear","kind":"identifier"},{"text":"#low","kind":"tag"},{"text":":Speed","occurrence":1,"kind":"type"}],"diagnostics":[]}
+{"name":"schema named type","language":"gess","source":"type :Speed as :Percentage | gear: :Tag(#low, #high)\nschema :S as { s: :Speed, type: :Number | label: :Text max 4 }\n","expect":[{"text":"type","occurrence":0,"kind":"keyword"},{"text":"type","occurrence":1,"kind":"identifier"},{"text":":Speed","occurrence":0,"kind":"type"},{"text":"as","occurrence":0,"kind":"keyword"},{"text":"gear","kind":"identifier"},{"text":"#low","kind":"tag"},{"text":":Speed","occurrence":1,"kind":"type"}],"diagnostics":[]}
 ```
 
 ```highlight
-{"name":"schema named union without space","language":"gess","source":"union:Speed as :Percentage | :Boolean\n","expect":[{"text":"union","kind":"keyword"},{"text":":Speed","kind":"type"}],"diagnostics":[]}
+{"name":"schema named type without space","language":"gess","source":"type:Speed as :Percentage | :Boolean\n","expect":[{"text":"type","kind":"keyword"},{"text":":Speed","kind":"type"}],"diagnostics":[]}
 ```
 
 ```highlight

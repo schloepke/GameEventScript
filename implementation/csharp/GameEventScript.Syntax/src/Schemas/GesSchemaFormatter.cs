@@ -84,7 +84,7 @@ internal static class GesSchemaFormatter
                 case GesSchemaDeclarationKind.Union:
                 {
                     // Like a schema field's union: on one line while it fits, else each further alternative on a line of its own.
-                    var head = "union :" + declaration.Name + " as ";
+                    var head = "type :" + declaration.Name + " as ";
                     var inline = new StringBuilder(head);
                     Union(declaration.Union, inline, "");
                     var text = inline.ToString();

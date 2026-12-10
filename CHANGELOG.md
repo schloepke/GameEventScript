@@ -26,13 +26,15 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   still compares with a Message. New opcodes `LoadType` (0x4E), `TypeOf` (0x4F) and `CheckSignature` (0xF2), type kind
   0x13; API `GesTypeReference`, `GesValue.GesType` and `TypeReference` (Swift `GesTypeReference`, `.type(_:)`,
   `typeReference`) (specs/Language.md#type-values).
-- Named unions in schemas: `union :Name as :A | label: :B` names a union in the data namespace. Wherever a union stands
-  (field, argument, List element, Map value), `:Name` is that union written in place, with the same constraints,
-  encoding, values, canonical form and hash; as an alternative of a bigger union it is flattened. Generated models
-  declare one type per named union that every field of it takes (shared through `--use-models` like a tag set), and
-  `GesSchemaType.Union` (Swift `union`) names it. Its values are literals or constants; a name in a bound, step or
-  maximum is `schema.invalidUnion`. Formatting and highlighting know the declaration, where `union` is a keyword only
-  before the declared type name, so a field or label `union` stays a name (specs/Schemas.md#declarations).
+- Named types in schemas: `type :Name as :A | label: :B` names a type of one or more alternatives in the data namespace.
+  Wherever it stands (field, argument, List element, Map value), `:Name` is its alternatives written in place, with the
+  same constraints, encoding, values, canonical form and hash; as an alternative of a bigger union it is flattened. A
+  named type of one alternative, such as `type :Path as :Text max 128`, is that type and no union, so it also stands as a
+  key, a handle's id or with a default. Generated models declare one type per named union of several alternatives that
+  every field of it takes (shared through `--use-models` like a tag set), and `GesSchemaType.Union` (Swift `union`) names
+  it. Its values are literals or constants; a name in a bound, step or maximum is `schema.invalidUnion`. Formatting and
+  highlighting know the declaration, where `type` is a keyword only before the declared type name, so a field or label
+  `type` stays a name (specs/Schemas.md#declarations).
 - Shared models: `schema generate --model <group> --use-models <other>=<A.B>` (options `UseModels` and `UseModelRoots`,
   Swift `useModels` and `useModelRoots`) uses the types that the model generation of `other` declared in the namespace
   `A.B` for every schema, protocol, handle type and tag set that both generations lay out alike, instead of declaring them

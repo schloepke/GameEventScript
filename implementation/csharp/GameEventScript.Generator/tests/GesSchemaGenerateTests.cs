@@ -46,11 +46,11 @@ public sealed class GesSchemaGenerateTests
         // :A and the named union :ABItemAlternative, the alternative b of :A and the tag set :ABTag.
         string[] sources =
         [
-            "union :Reach as :Percentage | :List(:Number | :Text max 4) max 3\nschema :ReachList as { item: :Number | :Boolean }\nschema :S as { reach: :Reach, list: :ReachList }\n",
+            "type :Reach as :Percentage | :List(:Number | :Text max 4) max 3\nschema :ReachList as { item: :Number | :Boolean }\nschema :S as { reach: :Reach, list: :ReachList }\n",
             "schema :A as { bC: :Number | :Boolean }\nschema :AB as { c: :Number | :Text max 4 }\nschema :S as { a: :A, ab: :AB }\n",
             "schema :SXAlternative as { b: :Boolean }\nschema :S as { x: :Number | :Boolean, y: :SXAlternative }\n",
-            "union :A as :Percentage | b: :List(:Number | :Text max 4) max 3\nunion :ABItemAlternative as :Number | :Boolean\nschema :S as { a: :A, c: :ABItemAlternative }\n",
-            "tags :ABTag as (#x, #y)\nunion :A as :Percentage | b: :Tag(#p, #q)\nschema :S as { a: :A, t: :ABTag }\n"
+            "type :A as :Percentage | b: :List(:Number | :Text max 4) max 3\ntype :ABItemAlternative as :Number | :Boolean\nschema :S as { a: :A, c: :ABItemAlternative }\n",
+            "tags :ABTag as (#x, #y)\ntype :A as :Percentage | b: :Tag(#p, #q)\nschema :S as { a: :A, t: :ABTag }\n"
         ];
         foreach (var source in sources)
         {

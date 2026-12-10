@@ -465,7 +465,7 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     /// The UTF-8 offset of the word `packed`.
     @_spi(Syntax) public var packedOffset = 0
     @_spi(Syntax) public var tags: [String] = []
-    /// The alternatives of a named union, `union :Name as :A | :B`.
+    /// The alternatives of a named type, `type :Name as :A | :B`, one or more.
     @_spi(Syntax) public var union: [GesSchemaTypeSyntax] = []
     @_spi(Syntax) public var members: [String] = []
     @_spi(Syntax) public var memberOffsets: [Int] = []

@@ -6,10 +6,10 @@
 // field, as a union written in place does. Wire code of the commands converts to these models directly.
 tags :DriveSpeed as (#max, #stop, #reverse, #fullReverse)
 
-union :Speed as :Percentage | :Quantity(m/s) | :DriveSpeed
-union :Bearing as degrees: :Quantity(°) | point: :Tag max 16
-union :Reach as :Quantity(m) | :Percentage | :Bound | mode: :Tag(#near, #far) | :List(:Speed | :Text max 4) max 3
-union :Course as :Speed | :Boolean
+type :Speed as :Percentage | :Quantity(m/s) | :DriveSpeed
+type :Bearing as degrees: :Quantity(°) | point: :Tag max 16
+type :Reach as :Quantity(m) | :Percentage | :Bound | mode: :Tag(#near, #far) | :List(:Speed | :Text max 4) max 3
+type :Course as :Speed | :Boolean
 
 schema :Bound as { low: :Number integer between 0 and 9, high: :Number integer between 0 and 9 }
 

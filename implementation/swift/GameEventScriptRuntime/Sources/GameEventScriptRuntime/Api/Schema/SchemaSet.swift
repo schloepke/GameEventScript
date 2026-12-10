@@ -307,7 +307,7 @@ public final class GesSchemaSet: @unchecked Sendable {
     private func noSchema(_ written: String, _ name: String) -> GesSchemaError {
         let message: String
         if unionNames.contains(name) {
-            message = "'\(written)' is a named union, not a schema."
+            message = "'\(written)' is a named type, not a schema."
         } else if tagSetSources[name] != nil {
             message = "'\(written)' is a tag set, not a schema."
         } else if networkSources[name] != nil {
@@ -537,7 +537,7 @@ final class GesNamedUnions {
 
     func resolve(_ name: String, _ all: [String: GesResolvedDeclaration], _ user: GesFileScope, _ offset: Int) throws -> [GesResolvedType] {
         if let known = resolved[name] {
-            guard let known else { throw user.error(Code.cycle, offset, "The named union ':\(name)' holds itself.") }
+            guard let known else { throw user.error(Code.cycle, offset, "The named type ':\(name)' holds itself.") }
             return known
         }
         let (syntax, scope) = declared.first { $0.syntax.name == name }!
@@ -1172,18 +1172,21 @@ final class GesFileScope {
     private func resolveUnion(_ alternatives: [GesSchemaTypeSyntax], _ all: [String: GesResolvedDeclaration]) throws -> [GesResolvedType] {
         var result: [GesResolvedType] = []
         var labelOffsets: [Int] = []
-        let union = alternatives.count > 1 || namedUnion(alternatives[0]) != nil
+        // A named type of one alternative is that type written in place, not a union.
+        var union = alternatives.count > 1
+        if !union, let only = namedUnion(alternatives[0]) { union = try unions.resolve(only.name, all, self, alternatives[0].offset).count > 1 }
         var seen: Set<String> = []
         var labels: Set<String> = []
         for alternative in alternatives {
             let start = result.count
             if let named = namedUnion(alternative) {
                 if !alternative.label.isEmpty {
-                    throw error(Code.invalidUnion, alternative.labelOffset, "':\(named.name)' is a named union; its alternatives keep their own labels.")
+                    throw error(Code.invalidUnion, alternative.labelOffset, "':\(named.name)' is a named type; its alternatives keep their own labels.")
                 }
-                for type in try unions.resolve(named.name, all, self, alternative.offset) {
+                let namedTypes = try unions.resolve(named.name, all, self, alternative.offset)
+                for type in namedTypes {
                     let copy = Self.relocate(type, alternative.offset)
-                    copy.union = alternatives.count == 1 ? named.name : ""
+                    copy.union = alternatives.count == 1 && namedTypes.count > 1 ? named.name : ""
                     result.append(copy)
                     labelOffsets.append(alternative.offset)
                 }
@@ -1223,7 +1226,7 @@ final class GesFileScope {
         return result
     }
 
-    // Resolves a named union in the file that declares it, without the lets of a schema. Its alternatives are at least two,
+    // Resolves a named type in the file that declares it, without the lets of a schema. Its alternatives are one or more,
     // hold no List with depth and name no let or parameter, since they belong to no schema and no file of their own.
     func resolveNamedUnion(_ syntax: GesSchemaDeclarationSyntax, _ all: [String: GesResolvedDeclaration]) throws -> [GesResolvedType] {
         let saved = lets
@@ -1235,7 +1238,6 @@ final class GesFileScope {
             inNamedUnion = savedInNamedUnion
         }
         let types = try resolveUnion(syntax.union, all)
-        if types.count < 2 { throw error(Code.invalidUnion, syntax.offset, "A named union has at least two alternatives.") }
         for type in types {
             try checkNamed(type)
             type.union = ""
@@ -1245,7 +1247,7 @@ final class GesFileScope {
 
     private func checkNamed(_ type: GesResolvedType) throws {
         if type.depth > 0 {
-            throw error(Code.invalidConstraint, type.offset, "A named union holds no List with depth; depth stands on a field's List of the schema that declares it.")
+            throw error(Code.invalidConstraint, type.offset, "A named type holds no List with depth; depth stands on a field's List of the schema that declares it.")
         }
         for element in type.element ?? [] { try checkNamed(element) }
     }
@@ -1339,7 +1341,10 @@ final class GesFileScope {
         // A named tag set stands for a Tag with its members; only its name differs, which belongs to no hash.
         if type.kind == .reference, let tagSet = tagSets[type.name] {
             if tagSet.kind == .union {
-                throw error(Code.invalidUnion, type.offset, "':\(type.name)' is a named union, which stands only where a union does.")
+                // A named type of one alternative stands wherever that type does, one of several only where a union does.
+                let single = try unions.resolve(type.name, all, self, type.offset)
+                if single.count == 1 { return Self.relocate(single[0], type.offset) }
+                throw error(Code.invalidUnion, type.offset, "':\(type.name)' is a named type of several alternatives, which stands only where a union does.")
             }
             return GesResolvedType(
                 kind: .tag,
@@ -1446,7 +1451,7 @@ final class GesFileScope {
 
     /// A named union belongs to no schema and is the same for every file that uses it, so it names no let and no parameter.
     private func namedUnionValue(_ name: String, _ offset: Int) -> GesSchemaError {
-        error(Code.invalidUnion, offset, "A named union's values are literals or constants, never a name such as '\(name)'.")
+        error(Code.invalidUnion, offset, "A named type's values are literals or constants, never a name such as '\(name)'.")
     }
 
     /// A maximum that names a let takes its whole unitless value, which has at most 12 digits like a written one.

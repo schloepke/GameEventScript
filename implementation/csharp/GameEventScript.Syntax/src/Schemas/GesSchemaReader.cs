@@ -132,10 +132,10 @@ internal sealed partial class GesSchemaSourceReader
         if (wire is not null || model is not null)
         {
             if (word == "handle") throw new SyntaxFailure(offset, "A handle type takes no role; the schemas that name it reach it.", Code.InvalidHandle);
-            if (word is "constant" or "parameter" or "tags" or "union" or "network") throw new SyntaxFailure(offset, "Only a schema, message or message set can be a root.", Code.InvalidRole);
+            if (word is "constant" or "parameter" or "tags" or "type" or "network") throw new SyntaxFailure(offset, "Only a schema, message or message set can be a root.", Code.InvalidRole);
             if (model is not null && word is "message") throw new SyntaxFailure(offset, "A model root is a schema or message set.", Code.InvalidRole);
         }
-        else if (word.Length > 0 && word is not ("constant" or "parameter" or "schema" or "message" or "messages" or "tags" or "union" or "network" or "handle" or "projection") && AtRoleEnd())
+        else if (word.Length > 0 && word is not ("constant" or "parameter" or "schema" or "message" or "messages" or "tags" or "type" or "network" or "handle" or "projection") && AtRoleEnd())
             throw new SyntaxFailure(offset, $"'{word}' is no role; a root is marked wire or model.", Code.InvalidRole);
 
         var declaration = ReadDeclaration(offset, wordOffset, word);
@@ -309,7 +309,7 @@ internal sealed partial class GesSchemaSourceReader
                 SkipSpaces();
                 return new GesSchemaDeclarationSyntax { Kind = GesSchemaDeclarationKind.TagSet, Name = name, Offset = offset, Tags = ReadTagSet() };
             }
-            case "union":
+            case "type":
             {
                 var name = ReadTypeName();
                 SkipSpaces();
@@ -348,7 +348,7 @@ internal sealed partial class GesSchemaSourceReader
             case "projection":
                 return ReadProjection(offset);
             default:
-                throw new SyntaxFailure(wordOffset, "Expected constant, parameter, tags, schema, message, messages, network, handle or projection.");
+                throw new SyntaxFailure(wordOffset, "Expected constant, parameter, tags, type, schema, message, messages, network, handle or projection.");
         }
     }
 

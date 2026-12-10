@@ -230,7 +230,7 @@ public sealed class GesSchemaSet
     // The error of a root, written as `written`, that names no schema: a named union, tag set or network gets the kind it is,
     // which shares the namespace of schemas, and otherwise a message or message set named `:Name` a hint at its spelling.
     private GesSchemaException NoSchema(string written, string name)
-        => new(Code.UnknownName, "", 0, 0, _unionNames.Contains(name) ? $"'{written}' is a named union, not a schema."
+        => new(Code.UnknownName, "", 0, 0, _unionNames.Contains(name) ? $"'{written}' is a named type, not a schema."
             : _tagSetSources.ContainsKey(name) ? $"'{written}' is a tag set, not a schema."
             : _networkSources.ContainsKey(name) ? $"'{written}' is a network, not a schema."
             : written.StartsWith(":", StringComparison.Ordinal) && _messages.TryGetValue(name, out var sent)
@@ -608,7 +608,7 @@ internal sealed class GesNamedUnions
     internal GesResolvedType[] Resolve(string name, Dictionary<string, GesResolvedDeclaration> all, GesFileScope user, int offset)
     {
         if (_resolved.TryGetValue(name, out var known))
-            return known ?? throw user.Error(Code.Cycle, offset, $"The named union ':{name}' holds itself.");
+            return known ?? throw user.Error(Code.Cycle, offset, $"The named type ':{name}' holds itself.");
         var (syntax, scope) = _declared.Find(declared => declared.Syntax.Name == name);
         _resolved[name] = null;
         var types = scope.ResolveNamedUnion(syntax, all);
@@ -1311,7 +1311,8 @@ internal sealed partial class GesFileScope
     {
         var result = new List<GesResolvedType>(alternatives.Length);
         var labelOffsets = new List<int>(alternatives.Length);
-        var union = alternatives.Length > 1 || NamedUnion(alternatives[0]) is not null;
+        // A named type of one alternative is that type written in place, not a union.
+        var union = alternatives.Length > 1 || NamedUnion(alternatives[0]) is { } only && _unions.Resolve(only.Name, all, this, alternatives[0].Offset).Length > 1;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var labels = new HashSet<string>(StringComparer.Ordinal);
         foreach (var alternative in alternatives)
@@ -1320,11 +1321,12 @@ internal sealed partial class GesFileScope
             if (NamedUnion(alternative) is { } named)
             {
                 if (alternative.Label.Length > 0)
-                    throw Error(Code.InvalidUnion, alternative.LabelOffset, $"':{named.Name}' is a named union; its alternatives keep their own labels.");
-                foreach (var type in _unions.Resolve(named.Name, all, this, alternative.Offset))
+                    throw Error(Code.InvalidUnion, alternative.LabelOffset, $"':{named.Name}' is a named type; its alternatives keep their own labels.");
+                var namedTypes = _unions.Resolve(named.Name, all, this, alternative.Offset);
+                foreach (var type in namedTypes)
                 {
                     var copy = Relocate(type, alternative.Offset);
-                    copy.Union = alternatives.Length == 1 ? named.Name : "";
+                    copy.Union = alternatives.Length == 1 && namedTypes.Length > 1 ? named.Name : "";
                     result.Add(copy);
                     labelOffsets.Add(alternative.Offset);
                 }
@@ -1370,7 +1372,7 @@ internal sealed partial class GesFileScope
         return result.ToArray();
     }
 
-    // Resolves a named union in the file that declares it, without the lets of a schema. Its alternatives are at least two,
+    // Resolves a named type in the file that declares it, without the lets of a schema. Its alternatives are one or more,
     // hold no List with depth and name no let or parameter, since they belong to no schema and no file of their own.
     internal GesResolvedType[] ResolveNamedUnion(GesSchemaDeclarationSyntax syntax, Dictionary<string, GesResolvedDeclaration> all)
     {
@@ -1381,7 +1383,6 @@ internal sealed partial class GesFileScope
         try
         {
             var types = ResolveUnion(syntax.Union, all);
-            if (types.Length < 2) throw Error(Code.InvalidUnion, syntax.Offset, "A named union has at least two alternatives.");
             foreach (var type in types)
             {
                 CheckNamed(type);
@@ -1399,7 +1400,7 @@ internal sealed partial class GesFileScope
 
     private void CheckNamed(GesResolvedType type)
     {
-        if (type.Depth > 0) throw Error(Code.InvalidConstraint, type.Offset, "A named union holds no List with depth; depth stands on a field's List of the schema that declares it.");
+        if (type.Depth > 0) throw Error(Code.InvalidConstraint, type.Offset, "A named type holds no List with depth; depth stands on a field's List of the schema that declares it.");
         foreach (var element in type.Element ?? []) CheckNamed(element);
     }
 
@@ -1472,9 +1473,10 @@ internal sealed partial class GesFileScope
 
         // A named tag set stands for a Tag with its members; only its name differs, which belongs to no hash.
         if (type.Kind == GesSchemaTypeKind.Reference && _tagSets.TryGetValue(type.Name, out var tagSet))
-            return tagSet.Kind == GesSchemaDeclarationKind.Union
-                ? throw Error(Code.InvalidUnion, type.Offset, $"':{type.Name}' is a named union, which stands only where a union does.")
-                : new GesResolvedType { Kind = GesSchemaTypeKind.Tag, Tags = tagSet.Tags, TagSet = tagSet.Name, Offset = type.Offset };
+            return tagSet.Kind != GesSchemaDeclarationKind.Union ? new GesResolvedType { Kind = GesSchemaTypeKind.Tag, Tags = tagSet.Tags, TagSet = tagSet.Name, Offset = type.Offset }
+                // A named type of one alternative stands wherever that type does, one of several only where a union does.
+                : _unions.Resolve(type.Name, all, this, type.Offset) is { Length: 1 } single ? Relocate(single[0], type.Offset)
+                : throw Error(Code.InvalidUnion, type.Offset, $"':{type.Name}' is a named type of several alternatives, which stands only where a union does.");
         GesResolvedDeclaration? reference = null;
         if (type.Kind == GesSchemaTypeKind.Reference && (!all.TryGetValue(type.Name, out reference) || reference.Kind != GesSchemaKind.Schema))
             throw Error(Code.UnknownName, type.Offset, $"Schema '{type.Name}' is not declared.");
@@ -1529,7 +1531,7 @@ internal sealed partial class GesFileScope
 
     // A named union belongs to no schema and is the same for every file that uses it, so it names no let and no parameter.
     private GesSchemaException NamedUnionValue(string name, int offset)
-        => Error(Code.InvalidUnion, offset, $"A named union's values are literals or constants, never a name such as '{name}'.");
+        => Error(Code.InvalidUnion, offset, $"A named type's values are literals or constants, never a name such as '{name}'.");
 
     // A maximum that names a let takes its whole unitless value, which has at most 12 digits like a written one.
     private long LetMax(GesSchemaTypeSyntax type)

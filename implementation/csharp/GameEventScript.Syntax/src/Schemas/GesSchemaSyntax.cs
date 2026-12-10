@@ -403,7 +403,7 @@ internal sealed class GesSchemaDeclarationSyntax
 
     internal string[] Tags { get; init; } = [];
 
-    // The alternatives of a named union, `union :Name as :A | :B`.
+    // The alternatives of a named type, `type :Name as :A | :B`, one or more.
     internal GesSchemaTypeSyntax[] Union { get; init; } = [];
 
     internal string[] Members { get; init; } = [];

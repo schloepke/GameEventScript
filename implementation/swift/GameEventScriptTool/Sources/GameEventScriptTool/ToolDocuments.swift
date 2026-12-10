@@ -19,9 +19,23 @@ enum ToolDocuments {
         do {
             return (try GesDocument(parsing: text), nil)
         } catch let error as GesDocumentError {
-            let message = GesDocumentDiagnostic.explain(error.code, limitName: error.limitName, limitValue: error.limit ?? 0)
-            return (nil, Failure(line: error.line, column: error.column, code: error.code, message: message))
+            return (nil, failure(error))
         }
+    }
+
+    // The document printed in the recommended layout in the entry order of its text, or nil with the error of reading it;
+    // other errors propagate.
+    static func formatText(_ text: String) throws -> (String?, Failure?) {
+        do {
+            return (try GesDocument.format(text, format: GesDocumentFormat()), nil)
+        } catch let error as GesDocumentError {
+            return (nil, failure(error))
+        }
+    }
+
+    private static func failure(_ error: GesDocumentError) -> Failure {
+        let message = GesDocumentDiagnostic.explain(error.code, limitName: error.limitName, limitValue: error.limit ?? 0)
+        return Failure(line: error.line, column: error.column, code: error.code, message: message)
     }
 
     static func format(_ path: String, _ failure: Failure) -> String { "\(path)(\(failure.line),\(failure.column)): error \(failure.code): \(failure.message)" }
@@ -138,10 +152,13 @@ extension Tool {
         if let schemas = try ToolDocumentSchemas.load(schemaArguments), let header = ToolDocumentSchemas.header(input) {
             guard let formatted = schemas.format(paths[0], input, header, GesDocumentFormat(), io) else { return 1 }
             text = formatted
-        } else if let document = try readDocument(paths[0], input) {
-            text = document.text()
         } else {
-            return 1
+            let (formatted, failure) = try ToolDocuments.formatText(input)
+            guard let formatted else {
+                if let failure { io.line(ToolDocuments.format(paths[0], failure), toError: true) }
+                return 1
+            }
+            text = formatted
         }
         if let output {
             try ToolFiles.write(Data(text.utf8), to: output)

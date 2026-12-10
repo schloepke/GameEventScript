@@ -52,7 +52,7 @@ final class DocumentTests: XCTestCase {
 
     func testFormatPrintsAndWritesTheRecommendedLayout() throws {
         let path = try tool.file("valid.gesd", valid)
-        let expected = try GesDocument(parsing: valid).text()
+        let expected = ":Schema(:DriveUnit)\nid: \"drive\"\nmass: 550kg\nready: true\nmount: :Vector(x: 0m, y: -0.8m, z: 0m)\n"
         let printed = tool.run(["document", "format", path])
         XCTAssertEqual(printed.code, 0, printed.error)
         XCTAssertEqual(printed.output, expected)
@@ -60,6 +60,14 @@ final class DocumentTests: XCTestCase {
         let destination = tool.directory.appendingPathComponent("out/formatted.gesd").path
         XCTAssertEqual(tool.run(["document", "format", path, "-o", destination]).code, 0)
         XCTAssertEqual(try String(contentsOfFile: destination, encoding: .utf8), expected)
+    }
+
+    // Format keeps the entry order of the text in nested Maps and Records.
+    func testFormatKeepsTheEntryOrderOfTheText() throws {
+        let path = try tool.file("order.gesd", "zeta: 1\nalpha: [c: 1, b: [y: 2, x: 1]]\nrecord: :Record(\"Unit\", [z: 1, a: 2])\n")
+        let printed = tool.run(["document", "format", path])
+        XCTAssertEqual(printed.code, 0, printed.error)
+        XCTAssertEqual(printed.output, "zeta: 1\nalpha: [c: 1, b: [y: 2, x: 1]]\nrecord: :Record(\"Unit\", [z: 1, a: 2])\n")
     }
 
     func testFormatOfAnInvalidDocumentKeepsTheOutput() throws {
@@ -166,7 +174,7 @@ final class DocumentTests: XCTestCase {
         let unknown = try tool.file("unknown.gesd", ":Schema(:View)\nsource: @Generator\nactions: Actions\nbody: [path: mode]\n")
         let formatted = tool.run(["document", "format", view, "--schema", schema])
         XCTAssertEqual(formatted.code, 0, formatted.error)
-        XCTAssertEqual(formatted.output, ":Schema(:View)\nactions: Actions\nbody: [path: level, send: SetLevel(level)]\nsource: @Generator\n")
+        XCTAssertEqual(formatted.output, ":Schema(:View)\nsource: @Generator\nactions: Actions\nbody: [path: level, send: SetLevel(level)]\n")
 
         let out = try tool.file("out.gesd", "")
         let written = tool.run(["document", "format", view, "--schema", schema, "-o", out])

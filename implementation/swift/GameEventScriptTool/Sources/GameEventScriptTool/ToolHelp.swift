@@ -383,10 +383,10 @@ enum ToolHelp {
           --                   Treat remaining arguments as file names.
 
         Reading follows the strict document rules: unquoted Text, duplicate keys and
-        invalid literals are errors. Formatting drops comments and layout; the output
-        reads back to an equal document. An existing output file is replaced only after
-        successful reading. The schema reference is kept; without --schema, schema files
-        are not read and bare names are errors. With --schema, format checks a document
+        invalid literals are errors. Formatting drops comments and layout but keeps the
+        entry order of every Map; the output reads back to an equal document. An existing
+        output file is replaced only after successful reading. The schema reference is
+        kept; without --schema, schema files are not read and bare names are errors. With --schema, format checks a document
         with a header against its schema first and writes the values its fields read by
         name bare and nested records as Maps.
 

@@ -157,7 +157,7 @@ public sealed class GesSchemaSet
         Check(text, syntax, schema, null);
         GesSchemaDocumentCheck.Failing(text, syntax.Root!, schema, null, out var chosen);
         var value = GesSchemaValues.DocumentShapes(schema, GesDocumentReading.Read(text, syntax, out _), chosen);
-        return GesDocumentFormatter.PrintChecked(syntax.Schema == GesDocumentSchemaSyntax.Type, syntax.SchemaName, value, schema, format);
+        return GesDocumentFormatter.PrintChecked(syntax.Schema == GesDocumentSchemaSyntax.Type, syntax.SchemaName, value, schema, syntax.Root!, format);
     }
 
     internal static GesDocumentSyntax ReadDocument(string text)

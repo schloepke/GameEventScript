@@ -234,7 +234,7 @@ public final class GesSchemaSet: @unchecked Sendable {
         try Self.check(syntax, schema, nil, names)
         let (_, chosen, given) = try GesSchemaDocumentCheck.choosing(syntax, schema, nil, names: names)
         let value = GesSchemaValues.documentShapes(schema, try GesDocumentReading.read(syntax, names: given).0, chosen: chosen)
-        return GesDocumentFormatter.printChecked(typeHeader: typeHeader, schemaName, value, schema, names, format)
+        return GesDocumentFormatter.printChecked(typeHeader: typeHeader, schemaName, value, schema, names, syntax.root!, format)
     }
 
     static func readDocument(_ text: String) throws -> GesDocumentSyntax {

@@ -34,10 +34,10 @@ Options:
   --                   Treat remaining arguments as file names.
 
 Reading follows the strict document rules: unquoted Text, duplicate keys and
-invalid literals are errors. Formatting drops comments and layout; the output
-reads back to an equal document. An existing output file is replaced only after
-successful reading. The schema reference is kept; without --schema, schema files
-are not read and bare names are errors. With --schema, format checks a document
+invalid literals are errors. Formatting drops comments and layout but keeps the
+entry order of every Map; the output reads back to an equal document. An existing
+output file is replaced only after successful reading. The schema reference is
+kept; without --schema, schema files are not read and bare names are errors. With --schema, format checks a document
 with a header against its schema first and writes the values its fields read by
 name bare and nested records as Maps.
 
@@ -188,8 +188,12 @@ from the schemas of --schema.
                 if (formatSchemas.Format(paths[0], input, formatHeader, new GesDocumentFormat()) is not { } formatted) return 1;
                 text = formatted;
             }
-            else if (Read(paths[0], input) is { } document) text = document.Print();
-            else return 1;
+            else if (ToolDocuments.FormatText(input, out var error) is { } formatted) text = formatted;
+            else
+            {
+                Console.Error.WriteLine(ToolDocuments.Format(paths[0], error!.Value));
+                return 1;
+            }
             if (outputPath is not null)
             {
                 ToolFileOutput.Write(outputPath, StrictUtf8.GetBytes(text));

@@ -62,7 +62,7 @@ public sealed class GameEventScriptDocumentCommandTests
     public void FormatPrintsAndWritesTheRecommendedLayout()
     {
         Write("valid.gesd", Valid);
-        var expected = GesDocument.Parse(Valid).Print();
+        const string expected = ":Schema(:DriveUnit)\nid: \"drive\"\nmass: 550kg\nready: true\nmount: :Vector(x: 0m, y: -0.8m, z: 0m)\n";
         var printed = Run("document", "format", "valid.gesd");
         Assert.AreEqual(0, printed.ExitCode, printed.StandardError);
         Assert.AreEqual(expected, printed.StandardOutput);
@@ -71,6 +71,16 @@ public sealed class GameEventScriptDocumentCommandTests
         var written = Run("document", "format", "valid.gesd", "-o", "out/formatted.gesd");
         Assert.AreEqual(0, written.ExitCode, written.StandardError);
         Assert.AreEqual(expected, File.ReadAllText(Path.Combine(_directory, "out", "formatted.gesd")));
+    }
+
+    /// <summary>Verifies that format keeps the entry order of the text in nested Maps and Records.</summary>
+    [TestMethod]
+    public void FormatKeepsTheEntryOrderOfTheText()
+    {
+        Write("order.gesd", "zeta: 1\nalpha: [c: 1, b: [y: 2, x: 1]]\nrecord: :Record(\"Unit\", [z: 1, a: 2])\n");
+        var printed = Run("document", "format", "order.gesd");
+        Assert.AreEqual(0, printed.ExitCode, printed.StandardError);
+        Assert.AreEqual("zeta: 1\nalpha: [c: 1, b: [y: 2, x: 1]]\nrecord: :Record(\"Unit\", [z: 1, a: 2])\n", printed.StandardOutput);
     }
 
     /// <summary>Verifies that an invalid document keeps an existing output file.</summary>
@@ -216,7 +226,7 @@ public sealed class GameEventScriptDocumentCommandTests
         Write("unknown.gesd", ":Schema(:View)\nsource: @Generator\nactions: Actions\nbody: [path: mode]\n");
         var formatted = Run("document", "format", "view.gesd", "--schema", "view.gess");
         Assert.AreEqual(0, formatted.ExitCode, formatted.StandardError);
-        Assert.AreEqual(":Schema(:View)\nactions: Actions\nbody: [path: level, send: SetLevel(level)]\nsource: @Generator\n", formatted.StandardOutput);
+        Assert.AreEqual(":Schema(:View)\nsource: @Generator\nactions: Actions\nbody: [path: level, send: SetLevel(level)]\n", formatted.StandardOutput);
 
         Write("out.gesd", "");
         var written = Run("document", "format", "view.gesd", "--schema", "view.gess", "-o", "out.gesd");

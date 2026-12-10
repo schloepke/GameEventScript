@@ -127,29 +127,35 @@ public struct GesValueMap: Hashable {
     var values: [GesValue] { valueStorage }
 
     /// Looks up an exact scalar Text key, distinguishing absence from a stored Nothing.
-    public func get(_ key: String) -> GesValue? {
-        var low = 0
-        var high = textCount
-        while low < high {
-            let middle = low + (high - low) / 2
-            let candidate = keyStorage[middle]
-            if GesText.scalarEqual(candidate, key) { return valueStorage[middle] }
-            if GesText.scalarLess(candidate, key) { low = middle + 1 } else { high = middle }
-        }
-        return nil
-    }
+    public func get(_ key: String) -> GesValue? { indexOfKey(key).map { valueStorage[$0] } }
 
     /// Tests whether a scalar-exact key is present, including keys storing Nothing.
     public func containsKey(_ key: String) -> Bool { get(key) != nil }
 
     /// Looks up a handle key by type and identity, ignoring its version; nil when absent.
-    public func get(_ key: GesHandle) -> GesValue? {
+    public func get(_ key: GesHandle) -> GesValue? { indexOfHandle(key).map { valueStorage[$0] } }
+
+    // The position of a Text key, or nil.
+    func indexOfKey(_ key: String) -> Int? {
+        var low = 0
+        var high = textCount
+        while low < high {
+            let middle = low + (high - low) / 2
+            let candidate = keyStorage[middle]
+            if GesText.scalarEqual(candidate, key) { return middle }
+            if GesText.scalarLess(candidate, key) { low = middle + 1 } else { high = middle }
+        }
+        return nil
+    }
+
+    // The position of a handle key, or nil.
+    func indexOfHandle(_ key: GesHandle) -> Int? {
         var low = 0
         var high = handleStorage.count
         while low < high {
             let middle = low + (high - low) / 2
             let comparison = GesHandle.compare(handleStorage[middle], key)
-            if comparison == 0 { return valueStorage[textCount + middle] }
+            if comparison == 0 { return textCount + middle }
             if comparison < 0 { low = middle + 1 } else { high = middle }
         }
         return nil

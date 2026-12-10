@@ -44,6 +44,20 @@ public struct GesDocument: Hashable {
         (value, schema) = try GesDocumentReading.read(text)
     }
 
+    private init(reading syntax: GesDocumentSyntax) throws { (value, schema) = try GesDocumentReading.read(syntax) }
+
+    /// Reads GES document text and prints it in the recommended layout, keeping the entry order of the text in every Map.
+    /// - Parameters:
+    ///   - text: The document text.
+    ///   - format: The layout options.
+    /// - Returns: LF-terminated document text that `init(parsing:)` reads back to an equal document.
+    /// - Throws: `GesDocumentError` like `init(parsing:)`.
+    @_spi(Tool)
+    public static func format(_ text: String, format: GesDocumentFormat = .init()) throws -> String {
+        let syntax = GesDocumentReader.read(text)
+        return GesDocumentFormatter.print(try GesDocument(reading: syntax), format, root: syntax.root)
+    }
+
     /// The root entries: the Map entries or the Record fields, in Map order.
     public var entries: GesValueMap { value.asMap! }
 

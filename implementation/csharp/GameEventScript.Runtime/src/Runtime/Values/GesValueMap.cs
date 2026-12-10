@@ -266,6 +266,12 @@ public sealed class GesValueMap : IEnumerable<KeyValuePair<string, GesValue>>
         }
     }
 
+    // The position of a Text key, or -1.
+    internal int IndexOfKey(string key) => FindKeyIndex(key);
+
+    // The position of a handle key, or -1.
+    internal int IndexOfHandle(GesHandle key) => FindHandleIndex(key);
+
     private int FindKeyIndex(string key)
     {
         var min = 0;

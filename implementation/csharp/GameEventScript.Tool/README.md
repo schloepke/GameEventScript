@@ -707,7 +707,7 @@ strict document rules and reports the first error of each invalid file as
 `path(line,column): error document.code: message` on stderr, continuing with the
 next file. It prints a short success report on stdout unless `-q` is given and
 returns `1` if any document is invalid. `document format` prints one document in
-the recommended layout; comments and layout are not kept, and the output reads
+the recommended layout; comments and layout are not kept, Map entries keep the order of the text, and the output reads
 back to an equal document. `--color` highlights terminal output unless `NO_COLOR`
 is set. `-o` writes a UTF-8 file instead, replacing an existing one only after
 successful reading; input and output must differ. Schema references are kept,

@@ -27,5 +27,21 @@ internal static class ToolDocuments
         }
     }
 
+    // The document printed in the recommended layout in the entry order of its text, or null with the error of reading it.
+    internal static string? FormatText(string text, out Error? error)
+    {
+        error = null;
+        try
+        {
+            return GesDocument.Format(text, new GesDocumentFormat());
+        }
+        catch (GesDocumentException exception)
+        {
+            var message = GesDocumentDiagnostic.Explain(exception.Code, exception.LimitName, exception.Limit ?? 0);
+            error = new Error(exception.Line, exception.Column, exception.Code, message);
+            return null;
+        }
+    }
+
     internal static string Format(string path, Error error) => $"{path}({error.Line},{error.Column}): error {error.Code}: {error.Message}";
 }

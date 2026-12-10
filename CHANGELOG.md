@@ -32,7 +32,7 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   (specs/Schemas.md#dependent-fields).
 - `ges document check --schema` reads the bare names of documents with a schema header; before, plain reading rejected
   them first. `ges document format --schema` formats such a document as its check reads it and writes its bare names
-  bare again; a sibling path that selects no record reports that as its own document.unknownName.
+  bare again; `ges document format` keeps the entry order of the text in every Map instead of sorting the keys; a sibling path that selects no record reports that as its own document.unknownName.
 - A field comes before the records nested in its siblings whose paths, handlers or roots name it, so a document may
   write `body: [path: level]` before `source: @Generator`.
 - Generated models hold `:Type` fields as `GesTypeReference`, `:Handler` as `GesMessageSignature`, `:HandlerSet` as the

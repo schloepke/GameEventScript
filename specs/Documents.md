@@ -361,7 +361,10 @@ Printed text must satisfy these rules so that every implementation can read it:
 > Informative. Implementations may differ in these details, including their
 > numeric spelling and the switch to exponent notation.
 
-- Print the header, then one root entry per line as `key: value`, in Map order.
+- Print the header, then one root entry per line as `key: value`, in Map order. A
+  formatter of document text, such as `ges document format`, keeps the entry order
+  of that text in every Map instead; entries the text does not write, such as schema
+  defaults, follow in Map order. *Since: Unreleased.*
 - Print a List, Map or the field Map of a `:Record(...)` form inline, such as
   `[a: 1, b: 2]`, when the complete line, including indentation and key, fits the
   line width and the container contains no Text with a line break. Otherwise use

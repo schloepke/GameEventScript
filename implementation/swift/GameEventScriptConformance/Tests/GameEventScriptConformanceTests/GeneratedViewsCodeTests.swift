@@ -63,7 +63,7 @@ final class GeneratedViewsCodeTests: XCTestCase {
         let binding = ViewsModel.UI_Binding(
             kind: type("@Generator"),
             event: signature("Stop"),
-            events: [signature("Stop"), signature("SetLevel", "level")],
+            events: try GesHandlerSet([signature("Stop"), signature("SetLevel", "level")]),
             held: try GesDataValue(.integer(3))
         )
         let value = binding.toGesValue()
@@ -115,7 +115,7 @@ final class GeneratedViewsCodeTests: XCTestCase {
         let binding = ViewsModel.UI_Binding(
             kind: type("@Generator"),
             event: signature("SetLevel", "level"),
-            events: [signature("Stop")],
+            events: try GesHandlerSet([signature("Stop")]),
             held: try GesDataValue(.text("x"))
         )
         XCTAssertEqual(try JSONDecoder().decode(ViewsModel.UI_Binding.self, from: JSONEncoder().encode(binding)), binding)

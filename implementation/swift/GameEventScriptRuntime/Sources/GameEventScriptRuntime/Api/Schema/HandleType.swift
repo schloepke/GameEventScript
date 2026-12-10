@@ -25,6 +25,8 @@ public final class GesHandleType: @unchecked Sendable {
     @_spi(Compiler) public let isInternal: Bool
     /// The declarations of the schema set, by name, so that a nested record of the state finds its schema.
     let declarations: [String: GesResolvedDeclaration]
+    /// The names of the schema set, which checking a state document looks up; empty for an internal type.
+    let names: GesSchemaSet.Names
     /// The name, without the leading `@`.
     public let name: String
     /// The name of the state schema, without the leading `:`; empty for a type without state.
@@ -65,9 +67,10 @@ public final class GesHandleType: @unchecked Sendable {
     /// the state schema's hash, so a changed state schema fails to link as well (specs/Schemas.md#canonical-form).
     public internal(set) var linkHash: UInt64 = 0
 
-    init(_ handle: GesResolvedHandle, _ declarations: [String: GesResolvedDeclaration]) {
+    init(_ handle: GesResolvedHandle, _ declarations: [String: GesResolvedDeclaration], _ names: GesSchemaSet.Names) {
         resolved = handle
         self.declarations = declarations
+        self.names = names
         name = handle.name
         stateName = handle.state?.name ?? ""
         isKeyed = handle.isKeyed
@@ -88,6 +91,7 @@ public final class GesHandleType: @unchecked Sendable {
     private init(internal name: String, stateName: String, key: GesHandleKey, root: GesHandleType?, hasPart: Bool) {
         resolved = nil
         declarations = [:]
+        names = GesSchemaSet.Names()
         isInternal = true
         self.name = name
         self.stateName = stateName

@@ -84,7 +84,7 @@ def value(raw):
     field = {':Nothing': None, ':Text': 'value', ':Boolean': 'value', ':Number.int64': 'value',
              ':List': 'items', ':Map': 'entries', ':Tag': 'value', ':Dice': 'rolls', ':Bytes': 'value',
              ':Number.binary64': 'value', ':Quantity.int64': 'value', ':Quantity.binary64': 'value', ':Percentage': 'value',
-             ':Handle': 'value', ':Type': 'value', ':HandlerSet': 'value'}.get(kind, 'unsupported')
+             ':Handle': 'value', ':Type': 'value', ':HandlerSet': 'value', ':Handler': 'value'}.get(kind, 'unsupported')
     if field == 'unsupported':
         raise InvalidDocument('Unsupported runtime value type: ' + str(kind))
     fields = ({'type', field} if field else {'type'}) | ({'unit'} if kind.startswith(':Quantity.') else set())
@@ -115,6 +115,10 @@ def value(raw):
         # The canonical text of the type reference, such as :Quantity(m/s) or @Drone(:View).
         if not isinstance(raw['value'], str) or not re.fullmatch(r'[:@][A-Z][^\s]*', raw['value']):
             raise InvalidDocument('Invalid type transport')
+    elif kind == ':Handler':
+        # The text form, such as :Handler(SetLevel(level)).
+        if not isinstance(raw['value'], str) or not re.fullmatch(r':Handler\(.*\)', raw['value'], re.S):
+            raise InvalidDocument('Invalid handler transport')
     elif kind == ':HandlerSet':
         # The text form, such as :HandlerSet(SetLevel(level), Stop()).
         if not isinstance(raw['value'], str) or not re.fullmatch(r':HandlerSet\(.*\)', raw['value'], re.S):

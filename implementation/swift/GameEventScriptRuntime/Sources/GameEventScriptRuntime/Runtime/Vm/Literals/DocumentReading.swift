@@ -6,12 +6,15 @@
 /// Builds the value of a document that the Syntax reader has read; explicit forms construct here.
 struct GesDocumentReading {
     private var nodes: [GesLiteralNode] = []
+    // The value a schema check gave each bare name, by its offset (specs/Documents.md#type-directed-names).
+    private var names: [Int: GesDocumentNode] = [:]
 
     /// Throws GesDocumentError for invalid text or an exceeded literal parsing limit.
     static func read(_ text: String) throws -> (GesValue, GesDocumentSchema?) { try read(GesDocumentReader.read(text)) }
 
-    /// Builds the value of a document whose text the Syntax reader has already read; throws as `read(_:)`.
-    static func read(_ syntax: GesDocumentSyntax) throws -> (GesValue, GesDocumentSchema?) {
+    /// Builds the value of a document whose text the Syntax reader has already read; throws as `read(_:)`. A bare name has
+    /// the value `names` gives it at its offset, the one a schema check gave it, and is Nothing without one.
+    static func read(_ syntax: GesDocumentSyntax, names: [Int: GesDocumentNode] = [:]) throws -> (GesValue, GesDocumentSchema?) {
         if let diagnostic = syntax.diagnostic {
             throw error(syntax, diagnostic.code, diagnostic.start, limitName: diagnostic.limitName, limit: diagnostic.limitName == nil ? nil : diagnostic.limitValue)
         }
@@ -21,13 +24,14 @@ struct GesDocumentReading {
         case .type(let name): schema = try GesDocumentSchema(kind: .type, name: name)
         case .file(let path): schema = try GesDocumentSchema(kind: .file, name: path)
         }
-        return (try entries(syntax, syntax.root!, recordType: schema?.kind == .type ? schema?.name : nil), schema)
+        return (try entries(syntax, syntax.root!, recordType: schema?.kind == .type ? schema?.name : nil, names: names), schema)
     }
 
     /// Builds the value of a Map node of document entries: a Map, or a Record of the named type. Throws GesDocumentError
     /// for an invalid literal or an exceeded literal parsing limit, located in `syntax`'s text.
-    static func entries(_ syntax: GesDocumentSyntax, _ node: GesDocumentNode, recordType: String?) throws -> GesValue {
+    static func entries(_ syntax: GesDocumentSyntax, _ node: GesDocumentNode, recordType: String?, names: [Int: GesDocumentNode] = [:]) throws -> GesValue {
         var reading = Self()
+        reading.names = names
         let root = reading.value(node)
         let map: GesValue
         do {
@@ -117,6 +121,8 @@ struct GesDocumentReading {
                 signatures.append(signature)
             }
             return GesHandlerSetValue.make(signatures).map { .handlerSet($0) } ?? .nothing
+        // A bare name has the value a schema check gave it; until then it stands for nothing.
+        case .name(_, _, _, _, let offset): return names[offset].map { value($0) } ?? .nothing
         // A store replaces every reference by its handle before a value is built.
         case .reference: preconditionFailure("A reference node has no value.")
         }

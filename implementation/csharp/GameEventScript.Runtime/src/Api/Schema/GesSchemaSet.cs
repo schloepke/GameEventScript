@@ -149,17 +149,19 @@ public sealed class GesSchemaSet
     internal static GesDocumentSyntax ReadDocument(string text)
     {
         if (text is null) throw new ArgumentNullException(nameof(text));
+        // A schema check reads bare names (specs/Documents.md#type-directed-names).
+        var syntax = GesDocumentReader.Read(text, names: true);
         try
         {
             // Reads the values too, so that a form that constructs nothing is an error here as well.
-            GesDocumentReading.Read(text, out _);
+            GesDocumentReading.Read(text, syntax, out _);
         }
         catch (GesDocumentException exception)
         {
             throw new GesSchemaException(exception.Code, "", exception.Line, exception.Column, GesDocumentDiagnostic.Explain(exception.Code, exception.LimitName, exception.Limit ?? 0));
         }
 
-        return GesDocumentReader.Read(text);
+        return syntax;
     }
 
     internal static void Check(string text, GesDocumentSyntax syntax, GesResolvedDeclaration schema, GesSchemaParameters? parameters)
@@ -521,6 +523,9 @@ internal sealed class GesResolvedField
 
     internal bool Unlabeled { get; init; }
 
+    // Whether a dependent field names this field as its roots, so a document gives each entry a distinct name.
+    internal bool IsRootList { get; set; }
+
     internal GesResolvedType[] Alternatives { get; init; } = [];
 
     internal GesSchemaFieldMarker Marker { get; init; }
@@ -673,6 +678,10 @@ internal sealed partial class GesFileScope
     private readonly List<GesResolvedHandle> _ownHandles = [];
     private Dictionary<string, GesResolvedHandle> _handles = new(StringComparer.Ordinal);
 
+    // The schemas and the messages and message sets of the whole set, which document checking looks names up in.
+    private Dictionary<string, GesResolvedDeclaration> _all = new(StringComparer.Ordinal);
+    private Dictionary<string, GesResolvedDeclaration> _messages = new(StringComparer.Ordinal);
+
     // The lets of the schema being resolved, which its fields can name; none while a named union is resolved.
     private Dictionary<string, GesResolvedLet> _lets = new(StringComparer.Ordinal);
 
@@ -723,6 +732,16 @@ internal sealed partial class GesFileScope
             if (scope != this) _constants.Add(name, declaration.Value!);
     }
 
+    // A schema or projection of the set by name, as a type value names it.
+    internal GesResolvedDeclaration? SchemaNamed(string name)
+        => _all.TryGetValue(name, out var declaration) && declaration.Kind == GesSchemaKind.Schema ? declaration : null;
+
+    // A message or message set of the set by name.
+    internal GesResolvedDeclaration? MessageNamed(string name) => _messages.TryGetValue(name, out var declaration) ? declaration : null;
+
+    // A handle type of the set by name.
+    internal GesResolvedHandle? HandleNamed(string name) => _handles.TryGetValue(name, out var handle) ? handle : null;
+
     internal void DeclareNames(
         Dictionary<string, GesResolvedDeclaration> all,
         Dictionary<string, GesResolvedDeclaration> messages,
@@ -737,6 +756,8 @@ internal sealed partial class GesFileScope
         _tagSets = tagSets;
         _unions = unions;
         _handles = handles;
+        _all = all;
+        _messages = messages;
         foreach (var declaration in _syntax.Declarations)
         {
             switch (declaration.Kind)

@@ -119,8 +119,16 @@ enum GesDocumentHighlighting {
             spans.add(start, position, kind)
         }
 
-        guard let diagnostic = isStore ? store.diagnostic : GesDocumentReader.read(text, references: true).diagnostic else { return [] }
+        // A document that names its schema may hold bare names, which only the schema check judges.
+        guard let diagnostic = isStore ? store.diagnostic : documentDiagnostic(text) else { return [] }
         return [GesSpanBuilder.Diagnostic(code: diagnostic.code, message: GesDocumentDiagnostic.explain(diagnostic.code, limitName: diagnostic.limitName, limitValue: diagnostic.limitValue), start: diagnostic.start, end: diagnostic.end)]
+    }
+
+    // The first error of a document that is no store file, read with bare names when it names a schema.
+    private static func documentDiagnostic(_ text: String) -> GesDocumentDiagnostic? {
+        let plain = GesDocumentReader.read(text, references: true)
+        if plain.schema == .none { return plain.diagnostic }
+        return GesDocumentReader.read(text, references: true, names: true).diagnostic
     }
 
     // A token of a store file outside every bracket that the store grammar owns: braces, `import` and `module`

@@ -133,7 +133,12 @@ enum GesCSharpModelEmitter {
         let geometry = GesModelPlanner.usesGeometry(layout)
         let data = GesModelPlanner.usesData(layout)
         let handleMaps = GesModelPlanner.usesHandleMaps(layout)
-        document.units.append(GesCodeUnit(owner: "") { code in supportType(&code, support, conversions: conversions, geometry: geometry, data: data, handleMaps: handleMaps) })
+        let typeValues = GesModelPlanner.usesTypeValues(layout)
+        document.units.append(
+            GesCodeUnit(owner: "") { code in
+                supportType(&code, support, conversions: conversions, geometry: geometry, data: data, handleMaps: handleMaps, typeValues: typeValues)
+            }
+        )
         if layout.types.contains(where: { !$0.derived.isEmpty }) {
             let values = options.bindings || valued || computed.needsValues(layout.types.map { ($0.name, $0.derived) })
             let math = GesComputedEmitter.usesMath(layout.types.map(\.derived))
@@ -707,6 +712,10 @@ enum GesCSharpModelEmitter {
         case .disc: "GesDisc"
         case .map: "GesDataMap"
         case .values: "GesDataList"
+        case .typeValue: "GesTypeReference"
+        case .handler: "GesMessageSignature"
+        case .handlerSet: "List<GesMessageSignature>"
+        case .dependent: "GesDataValue"
         case .handle: (value.model.space ?? qualifier) + GesModelPlanner.handleName(value.model.handle)
         case .handleMap: "Dictionary<\(type(value.key!, qualifier, owner)), \(type(value.element!, qualifier, owner))>"
         case .schema: (value.model.space ?? qualifier) + value.model.schema
@@ -716,7 +725,7 @@ enum GesCSharpModelEmitter {
 
     private static func isReference(_ value: GesModelPlanValue) -> Bool {
         switch value.kind {
-        case .text, .bytes, .list, .dice, .union, .poly, .handleMap: true
+        case .text, .bytes, .typeValue, .handler, .handlerSet, .list, .dice, .union, .poly, .handleMap: true
         case .schema: !value.model.packed
         case .tag: !value.closedTag
         default: false
@@ -810,7 +819,7 @@ enum GesCSharpModelEmitter {
         if field.field.defaultValue != nil || field.value.nullable { return nil }
         if field.value.kind == .schema && field.value.model.packed { return nil }
         switch field.value.kind {
-        case .list, .dice, .schema, .union, .poly, .handleMap: return initial(field.value)
+        case .list, .dice, .handlerSet, .schema, .union, .poly, .handleMap: return initial(field.value)
         default: return nil
         }
     }
@@ -823,7 +832,9 @@ enum GesCSharpModelEmitter {
         case .text: return "\"\""
         case .bytes: return "global::System.Array.Empty<byte>()"
         case .tag where !value.closedTag: return "\"\""
-        case .list, .dice, .handleMap: return "new \(plain(value))()"
+        case .typeValue: return "GesTypeReference.Parse(\":Type\")"
+        case .handler: return "GesMessageSignature.Empty"
+        case .list, .dice, .handlerSet, .handleMap: return "new \(plain(value))()"
         case .schema where value.model.packed: return ""
         case .schema: return "new \(value.model.space ?? "")\(value.model.schema)()"
         case .union: return "new \(value.inUnion ? (value.space ?? "") + value.holder : value.ownerSpace ?? "")\(value.nested).\(value.alternatives[0].label)(\(zero(value.alternatives[0])))"
@@ -839,14 +850,14 @@ enum GesCSharpModelEmitter {
         case .number: return value.model.integer ? "0L" : "0d"
         case .tag where value.closedTag: return "default(\(value.inUnion ? plain(value) : value.nested))"
         case .flags: return "default(\(value.inUnion ? plain(value) : value.nested))"
-        case .point, .vector, .box, .disc, .map, .values, .handle: return "default(\(plain(value)))"
+        case .point, .vector, .box, .disc, .map, .values, .dependent, .handle: return "default(\(plain(value)))"
         default: return initial(value)
         }
     }
 
     // Nested lists compare and hash through lambdas whose parameters are numbered by depth: x0 and y0, then x1 and y1.
     static func equal(_ value: GesModelPlanValue, _ left: String, _ right: String, _ support: String, _ depth: Int = 0, _ qualifier: String = "") -> String {
-        if value.kind == .list || value.kind == .dice { return "\(support).ListEquals(\(left), \(right), \(comparer(value, support, depth, qualifier)))" }
+        if value.kind == .list || value.kind == .dice || value.kind == .handlerSet { return "\(support).ListEquals(\(left), \(right), \(comparer(value, support, depth, qualifier)))" }
         if value.kind == .handleMap { return "\(support).MapEquals(\(left), \(right), \(comparer(value, support, depth, qualifier)))" }
         if value.kind == .bytes { return "\(support).BytesEquals(\(left), \(right))" }
         return "EqualityComparer<\(type(value, qualifier))>.Default.Equals(\(left), \(right))"
@@ -855,11 +866,12 @@ enum GesCSharpModelEmitter {
     private static func comparer(_ list: GesModelPlanValue, _ support: String, _ depth: Int, _ qualifier: String) -> String {
         let (x, y) = ("x\(depth)", "y\(depth)")
         if list.kind == .dice { return "(\(x), \(y)) => \(x) == \(y)" }
+        if list.kind == .handlerSet { return "(\(x), \(y)) => \(x).Equals(\(y))" }
         return "(\(x), \(y)) => \(equal(list.element!, x, y, support, depth + 1, qualifier))"
     }
 
     static func hash(_ value: GesModelPlanValue, _ expression: String, _ support: String, _ depth: Int = 0) -> String {
-        if value.kind == .list || value.kind == .dice { return "\(support).ListHash(\(expression), \(elementHash(value, support, depth)))" }
+        if value.kind == .list || value.kind == .dice || value.kind == .handlerSet { return "\(support).ListHash(\(expression), \(elementHash(value, support, depth)))" }
         if value.kind == .handleMap { return "\(support).MapHash(\(expression), \(elementHash(value, support, depth)))" }
         if value.kind == .bytes { return "\(support).BytesHash(\(expression))" }
         if value.kind == .number && !value.model.integer { return "\(support).Hash(\(expression))" }
@@ -869,7 +881,11 @@ enum GesCSharpModelEmitter {
 
     private static func elementHash(_ list: GesModelPlanValue, _ support: String, _ depth: Int) -> String {
         let x = "x\(depth)"
-        return list.kind == .dice ? "\(x) => \(x)" : "\(x) => " + hash(list.element!, x, support, depth + 1)
+        switch list.kind {
+        case .dice: return "\(x) => \(x)"
+        case .handlerSet: return "\(x) => \(x).GetHashCode()"
+        default: return "\(x) => " + hash(list.element!, x, support, depth + 1)
+        }
     }
 
     // A closed Tag's enum, nested in its record or, for a named tag set, declared once beside the records.
@@ -980,7 +996,7 @@ enum GesCSharpModelEmitter {
 
     // Equality and hashing helpers of the file, named after its header so that two generated files can share a namespace, and
     // the conversions that the script bindings and the plain values share.
-    private static func supportType(_ code: inout Code, _ name: String, conversions: Bool, geometry: Bool, data: Bool, handleMaps: Bool) {
+    private static func supportType(_ code: inout Code, _ name: String, conversions: Bool, geometry: Bool, data: Bool, handleMaps: Bool, typeValues: Bool) {
         code.line("/// <summary>Value equality of lists and numbers\(conversions ? " and GES value conversions" : "") for the models of this file.</summary>")
         code.line("internal static class \(name)")
         code.open("{")
@@ -1034,6 +1050,28 @@ enum GesCSharpModelEmitter {
             code.blank()
             code.line("internal static bool Values(in GesValue value, out GesDataList result) => Read(GesDataList.FromValue(value), out result);")
         }
+        if conversions && typeValues {
+            code.blank()
+            code.line("internal static bool Type(in GesValue value, out GesTypeReference result)")
+            code.open("{")
+            code.line("result = value.TypeReference!;")
+            code.line("return result is not null;")
+            code.close()
+            code.blank()
+            code.line("internal static bool Handler(in GesValue value, out GesMessageSignature result)")
+            code.open("{")
+            code.line("result = value.Handler!;")
+            code.line("return result is not null;")
+            code.close()
+            code.blank()
+            code.line("internal static bool HandlerSet(in GesValue value, out List<GesMessageSignature> result)")
+            code.open("{")
+            code.line("result = value.HandlerSet is { } set ? new List<GesMessageSignature>(set) : null!;")
+            code.line("return result is not null;")
+            code.close()
+            code.blank()
+            code.line("internal static bool Data(in GesValue value, out GesDataValue result) => Read(GesDataValue.FromValue(value), out result);")
+        }
         if conversions && geometry {
             code.blank()
             code.line("internal static bool Box(in GesValue value, GesQuantityUnit unit, out GesBox result) => Read(GesBox.FromValue(value, unit), out result);")
@@ -1071,7 +1109,7 @@ enum GesCSharpModelEmitter {
 
     private static func isValueType(_ value: GesModelPlanValue) -> Bool {
         switch value.kind {
-        case .boolean, .number, .handle, .point, .vector, .box, .disc, .flags, .map, .values: true
+        case .boolean, .number, .handle, .dependent, .point, .vector, .box, .disc, .flags, .map, .values: true
         default: value.closedTag || (value.kind == .schema && value.model.packed)
         }
     }
@@ -1114,7 +1152,10 @@ enum GesCSharpModelEmitter {
         case .handle: return "\(expression).ToValue(\(value.model.versioned ? "true" : "false"))"
         case .handleMap:
             return "\(support).HandleMap(\(expression), k\(depth) => k\(depth).ToValue(false), x\(depth) => \(encode(value.element!, owner, "x\(depth)", qualifier, support, depth + 1, plain: plain, pattern: pattern, stored: stored)))"
-        case .map, .values: return "\(expression).ToValue()"
+        case .map, .values, .dependent: return "\(expression).ToValue()"
+        case .typeValue: return "GesValue.GesType(\(expression))"
+        case .handler: return "GesValue.GesHandler(\(expression))"
+        case .handlerSet: return "GesValue.GesHandlerSet(\(expression))"
         case .point, .vector, .box, .poly, .disc: return "\(expression).ToValue(\(unitName(value.model.unit)))"
         case .schema where plain && stored != nil: return "(\(stored!) ? \(expression).ToStoredValue() : \(expression).ToGesValue())"
         case .schema: return plain ? "\(expression).ToGesValue()" : "\(expression).ToExternalValue()"
@@ -1159,6 +1200,10 @@ enum GesCSharpModelEmitter {
             return "\(support).HandleMap(\(expression), \(keys), \(elements), \(target))"
         case .map: return "\(support).Map(\(expression), \(target))"
         case .values: return "\(support).Values(\(expression), \(target))"
+        case .typeValue: return "\(support).Type(\(expression), \(target))"
+        case .handler: return "\(support).Handler(\(expression), \(target))"
+        case .handlerSet: return "\(support).HandlerSet(\(expression), \(target))"
+        case .dependent: return "\(support).Data(\(expression), \(target))"
         case .point: return "\(support).Point(\(expression), \(unitName(value.model.unit)), \(target))"
         case .vector: return "\(support).Vector(\(expression), \(unitName(value.model.unit)), \(target))"
         case .box: return "\(support).Box(\(expression), \(unitName(value.model.unit)), \(target))"

@@ -554,11 +554,13 @@ entry of an equal key wins. A handle key keeps the version it was created with; 
 
 `GesDataMap` and `GesDataList` hold free data: an immutable plain Map or List whose values contain no external value
 anywhere inside, not in nested Lists, Maps, Records or Message arguments. Generated
-[models](Schemas.md#model-types) hold `:Map` and untyped `:List` fields in them.
+[models](Schemas.md#model-types) hold `:Map` and untyped `:List` fields in them. `GesDataValue` holds one such value of
+any kind, `nothing` by default (`Nothing`, Swift `.nothing`); models hold the values of `type at` and `value of` fields in
+it. *Since: Unreleased* — `GesDataValue`.
 
 | Operation | C# | Swift |
 | --- | --- | --- |
-| create, rejecting an external value | `new GesDataMap(GesValueMap)`, `new GesDataList(GesValue[])`, `ArgumentException` | `init(_:) throws(GesApiError)`, `.invalidArgument` |
+| create, rejecting an external value | `new GesDataMap(GesValueMap)`, `new GesDataList(GesValue[])`, `new GesDataValue(in GesValue)`, `ArgumentException` | `init(_:) throws(GesApiError)`, `.invalidArgument` |
 | read a value; a Record, another kind or an external value inside gives none | `FromValue(in GesValue)`, nullable | `init?(value:)` |
 | empty | `Empty`, equal to `default` | `.empty`, `init()` |
 | the value, without copying | `ToValue()` | `toValue()` |
@@ -566,10 +568,13 @@ anywhere inside, not in nested Lists, Maps, Records or Message arguments. Genera
 
 A data map shares the entries of its `ValueMap`, the stored fields of a Record included; a C# data list copies the
 array it is created from, a Swift one shares the copy-on-write array. Lookups, iteration and `Length` follow
-`ValueMap` and List. Equality, hashing and text follow GES Map and List semantics. Both are `Sendable` in Swift, since
+`ValueMap` and List. Equality, hashing and text follow GES Map and List semantics, and those of the value for a data
+value. All three are `Sendable` in Swift, since
 they hold only immutable data, and `Codable` as the value object of the [V1 value JSON](MessageFormat.md), the form
 `json()` writes inside its envelope: decoding never invokes constructors, and a value of another kind fails as
-`DecodingError.typeMismatch`. Swift `GesValue` is `Codable` in the same form; what `json()` or `init(json:)` rejects
+`DecodingError.typeMismatch`. A data value accepts every kind. Swift `GesTypeReference` and `GesMessageSignature` are
+`Codable` as the type and Handler value objects, which models of `:Type` and `:Handler` fields need. Swift `GesValue` is
+`Codable` in the same form; what `json()` or `init(json:)` rejects
 fails as `EncodingError.invalidValue` or `DecodingError.dataCorrupted` with the `GesMessageFormatError` as the
 underlying error.
 
@@ -731,7 +736,7 @@ A [type value](Language.md#type-values) *(Since: Unreleased)* holds one type ref
 
 | Concept | C# | Swift |
 | --- | --- | --- |
-| reference | `sealed class GesTypeReference` with `Kind` (`GesTypeReferenceKind`: `BuiltIn`, `Custom`, `Handle`), `Name`, `Unit` (the unit of `:Quantity(unit)`, else `UnitNone`), `Projection` (the projection of a handle type or empty), `Text` (the canonical text, such as `:Quantity(m/s)`), `static Parse(text)`, `ToString()`; `IEquatable<GesTypeReference>` by `Text` | `struct GesTypeReference` with `kind` (`GesTypeReferenceKind`: `.builtIn`, `.custom`, `.handle`), `name`, `unit`, `projection`, `text`, `init(parsing:) throws`, `description`; `Hashable`, `Sendable` |
+| reference | `sealed class GesTypeReference` with `Kind` (`GesTypeReferenceKind`: `BuiltIn`, `Custom`, `Handle`), `Name`, `Unit` (the unit of `:Quantity(unit)`, else `UnitNone`), `Projection` (the projection of a handle type or empty), `Text` (the canonical text, such as `:Quantity(m/s)`), `static Parse(text)`, `ToString()`; `IEquatable<GesTypeReference>` by `Text` | `struct GesTypeReference` with `kind` (`GesTypeReferenceKind`: `.builtIn`, `.custom`, `.handle`), `name`, `unit`, `projection`, `text`, `init(parsing:) throws`, `description`; `Hashable`, `Sendable`, `Codable` |
 | value | `GesValue.GesType(reference)`, `ValueKind == GesBytecodeTypeKind.Type`, `TypeReference` (null for another kind) | `GesValue.type(_:)`, `kind == .type`, `typeReference` |
 
 A [handler set](Language.md#handler-sets) *(Since: Unreleased)* holds distinct message signatures in order:

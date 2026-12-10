@@ -1,0 +1,109 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+
+using GameEventScript.Api;
+using GameEventScript.Generator;
+using GameEventScript.Runtime.Values;
+using Model = GameEventScript.Tests.Generator.Views.Model;
+
+namespace GameEventScript.Tests.Generator;
+
+// The checked-in code of conformance/fixtures/SchemaGeneration/views.gess: models that hold type values, handlers, handler
+// sets and values whose type another field decides, read from documents that write them as bare names.
+[TestClass]
+public sealed class GesViewsGeneratedCodeTests
+{
+    private static GesSchemaSet Set()
+    {
+        var fixture = Path.Combine(TestRepositoryPaths.ConformanceDirectory, "fixtures", "SchemaGeneration", "views.gess");
+        return GesSchemaSet.Parse(new GesSchemaSource("views.gess", File.ReadAllText(fixture)));
+    }
+
+    private static GesSchemaGenerateOptions Options(GesSchemaLanguage language, string space) => new() { Language = language, Namespace = space, Access = GesSchemaAccess.Internal, Values = true, Bindings = true, Documents = true };
+
+    private static GesMessageSignature Signature(string name, params string[] labels) => GesMessageSignature.Create(name, labels);
+
+    [TestMethod]
+    public void CheckedInCodeIsCurrent()
+    {
+        var set = Set();
+        var csharp = Path.Combine(TestRepositoryPaths.CSharpDirectory, "GameEventScript.Generator", "tests", "Generated");
+        var swift = Path.Combine(TestRepositoryPaths.Root, "implementation", "swift", "GameEventScriptConformance", "Tests", "GameEventScriptConformanceTests", "Generated");
+        var model = GesSchemaGenerator.ModelRoots(set, "views");
+        Assert.AreEqual(File.ReadAllText(Path.Combine(csharp, "ViewsModel.g.cs")), GesSchemaGenerator.GenerateModels(set, model, Options(GesSchemaLanguage.CSharp, "GameEventScript.Tests.Generator.Views.Model")));
+        Assert.AreEqual(File.ReadAllText(Path.Combine(swift, "ViewsModel.swift")), GesSchemaGenerator.GenerateModels(set, model, Options(GesSchemaLanguage.Swift, "ViewsModel")));
+    }
+
+    private const string ViewDocument = """
+        :Schema(:UI_View)
+        source: @Generator
+        actions: GeneratorActions
+        state: [[name: "boost", type: :Boolean, initial: true]]
+        body: [
+          send: SetLevel(level)
+          arguments: [[name: level, value: 50%]]
+          children: [[path: level, initial: 20%], [path: boost]]
+        ]
+
+        """;
+
+    [TestMethod]
+    public void ModelsReadDocumentsWithBareNames()
+    {
+        var view = Model.UI_View.FromDocument(ViewDocument);
+        Assert.AreEqual(GesTypeReference.Parse("@Generator"), view.Source);
+        CollectionAssert.AreEqual(new[] { Signature("SetLevel", "level"), Signature("Stop") }, view.Actions);
+        Assert.AreEqual(GesTypeReference.Parse(":Boolean"), view.State![0].Type);
+        Assert.AreEqual(GesValue.GesBoolean(true), view.State[0].Initial!.Value.ToValue());
+        Assert.AreEqual(Signature("SetLevel", "level"), view.Body.Send);
+        Assert.AreEqual(GesValue.GesPercentage(0.5), view.Body.Arguments![0].Value.ToValue());
+        Assert.AreEqual("level", view.Body.Children![0].Path);
+        Assert.AreEqual(GesValue.GesPercentage(0.2), view.Body.Children[0].Initial!.Value.ToValue());
+        Assert.IsNull(view.Body.Children[1].Initial);
+
+        var again = Model.UI_View.FromGesValue(view.ToGesValue());
+        Assert.AreEqual(view, again);
+        Assert.AreEqual(view.GetHashCode(), again.GetHashCode());
+        again.Actions!.Reverse();
+        Assert.AreNotEqual(view, again);
+    }
+
+    [TestMethod]
+    public void DocumentsCheckWhatTheirAnchorsSelect()
+    {
+        var error = Assert.ThrowsExactly<GesDocumentException>(() => Model.UI_View.FromDocument(ViewDocument.Replace("[path: level, initial: 20%]", "[path: level, initial: true]")));
+        Assert.AreEqual(("document.fieldType", 8, 37), (error.Code, error.Line, error.Column));
+        error = Assert.ThrowsExactly<GesDocumentException>(() => Model.UI_View.FromDocument(ViewDocument.Replace("arguments: [[name: level, value: 50%]]", "arguments: []")));
+        Assert.AreEqual(("document.missingArgument", 7, 14), (error.Code, error.Line, error.Column));
+    }
+
+    [TestMethod]
+    public void RecordsConvertTypeValuesAndHandlers()
+    {
+        var binding = new Model.UI_Binding(GesTypeReference.Parse("@Generator"), Signature("Stop"), [Signature("Stop"), Signature("SetLevel", "level")], new GesDataValue(GesValue.GesInteger(3)));
+        var value = binding.ToGesValue();
+        Assert.AreEqual(GesValue.GesType(GesTypeReference.Parse("@Generator")), value.AsMap()!.Get("kind"));
+        Assert.AreEqual(GesValue.GesHandlerSet([Signature("Stop"), Signature("SetLevel", "level")]), value.AsMap()!.Get("events"));
+        Assert.AreEqual(binding, Model.UI_Binding.FromGesValue(value));
+
+        var fields = value.AsMap()!;
+        var wrong = GesValue.GesRecord("UI_Binding", ("kind", GesValue.GesText("@Generator")), ("event", fields.Get("event")!.Value), ("events", fields.Get("events")!.Value), ("held", GesValue.GesInteger(3)));
+        var error = Assert.ThrowsExactly<GesWireException>(() => Model.UI_Binding.FromGesValue(wrong));
+        Assert.AreEqual((GesWireException.TypeMismatch, "kind"), (error.Code, error.Path));
+
+        // A repeated signature makes no handler set.
+        binding.Events.Add(Signature("Stop"));
+        Assert.ThrowsExactly<ArgumentException>(() => binding.ToGesValue());
+    }
+
+    [TestMethod]
+    public void DataValuesHoldNoExternalValues()
+    {
+        var external = new Model.UI_Binding().ToExternalValue();
+        Assert.ThrowsExactly<ArgumentException>(() => new GesDataValue(GesValue.GesList([external])));
+        Assert.IsNull(GesDataValue.FromValue(external));
+        Assert.AreEqual(GesDataValue.Nothing, default(GesDataValue));
+        Assert.IsTrue(GesDataValue.Nothing.ToValue().IsNothing);
+        Assert.AreEqual("3", new GesDataValue(GesValue.GesInteger(3)).ToString());
+    }
+}

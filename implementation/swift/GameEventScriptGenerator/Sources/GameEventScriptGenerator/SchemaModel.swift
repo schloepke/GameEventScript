@@ -164,10 +164,16 @@ enum GesModelKind {
     case map, values
     // A handle, and a Map from handles of one type to values, whose value is its element.
     case handle, handleMap
+    // Values only documents describe (specs/Schemas.md#dependent-fields): a type value, a handler, a handler set, and a value
+    // whose type another field decides, held as data.
+    case typeValue, handler, handlerSet, dependent
 }
 
 final class GesModelValue {
     var kind = GesModelKind.boolean
+    // What a dependent field depends on, as a reader writes it after the type: ` path in source`, ` in actions`, ` of @Drone`;
+    // the whole type of a dependent value: `type at path`.
+    var constraint = ""
     // Numbers: Number, Quantity or Percentage, the unit and the documented limits as canonical decimals or parameter names.
     var type = ""
     var unit = "none"
@@ -638,6 +644,21 @@ enum GesModelLayoutBuilder {
         case .text:
             value.kind = .text
             value.max = type.max
+            value.constraint = constraint(type)
+        case .type:
+            value.kind = .typeValue
+            value.constraint =
+                if let bound = type.handleType { " of @" + bound.name } else if let schema = type.schema { " of :" + schema.name } else {
+                    type.bound == .handle ? " handle" : type.bound == .schema ? " schema" : ""
+                }
+        case .handler:
+            value.kind = .handler
+            value.constraint = constraint(type)
+        case .handlerSet:
+            value.kind = .handlerSet
+        case .dependent:
+            value.kind = .dependent
+            value.constraint = (type.anchorKind == .typeAt ? "type at " : "value of ") + type.anchor
         case .bytes:
             value.kind = .bytes
             value.max = type.max
@@ -647,6 +668,7 @@ enum GesModelLayoutBuilder {
             value.fixed = type.isExact
             value.depth = type.depth
             value.element = try field("[]", path + "[]", type.element)
+            value.constraint = constraint(type)
         case .list:
             value.kind = .values
         case .map where type.handleType != nil:
@@ -680,6 +702,20 @@ enum GesModelLayoutBuilder {
             throw GesGeneratorError(GesGeneratorError.unsupported, "A \(type.kind.rawValue) at '\(path)' has no model type.")
         }
         return value
+    }
+
+    // The anchor of a Text, Handler or List as a reader writes it after the type.
+    private static func constraint(_ type: GesSchemaType) -> String {
+        switch type.anchorKind {
+        case .path:
+            " path in " + type.anchor + (type.roots.isEmpty ? "" : " with roots " + type.roots.joined(separator: ", ")) + (type.isRelative ? " relative" : "")
+                + (type.relativeTo.isEmpty ? "" : " relative to " + type.relativeTo)
+        case .name: " name in " + type.anchor
+        case .argument: " argument of " + type.anchor
+        case .handler: " in " + type.anchor
+        case .covering: " covering " + type.anchor
+        default: ""
+        }
     }
 
     private static func bound(_ bound: GesSchemaBound?) -> String? {
@@ -885,7 +921,7 @@ enum GesModelLayoutJson {
             optional(&json, "max", value.max)
             json.key("value")
             field(&json, value.element!, member: false, value: true)
-        case .boolean, .nothing, .map, .values:
+        case .boolean, .nothing, .map, .values, .typeValue, .handler, .handlerSet, .dependent:
             break
         }
         json.endObject()
@@ -920,6 +956,10 @@ enum GesModelLayoutJson {
         case .values: "values"
         case .handle: "handle"
         case .handleMap: "handleMap"
+        case .typeValue: "type"
+        case .handler: "handler"
+        case .handlerSet: "handlerSet"
+        case .dependent: "dependent"
         case .nothing: "nothing"
         }
     }

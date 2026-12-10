@@ -39,6 +39,8 @@ public final class GesSchemaSet: @unchecked Sendable {
     private var networksByName: [String: GesNetwork] = [:]
     // Handle types, always written with `@`, have a namespace of their own.
     private var handles: [String: GesResolvedHandle] = [:]
+    // The names the set declares, which document checking looks up.
+    private(set) var names = GesSchemaSet.Names()
 
     /// The sources as given, which generated code embeds to convert to and from GES values.
     @_spi(Generator) public let sources: [GesSchemaSource]
@@ -66,8 +68,10 @@ public final class GesSchemaSet: @unchecked Sendable {
         for file in files { file.shareNames(tagSets, unions) }
         for file in files { try file.shareConstants(shared) }
         for file in files { try file.resolveHandles(declarations, handles) }
+        let names = GesSchemaSet.Names(schemas: declarations, messages: messages, handles: handles)
+        self.names = names
         let handleTypes = orderedHandles.map { handle in
-            let type = GesHandleType(handle, declarations)
+            let type = GesHandleType(handle, declarations, names)
             handle.publicType = type
             return type
         }
@@ -92,7 +96,7 @@ public final class GesSchemaSet: @unchecked Sendable {
         for declaration in ordered where declaration.isPacked { try GesSchemaBinder.checkPacked(declaration) }
         for declaration in ordered where declaration.syntax.wireGroup != nil { try GesSchemaBinder.checkEncodable(declaration) }
         schemas = ordered.map { declaration in
-            let schema = GesSchema(declaration)
+            let schema = GesSchema(declaration, names)
             declaration.schema = schema
             return schema
         }
@@ -206,26 +210,28 @@ public final class GesSchemaSet: @unchecked Sendable {
         case .file(let source): schema = try rootSchema(source)
         case .none: throw GesSchemaError(code: Code.unknownName, sourceName: "", line: 0, column: 0, message: "The document names no schema.")
         }
-        try Self.check(syntax, schema, parameters)
+        try Self.check(syntax, schema, parameters, names)
     }
 
     static func readDocument(_ text: String) throws -> GesDocumentSyntax {
+        // A schema check reads bare names (specs/Documents.md#type-directed-names).
+        let syntax = GesDocumentReader.read(text, names: true)
         do {
             // Reads the values too, so that a form that constructs nothing is an error here as well.
-            _ = try GesDocumentReading.read(text)
+            _ = try GesDocumentReading.read(syntax)
         } catch let error as GesDocumentError {
             throw GesSchemaError(code: error.code, sourceName: "", line: error.line, column: error.column, message: GesDocumentDiagnostic.explain(error.code, limitName: error.limitName, limitValue: error.limit ?? 0))
         }
-        return GesDocumentReader.read(text)
+        return syntax
     }
 
-    static func check(_ syntax: GesDocumentSyntax, _ schema: GesResolvedDeclaration, _ parameters: GesSchemaParameters?) throws {
+    static func check(_ syntax: GesDocumentSyntax, _ schema: GesResolvedDeclaration, _ parameters: GesSchemaParameters?, _ names: GesSchemaSet.Names) throws {
         if schema.kind != .schema { throw GesSchemaError(code: Code.unknownName, sourceName: "", line: 0, column: 0, message: "'\(schema.name)' is no schema.") }
         if schema.isAbstract {
             throw GesSchemaError(code: Code.invalidAbstract, sourceName: "", line: 0, column: 0, message: "'\(schema.name)' is abstract and describes no document.")
         }
         try GesSchemaAnchors.checkRoot(schema)
-        try GesSchemaDocumentCheck.check(syntax, schema, parameters)
+        try GesSchemaDocumentCheck.check(syntax, schema, parameters, names)
     }
 
     // The one schema of a source that no other schema of it refers to; a recursive schema's reference to itself does not count.
@@ -506,6 +512,8 @@ final class GesResolvedDeclaration {
     /// The anchors of dependent fields that neither it nor the records it reaches hold, for an enclosing record or the root
     /// check (specs/Schemas.md#dependent-fields).
     var openAnchors: [GesAnchorNeed] = []
+    /// The fields a dependent field names as its roots, so a document gives each of their entries a distinct name.
+    var rootLists: Set<String> = []
     /// The fields written `computed by`, own and taken, in the order their expressions may read each other.
     var computed: [GesResolvedComputed] = []
     var isAbstract: Bool { syntax.isAbstract }
@@ -1941,4 +1949,33 @@ enum GesSchemaCanonical {
     }
 
     private static func value(_ value: GesResolvedValue) -> String { value.isParameter ? value.parameter : value.value.canonical }
+}
+
+extension GesSchemaSet {
+    /// The names a schema set declares, which document checking looks up: schemas and projections, messages and message sets,
+    /// and handle types. The set, its public schemas and its handle types hold it; no declaration does, so it adds no reference
+    /// cycle.
+    final class Names {
+        private let schemas: [String: GesResolvedDeclaration]
+        private let messages: [String: GesResolvedDeclaration]
+        private let handles: [String: GesResolvedHandle]
+
+        init(schemas: [String: GesResolvedDeclaration] = [:], messages: [String: GesResolvedDeclaration] = [:], handles: [String: GesResolvedHandle] = [:]) {
+            self.schemas = schemas
+            self.messages = messages
+            self.handles = handles
+        }
+
+        /// A schema or projection of the set by name, as a type value names it.
+        func schemaNamed(_ name: String) -> GesResolvedDeclaration? {
+            guard let declaration = schemas[name], declaration.kind == .schema else { return nil }
+            return declaration
+        }
+
+        /// A message or message set of the set by name.
+        func messageNamed(_ name: String) -> GesResolvedDeclaration? { messages[name] }
+
+        /// A handle type of the set by name.
+        func handleNamed(_ name: String) -> GesResolvedHandle? { handles[name] }
+    }
 }

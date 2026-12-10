@@ -2514,6 +2514,17 @@ struct GameEventScript.Runtime.Values.GesDataMap
   method static System.Boolean op_Inequality(GameEventScript.Runtime.Values.GesDataMap left, GameEventScript.Runtime.Values.GesDataMap right)
   property GameEventScript.Runtime.Values.GesDataMap Empty { get }
   property System.Int32 Length { get }
+struct GameEventScript.Runtime.Values.GesDataValue
+  ctor GesDataValue(GameEventScript.Runtime.Values.GesValue& value)
+  method GameEventScript.Runtime.Values.GesValue ToValue()
+  method System.Boolean Equals(GameEventScript.Runtime.Values.GesDataValue other)
+  method System.Boolean Equals(System.Object obj)
+  method System.Int32 GetHashCode()
+  method System.String ToString()
+  method static GameEventScript.Runtime.Values.GesDataValue? FromValue(GameEventScript.Runtime.Values.GesValue& value)
+  method static System.Boolean op_Equality(GameEventScript.Runtime.Values.GesDataValue left, GameEventScript.Runtime.Values.GesDataValue right)
+  method static System.Boolean op_Inequality(GameEventScript.Runtime.Values.GesDataValue left, GameEventScript.Runtime.Values.GesDataValue right)
+  property GameEventScript.Runtime.Values.GesDataValue Nothing { get }
 struct GameEventScript.Runtime.Values.GesValue
   method GameEventScript.Runtime.Values.GesValue? ReadField(System.String name)
   method GameEventScript.Runtime.Values.GesValueMap AsMap()

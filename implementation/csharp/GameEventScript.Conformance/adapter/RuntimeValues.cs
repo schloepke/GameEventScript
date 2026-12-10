@@ -119,6 +119,7 @@ internal static class RuntimeValues
             ":Tag" => GesValue.GesTag(value.GetProperty("value").GetString() ?? throw new ArgumentException("Tag value required.")),
             ":Handle" => GesValue.GesHandle(GesHandle.Parse(value.GetProperty("value").GetString() ?? throw new ArgumentException("Handle text required."))),
             ":HandlerSet" => GesValue.ParseLiteralStrict(value.GetProperty("value").GetString() ?? throw new ArgumentException("Handler set text required.")) is { ValueKind: GesBytecodeTypeKind.HandlerSet } set ? set : throw new ArgumentException("Invalid handler set text."),
+            ":Handler" => GesValue.ParseLiteralStrict(value.GetProperty("value").GetString() ?? throw new ArgumentException("Handler text required.")) is { ValueKind: GesBytecodeTypeKind.Handler } handler ? handler : throw new ArgumentException("Invalid handler text."),
             ":Type" => GesValue.GesType(GesTypeReference.Parse(value.GetProperty("value").GetString() ?? throw new ArgumentException("Type text required."))),
             ":Bytes" => GesValue.GesBytes(Convert.FromHexString(value.GetProperty("value").GetString() ?? throw new ArgumentException("Bytes value required."))),
             ":Dice" => GesValue.GesDice(value.GetProperty("rolls").EnumerateArray().Select(roll => roll.GetInt32() > 0 ? roll.GetInt32() : throw new ArgumentException("Positive roll required.")).ToArray()),
@@ -148,6 +149,7 @@ internal static class RuntimeValues
             case GesBytecodeTypeKind.Handle: return new { type = ":Handle", value = value.Handle!.ToString() };
             case GesBytecodeTypeKind.Type: return new { type = ":Type", value = value.TypeReference!.Text };
             case GesBytecodeTypeKind.HandlerSet: return new { type = ":HandlerSet", value = value.ToString() };
+            case GesBytecodeTypeKind.Handler: return new { type = ":Handler", value = value.ToString() };
             case GesBytecodeTypeKind.Bytes: return new { type = ":Bytes", value = Convert.ToHexString(value.AsBytes()).ToLowerInvariant() };
             case GesBytecodeTypeKind.Integer: return Numeric(value, "int64", value.AsInteger().ToString(CultureInfo.InvariantCulture));
             case GesBytecodeTypeKind.Float: return Numeric(value, "binary64", value.AsNumber().ToString("R", CultureInfo.InvariantCulture));

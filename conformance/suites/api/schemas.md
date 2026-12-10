@@ -30660,3 +30660,1166 @@ schema:
   document:
     ok: true
 ```
+
+---
+
+## Test: bare names in a document
+
+A type, a message set, a signature and a path may stand without their explicit form where the field type names them.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-bare-names
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  fault: :Fault optional\n}\nschema :Fault as { text: :Text max 64 }\nprojection :GeneratorDisplay of :GeneratorState as { level, fault }\nschema :Other as { on: :Boolean }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nhandle @Beacon with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nschema :V as {\n  any: :Type optional\n  source: :Type handle optional\n  view: :Type schema optional\n  state: :Type of :GeneratorState optional\n  generator: :Type of @Generator optional\n  actions: :HandlerSet optional\n  handler: :Handler optional\n  path: :Text max 32 path in source optional\n  list: :List(:Type) max 4 optional\n  data: :Map optional\n  label: :Text optional\n}\n"
+  document: ":Schema(:V)\nany: :Quantity(m/s)\nsource: @Generator(:GeneratorDisplay)\nview: :Other\nstate: :GeneratorDisplay\ngenerator: @Generator\nactions: GeneratorActions\nhandler: SetLevel(level)\npath: fault.text\nlist: [:Number, @Beacon, :GeneratorState]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: an explicit type value is checked like a bare one
+
+The bound of a `:Type` field holds for `:Type(...)` too.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-explicit-type-bound
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  fault: :Fault optional\n}\nschema :Fault as { text: :Text max 64 }\nprojection :GeneratorDisplay of :GeneratorState as { level, fault }\nschema :Other as { on: :Boolean }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nhandle @Beacon with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nschema :V as {\n  any: :Type optional\n  source: :Type handle optional\n  view: :Type schema optional\n  state: :Type of :GeneratorState optional\n  generator: :Type of @Generator optional\n  actions: :HandlerSet optional\n  handler: :Handler optional\n  path: :Text max 32 path in source optional\n  list: :List(:Type) max 4 optional\n  data: :Map optional\n  label: :Text optional\n}\n"
+  document: ":Schema(:V)\nsource: :Type(:Other)\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 2
+      column: 9
+```
+
+---
+
+## Test: a bare word in a plain Text field
+
+A Text without anchor takes no bare name: the error is the one plain reading reports.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-bare-word-in-text
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  fault: :Fault optional\n}\nschema :Fault as { text: :Text max 64 }\nprojection :GeneratorDisplay of :GeneratorState as { level, fault }\nschema :Other as { on: :Boolean }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nhandle @Beacon with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nschema :V as {\n  any: :Type optional\n  source: :Type handle optional\n  view: :Type schema optional\n  state: :Type of :GeneratorState optional\n  generator: :Type of @Generator optional\n  actions: :HandlerSet optional\n  handler: :Handler optional\n  path: :Text max 32 path in source optional\n  list: :List(:Type) max 4 optional\n  data: :Map optional\n  label: :Text optional\n}\n"
+  document: ":Schema(:V)\nlabel: fault.text\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unquotedText"
+      line: 2
+      column: 8
+```
+
+---
+
+## Test: a bare word in free data
+
+A Map is free data and never takes bare names.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-bare-word-in-map
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  fault: :Fault optional\n}\nschema :Fault as { text: :Text max 64 }\nprojection :GeneratorDisplay of :GeneratorState as { level, fault }\nschema :Other as { on: :Boolean }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nhandle @Beacon with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nschema :V as {\n  any: :Type optional\n  source: :Type handle optional\n  view: :Type schema optional\n  state: :Type of :GeneratorState optional\n  generator: :Type of @Generator optional\n  actions: :HandlerSet optional\n  handler: :Handler optional\n  path: :Text max 32 path in source optional\n  list: :List(:Type) max 4 optional\n  data: :Map optional\n  label: :Text optional\n}\n"
+  document: ":Schema(:V)\ndata: [a: fault]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unquotedText"
+      line: 2
+      column: 11
+```
+
+---
+
+## Test: a bare word inside an explicit form
+
+Arguments of explicit forms never take bare names.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-bare-in-form
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  fault: :Fault optional\n}\nschema :Fault as { text: :Text max 64 }\nprojection :GeneratorDisplay of :GeneratorState as { level, fault }\nschema :Other as { on: :Boolean }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nhandle @Beacon with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nschema :V as {\n  any: :Type optional\n  source: :Type handle optional\n  view: :Type schema optional\n  state: :Type of :GeneratorState optional\n  generator: :Type of @Generator optional\n  actions: :HandlerSet optional\n  handler: :Handler optional\n  path: :Text max 32 path in source optional\n  list: :List(:Type) max 4 optional\n  data: :Map optional\n  label: :Text optional\n}\n"
+  document: ":Schema(:V)\nany: :Range(1, x)\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unquotedText"
+      line: 2
+      column: 16
+```
+
+---
+
+## Test: an unknown type name
+
+A type the set does not declare is unknown.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-unknown-schema-name
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  fault: :Fault optional\n}\nschema :Fault as { text: :Text max 64 }\nprojection :GeneratorDisplay of :GeneratorState as { level, fault }\nschema :Other as { on: :Boolean }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nhandle @Beacon with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nschema :V as {\n  any: :Type optional\n  source: :Type handle optional\n  view: :Type schema optional\n  state: :Type of :GeneratorState optional\n  generator: :Type of @Generator optional\n  actions: :HandlerSet optional\n  handler: :Handler optional\n  path: :Text max 32 path in source optional\n  list: :List(:Type) max 4 optional\n  data: :Map optional\n  label: :Text optional\n}\n"
+  document: ":Schema(:V)\nview: :Missing\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 2
+      column: 7
+```
+
+---
+
+## Test: an unknown handle type
+
+A handle type the set does not declare is unknown.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-unknown-handle-name
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  fault: :Fault optional\n}\nschema :Fault as { text: :Text max 64 }\nprojection :GeneratorDisplay of :GeneratorState as { level, fault }\nschema :Other as { on: :Boolean }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nhandle @Beacon with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nschema :V as {\n  any: :Type optional\n  source: :Type handle optional\n  view: :Type schema optional\n  state: :Type of :GeneratorState optional\n  generator: :Type of @Generator optional\n  actions: :HandlerSet optional\n  handler: :Handler optional\n  path: :Text max 32 path in source optional\n  list: :List(:Type) max 4 optional\n  data: :Map optional\n  label: :Text optional\n}\n"
+  document: ":Schema(:V)\nsource: @Missing\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 2
+      column: 9
+```
+
+---
+
+## Test: an unknown projection
+
+The projection of a handle type must be declared.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-unknown-projection
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  fault: :Fault optional\n}\nschema :Fault as { text: :Text max 64 }\nprojection :GeneratorDisplay of :GeneratorState as { level, fault }\nschema :Other as { on: :Boolean }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nhandle @Beacon with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nschema :V as {\n  any: :Type optional\n  source: :Type handle optional\n  view: :Type schema optional\n  state: :Type of :GeneratorState optional\n  generator: :Type of @Generator optional\n  actions: :HandlerSet optional\n  handler: :Handler optional\n  path: :Text max 32 path in source optional\n  list: :List(:Type) max 4 optional\n  data: :Map optional\n  label: :Text optional\n}\n"
+  document: ":Schema(:V)\nsource: @Generator(:Missing)\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 2
+      column: 9
+```
+
+---
+
+## Test: a schema where a handle type is expected
+
+`:Type handle` takes only handle types.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-bound-handle
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  fault: :Fault optional\n}\nschema :Fault as { text: :Text max 64 }\nprojection :GeneratorDisplay of :GeneratorState as { level, fault }\nschema :Other as { on: :Boolean }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nhandle @Beacon with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nschema :V as {\n  any: :Type optional\n  source: :Type handle optional\n  view: :Type schema optional\n  state: :Type of :GeneratorState optional\n  generator: :Type of @Generator optional\n  actions: :HandlerSet optional\n  handler: :Handler optional\n  path: :Text max 32 path in source optional\n  list: :List(:Type) max 4 optional\n  data: :Map optional\n  label: :Text optional\n}\n"
+  document: ":Schema(:V)\nsource: :Other\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 2
+      column: 9
+```
+
+---
+
+## Test: a handle type without state
+
+`:Type handle` takes only handle types with a state.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-stateless-handle
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  fault: :Fault optional\n}\nschema :Fault as { text: :Text max 64 }\nprojection :GeneratorDisplay of :GeneratorState as { level, fault }\nschema :Other as { on: :Boolean }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nhandle @Beacon with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nschema :V as {\n  any: :Type optional\n  source: :Type handle optional\n  view: :Type schema optional\n  state: :Type of :GeneratorState optional\n  generator: :Type of @Generator optional\n  actions: :HandlerSet optional\n  handler: :Handler optional\n  path: :Text max 32 path in source optional\n  list: :List(:Type) max 4 optional\n  data: :Map optional\n  label: :Text optional\n}\n"
+  document: ":Schema(:V)\nsource: @Beacon\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 2
+      column: 9
+```
+
+---
+
+## Test: a schema that does not narrow
+
+`:Type of :GeneratorState` takes the schema or a projection of it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-of-schema
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  fault: :Fault optional\n}\nschema :Fault as { text: :Text max 64 }\nprojection :GeneratorDisplay of :GeneratorState as { level, fault }\nschema :Other as { on: :Boolean }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nhandle @Beacon with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nschema :V as {\n  any: :Type optional\n  source: :Type handle optional\n  view: :Type schema optional\n  state: :Type of :GeneratorState optional\n  generator: :Type of @Generator optional\n  actions: :HandlerSet optional\n  handler: :Handler optional\n  path: :Text max 32 path in source optional\n  list: :List(:Type) max 4 optional\n  data: :Map optional\n  label: :Text optional\n}\n"
+  document: ":Schema(:V)\nstate: :Other\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 2
+      column: 8
+```
+
+---
+
+## Test: another handle type
+
+`:Type of @Generator` takes only that handle type.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-of-handle
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  fault: :Fault optional\n}\nschema :Fault as { text: :Text max 64 }\nprojection :GeneratorDisplay of :GeneratorState as { level, fault }\nschema :Other as { on: :Boolean }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nhandle @Beacon with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nschema :V as {\n  any: :Type optional\n  source: :Type handle optional\n  view: :Type schema optional\n  state: :Type of :GeneratorState optional\n  generator: :Type of @Generator optional\n  actions: :HandlerSet optional\n  handler: :Handler optional\n  path: :Text max 32 path in source optional\n  list: :List(:Type) max 4 optional\n  data: :Map optional\n  label: :Text optional\n}\n"
+  document: ":Schema(:V)\ngenerator: @Beacon\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 2
+      column: 12
+```
+
+---
+
+## Test: a projection of another schema
+
+A projection names a projection of the handle type's state.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-projection-of-other
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  fault: :Fault optional\n}\nschema :Fault as { text: :Text max 64 }\nprojection :GeneratorDisplay of :GeneratorState as { level, fault }\nschema :Other as { on: :Boolean }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nhandle @Beacon with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nschema :V as {\n  any: :Type optional\n  source: :Type handle optional\n  view: :Type schema optional\n  state: :Type of :GeneratorState optional\n  generator: :Type of @Generator optional\n  actions: :HandlerSet optional\n  handler: :Handler optional\n  path: :Text max 32 path in source optional\n  list: :List(:Type) max 4 optional\n  data: :Map optional\n  label: :Text optional\n}\n"
+  document: ":Schema(:V)\nsource: @Generator(:Other)\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 2
+      column: 9
+```
+
+---
+
+## Test: an unknown message set
+
+A bare handler set names a message set of the set.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-unknown-message-set
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  fault: :Fault optional\n}\nschema :Fault as { text: :Text max 64 }\nprojection :GeneratorDisplay of :GeneratorState as { level, fault }\nschema :Other as { on: :Boolean }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nhandle @Beacon with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nschema :V as {\n  any: :Type optional\n  source: :Type handle optional\n  view: :Type schema optional\n  state: :Type of :GeneratorState optional\n  generator: :Type of @Generator optional\n  actions: :HandlerSet optional\n  handler: :Handler optional\n  path: :Text max 32 path in source optional\n  list: :List(:Type) max 4 optional\n  data: :Map optional\n  label: :Text optional\n}\n"
+  document: ":Schema(:V)\nactions: Missing\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 2
+      column: 10
+```
+
+---
+
+## Test: a message where a message set is expected
+
+A message is no message set.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-message-not-set
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  fault: :Fault optional\n}\nschema :Fault as { text: :Text max 64 }\nprojection :GeneratorDisplay of :GeneratorState as { level, fault }\nschema :Other as { on: :Boolean }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nhandle @Beacon with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nschema :V as {\n  any: :Type optional\n  source: :Type handle optional\n  view: :Type schema optional\n  state: :Type of :GeneratorState optional\n  generator: :Type of @Generator optional\n  actions: :HandlerSet optional\n  handler: :Handler optional\n  path: :Text max 32 path in source optional\n  list: :List(:Type) max 4 optional\n  data: :Map optional\n  label: :Text optional\n}\n"
+  document: ":Schema(:V)\nactions: Stop\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 2
+      column: 10
+```
+
+---
+
+## Test: a type name where a handler set is expected
+
+A type reference is no bare handler set; the error is that of plain reading.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-bare-type-in-handler-set
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  fault: :Fault optional\n}\nschema :Fault as { text: :Text max 64 }\nprojection :GeneratorDisplay of :GeneratorState as { level, fault }\nschema :Other as { on: :Boolean }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nhandle @Beacon with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nschema :V as {\n  any: :Type optional\n  source: :Type handle optional\n  view: :Type schema optional\n  state: :Type of :GeneratorState optional\n  generator: :Type of @Generator optional\n  actions: :HandlerSet optional\n  handler: :Handler optional\n  path: :Text max 32 path in source optional\n  list: :List(:Type) max 4 optional\n  data: :Map optional\n  label: :Text optional\n}\n"
+  document: ":Schema(:V)\nactions: :Other\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownType"
+      line: 2
+      column: 10
+```
+
+---
+
+## Test: a bare path over the maximum
+
+A bare path is Text and keeps its maximum.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-bare-path-too-long
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  fault: :Fault optional\n}\nschema :Fault as { text: :Text max 64 }\nprojection :GeneratorDisplay of :GeneratorState as { level, fault }\nschema :Other as { on: :Boolean }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nhandle @Beacon with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nschema :V as {\n  any: :Type optional\n  source: :Type handle optional\n  view: :Type schema optional\n  state: :Type of :GeneratorState optional\n  generator: :Type of @Generator optional\n  actions: :HandlerSet optional\n  handler: :Handler optional\n  path: :Text max 32 path in source optional\n  list: :List(:Type) max 4 optional\n  data: :Map optional\n  label: :Text optional\n}\n"
+  document: ":Schema(:V)\npath: aaaaaaaaaa.bbbbbbbbbb.cccccccccc.dddd\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.outOfRange"
+      line: 2
+      column: 7
+```
+
+---
+
+## Test: a document with bare names read as a model reads it
+
+Each bare name has the value of its explicit form: a type value, a handler set of the set's messages with their labels, a Handler and a Text.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: read-document-bare-names
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  fault: :Fault optional\n}\nschema :Fault as { text: :Text max 64 }\nprojection :GeneratorDisplay of :GeneratorState as { level, fault }\nschema :Other as { on: :Boolean }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nhandle @Beacon with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nschema :V as {\n  any: :Type optional\n  source: :Type handle optional\n  view: :Type schema optional\n  state: :Type of :GeneratorState optional\n  generator: :Type of @Generator optional\n  actions: :HandlerSet optional\n  handler: :Handler optional\n  path: :Text max 32 path in source optional\n  list: :List(:Type) max 4 optional\n  data: :Map optional\n  label: :Text optional\n}\n"
+  readDocument:
+    text: ":Schema(:V)\nsource: @Generator(:GeneratorDisplay)\nactions: GeneratorActions\nhandler: SetLevel(level)\npath: fault.text\n"
+    expected: ["V"]
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  readDocument:
+    schema: "V"
+    value:
+      type: ":V"
+      entries:
+        - key: "actions"
+          value:
+            type: ":HandlerSet"
+            value: ":HandlerSet(SetLevel(level), Stop(), Ping(_))"
+        - key: "handler"
+          value:
+            type: ":Handler"
+            value: ":Handler(SetLevel(level))"
+        - key: "path"
+          value:
+            type: ":Text"
+            value: "fault.text"
+        - key: "source"
+          value:
+            type: ":Type"
+            value: "@Generator(:GeneratorDisplay)"
+```
+
+---
+
+## Test: a view whose fields depend on its anchors
+
+Paths read in the handle type's state, a relative path in the List the enclosing path selects and `relative to` in a sibling's selection; `type at` takes the selected field's type, a handler names a signature of the set and its arguments cover its labels.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-view
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nactions: GeneratorActions\nstate: [[name: 'speed', type: :Quantity(m/s), initial: 3m/s]]\nbody: [\n  send: SetLevel(level)\n  arguments: [[name: level, value: 50%]]\n  children: [[path: fault.text, initial: 'none'], [path: speed, initial: 2m/s], [path: rows, children: [[path: label, initial: 'x']]], [path: fault, key: code]]\n]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a relative path below a path to a Text
+
+A relative path reads in the type the enclosing path selects, and a Text has no fields.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-relative-in-text
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nbody: [path: fault.text, children: [[path: text]]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 3
+      column: 44
+```
+
+---
+
+## Test: a path under a projection
+
+Under `@Name(:P)` a path reads in `:P`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-projection
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: @Generator(:GeneratorDisplay)\nbody: [path: mode, initial: #eco]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a path to a field the projection leaves out
+
+A projection has only the fields it takes.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-projection-hides
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: @Generator(:GeneratorDisplay)\nbody: [path: fault]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 3
+      column: 14
+```
+
+---
+
+## Test: a path that names no field
+
+A path names fields of the type its anchor holds.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-unknown-path
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nbody: [path: fault.color]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 3
+      column: 14
+```
+
+---
+
+## Test: a path that continues past a List
+
+Only the last segment may select a List.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-path-through-list
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nbody: [path: rows.label]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 3
+      column: 14
+```
+
+---
+
+## Test: a value of the wrong type for its path
+
+`type at` takes the type of the field the path selects.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-type-at
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nbody: [path: fault.code, initial: 'x']\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 3
+      column: 35
+```
+
+---
+
+## Test: a value outside the selected field's range
+
+`type at` takes the selected field's constraints too.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-type-at-range
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nbody: [path: fault.code, initial: 120]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.outOfRange"
+      line: 3
+      column: 35
+```
+
+---
+
+## Test: a dependent value without its anchor
+
+The anchor a value depends on is missing in the document.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-missing-anchor
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nbody: [initial: 3]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.missingAnchor"
+      line: 3
+      column: 17
+```
+
+---
+
+## Test: a handler outside its set
+
+A handler names a signature of the set its anchor holds.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-handler-not-in-set
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nactions: GeneratorActions\nbody: [send: Alarm(fault, at)]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 4
+      column: 14
+```
+
+---
+
+## Test: a handler with an unnamed parameter
+
+A dependent handler names every parameter.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-unnamed-parameter
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nactions: GeneratorActions\nbody: [send: Ping(_)]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unnamedParameter"
+      line: 4
+      column: 14
+```
+
+---
+
+## Test: an argument missing
+
+Each label of the handler has an argument.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-missing-argument
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nactions: GeneratorActions\nbody: [send: SetLevel(level), arguments: []]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.missingArgument"
+      line: 4
+      column: 42
+```
+
+---
+
+## Test: an argument twice
+
+Each label of the handler has exactly one argument.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-duplicate-argument
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nactions: GeneratorActions\nbody: [send: SetLevel(level), arguments: [[name: level, value: 1%], [name: level, value: 2%]]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.duplicateArgument"
+      line: 4
+      column: 76
+```
+
+---
+
+## Test: an argument of no parameter
+
+An argument names a label of the handler.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-unknown-argument
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nactions: GeneratorActions\nbody: [send: SetLevel(level), arguments: [[name: speed, value: 1%]]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 4
+      column: 50
+```
+
+---
+
+## Test: an argument value of the wrong type
+
+The value takes the type of the parameter its name selects.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-argument-type
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nactions: GeneratorActions\nbody: [send: SetLevel(level), arguments: [[name: level, value: 'high']]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 4
+      column: 64
+```
+
+---
+
+## Test: an initial value of the wrong type
+
+`value of` takes the type a sibling `:Type` field holds.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-value-of
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nstate: [[name: 'on', type: :Boolean, initial: 3]]\nbody: []\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 3
+      column: 47
+```
+
+---
+
+## Test: a name declared twice
+
+Each entry of a root list declares its own name.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-duplicate-name
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nstate: [[name: 'a', type: :Boolean], [name: 'a', type: :Number]]\nbody: []\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.duplicateName"
+      line: 3
+      column: 45
+```
+
+---
+
+## Test: a name that is also a field
+
+A root name that is also a field of the source is ambiguous.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-ambiguous-name
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nstate: [[name: 'level', type: :Boolean]]\nbody: [path: level]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.ambiguousName"
+      line: 4
+      column: 14
+```
+
+---
+
+## Test: a selection of a declared name
+
+`name in` takes a declared name and `type at` that entry's type.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-name-in
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nstate: [[name: 'on', type: :Boolean]]\nbody: [selection: on, value: true]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a selection of an undeclared name
+
+`name in` takes only declared names.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-unknown-name
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nstate: [[name: 'on', type: :Boolean]]\nbody: [selection: off]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 4
+      column: 19
+```
+
+---
+
+## Test: a message as the source of paths
+
+A `:Handler in` anchor reads the named parameters of its message; a Record parameter continues into its fields.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-event-source
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_Toast)\nevents: GeneratorEvents\nsource: Alarm(fault, at)\ntext: fault.text\nshown: 'overheat'\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a source with an unnamed parameter
+
+A handler with `_` is no source.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-event-source-unnamed
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_Toast)\nevents: GeneratorEvents\nsource: Ping(_)\ntext: value\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unnamedParameter"
+      line: 3
+      column: 9
+```

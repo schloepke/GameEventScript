@@ -338,15 +338,16 @@ public enum GesHandleStates {
         derive: Bool
     ) throws -> (GesResolvedDeclaration, GesValue) {
         do {
-            let syntax = GesDocumentReader.read(text)
-            let value = try GesDocumentReading.read(syntax).0
+            let syntax = GesDocumentReader.read(text, names: true)
+            var value = try GesDocumentReading.read(syntax).0
             var named: String?
             if case .type(let name) = syntax.schema { named = name }
             guard let declaration = answerDeclaration(type, projection, named) else {
                 throw fault(GesDiagnosticCodes.runtimeInvalidHandleState, "The state document of \(symbol) does not name \(expected(type, projection)).", symbol)
             }
-            let (failure, chosen) = try GesSchemaDocumentCheck.choosing(syntax, declaration, nil)
+            let (failure, chosen, names) = try GesSchemaDocumentCheck.choosing(syntax, declaration, nil, names: type.names)
             if let failure { throw fault(GesDiagnosticCodes.runtimeInvalidHandleState, "The state of \(symbol) does not fit :\(declaration.name).", symbol, failure) }
+            if syntax.hasNames { value = try GesDocumentReading.read(syntax, names: names).0 }
             return (declaration, try GesSchemaValues.normalizeState(declaration, GesSchemaValues.documentShapes(declaration, value, chosen: chosen), "", type.declarations, derive: derive))
         } catch let error as GesDocumentError {
             throw fault(GesDiagnosticCodes.runtimeInvalidHandleState, "The state document of \(symbol) does not read.", symbol, error)

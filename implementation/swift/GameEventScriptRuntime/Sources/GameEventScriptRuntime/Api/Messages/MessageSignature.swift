@@ -93,3 +93,17 @@ public struct GesMessageSignature: Hashable, CustomStringConvertible, Sendable {
         storage = GesSignatureStorage(name: normalizedName, parameters: parameters, signatureId: normalizedName + "(" + parameters.joined(separator: ",") + ")")
     }
 }
+
+/// Codable as the Handler value object of the V1 value JSON, as `GesValue.handler(_:)` writes it.
+extension GesMessageSignature: Codable {
+    /// Writes the signature as the Handler value object of the V1 value JSON.
+    public func encode(to encoder: any Encoder) throws { try GesValue.handler(self).encode(to: encoder) }
+
+    /// Reads a Handler value object; any other value is `DecodingError.typeMismatch`.
+    public init(from decoder: any Decoder) throws {
+        guard let signature = try GesValue(from: decoder).signatureValue else {
+            throw DecodingError.typeMismatch(GesMessageSignature.self, .init(codingPath: decoder.codingPath, debugDescription: "The JSON value is no Handler."))
+        }
+        self = signature
+    }
+}

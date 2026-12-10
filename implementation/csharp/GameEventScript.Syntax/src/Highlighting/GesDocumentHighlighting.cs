@@ -151,7 +151,8 @@ internal static class GesDocumentHighlighting
             spans.Add(start, position - start, kind);
         }
 
-        var diagnostic = isStore ? store.Diagnostic : GesDocumentReader.Read(text, references: true).Diagnostic;
+        // A document that names its schema may hold bare names, which only the schema check judges.
+        var diagnostic = isStore ? store.Diagnostic : GesDocumentReader.Read(text, references: true, names: GesDocumentReader.Read(text, references: true).Schema != GesDocumentSchemaSyntax.None).Diagnostic;
         if (diagnostic is not null)
             diagnostics.Add(new GesHighlightDiagnostic(diagnostic.Code, Code.Explain(diagnostic.Code, diagnostic.LimitName, diagnostic.LimitValue), diagnostic.Start, diagnostic.End - diagnostic.Start));
     }

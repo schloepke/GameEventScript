@@ -12,6 +12,7 @@ enum GesSchemaRules {
     static let outOfRange = "document.outOfRange"
     static let tooDeep = "document.tooDeep"
     static let unexpectedVersion = "document.unexpectedVersion"
+    static let unknownName = "document.unknownName"
 
     // Whether a record that leaves the field out breaks its schema: the field has no default, is not optional and takes no
     // Nothing.

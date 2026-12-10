@@ -332,6 +332,8 @@ public struct GesSchemaConstantInfo: Sendable {
 /// and bound any number of times.
 public final class GesSchema: @unchecked Sendable {
     let declaration: GesResolvedDeclaration
+    // The names of its schema set, which checking a document looks up.
+    let names: GesSchemaSet.Names
     /// The name.
     public let name: String
     /// The kind of declaration.
@@ -400,8 +402,9 @@ public final class GesSchema: @unchecked Sendable {
         return GesSchemaComputedFieldInfo(filter, name: "matches" + name, projection: name)
     }
 
-    init(_ declaration: GesResolvedDeclaration) {
+    init(_ declaration: GesResolvedDeclaration, _ names: GesSchemaSet.Names) {
         self.declaration = declaration
+        self.names = names
         name = declaration.name
         kind = declaration.kind
         tags = declaration.tags
@@ -433,7 +436,7 @@ public final class GesSchema: @unchecked Sendable {
     /// - Throws: `GesSchemaError` with a `document.*` code and its position, or a `schema.*` code when this is no schema or a
     ///   parameter value has another kind.
     public func checkDocument(_ text: String, parameters: GesSchemaParameters? = nil) throws {
-        try GesSchemaSet.check(try GesSchemaSet.readDocument(text), declaration, parameters)
+        try GesSchemaSet.check(try GesSchemaSet.readDocument(text), declaration, parameters, names)
     }
 
     // Declarations can refer to each other, so the sets are filled once every declaration has its object.

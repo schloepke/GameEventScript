@@ -143,6 +143,39 @@ ref        = "#" TagName | quoted Text
   checked against a schema; plain reading accepts any well-formed handle. Against a schema, only an `@Name~` field
   takes a version or a ref.
 
+### Type-directed names
+
+> **Since: Unreleased**
+
+Checked against a [schema](#checking-against-a-schema), a document may write some values by their bare name, where
+the field's type says what the name means:
+
+| Field type | Bare | Explicit |
+| --- | --- | --- |
+| `:Type ...` | `@Generator`, `@Generator(:Display)`, `:Navigation`, `:Quantity(m)` | `:Type(@Generator)` |
+| `:HandlerSet` | `GeneratorActions`, a message set of the schema set | `:HandlerSet(SetLevel(level), Stop())` |
+| `:Handler ...` | `SetLevel(level)` | `:Handler(SetLevel(level))` |
+| `:Text ...` with an [anchor](Schemas.md#dependent-fields) | `fault.text` | `'fault.text'` |
+
+```text
+name       = typeref | word { "." word } | MessageName "(" [ label { "," label } ] ")"
+typeref    = "@" TypeName [ "(" ":" TypeName ")" ] | ":" TypeName [ "(" unit ")" ]
+label      = LowerName | "_"
+```
+
+- A bare name stands where a value stands and ends where a value ends. Reading turns a value that is no literal but a
+  bare name into a name; the schema check gives it the value of its explicit form. A message set stands for the
+  handler set of its messages in declared order, each with its argument labels, `_` for an unlabeled one.
+- Every other place reports the error plain reading reports for it, at the same position: a field whose type takes no
+  name, a Map's free data, the arguments of an explicit form, and plain reading itself, so no document changes its
+  meaning. `true`, `false`, `nothing` and number tokens keep their literal meaning; a path segment spelled like one is
+  quoted.
+- A type value, bare or explicit, names what the schema set declares: a schema or projection, a handle type, a
+  built-in type. A name the set does not declare is `document.unknownName`; a type of the wrong kind for the field's
+  bound is `document.fieldType`. A bare message set the set does not declare is `document.unknownName`, a message
+  `document.fieldType`.
+- Highlighting judges a document with a schema header as such a document, so its bare names are no errors there.
+
 ## Strictness
 
 A document is valid or invalid as a whole; reading never produces a partial

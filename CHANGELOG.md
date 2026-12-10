@@ -11,6 +11,22 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- Type-directed names in documents: checked against a schema, a document writes a `:Type` field's value as `@Generator`,
+  `@Generator(:Display)` or `:Navigation`, a `:HandlerSet` field's as a message set name, a `:Handler` field's as
+  `SetLevel(level)` and an anchored Text as `fault.text`; models read them as their explicit forms. Every other place,
+  and plain reading, keeps today's error at the same position. A type value names a declared schema, projection or
+  handle type of the field's bound; a name the set does not declare is the new `document.unknownName`
+  (specs/Documents.md#type-directed-names).
+- Generated models hold `:Type` fields as `GesTypeReference`, `:Handler` as `GesMessageSignature`, `:HandlerSet` as a
+  list of them and `type at`/`value of` values as the new `GesDataValue` (data of any kind, `nothing` by default); their
+  documents may write bare names. Swift `GesTypeReference` and `GesMessageSignature` are `Codable`
+  (specs/Schemas.md#model-types).
+- Document checking of dependent fields: paths read in the type their anchor holds (a schema, a handle's state or
+  projection, a handler's parameters), from a root entry or relative to the enclosing path; `type at` and `value of`
+  check their value against the selected type; `:Handler in` checks membership; covering Lists name each label once.
+  New codes `document.missingAnchor`, `document.unnamedParameter`, `document.missingArgument`,
+  `document.duplicateArgument`, `document.duplicateName` and `document.ambiguousName`
+  (specs/Schemas.md#dependent-fields).
 - Schema dependent fields: `:Type` (`handle`, `schema`, `of @X`, `of :X`), `:HandlerSet` and `:Handler in f` describe
   types and messages in documents, and a field may depend on another: `:Text path in f [with roots r] [relative [to g]]`,
   `:Text name in r`, `:Text argument of f`, `type at f`, `value of f` and `:List(...) covering f`. An anchor is looked up

@@ -63,6 +63,8 @@ public sealed class GesSchemaValueCheckTests
             {
                 var type = set.HandleTypes.Single(candidate => candidate.Name == $"Check{index}");
                 var declaration = type.Resolved.State!;
+                // Dependent fields are checked against their anchors only in documents (specs/Schemas.md#dependent-fields).
+                if (Dependent(declaration, [])) continue;
                 for (var sample = 0; sample < ValuesPerSchema; sample++)
                 {
                     var record = Mutate(random, Record(random, declaration, 0), declaration);
@@ -81,6 +83,14 @@ public sealed class GesSchemaValueCheckTests
         Assert.IsGreaterThan(compared / 10, accepted, $"{accepted} of {compared} accepted");
         Assert.IsLessThan(compared - compared / 10, accepted, $"{accepted} of {compared} accepted");
     }
+
+    // Whether a record reaches a field whose document check depends on another field.
+    private static bool Dependent(GesResolvedDeclaration declaration, HashSet<GesResolvedDeclaration> seen)
+        => seen.Add(declaration) && declaration.Fields.Any(field => field.Alternatives.Any(alternative => Dependent(alternative, seen)));
+
+    private static bool Dependent(GesResolvedType type, HashSet<GesResolvedDeclaration> seen)
+        => type.Anchor != GesSchemaAnchorKind.None || type.Kind == GesSchemaTypeKind.Dependent
+        || (type.Element ?? []).Any(element => Dependent(element, seen)) || (type.Reference is { } reference && Dependent(reference, seen));
 
     // The check through text that the direct check replaces: the Record printed as a document, read back, checked against its
     // schema and normalized, or null when any step fails.

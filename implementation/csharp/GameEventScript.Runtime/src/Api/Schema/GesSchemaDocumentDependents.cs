@@ -1,0 +1,407 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+
+using System;
+using System.Collections.Generic;
+using GameEventScript.Syntax;
+
+namespace GameEventScript.Api;
+
+// The document side of dependent fields (specs/Schemas.md#dependent-fields): a value checks against what its anchor holds in
+// the document. An anchor is the nearest record, from the value's own outward, whose schema declares the named field.
+internal sealed partial class GesSchemaDocumentCheck
+{
+    internal const string MissingAnchor = "document.missingAnchor";
+    internal const string UnnamedParameter = "document.unnamedParameter";
+    internal const string MissingArgument = "document.missingArgument";
+    internal const string DuplicateArgument = "document.duplicateArgument";
+    internal const string DuplicateName = "document.duplicateName";
+    internal const string AmbiguousName = "document.ambiguousName";
+
+    // A record being checked, inside the records that enclose it: the values of its fields checked so far, and what each of its
+    // path, name and argument fields selects.
+    private sealed class Frame(GesResolvedDeclaration schema, Frame? outer)
+    {
+        internal GesResolvedDeclaration Schema { get; } = schema;
+
+        internal Frame? Outer { get; } = outer;
+
+        internal Dictionary<string, GesDocumentNode> Values { get; } = new(StringComparer.Ordinal);
+
+        internal Dictionary<string, Selection> Selected { get; } = new(StringComparer.Ordinal);
+
+        // The field being checked.
+        internal string Current { get; set; } = "";
+    }
+
+    // What a path, name or argument selects: the union a `type at` value checks against, and the record type a path continues
+    // in, null when it ends there.
+    private sealed class Selection(GesResolvedType[] types, GesResolvedDeclaration? schema)
+    {
+        internal GesResolvedType[] Types { get; } = types;
+
+        internal GesResolvedDeclaration? Schema { get; } = schema;
+    }
+
+    // An answer of an alternative for a value; a type with dependent fields answers within one record, since its anchors
+    // decide.
+    private readonly record struct Key(GesResolvedType Type, GesDocumentNode Value, Frame? Context);
+
+    private Frame? _frame;
+    private readonly Dictionary<GesResolvedType, bool> _contextual = new();
+    private readonly Dictionary<string, GesResolvedType> _typeValues = new(StringComparer.Ordinal);
+    private readonly Dictionary<GesResolvedDeclaration, Dictionary<string, int>> _ranks = new();
+
+    // The argument each element of a covering List names, innermost List last.
+    private readonly List<(string Anchor, List<(string Label, int Start)> Found)> _arguments = new();
+
+    private Key KeyOf(GesResolvedType type, GesDocumentNode value) => new(type, value, Contextual(type) ? _frame : null);
+
+    // Whether a type reaches a dependent value, whose answer depends on its record.
+    private bool Contextual(GesResolvedType type)
+    {
+        if (_contextual.TryGetValue(type, out var known)) return known;
+        _contextual[type] = false;
+        var contextual = type.Anchor != GesSchemaAnchorKind.None || type.Kind == GesSchemaTypeKind.Dependent;
+        foreach (var element in type.Element ?? [])
+            contextual |= Contextual(element);
+        if (type.Reference is { } reference)
+            foreach (var field in reference.Fields)
+                foreach (var alternative in field.Alternatives)
+                    contextual |= Contextual(alternative);
+        return _contextual[type] = contextual;
+    }
+
+    // The entries of a record in the order they are checked: a field after the fields of the record its anchors name.
+    private int[] Ordered(GesDocumentNode map, GesResolvedDeclaration schema)
+    {
+        var order = new int[map.Labels.Length];
+        for (var index = 0; index < order.Length; index++) order[index] = index;
+        if (!_ranks.TryGetValue(schema, out var ranks))
+        {
+            ranks = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (var field in schema.Fields) Rank(schema, field, ranks);
+            _ranks[schema] = ranks;
+        }
+
+        var keys = Array.ConvertAll(order, index => ranks.TryGetValue(map.Labels[index], out var rank) ? rank : 0);
+        // A stable order: equal ranks keep the document order.
+        Array.Sort(order, (left, right) => keys[left] != keys[right] ? keys[left].CompareTo(keys[right]) : left.CompareTo(right));
+        return order;
+    }
+
+    private static int Rank(GesResolvedDeclaration schema, GesResolvedField field, Dictionary<string, int> ranks)
+    {
+        if (ranks.TryGetValue(field.Name, out var known)) return known;
+        ranks[field.Name] = 0;
+        var rank = 0;
+        var names = new List<string>();
+        foreach (var alternative in field.Alternatives) Anchors(alternative, names);
+        foreach (var name in names)
+            if (name != field.Name && Array.Find(schema.Fields, candidate => candidate.Name == name) is { } anchor)
+                rank = Math.Max(rank, Rank(schema, anchor, ranks) + 1);
+        return ranks[field.Name] = rank;
+    }
+
+    private static void Anchors(GesResolvedType type, List<string> names)
+    {
+        if (type.Anchor != GesSchemaAnchorKind.None) names.Add(type.AnchorName);
+        names.AddRange(type.Roots);
+        if (type.RelativeTo.Length > 0) names.Add(type.RelativeTo);
+        foreach (var element in type.Element ?? []) Anchors(element, names);
+    }
+
+    // The value of the nearest field of that name from the current record outward, with its record and field; the value is null
+    // when the document leaves the field out or holds nothing there.
+    private (GesDocumentNode? Value, Frame? Frame, GesResolvedField? Field) Anchor(string name)
+    {
+        for (var frame = _frame; frame is not null; frame = frame.Outer)
+        {
+            if (Array.Find(frame.Schema.Fields, candidate => candidate.Name == name) is not { } field) continue;
+            if (!frame.Values.TryGetValue(name, out var value)) return (null, frame, field);
+            value = Given(value);
+            return (value.Kind == GesDocumentNodeKind.Nothing ? null : value, frame, field);
+        }
+
+        return (null, null, null);
+    }
+
+    // A value as checked: a bare name's given value, a form's constructed one.
+    private GesDocumentNode Given(GesDocumentNode value)
+        => value.Kind == GesDocumentNodeKind.Name ? _names.TryGetValue(value, out var given) ? given : value : Resolved(value);
+
+    private Failure Missing(string anchor, GesDocumentNode value)
+        => Fail(MissingAnchor, value.Start, detail: $"the document gives '{anchor}' no value");
+
+    // `type at f` takes the type f selects; `value of t` the type t holds.
+    private void Dependent(GesResolvedType type, GesDocumentNode value)
+    {
+        if (type.Anchor == GesSchemaAnchorKind.TypeAt)
+        {
+            var (anchor, frame, _) = Anchor(type.AnchorName);
+            if (anchor is null || !frame!.Selected.TryGetValue(type.AnchorName, out var selection)) throw Missing(type.AnchorName, value);
+            Union(selection.Types, value);
+            return;
+        }
+
+        var (held, _, _) = Anchor(type.AnchorName);
+        if (held is null) throw Missing(type.AnchorName, value);
+        Union([TypeFor(held.Name)], value);
+    }
+
+    // A Text with an anchor: a path, a declared name or an argument label, whose selection a `type at` field takes.
+    private void Anchored(GesResolvedType type, GesDocumentNode value, string text)
+    {
+        var selection = type.Anchor switch
+        {
+            GesSchemaAnchorKind.Path => Path(type, value, text),
+            GesSchemaAnchorKind.Name => Declared(type.AnchorName, value, text),
+            _ => Argument(type, value, text)
+        };
+        _frame!.Selected[_frame.Current] = selection;
+    }
+
+    // The entry a root list declares under a name, with its type; null when it declares none.
+    private (string Name, string Type, int Start)? Entry(GesDocumentNode list, GesResolvedField field, string name)
+    {
+        foreach (var entry in Entries(list, field))
+            if (entry.Name == name) return entry;
+        return null;
+    }
+
+    // The entries of a root list, each a name, a type value and where its name stands.
+    private List<(string Name, string Type, int Start)> Entries(GesDocumentNode list, GesResolvedField field)
+    {
+        var entries = new List<(string, string, int)>();
+        var schema = field.Alternatives[0].Element![0].Reference!;
+        var key = Array.Find(schema.Fields, candidate => candidate.Marker == GesSchemaFieldMarker.Key)!.Name;
+        var typed = Array.Find(schema.Fields, candidate => candidate.Alternatives is [{ Kind: GesSchemaTypeKind.Type }])!.Name;
+        foreach (var item in Resolved(list).Children)
+        {
+            if (GesSchemaDocument.Entries(Resolved(item)) is not { } fields) continue;
+            var keyIndex = Array.IndexOf(fields.Labels, key);
+            var typeIndex = Array.IndexOf(fields.Labels, typed);
+            if (keyIndex < 0) continue;
+            var name = Given(fields.Children[keyIndex]);
+            var type = typeIndex < 0 ? null : Given(fields.Children[typeIndex]);
+            entries.Add((name.Name, type is { Kind: GesDocumentNodeKind.TypeValue } ? type.Name : "", name.Start));
+        }
+
+        return entries;
+    }
+
+    // Each entry of a root list declares a name of its own.
+    private void Names(GesResolvedField field, GesDocumentNode list)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var entry in Entries(list, field))
+            if (!seen.Add(entry.Name)) throw Fail(DuplicateName, entry.Start, detail: $"'{entry.Name}' is declared twice");
+    }
+
+    // `name in r`: a name an entry of the root list r declares.
+    private Selection Declared(string anchor, GesDocumentNode value, string text)
+    {
+        var (list, _, field) = Anchor(anchor);
+        if (list is null) throw Missing(anchor, value);
+        if (Entry(list, field!, text) is not { } entry) throw Fail(UnknownName, value.Start, detail: $"'{anchor}' declares no '{text}'");
+        return Typed(entry.Type);
+    }
+
+    // `argument of f`: a label of the handler f, which selects that parameter of its message.
+    private Selection Argument(GesResolvedType type, GesDocumentNode value, string text)
+    {
+        var (handler, _, _) = Anchor(type.AnchorName);
+        if (handler is null) throw Missing(type.AnchorName, value);
+        if (Array.IndexOf(handler.Labels, text) < 0) throw Fail(UnknownName, value.Start, detail: $"{handler.Name} has no parameter '{text}'");
+        for (var index = _arguments.Count - 1; index >= 0; index--)
+        {
+            if (_arguments[index].Anchor != type.AnchorName) continue;
+            _arguments[index].Found.Add((text, value.Start));
+            break;
+        }
+
+        var parameter = Parameter(handler, text);
+        return new Selection(parameter?.Alternatives ?? [], parameter is null ? null : RecordOf(parameter));
+    }
+
+    // The parameter of a handler's message with that label, when the set declares the message.
+    private GesResolvedField? Parameter(GesDocumentNode handler, string label)
+        => _scope.MessageNamed(handler.Name) is { Kind: GesSchemaKind.Message } message ? Array.Find(message.Fields, field => field.Name == label) : null;
+
+    // `:Handler in s`: a signature of the handler set s, whose labels name every parameter.
+    private void HandlerIn(GesResolvedType type, GesDocumentNode handler)
+    {
+        var (set, _, _) = Anchor(type.AnchorName);
+        if (set is null) throw Missing(type.AnchorName, handler);
+        var member = Array.Exists(set.Children, candidate => candidate.Name == handler.Name && candidate.Labels.AsSpan().SequenceEqual(handler.Labels));
+        if (!member) throw Fail(UnknownName, handler.Start, detail: $"'{type.AnchorName}' holds no {handler.Name}({string.Join(", ", handler.Labels)})");
+        if (Array.IndexOf(handler.Labels, "_") >= 0)
+            throw Fail(UnnamedParameter, handler.Start, detail: $"{handler.Name} has a parameter without a name; name it in its message");
+    }
+
+    // A List covering a handler: each of the handler's labels is named by exactly one element.
+    private void Covering(GesResolvedType type, GesDocumentNode list, GesResolvedType[] element)
+    {
+        var (handler, _, _) = Anchor(type.AnchorName);
+        if (handler is null) throw Missing(type.AnchorName, list);
+        var named = new List<(string Label, int Start)>();
+        for (var index = 0; index < list.Children.Length; index++)
+        {
+            var item = list.Children[index];
+            var found = new List<(string Label, int Start)>();
+            _arguments.Add((type.AnchorName, found));
+            try
+            {
+                Under("[]", () => Union(element, item), index);
+            }
+            finally
+            {
+                _arguments.RemoveAt(_arguments.Count - 1);
+            }
+
+            // The alternative that held named its argument last.
+            if (found.Count > 0) named.Add(found[found.Count - 1]);
+        }
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (label, start) in named)
+            if (!seen.Add(label)) throw Fail(DuplicateArgument, start, detail: $"'{label}' has an argument already");
+        foreach (var label in handler.Labels)
+            if (!seen.Contains(label)) throw Fail(MissingArgument, list.Start, detail: $"'{label}' has no argument");
+    }
+
+    // A path: field names joined by `.`, from a root's entry, the enclosing path's selection or the anchor's type.
+    private Selection Path(GesResolvedType type, GesDocumentNode value, string text)
+    {
+        var segments = text.Split('.');
+        foreach (var segment in segments)
+            if (!GesText.IsFieldName(segment)) throw Fail(UnknownName, value.Start, detail: $"'{text}' is no path");
+        (string Type, string Root)? root = null;
+        foreach (var name in type.Roots)
+        {
+            var (list, _, field) = Anchor(name);
+            if (list is null || Entry(list, field!, segments[0]) is not { } entry) continue;
+            if (root is not null) throw Fail(AmbiguousName, value.Start, detail: $"'{segments[0]}' is declared by '{root.Value.Root}' and '{name}'");
+            root = (entry.Type, name);
+        }
+
+        var start = Start(type, value, root is null);
+        if (root is { } found)
+        {
+            if (start is not null && Array.Exists(start.Fields, field => field.Name == segments[0]))
+                throw Fail(AmbiguousName, value.Start, detail: $"'{segments[0]}' is declared by '{found.Root}' and is a field of :{start.Name}");
+            var selection = Typed(found.Type);
+            return Walk(selection, segments, 1, value, text);
+        }
+
+        if (start is null) throw Fail(UnknownName, value.Start, detail: $"'{type.AnchorName}' has no field '{segments[0]}'");
+        return Walk(new Selection([], start), segments, 0, value, text);
+    }
+
+    // Follows the segments from a selection through record fields; only the last may select a List, union, handle or Map.
+    private Selection Walk(Selection selection, string[] segments, int from, GesDocumentNode value, string text)
+    {
+        for (var index = from; index < segments.Length; index++)
+        {
+            if (selection.Schema is not { } schema || Array.Find(schema.Fields, field => field.Name == segments[index]) is not { } field)
+                throw Fail(UnknownName, value.Start, detail: $"'{text}' names no field '{segments[index]}'");
+            selection = new Selection(field.Alternatives, field.Alternatives is [{ Kind: GesSchemaTypeKind.Reference } only] ? only.Reference : null);
+            // A path continues only in a record; the field it selects may hold a List of records, which a relative path enters.
+            if (index == segments.Length - 1) selection = new Selection(field.Alternatives, RecordOf(field));
+        }
+
+        return selection;
+    }
+
+    // The record type a path starts in: the selection of the nearest enclosing path of the same field for a relative path, a
+    // sibling's for `relative to`, else the anchor's type; null when it has no fields. A path that a root starts needs no
+    // anchor.
+    private GesResolvedDeclaration? Start(GesResolvedType type, GesDocumentNode value, bool required)
+    {
+        if (type.RelativeTo.Length > 0)
+            return _frame!.Selected.TryGetValue(type.RelativeTo, out var sibling) ? sibling.Schema : throw Missing(type.RelativeTo, value);
+        if (type.Relative)
+            for (var frame = _frame!.Outer; frame is not null; frame = frame.Outer)
+                if (frame.Selected.TryGetValue(_frame.Current, out var enclosing))
+                    return enclosing.Schema;
+        var (anchor, _, _) = Anchor(type.AnchorName);
+        if (anchor is null) return required ? throw Missing(type.AnchorName, value) : null;
+        if (anchor.Kind == GesDocumentNodeKind.Handler)
+        {
+            // An event source reads the parameters of its message.
+            if (Array.IndexOf(anchor.Labels, "_") >= 0) throw Fail(UnnamedParameter, anchor.Start, detail: $"{anchor.Name} has a parameter without a name");
+            return _scope.MessageNamed(anchor.Name) is { Kind: GesSchemaKind.Message } message ? message : null;
+        }
+
+        return Typed(anchor.Name).Schema;
+    }
+
+    // The record a field leads into: its schema, or the element schema of its List.
+    private static GesResolvedDeclaration? RecordOf(GesResolvedField field) => field.Alternatives switch
+    {
+        [{ Kind: GesSchemaTypeKind.Reference } only] => only.Reference,
+        [{ Kind: GesSchemaTypeKind.List, Element: [{ Kind: GesSchemaTypeKind.Reference } element] }] => element.Reference,
+        _ => null
+    };
+
+    // The selection of a type value: the type itself, and the record a path continues in.
+    private Selection Typed(string text)
+    {
+        if (text.Length == 0) return new Selection([], null);
+        var type = TypeFor(text);
+        var schema = type.Kind switch
+        {
+            GesSchemaTypeKind.Reference => type.Reference,
+            GesSchemaTypeKind.Handle => type.Projection ?? type.Handle?.State,
+            _ => null
+        };
+        return new Selection([type], schema);
+    }
+
+    // The schema type a type value names, built once per text.
+    private GesResolvedType TypeFor(string text)
+    {
+        if (_typeValues.TryGetValue(text, out var known)) return known;
+        var reference = GesTypeReferenceText.Parse(text)!.Value;
+        var type = reference.Category switch
+        {
+            GesTypeReferenceCategory.Handle => new GesResolvedType
+            {
+                Kind = GesSchemaTypeKind.Handle,
+                Handle = _scope.HandleNamed(reference.Name),
+                Projection = reference.Projection is { } projection ? _scope.SchemaNamed(projection) : null,
+                ReferenceName = reference.Name
+            },
+            GesTypeReferenceCategory.Custom => new GesResolvedType
+            {
+                Kind = GesSchemaTypeKind.Reference,
+                Reference = _scope.SchemaNamed(reference.Name),
+                ReferenceName = reference.Name
+            },
+            _ => new GesResolvedType { Kind = BuiltIn(reference.Name), Unit = reference.Unit }
+        };
+        return _typeValues[text] = type;
+    }
+
+    private static GesSchemaTypeKind BuiltIn(string name) => name switch
+    {
+        "Boolean" => GesSchemaTypeKind.Boolean,
+        "Number" => GesSchemaTypeKind.Number,
+        "Percentage" => GesSchemaTypeKind.Percentage,
+        "Quantity" => GesSchemaTypeKind.Quantity,
+        "Vector" => GesSchemaTypeKind.Vector,
+        "Point" => GesSchemaTypeKind.Point,
+        "Series" => GesSchemaTypeKind.Series,
+        "Range" => GesSchemaTypeKind.Range,
+        "Message" => GesSchemaTypeKind.Message,
+        "Handler" => GesSchemaTypeKind.Handler,
+        "HandlerSet" => GesSchemaTypeKind.HandlerSet,
+        "Tag" => GesSchemaTypeKind.Tag,
+        "Text" => GesSchemaTypeKind.Text,
+        "List" => GesSchemaTypeKind.List,
+        "Map" => GesSchemaTypeKind.Map,
+        "Dice" => GesSchemaTypeKind.Dice,
+        "Bytes" => GesSchemaTypeKind.Bytes,
+        _ => GesSchemaTypeKind.Type
+    };
+}

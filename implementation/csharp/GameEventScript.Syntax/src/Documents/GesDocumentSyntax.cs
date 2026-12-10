@@ -31,7 +31,21 @@ internal enum GesDocumentNodeKind : byte
     // A handle in its text form, built by Runtime.
     Handle,
     // A store reference such as `@hull.light`, which a store replaces by a handle (specs/Documents.md#references).
-    Reference
+    Reference,
+    // A bare name that only a field type gives a value, such as `fault.text` or `SetLevel(level)`, read against a schema
+    // (specs/Documents.md#type-directed-names); its pending error is the one plain reading reports.
+    Name
+}
+
+// How a bare name is written.
+internal enum GesDocumentNameForm : byte
+{
+    // `fault.text` or `GeneratorActions`: names joined by `.`.
+    Word,
+    // `SetLevel(level, _)`: a message name with its labels.
+    Signature,
+    // `@Generator`, `@Generator(:P)`, `:Navigation` or `:Quantity(m)`: a type reference, in its canonical text.
+    Type
 }
 
 /// <summary>
@@ -84,6 +98,17 @@ internal sealed class GesDocumentNode
     // Whether a reference or complete handle of a store ends with `~`, which pins it to the named entry's hash.
     internal bool Pinned { get; private init; }
 
+    // How a bare name is written, and the error plain reading reports for it.
+    internal GesDocumentNameForm NameForm { get; private init; }
+
+    internal GesDocumentDiagnostic? Pending { get; private init; }
+
+    // The explicit value a schema check gives a bare name: a Text, type value, handler or handler set node.
+    internal GesDocumentNode? Resolved { get; set; }
+
+    internal static GesDocumentNode BareName(GesDocumentNameForm form, string name, string[] labels, GesDocumentDiagnostic pending)
+        => new(GesDocumentNodeKind.Name) { NameForm = form, Name = name, Labels = labels, Pending = pending };
+
     internal static GesDocumentNode Text(string value) => new(GesDocumentNodeKind.Text) { Name = value };
 
     internal static GesDocumentNode BooleanValue(bool value) => new(GesDocumentNodeKind.Boolean) { Boolean = value };
@@ -127,7 +152,10 @@ internal sealed class GesDocumentNode
         KeyOffsets = KeyOffsets,
         HandleKeys = HandleKeys,
         Offset = Offset,
-        Pinned = Pinned
+        Pinned = Pinned,
+        NameForm = NameForm,
+        Pending = Pending,
+        Resolved = Resolved
     };
 
     internal static GesDocumentNode Dice(int[] rolls) => new(GesDocumentNodeKind.Dice) { Rolls = rolls };
@@ -220,6 +248,9 @@ internal sealed class GesDocumentSyntax(string text, GesDocumentNode? root, GesD
     internal string SchemaName { get; } = schemaName;
 
     internal GesDocumentDiagnostic? Diagnostic { get; } = diagnostic;
+
+    // Whether a value is a bare name, which only a schema check gives a value.
+    internal bool HasNames { get; init; }
 
     /// <summary>The 1-based line and column of a UTF-16 offset, in Unicode scalars; CRLF is one line break and a
     /// leading byte order mark is not counted.</summary>

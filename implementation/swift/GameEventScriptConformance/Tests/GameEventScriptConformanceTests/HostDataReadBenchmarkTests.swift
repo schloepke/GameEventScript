@@ -119,7 +119,7 @@ final class HostDataReadBenchmarkTests: XCTestCase {
             try step("normalize, computed") { _ = try GesSchemaValues.normalizeState(declaration, shaped, "", type.declarations, derive: true) }
             step("document answer: read syntax") { _ = GesDocumentReader.read(text) }
             try step("document answer: read values") { _ = try GesDocumentReading.read(syntax) }
-            try step("document answer: check") { _ = try GesSchemaDocumentCheck.choosing(syntax, declaration, nil) }
+            try step("document answer: check") { _ = try GesSchemaDocumentCheck.choosing(syntax, declaration, nil, names: type.names) }
             print("Resolve steps of one Record answer (Swift):\n" + lines.joined(separator: "\n"))
         #endif
     }

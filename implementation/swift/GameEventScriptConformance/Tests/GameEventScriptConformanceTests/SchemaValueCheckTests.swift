@@ -48,6 +48,9 @@ final class SchemaValueCheckTests: XCTestCase {
             for index in declarations.indices {
                 let type = try XCTUnwrap(set.handleTypes.first { $0.name == "Check\(index)" })
                 let declaration = try XCTUnwrap(type.resolved.state)
+                // Dependent fields are checked against their anchors only in documents (specs/Schemas.md#dependent-fields).
+                var seen: Set<ObjectIdentifier> = []
+                if Self.dependent(declaration, &seen) { continue }
                 for _ in 0..<Self.valuesPerSchema {
                     let record = Self.mutate(&random, Self.record(&random, declaration, depth: 0), declaration)
                     let expected = Self.roundTrip(type, record)
@@ -66,6 +69,19 @@ final class SchemaValueCheckTests: XCTestCase {
         XCTAssertLessThan(accepted, compared - compared / 10, "\(accepted) of \(compared) accepted")
     }
 
+    // Whether a record reaches a field whose document check depends on another field.
+    private static func dependent(_ declaration: GesResolvedDeclaration, _ seen: inout Set<ObjectIdentifier>) -> Bool {
+        guard seen.insert(ObjectIdentifier(declaration)).inserted else { return false }
+        return declaration.fields.contains { field in field.alternatives.contains { dependent($0, &seen) } }
+    }
+
+    private static func dependent(_ type: GesResolvedType, _ seen: inout Set<ObjectIdentifier>) -> Bool {
+        if type.anchor != .none || type.kind == .dependent { return true }
+        if (type.element ?? []).contains(where: { dependent($0, &seen) }) { return true }
+        if let reference = type.reference { return dependent(reference, &seen) }
+        return false
+    }
+
     // The check through text that the direct check replaces: the Record printed as a document, read back, checked against its
     // schema and normalized, or nil when any step fails.
     private static func roundTrip(_ type: GesHandleType, _ record: GesValue) -> GesValue? {
@@ -74,7 +90,7 @@ final class SchemaValueCheckTests: XCTestCase {
             let text = try GesDocument(shapeDocuments(declaration, record, type.declarations)).text()
             let syntax = GesDocumentReader.read(text)
             let value = try GesDocumentReading.read(syntax).0
-            let (failure, chosen) = try GesSchemaDocumentCheck.choosing(syntax, declaration, nil)
+            let (failure, chosen, _) = try GesSchemaDocumentCheck.choosing(syntax, declaration, nil, names: type.names)
             if failure != nil { return nil }
             return try GesSchemaValues.normalizeState(declaration, GesSchemaValues.documentShapes(declaration, value, chosen: chosen), "", type.declarations)
         } catch {

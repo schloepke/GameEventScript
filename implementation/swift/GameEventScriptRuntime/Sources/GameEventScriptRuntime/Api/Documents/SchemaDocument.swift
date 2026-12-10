@@ -27,15 +27,15 @@ public struct GesSchemaDocument {
     /// - Throws: `GesDocumentError` when the text is no document, its header names no expected schema or one that is no
     ///   concrete schema of the set (``schemaMismatch``), or it breaks the schema, with the `document.*` code, its position and the field path.
     public init(_ text: String, schemas: GesSchemaSet, expected: [String]) throws(GesDocumentError) {
-        let value: GesValue
+        let syntax = GesDocumentReader.read(text, names: true)
+        var value: GesValue
         do {
-            value = try GesDocumentReading.read(text).0
+            value = try GesDocumentReading.read(syntax).0
         } catch let error as GesDocumentError {
             throw error
         } catch {
             throw GesDocumentError(code: "document.invalidLiteral", line: 1, column: 1)
         }
-        let syntax = GesDocumentReader.read(text)
         var named: String?
         if case .type(let name) = syntax.schema { named = name }
         guard let name = named, expected.contains(where: { GesText.scalarEqual($0, name) }) else {
@@ -54,12 +54,23 @@ public struct GesSchemaDocument {
             throw GesDocumentError(code: Self.schemaMismatch, line: 1, column: 1, message: "The document names :\(name), which is no schema that describes a document.")
         }
         let chosen: [GesSchemaDocumentCheck.Choice: GesResolvedType]
+        let names: [Int: GesDocumentNode]
         do {
-            (failure, chosen) = try GesSchemaDocumentCheck.choosing(syntax, declaration, nil)
+            (failure, chosen, names) = try GesSchemaDocumentCheck.choosing(syntax, declaration, nil, names: schemas.names)
         } catch {
             throw GesDocumentError(code: Self.schemaMismatch, line: 1, column: 1, message: "The schema set cannot check :\(name): \(error).")
         }
         if let failure { throw failure }
+        // Bare names have their values once the check gave them.
+        if syntax.hasNames {
+            do {
+                value = try GesDocumentReading.read(syntax, names: names).0
+            } catch let error as GesDocumentError {
+                throw error
+            } catch {
+                throw GesDocumentError(code: "document.invalidLiteral", line: 1, column: 1)
+            }
+        }
         schema = name
         self.value = GesSchemaValues.documentShapes(declaration, value, chosen: chosen)
         self.syntax = syntax

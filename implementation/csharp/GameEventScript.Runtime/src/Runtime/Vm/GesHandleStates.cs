@@ -374,13 +374,14 @@ internal static class GesHandleStates
     {
         try
         {
-            var syntax = GesDocumentReader.Read(text);
+            var syntax = GesDocumentReader.Read(text, names: true);
             var value = GesDocumentReading.Read(text, syntax, out _);
             var named = syntax.Schema == GesDocumentSchemaSyntax.Type ? syntax.SchemaName : null;
             if (AnswerDeclaration(type, projection, named) is not { } declaration)
                 throw Fault(GesDiagnosticCodes.RuntimeInvalidHandleState, $"The state document of {symbol} does not name {Expected(type, projection)}.", symbol);
             if (GesSchemaDocumentCheck.Failing(text, syntax.Root!, declaration, null, out var chosen) is { } failure)
                 throw Fault(GesDiagnosticCodes.RuntimeInvalidHandleState, $"The state of {symbol} does not fit :{declaration.Name}.", symbol, failure);
+            if (syntax.HasNames) value = GesDocumentReading.Read(text, syntax, out _);
             state = GesSchemaValues.NormalizeState(declaration, GesSchemaValues.DocumentShapes(declaration, value, chosen), "", type.Declarations, derive);
             return declaration;
         }

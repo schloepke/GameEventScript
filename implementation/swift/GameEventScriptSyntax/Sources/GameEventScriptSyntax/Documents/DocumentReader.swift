@@ -10,22 +10,29 @@
     private let bytes: [UInt8]
     // Whether store references and pinned handles may appear, as in the documents of a store.
     private let references: Bool
+    // Whether a value that is no literal may be a bare name a schema check reads (specs/Documents.md#type-directed-names).
+    private let names: Bool
+    // How many explicit forms enclose the value being read; their arguments take no bare names.
+    private var forms = 0
+    private var hasNames = false
     private var position = 0, items = 0
     private var error: GesDocumentDiagnostic?
 
-    private init(_ bytes: [UInt8], references: Bool) {
+    private init(_ bytes: [UInt8], references: Bool, names: Bool = false) {
         self.bytes = bytes
         self.references = references
+        self.names = names
     }
 
-    /// Reads a document; with `references`, a state document of a store entry, whose values may be references.
-    @_spi(Syntax) public static func read(_ text: String, references: Bool = false) -> GesDocumentSyntax {
+    /// Reads a document; with `references`, a state document of a store entry, whose values may be references. With
+    /// `names`, for a schema check, a value that is no literal but a bare name becomes a name node.
+    @_spi(Syntax) public static func read(_ text: String, references: Bool = false, names: Bool = false) -> GesDocumentSyntax {
         let bytes = Array(text.utf8)
         if text.unicodeScalars.count > 1_048_576 { return GesDocumentSyntax(bytes: bytes, root: nil, schema: .none, diagnostic: inputLimit()) }
-        var reader = Self(bytes, references: references)
+        var reader = Self(bytes, references: references, names: names)
         let (root, schema) = reader.document()
         let diagnostic = reader.error ?? (root == nil ? reader.diagnostic(Code.invalidLiteral, reader.position) : nil)
-        return GesDocumentSyntax(bytes: bytes, root: diagnostic == nil ? root : nil, schema: schema, diagnostic: diagnostic)
+        return GesDocumentSyntax(bytes: bytes, root: diagnostic == nil ? root : nil, schema: schema, diagnostic: diagnostic, hasNames: reader.hasNames)
     }
 
     private static func inputLimit() -> GesDocumentDiagnostic { Code(Code.limitExceeded, 0, 0, limitName: "MaxLiteralInputScalars", limitValue: 1_048_576) }
@@ -423,6 +430,19 @@
     // MaxLiteralDepth limit on a 512 KB Swift concurrency thread.
     private mutating func value(depth: Int) -> GesDocumentNode? {
         whitespace()
+        let start = position
+        let items = self.items
+        let form = position < bytes.count && bytes[position] == 58
+        if form { forms += 1 }
+        let value = valueAtPosition(depth: depth)
+        if form { forms -= 1 }
+        // A value that is no literal may be a bare name, which keeps the error plain reading reports for it.
+        if value == nil && names && forms == 0, let pending = error, pending.limitName == nil { return bareName(start, items, pending) }
+        return value
+    }
+
+    private mutating func valueAtPosition(depth: Int) -> GesDocumentNode? {
+        whitespace()
         switch valueForm() {
         case 1: return depth >= 64 ? setLimit("MaxLiteralDepth", 64, position) : collection(depth: depth + 1)
         case 2:
@@ -435,6 +455,70 @@
         case 4: return spatial(depth: depth, point: true)
         default: return leaf(depth: depth)
         }
+    }
+
+    // A bare name ending where a value ends: a type reference `@Name`, `@Name(:P)` or `:Name`, names joined by `.`, or a
+    // message name with its labels, `SetLevel(level, _)`. On success the pending error is cleared and the item count
+    // restored; otherwise the error stays.
+    private mutating func bareName(_ start: Int, _ items: Int, _ pending: GesDocumentDiagnostic) -> GesDocumentNode? {
+        guard start < bytes.count else { return nil }
+        var index = start
+        var name: GesDocumentNode?
+        if bytes[index] == 58 || bytes[index] == 64 {
+            if let reference = GesTypeReferenceText.read(bytes, &index) { name = .name(form: .type, name: reference.text, labels: [], pending: pending, offset: start) }
+        } else if GesNames.lower(bytes[index]) || GesNames.upper(bytes[index]) || bytes[index] == 95 {
+            while true {
+                while index < bytes.count && Self.nameByte(bytes[index]) { index += 1 }
+                if index + 1 >= bytes.count || bytes[index] != 46 || !(GesNames.lower(bytes[index + 1]) || GesNames.upper(bytes[index + 1]) || bytes[index + 1] == 95) { break }
+                index += 1
+            }
+            let word = String(decoding: bytes[start..<index], as: UTF8.self)
+            if index < bytes.count && bytes[index] == 40 {
+                guard GesText.isUpperName(word), let labels = labels(&index) else { return nil }
+                name = .name(form: .signature, name: word, labels: labels, pending: pending, offset: start)
+            } else {
+                name = .name(form: .word, name: word, labels: [], pending: pending, offset: start)
+            }
+        }
+        guard let name else { return nil }
+        if index < bytes.count && !Self.space(bytes[index]) && bytes[index] != 44 && bytes[index] != 93 && bytes[index] != 41
+            && !(index + 1 < bytes.count && bytes[index] == 47 && bytes[index + 1] == 47)
+        {
+            return nil
+        }
+        position = index
+        error = nil
+        self.items = items
+        hasNames = true
+        return name
+    }
+
+    // The labels of a bare signature after its name, each a field name or `_` and none twice; nil when they are no labels.
+    private func labels(_ index: inout Int) -> [String]? {
+        var labels: [String] = []
+        index += 1
+        while index < bytes.count && Self.space(bytes[index]) { index += 1 }
+        if index < bytes.count && bytes[index] == 41 {
+            index += 1
+            return []
+        }
+        while index < bytes.count {
+            let start = index
+            while index < bytes.count && Self.nameByte(bytes[index]) { index += 1 }
+            let label = String(decoding: bytes[start..<index], as: UTF8.self)
+            if label != "_" && !GesText.isLowerName(label) || labels.contains(label) && label != "_" { return nil }
+            labels.append(label)
+            while index < bytes.count && Self.space(bytes[index]) { index += 1 }
+            if index == bytes.count { return nil }
+            if bytes[index] == 41 {
+                index += 1
+                return labels
+            }
+            if bytes[index] != 44 { return nil }
+            index += 1
+            while index < bytes.count && Self.space(bytes[index]) { index += 1 }
+        }
+        return nil
     }
 
     // 1 for a collection, 2 for an explicit `:Type(...)` form to try first, 3 and 4 for a Vector and a Point, 0 for any

@@ -208,12 +208,23 @@ internal enum GesModelKind
 
     // A handle, and a Map from handles of one type to values, whose value is its Element.
     Handle,
-    HandleMap
+    HandleMap,
+
+    // Values only documents describe (specs/Schemas.md#dependent-fields): a type value, a handler, a handler set, and a value
+    // whose type another field decides, held as data.
+    TypeValue,
+    Handler,
+    HandlerSet,
+    Dependent
 }
 
 internal sealed class GesModelValue
 {
     internal GesModelKind Kind;
+
+    // What a dependent field depends on, as a reader writes it after the type: ` path in source`, ` in actions`, ` of @Drone`;
+    // the whole type of a dependent value: `type at path`.
+    internal string Constraint = "";
 
     // Numbers: Number, Quantity or Percentage, the unit and the documented limits as canonical decimals or parameter names.
     internal string Type = "";
@@ -777,6 +788,25 @@ internal static class GesModelLayoutBuilder
             case GesSchemaTypeKind.Text:
                 value.Kind = GesModelKind.Text;
                 value.Max = type.Max;
+                value.Constraint = Constraint(type);
+                break;
+            case GesSchemaTypeKind.Type:
+                value.Kind = GesModelKind.TypeValue;
+                value.Constraint = type.HandleType is { } bound ? " of @" + bound.Name
+                    : type.Schema is { } schema ? " of :" + schema.Name
+                    : type.Bound == GesSchemaTypeBound.Handle ? " handle"
+                    : type.Bound == GesSchemaTypeBound.Schema ? " schema" : "";
+                break;
+            case GesSchemaTypeKind.Handler:
+                value.Kind = GesModelKind.Handler;
+                value.Constraint = Constraint(type);
+                break;
+            case GesSchemaTypeKind.HandlerSet:
+                value.Kind = GesModelKind.HandlerSet;
+                break;
+            case GesSchemaTypeKind.Dependent:
+                value.Kind = GesModelKind.Dependent;
+                value.Constraint = (type.AnchorKind == GesSchemaAnchorKind.TypeAt ? "type at " : "value of ") + type.Anchor;
                 break;
             case GesSchemaTypeKind.Bytes:
                 value.Kind = GesModelKind.Bytes;
@@ -788,6 +818,7 @@ internal static class GesModelLayoutBuilder
                 value.Fixed = type.IsExact;
                 value.Depth = type.Depth;
                 value.Element = Field("[]", path + "[]", type.Element);
+                value.Constraint = Constraint(type);
                 break;
             case GesSchemaTypeKind.List:
                 value.Kind = GesModelKind.Values;
@@ -839,6 +870,18 @@ internal static class GesModelLayoutBuilder
 
         return value;
     }
+
+    // The anchor of a Text, Handler or List as a reader writes it after the type.
+    private static string Constraint(GesSchemaType type) => type.AnchorKind switch
+    {
+        GesSchemaAnchorKind.Path => " path in " + type.Anchor + (type.Roots.Count > 0 ? " with roots " + string.Join(", ", type.Roots) : "")
+            + (type.IsRelative ? " relative" : "") + (type.RelativeTo.Length > 0 ? " relative to " + type.RelativeTo : ""),
+        GesSchemaAnchorKind.Name => " name in " + type.Anchor,
+        GesSchemaAnchorKind.Argument => " argument of " + type.Anchor,
+        GesSchemaAnchorKind.Handler => " in " + type.Anchor,
+        GesSchemaAnchorKind.Covering => " covering " + type.Anchor,
+        _ => ""
+    };
 
     private static string? Bound(GesSchemaBound? bound)
     {
@@ -1130,6 +1173,10 @@ internal static class GesModelLayoutJson
         GesModelKind.Values => "values",
         GesModelKind.Handle => "handle",
         GesModelKind.HandleMap => "handleMap",
+        GesModelKind.TypeValue => "type",
+        GesModelKind.Handler => "handler",
+        GesModelKind.HandlerSet => "handlerSet",
+        GesModelKind.Dependent => "dependent",
         _ => "nothing"
     };
 }

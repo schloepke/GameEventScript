@@ -348,7 +348,7 @@ enum Validation {
             } else if type == ":Handle" {
                 try fields(input, ["type", "value"])
                 try RuntimeValues.checkHandle(input.text("value"))
-            } else if type == ":Type" || type == ":HandlerSet" {
+            } else if type == ":Type" || type == ":HandlerSet" || type == ":Handler" {
                 try fields(input, ["type", "value"])
                 _ = try RuntimeValues.decode(input)
             } else if type == ":Message" {

@@ -1285,7 +1285,7 @@ public final class GesStore: GesHandleResolver {
             let declaration = type.resolved.state!
             do {
                 let value = try GesDocumentReading.entries(syntax, root, recordType: type.stateName)
-                let (failure, chosen) = try GesSchemaDocumentCheck.choosing(syntax, declaration, nil, rootStart: pending.valueStart)
+                let (failure, chosen, _) = try GesSchemaDocumentCheck.choosing(syntax, declaration, nil, names: type.names, rootStart: pending.valueStart)
                 if let failure {
                     reportError(file, failure)
                     return false

@@ -22,24 +22,34 @@ internal sealed class GesDocumentReader
     private readonly string _text;
     // Whether store references and pinned handles may appear, as in the documents of a store.
     private readonly bool _references;
+    // Whether a value that is no literal may be a bare name a schema check reads (specs/Documents.md#type-directed-names).
+    private readonly bool _names;
+    // How many explicit forms enclose the value being read; their arguments take no bare names.
+    private int _forms;
+    private bool _hasNames;
     private int _position;
     private int _items;
     private GesDocumentDiagnostic? _error;
 
-    private GesDocumentReader(string text, bool references)
+    private GesDocumentReader(string text, bool references, bool names = false)
     {
         _text = text;
         _references = references;
+        _names = names;
     }
 
-    // Reads a document; with `references`, a state document of a store entry, whose values may be references.
-    internal static GesDocumentSyntax Read(string text, bool references = false)
+    // Reads a document; with `references`, a state document of a store entry, whose values may be references. With
+    // `names`, for a schema check, a value that is no literal but a bare name becomes a name node.
+    internal static GesDocumentSyntax Read(string text, bool references = false, bool names = false)
     {
         if (GesText.CountScalars(text) > MaximumInputScalars)
             return new GesDocumentSyntax(text, null, GesDocumentSchemaSyntax.None, "", InputLimit());
-        var reader = new GesDocumentReader(text, references);
+        var reader = new GesDocumentReader(text, references, names);
         var root = reader.ReadDocument(out var schema, out var schemaName);
-        return new GesDocumentSyntax(text, reader._error is null ? root : null, schema, schemaName, reader._error ?? (root is null ? reader.Error(Code.InvalidLiteral, reader._position) : null));
+        return new GesDocumentSyntax(text, reader._error is null ? root : null, schema, schemaName, reader._error ?? (root is null ? reader.Error(Code.InvalidLiteral, reader._position) : null))
+        {
+            HasNames = reader._hasNames
+        };
     }
 
     private static GesDocumentDiagnostic InputLimit() => new(Code.LimitExceeded, 0, 0, "MaxLiteralInputScalars", MaximumInputScalars);
@@ -486,9 +496,93 @@ internal sealed class GesDocumentReader
     {
         SkipWhitespace();
         var start = _position;
+        var items = _items;
+        var form = start < _text.Length && _text[start] == ':';
+        if (form) _forms++;
         var value = ReadValueAtPosition(depth);
+        if (form) _forms--;
+        // A value that is no literal may be a bare name, which keeps the error plain reading reports for it.
+        if (value is null && _names && _forms == 0 && _error is { LimitName: null } pending && BareName(start, pending) is { } name)
+        {
+            _error = null;
+            _items = items;
+            _hasNames = true;
+            value = name;
+        }
+
         if (value is not null) value.Start = start;
         return value;
+    }
+
+    // A bare name ending where a value ends: a type reference `@Name`, `@Name(:P)` or `:Name`, names joined by `.`, or a
+    // message name with its labels, `SetLevel(level, _)`.
+    private GesDocumentNode? BareName(int start, GesDocumentDiagnostic pending)
+    {
+        if (start >= _text.Length) return null;
+        var position = start;
+        GesDocumentNode? name = null;
+        if (_text[position] is ':' or '@')
+        {
+            if (GesTypeReferenceText.Read(_text, ref position) is { } reference)
+                name = GesDocumentNode.BareName(GesDocumentNameForm.Type, reference.Text, [], pending);
+        }
+        else if (GesText.IsAsciiLetter(_text[position]) || _text[position] == '_')
+        {
+            while (true)
+            {
+                while (position < _text.Length && IsNameCharacter(_text[position])) position++;
+                if (position + 1 >= _text.Length || _text[position] != '.' || !(GesText.IsAsciiLetter(_text[position + 1]) || _text[position + 1] == '_')) break;
+                position++;
+            }
+
+            var word = _text.Substring(start, position - start);
+            if (position < _text.Length && _text[position] == '(')
+            {
+                if (!GesText.IsMessageName(word) || Labels(ref position) is not { } labels) return null;
+                name = GesDocumentNode.BareName(GesDocumentNameForm.Signature, word, labels, pending);
+            }
+            else name = GesDocumentNode.BareName(GesDocumentNameForm.Word, word, [], pending);
+        }
+
+        if (name is null || position < _text.Length && !IsWhitespace(_text[position]) && _text[position] is not (',' or ']' or ')')
+            && !(position + 1 < _text.Length && _text[position] == '/' && _text[position + 1] == '/')) return null;
+        _position = position;
+        return name;
+    }
+
+    // The labels of a bare signature after its name, each a field name or `_` and none twice; null when they are no labels.
+    private string[]? Labels(ref int position)
+    {
+        var labels = new List<string>();
+        position++;
+        while (position < _text.Length && IsWhitespace(_text[position])) position++;
+        if (position < _text.Length && _text[position] == ')')
+        {
+            position++;
+            return [];
+        }
+
+        while (position < _text.Length)
+        {
+            var start = position;
+            while (position < _text.Length && IsNameCharacter(_text[position])) position++;
+            var label = _text.Substring(start, position - start);
+            if (label != "_" && !GesText.IsFieldName(label) || labels.Contains(label) && label != "_") return null;
+            labels.Add(label);
+            while (position < _text.Length && IsWhitespace(_text[position])) position++;
+            if (position == _text.Length) return null;
+            if (_text[position] == ')')
+            {
+                position++;
+                return labels.ToArray();
+            }
+
+            if (_text[position] != ',') return null;
+            position++;
+            while (position < _text.Length && IsWhitespace(_text[position])) position++;
+        }
+
+        return null;
     }
 
     private GesDocumentNode? ReadValueAtPosition(int depth)

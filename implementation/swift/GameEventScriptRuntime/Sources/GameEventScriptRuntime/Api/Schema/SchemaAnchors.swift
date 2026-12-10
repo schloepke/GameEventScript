@@ -65,7 +65,7 @@ enum GesSchemaAnchors {
                         index += 1
                         if !verified.insert(Pair(declaration: ObjectIdentifier(declaration), need: ObjectIdentifier(need))).inserted { continue }
                         if let field = find(declaration, need.name) {
-                            try verify(need, field)
+                            try verify(need, field, declaration)
                         } else if !declaration.openAnchors.contains(where: { $0 === need }) {
                             declaration.openAnchors.append(need)
                             changed = true
@@ -104,7 +104,7 @@ enum GesSchemaAnchors {
         for need in needs {
             // The own record is not enclosing, so a relative path looks only outward.
             if need.kind != .relative, let field = find(declaration, need.name) {
-                try verify(need, field)
+                try verify(need, field, declaration)
             } else {
                 open.append(need)
             }
@@ -172,7 +172,7 @@ enum GesSchemaAnchors {
         }
     }
 
-    private static func verify(_ need: GesAnchorNeed, _ field: GesResolvedField) throws {
+    private static func verify(_ need: GesAnchorNeed, _ field: GesResolvedField, _ declaration: GesResolvedDeclaration) throws {
         let alternatives = field.alternatives
         let valid: Bool
         switch need.kind {
@@ -183,7 +183,11 @@ enum GesSchemaAnchors {
         case .typeAt: valid = alternatives.allSatisfy { $0.kind == .text && ($0.anchor == .path || $0.anchor == .name || $0.anchor == .argument) }
         case .relative: valid = pathOf(field)?.anchorName == need.pathAnchor
         }
-        if valid { return }
+        if valid {
+            // A document gives each entry of a root list a distinct name.
+            if need.kind == .root || need.kind == .name { declaration.rootLists.insert(field.name) }
+            return
+        }
         if need.kind == .root || need.kind == .name {
             throw need.scope.error(Code.invalidRoot, need.offset, "'\(need.name)' is no List of one schema with one :Text key and one :Type field, which declares names.")
         }

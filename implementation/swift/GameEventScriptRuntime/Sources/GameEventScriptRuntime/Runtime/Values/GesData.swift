@@ -162,3 +162,53 @@ extension GesDataList: Codable {
         self = list
     }
 }
+
+/// An immutable value of any kind that holds only data: no external value anywhere inside, whose fields could change
+/// between handlers. Generated models hold the values whose type another field decides in it. Equality, hashing and text
+/// follow the value.
+///
+/// A data value is `Sendable`: its value is immutable and the only mutable references a value may hold, external host
+/// objects, are rejected when the data value is created.
+public struct GesDataValue: Hashable, @unchecked Sendable, CustomStringConvertible {
+    private let value: GesValue
+
+    /// Creates the data value `nothing`.
+    public init() { value = .nothing }
+
+    /// Creates a data value.
+    ///
+    /// - Throws: `GesApiError.invalidArgument` when `value` holds an external value anywhere inside.
+    public init(_ value: GesValue) throws(GesApiError) {
+        guard gesIsData(value) else { throw GesApiError.invalidArgument("A data value holds no external value") }
+        self.value = value
+    }
+
+    /// Reads a value that holds only data; a value holding an external value anywhere inside gives nil.
+    public init?(value: GesValue) {
+        guard gesIsData(value) else { return nil }
+        self.value = value
+    }
+
+    /// The data value `nothing`.
+    public static var nothing: Self { Self() }
+
+    /// The value, without copying it.
+    public func toValue() -> GesValue { value }
+
+    /// The GES text of the value.
+    public var description: String { value.description }
+}
+
+/// Codable as the value object of the V1 value JSON, as `GesValue` writes it.
+extension GesDataValue: Codable {
+    /// Writes the value as the value object of the V1 value JSON.
+    public func encode(to encoder: any Encoder) throws { try value.encode(to: encoder) }
+
+    /// Reads a value object; decoding never creates an external value.
+    public init(from decoder: any Decoder) throws {
+        guard let data = GesDataValue(value: try GesValue(from: decoder)) else {
+            throw DecodingError.typeMismatch(GesDataValue.self, .init(codingPath: decoder.codingPath, debugDescription: "The JSON value holds an external value."))
+        }
+        self = data
+    }
+}

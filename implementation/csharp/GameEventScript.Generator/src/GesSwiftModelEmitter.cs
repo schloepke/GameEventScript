@@ -590,9 +590,10 @@ internal static partial class GesSwiftModelEmitter
     }
 
     private static string Default(GesModelPlanValue value) => value.Nullable ? " = nil"
-        : value.Kind is GesModelKind.List or GesModelKind.Dice or GesModelKind.Bytes or GesModelKind.Flags ? " = []"
+        : value.Kind is GesModelKind.List or GesModelKind.Dice or GesModelKind.Bytes or GesModelKind.Flags or GesModelKind.HandlerSet ? " = []"
         : value.Kind == GesModelKind.HandleMap ? " = [:]"
         : value.Kind == GesModelKind.Values ? " = .empty"
+        : value.Kind == GesModelKind.Dependent ? " = .nothing"
         : "";
 
     internal static string Type(GesModelPlanValue value) => Plain(value) + (value.Nullable ? "?" : "");
@@ -607,6 +608,10 @@ internal static partial class GesSwiftModelEmitter
         GesModelKind.List => $"[{Type(value.Element!)}]",
         GesModelKind.Values => "GesDataList",
         GesModelKind.Map => "GesDataMap",
+        GesModelKind.TypeValue => "GesTypeReference",
+        GesModelKind.Handler => "GesMessageSignature",
+        GesModelKind.HandlerSet => "[GesMessageSignature]",
+        GesModelKind.Dependent => "GesDataValue",
         GesModelKind.Dice => "[Int]",
         GesModelKind.Point => "GesPoint",
         GesModelKind.Vector => "GesVector",
@@ -696,7 +701,10 @@ internal static partial class GesSwiftModelEmitter
             GesModelKind.Tag => $"{support}.tag({expression})",
             GesModelKind.List => $".list({expression}.map {{ {Encode(value.Element!, owner, "$0", helper, support, plain: plain, stored: stored)} }})",
             GesModelKind.Dice => $"{support}.dice({expression})",
-            GesModelKind.Values or GesModelKind.Map => $"{expression}.toValue()",
+            GesModelKind.Values or GesModelKind.Map or GesModelKind.Dependent => $"{expression}.toValue()",
+            GesModelKind.TypeValue => $".type({expression})",
+            GesModelKind.Handler => $".handler({expression})",
+            GesModelKind.HandlerSet => $"(try! GesValue.handlerSet({expression}))",
             GesModelKind.Point or GesModelKind.Vector or GesModelKind.Box or GesModelKind.Poly or GesModelKind.Disc => $"{expression}.value(unit: {Unit(value.Model.Unit)})",
             GesModelKind.Schema when plain && stored is not null => $"({stored} ? {expression}.toStoredValue() : {expression}.toGesValue())",
             GesModelKind.Schema => plain ? $"{expression}.toGesValue()" : $"{expression}.externalValue()",
@@ -725,6 +733,10 @@ internal static partial class GesSwiftModelEmitter
             GesModelKind.Dice => $"{support}.dice({expression})",
             GesModelKind.Values => $"GesDataList(value: {expression})",
             GesModelKind.Map => $"GesDataMap(value: {expression})",
+            GesModelKind.TypeValue => $"({expression}).typeReference",
+            GesModelKind.Handler => $"({expression}).signatureValue",
+            GesModelKind.HandlerSet => $"({expression}).handlerSetValue",
+            GesModelKind.Dependent => $"GesDataValue(value: {expression})",
             GesModelKind.Point => $"GesPoint({expression}, unit: {Unit(value.Model.Unit)})",
             GesModelKind.Vector => $"GesVector({expression}, unit: {Unit(value.Model.Unit)})",
             GesModelKind.Box => $"GesBox({expression}, unit: {Unit(value.Model.Unit)})",

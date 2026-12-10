@@ -462,6 +462,15 @@ internal static partial class GesModelPlanner
     private static bool UsesData(GesModelValue value)
         => value.Kind is GesModelKind.Map or GesModelKind.Values || (value.Element is { } element && UsesData(element.Value)) || value.Alternatives.Exists(alternative => UsesData(alternative.Value));
 
+    // Whether a model holds a type value, a handler, a handler set or a dependent value, whose conversions the support class
+    // then holds.
+    internal static bool UsesTypeValues(GesModelLayout layout) => layout.Types.Exists(type => type.Fields.Exists(field => UsesTypeValues(field.Value)));
+
+    private static bool UsesTypeValues(GesModelValue value)
+        => value.Kind is GesModelKind.TypeValue or GesModelKind.Handler or GesModelKind.HandlerSet or GesModelKind.Dependent
+        || (value.Element is { } element && UsesTypeValues(element.Value))
+        || value.Alternatives.Exists(alternative => UsesTypeValues(alternative.Value));
+
     // Whether a model holds a Map with handle keys, whose comparisons and conversions the support class then holds.
     internal static bool UsesHandleMaps(GesModelLayout layout) => layout.Types.Exists(type => type.Fields.Exists(field => UsesHandleMaps(field.Value)));
 
@@ -487,6 +496,9 @@ internal static partial class GesModelPlanner
         GesModelKind.List or GesModelKind.Values => ("List", "none", null),
         GesModelKind.Map or GesModelKind.HandleMap => ("Map", "none", null),
         GesModelKind.Dice => ("Dice", "none", null),
+        GesModelKind.TypeValue => ("Type", "none", null),
+        GesModelKind.Handler => ("Handler", "none", null),
+        GesModelKind.HandlerSet => ("HandlerSet", "none", null),
         GesModelKind.Point => ("Point", value.Model.Unit, null),
         GesModelKind.Vector => ("Vector", value.Model.Unit, null),
         GesModelKind.Box => (null, "none", "Box"),
@@ -558,6 +570,19 @@ internal static partial class GesModelPlanner
             case GesModelKind.Text:
                 text.Append(":Text");
                 if (value.Max is { } textMax) text.Append(" max ").Append(textMax);
+                text.Append(value.Constraint);
+                break;
+            case GesModelKind.TypeValue:
+                text.Append(":Type").Append(value.Constraint);
+                break;
+            case GesModelKind.Handler:
+                text.Append(":Handler").Append(value.Constraint);
+                break;
+            case GesModelKind.HandlerSet:
+                text.Append(":HandlerSet");
+                break;
+            case GesModelKind.Dependent:
+                text.Append(value.Constraint);
                 break;
             case GesModelKind.Bytes:
                 text.Append(":Bytes");
@@ -569,6 +594,7 @@ internal static partial class GesModelPlanner
                 text.Append(')');
                 if (value.Max is { } listMax) text.Append(value.Fixed ? " exactly " : " max ").Append(listMax);
                 if (value.Depth > 0) text.Append(" depth ").Append(value.Depth);
+                text.Append(value.Constraint);
                 break;
             case GesModelKind.Values:
                 text.Append(":List");

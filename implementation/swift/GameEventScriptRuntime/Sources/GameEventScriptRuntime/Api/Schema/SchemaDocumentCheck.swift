@@ -9,8 +9,9 @@ struct GesSchemaDocumentCheck {
     private static let missingField = GesSchemaRules.missingField
     static let unknownField = GesSchemaRules.unknownField
     static let fieldType = GesSchemaRules.fieldType
+    static let unknownName = GesSchemaRules.unknownName
 
-    private struct Failure: Error {
+    struct Failure: Error {
         let code: String
         let offset: Int
         // The value path of the field that fails, as the value path and generated code name it, such as `units[].name`.
@@ -19,11 +20,25 @@ struct GesSchemaDocumentCheck {
         var detail = ""
     }
 
-    private struct Attempt: Hashable {
+    // An answer of an alternative for a value; a type with dependent fields answers within one record, since its anchors decide.
+    struct Attempt: Hashable {
         let type: ObjectIdentifier
         let value: GesDocumentNode
         // Equal values at other positions are checked again, so that each records the alternatives of its own unions.
         let start: Int
+        // The record a contextual answer belongs to, held so that its identity stays unique; nil for any other answer.
+        let context: Frame?
+
+        static func == (left: Attempt, right: Attempt) -> Bool {
+            left.type == right.type && left.start == right.start && left.context === right.context && left.value == right.value
+        }
+
+        func hash(into hasher: inout Hasher) {
+            hasher.combine(type)
+            hasher.combine(start)
+            hasher.combine(context.map(ObjectIdentifier.init))
+            hasher.combine(value)
+        }
     }
 
     // A union of several alternatives at the exact path of its value, whose held alternative converting the checked document
@@ -40,7 +55,7 @@ struct GesSchemaDocumentCheck {
     }
 
     // A union that chose an alternative for a value at its exact path.
-    private struct Made {
+    struct Made {
         let position: String
         let alternatives: [GesResolvedType]
         let alternative: GesResolvedType
@@ -49,7 +64,7 @@ struct GesSchemaDocumentCheck {
 
     // What each alternative of a union answered, so nested unions stay linear, and how many records of each schema enclose
     // the value being checked, which a recursive List counts against its depth.
-    private final class Attempts {
+    final class Attempts {
         var holds: [Attempt: Bool] = [:]
         var chosen: [Choice: GesResolvedType] = [:]
         // Every choice in the order it was made, with the alternative it replaced, so that an alternative that fails takes
@@ -67,16 +82,32 @@ struct GesSchemaDocumentCheck {
         var deep: [Attempt: Failure] = [:]
         // The fixed List types of fields whose default fills them, which may be shorter.
         var filled: Set<ObjectIdentifier> = []
+        // The value each bare name takes, by its offset, with the values it replaced in the order they were given, so that an
+        // alternative that fails takes them back; and the names each alternative that held gave, which a cached answer gives
+        // again.
+        var names: [Int: GesDocumentNode] = [:]
+        var named: [(name: Int, replaced: GesDocumentNode?)] = []
+        var madeNames: [Attempt: [(name: Int, value: GesDocumentNode)]] = [:]
+        // The record being checked, inside the records that enclose it, and the caches of dependent fields
+        // (SchemaDocumentDependents.swift).
+        var frame: Frame?
+        var contextual: [ObjectIdentifier: Bool] = [:]
+        var typeValues: [String: GesResolvedType] = [:]
+        var ranks: [ObjectIdentifier: [String: Int]] = [:]
+        // The argument each element of a covering List names, innermost List last.
+        var arguments: [(anchor: String, found: [(label: String, start: Int)])] = []
         // The path of the value being checked, and its exact path with list indices.
         var path = ""
         var position = ""
     }
 
     let parameters: GesSchemaParameters?
-    private let attempts = Attempts()
+    // The names the schema set declares, which type values, message sets and handlers look up.
+    let names: GesSchemaSet.Names
+    let attempts = Attempts()
 
-    static func check(_ syntax: GesDocumentSyntax, _ schema: GesResolvedDeclaration, _ parameters: GesSchemaParameters?) throws {
-        if let failure = try run(syntax, schema, parameters, rootStart: 0).failure {
+    static func check(_ syntax: GesDocumentSyntax, _ schema: GesResolvedDeclaration, _ parameters: GesSchemaParameters?, _ names: GesSchemaSet.Names) throws {
+        if let failure = try run(syntax, schema, parameters, names, rootStart: 0).failure {
             let (line, column) = syntax.location(failure.offset)
             throw GesSchemaError(
                 code: failure.code,
@@ -90,41 +121,50 @@ struct GesSchemaDocumentCheck {
 
     // The first error of a document against its schema, with its position and field path, or nil. `rootStart` is where an
     // error of the root Map itself points, such as a missing field: a store entry's value rather than the text's start.
-    static func failing(_ syntax: GesDocumentSyntax, _ schema: GesResolvedDeclaration, _ parameters: GesSchemaParameters?, rootStart: Int = 0) throws -> GesDocumentError? {
-        try choosing(syntax, schema, parameters, rootStart: rootStart).failure
+    static func failing(_ syntax: GesDocumentSyntax, _ schema: GesResolvedDeclaration, _ parameters: GesSchemaParameters?, names: GesSchemaSet.Names, rootStart: Int = 0) throws
+        -> GesDocumentError?
+    {
+        try choosing(syntax, schema, parameters, names: names, rootStart: rootStart).failure
     }
 
-    // The first error, or nil with the alternative that held for each union of several.
-    static func choosing(_ syntax: GesDocumentSyntax, _ schema: GesResolvedDeclaration, _ parameters: GesSchemaParameters?, rootStart: Int = 0) throws -> (failure: GesDocumentError?, chosen: [Choice: GesResolvedType]) {
-        let (failure, chosen) = try run(syntax, schema, parameters, rootStart: rootStart)
-        guard let failure else { return (nil, chosen) }
+    // The first error, or nil with the alternative that held for each union of several and the value each bare name takes,
+    // by its offset (specs/Documents.md#type-directed-names).
+    static func choosing(_ syntax: GesDocumentSyntax, _ schema: GesResolvedDeclaration, _ parameters: GesSchemaParameters?, names: GesSchemaSet.Names, rootStart: Int = 0) throws -> (
+        failure: GesDocumentError?, chosen: [Choice: GesResolvedType], names: [Int: GesDocumentNode]
+    ) {
+        let (failure, chosen, given) = try run(syntax, schema, parameters, names, rootStart: rootStart)
+        guard let failure else { return (nil, chosen, given) }
         let (line, column) = syntax.location(failure.offset)
-        if failure.detail.isEmpty { return (GesDocumentError(code: failure.code, line: line, column: column, path: failure.path), [:]) }
+        if failure.detail.isEmpty { return (GesDocumentError(code: failure.code, line: line, column: column, path: failure.path), [:], [:]) }
         let field = failure.path.isEmpty ? "" : ", field '\(failure.path)'"
         let message = "Invalid GES document (\(failure.code)) at line \(line), column \(column)\(field): \(failure.detail)."
-        return (GesDocumentError(code: failure.code, line: line, column: column, path: failure.path, message: message), [:])
+        return (GesDocumentError(code: failure.code, line: line, column: column, path: failure.path, message: message), [:], [:])
     }
 
-    // The first failure, or nil with the alternative that held for each union of several.
-    private static func run(_ syntax: GesDocumentSyntax, _ schema: GesResolvedDeclaration, _ parameters: GesSchemaParameters?, rootStart: Int) throws -> (failure: Failure?, chosen: [Choice: GesResolvedType]) {
+    // The first failure, or nil with the alternative that held for each union of several and the value of each bare name.
+    private static func run(_ syntax: GesDocumentSyntax, _ schema: GesResolvedDeclaration, _ parameters: GesSchemaParameters?, _ names: GesSchemaSet.Names, rootStart: Int) throws -> (
+        failure: Failure?, chosen: [Choice: GesResolvedType], names: [Int: GesDocumentNode]
+    ) {
         if let parameters { try GesSchemaBinder.checkParameters(schema, parameters) }
-        let check = Self(parameters: parameters)
+        let check = Self(parameters: parameters, names: names)
         do {
-            guard case .map(let keys, let values, let keyOffsets, let valueOffsets, _)? = syntax.root else { return (nil, [:]) }
+            guard case .map(let keys, let values, let keyOffsets, let valueOffsets, _)? = syntax.root else { return (nil, [:], [:]) }
             try check.fields(keys, values, keyOffsets, valueOffsets, start: rootStart, schema)
-            return (nil, check.attempts.chosen)
+            return (nil, check.attempts.chosen, check.attempts.names)
         } catch let failure as Failure {
-            return (failure, [:])
+            return (failure, [:], [:])
         }
     }
 
-    private func fail(_ code: String, _ offset: Int, path: String? = nil) -> Failure { Failure(code: code, offset: offset, path: path ?? attempts.path) }
+    func fail(_ code: String, _ offset: Int, path: String? = nil, detail: String = "") -> Failure {
+        Failure(code: code, offset: offset, path: path ?? attempts.path, detail: detail)
+    }
 
     static func join(_ path: String, _ name: String) -> String { path.isEmpty ? name : path + "." + name }
 
     // Checks a nested value under its path segment: a field name, or `[]` for the element at an index or, in a handle Map,
     // for the entry of a key.
-    private func under(_ segment: String, index: Int = 0, key: String? = nil, _ check: () throws -> Void) throws {
+    func under(_ segment: String, index: Int = 0, key: String? = nil, _ check: () throws -> Void) throws {
         let outer = attempts.path
         let outerPosition = attempts.position
         attempts.path = segment == "[]" ? outer + segment : Self.join(outer, segment)
@@ -154,15 +194,30 @@ struct GesSchemaDocumentCheck {
         let level = attempts.levels[ObjectIdentifier(schema)] ?? 0
         attempts.levels[ObjectIdentifier(schema)] = level + 1
         defer { attempts.levels[ObjectIdentifier(schema)] = level == 0 ? nil : level }
+        let outer = attempts.frame
+        let frame = Frame(schema, outer)
+        attempts.frame = frame
+        defer { attempts.frame = outer }
         var seen: Set<String> = []
-        for (index, key) in keys.enumerated() {
+        // In document order, except that a field the record's own dependent fields name is checked before them
+        // (specs/Schemas.md#dependent-fields).
+        for index in ordered(keys, schema) {
+            let key = keys[index]
             guard let field = schema.fields.first(where: { GesText.scalarEqual($0.name, key) }) else { throw fail(Self.unknownField, keyOffsets[index], path: Self.join(attempts.path, key)) }
             seen.insert(field.name)
-            let value = Self.resolved(values[index], valueOffsets[index])
-            if field.marker == .optional, case .nothing = value { continue }
-            // A fixed List with a literal default fills a shorter List of its field (specs/Schemas.md#fixed-lists).
-            if let fixedList = GesSchemaRules.filled(field) { attempts.filled.insert(ObjectIdentifier(fixedList)) }
-            try under(field.name) { try union(field.alternatives, value, valueOffsets[index]) }
+            let written = values[index]
+            let start = valueOffsets[index]
+            frame.current = field.name
+            try under(field.name) {
+                let value = Self.resolved(written, start)
+                if !(field.marker == .optional && value == .nothing) {
+                    // A fixed List with a literal default fills a shorter List of its field (specs/Schemas.md#fixed-lists).
+                    if let fixedList = GesSchemaRules.filled(field) { attempts.filled.insert(ObjectIdentifier(fixedList)) }
+                    try union(field.alternatives, value, start)
+                }
+                if schema.rootLists.contains(field.name), case .list = value { try declaresNames(field, written, start) }
+            }
+            frame.values[field.name] = (written, start)
         }
         for field in schema.fields where !seen.contains(field.name) && GesSchemaRules.required(field) {
             throw fail(Self.missingField, start, path: Self.join(attempts.path, field.name))
@@ -170,25 +225,29 @@ struct GesSchemaDocumentCheck {
     }
 
     // The first alternative that holds decides; a single type reports its own error.
-    private func union(_ alternatives: [GesResolvedType], _ written: GesDocumentNode, _ start: Int) throws {
+    func union(_ alternatives: [GesResolvedType], _ written: GesDocumentNode, _ start: Int) throws {
         let value = Self.resolved(written, start)
         if alternatives.count == 1 { return try type(alternatives[0], value, start) }
         for alternative in alternatives {
-            let attempt = Attempt(type: ObjectIdentifier(alternative), value: value, start: start)
+            let attempt = attemptOf(alternative, value, start)
             if let holds = attempts.holds[attempt] {
                 if !holds { continue }
                 repeatChoices(attempts.made[attempt]!)
+                for (name, given) in attempts.madeNames[attempt]! { give(name, given) }
             } else {
                 let mark = attempts.choices.count
                 let direct = attempts.direct.count
+                let named = attempts.named.count
                 do {
                     try type(alternative, value, start)
                     attempts.holds[attempt] = true
                     attempts.made[attempt] = Array(attempts.direct[direct...])
                     attempts.direct.removeSubrange(direct...)
+                    attempts.madeNames[attempt] = attempts.named[named...].map { ($0.name, attempts.names[$0.name]!) }
                 } catch let failure as Failure {
-                    // The next alternative may hold; the unions inside this one chose nothing.
+                    // The next alternative may hold; the unions inside this one chose nothing and gave no name a value.
                     revert(mark)
+                    revertNames(named)
                     if failure.code == GesSchemaRules.tooDeep { attempts.deep[attempt] = failure }
                     attempts.direct.removeSubrange(direct...)
                     attempts.holds[attempt] = false
@@ -201,9 +260,28 @@ struct GesSchemaDocumentCheck {
         }
         // Data deeper than a recursive List's depth is reported where the depth runs out, not as a value no alternative holds.
         for alternative in alternatives {
-            if let deep = attempts.deep[Attempt(type: ObjectIdentifier(alternative), value: value, start: start)] { throw deep }
+            if let deep = attempts.deep[attemptOf(alternative, value, start)] { throw deep }
         }
-        throw fail(Self.fieldType, start)
+        // A bare name no alternative reads keeps the error plain reading reports.
+        throw mismatch(value, start)
+    }
+
+    // Gives a bare name, by its offset, its value.
+    func give(_ name: Int, _ given: GesDocumentNode) {
+        attempts.named.append((name, attempts.names[name]))
+        attempts.names[name] = given
+    }
+
+    // Takes back the values given since the mark, latest first.
+    private func revertNames(_ mark: Int) {
+        for (name, replaced) in attempts.named[mark...].reversed() { attempts.names[name] = replaced }
+        attempts.named.removeSubrange(mark...)
+    }
+
+    // The failure of a value its type does not read: the error plain reading reports for a bare name, else a field type error.
+    func mismatch(_ value: GesDocumentNode, _ start: Int) -> Failure {
+        if case .name(_, _, _, let pending, _) = value { return fail(pending.code, pending.start) }
+        return fail(Self.fieldType, start)
     }
 
     // Repeats the choices of a cached alternative and of the unions inside it.
@@ -226,6 +304,9 @@ struct GesSchemaDocumentCheck {
     }
 
     private func type(_ type: GesResolvedType, _ value: GesDocumentNode, _ start: Int) throws {
+        if type.kind == .dependent { return try dependent(type, value, start) }
+        if case .name(let form, let name, let labels, let pending, let offset) = value { return try bare(type, form, name, labels, pending, offset) }
+
         func require(_ holds: Bool) throws { if !holds { throw fail(Self.fieldType, start) } }
 
         func rule(_ failure: String?) throws { if let failure { throw fail(failure, start) } }
@@ -291,12 +372,14 @@ struct GesSchemaDocumentCheck {
         case .text:
             guard case .text(let text) = value else { return try require(false) }
             try rule(GesSchemaRules.utf8(type, text))
+            if type.anchor != .none { try anchored(type, start, text) }
         case .flags:
             // Each key names a member and each value is a Boolean.
             guard case .map(let keys, let values, let keyOffsets, let valueOffsets, _) = value else { return try require(false) }
             for (index, key) in keys.enumerated() {
                 if !(type.tags ?? []).contains(where: { GesText.scalarEqual($0, key) }) { throw fail(Self.fieldType, keyOffsets[index]) }
-                guard case .boolean = Self.resolved(values[index], valueOffsets[index]) else { throw fail(Self.fieldType, valueOffsets[index]) }
+                let child = Self.resolved(values[index], valueOffsets[index])
+                guard case .boolean = child else { throw mismatch(child, valueOffsets[index]) }
             }
         case .bytes:
             guard case .bytes(let bytes) = value else { return try require(false) }
@@ -309,7 +392,9 @@ struct GesSchemaDocumentCheck {
                 if failure == GesSchemaRules.tooDeep { deep.detail = "deeper than depth \(type.depth)" }
                 throw deep
             }
-            if let element = type.element {
+            if type.anchor == .covering {
+                try covering(type, items, offsets, start, type.element!)
+            } else if let element = type.element {
                 for (index, item) in items.enumerated() { try under("[]", index: index) { try union(element, item, offsets[index]) } }
             }
         case .reference:
@@ -325,8 +410,9 @@ struct GesSchemaDocumentCheck {
             try self.fields(keys, values, keyOffsets, valueOffsets, start: start, type.reference!)
         case .map:
             if let key = type.handle { return try handleMap(type, key, value, start) }
-            if case .map = value { return }
-            try require(false)
+            guard case .map = value else { return try require(false) }
+            // Free data takes no bare names.
+            try noNames(value)
         case .range:
             if case .form("range", _, _, _) = value { return }
             try require(false)
@@ -341,20 +427,22 @@ struct GesSchemaDocumentCheck {
             if case .message = value { return }
             if case .form("message", _, _, _) = value { return }
             try require(false)
+        case .handler where type.anchor == .handler:
+            guard case .handler(let name, let labels) = value else { return try require(false) }
+            try handlerIn(type, name, labels, start)
         case .handler:
             if case .handler = value { return }
             if case .form("handler", _, _, _) = value { return }
             try require(false)
         case .type:
-            if case .typeValue = value { return }
-            if case .form("type", _, _, _) = value { return }
-            try require(false)
+            guard case .typeValue(let text) = value else { return try require(false) }
+            try typeValue(type, text, start)
         case .handlerSet:
             if case .handlerSet = value { return }
             if case .form("handlerSet", _, _, _) = value { return }
             try require(false)
         case .dependent:
-            // The anchor decides the type, which document checking reads from the document (specs/Schemas.md#dependent-fields).
+            // Checked against what its anchor holds before any other kind.
             return
         case .handle:
             guard case .handle(let text, _, _) = value else { return try require(false) }
@@ -362,6 +450,66 @@ struct GesSchemaDocumentCheck {
         case .nothing:
             if case .nothing = value { return }
             try require(false)
+        }
+    }
+
+    // A bare name, which only a type that names something reads: a type, a message set, a signature or a Text with an anchor.
+    private func bare(_ type: GesResolvedType, _ form: GesDocumentNameForm, _ name: String, _ labels: [String], _ pending: GesDocumentDiagnostic, _ offset: Int) throws {
+        switch type.kind {
+        case .type where form == .type:
+            try typeValue(type, name, offset)
+            give(offset, .typeValue(name))
+        case .handlerSet where form == .word:
+            guard !name.contains("."), let set = names.messageNamed(name) else { throw fail(Self.unknownName, offset, detail: "the set declares no message set '\(name)'") }
+            if set.kind != .messages { throw fail(Self.fieldType, offset, detail: "'\(name)' is a message, not a message set") }
+            let handlers = set.members.map { member in GesDocumentNode.handler(name: member.name, labels: member.fields.map { $0.unlabeled ? "_" : $0.name }) }
+            give(offset, .handlerSet(handlers))
+        case .handler where form == .signature:
+            give(offset, .handler(name: name, labels: labels))
+            if type.anchor == .handler { try handlerIn(type, name, labels, offset) }
+        case .text where form == .word && type.anchor != .none:
+            if let failure = GesSchemaRules.utf8(type, name) { throw fail(failure, offset) }
+            give(offset, .text(name))
+            try anchored(type, offset, name)
+        default:
+            throw fail(pending.code, pending.start)
+        }
+    }
+
+    // A type value of a `:Type` field: a name the set declares, of the kind the field's bound takes.
+    private func typeValue(_ type: GesResolvedType, _ text: String, _ start: Int) throws {
+        guard let reference = GesTypeReferenceText.parse(text) else { throw fail(Self.fieldType, start) }
+        switch reference.category {
+        case .handle:
+            guard let handle = names.handleNamed(reference.name) else { throw fail(Self.unknownName, start, detail: "the set declares no handle type '@\(reference.name)'") }
+            var projection: GesResolvedDeclaration?
+            if let projectionName = reference.projection {
+                projection = names.schemaNamed(projectionName)
+                if projection == nil { throw fail(Self.unknownName, start, detail: "the set declares no projection ':\(projectionName)'") }
+            }
+            var fits = type.bound != .schema && (type.boundHandle == nil || type.boundHandle === handle) && (type.bound == .any || handle.state != nil)
+            if fits, let projection {
+                if let state = handle.state { fits = projection.isProjection && projection.narrows(state) } else { fits = false }
+            }
+            if !fits { throw fail(Self.fieldType, start) }
+        case .custom:
+            guard let schema = names.schemaNamed(reference.name) else { throw fail(Self.unknownName, start, detail: "the set declares no schema ':\(reference.name)'") }
+            if type.bound == .handle || type.boundHandle != nil { throw fail(Self.fieldType, start) }
+            if let bound = type.boundSchema, schema !== bound && !schema.narrows(bound) { throw fail(Self.fieldType, start) }
+        default:
+            if type.bound != .any { throw fail(Self.fieldType, start) }
+        }
+    }
+
+    // A value no type reads, whose bare names keep the errors plain reading reports.
+    private func noNames(_ value: GesDocumentNode) throws {
+        switch value {
+        case .name(_, _, _, let pending, _): throw fail(pending.code, pending.start)
+        case .list(let items, _): for item in items { try noNames(item) }
+        case .map(_, let values, _, _, _): for item in values { try noNames(item) }
+        case .form(_, _, let arguments, _), .message(_, _, let arguments, _): for item in arguments { try noNames(item) }
+        case .handlerSet(let items): for item in items { try noNames(item) }
+        default: return
         }
     }
 
@@ -389,18 +537,18 @@ struct GesSchemaDocumentCheck {
     // A radius of the Disc's unit, whose magnitude lies within the block's radius, as a disc takes the magnitude, or zero when
     // the block leaves it out.
     private func radius(_ type: GesResolvedType, _ value: GesDocumentNode, _ start: Int) throws {
-        guard case .number(let number) = value else { throw fail(Self.fieldType, start) }
+        guard case .number(let number) = value else { throw mismatch(value, start) }
         let failure = GesSchemaRules.radius(type, parameters, percent: number.kind == .percentage, unit: number.unit, isInteger: number.kind == .integer, number.integerValue, number.floatValue)
         if let failure { throw fail(failure, start) }
     }
 
     private func spatial(_ type: GesResolvedType, _ value: GesDocumentNode, _ start: Int, point: Bool) throws {
-        guard case .spatial(let isPoint, let x, let y, let z, let unit) = value, isPoint == point, unit == type.unit else { throw fail(Self.fieldType, start) }
+        guard case .spatial(let isPoint, let x, let y, let z, let unit) = value, isPoint == point, unit == type.unit else { throw mismatch(value, start) }
         if let failure = GesSchemaRules.spatial(type, parameters, x, y, z) { throw fail(failure, start) }
     }
 
     // A form counts as the value it constructs; these five the check accepts by their type.
-    private static func resolved(_ value: GesDocumentNode, _ start: Int) -> GesDocumentNode {
+    static func resolved(_ value: GesDocumentNode, _ start: Int) -> GesDocumentNode {
         guard case .form(let type, _, _, _) = value, !["record", "range", "series", "message", "handler"].contains(type) else { return value }
         return GesDocumentReading.resolve(value, start: start)
     }

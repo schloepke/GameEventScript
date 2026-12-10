@@ -350,6 +350,15 @@ enum GesModelPlanner {
         value.kind == .map || value.kind == .values || (value.element.map { usesData($0.value) } ?? false) || value.alternatives.contains { usesData($0.value) }
     }
 
+    // Whether a model holds a type value, a handler, a handler set or a dependent value, whose conversions the support type
+    // then holds.
+    static func usesTypeValues(_ layout: GesModelLayout) -> Bool { layout.types.contains { $0.fields.contains { usesTypeValues($0.value) } } }
+
+    private static func usesTypeValues(_ value: GesModelValue) -> Bool {
+        value.kind == .typeValue || value.kind == .handler || value.kind == .handlerSet || value.kind == .dependent || (value.element.map { usesTypeValues($0.value) } ?? false)
+            || value.alternatives.contains { usesTypeValues($0.value) }
+    }
+
     // Whether a model holds a Map with handle keys, whose comparisons and conversions the support type then holds.
     static func usesHandleMaps(_ layout: GesModelLayout) -> Bool { layout.types.contains { $0.fields.contains { usesHandleMaps($0.value) } } }
 
@@ -377,13 +386,16 @@ enum GesModelPlanner {
         case .list, .values: ("List", "none", nil)
         case .map, .handleMap: ("Map", "none", nil)
         case .dice: ("Dice", "none", nil)
+        case .typeValue: ("Type", "none", nil)
+        case .handler: ("Handler", "none", nil)
+        case .handlerSet: ("HandlerSet", "none", nil)
         case .point: ("Point", value.model.unit, nil)
         case .vector: ("Vector", value.model.unit, nil)
         case .box: (nil, "none", "Box")
         case .poly: (nil, "none", "Poly")
         case .disc: (nil, "none", "Disc")
         case .schema: (nil, "none", value.model.schema)
-        case .union, .nothing, .handle: (nil, "none", "Value")
+        case .union, .nothing, .handle, .dependent: (nil, "none", "Value")
         }
     }
 
@@ -444,6 +456,15 @@ enum GesModelPlanner {
         case .text:
             text += ":Text"
             if let max = value.max { text += " max \(max)" }
+            text += value.constraint
+        case .typeValue:
+            text += ":Type" + value.constraint
+        case .handler:
+            text += ":Handler" + value.constraint
+        case .handlerSet:
+            text += ":HandlerSet"
+        case .dependent:
+            text += value.constraint
         case .bytes:
             text += ":Bytes"
             if let max = value.max { text += " max \(max)" }
@@ -453,6 +474,7 @@ enum GesModelPlanner {
             text += ")"
             if let max = value.max { text += (value.fixed ? " exactly " : " max ") + "\(max)" }
             if value.depth > 0 { text += " depth \(value.depth)" }
+            text += value.constraint
         case .values:
             text += ":List"
         case .map:

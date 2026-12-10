@@ -150,6 +150,14 @@ and ANSI text preservation.
 ```
 
 ```highlight
+{"name":"document bare names under a schema","language":"gesd","source":":Schema(:View)\nsource: @Generator(:Display)\nactions: GeneratorActions\nsend: SetLevel(level)\npath: fault.text\n","expect":[{"text":":View","kind":"type"}],"diagnostics":[]}
+```
+
+```highlight
+{"name":"document bare name without a schema","language":"gesd","source":"path: fault.text\n","expect":[],"diagnostics":[{"code":"document.unquotedText","text":"fault.text"}]}
+```
+
+```highlight
 {"name":"document handler sets","language":"gesd","source":"actions: :HandlerSet(SetLevel(level), Stop())\n","expect":[{"text":":HandlerSet","kind":"type"},{"text":"SetLevel","kind":"message"},{"text":"level","kind":"identifier"},{"text":"Stop","kind":"message"}],"diagnostics":[]}
 ```
 

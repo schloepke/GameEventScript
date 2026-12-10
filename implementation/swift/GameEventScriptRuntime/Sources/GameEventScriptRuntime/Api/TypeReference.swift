@@ -94,3 +94,17 @@ public struct GesTypeReference: Hashable, Sendable, CustomStringConvertible {
         }
     )
 }
+
+/// Codable as the type value object of the V1 value JSON, as `GesValue.type(_:)` writes it.
+extension GesTypeReference: Codable {
+    /// Writes the reference as the type value object of the V1 value JSON.
+    public func encode(to encoder: any Encoder) throws { try GesValue.type(self).encode(to: encoder) }
+
+    /// Reads a type value object; any other value is `DecodingError.typeMismatch`.
+    public init(from decoder: any Decoder) throws {
+        guard let reference = try GesValue(from: decoder).typeReference else {
+            throw DecodingError.typeMismatch(GesTypeReference.self, .init(codingPath: decoder.codingPath, debugDescription: "The JSON value is no type value."))
+        }
+        self = reference
+    }
+}

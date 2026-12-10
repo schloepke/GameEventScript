@@ -1277,12 +1277,13 @@ schema :UI_Argument as {
   `source`. `value of` looks only in the own record.
 - A path is `LowerName` segments joined by `.`, read in the type its anchor holds: a schema's fields, a handle's state
   or the projection `@Name(:P)` names, or a handler's named parameters with the types its message set declares. Only a
-  Record, or a List of Records whose element type it continues in, opens a further segment.
+  field of a single schema type opens a further segment; a List, union, handle or Map ends a path.
 - `with roots r, …` lets a path also start at a name that an entry of the root list `r` declares; the path continues
   in that entry's type. A root list is a `:List` of one schema with one `key` field of type `:Text` (the name) and
   one `:Type` field (the type). Roots are looked up like anchors and hold everywhere below them.
 - `relative` reads a path that starts at its anchor in the type that the nearest enclosing field of the same name
-  selects, which must be a `path in` field of the same anchor; without one it starts at the anchor. `relative to g`
+  selects, a schema or the element schema of a List of one schema, which must be a `path in` field of the same anchor;
+  without one it starts at the anchor. `relative to g`
   reads it in the type the sibling field `g` selects, a `path in` field of the same anchor. Roots are not relative.
 - `covering f` stands on a List whose element is a schema, or a union of schemas, with an `argument of f` field each.
 - Each anchor is checked where the schema is reached: a missing one is `schema.unknownName` and one of the wrong type
@@ -1292,6 +1293,21 @@ schema :UI_Argument as {
 - A dependent constraint makes no key and takes no default. A union holds one dependent value at most, which repeats the
   type name, and a `:Text` with an anchor repeats `:Text`: to tell a text from a path, give each its own schema with one
   field, such as `[text: "Pressure"]` and `[path: fault.text]`.
+- In a document, a record's fields are checked in document order, except that a field its own dependent fields name
+  comes before them; enclosing records are checked first. Bare names stand for these values as in
+  [type-directed names](Documents.md#type-directed-names). Errors:
+
+  | Code | Reported when | Position |
+  | --- | --- | --- |
+  | `document.missingAnchor` | the anchor a value depends on, or a sibling `relative to` names, is absent or `nothing` in the document | the value |
+  | `document.unknownName` | a path names no field, continues past a field of no single schema, or a name, label or signature is not in its root list, handler or set | the value |
+  | `document.fieldType`, `document.outOfRange` | a `type at` or `value of` value does not fit the selected field's union and constraints or the held type | the value |
+  | `document.unnamedParameter` | a `:Handler in` value, or a handler a path starts at, has a parameter without a name (`_`) | the handler |
+  | `document.duplicateArgument` | a second element of a covering List names a label | that element's label |
+  | `document.missingArgument` | a label of the handler has no element of a covering List | the List |
+  | `document.duplicateName` | two entries of a root list declare one name | the second name |
+  | `document.ambiguousName` | a path's first segment is declared by two roots, or by a root and a field of the type it would start in | the value |
+
 - `:Type`, `:HandlerSet`, `:Handler in`, `type at` and `value of` are only for documents; a `:Text` with an anchor
   encodes as its Text, and `covering` does not change a List's encoding. The [canonical form](#canonical-form)
   writes every constraint as written, so it belongs to the hash.
@@ -2127,7 +2143,8 @@ to a `GesSchema`, which ignores it, and takes optional parameters.
   `document.fieldType`, `document.outOfRange`, also for a [fixed List](#fixed-lists) of more elements or, without a
   default, fewer, `document.tooDeep` for a non-empty
   [recursive List](#recursion) at its depth, and `document.unexpectedVersion` for a version or ref on a handle that
-  takes none. Units are not cast implicitly.
+  takes none. Units are not cast implicitly. A [bare name](Documents.md#type-directed-names) that the set does not
+  declare is `document.unknownName`.
 - An explicit form counts as the value it constructs, so `:Number(3, 'm')` checks like `3m`.
   A position inside such a value is reported at the form. A form that constructs `nothing`
   is `document.invalidLiteral`, as in [reading](Documents.md).
@@ -2926,13 +2943,20 @@ needs no ranges, steps or parameters, and every reached schema becomes one type,
 | `@Name(:P)`, `@Name(:P)~` | `NameHandle`, which holds a [projection](#handle-projections) | `NameHandle` |
 | `:Map(@Name → T)` | `[NameHandle: T]` | `Dictionary<NameHandle, T>` |
 | `:List` without an element type | `GesDataList` | `GesDataList` |
+| `:Type …` | `GesTypeReference` | `GesTypeReference` |
+| `:Handler …` | `GesMessageSignature` | `GesMessageSignature` |
+| `:HandlerSet` | `[GesMessageSignature]`, encoding a repeated signature traps | `List<GesMessageSignature>`, encoding a repeated signature throws `ArgumentException` |
+| `type at f`, `value of f` | `GesDataValue`, any value | `GesDataValue` |
 | union | an enum `<Field>Alternative` with one case and value per alternative | an abstract class `<Field>Alternative` with one sealed subclass per alternative, named after it, holding `Value` |
 | `:Name` of a [named union](#declarations) | one enum `Name` beside the records, as above, for every field of it | one abstract class `Name` beside the records, as above |
 | `optional`, `:Nothing` alternative | `Optional`; `nil` is absent or `nothing` | nullable; `null` is absent or `nothing` |
 
 A union with a `:Nothing` alternative becomes a nullable value without it, and when one alternative remains, that
 alternative's type. A list element type is named `<Field>Item`, so a closed Tag in a list is `<Field>ItemTag`. `:Range`,
-`:Series`, `:Message` and `:Handler` have no model type yet: `generate.unsupported`.
+`:Series` and `:Message` have no model type yet: `generate.unsupported`. *Since: Unreleased* — the
+[dependent field](#dependent-fields) types: a `:Text` with an anchor is a text and `covering` keeps a List; a model of them
+reads documents that write bare names, checked against their anchors, and their property documentation writes the
+constraints.
 
 **Named unions.** *Since: Unreleased.* A field, argument, List element or Map value that is a [named union](#declarations)
 alone, `:Speed`, takes the one model type `Speed` that the generation declares beside the records, in name order after
@@ -3324,7 +3348,8 @@ protocols it refines) and `fields` (the shared fields it requires besides those)
 `vector` add `unit` and `axes` (the names of an axis block), so do `box` and `disc`, whose axes may name `radius`, `poly` adds `unit`, `axes` and `max`, `schema` adds `name`, `union` adds `alternatives` and, for a [named union](#declarations) that stands alone, `union`
 with its name (*Since: Unreleased*), `handle` adds `name` and `versioned`, and `handleMap` adds `key`, the
 handle type, `max` and `value`, a field named `[]` (*Since: Unreleased* — handles);
-`boolean`, `nothing`, `map` and `values`, a `:List` without an element type, have none. A missing `max` is `null`.
+`boolean`, `nothing`, `map` and `values`, a `:List` without an element type, have none, and so do `type`, `handler`,
+`handlerSet` and `dependent` (a `type at` or `value of` value; *Since: Unreleased*). A missing `max` is `null`.
 A [model message](#model-message-sets) is a type with `kind` `message`, its arguments as `fields` and `tags`, and a model
 set one with `kind` `messages`, its parameters as `fields` when it has any and `members`; schema types have `kind`
 `schema`, which only a generation with a model set writes. *Since: Unreleased.* When a type reaches a handle type, the layout adds `handles` last, ordered by name, each with `name`, `hash`,

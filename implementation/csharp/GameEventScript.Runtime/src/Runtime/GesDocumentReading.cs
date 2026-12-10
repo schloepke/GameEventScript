@@ -160,6 +160,8 @@ internal static class GesDocumentReading
                 for (var i = 0; i < signatures.Length; i++) signatures[i] = GesMessageSignature.Create(node.Children[i].Name, node.Children[i].Labels);
                 return GesValue.GesHandlerSet(signatures);
             }
+            // A bare name has the value a schema check gave it; until then it stands for nothing.
+            case GesDocumentNodeKind.Name: return node.Resolved is { } resolved ? Value(resolved) : GesValue.GesNothing();
             // A store replaces every reference by its handle before a value is built.
             default: throw new InvalidOperationException($"A {node.Kind} node has no value.");
         }

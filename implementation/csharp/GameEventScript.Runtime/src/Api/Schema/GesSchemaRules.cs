@@ -19,6 +19,7 @@ internal static class GesSchemaRules
     internal const string OutOfRange = "document.outOfRange";
     internal const string TooDeep = "document.tooDeep";
     internal const string UnexpectedVersion = "document.unexpectedVersion";
+    internal const string UnknownName = "document.unknownName";
 
     // Whether a record that leaves the field out breaks its schema: the field has no default, is not optional and takes no
     // Nothing.

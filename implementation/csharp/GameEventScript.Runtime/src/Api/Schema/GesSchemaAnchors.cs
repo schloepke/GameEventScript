@@ -186,7 +186,12 @@ internal static class GesSchemaAnchors
                 && type.Anchor is GesSchemaAnchorKind.Path or GesSchemaAnchorKind.Name or GesSchemaAnchorKind.Argument),
             _ => PathOf(field) is { } path && path.AnchorName == need.PathAnchor
         };
-        if (valid) return;
+        if (valid)
+        {
+            if (need.Kind is GesAnchorNeedKind.Root or GesAnchorNeedKind.Name) field.IsRootList = true;
+            return;
+        }
+
         if (need.Kind is GesAnchorNeedKind.Root or GesAnchorNeedKind.Name)
             throw need.Scope.Error(Code.InvalidRoot, need.Offset, $"'{need.Name}' is no List of one schema with one :Text key and one :Type field, which declares names.");
         var expected = need.Kind switch

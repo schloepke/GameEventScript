@@ -34,6 +34,20 @@
     case typeValue(String)
     /// The handler set of `:HandlerSet(Stop(), Go(x))`, its `handler` nodes in their order.
     case handlerSet([GesDocumentNode])
+    /// A bare name that only a field type gives a value, such as `fault.text` or `SetLevel(level)`, read against a schema
+    /// (specs/Documents.md#type-directed-names): how it is written, its name or canonical type reference text, the labels
+    /// of a signature, the error plain reading reports for it, and the UTF-8 offset where it starts, which identifies it.
+    case name(form: GesDocumentNameForm, name: String, labels: [String], pending: GesDocumentDiagnostic, offset: Int)
+}
+
+/// How a bare name of a document is written.
+@_spi(Syntax) public enum GesDocumentNameForm: Sendable, Hashable {
+    /// `fault.text` or `GeneratorActions`: names joined by `.`.
+    case word
+    /// `SetLevel(level, _)`: a message name with its labels.
+    case signature
+    /// `@Generator`, `@Generator(:P)`, `:Navigation` or `:Quantity(m)`: a type reference, in its canonical text.
+    case type
 }
 
 /// The schema reference of a read document.
@@ -47,7 +61,7 @@
 
 /// The error of an unreadable document: its stable code and its UTF-8 range, which starts at the position the code
 /// reports. A limit error also names the limit and its value.
-@_spi(Syntax) public struct GesDocumentDiagnostic: Sendable, Equatable {
+@_spi(Syntax) public struct GesDocumentDiagnostic: Sendable, Hashable {
     @_spi(Syntax) public let code: String
     @_spi(Syntax) public let start: Int
     @_spi(Syntax) public let end: Int
@@ -110,16 +124,19 @@
     @_spi(Syntax) public let root: GesDocumentNode?
     @_spi(Syntax) public let schema: GesDocumentSchemaSyntax
     @_spi(Syntax) public let diagnostic: GesDocumentDiagnostic?
+    /// Whether a value is a bare name, which only a schema check gives a value.
+    @_spi(Syntax) public let hasNames: Bool
 
     /// The 1-based line and column of a UTF-8 offset, in Unicode scalars; CRLF is one line break and a leading byte
     /// order mark is not counted.
     @_spi(Syntax) public func location(_ offset: Int) -> (line: Int, column: Int) { Self.location(bytes, offset) }
 
-    init(bytes: [UInt8], root: GesDocumentNode?, schema: GesDocumentSchemaSyntax, diagnostic: GesDocumentDiagnostic?) {
+    init(bytes: [UInt8], root: GesDocumentNode?, schema: GesDocumentSchemaSyntax, diagnostic: GesDocumentDiagnostic?, hasNames: Bool = false) {
         self.bytes = bytes
         self.root = root
         self.schema = schema
         self.diagnostic = diagnostic
+        self.hasNames = hasNames
     }
 
     /// A read document of a root in a text's UTF-8 bytes, such as a store entry's value whose references became

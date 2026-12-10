@@ -156,8 +156,9 @@ public enum GesSchemaValues {
     }
 
     /// Reads the key of an encoded record without decoding the rest.
-    /// - Returns: The key as an Int64, or the tag index of a Tag key.
-    /// - Throws: `GesWireError` when the schema has no key or the data is invalid.
+    /// - Returns: The key as an Int64, or the tag index of a Tag key with a set.
+    /// - Throws: `GesWireError` when the schema has no key or the data is invalid, and `wire.typeMismatch` for a Text key or a
+    ///   Tag key without a set, which is read like its field with `GesSchemaReader.readText(_:into:)`.
     public static func readKey(_ schema: GesBoundSchema, _ data: [UInt8]) throws -> Int64 {
         try data.withUnsafeBytes { bytes in
             var reader = GesSchemaReader(schema, data: bytes)

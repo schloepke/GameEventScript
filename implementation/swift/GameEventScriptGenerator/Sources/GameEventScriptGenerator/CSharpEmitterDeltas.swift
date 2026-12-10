@@ -90,7 +90,11 @@ extension GesCSharpEmitter {
         code.line("/// <summary>Replaces every quantized value by the value its index decodes to, which a receiver reads.</summary>")
         code.line("/// <exception cref=\"GesWireException\">A quantized value lies outside its range.</exception>")
         code.line("public void Quantize() => __Quantize(__paths, 0);")
-        if element { keyOrder(&code, type, selfModifier) }
+        if GesSchemaPlanner.textKey(type) {
+            textKeyHelpers(&code, type)
+        } else if element {
+            keyOrder(&code, type, selfModifier)
+        }
         if deltas { self.deltas(&code, type, selfModifier, parameter) }
     }
 
@@ -504,7 +508,15 @@ extension GesCSharpEmitter {
         code.open("{")
         code.line("var writer = new GesBitWriter(buffer);")
         var body: [String] = []
-        if let key {
+        if let key, GesSchemaPlanner.textKey(type) {
+            // A Text key compares and is written as its UTF-8 bytes.
+            body.append("var paths = __paths;")
+            body.append("const int at = 0;")
+            body.append("var key = __Key(paths, at);")
+            body.append("if (!key.SequenceEqual(baseline.__Key(paths, at))) throw new GesWireException(GesWireException.KeyMismatch, paths[0]);")
+            body.append("writer.Write((ulong)key.Length, \(key.value.encoding.width));")
+            body.append("writer.WriteBytes(key);")
+        } else if let key {
             body.append("var paths = __paths;")
             body.append("const int at = 0;")
             body.append("var key = __Wire0(\(key.base), paths, at);")
@@ -571,7 +583,12 @@ extension GesCSharpEmitter {
             code.line("#endif")
         }
         code.line("var reader = new GesBitReader(data, byteLimit);")
-        if let key {
+        if let key, GesSchemaPlanner.textKey(type) {
+            code.line("var paths = __paths;")
+            code.line("const int at = 0;")
+            code.line("var count = __ReadKey(ref reader, ref __\(key.base), paths, at);")
+            code.line("if (!new ReadOnlySpan<byte>(__\(key.base), 0, count).SequenceEqual(baseline.__Key(paths, at))) throw new GesWireException(GesWireException.InvalidDelta, paths[0]);")
+        } else if let key {
             code.line("var paths = __paths;")
             code.line("const int at = 0;")
             code.line("var key = __Read0(ref reader, paths, at);")
@@ -643,7 +660,11 @@ extension GesCSharpEmitter {
             code.line("ordinal++;")
             code.close()
             // Without a change bit the key equals the baseline's: the caller has compared it, or it identifies a list element.
-            if field.key { code.line("else \(field.base) = __Value0(__Wire0(baseline.\(field.base), paths, at));") }
+            if field.key && field.value.encoding.kind == .text {
+                code.line("else Set\(field.base)Utf8(baseline.__Key(paths, at));")
+            } else if field.key {
+                code.line("else \(field.base) = __Value0(__Wire0(baseline.\(field.base), paths, at));")
+            }
         }
         code.line("return changed;")
         code.close()

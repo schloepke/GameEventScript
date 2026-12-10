@@ -458,6 +458,18 @@ internal static partial class GesCSharpEmitter
                 code.Line($"public static {TypeName(key.Value)} ReadKey(ReadOnlySpan<byte> data)");
                 code.Open("{");
                 code.Line("var reader = new GesBitReader(data);");
+            }
+
+            if (key is not null && GesSchemaPlanner.TextKey(type))
+            {
+                // A Text key is a string, which reading it allocates.
+                code.Line("var key = global::System.Array.Empty<byte>();");
+                code.Line("var count = __ReadKey(ref reader, ref key, __paths, 0);");
+                code.Line("return global::System.Text.Encoding.UTF8.GetString(key, 0, count);");
+                code.Close();
+            }
+            else if (key is not null)
+            {
                 code.Line("var paths = __paths;");
                 code.Line("const int at = 0;");
                 code.Line($"{TypeName(key.Value)} key;");

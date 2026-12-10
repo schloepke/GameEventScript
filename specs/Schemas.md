@@ -1179,8 +1179,9 @@ Together, the type and the constraints decide a field's [encoding](#field-encodi
   sets the [range form of a delta](#delta-range) and does not change the encoding of a record.
 - Omitted axes of a spatial block are not transmitted and must be zero.
 - `key` marks the [key](#keys) of a schema. It is the first field, at most one per schema,
-  and an `integer` numeric or a `:Tag` with a set; it excludes `optional` and `delta within`
-  and cannot be a union. Anything else is `schema.invalidKey`.
+  and an `integer` numeric, a `:Tag` or a `:Text` (*Since: Unreleased* for a Tag without a set and a Text); it excludes
+  `optional` and `delta within` and cannot be a union. Anything else is `schema.invalidKey`. A Tag key spells every
+  key as a name, a Text key any text.
 - A union lists the types a value may have:
   `facing: :Quantity(°) between 0° and 360° | :Tag(#north, #south)` or
   `units: :List(:Text max 8 | :Unit | :Nothing) max 4`. Each alternative has its own constraints;
@@ -1533,7 +1534,7 @@ The decoder reports the bytes it consumed.
 
 A `key` lets a receiver find the object a record belongs to before it reads the rest. A key
 is the first field, so it starts at bit 0 of a top-level record, in its ordinary encoding.
-Only the width of the key is needed to read it. The marker takes effect at the top level and for
+Only the encoding of the key is needed to read it: its width, or for a Text and a Tag without a set its count and bytes. The marker takes effect at the top level and for
 the elements of a [keyed list](#keyed-lists): a schema with a key that is reached as a nested field
 or a list element writes the same bits in a full record, and no key can be read from there. The
 caller owns the mapping from keys to objects. Message arguments have no key. A
@@ -1787,7 +1788,8 @@ The payload of a changed keyed list starts with a form bit:
   3. `changedCount`, then for each changed element its position, ascending, and its nested delta, in
      which the key is neither written nor has a change bit.
 
-Keys compare by value: an `integer` numerically, and a `:Tag` in declared order, so a sender gets the
+Keys compare by value: an `integer` numerically, a `:Tag` with a set in declared order, and a `:Text` or a `:Tag`
+without a set by its UTF-8 bytes, which is Unicode scalar order with a prefix first (*Since: Unreleased*), so a sender gets the
 by-element form by keeping its lists sorted by key. Elements with the same key in baseline and
 record are kept, which makes them changed or unchanged. A key only in the baseline is removed, and a
 key only in the record is added. The result is the merge of kept and added elements by key. A key

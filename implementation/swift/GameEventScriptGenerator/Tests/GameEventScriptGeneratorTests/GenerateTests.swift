@@ -392,6 +392,27 @@ final class GenerateTests: XCTestCase {
         XCTAssertTrue(swift.contains("let order = try Item.__readKeyOrder(&reader, paths, at + 2)"))
     }
 
+    func testTextKeysCompareByTheirBytes() throws {
+        let source =
+            "schema :Item as {\n  name: :Text max 7 key\n}\nschema :Unit as {\n  name: :Tag max 7 key\n}\n"
+            + "schema :K as {\n  items: :List(:Item) max 4\n}\n"
+        let set = try GesSchemaSet(parsing: source)
+        let csharp = try GesSchemaGenerator.generate(set, roots: ["K", "Unit"], parameters: GesSchemaParameters(), options: GesSchemaGenerateOptions())
+        XCTAssertTrue(csharp.contains("internal ReadOnlySpan<byte> __Key(string[] paths, int at)"))
+        XCTAssertTrue(csharp.contains("public static string ReadKey(ReadOnlySpan<byte> data)"))
+        XCTAssertTrue(csharp.contains("if (position > 0 && order.SequenceCompareTo(previous) <= 0) return false;"))
+        XCTAssertTrue(csharp.contains("var keyCount = global::Item.__ReadKey(ref reader, ref __keyA0, paths, at + 2);"))
+        XCTAssertTrue(csharp.contains("if (!key.SequenceEqual(baseline.__Key(paths, at))) throw new GesWireException(GesWireException.KeyMismatch, paths[0]);"))
+        XCTAssertTrue(csharp.contains("if (!GesWireRules.IsTagName(text)) throw new GesWireException(GesWireException.InvalidTag, paths[at + 0]);"))
+        XCTAssertFalse(csharp.contains("__KeyOrder"))
+        let swift = try GesSchemaGenerator.generate(set, roots: ["K", "Unit"], parameters: GesSchemaParameters(), options: GesSchemaGenerateOptions(language: .swift))
+        XCTAssertTrue(swift.contains("static func __compareKeys(_ a: [UInt8], _ b: [UInt8]) -> Int {"))
+        XCTAssertTrue(swift.contains("public static func readKey(from data: UnsafeRawBufferPointer) throws(GesWireError) -> String {"))
+        XCTAssertTrue(swift.contains("if item > 0 && Item.__compareKeys(self.__keyA0, self.__keyB0) <= 0 {"))
+        XCTAssertTrue(swift.contains("@exclusivity(unchecked) private var __keyA0: [UInt8] = []"))
+        XCTAssertFalse(swift.contains("__keyOrder"))
+    }
+
     func testValuesEmbedTheSourcesAndParameters() throws {
         let source = "parameter p: :Percentage\nparameter w: :Quantity(°)\nschema :S as {\n  a: :Percentage between 0% and p step 1%\n  b: :Quantity(°) between 0° and w\n}\nmessage M(a: :Boolean)\n"
         let set = try GesSchemaSet(sources: [GesSchemaSource(name: "dir/s.gess", text: source)])

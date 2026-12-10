@@ -26,6 +26,11 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   still compares with a Message. New opcodes `LoadType` (0x4E), `TypeOf` (0x4F) and `CheckSignature` (0xF2), type kind
   0x13; API `GesTypeReference`, `GesValue.GesType` and `TypeReference` (Swift `GesTypeReference`, `.type(_:)`,
   `typeReference`) (specs/Language.md#type-values).
+- Text and open Tag keys: a schema `key` may also be a `:Text` or a `:Tag` without a set, such as
+  `name: :Text max 32 key` (a Tag key spells every key as a name). Keyed lists compare such keys by their UTF-8 bytes,
+  which is Unicode scalar order with a prefix first, so deltas keep their by-element form; a top-level key leads a
+  delta in its full encoding. The reference delta codec and generated wire code in both ports; `ReadKey` stays for
+  integer and Tag-set keys (specs/Schemas.md#keyed-lists).
 - Named types in schemas: `type :Name as :A | label: :B` names a type of one or more alternatives in the data namespace.
   Wherever it stands (field, argument, List element, Map value), `:Name` is its alternatives written in place, with the
   same constraints, encoding, values, canonical form and hash; as an alternative of a bigger union it is flattened. A

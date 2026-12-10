@@ -338,7 +338,8 @@ def csharp_program(entries):
     for index, root, key, _, delta, conversion, computed, model in entries:
         name = f"Gen.Case{index}.{root}"
         lines += [f"            case {index}:", "            {"]
-        lines += [f"                if (operation == \"key\") return \"ok \" + ((long){name}.ReadKey(data)).ToString();" if key else "                if (operation == \"key\") return \"none\";"]
+        read_key = f"{name}.ReadKey(data)" if key == "text" else f"((long){name}.ReadKey(data)).ToString()"
+        lines += [f"                if (operation == \"key\") return \"ok \" + {read_key};" if key else "                if (operation == \"key\") return \"none\";"]
         lines += [f"                var record = new {name}();"]
         if computed:
             values = ", ".join(f"P(record.{member(field, root)})" for field in computed)
@@ -423,7 +424,8 @@ def swift_program(entries):
         if key:
             lines += ["        if operation == \"key\" {", "            let buffer = UnsafeMutableRawBufferPointer.allocate(byteCount: max(data.count, 1), alignment: 8)",
                       "            defer { buffer.deallocate() }", "            buffer.copyBytes(from: data)",
-                      f"            return \"ok \" + String(Int64(try Case{index}.{root}.readKey(from: UnsafeRawBufferPointer(rebasing: buffer[0..<data.count]))))", "        }"]
+                      f"            let key = try Case{index}.{root}.readKey(from: UnsafeRawBufferPointer(rebasing: buffer[0..<data.count]))",
+                      "            return \"ok \" + key" if key == "text" else "            return \"ok \" + String(Int64(key))", "        }"]
         else:
             lines += ["        if operation == \"key\" { return \"none\" }"]
         lines += [f"        {binding} record = Case{index}.{root}()"]
@@ -580,7 +582,9 @@ def main():
         (csharp / f"Case{index}.g.cs").write_text(code, encoding="utf-8")
         (swift / f"Case{index}.swift").write_text(swift_code, encoding="utf-8")
         delta = has_delta(code, root)
-        entries.append((index, root, declares(code, root, " ReadKey("), f"final class {root} {{" in swift_code, delta, conversion, computed_names(sources, root), model))
+        # A Text key, or a Tag key without a set, reads as a string; every other key as a number.
+        key = "text" if declares(code, root, " string ReadKey(") else declares(code, root, " ReadKey(")
+        entries.append((index, root, key, f"final class {root} {{" in swift_code, delta, conversion, computed_names(sources, root), model))
         for case_id, operation, data, second, limit, expected in operations:
             if operation.startswith("delta") and not delta:
                 skipped["no delta methods"] = skipped.get("no delta methods", 0) + 1

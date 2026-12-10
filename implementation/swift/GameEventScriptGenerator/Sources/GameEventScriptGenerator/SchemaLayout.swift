@@ -322,6 +322,8 @@ final class GesLayoutEncoding {
     var poly = false
     var keyed = false
     var positionWidth = 0
+    // A keyed List whose elements have a Text key or a Tag key without a set, which compares by its UTF-8 bytes.
+    var textKey = false
     var element: GesLayoutField?
 
     // A recursive List: how many records of its schema nest at most, and 0 for every other List.
@@ -628,6 +630,7 @@ enum GesSchemaLayoutBuilder {
             encoding.width = node.width
         case .list:
             list(node, encoding)
+            encoding.textKey = node.keyedElements && bound.nodes[start + 2].kind == .text
             encoding.depth = type.depth
             index += 1
             encoding.element = field(bound, &index, "[]", type.element)

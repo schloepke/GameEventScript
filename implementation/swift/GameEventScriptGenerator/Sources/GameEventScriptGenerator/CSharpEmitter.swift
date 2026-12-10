@@ -483,11 +483,18 @@ enum GesCSharpEmitter {
                 code.line("public static \(typeName(key.value)) ReadKey(ReadOnlySpan<byte> data)")
                 code.open("{")
                 code.line("var reader = new GesBitReader(data);")
-                code.line("var paths = __paths;")
-                code.line("const int at = 0;")
-                code.line("\(typeName(key.value)) key;")
-                read(&code, key.value, "key")
-                code.line("return key;")
+                if GesSchemaPlanner.textKey(type) {
+                    // A Text key is a string, which reading it allocates.
+                    code.line("var key = global::System.Array.Empty<byte>();")
+                    code.line("var count = __ReadKey(ref reader, ref key, __paths, 0);")
+                    code.line("return global::System.Text.Encoding.UTF8.GetString(key, 0, count);")
+                } else {
+                    code.line("var paths = __paths;")
+                    code.line("const int at = 0;")
+                    code.line("\(typeName(key.value)) key;")
+                    read(&code, key.value, "key")
+                    code.line("return key;")
+                }
                 code.close()
             }
         }

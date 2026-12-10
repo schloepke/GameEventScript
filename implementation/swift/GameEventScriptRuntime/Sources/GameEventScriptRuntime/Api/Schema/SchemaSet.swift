@@ -874,7 +874,7 @@ final class GesFileScope {
             let offset = origins[index] >= 0 ? origins[index] : field.offset
             if !names.insert(field.name).inserted { throw error(Code.duplicateName, offset, "'\(field.name)' is declared twice in '\(declaration.name)'.") }
             if field.marker == .key && index != 0 {
-                throw error(Code.invalidKey, offset, "A key is the first field of a schema, an integer or a Tag with a set, without delta within or a union.")
+                throw error(Code.invalidKey, offset, "A key is the first field of a schema, an integer, a Tag or a Text, without delta within or a union.")
             }
         }
         for (index, field) in merged.enumerated() where origins[index] >= 0 {
@@ -935,7 +935,7 @@ final class GesFileScope {
                 if !bare {
                     marker = .none
                 } else if index != 0 {
-                    throw error(Code.invalidKey, entry.offset, "A key is the first field of a schema, an integer or a Tag with a set, without delta within or a union.")
+                    throw error(Code.invalidKey, entry.offset, "A key is the first field of a schema, an integer, a Tag or a Text, without delta within or a union.")
                 }
             }
             if throughOptional {
@@ -1150,9 +1150,9 @@ final class GesFileScope {
         let alternatives = try resolveUnion(field.alternatives, all)
         if field.marker == .key {
             let first = alternatives[0]
-            let keyable = first.constraints.integer || (first.kind == .tag && first.tags != nil)
+            let keyable = first.constraints.integer || first.kind == .tag || first.kind == .text
             if owner != .schema || alternatives.count != 1 || !keyable || first.constraints.delta != nil {
-                throw error(Code.invalidKey, field.offset, "A key is the first field of a schema, an integer or a Tag with a set, without delta within or a union.")
+                throw error(Code.invalidKey, field.offset, "A key is the first field of a schema, an integer, a Tag or a Text, without delta within or a union.")
             }
         }
         if field.marker == .optional && alternatives.count > 1 && alternatives.contains(where: { $0.kind == .nothing }) {

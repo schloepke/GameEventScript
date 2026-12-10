@@ -23,10 +23,48 @@ internal static partial class GesSwiftEmitter
         code.Close();
     }
 
-    // The delta of a keyed list, as in the C# output.
-    private static void KeyedHelpers(GesSchemaPlanner.Code code, GesPlanValue value, string owner)
+    // A Text key or a Tag key without a set, as in the C# output: its bytes, checked as a write checks them, a static read of
+    // the key into storage that the caller keeps, and the comparison of two keys by their UTF-8 bytes.
+    private static void TextKeyHelpers(GesSchemaPlanner.Code code, GesPlanType type)
     {
-        foreach (var alternative in value.Alternatives) KeyedHelpers(code, alternative, owner);
+        var key = type.Fields[0].Value;
+        var bytes = Storage(key, "self");
+        var max = key.Encoding.MaxCount.ToString(CultureInfo.InvariantCulture);
+        code.Blank();
+        code.Open("func __key(_ paths: [String], _ at: Int) throws(GesWireError) -> [UInt8] {");
+        code.Line($"if {bytes}.count > {max} {{ {Throw("tooLong", key)} }}");
+        code.Line(TextCheck(key, bytes));
+        code.Line($"return {bytes}");
+        code.Close();
+        code.Blank();
+        code.Open("static func __readKey(_ reader: inout GesBitReader, _ storage: inout [UInt8], _ paths: [String], _ at: Int) throws(GesWireError) {");
+        code.Line($"let count = Int(try reader.read({key.Encoding.Width.ToString(CultureInfo.InvariantCulture)}, path: {Path(key)}))");
+        code.Line($"if count > {max} {{ {Throw("invalidCount", key)} }}");
+        code.Line($"try reader.readBytes(count, into: &storage, path: {Path(key)})");
+        code.Line(TextCheck(key, "storage"));
+        code.Close();
+        code.Blank();
+        code.Line("// Compares UTF-8 bytes, which is Unicode scalar order with a prefix first: below 0, 0 for the same key, or above 0.");
+        code.Open("static func __compareKeys(_ a: [UInt8], _ b: [UInt8]) -> Int {");
+        code.Line("let shared = Swift.min(a.count, b.count)");
+        code.Line("var index = 0");
+        code.Open("while index < shared {");
+        code.Line("if a[index] != b[index] { return a[index] < b[index] ? -1 : 1 }");
+        code.Line("index += 1");
+        code.Close();
+        code.Line("return a.count - b.count");
+        code.Close();
+    }
+
+    private static string TextCheck(GesPlanValue value, string bytes)
+        => value.Encoding.TagName
+            ? $"if !{bytes}.withUnsafeBytes({{ GesWireRules.isTagName($0) }}) {{ {Throw("invalidTag", value)} }}"
+            : $"if !{bytes}.withUnsafeBytes({{ GesWireRules.isValidUTF8($0) }}) {{ {Throw("invalidText", value)} }}";
+
+    // The delta of a keyed list, as in the C# output.
+    private static void KeyedHelpers(GesSchemaPlanner.Code code, GesPlanValue value, string owner, string stored)
+    {
+        foreach (var alternative in value.Alternatives) KeyedHelpers(code, alternative, owner, stored);
         if (!GesSchemaPlanner.Keyed(value)) return;
         var encoding = value.Encoding;
         var element = value.Element!;
@@ -40,13 +78,24 @@ internal static partial class GesSwiftEmitter
         var pool = $"self.__{GesSchemaPlanner.Camel(value.Base)}Pool";
         var next = NextLevel(element);
         var depth = value.Depth.ToString(CultureInfo.InvariantCulture);
+        var text = encoding.TextKey;
+        var keyA = $"self.__keyA{node}";
+        var keyB = $"self.__keyB{node}";
+
+        if (text)
+        {
+            code.Blank();
+            code.Line("// The added key that a delta read compares and the one before it.");
+            code.Line($"{stored}private var __keyA{node}: [UInt8] = []");
+            code.Line($"{stored}private var __keyB{node}: [UInt8] = []");
+        }
 
         code.Blank();
         code.Open($"private static func __ascending{node}(_ list: [{name}], _ paths: [String], _ at: Int) throws(GesWireError) -> Bool {{");
-        code.Line("var previous: UInt64 = 0");
+        code.Line(text ? "var previous: [UInt8] = []" : "var previous: UInt64 = 0");
         code.Open("for position in 0..<list.count {");
-        code.Line($"let order = try list[position].__keyOrder(paths, {at})");
-        code.Line("if position > 0 && order <= previous { return false }");
+        code.Line($"let order = try list[position].{(text ? "__key" : "__keyOrder")}(paths, {at})");
+        code.Line(text ? $"if position > 0 && {name}.__compareKeys(order, previous) <= 0 {{ return false }}" : "if position > 0 && order <= previous { return false }");
         code.Line("previous = order");
         code.Close();
         code.Line("return true");
@@ -81,7 +130,7 @@ internal static partial class GesSwiftEmitter
         code.Line("var removed: UInt64 = 0");
         code.Line("var other = 0");
         code.Open("for position in 0..<held.count {");
-        Match(code, "held", "list", at);
+        Match(code, "held", "list", at, text ? name : null);
         code.Line("if kept { continue }");
         code.Line($"try writer.write(UInt64(position), width: {positionWidth})");
         code.Line("removed += 1");
@@ -92,7 +141,7 @@ internal static partial class GesSwiftEmitter
         code.Line("var added: UInt64 = 0");
         code.Line("other = 0");
         code.Open("for position in 0..<list.count {");
-        Match(code, "list", "held", at);
+        Match(code, "list", "held", at, text ? name : null);
         code.Line("if kept { continue }");
         code.Line($"try list[position].__writeFields(&writer, paths, {at}{next})");
         code.Line("added += 1");
@@ -103,7 +152,7 @@ internal static partial class GesSwiftEmitter
         code.Line("var changed: UInt64 = 0");
         code.Line("other = 0");
         code.Open("for position in 0..<held.count {");
-        Match(code, "held", "list", at);
+        Match(code, "held", "list", at, text ? name : null);
         code.Line("if !kept { continue }");
         code.Line("let start = writer.bitPosition");
         code.Line($"try writer.write(UInt64(position), width: {positionWidth})");
@@ -156,18 +205,37 @@ internal static partial class GesSwiftEmitter
         code.Line("var addedCursor = reader.bitPosition");
         code.Open("do {");
         code.Line("var other = 0");
-        code.Line("var previous: UInt64 = 0");
-        code.Open("for item in 0..<addedLeft {");
-        code.Line("let start = reader.bitPosition");
-        code.Line($"let order = try {name}.__readKeyOrder(&reader, paths, {at})");
-        code.Line($"if item > 0 && order <= previous {{ {Throw("invalidDelta", value)} }}");
-        code.Line("previous = order");
-        code.Open("while other < held.count {");
-        code.Line($"let next = try held[other].__keyOrder(paths, {at})");
-        code.Line($"if next == order {{ {Throw("invalidDelta", value)} }}");
-        code.Line("if next > order { break }");
-        code.Line("other += 1");
-        code.Close();
+        if (text)
+        {
+            // The key of each added element is read into one scratch array, which then holds the previous key.
+            code.Open("for item in 0..<addedLeft {");
+            code.Line("let start = reader.bitPosition");
+            code.Line($"try {name}.__readKey(&reader, &{keyA}, paths, {at})");
+            code.Line($"if item > 0 && {name}.__compareKeys({keyA}, {keyB}) <= 0 {{ {Throw("invalidDelta", value)} }}");
+            code.Open("while other < held.count {");
+            code.Line($"let next = try {name}.__compareKeys(held[other].__key(paths, {at}), {keyA})");
+            code.Line($"if next == 0 {{ {Throw("invalidDelta", value)} }}");
+            code.Line("if next > 0 { break }");
+            code.Line("other += 1");
+            code.Close();
+            code.Line($"swap(&{keyA}, &{keyB})");
+        }
+        else
+        {
+            code.Line("var previous: UInt64 = 0");
+            code.Open("for item in 0..<addedLeft {");
+            code.Line("let start = reader.bitPosition");
+            code.Line($"let order = try {name}.__readKeyOrder(&reader, paths, {at})");
+            code.Line($"if item > 0 && order <= previous {{ {Throw("invalidDelta", value)} }}");
+            code.Line("previous = order");
+            code.Open("while other < held.count {");
+            code.Line($"let next = try held[other].__keyOrder(paths, {at})");
+            code.Line($"if next == order {{ {Throw("invalidDelta", value)} }}");
+            code.Line("if next > order { break }");
+            code.Line("other += 1");
+            code.Close();
+        }
+
         code.Line("reader.seek(to: start)");
         if (element.IsClass)
         {
@@ -189,16 +257,16 @@ internal static partial class GesSwiftEmitter
         code.Line($"{target}.removeAll(keepingCapacity: true)");
         code.Line($"var nextRemoved = try Self.__nextPosition(&reader, &removedCursor, &removedLeft, {positionWidth}, {Path(value)})");
         code.Line($"var nextChanged = try Self.__nextPosition(&reader, &changedCursor, &changedLeft, {positionWidth}, {Path(value)})");
-        code.Line("var addedOrder: UInt64 = 0");
+        if (!text) code.Line("var addedOrder: UInt64 = 0");
         code.Open("if addedLeft > 0 {");
         code.Line("reader.seek(to: addedCursor)");
-        code.Line($"addedOrder = try {name}.__readKeyOrder(&reader, paths, {at})");
+        code.Line(text ? $"try {name}.__readKey(&reader, &{keyA}, paths, {at})" : $"addedOrder = try {name}.__readKeyOrder(&reader, paths, {at})");
         code.Close();
         code.Open("for position in 0..<baselineCount {");
         code.Line("let element = held[Int(position)]");
-        code.Line($"let order = try element.__keyOrder(paths, {at})");
-        code.Open("while addedLeft > 0 && addedOrder < order {");
-        ReadAdded(code, value, name, at, target, pool);
+        code.Line($"let order = try element.{(text ? "__key" : "__keyOrder")}(paths, {at})");
+        code.Open(text ? $"while addedLeft > 0 && {name}.__compareKeys({keyA}, order) < 0 {{" : "while addedLeft > 0 && addedOrder < order {");
+        ReadAdded(code, value, name, at, target, pool, text ? keyA : null);
         code.Close();
         code.Open("if position == nextRemoved {");
         code.Line($"if position == nextChanged {{ {Throw("invalidDelta", value)} }}");
@@ -227,20 +295,31 @@ internal static partial class GesSwiftEmitter
         code.Line("// A changed position beyond the baseline was never reached.");
         code.Line($"if nextChanged != UInt64.max {{ {Throw("invalidDelta", value)} }}");
         code.Open("while addedLeft > 0 {");
-        ReadAdded(code, value, name, at, target, pool);
+        ReadAdded(code, value, name, at, target, pool, text ? keyA : null);
         code.Close();
         code.Line("reader.seek(to: changedCursor)");
         code.Close();
     }
 
-    private static void Match(GesSchemaPlanner.Code code, string list, string otherList, string at)
+    // A Text key compares by its UTF-8 bytes through the static helper of its element type `textElement`.
+    private static void Match(GesSchemaPlanner.Code code, string list, string otherList, string at, string? textElement)
     {
-        code.Line($"let order = try {list}[position].__keyOrder(paths, {at})");
+        code.Line($"let order = try {list}[position].{(textElement is not null ? "__key" : "__keyOrder")}(paths, {at})");
         code.Line("var kept = false");
         code.Open($"while other < {otherList}.count {{");
-        code.Line($"let next = try {otherList}[other].__keyOrder(paths, {at})");
-        code.Open("if next >= order {");
-        code.Line("kept = next == order");
+        if (textElement is not null)
+        {
+            code.Line($"let next = try {textElement}.__compareKeys({otherList}[other].__key(paths, {at}), order)");
+            code.Open("if next >= 0 {");
+            code.Line("kept = next == 0");
+        }
+        else
+        {
+            code.Line($"let next = try {otherList}[other].__keyOrder(paths, {at})");
+            code.Open("if next >= order {");
+            code.Line("kept = next == order");
+        }
+
         code.Line("break");
         code.Close();
         code.Line("other += 1");
@@ -265,7 +344,8 @@ internal static partial class GesSwiftEmitter
         code.Line($"let item = {pool}[{target}.count]");
     }
 
-    private static void ReadAdded(GesSchemaPlanner.Code code, GesPlanValue value, string name, string at, string target, string pool)
+    // Reads the next added element into the list, then the key of the one after it: into scratch storage for a Text key.
+    private static void ReadAdded(GesSchemaPlanner.Code code, GesPlanValue value, string name, string at, string target, string pool, string? textKey)
     {
         Slot(code, value.Element!, name, target, pool);
         code.Line("reader.seek(to: addedCursor)");
@@ -273,7 +353,9 @@ internal static partial class GesSwiftEmitter
         code.Line("addedCursor = reader.bitPosition");
         code.Line($"{target}.append(item)");
         code.Line("addedLeft -= 1");
-        code.Line($"if addedLeft > 0 {{ addedOrder = try {name}.__readKeyOrder(&reader, paths, {at}) }}");
+        code.Line(textKey is not null
+            ? $"if addedLeft > 0 {{ try {name}.__readKey(&reader, &{textKey}, paths, {at}) }}"
+            : $"if addedLeft > 0 {{ addedOrder = try {name}.__readKeyOrder(&reader, paths, {at}) }}");
     }
 
     private static void KeyedStatics(GesSchemaPlanner.Code code)

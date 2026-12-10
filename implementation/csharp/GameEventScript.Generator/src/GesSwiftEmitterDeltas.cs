@@ -105,7 +105,8 @@ internal static partial class GesSwiftEmitter
         code.Open($"{access}{mutating}func quantize() throws(GesWireError) {{");
         code.Line("try __quantize(Self.__paths, 0)");
         code.Close();
-        if (element) KeyOrder(code, type);
+        if (GesSchemaPlanner.TextKey(type)) TextKeyHelpers(code, type);
+        else if (element) KeyOrder(code, type);
         if (deltas) Deltas(code, type, access, mutating);
     }
 
@@ -543,7 +544,16 @@ internal static partial class GesSwiftEmitter
         code.Open($"{access}func writeDelta(against baseline: {type.Name}, into buffer: UnsafeMutableRawBufferPointer) throws(GesWireError) -> Int {{");
         code.Line("var writer = GesBitWriter(into: buffer)");
         var body = new List<string>();
-        if (key is not null)
+        if (key is not null && GesSchemaPlanner.TextKey(type))
+        {
+            // A Text key compares and is written as its UTF-8 bytes.
+            body.Add("let paths = Self.__paths");
+            body.Add("let key = try self.__key(paths, 0)");
+            body.Add("if try key != baseline.__key(paths, 0) { throw GesWireError(code: GesWireError.keyMismatch, path: paths[0]) }");
+            body.Add($"try writer.write(UInt64(key.count), width: {key.Value.Encoding.Width.ToString(CultureInfo.InvariantCulture)})");
+            body.Add("try writer.writeBytes(key)");
+        }
+        else if (key is not null)
         {
             body.Add("let paths = Self.__paths");
             body.Add($"let key = try Self.__wire0({Target(key.Base)}, paths, 0)");
@@ -598,7 +608,14 @@ internal static partial class GesSwiftEmitter
         }
 
         code.Line("var reader = GesBitReader(data: data, byteLimit: byteLimit)");
-        if (key is not null)
+        if (key is not null && GesSchemaPlanner.TextKey(type))
+        {
+            var bytes = Storage(key.Value, "self");
+            code.Line("let paths = Self.__paths");
+            code.Line($"try Self.__readKey(&reader, &{bytes}, paths, 0)");
+            code.Line($"if try {bytes} != baseline.__key(paths, 0) {{ throw GesWireError(code: GesWireError.invalidDelta, path: paths[0]) }}");
+        }
+        else if (key is not null)
         {
             code.Line("let paths = Self.__paths");
             code.Line("let key = try Self.__read0(&reader, paths, 0)");
@@ -693,7 +710,13 @@ internal static partial class GesSwiftEmitter
 
             // Without a change bit the key equals the baseline's: the caller has compared it, or it identifies a list element.
             code.Close("} else {");
-            code.Line($"    {Target(field.Base)} = Self.__value0(try Self.__wire0({Other("baseline", field.Base)}, paths, at))");
+            if (field.Value.Encoding.Kind == GesLayoutKind.Text)
+            {
+                var bytes = Storage(field.Value, "self");
+                code.Line($"    {bytes}.removeAll(keepingCapacity: true)");
+                code.Line($"    try {bytes}.append(contentsOf: baseline.__key(paths, at))");
+            }
+            else code.Line($"    {Target(field.Base)} = Self.__value0(try Self.__wire0({Other("baseline", field.Base)}, paths, at))");
             code.Line("}");
         }
 
@@ -1020,10 +1043,10 @@ internal static partial class GesSwiftEmitter
         }
     }
 
-    private static void SameHelpers(GesSchemaPlanner.Code code, GesPlanType type)
+    private static void SameHelpers(GesSchemaPlanner.Code code, GesPlanType type, string stored)
     {
         foreach (var field in type.Fields) SameHelper(code, field.Value, type.Name);
-        foreach (var field in type.Fields) KeyedHelpers(code, field.Value, type.Name);
+        foreach (var field in type.Fields) KeyedHelpers(code, field.Value, type.Name, stored);
         if (type.Fields.Exists(field => GesSchemaPlanner.HasKeyed(field.Value))) KeyedStatics(code);
     }
 

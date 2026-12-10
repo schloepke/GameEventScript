@@ -402,6 +402,9 @@ internal sealed class GesLayoutEncoding
     internal bool Poly;
     internal bool Keyed;
     internal int PositionWidth;
+
+    // A keyed List whose elements have a Text key or a Tag key without a set, which compares by its UTF-8 bytes.
+    internal bool TextKey;
     internal GesLayoutField? Element;
 
     // A recursive List: how many records of its schema nest at most, and 0 for every other List.
@@ -740,6 +743,7 @@ internal static class GesSchemaLayoutBuilder
                 break;
             case GesSchemaTypeKind.List:
                 List(in node, encoding);
+                encoding.TextKey = node.KeyedElements && nodes[start + 2].Kind == GesSchemaNodeKind.Text;
                 encoding.Depth = type.Depth;
                 index++;
                 encoding.Element = Field(nodes, ref index, "[]", type.Element);

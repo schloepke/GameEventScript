@@ -12656,7 +12656,7 @@ schema:
 
 ---
 
-## Test: a key that is neither integer nor Tag
+## Test: a key that is neither integer, Tag nor Text
 
 The error has its stable code and position.
 
@@ -12667,7 +12667,7 @@ gesBlock: case
 id: error-key-type
 schemaApi:
   sources:
-    - "schema :A as {\n  a: :Text max 4 key\n}\n"
+    - "schema :A as {\n  a: :Bytes max 4 key\n}\n"
 ```
 
 ### Expectation
@@ -15178,18 +15178,18 @@ schema:
 
 ---
 
-## Test: a Tag with a maximum as a key
+## Test: a Number without integer as a key
 
-A key has a fixed width.
+A key compares exactly, so a Number key is an `integer`.
 
 ### Case description
 
 ```yaml
 gesBlock: case
-id: error-tag-max-key
+id: error-number-key
 schemaApi:
   sources:
-    - "schema :S as { t: :Tag max 3 key }\n"
+    - "schema :S as { t: :Number key }\n"
 ```
 
 ### Expectation
@@ -26243,6 +26243,215 @@ schema:
     failure: probe.fault
   decoded:
     failure: probe.fault
+```
+
+---
+
+## Test: both lists equal, so only the change bit
+
+Text-keyed list delta: both lists equal, so only the change bit.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: text-key-unchanged
+kind: schemaApi
+level: atomic
+schemaApi:
+  sources: ["schema :Item as {\n  name: :Text max 7 key\n  hp: :Number integer between 0 and 15\n}\n\nschema :World as {\n  items: :List(:Item) max 4\n}\n"]
+  root: "World"
+  deltaEncode: {"record": "4a58444c00", "baseline": "4a58444c00"}
+  deltaDecode: {"delta": "00", "baseline": "4a58444c00"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  deltaEncoded: {"bytes": "00"}
+  deltaDecoded: {"record": "4a58444c00", "deltaByteCount": 1}
+```
+
+---
+
+## Test: `ab` sorts between `a` and `b`, a prefix first
+
+Text-keyed list delta: `ab` sorts between `a` and `b`, a prefix first.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: text-key-added-middle
+kind: schemaApi
+level: atomic
+schemaApi:
+  sources: ["schema :Item as {\n  name: :Text max 7 key\n  hp: :Number integer between 0 and 15\n}\n\nschema :World as {\n  items: :List(:Item) max 4\n}\n"]
+  root: "World"
+  deltaEncode: {"record": "4b58284c6c2226", "baseline": "4a58444c00"}
+  deltaDecode: {"delta": "210a131b00", "baseline": "4a58444c00"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  deltaEncoded: {"bytes": "210a131b00"}
+  deltaDecoded: {"record": "4b58284c6c2226", "deltaByteCount": 5}
+```
+
+---
+
+## Test: keys compare by Unicode scalar, so `z` precedes `ä` and `ä` precedes `😀`
+
+Text-keyed list delta: keys compare by Unicode scalar, so `z` precedes `ä` and `ä` precedes `😀`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: text-key-scalar-order
+kind: schemaApi
+level: atomic
+schemaApi:
+  sources: ["schema :Item as {\n  name: :Text max 7 key\n  hp: :Number integer between 0 and 15\n}\n\nschema :World as {\n  items: :List(:Item) max 4\n}\n"]
+  root: "World"
+  deltaEncode: {"record": "8b5e68985408ff890938", "baseline": "8a5e10fe13137000"}
+  deltaDecode: {"delta": "211a261500", "baseline": "8a5e10fe13137000"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  deltaEncoded: {"bytes": "211a261500"}
+  deltaDecoded: {"record": "8b5e68985408ff890938", "deltaByteCount": 5}
+```
+
+---
+
+## Test: one element removed, one changed
+
+Text-keyed list delta: one element removed, one changed.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: text-key-removed-changed
+kind: schemaApi
+level: atomic
+schemaApi:
+  sources: ["schema :Item as {\n  name: :Text max 7 key\n  hp: :Number integer between 0 and 15\n}\n\nschema :World as {\n  items: :List(:Item) max 4\n}\n"]
+  root: "World"
+  deltaEncode: {"record": "4a58656c00", "baseline": "4b58444c3236"}
+  deltaDecode: {"delta": "258405", "baseline": "4b58444c3236"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  deltaEncoded: {"bytes": "258405"}
+  deltaDecoded: {"record": "4a58656c00", "deltaByteCount": 3}
+```
+
+---
+
+## Test: `b` before `a` is not ascending, so the whole list goes
+
+Text-keyed list delta: `b` before `a` is not ascending, so the whole list goes.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: text-key-not-ascending
+kind: schemaApi
+level: atomic
+schemaApi:
+  sources: ["schema :Item as {\n  name: :Text max 7 key\n  hp: :Number integer between 0 and 15\n}\n\nschema :World as {\n  items: :List(:Item) max 4\n}\n"]
+  root: "World"
+  deltaEncode: {"record": "8a58244c00", "baseline": "499800"}
+  deltaDecode: {"delta": "2b62913001", "baseline": "499800"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  deltaEncoded: {"bytes": "2b62913001"}
+  deltaDecoded: {"record": "8a58244c00", "deltaByteCount": 5}
+```
+
+---
+
+## Test: an open Tag key leads its delta
+
+A top-level key that is a Tag without a set comes first in a delta, in its full encoding, like an integer key.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: tag-key-top-level
+kind: schemaApi
+level: atomic
+schemaApi:
+  sources: ["schema :Unit as {\n  name: :Tag max 7 key\n  hp: :Number integer between 0 and 15\n}\n"]
+  root: "Unit"
+  deltaEncode: {"record": "9d1b7baba34b", "baseline": "9d1b7baba323"}
+  deltaDecode: {"delta": "9d1b7baba39b", "baseline": "9d1b7baba323"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  deltaEncoded: {"bytes": "9d1b7baba39b"}
+  deltaDecoded: {"record": "9d1b7baba34b", "deltaByteCount": 6}
+```
+
+---
+
+## Test: an open Tag key that differs from the baseline
+
+A delta needs the same key in record and baseline; `scouts` is not `scout`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: tag-key-mismatch
+kind: schemaApi
+level: atomic
+schemaApi:
+  sources: ["schema :Unit as {\n  name: :Tag max 7 key\n  hp: :Number integer between 0 and 15\n}\n"]
+  root: "Unit"
+  deltaEncode: {"record": "9d1b7baba34b", "baseline": "9e1b7baba39b23"}
+  deltaDecode: {"delta": "9d1b7baba39b", "baseline": "9e1b7baba39b23"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  deltaEncoded:
+    error:
+      code: "wire.keyMismatch"
+      path: "name"
+  deltaDecoded:
+    error:
+      code: "wire.invalidDelta"
+      path: "name"
 ```
 
 ---

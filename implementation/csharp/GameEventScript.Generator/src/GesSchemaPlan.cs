@@ -226,6 +226,9 @@ internal static class GesSchemaPlanner
 
     internal static bool Keyed(GesPlanValue value) => value.Encoding.Kind == GesLayoutKind.List && value.Encoding.Keyed;
 
+    // Whether a record's key is a Text or a Tag without a set, which compares by its UTF-8 bytes instead of an order number.
+    internal static bool TextKey(GesPlanType type) => type.Fields.Count > 0 && type.Fields[0].Key && type.Fields[0].Value.Encoding.Kind == GesLayoutKind.Text;
+
     internal static bool HasKeyed(GesPlanValue value) => Keyed(value) || value.Alternatives.Exists(HasKeyed);
 
     // The translator of wire records' computed fields: an optional field on a path is read only where its presence flag is

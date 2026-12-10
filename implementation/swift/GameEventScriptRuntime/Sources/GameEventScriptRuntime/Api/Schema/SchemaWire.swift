@@ -387,9 +387,11 @@ public struct GesSchemaReader {
         return Int(index)
     }
 
-    /// Reads the key, which comes first, before the caller chooses a baseline.
-    /// - Returns: The key as an Int64, or the tag index of a Tag key.
-    /// - Throws: `GesWireError` when the schema has no key or the data is invalid.
+    /// Reads the key, which comes first, before the caller chooses a baseline. A Text key, and a Tag key without a set, is
+    /// read like its field with `readText(_:into:)`.
+    /// - Returns: The key as an Int64, or the tag index of a Tag key with a set.
+    /// - Throws: `GesWireError` when the schema has no key or the data is invalid, and `wire.typeMismatch` for a Text key or a
+    ///   Tag key without a set.
     public mutating func readKey() throws(GesWireError) -> Int64 {
         if cursor != 0 || schema.nodes.isEmpty || !schema.nodes[0].key { throw GesWireError(GesWireError.fieldOrder) }
         let field = GesSchemaField(owner: schema, index: 0)

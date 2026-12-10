@@ -273,10 +273,16 @@ schema :Unit as {
   raw: :Number
 }
 
+schema :Member as {
+  name: :Text max 4 key
+  rank: :Number integer between 0 and 3
+}
+
 schema :Fleet as {
   tick: :Number integer between 0 and 255
   units: :List(:Unit) max 5
   spare: :List(:Unit) max 1 optional
+  crew: :List(:Member) max 3
 }
 """
 
@@ -313,11 +319,27 @@ def fleet_units(rng, base=None):
     return [unit(rng, key, held.get(key)) for key in keys]
 
 
+# Text keys order by their UTF-8 bytes: a prefix first, then by scalar, so `z` precedes `ä` and `ä` precedes `😀`.
+NAMES = ('', 'a', 'ab', 'b', 'z', 'ä', 'äb', '😀')
+
+
+def fleet_crew(rng, base=None):
+    """Members sorted by the UTF-8 bytes of their names most of the time, some of the base kept or changed."""
+    held = {member[0]: member for member in base or []}
+    names = sorted(rng.sample(NAMES, rng.randrange(4)), key=lambda name: name.encode())
+    if rng.random() < 0.15:
+        rng.shuffle(names)
+    if len(names) > 1 and rng.random() < 0.05:
+        names[1] = names[0]
+    return [held[name] if name in held and rng.random() < 0.5 else (name, rng.randrange(4)) for name in names]
+
+
 def fleet(rng, base=None):
     spare = None
     if rng.random() < 0.7:
         spare = fleet_units(rng, base['spare'] if base else None)[:1]
-    return {'tick': base['tick'] if base and rng.random() < 0.5 else rng.randrange(256), 'units': fleet_units(rng, base['units'] if base else None), 'spare': spare}
+    return {'tick': base['tick'] if base and rng.random() < 0.5 else rng.randrange(256), 'units': fleet_units(rng, base['units'] if base else None), 'spare': spare,
+            'crew': base['crew'] if base and rng.random() < 0.3 else fleet_crew(rng, base['crew'] if base else None)}
 
 
 def unit_value(item):
@@ -331,9 +353,14 @@ def unit_value(item):
     ]}
 
 
+def member_value(member):
+    return {'type': ':Member', 'entries': [{'key': 'name', 'value': {'type': ':Text', 'value': member[0]}}, {'key': 'rank', 'value': number(member[1])}]}
+
+
 def fleet_value(record):
     spare = {'type': ':Nothing'} if record['spare'] is None else {'type': ':List', 'items': [unit_value(item) for item in record['spare']]}
     return {'type': ':Fleet', 'entries': [
+        {'key': 'crew', 'value': {'type': ':List', 'items': [member_value(member) for member in record['crew']]}},
         {'key': 'spare', 'value': spare}, {'key': 'tick', 'value': number(record['tick'])},
         {'key': 'units', 'value': {'type': ':List', 'items': [unit_value(item) for item in record['units']]}},
     ]}
@@ -369,6 +396,20 @@ def put_units(bits, items, count_width):
         put_unit(bits, item)
 
 
+def put_member(bits, member):
+    encoded = member[0].encode()
+    bits.put(len(encoded), 3)
+    for byte in encoded:
+        bits.put(byte, 8)
+    bits.put(member[1], 2)
+
+
+def put_crew(bits, crew):
+    bits.put(len(crew), 2)
+    for member in crew:
+        put_member(bits, member)
+
+
 def fleet_full(record):
     bits = Bits()
     bits.put(record['tick'], 8)
@@ -378,6 +419,7 @@ def fleet_full(record):
     else:
         bits.put(1, 1)
         put_units(bits, record['spare'], 1)
+    put_crew(bits, record['crew'])
     return bits.hex()
 
 
@@ -409,6 +451,11 @@ def put_keyed(bits, items, held, count_width, position_width, put_full, key_of, 
     for item in changed:
         bits.put(positions[key_of(item)], position_width)
         put_changed(bits, item, held[positions[key_of(item)]])
+
+
+def put_changed_member(bits, member, held):
+    bits.put(1, 1)
+    bits.put(member[1], 2)
 
 
 def put_changed_leaf(bits, leaf, held):
@@ -443,6 +490,7 @@ def fleet_delta(record, base):
     bits.put(1 if record['tick'] != base['tick'] else 0, 1)
     bits.put(1 if record['units'] != base['units'] else 0, 1)
     bits.put(1 if record['spare'] != base['spare'] else 0, 1)
+    bits.put(1 if record['crew'] != base['crew'] else 0, 1)
     if record['tick'] != base['tick']:
         bits.put(record['tick'], 8)
     if record['units'] != base['units']:
@@ -456,6 +504,8 @@ def fleet_delta(record, base):
                 put_units(bits, record['spare'], 1)
             else:
                 put_keyed(bits, record['spare'], base['spare'], 1, 0, put_unit, lambda item: item[0], put_changed_unit)
+    if record['crew'] != base['crew']:
+        put_keyed(bits, record['crew'], base['crew'], 2, 2, put_member, lambda member: member[0].encode(), put_changed_member)
     return bits.hex()
 
 
@@ -790,10 +840,13 @@ def main():
         temporary = Path(directory)
         corpus = temporary / 'exchange.md'
         corpus.write_text(suite(cases))
+        # The fuzzed keyed deltas get their own file: together they would pass the runner's document size limit.
         keyed_corpus = temporary / 'keyed.md'
-        keyed_corpus.write_text(suite(keyed_cases))
+        keyed_corpus.write_text(suite([case for case in keyed_cases if not case[0].startswith('keyed-fuzz-')]))
+        keyed_fuzz_corpus = temporary / 'keyed-fuzz.md'
+        keyed_fuzz_corpus.write_text(suite([case for case in keyed_cases if case[0].startswith('keyed-fuzz-')]))
         observations = {}
-        for source, name in ((corpus, 'exchange'), (keyed_corpus, 'keyed'), (ROOT / 'conformance/suites/api/schemas.md', 'corpus')):
+        for source, name in ((corpus, 'exchange'), (keyed_corpus, 'keyed'), (keyed_fuzz_corpus, 'keyed-fuzz'), (ROOT / 'conformance/suites/api/schemas.md', 'corpus')):
             requests = temporary / f'{name}-requests.json'
             subprocess.run([sys.executable, 'conformance/runner/main.py', 'requests', '--corpus', str(source), '--output', str(requests)], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
             for port, adapter in adapters.items():
@@ -809,12 +862,13 @@ def main():
         if lines['C#'][position] != lines['Swift'][position]:
             failures.append(f'generated {request[0]} {request[1]} {request[2]}: C# {lines["C#"][position]}, Swift {lines["Swift"][position]}')
     generated_accepted = sum(line.startswith('ok') for (_, wanted), line in zip(generated, lines['C#']) if wanted is None)
-    for name in ('exchange', 'keyed', 'corpus'):
+    for name in ('exchange', 'keyed', 'keyed-fuzz', 'corpus'):
         different = compare(observations[('csharp', name)], observations[('swift', name)])
         if different:
             failures.append(f'{name}: {len(different)} observations differ, first {different[0]}: ' + difference(normalized(observations[("csharp", name)][different[0]]), normalized(observations[("swift", name)][different[0]])))
     def schema_of(port, identifier):
-        for key, value in observations[(port, 'keyed' if identifier.startswith('keyed-') else 'exchange')].items():
+        group = 'keyed-fuzz' if identifier.startswith('keyed-fuzz-') else 'keyed' if identifier.startswith('keyed-') else 'exchange'
+        for key, value in observations[(port, group)].items():
             if key.endswith('/' + identifier):
                 return value['schema']
         raise KeyError(identifier)

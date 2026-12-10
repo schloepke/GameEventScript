@@ -223,6 +223,9 @@ enum GesSchemaPlanner {
 
     static func keyed(_ value: GesPlanValue) -> Bool { value.encoding.kind == .list && value.encoding.keyed }
 
+    // Whether a record's key is a Text or a Tag without a set, which compares by its UTF-8 bytes instead of an order number.
+    static func textKey(_ type: GesPlanType) -> Bool { !type.fields.isEmpty && type.fields[0].key && type.fields[0].value.encoding.kind == .text }
+
     static func hasKeyed(_ value: GesPlanValue) -> Bool { keyed(value) || value.alternatives.contains(where: hasKeyed) }
 
     static func plan(_ layout: GesSchemaLayout) throws(GesGeneratorError) -> [GesPlanType] {

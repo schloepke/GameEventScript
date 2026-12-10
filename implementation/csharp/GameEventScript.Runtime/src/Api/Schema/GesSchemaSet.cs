@@ -966,7 +966,7 @@ internal sealed partial class GesFileScope
             var offset = origins[index] >= 0 ? origins[index] : field.Offset;
             if (!names.Add(field.Name)) throw Error(Code.DuplicateName, offset, $"'{field.Name}' is declared twice in '{declaration.Name}'.");
             if (field.Marker == GesSchemaFieldMarker.Key && index != 0)
-                throw Error(Code.InvalidKey, offset, "A key is the first field of a schema, an integer or a Tag with a set, without delta within or a union.");
+                throw Error(Code.InvalidKey, offset, "A key is the first field of a schema, an integer, a Tag or a Text, without delta within or a union.");
         }
 
         for (var index = 0; index < merged.Count; index++)
@@ -1025,7 +1025,7 @@ internal sealed partial class GesFileScope
             if (marker == GesSchemaFieldMarker.Key)
             {
                 if (!bare) marker = GesSchemaFieldMarker.None;
-                else if (index != 0) throw Error(Code.InvalidKey, entry.Offset, "A key is the first field of a schema, an integer or a Tag with a set, without delta within or a union.");
+                else if (index != 0) throw Error(Code.InvalidKey, entry.Offset, "A key is the first field of a schema, an integer, a Tag or a Text, without delta within or a union.");
             }
 
             if (throughOptional)
@@ -1291,9 +1291,9 @@ internal sealed partial class GesFileScope
         if (field.Marker == GesSchemaFieldMarker.Key)
         {
             var first = alternatives[0];
-            var keyable = first.Constraints.Integer || (first.Kind == GesSchemaTypeKind.Tag && first.Tags is not null);
+            var keyable = first.Constraints.Integer || first.Kind is GesSchemaTypeKind.Tag or GesSchemaTypeKind.Text;
             if (owner != GesSchemaKind.Schema || alternatives.Length != 1 || !keyable || first.Constraints.Delta is not null)
-                throw Error(Code.InvalidKey, field.Offset, "A key is the first field of a schema, an integer or a Tag with a set, without delta within or a union.");
+                throw Error(Code.InvalidKey, field.Offset, "A key is the first field of a schema, an integer, a Tag or a Text, without delta within or a union.");
         }
 
         if (field.Marker == GesSchemaFieldMarker.Optional && alternatives.Length > 1 && Array.Exists(alternatives, alternative => alternative.Kind == GesSchemaTypeKind.Nothing))

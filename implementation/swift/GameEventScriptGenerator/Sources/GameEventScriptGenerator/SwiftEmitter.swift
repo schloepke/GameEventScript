@@ -271,7 +271,7 @@ enum GesSwiftEmitter {
         methods(&code, type, access)
         if type.isClass && (type.kind == .schema || type.isItem) { sharingMembers(&code, type, stored) }
         let deltas = type.kind == .schema && !type.isItem
-        if deltas { sameHelpers(&code, type) }
+        if deltas { sameHelpers(&code, type, stored) }
         extras(&code, type, access, deltas, context.elements.contains(type.name))
         if context.values && !type.isItem { valueMembers(&code, type, access, context.holder, schemaSet: context.schemaSet, lenient: GesCSharpEmitter.lenient(type.layout, context.layout)) }
         for field in type.fields { try declarations(&code, field.value, access, context) }
@@ -496,11 +496,18 @@ enum GesSwiftEmitter {
                 code.line("/// - Throws: `GesWireError` when the data ends before the key does or holds an invalid key.")
                 code.open("\(access)static func readKey(from data: UnsafeRawBufferPointer) throws(GesWireError) -> \(typeName(key.value)) {")
                 code.line("var reader = GesBitReader(data: data)")
-                code.line("let paths = Self.__paths")
-                code.line("let at = 0")
-                code.line("var key: \(typeName(key.value)) = \(zero(key.value))")
-                read(&code, key.value, "key")
-                code.line("return key")
+                if GesSchemaPlanner.textKey(type) {
+                    // A Text key is a String, which reading it allocates.
+                    code.line("var key: [UInt8] = []")
+                    code.line("try Self.__readKey(&reader, &key, Self.__paths, 0)")
+                    code.line("return String(decoding: key, as: UTF8.self)")
+                } else {
+                    code.line("let paths = Self.__paths")
+                    code.line("let at = 0")
+                    code.line("var key: \(typeName(key.value)) = \(zero(key.value))")
+                    read(&code, key.value, "key")
+                    code.line("return key")
+                }
                 code.close()
             }
         }

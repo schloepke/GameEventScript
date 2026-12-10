@@ -176,7 +176,9 @@ public static class GesSchemaValues
     /// <summary>Reads the key of an encoded record without decoding the rest.</summary>
     /// <param name="schema">The bound schema, which has a key.</param>
     /// <param name="data">The data.</param>
-    /// <returns>The key as an Int64, or the tag index of a Tag key.</returns>
+    /// <returns>The key as an Int64, or the tag index of a Tag key with a set.</returns>
+    /// <exception cref="GesWireException"><c>wire.typeMismatch</c> for a Text key or a Tag key without a set, which is read
+    /// like its field with <see cref="GesSchemaReader.ReadText(GesSchemaField, Span{byte})"/>.</exception>
     public static long ReadKey(GesBoundSchema schema, ReadOnlySpan<byte> data) => new GesSchemaReader(schema, data).ReadKey();
 
     /// <summary>

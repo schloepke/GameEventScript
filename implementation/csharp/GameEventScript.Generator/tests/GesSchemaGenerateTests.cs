@@ -343,6 +343,28 @@ public sealed class GesSchemaGenerateTests
     }
 
     [TestMethod]
+    public void TextKeysCompareByTheirBytes()
+    {
+        const string source = "schema :Item as {\n  name: :Text max 7 key\n}\nschema :Unit as {\n  name: :Tag max 7 key\n}\n"
+            + "schema :K as {\n  items: :List(:Item) max 4\n}\n";
+        var set = GesSchemaSet.Parse(source);
+        var csharp = GesSchemaGenerator.Generate(set, ["K", "Unit"], new GesSchemaParameters(), new GesSchemaGenerateOptions());
+        StringAssert.Contains(csharp, "internal ReadOnlySpan<byte> __Key(string[] paths, int at)");
+        StringAssert.Contains(csharp, "public static string ReadKey(ReadOnlySpan<byte> data)");
+        StringAssert.Contains(csharp, "if (position > 0 && order.SequenceCompareTo(previous) <= 0) return false;");
+        StringAssert.Contains(csharp, "var keyCount = global::Item.__ReadKey(ref reader, ref __keyA0, paths, at + 2);");
+        StringAssert.Contains(csharp, "if (!key.SequenceEqual(baseline.__Key(paths, at))) throw new GesWireException(GesWireException.KeyMismatch, paths[0]);");
+        StringAssert.Contains(csharp, "if (!GesWireRules.IsTagName(text)) throw new GesWireException(GesWireException.InvalidTag, paths[at + 0]);");
+        Assert.IsFalse(csharp.Contains("__KeyOrder", StringComparison.Ordinal));
+        var swift = GesSchemaGenerator.Generate(set, ["K", "Unit"], new GesSchemaParameters(), new GesSchemaGenerateOptions { Language = GesSchemaLanguage.Swift });
+        StringAssert.Contains(swift, "static func __compareKeys(_ a: [UInt8], _ b: [UInt8]) -> Int {");
+        StringAssert.Contains(swift, "public static func readKey(from data: UnsafeRawBufferPointer) throws(GesWireError) -> String {");
+        StringAssert.Contains(swift, "if item > 0 && Item.__compareKeys(self.__keyA0, self.__keyB0) <= 0 {");
+        StringAssert.Contains(swift, "@exclusivity(unchecked) private var __keyA0: [UInt8] = []");
+        Assert.IsFalse(swift.Contains("__keyOrder", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
     public void ValuesEmbedTheSourcesAndParameters()
     {
         const string source = "parameter p: :Percentage\nparameter w: :Quantity(°)\nschema :S as {\n  a: :Percentage between 0% and p step 1%\n  b: :Quantity(°) between 0° and w\n}\nmessage M(a: :Boolean)\n";

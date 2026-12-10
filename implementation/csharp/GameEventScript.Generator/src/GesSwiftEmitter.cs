@@ -261,7 +261,7 @@ internal static partial class GesSwiftEmitter
         Methods(code, type, access);
         if (type.IsClass && (type.Kind == GesSchemaKind.Schema || type.IsItem)) Sharing(code, type, stored);
         var deltas = type.Kind == GesSchemaKind.Schema && !type.IsItem;
-        if (deltas) SameHelpers(code, type);
+        if (deltas) SameHelpers(code, type, stored);
         Extras(code, type, access, deltas, context.Elements.Contains(type.Name));
         if (context.Values && !type.IsItem) ValueMembers(code, type, access, context.Holder, context.SchemaSet, GesCSharpEmitter.Lenient(type.Layout, context.Layout));
         foreach (var field in type.Fields) Declarations(code, field.Value, access, context);
@@ -507,11 +507,22 @@ internal static partial class GesSwiftEmitter
                 code.Line("/// - Throws: `GesWireError` when the data ends before the key does or holds an invalid key.");
                 code.Open($"{access}static func readKey(from data: UnsafeRawBufferPointer) throws(GesWireError) -> {TypeName(key.Value)} {{");
                 code.Line("var reader = GesBitReader(data: data)");
-                code.Line("let paths = Self.__paths");
-                code.Line("let at = 0");
-                code.Line($"var key: {TypeName(key.Value)} = {Zero(key.Value)}");
-                Read(code, key.Value, "key");
-                code.Line("return key");
+                if (GesSchemaPlanner.TextKey(type))
+                {
+                    // A Text key is a String, which reading it allocates.
+                    code.Line("var key: [UInt8] = []");
+                    code.Line("try Self.__readKey(&reader, &key, Self.__paths, 0)");
+                    code.Line("return String(decoding: key, as: UTF8.self)");
+                }
+                else
+                {
+                    code.Line("let paths = Self.__paths");
+                    code.Line("let at = 0");
+                    code.Line($"var key: {TypeName(key.Value)} = {Zero(key.Value)}");
+                    Read(code, key.Value, "key");
+                    code.Line("return key");
+                }
+
                 code.Close();
             }
         }

@@ -19,6 +19,39 @@ internal static partial class GesCSharpEmitter
         code.Line($"internal static ulong __ReadKeyOrder(ref GesBitReader reader, string[] paths, int at) => __Read0(ref reader, paths, at){flip};");
     }
 
+    // A Text key or a Tag key without a set: its bytes, checked as a write checks them, and a static read of the key into storage
+    // that the caller keeps. Such keys compare by their UTF-8 bytes. The storage grows like a Text field's and is then reused,
+    // so that reads allocate nothing once it has grown; a stackalloc would need a small bound that a Text's maximum lacks.
+    private static void TextKeyHelpers(GesSchemaPlanner.Code code, GesPlanType type)
+    {
+        var key = type.Fields[0].Value;
+        var storage = "__" + key.Base;
+        var max = key.Encoding.MaxCount.ToString(CultureInfo.InvariantCulture);
+        code.Blank();
+        code.Line("internal ReadOnlySpan<byte> __Key(string[] paths, int at)");
+        code.Open("{");
+        code.Line($"var text = new ReadOnlySpan<byte>({storage}, 0, {storage}Length);");
+        code.Line($"if (text.Length > {max}) {Throw("TooLong", key)}");
+        code.Line(TextCheck(key));
+        code.Line("return text;");
+        code.Close();
+        code.Blank();
+        code.Line("internal static int __ReadKey(ref GesBitReader reader, ref byte[] storage, string[] paths, int at)");
+        code.Open("{");
+        code.Line($"var count = (int)reader.Read({key.Encoding.Width.ToString(CultureInfo.InvariantCulture)}, {Path(key)});");
+        code.Line($"if (count > {max}) {Throw("InvalidCount", key)}");
+        code.Line($"reader.Require(count * 8L, {Path(key)});");
+        code.Line($"if (storage.Length < count) global::System.Array.Resize(ref storage, global::System.Math.Max(count, global::System.Math.Min({max}, storage.Length * 2)));");
+        code.Line("var text = new Span<byte>(storage, 0, count);");
+        code.Line($"reader.ReadBytes(text, {Path(key)});");
+        code.Line(TextCheck(key));
+        code.Line("return count;");
+        code.Close();
+    }
+
+    private static string TextCheck(GesPlanValue value)
+        => value.Encoding.TagName ? $"if (!GesWireRules.IsTagName(text)) {Throw("InvalidTag", value)}" : $"if (!GesWireRules.IsValidUtf8(text)) {Throw("InvalidText", value)}";
+
     // The delta of a keyed list: unchanged, whole when the keys of one side do not ascend strictly, and otherwise its removed,
     // added and changed elements, each section a merge of both lists by key. Counts are set once a section is written.
     private static void KeyedHelpers(GesSchemaPlanner.Code code, GesPlanValue value, string owner, string global)
@@ -36,15 +69,26 @@ internal static partial class GesCSharpEmitter
         var pool = $"__{value.Base}Pool";
         var next = NextLevel(element);
         var depth = value.Depth.ToString(CultureInfo.InvariantCulture);
+        var text = encoding.TextKey;
+        var keyA = $"__keyA{node}";
+        var keyB = $"__keyB{node}";
+
+        if (text)
+        {
+            code.Blank();
+            code.Line("// The added key that a delta read compares and the one before it.");
+            code.Line($"private byte[] {keyA} = global::System.Array.Empty<byte>();");
+            code.Line($"private byte[] {keyB} = global::System.Array.Empty<byte>();");
+        }
 
         code.Blank();
         code.Line($"private static bool __Ascending{node}(List<{name}> list, string[] paths, int at)");
         code.Open("{");
-        code.Line("var previous = 0UL;");
+        code.Line(text ? "var previous = ReadOnlySpan<byte>.Empty;" : "var previous = 0UL;");
         code.Line("for (var position = 0; position < list.Count; position++)");
         code.Open("{");
-        code.Line($"var order = list[position].__KeyOrder(paths, {at});");
-        code.Line("if (position > 0 && order <= previous) return false;");
+        code.Line($"var order = list[position].{(text ? "__Key" : "__KeyOrder")}(paths, {at});");
+        code.Line(text ? "if (position > 0 && order.SequenceCompareTo(previous) <= 0) return false;" : "if (position > 0 && order <= previous) return false;");
         code.Line("previous = order;");
         code.Close();
         code.Line("return true;");
@@ -85,7 +129,7 @@ internal static partial class GesCSharpEmitter
         code.Line("var other = 0;");
         code.Line("for (var position = 0; position < held.Count; position++)");
         code.Open("{");
-        Match(code, "held", "list", at);
+        Match(code, "held", "list", at, text);
         code.Line("if (kept) continue;");
         code.Line($"writer.Write((ulong)position, {positionWidth});");
         code.Line("removed++;");
@@ -98,7 +142,7 @@ internal static partial class GesCSharpEmitter
         code.Line("other = 0;");
         code.Line("for (var position = 0; position < list.Count; position++)");
         code.Open("{");
-        Match(code, "list", "held", at);
+        Match(code, "list", "held", at, text);
         code.Line("if (kept) continue;");
         code.Line($"list[position].__WriteFields(ref writer, paths, {at}{next});");
         code.Line("added++;");
@@ -111,7 +155,7 @@ internal static partial class GesCSharpEmitter
         code.Line("other = 0;");
         code.Line("for (var position = 0; position < held.Count; position++)");
         code.Open("{");
-        Match(code, "held", "list", at);
+        Match(code, "held", "list", at, text);
         code.Line("if (!kept) continue;");
         code.Line("var start = writer.BitPosition;");
         code.Line($"writer.Write((ulong)position, {positionWidth});");
@@ -166,18 +210,40 @@ internal static partial class GesCSharpEmitter
         Count(code, value, "addedLeft", width, max);
         code.Line("var addedCursor = reader.BitPosition;");
         code.Line("var other = 0;");
-        code.Line("for (ulong item = 0, previous = 0; item < addedLeft; item++)");
-        code.Open("{");
-        code.Line("var start = reader.BitPosition;");
-        code.Line($"var order = {global}{name}.__ReadKeyOrder(ref reader, paths, {at});");
-        code.Line($"if (item > 0 && order <= previous) {Throw("InvalidDelta", value)}");
-        code.Line("previous = order;");
-        code.Line("for (; other < held.Count; other++)");
-        code.Open("{");
-        code.Line($"var next = held[other].__KeyOrder(paths, {at});");
-        code.Line($"if (next == order) {Throw("InvalidDelta", value)}");
-        code.Line("if (next > order) break;");
-        code.Close();
+        if (text)
+        {
+            // The key of each added element is read into one scratch array, which then holds the previous key.
+            code.Line("for (ulong item = 0, previousCount = 0; item < addedLeft; item++)");
+            code.Open("{");
+            code.Line("var start = reader.BitPosition;");
+            code.Line($"var keyCount = {global}{name}.__ReadKey(ref reader, ref {keyA}, paths, {at});");
+            code.Line($"var order = new ReadOnlySpan<byte>({keyA}, 0, keyCount);");
+            code.Line($"if (item > 0 && order.SequenceCompareTo(new ReadOnlySpan<byte>({keyB}, 0, (int)previousCount)) <= 0) {Throw("InvalidDelta", value)}");
+            code.Line("for (; other < held.Count; other++)");
+            code.Open("{");
+            code.Line($"var next = held[other].__Key(paths, {at}).SequenceCompareTo(order);");
+            code.Line($"if (next == 0) {Throw("InvalidDelta", value)}");
+            code.Line("if (next > 0) break;");
+            code.Close();
+            code.Line($"({keyA}, {keyB}) = ({keyB}, {keyA});");
+            code.Line("previousCount = (ulong)keyCount;");
+        }
+        else
+        {
+            code.Line("for (ulong item = 0, previous = 0; item < addedLeft; item++)");
+            code.Open("{");
+            code.Line("var start = reader.BitPosition;");
+            code.Line($"var order = {global}{name}.__ReadKeyOrder(ref reader, paths, {at});");
+            code.Line($"if (item > 0 && order <= previous) {Throw("InvalidDelta", value)}");
+            code.Line("previous = order;");
+            code.Line("for (; other < held.Count; other++)");
+            code.Open("{");
+            code.Line($"var next = held[other].__KeyOrder(paths, {at});");
+            code.Line($"if (next == order) {Throw("InvalidDelta", value)}");
+            code.Line("if (next > order) break;");
+            code.Close();
+        }
+
         code.Line("reader.Seek(start);");
         if (element.IsClass)
         {
@@ -200,19 +266,19 @@ internal static partial class GesCSharpEmitter
         code.Line("list.Clear();");
         code.Line($"var nextRemoved = __NextPosition(ref reader, ref removedCursor, ref removedLeft, {positionWidth}, {Path(value)});");
         code.Line($"var nextChanged = __NextPosition(ref reader, ref changedCursor, ref changedLeft, {positionWidth}, {Path(value)});");
-        code.Line("var addedOrder = 0UL;");
+        code.Line(text ? "var addedCount = 0;" : "var addedOrder = 0UL;");
         code.Line("if (addedLeft > 0)");
         code.Open("{");
         code.Line("reader.Seek(addedCursor);");
-        code.Line($"addedOrder = {global}{name}.__ReadKeyOrder(ref reader, paths, {at});");
+        code.Line(text ? $"addedCount = {global}{name}.__ReadKey(ref reader, ref {keyA}, paths, {at});" : $"addedOrder = {global}{name}.__ReadKeyOrder(ref reader, paths, {at});");
         code.Close();
         code.Line("for (var position = 0UL; position < baselineCount; position++)");
         code.Open("{");
         code.Line("var element = held[(int)position];");
-        code.Line($"var order = element.__KeyOrder(paths, {at});");
-        code.Line("while (addedLeft > 0 && addedOrder < order)");
+        code.Line($"var order = element.{(text ? "__Key" : "__KeyOrder")}(paths, {at});");
+        code.Line(text ? $"while (addedLeft > 0 && new ReadOnlySpan<byte>({keyA}, 0, addedCount).SequenceCompareTo(order) < 0)" : "while (addedLeft > 0 && addedOrder < order)");
         code.Open("{");
-        ReadAdded(code, value, name, at, pool, global);
+        ReadAdded(code, value, name, at, pool, global, text ? keyA : null);
         code.Close();
         code.Line("if (position == nextRemoved)");
         code.Open("{");
@@ -246,22 +312,33 @@ internal static partial class GesCSharpEmitter
         code.Line($"if (nextChanged != ulong.MaxValue) {Throw("InvalidDelta", value)}");
         code.Line("while (addedLeft > 0)");
         code.Open("{");
-        ReadAdded(code, value, name, at, pool, global);
+        ReadAdded(code, value, name, at, pool, global, text ? keyA : null);
         code.Close();
         code.Line("reader.Seek(changedCursor);");
         code.Close();
     }
 
     // Moves `other` to the first element of the other list whose key is not smaller, and tells whether it has the same key.
-    private static void Match(GesSchemaPlanner.Code code, string list, string otherList, string at)
+    private static void Match(GesSchemaPlanner.Code code, string list, string otherList, string at, bool text)
     {
-        code.Line($"var order = {list}[position].__KeyOrder(paths, {at});");
+        code.Line($"var order = {list}[position].{(text ? "__Key" : "__KeyOrder")}(paths, {at});");
         code.Line("var kept = false;");
         code.Line($"for (; other < {otherList}.Count; other++)");
         code.Open("{");
-        code.Line($"var next = {otherList}[other].__KeyOrder(paths, {at});");
-        code.Line("if (next < order) continue;");
-        code.Line("kept = next == order;");
+        if (text)
+        {
+            // A Text key compares by its UTF-8 bytes: the result's sign orders them, and 0 is the same key.
+            code.Line($"var next = {otherList}[other].__Key(paths, {at}).SequenceCompareTo(order);");
+            code.Line("if (next < 0) continue;");
+            code.Line("kept = next == 0;");
+        }
+        else
+        {
+            code.Line($"var next = {otherList}[other].__KeyOrder(paths, {at});");
+            code.Line("if (next < order) continue;");
+            code.Line("kept = next == order;");
+        }
+
         code.Line("break;");
         code.Close();
     }
@@ -285,14 +362,17 @@ internal static partial class GesCSharpEmitter
         code.Line($"var item = {pool}[list.Count];");
     }
 
-    private static void ReadAdded(GesSchemaPlanner.Code code, GesPlanValue value, string name, string at, string pool, string global)
+    // Reads the next added element into the list, then the key of the one after it: into scratch storage for a Text key.
+    private static void ReadAdded(GesSchemaPlanner.Code code, GesPlanValue value, string name, string at, string pool, string global, string? textKey)
     {
         Slot(code, value.Element!, name, pool);
         code.Line("reader.Seek(addedCursor);");
         code.Line($"item.__ReadFields(ref reader, paths, {at}{NextLevel(value.Element!)});");
         code.Line("addedCursor = reader.BitPosition;");
         code.Line("list.Add(item);");
-        code.Line($"if (--addedLeft > 0) addedOrder = {global}{name}.__ReadKeyOrder(ref reader, paths, {at});");
+        code.Line(textKey is not null
+            ? $"if (--addedLeft > 0) addedCount = {global}{name}.__ReadKey(ref reader, ref {textKey}, paths, {at});"
+            : $"if (--addedLeft > 0) addedOrder = {global}{name}.__ReadKeyOrder(ref reader, paths, {at});");
     }
 
     // The bit helpers of the keyed-list deltas of one type.

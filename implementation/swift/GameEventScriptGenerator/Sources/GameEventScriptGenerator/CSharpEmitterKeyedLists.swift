@@ -13,6 +13,39 @@ extension GesCSharpEmitter {
         code.line("internal static ulong __ReadKeyOrder(ref GesBitReader reader, string[] paths, int at) => __Read0(ref reader, paths, at)\(flip);")
     }
 
+    // A Text key or a Tag key without a set: its bytes, checked as a write checks them, and a static read of the key into storage
+    // that the caller keeps. Such keys compare by their UTF-8 bytes. The storage grows like a Text field's and is then reused,
+    // so that reads allocate nothing once it has grown; a stackalloc would need a small bound that a Text's maximum lacks.
+    static func textKeyHelpers(_ code: inout Code, _ type: GesPlanType) {
+        let key = type.fields[0].value
+        let storage = "__" + key.base
+        let max = String(key.encoding.maxCount)
+        code.blank()
+        code.line("internal ReadOnlySpan<byte> __Key(string[] paths, int at)")
+        code.open("{")
+        code.line("var text = new ReadOnlySpan<byte>(\(storage), 0, \(storage)Length);")
+        code.line("if (text.Length > \(max)) \(fail("TooLong", key))")
+        code.line(textCheck(key))
+        code.line("return text;")
+        code.close()
+        code.blank()
+        code.line("internal static int __ReadKey(ref GesBitReader reader, ref byte[] storage, string[] paths, int at)")
+        code.open("{")
+        code.line("var count = (int)reader.Read(\(key.encoding.width), \(path(key)));")
+        code.line("if (count > \(max)) \(fail("InvalidCount", key))")
+        code.line("reader.Require(count * 8L, \(path(key)));")
+        code.line("if (storage.Length < count) global::System.Array.Resize(ref storage, global::System.Math.Max(count, global::System.Math.Min(\(max), storage.Length * 2)));")
+        code.line("var text = new Span<byte>(storage, 0, count);")
+        code.line("reader.ReadBytes(text, \(path(key)));")
+        code.line(textCheck(key))
+        code.line("return count;")
+        code.close()
+    }
+
+    private static func textCheck(_ value: GesPlanValue) -> String {
+        value.encoding.tagName ? "if (!GesWireRules.IsTagName(text)) \(fail("InvalidTag", value))" : "if (!GesWireRules.IsValidUtf8(text)) \(fail("InvalidText", value))"
+    }
+
     // The delta of a keyed list: unchanged, whole when the keys of one side do not ascend strictly, and otherwise its removed,
     // added and changed elements, each section a merge of both lists by key. Counts are set once a section is written.
     static func keyedHelpers(_ code: inout Code, _ value: GesPlanValue, _ owner: String, _ global: String) {
@@ -28,15 +61,25 @@ extension GesCSharpEmitter {
         let max = String(encoding.maxCount)
         let pool = "__\(value.base)Pool"
         let next = nextLevel(element)
+        let text = encoding.textKey
+        let keyA = "__keyA\(node)"
+        let keyB = "__keyB\(node)"
+
+        if text {
+            code.blank()
+            code.line("// The added key that a delta read compares and the one before it.")
+            code.line("private byte[] \(keyA) = global::System.Array.Empty<byte>();")
+            code.line("private byte[] \(keyB) = global::System.Array.Empty<byte>();")
+        }
 
         code.blank()
         code.line("private static bool __Ascending\(node)(List<\(name)> list, string[] paths, int at)")
         code.open("{")
-        code.line("var previous = 0UL;")
+        code.line(text ? "var previous = ReadOnlySpan<byte>.Empty;" : "var previous = 0UL;")
         code.line("for (var position = 0; position < list.Count; position++)")
         code.open("{")
-        code.line("var order = list[position].__KeyOrder(paths, \(at));")
-        code.line("if (position > 0 && order <= previous) return false;")
+        code.line("var order = list[position].\(text ? "__Key" : "__KeyOrder")(paths, \(at));")
+        code.line(text ? "if (position > 0 && order.SequenceCompareTo(previous) <= 0) return false;" : "if (position > 0 && order <= previous) return false;")
         code.line("previous = order;")
         code.close()
         code.line("return true;")
@@ -75,7 +118,7 @@ extension GesCSharpEmitter {
         code.line("var other = 0;")
         code.line("for (var position = 0; position < held.Count; position++)")
         code.open("{")
-        match(&code, "held", "list", at)
+        match(&code, "held", "list", at, text)
         code.line("if (kept) continue;")
         code.line("writer.Write((ulong)position, \(positionWidth));")
         code.line("removed++;")
@@ -88,7 +131,7 @@ extension GesCSharpEmitter {
         code.line("other = 0;")
         code.line("for (var position = 0; position < list.Count; position++)")
         code.open("{")
-        match(&code, "list", "held", at)
+        match(&code, "list", "held", at, text)
         code.line("if (kept) continue;")
         code.line("list[position].__WriteFields(ref writer, paths, \(at)\(next));")
         code.line("added++;")
@@ -101,7 +144,7 @@ extension GesCSharpEmitter {
         code.line("other = 0;")
         code.line("for (var position = 0; position < held.Count; position++)")
         code.open("{")
-        match(&code, "held", "list", at)
+        match(&code, "held", "list", at, text)
         code.line("if (!kept) continue;")
         code.line("var start = writer.BitPosition;")
         code.line("writer.Write((ulong)position, \(positionWidth));")
@@ -154,18 +197,37 @@ extension GesCSharpEmitter {
         count(&code, value, "addedLeft", width, max)
         code.line("var addedCursor = reader.BitPosition;")
         code.line("var other = 0;")
-        code.line("for (ulong item = 0, previous = 0; item < addedLeft; item++)")
-        code.open("{")
-        code.line("var start = reader.BitPosition;")
-        code.line("var order = \(global)\(name).__ReadKeyOrder(ref reader, paths, \(at));")
-        code.line("if (item > 0 && order <= previous) \(fail("InvalidDelta", value))")
-        code.line("previous = order;")
-        code.line("for (; other < held.Count; other++)")
-        code.open("{")
-        code.line("var next = held[other].__KeyOrder(paths, \(at));")
-        code.line("if (next == order) \(fail("InvalidDelta", value))")
-        code.line("if (next > order) break;")
-        code.close()
+        if text {
+            // The key of each added element is read into one scratch array, which then holds the previous key.
+            code.line("for (ulong item = 0, previousCount = 0; item < addedLeft; item++)")
+            code.open("{")
+            code.line("var start = reader.BitPosition;")
+            code.line("var keyCount = \(global)\(name).__ReadKey(ref reader, ref \(keyA), paths, \(at));")
+            code.line("var order = new ReadOnlySpan<byte>(\(keyA), 0, keyCount);")
+            code.line("if (item > 0 && order.SequenceCompareTo(new ReadOnlySpan<byte>(\(keyB), 0, (int)previousCount)) <= 0) \(fail("InvalidDelta", value))")
+            code.line("for (; other < held.Count; other++)")
+            code.open("{")
+            code.line("var next = held[other].__Key(paths, \(at)).SequenceCompareTo(order);")
+            code.line("if (next == 0) \(fail("InvalidDelta", value))")
+            code.line("if (next > 0) break;")
+            code.close()
+            code.line("(\(keyA), \(keyB)) = (\(keyB), \(keyA));")
+            code.line("previousCount = (ulong)keyCount;")
+        } else {
+            code.line("for (ulong item = 0, previous = 0; item < addedLeft; item++)")
+            code.open("{")
+            code.line("var start = reader.BitPosition;")
+            code.line("var order = \(global)\(name).__ReadKeyOrder(ref reader, paths, \(at));")
+            code.line("if (item > 0 && order <= previous) \(fail("InvalidDelta", value))")
+            code.line("previous = order;")
+            code.line("for (; other < held.Count; other++)")
+            code.open("{")
+            code.line("var next = held[other].__KeyOrder(paths, \(at));")
+            code.line("if (next == order) \(fail("InvalidDelta", value))")
+            code.line("if (next > order) break;")
+            code.close()
+        }
+
         code.line("reader.Seek(start);")
         if element.isClass {
             code.line("if (\(pool).Count == 0) \(pool).Add(new \(name)());")
@@ -185,19 +247,19 @@ extension GesCSharpEmitter {
         code.line("list.Clear();")
         code.line("var nextRemoved = __NextPosition(ref reader, ref removedCursor, ref removedLeft, \(positionWidth), \(path(value)));")
         code.line("var nextChanged = __NextPosition(ref reader, ref changedCursor, ref changedLeft, \(positionWidth), \(path(value)));")
-        code.line("var addedOrder = 0UL;")
+        code.line(text ? "var addedCount = 0;" : "var addedOrder = 0UL;")
         code.line("if (addedLeft > 0)")
         code.open("{")
         code.line("reader.Seek(addedCursor);")
-        code.line("addedOrder = \(global)\(name).__ReadKeyOrder(ref reader, paths, \(at));")
+        code.line(text ? "addedCount = \(global)\(name).__ReadKey(ref reader, ref \(keyA), paths, \(at));" : "addedOrder = \(global)\(name).__ReadKeyOrder(ref reader, paths, \(at));")
         code.close()
         code.line("for (var position = 0UL; position < baselineCount; position++)")
         code.open("{")
         code.line("var element = held[(int)position];")
-        code.line("var order = element.__KeyOrder(paths, \(at));")
-        code.line("while (addedLeft > 0 && addedOrder < order)")
+        code.line("var order = element.\(text ? "__Key" : "__KeyOrder")(paths, \(at));")
+        code.line(text ? "while (addedLeft > 0 && new ReadOnlySpan<byte>(\(keyA), 0, addedCount).SequenceCompareTo(order) < 0)" : "while (addedLeft > 0 && addedOrder < order)")
         code.open("{")
-        readAdded(&code, value, name, at, pool, global)
+        readAdded(&code, value, name, at, pool, global, text ? keyA : nil)
         code.close()
         code.line("if (position == nextRemoved)")
         code.open("{")
@@ -231,21 +293,29 @@ extension GesCSharpEmitter {
         code.line("if (nextChanged != ulong.MaxValue) \(fail("InvalidDelta", value))")
         code.line("while (addedLeft > 0)")
         code.open("{")
-        readAdded(&code, value, name, at, pool, global)
+        readAdded(&code, value, name, at, pool, global, text ? keyA : nil)
         code.close()
         code.line("reader.Seek(changedCursor);")
         code.close()
     }
 
     // Moves `other` to the first element of the other list whose key is not smaller, and tells whether it has the same key.
-    private static func match(_ code: inout Code, _ list: String, _ otherList: String, _ at: String) {
-        code.line("var order = \(list)[position].__KeyOrder(paths, \(at));")
+    private static func match(_ code: inout Code, _ list: String, _ otherList: String, _ at: String, _ text: Bool) {
+        code.line("var order = \(list)[position].\(text ? "__Key" : "__KeyOrder")(paths, \(at));")
         code.line("var kept = false;")
         code.line("for (; other < \(otherList).Count; other++)")
         code.open("{")
-        code.line("var next = \(otherList)[other].__KeyOrder(paths, \(at));")
-        code.line("if (next < order) continue;")
-        code.line("kept = next == order;")
+        if text {
+            // A Text key compares by its UTF-8 bytes: the result's sign orders them, and 0 is the same key.
+            code.line("var next = \(otherList)[other].__Key(paths, \(at)).SequenceCompareTo(order);")
+            code.line("if (next < 0) continue;")
+            code.line("kept = next == 0;")
+        } else {
+            code.line("var next = \(otherList)[other].__KeyOrder(paths, \(at));")
+            code.line("if (next < order) continue;")
+            code.line("kept = next == order;")
+        }
+
         code.line("break;")
         code.close()
     }
@@ -265,13 +335,18 @@ extension GesCSharpEmitter {
         code.line("var item = \(pool)[list.Count];")
     }
 
-    private static func readAdded(_ code: inout Code, _ value: GesPlanValue, _ name: String, _ at: String, _ pool: String, _ global: String) {
+    // Reads the next added element into the list, then the key of the one after it: into scratch storage for a Text key.
+    private static func readAdded(_ code: inout Code, _ value: GesPlanValue, _ name: String, _ at: String, _ pool: String, _ global: String, _ textKey: String?) {
         slot(&code, value.element!, name, pool)
         code.line("reader.Seek(addedCursor);")
         code.line("item.__ReadFields(ref reader, paths, \(at)\(nextLevel(value.element!)));")
         code.line("addedCursor = reader.BitPosition;")
         code.line("list.Add(item);")
-        code.line("if (--addedLeft > 0) addedOrder = \(global)\(name).__ReadKeyOrder(ref reader, paths, \(at));")
+        if let textKey {
+            code.line("if (--addedLeft > 0) addedCount = \(global)\(name).__ReadKey(ref reader, ref \(textKey), paths, \(at));")
+        } else {
+            code.line("if (--addedLeft > 0) addedOrder = \(global)\(name).__ReadKeyOrder(ref reader, paths, \(at));")
+        }
     }
 
     // The bit helpers of the keyed-list deltas of one type.

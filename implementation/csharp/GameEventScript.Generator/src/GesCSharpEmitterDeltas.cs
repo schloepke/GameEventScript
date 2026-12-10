@@ -108,7 +108,8 @@ internal static partial class GesCSharpEmitter
         code.Line("/// <summary>Replaces every quantized value by the value its index decodes to, which a receiver reads.</summary>");
         code.Line("/// <exception cref=\"GesWireException\">A quantized value lies outside its range.</exception>");
         code.Line("public void Quantize() => __Quantize(__paths, 0);");
-        if (element) KeyOrder(code, type, self);
+        if (GesSchemaPlanner.TextKey(type)) TextKeyHelpers(code, type);
+        else if (element) KeyOrder(code, type, self);
         if (deltas) Deltas(code, type, self, parameter);
     }
 
@@ -587,7 +588,17 @@ internal static partial class GesCSharpEmitter
         code.Open("{");
         code.Line("var writer = new GesBitWriter(buffer);");
         var body = new List<string>();
-        if (key is not null)
+        if (key is not null && GesSchemaPlanner.TextKey(type))
+        {
+            // A Text key compares and is written as its UTF-8 bytes.
+            body.Add("var paths = __paths;");
+            body.Add("const int at = 0;");
+            body.Add("var key = __Key(paths, at);");
+            body.Add("if (!key.SequenceEqual(baseline.__Key(paths, at))) throw new GesWireException(GesWireException.KeyMismatch, paths[0]);");
+            body.Add($"writer.Write((ulong)key.Length, {key.Value.Encoding.Width.ToString(CultureInfo.InvariantCulture)});");
+            body.Add("writer.WriteBytes(key);");
+        }
+        else if (key is not null)
         {
             body.Add("var paths = __paths;");
             body.Add("const int at = 0;");
@@ -658,7 +669,14 @@ internal static partial class GesCSharpEmitter
         }
 
         code.Line("var reader = new GesBitReader(data, byteLimit);");
-        if (key is not null)
+        if (key is not null && GesSchemaPlanner.TextKey(type))
+        {
+            code.Line("var paths = __paths;");
+            code.Line("const int at = 0;");
+            code.Line($"var count = __ReadKey(ref reader, ref __{key.Base}, paths, at);");
+            code.Line($"if (!new ReadOnlySpan<byte>(__{key.Base}, 0, count).SequenceEqual(baseline.__Key(paths, at))) throw new GesWireException(GesWireException.InvalidDelta, paths[0]);");
+        }
+        else if (key is not null)
         {
             code.Line("var paths = __paths;");
             code.Line("const int at = 0;");
@@ -739,7 +757,8 @@ internal static partial class GesCSharpEmitter
             code.Close();
 
             // Without a change bit the key equals the baseline's: the caller has compared it, or it identifies a list element.
-            if (field.Key) code.Line($"else {field.Base} = __Value0(__Wire0(baseline.{field.Base}, paths, at));");
+            if (field.Key && field.Value.Encoding.Kind == GesLayoutKind.Text) code.Line($"else Set{field.Base}Utf8(baseline.__Key(paths, at));");
+            else if (field.Key) code.Line($"else {field.Base} = __Value0(__Wire0(baseline.{field.Base}, paths, at));");
         }
 
         code.Line("return changed;");

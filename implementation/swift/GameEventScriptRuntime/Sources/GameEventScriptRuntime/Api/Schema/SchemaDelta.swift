@@ -76,6 +76,13 @@ public enum GesSchemaDelta {
     }
 }
 
+// A key of a keyed list where it was read: the sort value of a scalar key, or the first bit and count of a Text key's bytes.
+private struct GesSchemaKeyMark {
+    var order: UInt64
+    var bytes: Int
+    var count: Int
+}
+
 // What the encoder and decoder share: one schema's nodes, read in the full encoding.
 private struct GesSchemaFullCopy {
     let nodes: [GesSchemaNode]
@@ -143,7 +150,7 @@ private struct GesSchemaFullCopy {
     }
 
     // The bytes need not start at a byte boundary, so they are checked as they pass, without a buffer.
-    private func fullText(_ source: inout GesSchemaReader, _ index: Int, _ target: inout GesSchemaWriter, write: Bool) throws(GesWireError) {
+    func fullText(_ source: inout GesSchemaReader, _ index: Int, _ target: inout GesSchemaWriter, write: Bool) throws(GesWireError) {
         let node = nodes[index]
         let count = node.fixed ? UInt64(node.maxCount) : try source.getBits(node.width, index)
         if count > UInt64(node.maxCount) { throw GesWireError(GesWireError.invalidCount, path(index)) }
@@ -174,6 +181,76 @@ private struct GesSchemaFullCopy {
         return key.kind == .integer && !key.hasRange ? value ^ (UInt64(1) << 63) : value
     }
 
+    // Reads, validates and, when asked, writes a key of a keyed list.
+    func readKey(_ source: inout GesSchemaReader, _ key: Int, _ target: inout GesSchemaWriter, write: Bool) throws(GesWireError) -> GesSchemaKeyMark {
+        let node = nodes[key]
+        if node.kind != .text {
+            let value = try wire(&source, key)
+            if write { try target.putBits(value, node.width) }
+            return GesSchemaKeyMark(order: keyOrder(key, value), bytes: 0, count: 0)
+        }
+        let bytes = source.bitPosition + (node.fixed ? 0 : node.width)
+        try fullText(&source, key, &target, write: write)
+        return GesSchemaKeyMark(order: 0, bytes: bytes, count: (source.bitPosition - bytes) / 8)
+    }
+
+    // Compares two keys of one reader: scalars by their sort value, Text by its UTF-8 bytes, which is Unicode scalar order,
+    // a prefix first. The reader keeps its position.
+    func compareKeys(_ key: Int, _ source: inout GesSchemaReader, _ first: GesSchemaKeyMark, _ second: GesSchemaKeyMark) throws(GesWireError) -> Int {
+        if nodes[key].kind != .text { return first.order < second.order ? -1 : first.order > second.order ? 1 : 0 }
+        let at = source.bitPosition
+        defer { source.seek(at) }
+        var index = 0
+        while index < min(first.count, second.count) {
+            source.seek(first.bytes + index * 8)
+            let left = try source.getBits(8, key)
+            source.seek(second.bytes + index * 8)
+            let right = try source.getBits(8, key)
+            if left != right { return left < right ? -1 : 1 }
+            index += 1
+        }
+        return first.count < second.count ? -1 : first.count > second.count ? 1 : 0
+    }
+
+    // Compares two keys of two readers, as above; both keep their positions.
+    func compareKeys(_ key: Int, _ first: inout GesSchemaReader, _ a: GesSchemaKeyMark, _ second: inout GesSchemaReader, _ b: GesSchemaKeyMark) throws(GesWireError) -> Int {
+        if nodes[key].kind != .text { return a.order < b.order ? -1 : a.order > b.order ? 1 : 0 }
+        let firstAt = first.bitPosition
+        let secondAt = second.bitPosition
+        defer {
+            first.seek(firstAt)
+            second.seek(secondAt)
+        }
+        var index = 0
+        while index < min(a.count, b.count) {
+            first.seek(a.bytes + index * 8)
+            let left = try first.getBits(8, key)
+            second.seek(b.bytes + index * 8)
+            let right = try second.getBits(8, key)
+            if left != right { return left < right ? -1 : 1 }
+            index += 1
+        }
+        return a.count < b.count ? -1 : a.count > b.count ? 1 : 0
+    }
+
+    // Writes a key that was read from `source` again; `source` keeps its position.
+    func writeKey(_ key: Int, _ source: inout GesSchemaReader, _ mark: GesSchemaKeyMark, _ target: inout GesSchemaWriter) throws(GesWireError) {
+        let node = nodes[key]
+        if node.kind != .text {
+            try target.putBits(keyOrder(key, mark.order), node.width)
+            return
+        }
+        if !node.fixed { try target.putBits(UInt64(mark.count), node.width) }
+        let at = source.bitPosition
+        defer { source.seek(at) }
+        source.seek(mark.bytes)
+        var index = 0
+        while index < mark.count {
+            try target.putBits(try source.getBits(8, key), 8)
+            index += 1
+        }
+    }
+
     // A keyed list in its full encoding, validated and written only when asked for; returns whether its keys ascend strictly.
     func ascending(_ source: inout GesSchemaReader, _ index: Int, _ target: inout GesSchemaWriter, write: Bool) throws(GesWireError) -> Bool {
         let node = nodes[index]
@@ -181,14 +258,12 @@ private struct GesSchemaFullCopy {
         if count > UInt64(node.maxCount) { throw GesWireError(GesWireError.invalidCount, path(index)) }
         if write { try target.putBits(count, node.width) }
         var ascending = true
-        var previous: UInt64 = 0
+        var previous = GesSchemaKeyMark(order: 0, bytes: 0, count: 0)
         var item: UInt64 = 0
         while item < count {
-            let value = try wire(&source, index + 2)
-            if write { try target.putBits(value, nodes[index + 2].width) }
-            let order = keyOrder(index + 2, value)
-            if item > 0 && order <= previous { ascending = false }
-            previous = order
+            let mark = try readKey(&source, index + 2, &target, write: write)
+            if item > 0, try compareKeys(index + 2, &source, mark, previous) <= 0 { ascending = false }
+            previous = mark
             try rest(&source, index, &target, write: write)
             item += 1
         }
@@ -196,10 +271,10 @@ private struct GesSchemaFullCopy {
     }
 
     // Reads the next key of one list; returns whether it follows the previous one strictly.
-    func advance(_ source: inout GesSchemaReader, _ key: Int, _ order: inout UInt64) throws(GesWireError) -> Bool {
-        let next = keyOrder(key, try wire(&source, key))
-        let follows = next > order
-        order = next
+    func advance(_ source: inout GesSchemaReader, _ key: Int, _ mark: inout GesSchemaKeyMark, _ writer: inout GesSchemaWriter) throws(GesWireError) -> Bool {
+        let next = try readKey(&source, key, &writer, write: false)
+        let follows = try compareKeys(key, &source, next, mark) > 0
+        mark = next
         return follows
     }
 
@@ -344,9 +419,10 @@ private struct GesSchemaDeltaEncoder {
     mutating func run() throws(GesWireError) -> Int {
         var start = 0
         if full.nodes.first?.key == true {
-            let value = try full.wire(&record, 0)
-            if try value != full.wire(&baseline, 0) { throw GesWireError(GesWireError.keyMismatch, full.path(0)) }
-            try writer.putBits(value, full.nodes[0].width)
+            let value = try full.readKey(&record, 0, &writer, write: false)
+            let held = try full.readKey(&baseline, 0, &writer, write: false)
+            if try full.compareKeys(0, &record, value, &baseline, held) != 0 { throw GesWireError(GesWireError.keyMismatch, full.path(0)) }
+            try full.writeKey(0, &record, value, &writer)
             start = full.nodes[0].next
         }
         if packed {
@@ -524,7 +600,6 @@ private struct GesSchemaDeltaEncoder {
     private mutating func section(_ index: Int, _ recordStart: Int, _ baselineStart: Int, _ section: Section) throws(GesWireError) -> Bool {
         let node = full.nodes[index]
         let key = index + 2
-        let keyWidth = full.nodes[key].width
         record.seek(recordStart)
         baseline.seek(baselineStart)
         var recordLeft = try record.getBits(node.width, index)
@@ -536,13 +611,15 @@ private struct GesSchemaDeltaEncoder {
         var count: UInt64 = 0
         var position: UInt64 = 0
         var ascending = true
-        var recordOrder = recordLeft > 0 ? full.keyOrder(key, try full.wire(&record, key)) : 0
-        var baselineOrder = baselineCount > 0 ? full.keyOrder(key, try full.wire(&baseline, key)) : 0
+        let none = GesSchemaKeyMark(order: 0, bytes: 0, count: 0)
+        var recordKey = recordLeft > 0 ? try full.readKey(&record, key, &writer, write: false) : none
+        var baselineKey = baselineCount > 0 ? try full.readKey(&baseline, key, &writer, write: false) : none
         while recordLeft > 0 || position < baselineCount {
             let holdsRecord = recordLeft > 0
             let holdsBaseline = position < baselineCount
-            let useRecord = holdsRecord && (!holdsBaseline || recordOrder <= baselineOrder)
-            let useBaseline = holdsBaseline && (!holdsRecord || baselineOrder <= recordOrder)
+            let order = holdsRecord && holdsBaseline ? try full.compareKeys(key, &record, recordKey, &baseline, baselineKey) : 0
+            let useRecord = holdsRecord && (!holdsBaseline || order <= 0)
+            let useBaseline = holdsBaseline && (!holdsRecord || order >= 0)
             if useRecord && useBaseline {
                 if section == .changed {
                     let entry = writer.bitPosition
@@ -558,7 +635,7 @@ private struct GesSchemaDeltaEncoder {
                 }
             } else if useRecord {
                 if section == .added {
-                    try writer.putBits(full.keyOrder(key, recordOrder), keyWidth)
+                    try full.writeKey(key, &record, recordKey, &writer)
                     try full.copyRest(&record, index, &writer)
                     count += 1
                 } else {
@@ -573,11 +650,11 @@ private struct GesSchemaDeltaEncoder {
             }
             if useRecord {
                 recordLeft -= 1
-                if recordLeft > 0, !(try full.advance(&record, key, &recordOrder)) { ascending = false }
+                if recordLeft > 0, !(try full.advance(&record, key, &recordKey, &writer)) { ascending = false }
             }
             if useBaseline {
                 position += 1
-                if position < baselineCount, !(try full.advance(&baseline, key, &baselineOrder)) { ascending = false }
+                if position < baselineCount, !(try full.advance(&baseline, key, &baselineKey, &writer)) { ascending = false }
             }
         }
         var bit = 0
@@ -629,9 +706,10 @@ private struct GesSchemaDeltaDecoder {
     mutating func run() throws(GesWireError) -> GesSchemaDeltaDecoded {
         var start = 0
         if full.nodes.first?.key == true {
-            let value = try full.wire(&delta, 0)
-            if try value != full.wire(&baseline, 0) { throw GesWireError(GesWireError.invalidDelta, full.path(0)) }
-            try writer.putBits(value, full.nodes[0].width)
+            let value = try full.readKey(&delta, 0, &writer, write: false)
+            let held = try full.readKey(&baseline, 0, &writer, write: false)
+            if try full.compareKeys(0, &delta, value, &baseline, held) != 0 { throw GesWireError(GesWireError.invalidDelta, full.path(0)) }
+            try full.writeKey(0, &delta, value, &writer)
             start = full.nodes[0].next
         }
         if packed {
@@ -784,7 +862,6 @@ private struct GesSchemaDeltaDecoder {
     private mutating func elementKeyedList(_ index: Int) throws(GesWireError) {
         let node = full.nodes[index]
         let key = index + 2
-        let keyWidth = full.nodes[key].width
         let invalid = GesWireError(GesWireError.invalidDelta, full.path(index))
         let baselineStart = baseline.bitPosition
         if !(try full.ascending(&baseline, index, &writer, write: false)) { throw invalid }
@@ -797,25 +874,27 @@ private struct GesSchemaDeltaDecoder {
         try positions(index, removedLeft, baselineCount)
         var addedLeft = try sectionCount(index)
         var addedCursor = delta.bitPosition
-        var previous: UInt64 = 0
+        let none = GesSchemaKeyMark(order: 0, bytes: 0, count: 0)
+        var previous = none
         var heldLeft = baselineCount
-        var heldOrder: UInt64 = 0
+        var heldKey = none
         var holds = false
         var item: UInt64 = 0
         while item < addedLeft {
-            let order = full.keyOrder(key, try full.wire(&delta, key))
-            if item > 0 && order <= previous { throw invalid }
-            previous = order
+            let added = try full.readKey(&delta, key, &writer, write: false)
+            if item > 0, try full.compareKeys(key, &delta, added, previous) <= 0 { throw invalid }
+            previous = added
             while true {
                 if !holds {
                     if heldLeft == 0 { break }
-                    heldOrder = full.keyOrder(key, try full.wire(&baseline, key))
+                    heldKey = try full.readKey(&baseline, key, &writer, write: false)
                     try full.skipRest(&baseline, index)
                     heldLeft -= 1
                     holds = true
                 }
-                if heldOrder == order { throw invalid }
-                if heldOrder > order { break }
+                let order = try full.compareKeys(key, &baseline, heldKey, &delta, added)
+                if order == 0 { throw invalid }
+                if order > 0 { break }
                 holds = false
             }
             try full.rest(&delta, index, &writer, write: false)
@@ -833,18 +912,17 @@ private struct GesSchemaDeltaDecoder {
 
         var nextRemoved = try nextPosition(index, &removedCursor, &removedLeft)
         var nextChanged = try nextPosition(index, &changedCursor, &changedLeft)
-        var addedKey: UInt64 = addedLeft > 0 ? try self.addedKey(key, &addedCursor) : 0
+        var addedKey = addedLeft > 0 ? try self.addedKey(key, &addedCursor) : none
         var position: UInt64 = 0
         while position < baselineCount {
-            let held = try full.wire(&baseline, key)
-            let order = full.keyOrder(key, held)
-            while addedLeft > 0 && full.keyOrder(key, addedKey) < order { try writeAdded(index, &addedCursor, &addedLeft, &addedKey) }
+            let held = try full.readKey(&baseline, key, &writer, write: false)
+            while addedLeft > 0, try full.compareKeys(key, &delta, addedKey, &baseline, held) < 0 { try writeAdded(index, &addedCursor, &addedLeft, &addedKey) }
             if position == nextRemoved {
                 if position == nextChanged { throw invalid }
                 try full.skipRest(&baseline, index)
                 nextRemoved = try nextPosition(index, &removedCursor, &removedLeft)
             } else if position == nextChanged {
-                try writer.putBits(held, keyWidth)
+                try full.writeKey(key, &baseline, held, &writer)
                 delta.seek(changedCursor)
                 if !(try group(full.nodes[key].next, full.nodes[index + 1].next, full.nodes[index + 1].childCount - 1, index + 1)) {
                     throw GesWireError(GesWireError.invalidDelta, full.path(index + 1))
@@ -854,7 +932,7 @@ private struct GesSchemaDeltaDecoder {
                 nextChanged = try nextPosition(index, &changedCursor, &changedLeft)
                 if nextChanged <= before { throw invalid }
             } else {
-                try writer.putBits(held, keyWidth)
+                try full.writeKey(key, &baseline, held, &writer)
                 try full.copyRest(&baseline, index, &writer)
             }
             position += 1
@@ -876,15 +954,15 @@ private struct GesSchemaDeltaDecoder {
         return position
     }
 
-    private mutating func addedKey(_ key: Int, _ cursor: inout Int) throws(GesWireError) -> UInt64 {
+    private mutating func addedKey(_ key: Int, _ cursor: inout Int) throws(GesWireError) -> GesSchemaKeyMark {
         delta.seek(cursor)
-        let value = try full.wire(&delta, key)
+        let mark = try full.readKey(&delta, key, &writer, write: false)
         cursor = delta.bitPosition
-        return value
+        return mark
     }
 
-    private mutating func writeAdded(_ index: Int, _ cursor: inout Int, _ left: inout UInt64, _ key: inout UInt64) throws(GesWireError) {
-        try writer.putBits(key, full.nodes[index + 2].width)
+    private mutating func writeAdded(_ index: Int, _ cursor: inout Int, _ left: inout UInt64, _ key: inout GesSchemaKeyMark) throws(GesWireError) {
+        try full.writeKey(index + 2, &delta, key, &writer)
         delta.seek(cursor)
         try full.copyRest(&delta, index, &writer)
         cursor = delta.bitPosition

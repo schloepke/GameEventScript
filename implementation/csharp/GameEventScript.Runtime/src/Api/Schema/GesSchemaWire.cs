@@ -417,8 +417,9 @@ public ref struct GesSchemaReader
         return (int)index;
     }
 
-    /// <summary>Reads the key, which comes first, before the caller chooses a baseline.</summary>
-    /// <returns>The key as an Int64, or the tag index of a Tag key.</returns>
+    /// <summary>Reads the key, which comes first, before the caller chooses a baseline. A Text key, and a Tag key without a set,
+    /// is read like its field, with <see cref="ReadText(GesSchemaField, Span{byte})"/>; this method throws <c>wire.typeMismatch</c> for it.</summary>
+    /// <returns>The key as an Int64, or the tag index of a Tag key with a set.</returns>
     public long ReadKey()
     {
         if (_cursor != 0 || _nodes.Length == 0 || !_nodes[0].Key) throw new GesWireException(GesWireException.FieldOrder, "");

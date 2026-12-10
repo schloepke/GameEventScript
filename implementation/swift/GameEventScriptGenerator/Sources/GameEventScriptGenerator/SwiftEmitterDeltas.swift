@@ -87,7 +87,11 @@ extension GesSwiftEmitter {
         code.open("\(access)\(mutating)func quantize() throws(GesWireError) {")
         code.line("try __quantize(Self.__paths, 0)")
         code.close()
-        if element { keyOrder(&code, type) }
+        if GesSchemaPlanner.textKey(type) {
+            textKeyHelpers(&code, type)
+        } else if element {
+            keyOrder(&code, type)
+        }
         if deltas { self.deltas(&code, type, access, mutating) }
     }
 
@@ -467,7 +471,14 @@ extension GesSwiftEmitter {
         code.open("\(access)func writeDelta(against baseline: \(type.name), into buffer: UnsafeMutableRawBufferPointer) throws(GesWireError) -> Int {")
         code.line("var writer = GesBitWriter(into: buffer)")
         var body: [String] = []
-        if let key {
+        if let key, GesSchemaPlanner.textKey(type) {
+            // A Text key compares and is written as its UTF-8 bytes.
+            body.append("let paths = Self.__paths")
+            body.append("let key = try self.__key(paths, 0)")
+            body.append("if try key != baseline.__key(paths, 0) { throw GesWireError(code: GesWireError.keyMismatch, path: paths[0]) }")
+            body.append("try writer.write(UInt64(key.count), width: \(key.value.encoding.width))")
+            body.append("try writer.writeBytes(key)")
+        } else if let key {
             body.append("let paths = Self.__paths")
             body.append("let key = try Self.__wire0(\(target(key.base)), paths, 0)")
             body.append("if try key != Self.__wire0(\(other("baseline", key.base)), paths, 0) { throw GesWireError(code: GesWireError.keyMismatch, path: paths[0]) }")
@@ -518,7 +529,12 @@ extension GesSwiftEmitter {
             code.line("#endif")
         }
         code.line("var reader = GesBitReader(data: data, byteLimit: byteLimit)")
-        if let key {
+        if let key, GesSchemaPlanner.textKey(type) {
+            let bytes = storage(key.value, "self")
+            code.line("let paths = Self.__paths")
+            code.line("try Self.__readKey(&reader, &\(bytes), paths, 0)")
+            code.line("if try \(bytes) != baseline.__key(paths, 0) { throw GesWireError(code: GesWireError.invalidDelta, path: paths[0]) }")
+        } else if let key {
             code.line("let paths = Self.__paths")
             code.line("let key = try Self.__read0(&reader, paths, 0)")
             code.line("if try key != Self.__wire0(\(other("baseline", key.base)), paths, 0) { throw GesWireError(code: GesWireError.invalidDelta, path: paths[0]) }")
@@ -603,7 +619,13 @@ extension GesSwiftEmitter {
             }
             // Without a change bit the key equals the baseline's: the caller has compared it, or it identifies a list element.
             code.close("} else {")
-            code.line("    \(target(field.base)) = Self.__value0(try Self.__wire0(\(other("baseline", field.base)), paths, at))")
+            if field.value.encoding.kind == .text {
+                let bytes = storage(field.value, "self")
+                code.line("    \(bytes).removeAll(keepingCapacity: true)")
+                code.line("    try \(bytes).append(contentsOf: baseline.__key(paths, at))")
+            } else {
+                code.line("    \(target(field.base)) = Self.__value0(try Self.__wire0(\(other("baseline", field.base)), paths, at))")
+            }
             code.line("}")
         }
         code.line("return changed")
@@ -888,9 +910,9 @@ extension GesSwiftEmitter {
         }
     }
 
-    static func sameHelpers(_ code: inout Code, _ type: GesPlanType) {
+    static func sameHelpers(_ code: inout Code, _ type: GesPlanType, _ stored: String) {
         for field in type.fields { sameHelper(&code, field.value, type.name) }
-        for field in type.fields { keyedHelpers(&code, field.value, type.name) }
+        for field in type.fields { keyedHelpers(&code, field.value, type.name, stored) }
         if type.fields.contains(where: { GesSchemaPlanner.hasKeyed($0.value) }) { keyedStatics(&code) }
     }
 

@@ -67,13 +67,13 @@ extension ViewsModel {
         var event: GesMessageSignature
 
         /// `events: :HandlerSet`.
-        var events: [GesMessageSignature]
+        var events: GesHandlerSet
 
         /// `held: value of kind`.
         var held: GesDataValue
 
         /// Creates a record from its fields; an absent value defaults to nil, a list to empty and a field with a default to it.
-        init(kind: GesTypeReference, event: GesMessageSignature, events: [GesMessageSignature] = [], held: GesDataValue = .nothing) {
+        init(kind: GesTypeReference, event: GesMessageSignature, events: GesHandlerSet = .empty, held: GesDataValue = .nothing) {
             self.kind = kind
             self.event = event
             self.events = events
@@ -227,7 +227,7 @@ extension ViewsModel {
         var source: GesTypeReference
 
         /// `actions: :HandlerSet optional`.
-        var actions: [GesMessageSignature]?
+        var actions: GesHandlerSet?
 
         /// `state: :List(:UI_Variable) max 16 optional`.
         var state: [UI_Variable]?
@@ -236,7 +236,7 @@ extension ViewsModel {
         var body: UI_Node
 
         /// Creates a record from its fields; an absent value defaults to nil, a list to empty and a field with a default to it.
-        init(source: GesTypeReference, actions: [GesMessageSignature]? = nil, state: [UI_Variable]? = nil, body: UI_Node) {
+        init(source: GesTypeReference, actions: GesHandlerSet? = nil, state: [UI_Variable]? = nil, body: UI_Node) {
             self.source = source
             self.actions = actions
             self.state = state
@@ -458,7 +458,7 @@ extension ViewsModel {
                 switch name {
                 case "kind": .type(record.kind)
                 case "event": .handler(record.event)
-                case "events": (try! GesValue.handlerSet(record.events))
+                case "events": record.events.toValue()
                 case "held": record.held.toValue()
                 case "fields": .map(keys: Self.names, values: [try field("kind")!, try field("event")!, try field("events")!, try field("held")!])
                 default: nil
@@ -475,7 +475,7 @@ extension ViewsModel {
                     let fields = call.arguments[0].asMap, __GesModels4f315fed5fcced65.known(fields, UI_BindingValue.names),
                     let kind = (fields.get("kind") ?? .nothing).typeReference,
                     let event = (fields.get("event") ?? .nothing).signatureValue,
-                    let events = (fields.get("events") ?? .nothing).handlerSetValue,
+                    let events = GesHandlerSet(value: fields.get("events") ?? .nothing),
                     let held = GesDataValue(value: fields.get("held") ?? .nothing)
                 else {
                     call.setNothing()
@@ -592,7 +592,7 @@ extension ViewsModel {
             func field(_ name: String) throws -> GesValue? {
                 switch name {
                 case "source": .type(record.source)
-                case "actions": __GesModels4f315fed5fcced65.present(record.actions, { (try! GesValue.handlerSet($0)) })
+                case "actions": __GesModels4f315fed5fcced65.present(record.actions, { $0.toValue() })
                 case "state": __GesModels4f315fed5fcced65.present(record.state, { .list($0.map { $0.externalValue() }) })
                 case "body": record.body.externalValue()
                 case "fields": .map(keys: Self.names, values: [try field("source")!, try field("actions")!, try field("state")!, try field("body")!])
@@ -609,7 +609,7 @@ extension ViewsModel {
                 guard
                     let fields = call.arguments[0].asMap, __GesModels4f315fed5fcced65.known(fields, UI_ViewValue.names),
                     let source = (fields.get("source") ?? .nothing).typeReference,
-                    let actions = __GesModels4f315fed5fcced65.optional(fields.get("actions") ?? .nothing, { ($0).handlerSetValue }),
+                    let actions = __GesModels4f315fed5fcced65.optional(fields.get("actions") ?? .nothing, { GesHandlerSet(value: $0) }),
                     let state = __GesModels4f315fed5fcced65.optional(fields.get("state") ?? .nothing, { __GesModels4f315fed5fcced65.list($0, { UI_Variable(externalValue: $0) }) }),
                     let body = UI_Node(externalValue: fields.get("body") ?? .nothing)
                 else {
@@ -656,7 +656,7 @@ extension ViewsModel {
             .record(typeName: "UI_Binding", keys: UI_BindingFields, values: [
                 .type(record.kind),
                 .handler(record.event),
-                (try! GesValue.handlerSet(record.events)),
+                record.events.toValue(),
                 record.held.toValue(),
             ])
         }
@@ -668,7 +668,7 @@ extension ViewsModel {
             let value1 = try required(fields, "event", path)
             guard let field1 = (value1).signatureValue else { throw failure(value1, fieldPath(path, "event")) }
             let value2 = try required(fields, "events", path)
-            guard let field2 = (value2).handlerSetValue else { throw failure(value2, fieldPath(path, "events")) }
+            guard let field2 = GesHandlerSet(value: value2) else { throw failure(value2, fieldPath(path, "events")) }
             let value3 = try required(fields, "held", path)
             guard let field3 = GesDataValue(value: value3) else { throw failure(value3, fieldPath(path, "held")) }
             return UI_Binding(kind: field0, event: field1, events: field2, held: field3)
@@ -679,7 +679,7 @@ extension ViewsModel {
                 let fields = recordFields(value, "UI_Binding", UI_BindingFields),
                 let field0 = (fields.get("kind") ?? .nothing).typeReference,
                 let field1 = (fields.get("event") ?? .nothing).signatureValue,
-                let field2 = (fields.get("events") ?? .nothing).handlerSetValue,
+                let field2 = GesHandlerSet(value: fields.get("events") ?? .nothing),
                 let field3 = GesDataValue(value: fields.get("held") ?? .nothing)
             else { return nil }
             return UI_Binding(kind: field0, event: field1, events: field2, held: field3)
@@ -766,7 +766,7 @@ extension ViewsModel {
         static func value(_ record: UI_View, stored: Bool) -> GesValue {
             present("UI_View", UI_ViewFields, [
                 .type(record.source),
-                __GesModels4f315fed5fcced65.present(record.actions, { (try! GesValue.handlerSet($0)) }),
+                __GesModels4f315fed5fcced65.present(record.actions, { $0.toValue() }),
                 __GesModels4f315fed5fcced65.present(record.state, { .list($0.map { (stored ? $0.toStoredValue() : $0.toGesValue()) }) }),
                 (stored ? record.body.toStoredValue() : record.body.toGesValue()),
             ], UI_ViewAbsentable)
@@ -777,7 +777,7 @@ extension ViewsModel {
             let value0 = try required(fields, "source", path)
             guard let field0 = (value0).typeReference else { throw failure(value0, fieldPath(path, "source")) }
             let value1 = fields.get("actions") ?? .nothing
-            guard let field1 = __GesModels4f315fed5fcced65.optional(value1, { ($0).handlerSetValue }) else { throw failure(value1, fieldPath(path, "actions")) }
+            guard let field1 = __GesModels4f315fed5fcced65.optional(value1, { GesHandlerSet(value: $0) }) else { throw failure(value1, fieldPath(path, "actions")) }
             let value2 = fields.get("state") ?? .nothing
             let field2 = try readOptional(value2, fieldPath(path, "state")) { (x0: GesValue, p0: String) throws(GesWireError) in try readList(x0, p0) { (x1: GesValue, p1: String) throws(GesWireError) in try readUI_Variable(x1, p1) } }
             let value3 = try required(fields, "body", path)
@@ -789,7 +789,7 @@ extension ViewsModel {
             guard
                 let fields = recordFields(value, "UI_View", UI_ViewFields),
                 let field0 = (fields.get("source") ?? .nothing).typeReference,
-                let field1 = __GesModels4f315fed5fcced65.optional(fields.get("actions") ?? .nothing, { ($0).handlerSetValue }),
+                let field1 = __GesModels4f315fed5fcced65.optional(fields.get("actions") ?? .nothing, { GesHandlerSet(value: $0) }),
                 let field2 = __GesModels4f315fed5fcced65.optional(fields.get("state") ?? .nothing, { __GesModels4f315fed5fcced65.list($0, { __GesModelValues4f315fed5fcced65.decodeUI_Variable($0) }) }),
                 let field3 = __GesModelValues4f315fed5fcced65.decodeUI_Node(fields.get("body") ?? .nothing)
             else { return nil }

@@ -17,8 +17,9 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   and plain reading, keeps today's error at the same position. A type value names a declared schema, projection or
   handle type of the field's bound; a name the set does not declare is the new `document.unknownName`
   (specs/Documents.md#type-directed-names).
-- Generated models hold `:Type` fields as `GesTypeReference`, `:Handler` as `GesMessageSignature`, `:HandlerSet` as a
-  list of them and `type at`/`value of` values as the new `GesDataValue` (data of any kind, `nothing` by default); their
+- Generated models hold `:Type` fields as `GesTypeReference`, `:Handler` as `GesMessageSignature`, `:HandlerSet` as the
+  new `GesHandlerSet` (distinct signatures; a repeat fails where program code creates it) and `type at`/`value of` values as
+  the new `GesDataValue` (data of any kind, `nothing` by default); their
   documents may write bare names. Swift `GesTypeReference` and `GesMessageSignature` are `Codable`
   (specs/Schemas.md#model-types).
 - Document checking of dependent fields: paths read in the type their anchor holds (a schema, a handle's state or

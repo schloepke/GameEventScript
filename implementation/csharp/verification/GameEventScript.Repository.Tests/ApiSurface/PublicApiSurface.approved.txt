@@ -2525,6 +2525,22 @@ struct GameEventScript.Runtime.Values.GesDataValue
   method static System.Boolean op_Equality(GameEventScript.Runtime.Values.GesDataValue left, GameEventScript.Runtime.Values.GesDataValue right)
   method static System.Boolean op_Inequality(GameEventScript.Runtime.Values.GesDataValue left, GameEventScript.Runtime.Values.GesDataValue right)
   property GameEventScript.Runtime.Values.GesDataValue Nothing { get }
+struct GameEventScript.Runtime.Values.GesHandlerSet
+  ctor GesHandlerSet(System.Collections.Generic.IEnumerable<GameEventScript.Api.GesMessageSignature> signatures)
+  method GameEventScript.Runtime.Values.GesValue ToValue()
+  method System.Boolean Contains(GameEventScript.Api.GesMessageSignature signature)
+  method System.Boolean Equals(GameEventScript.Runtime.Values.GesHandlerSet other)
+  method System.Boolean Equals(System.Object obj)
+  method System.Collections.Generic.IEnumerator<GameEventScript.Api.GesMessageSignature> GetEnumerator()
+  method System.Int32 GetHashCode()
+  method System.String ToString()
+  method static GameEventScript.Runtime.Values.GesHandlerSet? FromValue(GameEventScript.Runtime.Values.GesValue& value)
+  method static GameEventScript.Runtime.Values.GesHandlerSet? TryCreate(System.Collections.Generic.IEnumerable<GameEventScript.Api.GesMessageSignature> signatures)
+  method static System.Boolean op_Equality(GameEventScript.Runtime.Values.GesHandlerSet left, GameEventScript.Runtime.Values.GesHandlerSet right)
+  method static System.Boolean op_Inequality(GameEventScript.Runtime.Values.GesHandlerSet left, GameEventScript.Runtime.Values.GesHandlerSet right)
+  property GameEventScript.Api.GesMessageSignature Item { get }
+  property GameEventScript.Runtime.Values.GesHandlerSet Empty { get }
+  property System.Int32 Length { get }
 struct GameEventScript.Runtime.Values.GesValue
   method GameEventScript.Runtime.Values.GesValue? ReadField(System.String name)
   method GameEventScript.Runtime.Values.GesValueMap AsMap()

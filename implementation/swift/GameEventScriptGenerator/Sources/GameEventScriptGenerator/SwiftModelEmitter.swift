@@ -604,8 +604,8 @@ enum GesSwiftModelEmitter {
     static func defaultValue(_ value: GesModelPlanValue) -> String {
         value.nullable
             ? " = nil"
-            : value.kind == .list || value.kind == .dice || value.kind == .bytes || value.kind == .flags || value.kind == .handlerSet
-                ? " = []" : value.kind == .handleMap ? " = [:]" : value.kind == .values ? " = .empty" : value.kind == .dependent ? " = .nothing" : ""
+            : value.kind == .list || value.kind == .dice || value.kind == .bytes || value.kind == .flags
+                ? " = []" : value.kind == .handleMap ? " = [:]" : value.kind == .values || value.kind == .handlerSet ? " = .empty" : value.kind == .dependent ? " = .nothing" : ""
     }
 
     static func type(_ value: GesModelPlanValue) -> String { plain(value) + (value.nullable ? "?" : "") }
@@ -622,7 +622,7 @@ enum GesSwiftModelEmitter {
         case .map: "GesDataMap"
         case .typeValue: "GesTypeReference"
         case .handler: "GesMessageSignature"
-        case .handlerSet: "[GesMessageSignature]"
+        case .handlerSet: "GesHandlerSet"
         case .dependent: "GesDataValue"
         case .dice: "[Int]"
         case .point: "GesPoint"
@@ -722,7 +722,7 @@ enum GesSwiftModelEmitter {
         case .values, .map, .dependent: return "\(expression).toValue()"
         case .typeValue: return ".type(\(expression))"
         case .handler: return ".handler(\(expression))"
-        case .handlerSet: return "(try! GesValue.handlerSet(\(expression)))"
+        case .handlerSet: return "\(expression).toValue()"
         case .point, .vector, .box, .poly, .disc: return "\(expression).value(unit: \(unit(value.model.unit)))"
         case .schema where plain && stored != nil: return "(\(stored!) ? \(expression).toStoredValue() : \(expression).toGesValue())"
         case .schema: return plain ? "\(expression).toGesValue()" : "\(expression).externalValue()"
@@ -751,7 +751,7 @@ enum GesSwiftModelEmitter {
         case .map: return "GesDataMap(value: \(expression))"
         case .typeValue: return "(\(expression)).typeReference"
         case .handler: return "(\(expression)).signatureValue"
-        case .handlerSet: return "(\(expression)).handlerSetValue"
+        case .handlerSet: return "GesHandlerSet(value: \(expression))"
         case .dependent: return "GesDataValue(value: \(expression))"
         case .point: return "GesPoint(\(expression), unit: \(unit(value.model.unit)))"
         case .vector: return "GesVector(\(expression), unit: \(unit(value.model.unit)))"

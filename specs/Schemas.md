@@ -2943,9 +2943,9 @@ needs no ranges, steps or parameters, and every reached schema becomes one type,
 | `@Name(:P)`, `@Name(:P)~` | `NameHandle`, which holds a [projection](#handle-projections) | `NameHandle` |
 | `:Map(@Name → T)` | `[NameHandle: T]` | `Dictionary<NameHandle, T>` |
 | `:List` without an element type | `GesDataList` | `GesDataList` |
-| `:Type …` | `GesTypeReference` | `GesTypeReference` |
+| `:Type …` | `GesTypeReference`, a required initializer argument | `GesTypeReference`; the parameterless constructor starts it at `:Type`, as it starts a handle at the zero handle |
 | `:Handler …` | `GesMessageSignature` | `GesMessageSignature` |
-| `:HandlerSet` | `[GesMessageSignature]`, encoding a repeated signature traps | `List<GesMessageSignature>`, encoding a repeated signature throws `ArgumentException` |
+| `:HandlerSet` | `GesHandlerSet` | `GesHandlerSet` |
 | `type at f`, `value of f` | `GesDataValue`, any value | `GesDataValue` |
 | union | an enum `<Field>Alternative` with one case and value per alternative | an abstract class `<Field>Alternative` with one sealed subclass per alternative, named after it, holding `Value` |
 | `:Name` of a [named union](#declarations) | one enum `Name` beside the records, as above, for every field of it | one abstract class `Name` beside the records, as above |

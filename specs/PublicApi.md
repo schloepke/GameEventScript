@@ -556,7 +556,13 @@ entry of an equal key wins. A handle key keeps the version it was created with; 
 anywhere inside, not in nested Lists, Maps, Records or Message arguments. Generated
 [models](Schemas.md#model-types) hold `:Map` and untyped `:List` fields in them. `GesDataValue` holds one such value of
 any kind, `nothing` by default (`Nothing`, Swift `.nothing`); models hold the values of `type at` and `value of` fields in
-it. *Since: Unreleased* — `GesDataValue`.
+it. `GesHandlerSet` holds the distinct signatures of a `:HandlerSet` in their order, empty by default; models hold
+`:HandlerSet` fields in it. Creating one from program code with a repeated signature fails where it is created, never
+with a trap: C# throws `ArgumentException` and `TryCreate` returns `null`, Swift `init(_:)` throws `.invalidArgument`
+(`try?` gives nil). Values, documents and JSON never reach that failure: a document reports `document.duplicateKey` and
+the value JSON rejects the set. It offers `Length` (Swift `count`), `signatures` in Swift, an indexer, `Contains`, `FromValue`/`init?(value:)`,
+`ToValue()` and enumeration in order; equality compares the signatures in order. *Since: Unreleased* — `GesDataValue`,
+`GesHandlerSet`.
 
 | Operation | C# | Swift |
 | --- | --- | --- |
@@ -569,7 +575,7 @@ it. *Since: Unreleased* — `GesDataValue`.
 A data map shares the entries of its `ValueMap`, the stored fields of a Record included; a C# data list copies the
 array it is created from, a Swift one shares the copy-on-write array. Lookups, iteration and `Length` follow
 `ValueMap` and List. Equality, hashing and text follow GES Map and List semantics, and those of the value for a data
-value. All three are `Sendable` in Swift, since
+value. All are `Sendable` in Swift, since
 they hold only immutable data, and `Codable` as the value object of the [V1 value JSON](MessageFormat.md), the form
 `json()` writes inside its envelope: decoding never invokes constructors, and a value of another kind fails as
 `DecodingError.typeMismatch`. A data value accepts every kind. Swift `GesTypeReference` and `GesMessageSignature` are

@@ -52,7 +52,7 @@ public sealed class GesViewsGeneratedCodeTests
     {
         var view = Model.UI_View.FromDocument(ViewDocument);
         Assert.AreEqual(GesTypeReference.Parse("@Generator"), view.Source);
-        CollectionAssert.AreEqual(new[] { Signature("SetLevel", "level"), Signature("Stop") }, view.Actions);
+        CollectionAssert.AreEqual(new[] { Signature("SetLevel", "level"), Signature("Stop") }, view.Actions!.Value.ToArray());
         Assert.AreEqual(GesTypeReference.Parse(":Boolean"), view.State![0].Type);
         Assert.AreEqual(GesValue.GesBoolean(true), view.State[0].Initial!.Value.ToValue());
         Assert.AreEqual(Signature("SetLevel", "level"), view.Body.Send);
@@ -64,7 +64,7 @@ public sealed class GesViewsGeneratedCodeTests
         var again = Model.UI_View.FromGesValue(view.ToGesValue());
         Assert.AreEqual(view, again);
         Assert.AreEqual(view.GetHashCode(), again.GetHashCode());
-        again.Actions!.Reverse();
+        again.Actions = new GesHandlerSet(again.Actions!.Value.Reverse());
         Assert.AreNotEqual(view, again);
     }
 
@@ -80,7 +80,7 @@ public sealed class GesViewsGeneratedCodeTests
     [TestMethod]
     public void RecordsConvertTypeValuesAndHandlers()
     {
-        var binding = new Model.UI_Binding(GesTypeReference.Parse("@Generator"), Signature("Stop"), [Signature("Stop"), Signature("SetLevel", "level")], new GesDataValue(GesValue.GesInteger(3)));
+        var binding = new Model.UI_Binding(GesTypeReference.Parse("@Generator"), Signature("Stop"), new GesHandlerSet([Signature("Stop"), Signature("SetLevel", "level")]), new GesDataValue(GesValue.GesInteger(3)));
         var value = binding.ToGesValue();
         Assert.AreEqual(GesValue.GesType(GesTypeReference.Parse("@Generator")), value.AsMap()!.Get("kind"));
         Assert.AreEqual(GesValue.GesHandlerSet([Signature("Stop"), Signature("SetLevel", "level")]), value.AsMap()!.Get("events"));
@@ -91,9 +91,27 @@ public sealed class GesViewsGeneratedCodeTests
         var error = Assert.ThrowsExactly<GesWireException>(() => Model.UI_Binding.FromGesValue(wrong));
         Assert.AreEqual((GesWireException.TypeMismatch, "kind"), (error.Code, error.Path));
 
-        // A repeated signature makes no handler set.
-        binding.Events.Add(Signature("Stop"));
-        Assert.ThrowsExactly<ArgumentException>(() => binding.ToGesValue());
+    }
+
+    [TestMethod]
+    public void HandlerSetsHoldEachSignatureOnce()
+    {
+        // Program code that repeats a signature fails where it creates the set, as Dictionary.Add does.
+        Assert.ThrowsExactly<ArgumentException>(() => new GesHandlerSet([Signature("Stop"), Signature("Stop")]));
+        Assert.IsNull(GesHandlerSet.TryCreate([Signature("Stop"), Signature("Stop")]));
+        Assert.AreEqual(1, GesHandlerSet.TryCreate([Signature("Stop")])!.Value.Length);
+        var set = new GesHandlerSet([Signature("SetLevel", "level"), Signature("Stop")]);
+        Assert.AreEqual(2, set.Length);
+        Assert.IsTrue(set.Contains(Signature("Stop")));
+        Assert.AreEqual(":HandlerSet(SetLevel(level), Stop())", set.ToString());
+        Assert.AreEqual(set, GesHandlerSet.FromValue(set.ToValue()));
+        Assert.IsNull(GesHandlerSet.FromValue(GesValue.GesText("Stop")));
+        Assert.AreEqual(GesHandlerSet.Empty, new GesHandlerSet([]));
+        Assert.AreEqual(GesValue.GesHandlerSet([]), default(GesHandlerSet).ToValue());
+
+        // A document that repeats one reports it instead.
+        var error = Assert.ThrowsExactly<GesDocumentException>(() => Model.UI_View.FromDocument(ViewDocument.Replace("actions: GeneratorActions", "actions: :HandlerSet(Stop(), Stop())")));
+        Assert.AreEqual(("document.duplicateKey", 3, 30), (error.Code, error.Line, error.Column));
     }
 
     [TestMethod]

@@ -187,7 +187,7 @@ extension GesSwiftEmitter {
             case .dice: "[Int]"
             case .typeValue: "GesTypeReference"
             case .handler: "GesMessageSignature"
-            case .handlerSet: "[GesMessageSignature]"
+            case .handlerSet: "GesHandlerSet"
             case .dependent: "GesDataValue"
             case .point: "GesPoint"
             case .vector: "GesVector"

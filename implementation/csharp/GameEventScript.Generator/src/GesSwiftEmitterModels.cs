@@ -200,7 +200,7 @@ internal static partial class GesSwiftEmitter
             GesModelKind.Dice => "[Int]",
             GesModelKind.TypeValue => "GesTypeReference",
             GesModelKind.Handler => "GesMessageSignature",
-            GesModelKind.HandlerSet => "[GesMessageSignature]",
+            GesModelKind.HandlerSet => "GesHandlerSet",
             GesModelKind.Dependent => "GesDataValue",
             GesModelKind.Point => "GesPoint",
             GesModelKind.Vector => "GesVector",

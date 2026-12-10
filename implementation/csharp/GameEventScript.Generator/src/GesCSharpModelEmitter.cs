@@ -723,7 +723,7 @@ internal static partial class GesCSharpModelEmitter
         GesModelKind.Values => "GesDataList",
         GesModelKind.TypeValue => "GesTypeReference",
         GesModelKind.Handler => "GesMessageSignature",
-        GesModelKind.HandlerSet => "List<GesMessageSignature>",
+        GesModelKind.HandlerSet => "GesHandlerSet",
         GesModelKind.Dependent => "GesDataValue",
         GesModelKind.Handle => (value.Model.Space ?? qualifier) + GesModelPlanner.HandleName(value.Model.Handle),
         GesModelKind.HandleMap => $"Dictionary<{Type(value.Key!, qualifier, owner)}, {Type(value.Element!, qualifier, owner)}>",
@@ -737,7 +737,7 @@ internal static partial class GesCSharpModelEmitter
             : value.OwnerSpace is { } space ? space + value.Nested
             : owner is null ? value.Nested : qualifier + owner + "." + value.Nested;
 
-    private static bool IsReference(GesModelPlanValue value) => value.Kind is GesModelKind.Text or GesModelKind.Bytes or GesModelKind.TypeValue or GesModelKind.Handler or GesModelKind.HandlerSet or GesModelKind.List or GesModelKind.Dice or GesModelKind.Union or GesModelKind.Poly or GesModelKind.HandleMap
+    private static bool IsReference(GesModelPlanValue value) => value.Kind is GesModelKind.Text or GesModelKind.Bytes or GesModelKind.TypeValue or GesModelKind.Handler or GesModelKind.List or GesModelKind.Dice or GesModelKind.Union or GesModelKind.Poly or GesModelKind.HandleMap
         || (value.Kind == GesModelKind.Schema && !value.Model.Packed) || (value.Kind == GesModelKind.Tag && !value.ClosedTag);
 
     // A literal default as a native constant; a record calls the constructor of its model.
@@ -827,7 +827,7 @@ internal static partial class GesCSharpModelEmitter
         if (GesModelPlanner.Fill(field.Value, field.Field.Default)) return Native(layout, field.Value, field.Field.Default!);
         if (field.Field.Default is not null || field.Value.Nullable) return null;
         if (field.Value.Kind == GesModelKind.Schema && field.Value.Model.Packed) return null;
-        return field.Value.Kind is GesModelKind.List or GesModelKind.Dice or GesModelKind.HandlerSet or GesModelKind.Schema or GesModelKind.Union or GesModelKind.Poly or GesModelKind.HandleMap ? Initial(field.Value) : null;
+        return field.Value.Kind is GesModelKind.List or GesModelKind.Dice or GesModelKind.Schema or GesModelKind.Union or GesModelKind.Poly or GesModelKind.HandleMap ? Initial(field.Value) : null;
     }
 
     // The zero value of a property that the type's default would not give: empty texts and lists, new records, the first
@@ -841,7 +841,7 @@ internal static partial class GesCSharpModelEmitter
             GesModelKind.Bytes => "global::System.Array.Empty<byte>()",
             GesModelKind.TypeValue => "GesTypeReference.Parse(\":Type\")",
             GesModelKind.Handler => "GesMessageSignature.Empty",
-            GesModelKind.List or GesModelKind.Dice or GesModelKind.HandlerSet or GesModelKind.HandleMap => $"new {Plain(value)}()",
+            GesModelKind.List or GesModelKind.Dice or GesModelKind.HandleMap => $"new {Plain(value)}()",
             GesModelKind.Schema when value.Model.Packed => "",
             GesModelKind.Schema => $"new {value.Model.Space}{value.Model.Schema}()",
             GesModelKind.Union => $"new {(value.InUnion ? value.Space + value.Holder : value.OwnerSpace)}{value.Nested}.{value.Alternatives[0].Label}({Zero(value.Alternatives[0])})",
@@ -859,7 +859,7 @@ internal static partial class GesCSharpModelEmitter
             GesModelKind.Number => value.Model.Integer ? "0L" : "0d",
             GesModelKind.Tag when value.ClosedTag => $"default({(value.InUnion ? Plain(value) : value.Nested)})",
             GesModelKind.Flags => $"default({(value.InUnion ? Plain(value) : value.Nested)})",
-            GesModelKind.Point or GesModelKind.Vector or GesModelKind.Box or GesModelKind.Disc or GesModelKind.Map or GesModelKind.Values or GesModelKind.Dependent or GesModelKind.Handle => $"default({Plain(value)})",
+            GesModelKind.Point or GesModelKind.Vector or GesModelKind.Box or GesModelKind.Disc or GesModelKind.Map or GesModelKind.Values or GesModelKind.HandlerSet or GesModelKind.Dependent or GesModelKind.Handle => $"default({Plain(value)})",
             _ => Initial(value)
         };
     }
@@ -867,7 +867,7 @@ internal static partial class GesCSharpModelEmitter
     // Nested lists compare and hash through lambdas whose parameters are numbered by depth: x0 and y0, then x1 and y1.
     private static string Equal(GesModelPlanValue value, string left, string right, string support, int depth = 0, string? qualifier = null)
     {
-        if (value.Kind is GesModelKind.List or GesModelKind.Dice or GesModelKind.HandlerSet)
+        if (value.Kind is GesModelKind.List or GesModelKind.Dice)
             return $"{support}.ListEquals({left}, {right}, {Comparer(value, support, depth, qualifier)})";
         if (value.Kind == GesModelKind.HandleMap)
             return $"{support}.MapEquals({left}, {right}, {Comparer(value, support, depth, qualifier)})";
@@ -879,13 +879,12 @@ internal static partial class GesCSharpModelEmitter
     {
         var (x, y) = ("x" + depth.ToString(CultureInfo.InvariantCulture), "y" + depth.ToString(CultureInfo.InvariantCulture));
         if (list.Kind == GesModelKind.Dice) return $"({x}, {y}) => {x} == {y}";
-        if (list.Kind == GesModelKind.HandlerSet) return $"({x}, {y}) => {x}.Equals({y})";
         return $"({x}, {y}) => {Equal(list.Element!, x, y, support, depth + 1, qualifier)}";
     }
 
     private static string Hash(GesModelPlanValue value, string expression, string support, int depth = 0) => value.Kind switch
     {
-        GesModelKind.List or GesModelKind.Dice or GesModelKind.HandlerSet => $"{support}.ListHash({expression}, {ElementHash(value, support, depth)})",
+        GesModelKind.List or GesModelKind.Dice => $"{support}.ListHash({expression}, {ElementHash(value, support, depth)})",
         GesModelKind.HandleMap => $"{support}.MapHash({expression}, {ElementHash(value, support, depth)})",
         GesModelKind.Bytes => $"{support}.BytesHash({expression})",
         GesModelKind.Number when !value.Model.Integer => $"{support}.Hash({expression})",
@@ -896,12 +895,7 @@ internal static partial class GesCSharpModelEmitter
     private static string ElementHash(GesModelPlanValue list, string support, int depth)
     {
         var x = "x" + depth.ToString(CultureInfo.InvariantCulture);
-        return list.Kind switch
-        {
-            GesModelKind.Dice => $"{x} => {x}",
-            GesModelKind.HandlerSet => $"{x} => {x}.GetHashCode()",
-            _ => $"{x} => " + Hash(list.Element!, x, support, depth + 1)
-        };
+        return list.Kind == GesModelKind.Dice ? $"{x} => {x}" : $"{x} => " + Hash(list.Element!, x, support, depth + 1);
     }
 
     // The nested types of a value, in its record; those of a named union, beside the records in the unit of that union.
@@ -1075,11 +1069,7 @@ internal static partial class GesCSharpModelEmitter
             code.Line("return result is not null;");
             code.Close();
             code.Blank();
-            code.Line("internal static bool HandlerSet(in GesValue value, out List<GesMessageSignature> result)");
-            code.Open("{");
-            code.Line("result = value.HandlerSet is { } set ? new List<GesMessageSignature>(set) : null!;");
-            code.Line("return result is not null;");
-            code.Close();
+            code.Line("internal static bool HandlerSet(in GesValue value, out GesHandlerSet result) => Read(GesHandlerSet.FromValue(value), out result);");
             code.Blank();
             code.Line("internal static bool Data(in GesValue value, out GesDataValue result) => Read(GesDataValue.FromValue(value), out result);");
         }
@@ -1105,7 +1095,7 @@ internal static partial class GesCSharpModelEmitter
     private static string UnitName(string unit) => "GesQuantityUnit.Unit" + GesSchemaPlanner.Pascal(unit);
 
     private static bool IsValueType(GesModelPlanValue value)
-        => value.Kind is GesModelKind.Boolean or GesModelKind.Number or GesModelKind.Handle or GesModelKind.Dependent or GesModelKind.Point or GesModelKind.Vector or GesModelKind.Box or GesModelKind.Disc or GesModelKind.Flags
+        => value.Kind is GesModelKind.Boolean or GesModelKind.Number or GesModelKind.Handle or GesModelKind.HandlerSet or GesModelKind.Dependent or GesModelKind.Point or GesModelKind.Vector or GesModelKind.Box or GesModelKind.Disc or GesModelKind.Flags
         || IsData(value) || value.ClosedTag || (value.Kind == GesModelKind.Schema && value.Model.Packed);
 
     // Free data: a Map or an untyped List of GES values, held by the struct GesDataMap or GesDataList.
@@ -1137,10 +1127,9 @@ internal static partial class GesCSharpModelEmitter
             GesModelKind.Handle => $"{expression}.ToValue({(value.Model.Versioned ? "true" : "false")})",
             GesModelKind.HandleMap => $"{support}.HandleMap({expression}, k{Depth(depth)} => k{Depth(depth)}.ToValue(false), "
                 + $"x{Depth(depth)} => {Encode(value.Element!, owner, "x" + Depth(depth), qualifier, support, depth + 1, plain: plain, pattern: pattern, stored: stored)})",
-            GesModelKind.Map or GesModelKind.Values or GesModelKind.Dependent => $"{expression}.ToValue()",
+            GesModelKind.Map or GesModelKind.Values or GesModelKind.HandlerSet or GesModelKind.Dependent => $"{expression}.ToValue()",
             GesModelKind.TypeValue => $"GesValue.GesType({expression})",
             GesModelKind.Handler => $"GesValue.GesHandler({expression})",
-            GesModelKind.HandlerSet => $"GesValue.GesHandlerSet({expression})",
             GesModelKind.Point or GesModelKind.Vector or GesModelKind.Box or GesModelKind.Poly or GesModelKind.Disc => $"{expression}.ToValue({UnitName(value.Model.Unit)})",
             GesModelKind.Schema when plain && stored is not null => $"({stored} ? {expression}.ToStoredValue() : {expression}.ToGesValue())",
             GesModelKind.Schema => plain ? $"{expression}.ToGesValue()" : $"{expression}.ToExternalValue()",

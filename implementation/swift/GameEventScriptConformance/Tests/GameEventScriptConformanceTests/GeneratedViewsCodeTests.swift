@@ -28,7 +28,7 @@ final class GeneratedViewsCodeTests: XCTestCase {
     func testModelsReadDocumentsWithBareNames() throws {
         let view = try ViewsModel.UI_View(document: viewDocument)
         XCTAssertEqual(view.source, type("@Generator"))
-        XCTAssertEqual(view.actions, [signature("SetLevel", "level"), signature("Stop")])
+        XCTAssertEqual(view.actions?.signatures, [signature("SetLevel", "level"), signature("Stop")])
         XCTAssertEqual(view.state?[0].type, type(":Boolean"))
         XCTAssertEqual(view.state?[0].initial?.toValue(), .boolean(true))
         XCTAssertEqual(view.body.send, signature("SetLevel", "level"))
@@ -40,7 +40,7 @@ final class GeneratedViewsCodeTests: XCTestCase {
         var again = try ViewsModel.UI_View(gesValue: view.toGesValue())
         XCTAssertEqual(again, view)
         XCTAssertEqual(again.hashValue, view.hashValue)
-        again.actions?.reverse()
+        again.actions = try GesHandlerSet(again.actions!.reversed())
         XCTAssertNotEqual(again, view)
     }
 
@@ -76,6 +76,29 @@ final class GeneratedViewsCodeTests: XCTestCase {
             XCTAssertEqual((error as? GesWireError)?.code, GesWireError.typeMismatch)
             XCTAssertEqual((error as? GesWireError)?.path, "kind")
         }
+    }
+
+    func testHandlerSetsHoldEachSignatureOnce() throws {
+        // Program code that repeats a signature fails where it creates the set, with an error and never a trap.
+        XCTAssertThrowsError(try GesHandlerSet([signature("Stop"), signature("Stop")])) { error in
+            guard case .invalidArgument = error as? GesApiError else { return XCTFail("expected invalidArgument, got \(error)") }
+        }
+        let set = try GesHandlerSet([signature("SetLevel", "level"), signature("Stop")])
+        XCTAssertEqual(set.count, 2)
+        XCTAssertTrue(set.contains(signature("Stop")))
+        XCTAssertEqual(set.description, ":HandlerSet(SetLevel(level), Stop())")
+        XCTAssertEqual(GesHandlerSet(value: set.toValue()), set)
+        XCTAssertNil(GesHandlerSet(value: .text("Stop")))
+        XCTAssertEqual(GesHandlerSet.empty, try GesHandlerSet([]))
+        XCTAssertEqual(GesHandlerSet().toValue(), try .handlerSet([]))
+
+        // A document or JSON that repeats one reports it instead.
+        XCTAssertThrowsError(try ViewsModel.UI_View(document: viewDocument.replacingOccurrences(of: "actions: GeneratorActions", with: "actions: :HandlerSet(Stop(), Stop())"))) { error in
+            let failure = error as? GesDocumentError
+            XCTAssertEqual([failure?.code, failure.map { "\($0.line)" }, failure.map { "\($0.column)" }], ["document.duplicateKey", "3", "30"])
+        }
+        let json = String(decoding: try JSONEncoder().encode(set), as: UTF8.self).replacingOccurrences(of: "SetLevel", with: "Stop").replacingOccurrences(of: "\"level\"", with: "")
+        XCTAssertThrowsError(try JSONDecoder().decode(GesHandlerSet.self, from: Data(json.utf8)), json)
     }
 
     func testDataValuesHoldNoExternalValues() throws {

@@ -130,7 +130,6 @@ namespace GameEventScript.Tests.Generator.Views.Model
         /// <summary>Creates a record with every field at its default or zero value: absent, empty or the first alternative.</summary>
         public UI_Binding()
         {
-            Events = new List<GesMessageSignature>();
         }
 
         /// <summary>Creates a record from its fields.</summary>
@@ -138,7 +137,7 @@ namespace GameEventScript.Tests.Generator.Views.Model
         /// <param name="event">The field <c>event</c>.</param>
         /// <param name="events">The field <c>events</c>.</param>
         /// <param name="held">The field <c>held</c>.</param>
-        public UI_Binding(GesTypeReference kind, GesMessageSignature @event, List<GesMessageSignature> events, GesDataValue held)
+        public UI_Binding(GesTypeReference kind, GesMessageSignature @event, GesHandlerSet events, GesDataValue held)
         {
             Kind = kind;
             Event = @event;
@@ -153,7 +152,7 @@ namespace GameEventScript.Tests.Generator.Views.Model
         public GesMessageSignature Event { get; set; } = GesMessageSignature.Empty;
 
         /// <summary><c>events: :HandlerSet</c></summary>
-        public List<GesMessageSignature> Events { get; set; }
+        public GesHandlerSet Events { get; set; }
 
         /// <summary><c>held: value of kind</c></summary>
         public GesDataValue Held { get; set; }
@@ -167,7 +166,7 @@ namespace GameEventScript.Tests.Generator.Views.Model
             if (ReferenceEquals(this, other)) return true;
             return EqualityComparer<GesTypeReference>.Default.Equals(Kind, other.Kind)
                 && EqualityComparer<GesMessageSignature>.Default.Equals(Event, other.Event)
-                && __GesModels4f315fed5fcced65.ListEquals(Events, other.Events, (x0, y0) => x0.Equals(y0))
+                && EqualityComparer<GesHandlerSet>.Default.Equals(Events, other.Events)
                 && EqualityComparer<GesDataValue>.Default.Equals(Held, other.Held);
         }
 
@@ -182,7 +181,7 @@ namespace GameEventScript.Tests.Generator.Views.Model
                 var hash = 17;
                 hash = (hash * 31) + (Kind?.GetHashCode() ?? 0);
                 hash = (hash * 31) + (Event?.GetHashCode() ?? 0);
-                hash = (hash * 31) + __GesModels4f315fed5fcced65.ListHash(Events, x0 => x0.GetHashCode());
+                hash = (hash * 31) + Events.GetHashCode();
                 hash = (hash * 31) + Held.GetHashCode();
                 return hash;
             }
@@ -494,7 +493,7 @@ namespace GameEventScript.Tests.Generator.Views.Model
         /// <param name="actions">The field <c>actions</c>.</param>
         /// <param name="state">The field <c>state</c>.</param>
         /// <param name="body">The field <c>body</c>.</param>
-        public UI_View(GesTypeReference source, List<GesMessageSignature>? actions, List<UI_Variable>? state, UI_Node body)
+        public UI_View(GesTypeReference source, GesHandlerSet? actions, List<UI_Variable>? state, UI_Node body)
         {
             Source = source;
             Actions = actions;
@@ -506,7 +505,7 @@ namespace GameEventScript.Tests.Generator.Views.Model
         public GesTypeReference Source { get; set; } = GesTypeReference.Parse(":Type");
 
         /// <summary><c>actions: :HandlerSet optional</c></summary>
-        public List<GesMessageSignature>? Actions { get; set; }
+        public GesHandlerSet? Actions { get; set; }
 
         /// <summary><c>state: :List(:UI_Variable) max 16 optional</c></summary>
         public List<UI_Variable>? State { get; set; }
@@ -522,7 +521,7 @@ namespace GameEventScript.Tests.Generator.Views.Model
             if (other is null) return false;
             if (ReferenceEquals(this, other)) return true;
             return EqualityComparer<GesTypeReference>.Default.Equals(Source, other.Source)
-                && __GesModels4f315fed5fcced65.ListEquals(Actions, other.Actions, (x0, y0) => x0.Equals(y0))
+                && EqualityComparer<GesHandlerSet?>.Default.Equals(Actions, other.Actions)
                 && __GesModels4f315fed5fcced65.ListEquals(State, other.State, (x0, y0) => EqualityComparer<UI_Variable>.Default.Equals(x0, y0))
                 && EqualityComparer<UI_Node>.Default.Equals(Body, other.Body);
         }
@@ -537,7 +536,7 @@ namespace GameEventScript.Tests.Generator.Views.Model
             {
                 var hash = 17;
                 hash = (hash * 31) + (Source?.GetHashCode() ?? 0);
-                hash = (hash * 31) + __GesModels4f315fed5fcced65.ListHash(Actions, x0 => x0.GetHashCode());
+                hash = (hash * 31) + (Actions?.GetHashCode() ?? 0);
                 hash = (hash * 31) + __GesModels4f315fed5fcced65.ListHash(State, x0 => (x0?.GetHashCode() ?? 0));
                 hash = (hash * 31) + (Body?.GetHashCode() ?? 0);
                 return hash;
@@ -827,7 +826,7 @@ namespace GameEventScript.Tests.Generator.Views.Model
             {
                 "kind" => GesValue.GesType(Record.Kind),
                 "event" => GesValue.GesHandler(Record.Event),
-                "events" => GesValue.GesHandlerSet(Record.Events),
+                "events" => Record.Events.ToValue(),
                 "held" => Record.Held.ToValue(),
                 "fields" => __GesModels4f315fed5fcced65.Fields(Names, this),
                 _ => null
@@ -1009,7 +1008,7 @@ namespace GameEventScript.Tests.Generator.Views.Model
             public GesValue? GetField(string fieldName) => fieldName switch
             {
                 "source" => GesValue.GesType(Record.Source),
-                "actions" => Record.Actions is { } v0 ? GesValue.GesHandlerSet(v0) : GesValue.GesNothing(),
+                "actions" => Record.Actions is { } v0 ? v0.ToValue() : GesValue.GesNothing(),
                 "state" => Record.State is { } v0 ? __GesModels4f315fed5fcced65.List(v0, x1 => x1.ToExternalValue()) : GesValue.GesNothing(),
                 "body" => Record.Body.ToExternalValue(),
                 "fields" => __GesModels4f315fed5fcced65.Fields(Names, this),
@@ -1030,7 +1029,7 @@ namespace GameEventScript.Tests.Generator.Views.Model
                 if (fields is null
                     || !__GesModels4f315fed5fcced65.Known(fields, UI_ViewValue.Names)
                     || !__GesModels4f315fed5fcced65.Type(__GesModels4f315fed5fcced65.Field(fields, "source"), out var source)
-                    || !__GesModels4f315fed5fcced65.OptionalObject(__GesModels4f315fed5fcced65.Field(fields, "actions"), (in GesValue x0, out List<GesMessageSignature> y0) => __GesModels4f315fed5fcced65.HandlerSet(x0, out y0), out var actions)
+                    || !__GesModels4f315fed5fcced65.OptionalValue(__GesModels4f315fed5fcced65.Field(fields, "actions"), (in GesValue x0, out GesHandlerSet y0) => __GesModels4f315fed5fcced65.HandlerSet(x0, out y0), out var actions)
                     || !__GesModels4f315fed5fcced65.OptionalObject(__GesModels4f315fed5fcced65.Field(fields, "state"), (in GesValue x0, out List<global::GameEventScript.Tests.Generator.Views.Model.UI_Variable> y0) => __GesModels4f315fed5fcced65.List(x0, (in GesValue x1, out global::GameEventScript.Tests.Generator.Views.Model.UI_Variable y1) => DecodeUI_Variable(x1, out y1), out y0), out var state)
                     || !DecodeUI_Node(__GesModels4f315fed5fcced65.Field(fields, "body"), out var body))
                 {
@@ -1090,7 +1089,7 @@ namespace GameEventScript.Tests.Generator.Views.Model
             var values = new GesValue[4];
             values[0] = GesValue.GesType(record.Kind);
             values[1] = GesValue.GesHandler(record.Event);
-            values[2] = GesValue.GesHandlerSet(record.Events);
+            values[2] = record.Events.ToValue();
             values[3] = record.Held.ToValue();
             return GesValue.GesRecord("UI_Binding", UI_BindingFields, values);
         }
@@ -1212,7 +1211,7 @@ namespace GameEventScript.Tests.Generator.Views.Model
         {
             var values = new GesValue[4];
             values[0] = GesValue.GesType(record.Source);
-            values[1] = record.Actions is { } value1_0 ? GesValue.GesHandlerSet(value1_0) : GesValue.GesNothing();
+            values[1] = record.Actions is { } value1_0 ? value1_0.ToValue() : GesValue.GesNothing();
             values[2] = record.State is { } value2_0 ? __GesModels4f315fed5fcced65.List(value2_0, x1 => (stored ? x1.ToStoredValue() : x1.ToGesValue())) : GesValue.GesNothing();
             values[3] = (stored ? record.Body.ToStoredValue() : record.Body.ToGesValue());
             return Present("UI_View", UI_ViewFields, values, UI_ViewAbsentable);
@@ -1224,7 +1223,7 @@ namespace GameEventScript.Tests.Generator.Views.Model
             var value0 = Required(fields, "source", path);
             if (!__GesModels4f315fed5fcced65.Type(value0, out var field0)) throw Failure(value0, Path(path, "source"));
             var value1 = __GesModels4f315fed5fcced65.Field(fields, "actions");
-            if (!__GesModels4f315fed5fcced65.OptionalObject(value1, (in GesValue x0, out List<GesMessageSignature> y0) => __GesModels4f315fed5fcced65.HandlerSet(x0, out y0), out var field1)) throw Failure(value1, Path(path, "actions"));
+            if (!__GesModels4f315fed5fcced65.OptionalValue(value1, (in GesValue x0, out GesHandlerSet y0) => __GesModels4f315fed5fcced65.HandlerSet(x0, out y0), out var field1)) throw Failure(value1, Path(path, "actions"));
             var value2 = __GesModels4f315fed5fcced65.Field(fields, "state");
             var field2 = ReadOptional(value2, Path(path, "state"), (in GesValue x0, string p0) => ReadList(x0, p0, (in GesValue x1, string p1) => ReadUI_Variable(x1, p1)));
             var value3 = Required(fields, "body", path);
@@ -1238,7 +1237,7 @@ namespace GameEventScript.Tests.Generator.Views.Model
             var fields = RecordFields(value, "UI_View", UI_ViewFields);
             if (fields is null
                 || !__GesModels4f315fed5fcced65.Type(__GesModels4f315fed5fcced65.Field(fields, "source"), out var field0)
-                || !__GesModels4f315fed5fcced65.OptionalObject(__GesModels4f315fed5fcced65.Field(fields, "actions"), (in GesValue x0, out List<GesMessageSignature> y0) => __GesModels4f315fed5fcced65.HandlerSet(x0, out y0), out var field1)
+                || !__GesModels4f315fed5fcced65.OptionalValue(__GesModels4f315fed5fcced65.Field(fields, "actions"), (in GesValue x0, out GesHandlerSet y0) => __GesModels4f315fed5fcced65.HandlerSet(x0, out y0), out var field1)
                 || !__GesModels4f315fed5fcced65.OptionalObject(__GesModels4f315fed5fcced65.Field(fields, "state"), (in GesValue x0, out List<global::GameEventScript.Tests.Generator.Views.Model.UI_Variable> y0) => __GesModels4f315fed5fcced65.List(x0, (in GesValue x1, out global::GameEventScript.Tests.Generator.Views.Model.UI_Variable y1) => DecodeUI_Variable(x1, out y1), out y0), out var field2)
                 || !DecodeUI_Node(__GesModels4f315fed5fcced65.Field(fields, "body"), out var field3)) return false;
             result = new global::GameEventScript.Tests.Generator.Views.Model.UI_View(field0, field1, field2, field3);
@@ -1626,11 +1625,7 @@ namespace GameEventScript.Tests.Generator.Views.Model
             return result is not null;
         }
 
-        internal static bool HandlerSet(in GesValue value, out List<GesMessageSignature> result)
-        {
-            result = value.HandlerSet is { } set ? new List<GesMessageSignature>(set) : null!;
-            return result is not null;
-        }
+        internal static bool HandlerSet(in GesValue value, out GesHandlerSet result) => Read(GesHandlerSet.FromValue(value), out result);
 
         internal static bool Data(in GesValue value, out GesDataValue result) => Read(GesDataValue.FromValue(value), out result);
     }

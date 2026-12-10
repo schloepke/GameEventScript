@@ -356,6 +356,10 @@ internal sealed class GesSchemaDocumentCheck
                 break;
             case GesSchemaTypeKind.Message: Require(value, value.Kind == GesDocumentNodeKind.Message || IsForm(value, "message")); break;
             case GesSchemaTypeKind.Handler: Require(value, value.Kind == GesDocumentNodeKind.Handler || IsForm(value, "handler")); break;
+            case GesSchemaTypeKind.Type: Require(value, value.Kind == GesDocumentNodeKind.TypeValue || IsForm(value, "type")); break;
+            case GesSchemaTypeKind.HandlerSet: Require(value, value.Kind == GesDocumentNodeKind.HandlerSet || IsForm(value, "handlerSet")); break;
+            // The anchor decides the type, which document checking reads from the document (specs/Schemas.md#dependent-fields).
+            case GesSchemaTypeKind.Dependent: break;
             default: Require(value, value.Kind == GesDocumentNodeKind.Nothing); break;
         }
     }

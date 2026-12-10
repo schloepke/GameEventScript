@@ -73,7 +73,57 @@ public enum GesSchemaTypeKind : byte
     Disc,
 
     /// <summary>A handle of a handle type, an identity of an object outside the host.</summary>
-    Handle
+    Handle,
+
+    /// <summary>A type value, of any kind or of the kind <see cref="GesSchemaTypeBound"/> names.</summary>
+    Type,
+
+    /// <summary>A handler set, the ordered signatures of a message set.</summary>
+    HandlerSet,
+
+    /// <summary>A value whose type another field decides: <c>type at f</c> or <c>value of f</c>.</summary>
+    Dependent
+}
+
+/// <summary>The kind of type a <c>:Type</c> field holds.</summary>
+public enum GesSchemaTypeBound : byte
+{
+    /// <summary>Any type: <c>:Type</c>.</summary>
+    Any,
+
+    /// <summary>A handle type: <c>:Type handle</c>, or <c>:Type of @Name</c> for one handle type.</summary>
+    Handle,
+
+    /// <summary>A schema or projection: <c>:Type schema</c>, or <c>:Type of :Name</c> for one schema and its projections.</summary>
+    Schema
+}
+
+/// <summary>How a dependent field relates to its anchor, the field its constraint names.</summary>
+public enum GesSchemaAnchorKind : byte
+{
+    /// <summary>No anchor.</summary>
+    None,
+
+    /// <summary><c>:Text … path in f</c>: a path in the type the anchor holds.</summary>
+    Path,
+
+    /// <summary><c>:Text … name in f</c>: a name that an entry of the root list <c>f</c> declares.</summary>
+    Name,
+
+    /// <summary><c>:Text … argument of f</c>: a label of the handler the anchor holds.</summary>
+    Argument,
+
+    /// <summary><c>:Handler in f</c>: a signature of the handler set the anchor holds.</summary>
+    Handler,
+
+    /// <summary><c>type at f</c>: a value of the type the anchor selects.</summary>
+    TypeAt,
+
+    /// <summary><c>value of f</c>: a value of the type the anchor holds.</summary>
+    ValueOf,
+
+    /// <summary><c>:List(T) … covering f</c>: one element for each label of the handler the anchor holds.</summary>
+    Covering
 }
 
 internal static class GesSchemaTypeNames
@@ -104,6 +154,8 @@ internal static class GesSchemaTypeNames
         "Dice" => GesSchemaTypeKind.Dice,
         "Message" => GesSchemaTypeKind.Message,
         "Handler" => GesSchemaTypeKind.Handler,
+        "HandlerSet" => GesSchemaTypeKind.HandlerSet,
+        "Type" => GesSchemaTypeKind.Type,
         "Nothing" => GesSchemaTypeKind.Nothing,
         _ => null
     };

@@ -88,6 +88,7 @@ public final class GesSchemaSet: @unchecked Sendable {
             try Self.checkNesting(declaration, &path, &visited)
         }
         for file in files { try file.resolveRecordDefaults() }
+        try GesSchemaAnchors.check(ordered)
         for declaration in ordered where declaration.isPacked { try GesSchemaBinder.checkPacked(declaration) }
         for declaration in ordered where declaration.syntax.wireGroup != nil { try GesSchemaBinder.checkEncodable(declaration) }
         schemas = ordered.map { declaration in
@@ -223,6 +224,7 @@ public final class GesSchemaSet: @unchecked Sendable {
         if schema.isAbstract {
             throw GesSchemaError(code: Code.invalidAbstract, sourceName: "", line: 0, column: 0, message: "'\(schema.name)' is abstract and describes no document.")
         }
+        try GesSchemaAnchors.checkRoot(schema)
         try GesSchemaDocumentCheck.check(syntax, schema, parameters)
     }
 
@@ -417,6 +419,19 @@ final class GesResolvedType {
     var depth = 0
     // Whether a List was written `exactly n`: it always holds max elements (specs/Schemas.md#fixed-lists).
     var exact = false
+    // The kind of type a `:Type` holds, and the handle type or schema of `:Type of @Name` or `:Type of :Name`.
+    var bound = GesSchemaTypeBound.any
+    var boundHandle: GesResolvedHandle?
+    var boundSchema: GesResolvedDeclaration?
+    // The anchor of a dependent field (specs/Schemas.md#dependent-fields) and where its name stands.
+    var anchor = GesSchemaAnchorKind.none
+    var anchorName = ""
+    var anchorOffset = 0
+    var roots: [String] = []
+    var rootOffsets: [Int] = []
+    var relative = false
+    var relativeTo = ""
+    var relativeToOffset = 0
     // The schema a List with depth holds itself through: its element, alone or as the one schema alternative of a union.
     var recursion: GesResolvedDeclaration? { depth > 0 ? element?.first { $0.kind == .reference }?.reference : nil }
 
@@ -488,6 +503,9 @@ final class GesResolvedDeclaration {
     /// The schemas it takes with `with`, in declared order, each with its `with`.
     var takes: [(schema: GesResolvedDeclaration, with: GesSchemaWithSyntax)] = []
     var members: [GesResolvedDeclaration] = []
+    /// The anchors of dependent fields that neither it nor the records it reaches hold, for an enclosing record or the root
+    /// check (specs/Schemas.md#dependent-fields).
+    var openAnchors: [GesAnchorNeed] = []
     /// The fields written `computed by`, own and taken, in the order their expressions may read each other.
     var computed: [GesResolvedComputed] = []
     var isAbstract: Bool { syntax.isAbstract }
@@ -1037,6 +1055,9 @@ final class GesFileScope {
             let index = declaration.fields.firstIndex { $0.name == field.name && $0.scope === self && $0.offset == field.offset }!
             let resolved = declaration.fields[index]
             if resolved.marker == .key { throw error(Code.invalidDefault, written.offset, "A key takes no default.") }
+            if resolved.alternatives.contains(where: { $0.anchor != .none }) {
+                throw error(Code.invalidDefault, written.offset, "A dependent field takes no default; its anchor decides its values.")
+            }
             let name = written.value?.name ?? ""
             if !name.isEmpty && declaration.computed.contains(where: { $0.name == name }) {
                 throw error(Code.invalidDefault, written.offset, "'\(name)' is computed; a default names a stored field.")
@@ -1150,7 +1171,7 @@ final class GesFileScope {
         let alternatives = try resolveUnion(field.alternatives, all)
         if field.marker == .key {
             let first = alternatives[0]
-            let keyable = first.constraints.integer || first.kind == .tag || first.kind == .text
+            let keyable = (first.constraints.integer || first.kind == .tag || first.kind == .text) && first.anchor == .none
             if owner != .schema || alternatives.count != 1 || !keyable || first.constraints.delta != nil {
                 throw error(Code.invalidKey, field.offset, "A key is the first field of a schema, an integer, a Tag or a Text, without delta within or a union.")
             }
@@ -1210,9 +1231,16 @@ final class GesFileScope {
                     let projected =
                         type.kind == .handle
                         && result.contains { $0 !== type && $0.kind == .handle && $0.handle === type.handle && $0.projection !== type.projection }
+                    let dependent = !projected && result.contains { $0.anchor != .none && $0.kind == type.kind }
                     throw projected
                         ? error(Code.invalidProjection, type.offset, "A union holds '@\(type.referenceName)' with two projections or with and without one.")
-                        : error(Code.invalidUnion, type.offset, "A union repeats a type name; a unit does not distinguish alternatives.")
+                        : dependent
+                            ? error(
+                                Code.invalidUnion,
+                                type.offset,
+                                "A union repeats the type name \(type.kind.rawValue); to tell its values apart, give each its own schema with one field, such as [text: \"Pressure\"] and [path: fault.text]."
+                            )
+                            : error(Code.invalidUnion, type.offset, "A union repeats a type name; a unit does not distinguish alternatives.")
                 }
                 if type.constraints.delta != nil { throw error(Code.invalidUnion, type.offset, "A union alternative has no delta within.") }
                 // Generated code names an alternative after its label or its type, so both must stay apart.
@@ -1274,6 +1302,17 @@ final class GesFileScope {
         copy.projection = type.projection
         copy.label = type.label
         copy.union = type.union
+        copy.bound = type.bound
+        copy.boundHandle = type.boundHandle
+        copy.boundSchema = type.boundSchema
+        copy.anchor = type.anchor
+        copy.anchorName = type.anchorName
+        copy.anchorOffset = offset
+        copy.roots = type.roots
+        copy.rootOffsets = type.rootOffsets.map { _ in offset }
+        copy.relative = type.relative
+        copy.relativeTo = type.relativeTo
+        copy.relativeToOffset = offset
         return copy
     }
 
@@ -1406,7 +1445,28 @@ final class GesFileScope {
         resolved.depth = type.depth
         resolved.exact = type.exact
         if !type.key.isEmpty { resolved.handle = try handle(type.key, type.keyOffset) }
+        resolved.bound = type.bound
+        if type.kind == .type && !type.boundName.isEmpty {
+            if type.bound == .handle { resolved.boundHandle = try handle(type.boundName, type.boundOffset) }
+            if type.bound == .schema { resolved.boundSchema = try boundSchema(type, all) }
+        }
+        resolved.anchor = type.anchor
+        resolved.anchorName = type.anchorName
+        resolved.anchorOffset = type.anchorOffset
+        resolved.roots = type.roots
+        resolved.rootOffsets = type.rootOffsets
+        resolved.relative = type.relative
+        resolved.relativeTo = type.relativeTo
+        resolved.relativeToOffset = type.relativeToOffset
         return resolved
+    }
+
+    // The schema `:Type of :Name` names; a tag set, named type, message or network is no schema.
+    private func boundSchema(_ type: GesSchemaTypeSyntax, _ all: [String: GesResolvedDeclaration]) throws -> GesResolvedDeclaration {
+        guard let schema = all[type.boundName], schema.kind == .schema else {
+            throw error(Code.unknownName, type.boundOffset, "Schema '\(type.boundName)' is not declared.")
+        }
+        return schema
     }
 
     // The element of a recursive List: the declaring schema alone, or a union of it and scalars, which hold no schema and no
@@ -1772,6 +1832,22 @@ enum GesSchemaCanonical {
         }
     }
 
+    // The anchor after a Text, Handler or List, as written (specs/Schemas.md#canonical-form).
+    private static func writeAnchor(_ type: GesResolvedType, _ output: inout String) {
+        switch type.anchor {
+        case .path:
+            output += " path in " + type.anchorName
+            if !type.roots.isEmpty { output += " with roots " + type.roots.joined(separator: " ") }
+            if type.relative { output += " relative" }
+            if !type.relativeTo.isEmpty { output += " to " + type.relativeTo }
+        case .name: output += " name in " + type.anchorName
+        case .argument: output += " argument of " + type.anchorName
+        case .handler: output += " in " + type.anchorName
+        case .covering: output += " covering " + type.anchorName
+        case .none, .typeAt, .valueOf: break
+        }
+    }
+
     private static func writeUnion(_ alternatives: [GesResolvedType], _ output: inout String) {
         for (index, alternative) in alternatives.enumerated() {
             if index > 0 { output += " | " }
@@ -1808,6 +1884,7 @@ enum GesSchemaCanonical {
         case .text, .bytes:
             output += type.kind.rawValue
             if let max = type.max { output += " max \(max)" }
+            writeAnchor(type, &output)
         case .dice:
             output += "Dice"
             if let max = type.max { output += " max \(max)" }
@@ -1821,6 +1898,20 @@ enum GesSchemaCanonical {
             }
             if let max = type.max { output += (type.exact ? " exactly " : " max ") + "\(max)" }
             if type.depth > 0 { output += " depth \(type.depth)" }
+            writeAnchor(type, &output)
+        case .handler:
+            output += "Handler"
+            writeAnchor(type, &output)
+        case .type:
+            output += "Type"
+            if let boundHandle = type.boundHandle {
+                output += " of @" + boundHandle.name
+            } else if let boundSchema = type.boundSchema {
+                output += " of " + boundSchema.name
+            } else if type.bound != .any {
+                output += type.bound == .handle ? " handle" : " schema"
+            }
+        case .dependent: output += (type.anchor == .typeAt ? "type at " : "value of ") + type.anchorName
         case .reference: output += type.referenceName
         case .handle:
             output += "@" + type.handle!.name

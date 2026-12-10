@@ -25,6 +25,8 @@ internal static class GesSchemaHighlighting
     {
         var position = 0;
         var previous = "";
+        // Whether the token before the current one, spaces aside, is the type `:Handler`, which `in` may follow.
+        var afterHandler = false;
         if (text.Length > 0 && text[0] == '﻿') spans.Add(position++, 1, GesSyntaxKind.Plain);
         while (position < text.Length)
         {
@@ -40,6 +42,10 @@ internal static class GesSchemaHighlighting
             {
                 position = GesText.UpperNameEnd(text, WordEnd(text, position + 1));
                 kind = GesSyntaxKind.Type;
+                spans.Add(start, position - start, kind);
+                previous = "";
+                afterHandler = string.CompareOrdinal(text, start, ":Handler", 0, position - start) == 0 && position - start == 8;
+                continue;
             }
             else if (c == '@' && position + 1 < text.Length && GesText.IsAsciiUpper(text[position + 1]))
             {
@@ -79,15 +85,22 @@ internal static class GesSchemaHighlighting
                 // The words of `round half even`, `round half up` and `round half down` are keywords only there, and
                 // `state` is a keyword only in `sending state`, `changes` and `from` only in `accepting changes from`; `to`, `id`, `part`, `revision` and `hash` only in a handle's
                 // `attached to`, `with id`, `with part`, `versioned by revision` and `versioned by hash`; `keep` and `reject` only in
-                // `conflicts keep` and `conflicts reject`, `overwrite` only in `without overwrite`; `union` only before the type name
-                // of a declaration, `type :Name`, so a field or label `type:` stays a name.
+                // `conflicts keep` and `conflicts reject`, `overwrite` only in `without overwrite`; `type` only before the type name
+                // of a declaration, `type :Name`, so a field or label `type:` stays a name. The anchors of dependent fields are
+                // keywords only in their phrases: `path in`, `name in`, `argument of`, `type at`, `value of`, `:Handler in`,
+                // `with roots`, `relative to`, and `relative` and `covering` where no `:` makes them a field or label.
                 var mode = previous == "round" && word == "half" || previous == "half" && word is "even" or "up" or "down" || previous == "sending" && word == "state"
                     || previous == "accepting" && word == "changes" || previous == "changes" && word == "from"
                     || previous == "attached" && word == "to" || previous == "with" && word is "id" or "part" || previous == "by" && word is "revision" or "hash"
                     || previous == "conflicts" && word is "keep" or "reject" || previous == "without" && word == "overwrite"
-                    || word == "type" && DeclaresName(text, position);
+                    || word == "type" && DeclaresName(text, position)
+                    || word is "path" or "name" && NextWord(text, position) == "in" || word is "argument" or "value" && NextWord(text, position) == "of"
+                    || word == "type" && NextWord(text, position) == "at" || word == "in" && (previous is "path" or "name" || afterHandler)
+                    || previous == "with" && word == "roots" || previous == "relative" && word == "to"
+                    || word is "relative" or "covering" && !FollowedByColon(text, position);
                 kind = Keywords.Contains(word) || mode ? GesSyntaxKind.Keyword : char.IsUpper(c) ? GesSyntaxKind.Message : GesSyntaxKind.Identifier;
                 previous = word;
+                afterHandler = false;
                 spans.Add(start, position - start, kind);
                 continue;
             }
@@ -97,7 +110,11 @@ internal static class GesSchemaHighlighting
                 kind = GesSyntaxKind.Plain;
             }
 
-            if (kind != GesSyntaxKind.Plain || c is not (' ' or '\t' or '\r' or '\n')) previous = "";
+            if (kind != GesSyntaxKind.Plain || c is not (' ' or '\t' or '\r' or '\n'))
+            {
+                previous = "";
+                afterHandler = false;
+            }
             spans.Add(start, position - start, kind);
         }
 
@@ -129,6 +146,22 @@ internal static class GesSchemaHighlighting
         var at = position;
         while (at < text.Length && text[at] is ' ' or '\t') at++;
         return at + 1 < text.Length && text[at] == ':' && GesText.IsAsciiUpper(text[at + 1]);
+    }
+
+    // The word after spaces that follows the word ending at `position`, or empty.
+    private static string NextWord(string text, int position)
+    {
+        var at = position;
+        while (at < text.Length && text[at] is ' ' or '\t') at++;
+        return at == position ? "" : text.Substring(at, WordEnd(text, at) - at);
+    }
+
+    // Whether `:` follows the word that ends at `position`, after optional spaces: a field or a label.
+    private static bool FollowedByColon(string text, int position)
+    {
+        var at = position;
+        while (at < text.Length && text[at] is ' ' or '\t') at++;
+        return at < text.Length && text[at] == ':';
     }
 
     private static bool IsNumberEnd(string text, int index)

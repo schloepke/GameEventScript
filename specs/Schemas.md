@@ -71,10 +71,10 @@ messages Combat as (Hit, Died)
 ### Grammar
 
 ```text
-source      = { constant | parameter | tagsdecl | uniondecl | network | handle | "abstract" schema | [ roles ] ( [ packed ] schema | projection | message | messages ) }
+source      = { constant | parameter | tagsdecl | typedecl | network | handle | "abstract" schema | [ roles ] ( [ packed ] schema | projection | message | messages ) }
 packed      = "packed" [ "(" ( "8" | "16" | "32" | "64" ) ")" ]
 tagsdecl    = "tags" ":" TypeName "as" tagset
-uniondecl   = "union" ":" TypeName "as" union
+typedecl    = "type" ":" TypeName "as" union
 roles       = role [ role ]
 role        = ( "wire" | "model" ) [ "(" LowerName ")" ]
 constant    = [ "shared" ] "constant" "$" ConstantName "be" literal
@@ -96,14 +96,18 @@ type        = ":Boolean"
             | numeric
             | spatial
             | ":Tag" [ tagset | "max" maximum ]
-            | ":Text" [ "max" maximum ]
+            | ":Text" [ "max" maximum ] [ textanchor ]
             | ":Bytes" [ "max" maximum ]
-            | ":List" [ "(" union ")" [ ( "max" | "exactly" ) maximum ] [ "depth" depth ] ]
+            | ":List" [ "(" union ")" [ ( "max" | "exactly" ) maximum ] [ "depth" depth ] [ "covering" LowerName ] ]
             | ":" TypeName
             | ":Dice" [ "max" maximum ] constraints
             | "@" TypeName [ "(" ":" TypeName ")" ] [ "~" ]
             | ":Map" "(" "@" TypeName ( "→" | "->" ) union ")" [ "max" maximum ]
-            | ":Map" | ":Range" | ":Series" | ":Message" | ":Handler" | ":Nothing"
+            | ":Map" | ":Range" | ":Series" | ":Message" | ":Handler" [ "in" LowerName ] | ":Nothing"
+            | ":Type" [ "handle" | "schema" | "of" ( "@" TypeName | ":" TypeName ) ] | ":HandlerSet"
+            | "type" "at" LowerName | "value" "of" LowerName
+textanchor  = "path" "in" LowerName [ "with" "roots" LowerName { "," LowerName } ] [ "relative" [ "to" LowerName ] ]
+            | "name" "in" LowerName | "argument" "of" LowerName
 numeric     = ( ":Number" | ":Percentage" | quantity ) constraints
 quantity    = ":Quantity" "(" unit ")"
 spatial     = ( ":Point" | ":Vector" | ":Box" ) [ "(" unit ")" ] [ "{" axis { axis } "}" ]
@@ -376,6 +380,9 @@ Types:
 | `T \| U` | a value of one of the alternatives; see [rules](#rules) |
 | `:Nothing` | `nothing`, which is useful as an alternative |
 | `:Map`, `:Range`, `:Series`, `:Message`, `:Handler` | a value of that kind |
+| `:Type`, `:Type handle`, `:Type schema`, `:Type of @Name`, `:Type of :Name` | a [type value](Language.md#type-values), of any kind or of the kind named; see [dependent fields](#dependent-fields) |
+| `:HandlerSet` | a [handler set](Language.md#handler-sets) |
+| `:Handler in f`, `:Text … path in f`, `:Text … name in f`, `:Text … argument of f`, `type at f`, `value of f` | a value that depends on the field `f`; see [dependent fields](#dependent-fields) |
 
 A schema, message or message set cannot take the name of a built-in type of this table, nor
 `Record`, the language's type of all Records.
@@ -1213,6 +1220,82 @@ Together, the type and the constraints decide a field's [encoding](#field-encodi
   name never means two values. The error of a repeated constant is at the later declaration, that of a file constant
   with a shared constant's name at the file constant; both also name the other declaration (see [source errors](#source-errors)).
 
+### Dependent fields
+
+> **Since: Unreleased**
+
+A field can hold a type, a set of message signatures, or a value whose type another field decides. Documents such as
+UI views use them to name a source and select its fields by path; [document checking](#document-checking) validates
+the values. A constraint names a field, its *anchor*, by its plain name:
+
+```gess
+schema :UI_View as {
+  source: :Type handle
+  actions: :HandlerSet optional
+  state: :List(:UI_Variable) max 16 optional
+  body: :UI_Node
+}
+
+schema :UI_Variable as {
+  name: :Text max 32 key
+  type: :Type
+  initial: value of type optional
+}
+
+schema :UI_Node as {
+  path: :Text max 128 path in source with roots state relative optional
+  initial: type at path optional
+  send: :Handler in actions optional
+  arguments: :List(:UI_Argument) max 8 covering send optional
+  children: :List(:UI_Node) max 32 depth 24 optional
+}
+
+schema :UI_Argument as {
+  name: :Text max 32 argument of send
+  value: type at name
+}
+```
+
+| Type | Values | Anchor |
+| --- | --- | --- |
+| `:Type` | a type value of any kind | — |
+| `:Type handle` | `@Name` or `@Name(:P)` of a handle type | — |
+| `:Type schema` | `:Name` of a schema or projection | — |
+| `:Type of @Name`, `:Type of :Name` | that handle type, also through a projection, or that schema or a projection of it | — |
+| `:HandlerSet` | a handler set, which a message set of the schema set names | — |
+| `:Handler in f` | a signature of the set that `f` holds | a `:HandlerSet` |
+| `:Text … path in f` | a path of fields in the type that `f` holds | a `:Type handle`, `:Type schema`, `:Type of …` or `:Handler in` field |
+| `:Text … name in f` | a name that an entry of the root list `f` declares | a root list |
+| `:Text … argument of f` | a label of the handler that `f` holds | a `:Handler in` field |
+| `type at f` | a value of the type that `f` selects | a `path in`, `name in` or `argument of` field |
+| `value of f` | a value of the type that `f` holds | a `:Type` field of the same record |
+| `:List(T) … covering f` | one element for each label of the handler that `f` holds | a `:Handler in` field |
+
+- An anchor is looked up in the field's own record, then in the records that enclose it, outward along the way from
+  the root; the nearest field of that name wins. A List or Map element belongs to the record of its field. Fields of
+  siblings, other entries and other documents are never searched, so a node deep in a recursive List finds its view's
+  `source`. `value of` looks only in the own record.
+- A path is `LowerName` segments joined by `.`, read in the type its anchor holds: a schema's fields, a handle's state
+  or the projection `@Name(:P)` names, or a handler's named parameters with the types its message set declares. Only a
+  Record, or a List of Records whose element type it continues in, opens a further segment.
+- `with roots r, …` lets a path also start at a name that an entry of the root list `r` declares; the path continues
+  in that entry's type. A root list is a `:List` of one schema with one `key` field of type `:Text` (the name) and
+  one `:Type` field (the type). Roots are looked up like anchors and hold everywhere below them.
+- `relative` reads a path that starts at its anchor in the type that the nearest enclosing field of the same name
+  selects, which must be a `path in` field of the same anchor; without one it starts at the anchor. `relative to g`
+  reads it in the type the sibling field `g` selects, a `path in` field of the same anchor. Roots are not relative.
+- `covering f` stands on a List whose element is a schema, or a union of schemas, with an `argument of f` field each.
+- Each anchor is checked where the schema is reached: a missing one is `schema.unknownName` and one of the wrong type
+  `schema.invalidAnchor` (`schema.invalidRoot` for a root list). A schema that no other declaration reaches is checked
+  when the set is read, any other when it is bound or checks a document as a root. Siblings whose `relative to`
+  form a cycle are `schema.cycle`.
+- A dependent constraint makes no key and takes no default. A union holds one dependent value at most, which repeats the
+  type name, and a `:Text` with an anchor repeats `:Text`: to tell a text from a path, give each its own schema with one
+  field, such as `[text: "Pressure"]` and `[path: fault.text]`.
+- `:Type`, `:HandlerSet`, `:Handler in`, `type at` and `value of` are only for documents; a `:Text` with an anchor
+  encodes as its Text, and `covering` does not change a List's encoding. The [canonical form](#canonical-form)
+  writes every constraint as written, so it belongs to the hash.
+
 ### Encodable and document-only types
 
 Every type is valid in a schema. Only a type with a known width or a hard limit can
@@ -1235,6 +1318,7 @@ be encoded; binding a schema that reaches another type for encoding fails with
 | A union of encodable alternatives, such as `:Text max 8 \| :Unit \| :Nothing` | yes | yes |
 | `:Tag`, `:Text`, `:Bytes`, `:List`, `:List(T)`, `:Map(@Name → T)`, `:Dice`, `:Poly` without a set or `max` | no | yes |
 | `:Map`, `:Range`, `:Series`, `:Message`, `:Handler`, `:Nothing` outside a union | no | yes |
+| `:Type`, `:HandlerSet`, `:Handler in f`, `type at f`, `value of f` | no | yes |
 
 ### Source errors
 
@@ -1247,16 +1331,18 @@ the other declaration.*
 | --- | --- |
 | `schema.syntax` | the source does not match the grammar |
 | `schema.duplicateName` | a name repeats within its namespace, a message set and a message share a name, a set parameter is named `message`, or a schema, message or message set takes the name of a built-in type or `Record` |
-| `schema.unknownName` | a type, handle type, message, constant, let or parameter is not declared, a step, delta range or `max` names no let of its schema, or a default names neither a field nor a let |
+| `schema.unknownName` | a type, handle type, message, constant, let or parameter is not declared, the anchor or root of a [dependent field](#dependent-fields) is not found, a step, delta range or `max` names no let of its schema, or a default names neither a field nor a let |
 | `schema.ambiguousName` | a root named by the API or a tool is written plainly, but a message or message set and a schema or network both take the name |
-| `schema.cycle` | schema references form a cycle, references or `:List` types nest more than 32 levels, or sibling defaults form a cycle |
+| `schema.cycle` | schema references form a cycle, references or `:List` types nest more than 32 levels, sibling defaults form a cycle, or sibling `relative to` paths do |
 | `schema.unitMismatch` | a bound, step, delta range or default has another unit than its field, a `max` names a let with a unit, or a computed expression combines units that have no result unit or gives another unit than its field, or a function, root or power reads a unit it does not take or a quantity's power has no literal exponent |
 | `schema.invalidRange` | a lower bound is not below its upper bound |
 | `schema.invalidStep` | a step is not positive, not exact, or a bound or delta range is no multiple of it |
 | `schema.invalidConstraint` | `integer` with `step` or on a Percentage, a Dice constraint other than a range, a `max` that is not positive, `step` or `delta within` without a range, `delta within` without a step or not narrower than the field, a `max` that names a let other than a positive whole Number of at most 12 digits, a `depth` other than on a field's List of its own schema, a second `depth` in a schema, or a depth of 1, or `exactly` with `depth` or on a [keyed list](#keyed-lists) |
 | `schema.notEncodable` | encoding reaches a document-only type, also when the sources are read for a [wire root](#roles) |
 | `schema.invalidKey` | a `key` breaks the [key rules](#rules), which a handle field does too |
-| `schema.invalidUnion` | a union alternative repeats a type name, also `@Name` beside `@Name~`, or has `delta within`, or a union with `:Nothing` is `optional` |
+| `schema.invalidAnchor` | the anchor of a [dependent field](#dependent-fields) has the wrong type, or a `covering` List has an element without an `argument of` field *Since: Unreleased.* |
+| `schema.invalidRoot` | a root that `with roots` or `name in` names is no List of one schema with one `:Text` key and one `:Type` field *Since: Unreleased.* |
+| `schema.invalidUnion` | a union alternative repeats a type name, also `@Name` beside `@Name~` or two dependent values, or has `delta within`, or a union with `:Nothing` is `optional` |
 | `schema.invalidBound` | an `integer` bound is fractional or outside Int64, or a Dice bound is outside `1` to `2^31 - 1` |
 | `schema.tooWide` | a quantized field exceeds the [limits](#quantization), a bound or default of a fractional field or a fractional let becomes infinite or zero in binary64, or Flags have more than 64 members |
 | `schema.tooLarge` | the [largest encoding](#largest-encoding) exceeds its limit or overflows, or a [network](Network.md#declaration) has too many routes |
@@ -1447,6 +1533,11 @@ The variable of a projection is not written, so renaming it keeps the hash.
 | `@Name`, `@Name~` | `@Name`, `@Name~` |
 | `@Name(:P)`, `@Name(:P)~` | `@Name(P)`, `@Name(P)~` *Since: Unreleased.* |
 | `:Map(@Name → T) max n` | `Map(@Name -> <T>) max <n>`; `Map(@Name -> <T>)` without `max` |
+| `:Type`, `:Type handle`, `:Type schema`, `:Type of @Name`, `:Type of :Name` | `Type`, `Type handle`, `Type schema`, `Type of @Name`, `Type of Name` *Since: Unreleased.* |
+| `:HandlerSet`, `:Handler in f` | `HandlerSet`, `Handler in <f>` |
+| `:Text … path in f with roots r, s relative to g` | `Text … path in <f>`, then ` with roots <r> <s>` and ` relative` or ` relative to <g>` when written; `Text … name in <f>`, `Text … argument of <f>` |
+| `type at f`, `value of f` | `type at <f>`, `value of <f>` |
+| `covering f` | after a List, ` covering <f>` |
 
 A numeric type is followed by its constraints, and any field or argument then by its
 marker, in this order: `integer`, `between <a> <b>` or `wrapping between <a> <b>`,

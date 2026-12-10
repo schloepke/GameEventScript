@@ -557,7 +557,7 @@ public sealed class GesSchemaGenerateTests
     {
         var swift = new GesSchemaGenerateOptions { Language = GesSchemaLanguage.Swift };
         var csharp = new GesSchemaGenerateOptions();
-        foreach (var name in new[] { "String", "Int", "Type", "Swift" })
+        foreach (var name in new[] { "String", "Int", "Protocol", "Swift" })
         {
             var set = GesSchemaSet.Parse($"schema :{name} as {{\n  on: :Boolean\n}}\n");
             Assert.AreEqual("generate.nameCollision", Code(() => GesSchemaGenerator.Generate(set, [name], new GesSchemaParameters(), swift)));

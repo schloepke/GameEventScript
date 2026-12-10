@@ -211,6 +211,17 @@ internal static class SchemaApiObservations
             return entry;
         }).ToArray();
         if (type.Schema is { } schema) result["schema"] = schema.Name;
+        if (type.Kind == GesSchemaTypeKind.Type && type.HandleType is { } handle) result["handleType"] = handle.Name;
+        if (type.Bound != GesSchemaTypeBound.Any) result["bound"] = type.Bound.ToString();
+        if (type.AnchorKind != GesSchemaAnchorKind.None)
+        {
+            result["anchorKind"] = type.AnchorKind.ToString();
+            result["anchor"] = type.Anchor;
+        }
+
+        if (type.Roots.Count > 0) result["roots"] = type.Roots.ToArray();
+        if (type.IsRelative) result["relative"] = true;
+        if (type.RelativeTo.Length > 0) result["relativeTo"] = type.RelativeTo;
         return result;
     }
 

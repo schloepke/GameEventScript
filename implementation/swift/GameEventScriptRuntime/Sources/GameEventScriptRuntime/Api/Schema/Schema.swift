@@ -107,10 +107,24 @@ public struct GesSchemaType: Sendable {
     /// The axes of an axis block in x, y, z, radius order; empty without a block, when every axis is stored in full: x, y and
     /// z, x and y of a Poly, or x, y and the radius of a Disc.
     public let axes: [GesSchemaAxisInfo]
-    /// The schema a `.reference` refers to.
+    /// The schema a `.reference` refers to, or that a `.type` written `:Type of :Name` names.
     public let schema: GesSchema?
-    /// The handle type of a `.handle`, or the key type of a handle Map; nil for every other type.
+    /// The handle type of a `.handle`, the key type of a handle Map, or the handle type a `.type` written `:Type of @Name`
+    /// names; nil for every other type.
     public let handleType: GesHandleType?
+    /// The kind of type a `.type` holds; `.any` for every other type (specs/Schemas.md#dependent-fields).
+    public let bound: GesSchemaTypeBound
+    /// How a dependent field relates to its anchor: a `.text` path, name or argument, a `.handler` in a set, a `.dependent`
+    /// value or a covering `.list`; `.none` without one.
+    public let anchorKind: GesSchemaAnchorKind
+    /// The field the constraint names, looked up in the own record and then outward, or an empty string.
+    public let anchor: String
+    /// The root lists of a path written `with roots r, s`, in written order; empty for every other type.
+    public let roots: [String]
+    /// Whether a path is written `relative`, with or without `to`.
+    public let isRelative: Bool
+    /// The sibling of a path written `relative to g`, or an empty string.
+    public let relativeTo: String
     /// Whether a handle is written `@Name~` and carries its version.
     public let isVersioned: Bool
     /// The projection a handle written `@Name(:P)` reads through; nil for every other type (specs/Schemas.md#projections).
@@ -135,10 +149,16 @@ public struct GesSchemaType: Sendable {
         element = (type.element ?? []).map(GesSchemaType.init)
         depth = type.depth
         axes = (type.axes ?? []).map(GesSchemaAxisInfo.init)
-        schema = type.reference?.schema
-        handleType = type.handle?.publicType
+        schema = type.reference?.schema ?? type.boundSchema?.schema
+        handleType = type.handle?.publicType ?? type.boundHandle?.publicType
         isVersioned = type.versioned
         projection = type.projection?.schema
+        bound = type.bound
+        anchorKind = type.anchor
+        anchor = type.anchorName
+        roots = type.roots
+        isRelative = type.relative
+        relativeTo = type.relativeTo
     }
 }
 

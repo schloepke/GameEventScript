@@ -49,6 +49,42 @@ public enum GesSchemaTypeKind: String, Sendable, Equatable {
     case disc = "Disc"
     /// A handle of a handle type, an identity of an object outside the host.
     case handle = "Handle"
+    /// A type value, of any kind or of the kind ``GesSchemaTypeBound`` names.
+    case type = "Type"
+    /// A handler set, the ordered signatures of a message set.
+    case handlerSet = "HandlerSet"
+    /// A value whose type another field decides: `type at f` or `value of f`.
+    case dependent = "Dependent"
+}
+
+/// The kind of type a `:Type` field holds.
+public enum GesSchemaTypeBound: String, Sendable, Equatable {
+    /// Any type: `:Type`.
+    case any = "Any"
+    /// A handle type: `:Type handle`, or `:Type of @Name` for one handle type.
+    case handle = "Handle"
+    /// A schema or projection: `:Type schema`, or `:Type of :Name` for one schema and its projections.
+    case schema = "Schema"
+}
+
+/// How a dependent field relates to its anchor, the field its constraint names (specs/Schemas.md#dependent-fields).
+public enum GesSchemaAnchorKind: String, Sendable, Equatable {
+    /// No anchor.
+    case none = "None"
+    /// `:Text … path in f`: a path in the type the anchor holds.
+    case path = "Path"
+    /// `:Text … name in f`: a name that an entry of the root list `f` declares.
+    case name = "Name"
+    /// `:Text … argument of f`: a label of the handler the anchor holds.
+    case argument = "Argument"
+    /// `:Handler in f`: a signature of the handler set the anchor holds.
+    case handler = "Handler"
+    /// `type at f`: a value of the type the anchor selects.
+    case typeAt = "TypeAt"
+    /// `value of f`: a value of the type the anchor holds.
+    case valueOf = "ValueOf"
+    /// `:List(T) … covering f`: one element for each label of the handler the anchor holds.
+    case covering = "Covering"
 }
 
 /// How a handle type names its objects: by its own id, as part of a root it is attached to, or keyed by a root with its
@@ -111,6 +147,8 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
         case "Dice": .dice
         case "Message": .message
         case "Handler": .handler
+        case "HandlerSet": .handlerSet
+        case "Type": .type
         case "Nothing": .nothing
         default: nil
         }
@@ -251,6 +289,22 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     /// The label of a union alternative, such as `bind` in `bind: :Loadout_UnitBind`, or empty, and where it starts.
     @_spi(Syntax) public var label = ""
     @_spi(Syntax) public var labelOffset = 0
+    /// The kind of type a `:Type` holds, and for `:Type of @Name` or `:Type of :Name` that name without its prefix and where it
+    /// starts, prefix included.
+    @_spi(Syntax) public var bound = GesSchemaTypeBound.any
+    @_spi(Syntax) public var boundName = ""
+    @_spi(Syntax) public var boundOffset = 0
+    /// The anchor of a dependent field (specs/Schemas.md#dependent-fields): how it relates, the field it names and where.
+    @_spi(Syntax) public var anchor = GesSchemaAnchorKind.none
+    @_spi(Syntax) public var anchorName = ""
+    @_spi(Syntax) public var anchorOffset = 0
+    /// The root lists of `path in f with roots r, s`, and where each starts.
+    @_spi(Syntax) public var roots: [String] = []
+    @_spi(Syntax) public var rootOffsets: [Int] = []
+    /// `relative`, and the sibling of `relative to g` with where it starts.
+    @_spi(Syntax) public var relative = false
+    @_spi(Syntax) public var relativeTo = ""
+    @_spi(Syntax) public var relativeToOffset = 0
 }
 
 @_spi(Syntax) public struct GesSchemaFieldSyntax: Sendable {
@@ -547,6 +601,8 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     @_spi(Syntax) public static let duplicateRoute = "schema.duplicateRoute"
     @_spi(Syntax) public static let invalidHandle = "schema.invalidHandle"
     @_spi(Syntax) public static let invalidProjection = "schema.invalidProjection"
+    @_spi(Syntax) public static let invalidAnchor = "schema.invalidAnchor"
+    @_spi(Syntax) public static let invalidRoot = "schema.invalidRoot"
 
     @_spi(Syntax) public let code: String
     /// The UTF-8 offset of the error.

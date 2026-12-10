@@ -459,6 +459,7 @@ enum GesSchemaBinder {
 
     static func bind(_ root: GesResolvedDeclaration, _ parameters: GesSchemaParameters) throws -> GesBoundSchema {
         if root.isAbstract { throw root.scope.error(Code.invalidAbstract, root.offset, "'\(root.name)' is abstract; it is never encoded.") }
+        try GesSchemaAnchors.checkRoot(root)
         var declarations: [GesResolvedDeclaration] = []
         var reached: [String: GesSchemaTypeSyntax] = [:]
         try GesSchemaCanonical.reach(root, &declarations, &reached)

@@ -826,7 +826,7 @@
 
     // A type with an optional label in front, as in `bind: :Loadout_UnitBind`; a type itself starts with ':'.
     private mutating func alternative() throws -> GesSchemaTypeSyntax {
-        guard position < bytes.count, GesNames.lower(bytes[position]) else { return try type() }
+        guard position < bytes.count, GesNames.lower(bytes[position]), !atWords("type", "at"), !atWords("value", "of") else { return try type() }
         let offset = position
         let label = try name(GesNames.plain, "alternative label")
         skipSpaces()
@@ -841,6 +841,13 @@
     private mutating func type() throws -> GesSchemaTypeSyntax {
         var result = GesSchemaTypeSyntax()
         result.offset = position
+        // `type at f` and `value of f`: a value whose type the anchor decides (specs/Schemas.md#dependent-fields).
+        for (first, second, anchor) in [("type", "at", GesSchemaAnchorKind.typeAt), ("value", "of", GesSchemaAnchorKind.valueOf)] where atWords(first, second) {
+            result.kind = .dependent
+            result.anchor = anchor
+            (result.anchorName, result.anchorOffset) = try anchorName(first, second)
+            return result
+        }
         if consume(64) {
             result.kind = .handle
             result.name = try name(GesNames.type, "handle type name")
@@ -915,8 +922,12 @@
         case .flags:
             result.kind = .flags
             result.tags = try tagSet()
-        case .text, .bytes:
-            result.kind = written == "Text" ? .text : .bytes
+        case .text:
+            result.kind = .text
+            try maximum(&result)
+            try textAnchor(&result)
+        case .bytes:
+            result.kind = .bytes
             try maximum(&result)
         case .list:
             result.kind = .list
@@ -934,6 +945,10 @@
                 result.exact = atWord("exactly")
                 try maximum(&result, result.exact ? "exactly" : "max")
                 try depth(&result)
+                if atWord("covering") {
+                    result.anchor = .covering
+                    (result.anchorName, result.anchorOffset) = try anchorName("covering", nil)
+                }
             }
         case .map:
             result.kind = .map
@@ -972,13 +987,95 @@
             try maximum(&result)
             result.constraints = try constraints()
         case .message: result.kind = .message
-        case .handler: result.kind = .handler
+        case .handler:
+            result.kind = .handler
+            if atWord("in") {
+                result.anchor = .handler
+                (result.anchorName, result.anchorOffset) = try anchorName("in", nil)
+            }
+        case .handlerSet: result.kind = .handlerSet
+        case .type:
+            result.kind = .type
+            try typeBound(&result)
         case .nothing: result.kind = .nothing
         default:
             result.kind = .reference
             result.name = written
         }
         return result
+    }
+
+    // `:Type`, `:Type handle`, `:Type schema`, `:Type of @Name` or `:Type of :Name`.
+    private mutating func typeBound(_ type: inout GesSchemaTypeSyntax) throws {
+        if atWord("handle") || atWord("schema") {
+            type.bound = word() == "handle" ? .handle : .schema
+            skipSpaces()
+            return
+        }
+        if !atWord("of") { return }
+        _ = word()
+        skipSpaces()
+        type.boundOffset = position
+        let handle = consume(64)
+        if !handle && !consume(58) { throw failure("Expected '@Name' or ':Name'.") }
+        type.boundName = try name(GesNames.type, handle ? "handle type name" : "type name")
+        type.bound = handle ? .handle : .schema
+        skipSpaces()
+    }
+
+    // At most one anchor after `:Text max n`: `path in f [with roots r, s] [relative [to g]]`, `name in f` or `argument of f`.
+    private mutating func textAnchor(_ type: inout GesSchemaTypeSyntax) throws {
+        let anchor: GesSchemaAnchorKind =
+            atWords("path", "in") ? .path : atWords("name", "in") ? .name : atWords("argument", "of") ? .argument : .none
+        if anchor == .none { return }
+        let first = word()
+        type.anchor = anchor
+        (type.anchorName, type.anchorOffset) = try anchorName(first, first == "argument" ? "of" : "in")
+        if anchor != .path { return }
+        if atWords("with", "roots") {
+            _ = word()
+            skipSpaces()
+            try expectWord("roots")
+            repeat {
+                skipSpaces()
+                type.rootOffsets.append(position)
+                type.roots.append(try name(GesNames.plain, "root field name"))
+                skipSpaces()
+            } while consume(44)
+        }
+        if atWord("relative") {
+            _ = word()
+            skipSpaces()
+            type.relative = true
+            if atWord("to") { (type.relativeTo, type.relativeToOffset) = try anchorName("to", nil) }
+        }
+    }
+
+    // Reads `first [second] name`, where the reader stands at `first` or just after it, and returns the field name it ends with.
+    private mutating func anchorName(_ first: String, _ second: String?) throws -> (String, Int) {
+        if atWord(first) { _ = word() }
+        skipSpaces()
+        if let second {
+            try expectWord(second)
+            skipSpaces()
+        }
+        let offset = position
+        let written = try name(GesNames.plain, "field name")
+        skipSpaces()
+        return (written, offset)
+    }
+
+    // Whether the reader stands at the word `first`, followed by spaces and the word `second`.
+    private mutating func atWords(_ first: String, _ second: String) -> Bool {
+        if !atWord(first) { return false }
+        var next = position + first.utf8.count
+        if next >= bytes.count || (bytes[next] != 32 && bytes[next] != 9) { return false }
+        while next < bytes.count && (bytes[next] == 32 || bytes[next] == 9) { next += 1 }
+        let start = position
+        position = next
+        let at = atWord(second)
+        position = start
+        return at
     }
 
     private mutating func unit() throws -> GesQuantityUnit? {

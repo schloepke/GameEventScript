@@ -11,6 +11,13 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- Schema dependent fields: `:Type` (`handle`, `schema`, `of @X`, `of :X`), `:HandlerSet` and `:Handler in f` describe
+  types and messages in documents, and a field may depend on another: `:Text path in f [with roots r] [relative [to g]]`,
+  `:Text name in r`, `:Text argument of f`, `type at f`, `value of f` and `:List(...) covering f`. An anchor is looked up
+  in the own record and then in the enclosing records, nearest first; binding a schema or checking a document checks
+  its root. New codes `schema.invalidAnchor` and `schema.invalidRoot`; a missing anchor is `schema.unknownName`, a
+  cycle of relative paths `schema.cycle`. Dependent fields make no key, take no default and are not encodable. API
+  `GesSchemaTypeBound`, `GesSchemaAnchorKind` and the matching `GesSchemaType` properties (specs/Schemas.md#dependent-fields).
 - Handler sets: `:HandlerSet(SetLevel(level), Stop())` holds distinct message signatures in their order. `handler in
   set` tests a Handler (`type of message in set` a Message's signature), `set[:count]` counts and `for handler in set`
   yields the Handlers in order; equality takes the order into account. A repeated or message literal is

@@ -166,6 +166,7 @@ public sealed class GesSchemaSet
     {
         if (schema.Kind != GesSchemaKind.Schema) throw new GesSchemaException(Code.UnknownName, "", 0, 0, $"'{schema.Name}' is no schema.");
         if (schema.Abstract) throw new GesSchemaException(Code.InvalidAbstract, "", 0, 0, $"'{schema.Name}' is abstract and describes no document.");
+        GesSchemaAnchors.CheckRoot(schema);
         GesSchemaDocumentCheck.Check(text, syntax.Root!, schema, parameters);
     }
 
@@ -295,6 +296,7 @@ public sealed class GesSchemaSet
         var visited = new Dictionary<GesResolvedDeclaration, int>();
         foreach (var declaration in _ordered) CheckNesting(declaration, [], visited);
         foreach (var file in files) file.ResolveRecordDefaults();
+        GesSchemaAnchors.Check(_ordered);
         foreach (var declaration in _ordered)
             if (declaration.Packed) GesSchemaBinder.CheckPacked(declaration);
         foreach (var declaration in _ordered)
@@ -486,6 +488,30 @@ internal sealed class GesResolvedType
     // empty for a union written in place or one a named union is flattened into.
     internal string Union { get; set; } = "";
 
+    // The kind of type a `:Type` holds, and the handle type or schema of `:Type of @Name` or `:Type of :Name`.
+    internal GesSchemaTypeBound Bound { get; init; }
+
+    internal GesResolvedHandle? BoundHandle { get; init; }
+
+    internal GesResolvedDeclaration? BoundSchema { get; init; }
+
+    // The anchor of a dependent field (specs/Schemas.md#dependent-fields) and where its name stands.
+    internal GesSchemaAnchorKind Anchor { get; init; }
+
+    internal string AnchorName { get; init; } = "";
+
+    internal int AnchorOffset { get; init; }
+
+    internal string[] Roots { get; init; } = [];
+
+    internal int[] RootOffsets { get; init; } = [];
+
+    internal bool Relative { get; init; }
+
+    internal string RelativeTo { get; init; } = "";
+
+    internal int RelativeToOffset { get; init; }
+
     internal int Offset { get; init; }
 }
 
@@ -567,6 +593,10 @@ internal sealed class GesResolvedDeclaration
     internal string[] Tags { get; init; } = [];
 
     internal GesResolvedDeclaration[] Members { get; set; } = [];
+
+    // The anchors of dependent fields that neither it nor the records it reaches hold, for an enclosing record or the root
+    // check (specs/Schemas.md#dependent-fields).
+    internal List<GesAnchorNeed> OpenAnchors { get; set; } = [];
 
     // The fields written `computed by`, own and taken, in the order their expressions may read each other.
     internal GesResolvedComputed[] Computed { get; set; } = [];
@@ -1112,6 +1142,8 @@ internal sealed partial class GesFileScope
             if (syntax[index].Default is not { } written) continue;
             var field = Array.Find(declaration.Fields, candidate => candidate.Name == syntax[index].Name && candidate.Scope == this && candidate.Offset == syntax[index].Offset)!;
             if (field.Marker == GesSchemaFieldMarker.Key) throw Error(Code.InvalidDefault, written.Offset, "A key takes no default.");
+            if (Array.Exists(field.Alternatives, alternative => alternative.Anchor != GesSchemaAnchorKind.None))
+                throw Error(Code.InvalidDefault, written.Offset, "A dependent field takes no default; its anchor decides its values.");
             var name = written.Value?.Name ?? "";
             if (name.Length > 0 && Array.Exists(declaration.Computed, candidate => candidate.Name == name))
                 throw Error(Code.InvalidDefault, written.Offset, $"'{name}' is computed; a default names a stored field.");
@@ -1291,7 +1323,7 @@ internal sealed partial class GesFileScope
         if (field.Marker == GesSchemaFieldMarker.Key)
         {
             var first = alternatives[0];
-            var keyable = first.Constraints.Integer || first.Kind is GesSchemaTypeKind.Tag or GesSchemaTypeKind.Text;
+            var keyable = (first.Constraints.Integer || first.Kind is GesSchemaTypeKind.Tag or GesSchemaTypeKind.Text) && first.Anchor == GesSchemaAnchorKind.None;
             if (owner != GesSchemaKind.Schema || alternatives.Length != 1 || !keyable || first.Constraints.Delta is not null)
                 throw Error(Code.InvalidKey, field.Offset, "A key is the first field of a schema, an integer, a Tag or a Text, without delta within or a union.");
         }
@@ -1360,6 +1392,8 @@ internal sealed partial class GesFileScope
                     throw type.Kind == GesSchemaTypeKind.Handle
                         && result.Exists(other => other != type && other.Kind == GesSchemaTypeKind.Handle && other.Handle == type.Handle && other.Projection != type.Projection)
                         ? Error(Code.InvalidProjection, type.Offset, $"A union holds '@{type.ReferenceName}' with two projections or with and without one.")
+                        : result.Exists(other => other.Anchor != GesSchemaAnchorKind.None && other.Kind == type.Kind)
+                        ? Error(Code.InvalidUnion, type.Offset, $"A union repeats the type name {type.Kind}; to tell its values apart, give each its own schema with one field, such as [text: \"Pressure\"] and [path: fault.text].")
                         : Error(Code.InvalidUnion, type.Offset, "A union repeats a type name; a unit does not distinguish alternatives.");
                 if (type.Constraints.Delta is not null) throw Error(Code.InvalidUnion, type.Offset, "A union alternative has no delta within.");
                 // Generated code names an alternative after its label or its type, so both must stay apart.
@@ -1424,6 +1458,17 @@ internal sealed partial class GesFileScope
         TagSet = type.TagSet,
         Label = type.Label,
         Union = type.Union,
+        Bound = type.Bound,
+        BoundHandle = type.BoundHandle,
+        BoundSchema = type.BoundSchema,
+        Anchor = type.Anchor,
+        AnchorName = type.AnchorName,
+        AnchorOffset = offset,
+        Roots = type.Roots,
+        RootOffsets = Array.ConvertAll(type.RootOffsets, _ => offset),
+        Relative = type.Relative,
+        RelativeTo = type.RelativeTo,
+        RelativeToOffset = offset,
         Offset = offset
     };
 
@@ -1525,9 +1570,25 @@ internal sealed partial class GesFileScope
             Reference = reference,
             ReferenceName = type.Name,
             Handle = type.Key.Length > 0 ? Handle(type.Key, type.KeyOffset) : null,
+            Bound = type.Bound,
+            BoundHandle = type.Kind == GesSchemaTypeKind.Type && type.Bound == GesSchemaTypeBound.Handle && type.BoundName.Length > 0 ? Handle(type.BoundName, type.BoundOffset) : null,
+            BoundSchema = type.Kind == GesSchemaTypeKind.Type && type.Bound == GesSchemaTypeBound.Schema && type.BoundName.Length > 0 ? BoundSchema(type, all) : null,
+            Anchor = type.Anchor,
+            AnchorName = type.AnchorName,
+            AnchorOffset = type.AnchorOffset,
+            Roots = type.Roots,
+            RootOffsets = type.RootOffsets,
+            Relative = type.Relative,
+            RelativeTo = type.RelativeTo,
+            RelativeToOffset = type.RelativeToOffset,
             Offset = type.Offset
         };
     }
+
+    // The schema `:Type of :Name` names; a tag set, named type, message or network is no schema.
+    private GesResolvedDeclaration BoundSchema(GesSchemaTypeSyntax type, Dictionary<string, GesResolvedDeclaration> all)
+        => all.TryGetValue(type.BoundName, out var schema) && schema.Kind == GesSchemaKind.Schema ? schema
+            : throw Error(Code.UnknownName, type.BoundOffset, $"Schema '{type.BoundName}' is not declared.");
 
     // A named union belongs to no schema and is the same for every file that uses it, so it names no let and no parameter.
     private GesSchemaException NamedUnionValue(string name, int offset)
@@ -1970,6 +2031,7 @@ internal static class GesSchemaCanonical
             case GesSchemaTypeKind.Text:
                 builder.Append("Text");
                 if (type.Max is { } textMax) builder.Append(" max ").Append(textMax);
+                WriteAnchor(type, builder);
                 break;
             case GesSchemaTypeKind.Bytes:
                 builder.Append("Bytes");
@@ -1991,6 +2053,20 @@ internal static class GesSchemaCanonical
 
                 if (type.Max is { } listMax) builder.Append(type.Exact ? " exactly " : " max ").Append(listMax);
                 if (type.Depth > 0) builder.Append(" depth ").Append(type.Depth);
+                WriteAnchor(type, builder);
+                break;
+            case GesSchemaTypeKind.Handler:
+                builder.Append("Handler");
+                WriteAnchor(type, builder);
+                break;
+            case GesSchemaTypeKind.Type:
+                builder.Append("Type");
+                if (type.BoundHandle is { } boundHandle) builder.Append(" of @").Append(boundHandle.Name);
+                else if (type.BoundSchema is { } boundSchema) builder.Append(" of ").Append(boundSchema.Name);
+                else if (type.Bound != GesSchemaTypeBound.Any) builder.Append(type.Bound == GesSchemaTypeBound.Handle ? " handle" : " schema");
+                break;
+            case GesSchemaTypeKind.Dependent:
+                builder.Append(type.Anchor == GesSchemaAnchorKind.TypeAt ? "type at " : "value of ").Append(type.AnchorName);
                 break;
             case GesSchemaTypeKind.Reference:
                 builder.Append(type.ReferenceName);
@@ -2009,6 +2085,24 @@ internal static class GesSchemaCanonical
             default:
                 builder.Append(type.Kind.ToString());
                 break;
+        }
+    }
+
+    // The anchor after a Text, Handler or List, as written (specs/Schemas.md#canonical-form).
+    private static void WriteAnchor(GesResolvedType type, StringBuilder builder)
+    {
+        switch (type.Anchor)
+        {
+            case GesSchemaAnchorKind.Path:
+                builder.Append(" path in ").Append(type.AnchorName);
+                if (type.Roots.Length > 0) builder.Append(" with roots ").Append(string.Join(" ", type.Roots));
+                if (type.Relative) builder.Append(" relative");
+                if (type.RelativeTo.Length > 0) builder.Append(" to ").Append(type.RelativeTo);
+                break;
+            case GesSchemaAnchorKind.Name: builder.Append(" name in ").Append(type.AnchorName); break;
+            case GesSchemaAnchorKind.Argument: builder.Append(" argument of ").Append(type.AnchorName); break;
+            case GesSchemaAnchorKind.Handler: builder.Append(" in ").Append(type.AnchorName); break;
+            case GesSchemaAnchorKind.Covering: builder.Append(" covering ").Append(type.AnchorName); break;
         }
     }
 

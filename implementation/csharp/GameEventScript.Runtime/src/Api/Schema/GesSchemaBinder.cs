@@ -537,6 +537,7 @@ internal static class GesSchemaBinder
     internal static GesBoundSchema Bind(GesResolvedDeclaration root, GesSchemaParameters parameters)
     {
         if (root.Abstract) throw root.Scope.Error(Code.InvalidAbstract, root.Offset, $"'{root.Name}' is abstract; it is never encoded.");
+        GesSchemaAnchors.CheckRoot(root);
         var declarations = new List<GesResolvedDeclaration>();
         var reached = new SortedDictionary<string, GesSchemaTypeSyntax>(StringComparer.Ordinal);
         GesSchemaCanonical.Reach(root, declarations, reached);

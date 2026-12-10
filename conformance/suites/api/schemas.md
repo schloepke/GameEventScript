@@ -29723,3 +29723,940 @@ schemaApi: {"sources": ["schema :Heat as {\n  temperature: :Number between 0 and
 gesBlock: expect
 schema: {"error": {"code": "schema.syntax", "line": 7, "column": 23}}
 ```
+
+---
+
+## Test: the canonical form of dependent fields
+
+Every constraint of a dependent field is written as written, so it belongs to the hash; an anchor deep in a recursive List finds the view's `source`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: canonical-dependent-fields
+schemaApi:
+  sources:
+    - "schema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\n\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\n\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  children: :List(:UI_Node) max 32 depth 24 optional\n}\n\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\n"
+  root: "UI_View"
+  bind: false
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema UI_View\nfield source Type handle\nfield actions HandlerSet optional\nfield state List(UI_Variable) max 16 optional\nfield body UI_Node\nschema UI_Variable\nfield name Text max 32 key\nfield type Type\nfield initial value of type optional\nschema UI_Node\nfield path Text max 128 path in source with roots state relative optional\nfield initial type at path optional\nfield send Handler in actions optional\nfield arguments List(UI_Argument) max 8 covering send optional\nfield children List(UI_Node) max 32 depth 24 optional\nschema UI_Argument\nfield name Text max 32 argument of send\nfield value type at name\n"
+  hash: "77c5f6e48e6f57b2"
+```
+
+---
+
+## Test: the description of dependent fields
+
+The description names each field's anchor and how it relates to it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: describe-dependent-fields
+schemaApi:
+  sources:
+    - "schema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\n\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\n\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  children: :List(:UI_Node) max 32 depth 24 optional\n}\n\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\n"
+  root: "UI_Node"
+  bind: false
+  describe: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema UI_Node\nfield path Text max 128 path in source with roots state relative optional\nfield initial type at path optional\nfield send Handler in actions optional\nfield arguments List(UI_Argument) max 8 covering send optional\nfield children List(UI_Node) max 32 depth 24 optional\nschema UI_Argument\nfield name Text max 32 argument of send\nfield value type at name\n"
+  hash: "332bc5c6112b66d6"
+  description:
+    name: "UI_Node"
+    kind: "Schema"
+    fields:
+      - name: "path"
+        alternatives:
+          - kind: "Text"
+            max: 128
+            anchorKind: "Path"
+            anchor: "source"
+            roots:
+              - "state"
+            relative: true
+        optional: true
+      - name: "initial"
+        alternatives:
+          - kind: "Dependent"
+            anchorKind: "TypeAt"
+            anchor: "path"
+        optional: true
+      - name: "send"
+        alternatives:
+          - kind: "Handler"
+            anchorKind: "Handler"
+            anchor: "actions"
+        optional: true
+      - name: "arguments"
+        alternatives:
+          - kind: "List"
+            max: 8
+            element:
+              - kind: "Reference"
+                schema: "UI_Argument"
+            anchorKind: "Covering"
+            anchor: "send"
+        optional: true
+      - name: "children"
+        alternatives:
+          - kind: "List"
+            max: 32
+            element:
+              - kind: "Reference"
+                schema: "UI_Node"
+            depth: 24
+        optional: true
+```
+
+---
+
+## Test: type fields of each kind
+
+`:Type` holds any type value, `handle` and `schema` a kind of type, and `of` one handle type or one schema with its projections.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: describe-type-bounds
+schemaApi:
+  sources:
+    - "handle @Drone with id :Number integer between 0 and 7\nschema :S as { x: :Boolean }\nschema :T as {\n  any: :Type\n  handle: :Type handle\n  schema: :Type schema\n  drone: :Type of @Drone\n  s: :Type of :S\n  actions: :HandlerSet\n}\n"
+  root: "T"
+  bind: false
+  describe: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema T\nfield any Type\nfield handle Type handle\nfield schema Type schema\nfield drone Type of @Drone\nfield s Type of S\nfield actions HandlerSet\n"
+  hash: "4f1a0d1ac3a63fee"
+  description:
+    name: "T"
+    kind: "Schema"
+    fields:
+      - name: "any"
+        alternatives:
+          - kind: "Type"
+      - name: "handle"
+        alternatives:
+          - kind: "Type"
+            bound: "Handle"
+      - name: "schema"
+        alternatives:
+          - kind: "Type"
+            bound: "Schema"
+      - name: "drone"
+        alternatives:
+          - kind: "Type"
+            handleType: "Drone"
+            bound: "Handle"
+      - name: "s"
+        alternatives:
+          - kind: "Type"
+            schema: "S"
+            bound: "Schema"
+      - name: "actions"
+        alternatives:
+          - kind: "HandlerSet"
+```
+
+---
+
+## Test: a relative path and a sibling path
+
+A relative path reads in the type the enclosing `path` selects; `relative to` reads in a sibling's.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: relative-path
+schemaApi:
+  sources:
+    - "schema :Row as {\n  path: :Text max 32 path in source relative\n  key: :Text max 32 path in source relative to path\n  rows: :List(:Row) max 4 depth 3 optional\n}\nschema :View as {\n  source: :Type schema\n  path: :Text max 32 path in source\n  rows: :List(:Row) max 8\n}\n"
+  root: "View"
+  bind: false
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema View\nfield source Type schema\nfield path Text max 32 path in source\nfield rows List(Row) max 8\nschema Row\nfield path Text max 32 path in source relative\nfield key Text max 32 path in source relative to path\nfield rows List(Row) max 4 depth 3 optional\n"
+  hash: "738144c8a5658561"
+```
+
+---
+
+## Test: a handler as the source of paths
+
+A `:Handler in` field can be the anchor of a path, which reads its named parameters.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: event-source
+schemaApi:
+  sources:
+    - "schema :Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n}\n"
+  root: "Toast"
+  bind: false
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema Toast\nfield events HandlerSet\nfield source Handler in events\nfield text Text max 64 path in source\n"
+  hash: "f3c33ea30d995cdb"
+```
+
+---
+
+## Test: a name declared by a root list
+
+`name in` takes a name that an entry of the root list declares, and `type at` the type of that entry.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: name-in-roots
+schemaApi:
+  sources:
+    - "schema :Variable as {\n  name: :Text max 16 key\n  type: :Type\n}\nschema :Form as {\n  state: :List(:Variable) max 8\n  selection: :Text max 16 name in state\n  value: type at selection optional\n}\n"
+  root: "Form"
+  bind: false
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema Form\nfield state List(Variable) max 8\nfield selection Text max 16 name in state\nfield value type at selection optional\nschema Variable\nfield name Text max 16 key\nfield type Type\n"
+  hash: "5d80d3eac1f1df3b"
+```
+
+---
+
+## Test: binding a schema whose anchor lies outside it
+
+A schema that other records reach is checked as a root when it is bound: its anchor is missing.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-bind-open-anchor
+schemaApi:
+  sources:
+    - "schema :Node as { label: :Text max 8 path in source }\nschema :View as { source: :Type schema, node: :Node }\n"
+  root: "Node"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.unknownName"
+    line: 1
+    column: 46
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a type field for encoding
+
+A `:Type` is only for documents.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-type-not-encodable
+schemaApi:
+  sources:
+    - "schema :T as { t: :Type }\n"
+  root: "T"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.notEncodable"
+    line: 1
+    column: 19
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a missing anchor
+
+A schema no other declaration reaches is checked as a root when the set is read.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-anchor-unknown
+schemaApi:
+  sources:
+    - "schema :V as { path: :Text path in source }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.unknownName"
+    line: 1
+    column: 36
+    source: "schema0.gess"
+```
+
+---
+
+## Test: an anchor missing up to the root
+
+The record that reaches `:N` does not hold `source` either.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-anchor-outer-missing
+schemaApi:
+  sources:
+    - "schema :N as { path: :Text path in source }\nschema :V as { node: :N }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.unknownName"
+    line: 1
+    column: 36
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a path in a Text
+
+A path reads in a type, so its anchor holds one.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-anchor-type
+schemaApi:
+  sources:
+    - "schema :V as { source: :Text, path: :Text path in source }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidAnchor"
+    line: 1
+    column: 51
+    source: "schema0.gess"
+```
+
+---
+
+## Test: an enclosing anchor of the wrong type
+
+The nearest `source`, in the enclosing record, holds a Boolean.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-anchor-outer-type
+schemaApi:
+  sources:
+    - "schema :N as { path: :Text path in source }\nschema :V as { source: :Boolean, node: :N }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidAnchor"
+    line: 1
+    column: 36
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a handler in a Text
+
+`:Handler in` names a `:HandlerSet` field.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-handler-in-text
+schemaApi:
+  sources:
+    - "schema :V as { actions: :Text, send: :Handler in actions }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidAnchor"
+    line: 1
+    column: 50
+    source: "schema0.gess"
+```
+
+---
+
+## Test: an argument of a handler set
+
+`argument of` names a `:Handler in` field.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-argument-of-set
+schemaApi:
+  sources:
+    - "schema :V as { send: :HandlerSet, name: :Text argument of send }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidAnchor"
+    line: 1
+    column: 59
+    source: "schema0.gess"
+```
+
+---
+
+## Test: the type at a plain Text
+
+`type at` names a path, name or argument field.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-type-at-text
+schemaApi:
+  sources:
+    - "schema :V as { p: :Text, v: type at p }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidAnchor"
+    line: 1
+    column: 37
+    source: "schema0.gess"
+```
+
+---
+
+## Test: value of an enclosing field
+
+`value of` reads only a sibling.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-value-of-outer
+schemaApi:
+  sources:
+    - "schema :N as { v: value of t }\nschema :V as { t: :Type, n: :N }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.unknownName"
+    line: 1
+    column: 28
+    source: "schema0.gess"
+```
+
+---
+
+## Test: value of a Text
+
+`value of` reads a `:Type` field.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-value-of-text
+schemaApi:
+  sources:
+    - "schema :V as { t: :Text, v: value of t }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidAnchor"
+    line: 1
+    column: 38
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a root that is no list of entries
+
+A root list holds schemas with a `:Text` key and a `:Type` field.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-roots-not-list
+schemaApi:
+  sources:
+    - "schema :V as { s: :Type schema, state: :List(:Text) max 4, p: :Text path in s with roots state }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidRoot"
+    line: 1
+    column: 90
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a name in a list without key
+
+Each entry declares its name in a `:Text` key.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-name-in-without-key
+schemaApi:
+  sources:
+    - "schema :E as { name: :Text max 8, type: :Type }\nschema :V as { state: :List(:E) max 4, n: :Text name in state }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidRoot"
+    line: 2
+    column: 57
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a covering List without argument field
+
+Each element of a covering List names one label of the handler.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-covering-without-argument
+schemaApi:
+  sources:
+    - "schema :A as { value: :Boolean }\nschema :V as { set: :HandlerSet, send: :Handler in set, arguments: :List(:A) max 4 covering send }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidAnchor"
+    line: 2
+    column: 93
+    source: "schema0.gess"
+```
+
+---
+
+## Test: relative paths that form a cycle
+
+Two siblings read relative to each other.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-relative-to-cycle
+schemaApi:
+  sources:
+    - "schema :V as { s: :Type schema, a: :Text path in s relative to b, b: :Text path in s relative to a }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.cycle"
+    line: 1
+    column: 64
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a relative path in another source
+
+The enclosing `path` reads in another anchor.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-relative-other-anchor
+schemaApi:
+  sources:
+    - "schema :N as { path: :Text path in s relative }\nschema :V as { s: :Type schema, t: :Type schema, path: :Text path in t, n: :N }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidAnchor"
+    line: 1
+    column: 36
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a path as a key
+
+A dependent field is no key.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-dependent-key
+schemaApi:
+  sources:
+    - "schema :V as { p: :Text max 8 path in s key, s: :Type schema }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidKey"
+    line: 1
+    column: 16
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a path with a default
+
+A dependent field takes no default.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-dependent-default
+schemaApi:
+  sources:
+    - "schema :V as { s: :Type schema, p: :Text path in s optional default q, q: :Text optional }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidDefault"
+    line: 1
+    column: 61
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a Text beside a path
+
+A union of a Text and a path repeats `:Text`; the message suggests records of one field each.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-union-text-path
+schemaApi:
+  sources:
+    - "schema :V as { s: :Type schema, v: :Text | :Text path in s }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidUnion"
+    line: 1
+    column: 44
+    source: "schema0.gess"
+```
+
+---
+
+## Test: two dependent values in a union
+
+Both repeat the type name.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-union-two-dependent
+schemaApi:
+  sources:
+    - "schema :V as { s: :Type schema, p: :Text path in s, t: :Type, v: type at p | value of t }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidUnion"
+    line: 1
+    column: 78
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a type of an unknown schema
+
+`:Type of :Name` names a declared schema.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-type-of-unknown-schema
+schemaApi:
+  sources:
+    - "schema :V as { t: :Type of :Missing }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.unknownName"
+    line: 1
+    column: 28
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a type of an unknown handle type
+
+`:Type of @Name` names a declared handle type.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-type-of-unknown-handle
+schemaApi:
+  sources:
+    - "schema :V as { t: :Type of @Missing }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.unknownName"
+    line: 1
+    column: 28
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a type of a tag set
+
+A tag set is no schema.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-type-of-tags
+schemaApi:
+  sources:
+    - "tags :Mode as (#a, #b)\nschema :V as { t: :Type of :Mode }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.unknownName"
+    line: 2
+    column: 28
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a handler in without a field
+
+`in` names a field.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-handler-in-syntax
+schemaApi:
+  sources:
+    - "schema :V as { send: :Handler in }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.syntax"
+    line: 1
+    column: 34
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a document with type and handler-set fields
+
+Document checking accepts a type value and a handler set; a dependent field takes what its anchor decides, which document reading checks.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-fields
+schemaApi:
+  sources:
+    - "schema :S as {\n  type: :Type\n  actions: :HandlerSet\n  value: value of type\n}\n"
+  document: ":Schema(:S)\ntype: :Type(:Quantity(m))\nactions: :HandlerSet(Stop(), Go(speed))\nvalue: 3m\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```

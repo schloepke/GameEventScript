@@ -428,6 +428,7 @@
         case .text, .bytes:
             output += type.kind == .text ? ":Text" : ":Bytes"
             if let max = type.max { output += " max \(max)" } else if !type.maxName.isEmpty { output += " max \(type.maxName)" }
+            anchor(type, &output)
             return
         case .list:
             output += ":List"
@@ -439,6 +440,22 @@
             let word = type.exact ? " exactly " : " max "
             if let max = type.max { output += word + "\(max)" } else if !type.maxName.isEmpty { output += word + type.maxName }
             if type.depth > 0 { output += " depth \(type.depth)" }
+            anchor(type, &output)
+            return
+        case .handler:
+            output += ":Handler"
+            anchor(type, &output)
+            return
+        case .type:
+            output += ":Type"
+            if !type.boundName.isEmpty {
+                output += " of " + (type.bound == .handle ? "@" : ":") + type.boundName
+            } else if type.bound != .any {
+                output += type.bound == .handle ? " handle" : " schema"
+            }
+            return
+        case .dependent:
+            output += (type.anchor == .typeAt ? "type at " : "value of ") + type.anchorName
             return
         case .dice:
             output += ":Dice"
@@ -460,6 +477,22 @@
         default: output += ":\(type.kind.rawValue)"
         }
         constraints(type.constraints, &output)
+    }
+
+    // The anchor after a `:Text`, `:Handler` or `:List`, as written.
+    private static func anchor(_ type: GesSchemaTypeSyntax, _ output: inout String) {
+        switch type.anchor {
+        case .path:
+            output += " path in " + type.anchorName
+            if !type.roots.isEmpty { output += " with roots " + type.roots.joined(separator: ", ") }
+            if type.relative { output += " relative" }
+            if !type.relativeTo.isEmpty { output += " to " + type.relativeTo }
+        case .name: output += " name in " + type.anchorName
+        case .argument: output += " argument of " + type.anchorName
+        case .handler: output += " in " + type.anchorName
+        case .covering: output += " covering " + type.anchorName
+        case .none, .typeAt, .valueOf: break
+        }
     }
 
     private static func constraints(_ constraints: GesSchemaConstraintsSyntax, _ output: inout String) {

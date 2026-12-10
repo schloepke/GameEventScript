@@ -1,0 +1,233 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+
+@_spi(Syntax) import GameEventScriptSyntax
+
+private typealias Code = GesSchemaDiagnostic
+
+/// What a dependent field needs of the field its constraint names (specs/Schemas.md#dependent-fields).
+enum GesAnchorNeedKind {
+    case path
+    case root
+    case name
+    case argument
+    case handler
+    case typeAt
+    case covering
+    /// `relative` without `to`: a field of the same name in an enclosing record, which may be absent.
+    case relative
+}
+
+/// One anchor a dependent field looks up, where its name stands. Needs compare by identity.
+final class GesAnchorNeed {
+    let kind: GesAnchorNeedKind
+    let name: String
+    /// The anchor of a relative path, which the enclosing path must share.
+    let pathAnchor: String
+    let declaration: String
+    let offset: Int
+    let scope: GesFileScope
+
+    init(kind: GesAnchorNeedKind, name: String, pathAnchor: String, declaration: String, offset: Int, scope: GesFileScope) {
+        self.kind = kind
+        self.name = name
+        self.pathAnchor = pathAnchor
+        self.declaration = declaration
+        self.offset = offset
+        self.scope = scope
+    }
+}
+
+/// Checks the anchors of dependent fields. An anchor is looked up in the field's own record and then in the records that
+/// enclose it, so each declaration keeps the anchors none of its fields holds, for the records that reach it. A
+/// declaration no other one reaches is checked as a root when the set is read, any other when it is bound or checks a
+/// document. Each port keeps this order, which decides the first error.
+enum GesSchemaAnchors {
+    private struct Pair: Hashable {
+        let declaration: ObjectIdentifier
+        let need: ObjectIdentifier
+    }
+
+    static func check(_ ordered: [GesResolvedDeclaration]) throws {
+        // An abstract schema's fields are checked in the schemas that take them.
+        for declaration in ordered { declaration.openAnchors = declaration.isAbstract ? [] : try local(declaration) }
+        var verified: Set<Pair> = []
+        var children: [ObjectIdentifier: [GesResolvedDeclaration]] = [:]
+        for declaration in ordered { children[ObjectIdentifier(declaration)] = Self.children(declaration) }
+        var changed = true
+        while changed {
+            changed = false
+            for declaration in ordered {
+                for child in children[ObjectIdentifier(declaration)]! {
+                    var index = 0
+                    while index < child.openAnchors.count {
+                        let need = child.openAnchors[index]
+                        index += 1
+                        if !verified.insert(Pair(declaration: ObjectIdentifier(declaration), need: ObjectIdentifier(need))).inserted { continue }
+                        if let field = find(declaration, need.name) {
+                            try verify(need, field)
+                        } else if !declaration.openAnchors.contains(where: { $0 === need }) {
+                            declaration.openAnchors.append(need)
+                            changed = true
+                        }
+                    }
+                }
+            }
+        }
+        var reached: Set<ObjectIdentifier> = []
+        for declaration in ordered {
+            for child in children[ObjectIdentifier(declaration)]! where child !== declaration { reached.insert(ObjectIdentifier(child)) }
+        }
+        for declaration in ordered where !declaration.isAbstract && !reached.contains(ObjectIdentifier(declaration)) { try checkRoot(declaration) }
+    }
+
+    /// A root has no record around it, so every anchor its fields still look for is missing; a relative path then starts at
+    /// its anchor.
+    static func checkRoot(_ root: GesResolvedDeclaration) throws {
+        for need in root.openAnchors where need.kind != .relative {
+            let what = need.kind == .root ? "root list" : "anchor"
+            throw need.scope.error(
+                Code.unknownName,
+                need.offset,
+                "The \(what) '\(need.name)' of a field of '\(need.declaration)' is no field of it or of a record that encloses it from the root '\(root.name)'."
+            )
+        }
+    }
+
+    /// The anchors of a declaration's own fields that none of its fields holds; those it holds are verified here.
+    private static func local(_ declaration: GesResolvedDeclaration) throws -> [GesAnchorNeed] {
+        var needs: [GesAnchorNeed] = []
+        for field in declaration.fields {
+            for type in field.alternatives { try collect(declaration, field, type, &needs) }
+        }
+        var open: [GesAnchorNeed] = []
+        for need in needs {
+            // The own record is not enclosing, so a relative path looks only outward.
+            if need.kind != .relative, let field = find(declaration, need.name) {
+                try verify(need, field)
+            } else {
+                open.append(need)
+            }
+        }
+        for field in declaration.fields { try checkRelativeTo(declaration, field) }
+        return open
+    }
+
+    private static func collect(_ declaration: GesResolvedDeclaration, _ field: GesResolvedField, _ type: GesResolvedType, _ needs: inout [GesAnchorNeed]) throws {
+        func need(_ kind: GesAnchorNeedKind, _ name: String, _ offset: Int, _ pathAnchor: String = "") -> GesAnchorNeed {
+            GesAnchorNeed(kind: kind, name: name, pathAnchor: pathAnchor, declaration: declaration.name, offset: offset, scope: field.scope)
+        }
+
+        switch type.anchor {
+        case .path:
+            needs.append(need(.path, type.anchorName, type.anchorOffset))
+            for index in type.roots.indices { needs.append(need(.root, type.roots[index], type.rootOffsets[index])) }
+            if type.relative && type.relativeTo.isEmpty { needs.append(need(.relative, field.name, type.anchorOffset, type.anchorName)) }
+        case .name: needs.append(need(.name, type.anchorName, type.anchorOffset))
+        case .argument: needs.append(need(.argument, type.anchorName, type.anchorOffset))
+        case .handler: needs.append(need(.handler, type.anchorName, type.anchorOffset))
+        case .typeAt: needs.append(need(.typeAt, type.anchorName, type.anchorOffset))
+        case .valueOf:
+            // `value of` reads a sibling's type, never one of an enclosing record.
+            guard let sibling = find(declaration, type.anchorName) else {
+                throw field.scope.error(Code.unknownName, type.anchorOffset, "'\(type.anchorName)' is no field of '\(declaration.name)', whose :Type 'value of' reads.")
+            }
+            if !sibling.alternatives.allSatisfy({ $0.kind == .type }) {
+                throw field.scope.error(Code.invalidAnchor, type.anchorOffset, "'\(type.anchorName)' holds no :Type, which 'value of' reads.")
+            }
+        case .covering:
+            needs.append(need(.covering, type.anchorName, type.anchorOffset))
+            for element in type.element ?? [] {
+                let argument = element.reference?.fields.contains { candidate in
+                    candidate.alternatives.contains { $0.anchor == .argument && $0.anchorName == type.anchorName }
+                }
+                if argument != true {
+                    throw field.scope.error(
+                        Code.invalidAnchor,
+                        type.anchorOffset,
+                        "Each element of a List covering '\(type.anchorName)' is a schema with an 'argument of \(type.anchorName)' field."
+                    )
+                }
+            }
+        case .none: break
+        }
+        for element in type.element ?? [] { try collect(declaration, field, element, &needs) }
+    }
+
+    /// `relative to g` reads in the type its sibling path selects, which must share its anchor; such siblings form no cycle.
+    private static func checkRelativeTo(_ declaration: GesResolvedDeclaration, _ field: GesResolvedField) throws {
+        var current = field
+        var seen: Set<String> = [field.name]
+        while let path = pathOf(current), !path.relativeTo.isEmpty {
+            guard let sibling = find(declaration, path.relativeTo) else {
+                throw current.scope.error(Code.unknownName, path.relativeToOffset, "'\(path.relativeTo)' is no field of '\(declaration.name)', which 'relative to' names.")
+            }
+            guard let other = pathOf(sibling), other.anchorName == path.anchorName else {
+                throw current.scope.error(Code.invalidAnchor, path.relativeToOffset, "'\(path.relativeTo)' is no path in '\(path.anchorName)', which 'relative to' reads in.")
+            }
+            if !seen.insert(sibling.name).inserted {
+                throw field.scope.error(Code.cycle, pathOf(field)!.relativeToOffset, "The relative paths of '\(field.name)' form a cycle.")
+            }
+            current = sibling
+        }
+    }
+
+    private static func verify(_ need: GesAnchorNeed, _ field: GesResolvedField) throws {
+        let alternatives = field.alternatives
+        let valid: Bool
+        switch need.kind {
+        case .path: valid = alternatives.allSatisfy { $0.kind == .type && $0.bound != .any || $0.kind == .handler && $0.anchor == .handler }
+        case .root, .name: valid = isRootList(field)
+        case .argument, .covering: valid = alternatives.allSatisfy { $0.kind == .handler && $0.anchor == .handler }
+        case .handler: valid = alternatives.allSatisfy { $0.kind == .handlerSet }
+        case .typeAt: valid = alternatives.allSatisfy { $0.kind == .text && ($0.anchor == .path || $0.anchor == .name || $0.anchor == .argument) }
+        case .relative: valid = pathOf(field)?.anchorName == need.pathAnchor
+        }
+        if valid { return }
+        if need.kind == .root || need.kind == .name {
+            throw need.scope.error(Code.invalidRoot, need.offset, "'\(need.name)' is no List of one schema with one :Text key and one :Type field, which declares names.")
+        }
+        let expected =
+            switch need.kind {
+            case .path: "a :Type handle, :Type schema, :Type of … or :Handler in field, whose type a path reads"
+            case .argument, .covering: "a :Handler in field, whose labels it names"
+            case .handler: "a :HandlerSet field, whose signatures it names"
+            case .typeAt: "a path in, name in or argument of field, whose type it takes"
+            default: "a path in '\(need.pathAnchor)', which a relative path continues"
+            }
+        throw need.scope.error(Code.invalidAnchor, need.offset, "'\(need.name)' is no \(expected).")
+    }
+
+    /// A List of one schema with one `:Text` key and one `:Type` field: each entry declares a name and its type.
+    private static func isRootList(_ field: GesResolvedField) -> Bool {
+        guard field.alternatives.count == 1, field.alternatives[0].kind == .list, let element = field.alternatives[0].element, element.count == 1,
+            let entry = element[0].reference
+        else { return false }
+        var keys = 0
+        var types = 0
+        for candidate in entry.fields where candidate.alternatives.count == 1 {
+            let only = candidate.alternatives[0]
+            if candidate.marker == .key && only.kind == .text && only.anchor == .none { keys += 1 }
+            if only.kind == .type { types += 1 }
+        }
+        return keys == 1 && types == 1
+    }
+
+    private static func pathOf(_ field: GesResolvedField) -> GesResolvedType? { field.alternatives.first { $0.anchor == .path } }
+
+    private static func find(_ declaration: GesResolvedDeclaration, _ name: String) -> GesResolvedField? { declaration.fields.first { $0.name == name } }
+
+    /// The declarations a declaration's fields reach directly, in field order, each once.
+    private static func children(_ declaration: GesResolvedDeclaration) -> [GesResolvedDeclaration] {
+        var children: [GesResolvedDeclaration] = []
+        for field in declaration.fields {
+            for type in field.alternatives { reach(type, &children) }
+        }
+        return children
+    }
+
+    private static func reach(_ type: GesResolvedType, _ children: inout [GesResolvedDeclaration]) {
+        if let reference = type.reference, !children.contains(where: { $0 === reference }) { children.append(reference) }
+        for element in type.element ?? [] { reach(element, &children) }
+    }
+}

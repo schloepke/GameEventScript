@@ -564,6 +564,7 @@ internal static class GesSchemaFormatter
                 builder.Append(":Text");
                 if (type.Max is { } textMax) builder.Append(" max ").Append(textMax);
                 else if (type.MaxName.Length > 0) builder.Append(" max ").Append(type.MaxName);
+                Anchor(type, builder);
                 return;
             case GesSchemaTypeKind.Bytes:
                 builder.Append(":Bytes");
@@ -583,6 +584,19 @@ internal static class GesSchemaFormatter
                 if (type.Max is { } listMax) builder.Append(listWord).Append(listMax);
                 else if (type.MaxName.Length > 0) builder.Append(listWord).Append(type.MaxName);
                 if (type.Depth > 0) builder.Append(" depth ").Append(type.Depth);
+                Anchor(type, builder);
+                return;
+            case GesSchemaTypeKind.Handler:
+                builder.Append(":Handler");
+                Anchor(type, builder);
+                return;
+            case GesSchemaTypeKind.Type:
+                builder.Append(":Type");
+                if (type.BoundName.Length > 0) builder.Append(" of ").Append(type.Bound == GesSchemaTypeBound.Handle ? '@' : ':').Append(type.BoundName);
+                else if (type.Bound != GesSchemaTypeBound.Any) builder.Append(type.Bound == GesSchemaTypeBound.Handle ? " handle" : " schema");
+                return;
+            case GesSchemaTypeKind.Dependent:
+                builder.Append(type.Anchor == GesSchemaAnchorKind.TypeAt ? "type at " : "value of ").Append(type.AnchorName);
                 return;
             case GesSchemaTypeKind.Dice:
                 builder.Append(":Dice");
@@ -610,6 +624,24 @@ internal static class GesSchemaFormatter
         }
 
         Constraints(type.Constraints, builder);
+    }
+
+    // The anchor after a `:Text`, `:Handler` or `:List`, as written.
+    private static void Anchor(GesSchemaTypeSyntax type, StringBuilder builder)
+    {
+        switch (type.Anchor)
+        {
+            case GesSchemaAnchorKind.Path:
+                builder.Append(" path in ").Append(type.AnchorName);
+                if (type.Roots.Length > 0) builder.Append(" with roots ").Append(string.Join(", ", type.Roots));
+                if (type.Relative) builder.Append(" relative");
+                if (type.RelativeTo.Length > 0) builder.Append(" to ").Append(type.RelativeTo);
+                break;
+            case GesSchemaAnchorKind.Name: builder.Append(" name in ").Append(type.AnchorName); break;
+            case GesSchemaAnchorKind.Argument: builder.Append(" argument of ").Append(type.AnchorName); break;
+            case GesSchemaAnchorKind.Handler: builder.Append(" in ").Append(type.AnchorName); break;
+            case GesSchemaAnchorKind.Covering: builder.Append(" covering ").Append(type.AnchorName); break;
+        }
     }
 
     private static void Constraints(GesSchemaConstraintsSyntax constraints, StringBuilder builder)

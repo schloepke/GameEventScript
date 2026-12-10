@@ -345,6 +345,17 @@ struct GesSchemaDocumentCheck {
             if case .handler = value { return }
             if case .form("handler", _, _, _) = value { return }
             try require(false)
+        case .type:
+            if case .typeValue = value { return }
+            if case .form("type", _, _, _) = value { return }
+            try require(false)
+        case .handlerSet:
+            if case .handlerSet = value { return }
+            if case .form("handlerSet", _, _, _) = value { return }
+            try require(false)
+        case .dependent:
+            // The anchor decides the type, which document checking reads from the document (specs/Schemas.md#dependent-fields).
+            return
         case .handle:
             guard case .handle(let text, _, _) = value else { return try require(false) }
             try handle(type.handle!, versioned: type.versioned, text, start)

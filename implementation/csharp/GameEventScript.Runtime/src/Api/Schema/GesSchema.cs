@@ -150,10 +150,10 @@ public sealed class GesSchemaAxisInfo
         var constraints = axis.Constraints;
         IsInteger = constraints.Integer;
         IsWrapping = constraints.Wrapping;
-        Lower = GesSchemaType.Bound(constraints.Lower);
-        Upper = GesSchemaType.Bound(constraints.Upper);
-        Step = GesSchemaType.Bound(constraints.Step);
-        Delta = GesSchemaType.Bound(constraints.Delta);
+        Lower = GesSchemaType.BoundOf(constraints.Lower);
+        Upper = GesSchemaType.BoundOf(constraints.Upper);
+        Step = GesSchemaType.BoundOf(constraints.Step);
+        Delta = GesSchemaType.BoundOf(constraints.Delta);
     }
 
     /// <summary>Gets the axis: <c>x</c>, <c>y</c> or <c>z</c>, or <c>radius</c> for the radius of a Disc.</summary>
@@ -188,10 +188,10 @@ public sealed class GesSchemaType
         var constraints = type.Constraints;
         IsInteger = constraints.Integer;
         IsWrapping = constraints.Wrapping;
-        Lower = Bound(constraints.Lower);
-        Upper = Bound(constraints.Upper);
-        Step = Bound(constraints.Step);
-        Delta = Bound(constraints.Delta);
+        Lower = BoundOf(constraints.Lower);
+        Upper = BoundOf(constraints.Upper);
+        Step = BoundOf(constraints.Step);
+        Delta = BoundOf(constraints.Delta);
         Tags = new GesReadOnlyArray<string>(type.Tags);
         TagSet = type.TagSet;
         Union = type.Union;
@@ -207,9 +207,17 @@ public sealed class GesSchemaType
         HandleType = type.Handle?.Public;
         IsVersioned = type.Versioned;
         Projection = type.Projection?.Public;
+        Bound = type.Bound;
+        if (type.BoundHandle is { } boundHandle) HandleType = boundHandle.Public;
+        if (type.BoundSchema is { } boundSchema) Schema = boundSchema.Public;
+        AnchorKind = type.Anchor;
+        Anchor = type.AnchorName;
+        Roots = new GesReadOnlyArray<string>(type.Roots);
+        IsRelative = type.Relative;
+        RelativeTo = type.RelativeTo;
     }
 
-    internal static GesSchemaBound? Bound(GesResolvedValue? value) => value is null ? null : new GesSchemaBound(value);
+    internal static GesSchemaBound? BoundOf(GesResolvedValue? value) => value is null ? null : new GesSchemaBound(value);
 
     /// <summary>Gets the kind of type.</summary>
     public GesSchemaTypeKind Kind { get; }
@@ -270,12 +278,34 @@ public sealed class GesSchemaType
     /// full: x, y and z, x and y of a Poly, or x, y and the radius of a Disc.</summary>
     public GesReadOnlyArray<GesSchemaAxisInfo> Axes { get; }
 
-    /// <summary>Gets the schema a <see cref="GesSchemaTypeKind.Reference"/> refers to.</summary>
+    /// <summary>Gets the schema a <see cref="GesSchemaTypeKind.Reference"/> refers to, or that a <see cref="GesSchemaTypeKind.Type"/>
+    /// written <c>:Type of :Name</c> names.</summary>
     public GesSchema? Schema { get; }
 
-    /// <summary>Gets the handle type of a <see cref="GesSchemaTypeKind.Handle"/>, or the key type of a handle Map; null for
-    /// every other type.</summary>
+    /// <summary>Gets the handle type of a <see cref="GesSchemaTypeKind.Handle"/>, the key type of a handle Map, or the handle type
+    /// a <see cref="GesSchemaTypeKind.Type"/> written <c>:Type of @Name</c> names; null for every other type.</summary>
     public GesHandleType? HandleType { get; }
+
+    /// <summary>Gets the kind of type a <see cref="GesSchemaTypeKind.Type"/> holds; <see cref="GesSchemaTypeBound.Any"/> for every
+    /// other type (specs/Schemas.md#dependent-fields).</summary>
+    public GesSchemaTypeBound Bound { get; }
+
+    /// <summary>Gets how a dependent field relates to its anchor: a <see cref="GesSchemaTypeKind.Text"/> path, name or argument,
+    /// a <see cref="GesSchemaTypeKind.Handler"/> in a set, a <see cref="GesSchemaTypeKind.Dependent"/> value or a covering
+    /// <see cref="GesSchemaTypeKind.List"/>; <see cref="GesSchemaAnchorKind.None"/> without one.</summary>
+    public GesSchemaAnchorKind AnchorKind { get; }
+
+    /// <summary>Gets the field the constraint names, looked up in the own record and then outward, or an empty string.</summary>
+    public string Anchor { get; }
+
+    /// <summary>Gets the root lists of a path written <c>with roots r, s</c>, in written order; empty for every other type.</summary>
+    public GesReadOnlyArray<string> Roots { get; }
+
+    /// <summary>Gets whether a path is written <c>relative</c>, with or without <c>to</c>.</summary>
+    public bool IsRelative { get; }
+
+    /// <summary>Gets the sibling of a path written <c>relative to g</c>, or an empty string.</summary>
+    public string RelativeTo { get; }
 
     /// <summary>Gets whether a handle is written <c>@Name~</c> and carries its version.</summary>
     public bool IsVersioned { get; }

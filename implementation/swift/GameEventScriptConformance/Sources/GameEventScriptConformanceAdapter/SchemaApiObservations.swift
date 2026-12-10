@@ -166,6 +166,15 @@ enum SchemaApiObservations {
             }
         }
         if let schema = type.schema { result["schema"] = schema.name }
+        if type.kind == .type, let handle = type.handleType { result["handleType"] = handle.name }
+        if type.bound != .any { result["bound"] = type.bound.rawValue }
+        if type.anchorKind != .none {
+            result["anchorKind"] = type.anchorKind.rawValue
+            result["anchor"] = type.anchor
+        }
+        if !type.roots.isEmpty { result["roots"] = type.roots }
+        if type.isRelative { result["relative"] = true }
+        if !type.relativeTo.isEmpty { result["relativeTo"] = type.relativeTo }
         return result
     }
 

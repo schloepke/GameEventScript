@@ -982,7 +982,7 @@ internal sealed partial class GesSchemaSourceReader
     // A type with an optional label in front, as in `bind: :Loadout_UnitBind`; a type itself starts with ':'.
     private GesSchemaTypeSyntax ReadAlternative()
     {
-        if (_position >= _text.Length || !GesText.IsAsciiLower(_text[_position])) return ReadType();
+        if (_position >= _text.Length || !GesText.IsAsciiLower(_text[_position]) || AtWords("type", "at") || AtWords("value", "of")) return ReadType();
         var offset = _position;
         var label = ReadName(GesText.IsFieldName, "alternative label");
         SkipSpaces();
@@ -997,6 +997,14 @@ internal sealed partial class GesSchemaSourceReader
     private GesSchemaTypeSyntax ReadType()
     {
         var offset = _position;
+        // `type at f` and `value of f`: a value whose type the anchor decides (specs/Schemas.md#dependent-fields).
+        foreach (var (first, second, anchor) in new[] { ("type", "at", GesSchemaAnchorKind.TypeAt), ("value", "of", GesSchemaAnchorKind.ValueOf) })
+        {
+            if (!AtWords(first, second)) continue;
+            var (anchorName, anchorOffset) = ReadAnchor(first, second);
+            return new GesSchemaTypeSyntax { Kind = GesSchemaTypeKind.Dependent, Anchor = anchor, AnchorName = anchorName, AnchorOffset = anchorOffset, Offset = offset };
+        }
+
         if (Consume('@'))
         {
             var handle = ReadName(GesText.IsTypeName, "handle type name");
@@ -1047,10 +1055,11 @@ internal sealed partial class GesSchemaSourceReader
             case GesSchemaTypeKind.Flags:
                 return new GesSchemaTypeSyntax { Kind = GesSchemaTypeKind.Flags, Tags = ReadTagSet(), Offset = offset };
             case GesSchemaTypeKind.Text:
+                return ReadText(offset);
             case GesSchemaTypeKind.Bytes:
             {
                 var max = ReadMax();
-                return new GesSchemaTypeSyntax { Kind = name == "Text" ? GesSchemaTypeKind.Text : GesSchemaTypeKind.Bytes, Max = max.Value, MaxName = max.Name, MaxOffset = max.Offset, Offset = offset };
+                return new GesSchemaTypeSyntax { Kind = GesSchemaTypeKind.Bytes, Max = max.Value, MaxName = max.Name, MaxOffset = max.Offset, Offset = offset };
             }
             case GesSchemaTypeKind.List:
             {
@@ -1086,6 +1095,7 @@ internal sealed partial class GesSchemaSourceReader
                     SkipSpaces();
                 }
 
+                var (covering, coveringOffset) = element is not null && AtWord("covering") ? ReadAnchor("covering", null) : ("", 0);
                 return new GesSchemaTypeSyntax
                 {
                     Kind = GesSchemaTypeKind.List,
@@ -1096,6 +1106,9 @@ internal sealed partial class GesSchemaSourceReader
                     Exact = exact,
                     Depth = depth,
                     DepthOffset = depthOffset,
+                    Anchor = covering.Length > 0 ? GesSchemaAnchorKind.Covering : GesSchemaAnchorKind.None,
+                    AnchorName = covering,
+                    AnchorOffset = coveringOffset,
                     Offset = offset
                 };
             }
@@ -1133,10 +1146,135 @@ internal sealed partial class GesSchemaSourceReader
                 return new GesSchemaTypeSyntax { Kind = GesSchemaTypeKind.Dice, Max = max.Value, MaxName = max.Name, MaxOffset = max.Offset, Constraints = ReadConstraints(), Offset = offset };
             }
             case GesSchemaTypeKind.Message: return new GesSchemaTypeSyntax { Kind = GesSchemaTypeKind.Message, Offset = offset };
-            case GesSchemaTypeKind.Handler: return new GesSchemaTypeSyntax { Kind = GesSchemaTypeKind.Handler, Offset = offset };
+            case GesSchemaTypeKind.Handler:
+            {
+                var (set, setOffset) = AtWord("in") ? ReadAnchor("in", null) : ("", 0);
+                return new GesSchemaTypeSyntax { Kind = GesSchemaTypeKind.Handler, Anchor = set.Length > 0 ? GesSchemaAnchorKind.Handler : GesSchemaAnchorKind.None, AnchorName = set, AnchorOffset = setOffset, Offset = offset };
+            }
+            case GesSchemaTypeKind.HandlerSet: return new GesSchemaTypeSyntax { Kind = GesSchemaTypeKind.HandlerSet, Offset = offset };
+            case GesSchemaTypeKind.Type: return ReadTypeBound(offset);
             case GesSchemaTypeKind.Nothing: return new GesSchemaTypeSyntax { Kind = GesSchemaTypeKind.Nothing, Offset = offset };
             default: return new GesSchemaTypeSyntax { Kind = GesSchemaTypeKind.Reference, Name = name, Offset = offset };
         }
+    }
+
+    // `:Type`, `:Type handle`, `:Type schema`, `:Type of @Name` or `:Type of :Name`.
+    private GesSchemaTypeSyntax ReadTypeBound(int offset)
+    {
+        if (AtWord("handle") || AtWord("schema"))
+        {
+            var bound = ReadWord() == "handle" ? GesSchemaTypeBound.Handle : GesSchemaTypeBound.Schema;
+            SkipSpaces();
+            return new GesSchemaTypeSyntax { Kind = GesSchemaTypeKind.Type, Bound = bound, Offset = offset };
+        }
+
+        if (!AtWord("of")) return new GesSchemaTypeSyntax { Kind = GesSchemaTypeKind.Type, Offset = offset };
+        ReadWord();
+        SkipSpaces();
+        var nameOffset = _position;
+        var handle = Consume('@');
+        if (!handle && !Consume(':')) throw Failure("Expected '@Name' or ':Name'.");
+        var name = ReadName(GesText.IsTypeName, handle ? "handle type name" : "type name");
+        SkipSpaces();
+        return new GesSchemaTypeSyntax
+        {
+            Kind = GesSchemaTypeKind.Type,
+            Bound = handle ? GesSchemaTypeBound.Handle : GesSchemaTypeBound.Schema,
+            BoundName = name,
+            BoundOffset = nameOffset,
+            Offset = offset
+        };
+    }
+
+    // `:Text max n` with at most one anchor: `path in f [with roots r, s] [relative [to g]]`, `name in f` or `argument of f`.
+    private GesSchemaTypeSyntax ReadText(int offset)
+    {
+        var max = ReadMax();
+        var anchor = AtWords("path", "in") ? GesSchemaAnchorKind.Path
+            : AtWords("name", "in") ? GesSchemaAnchorKind.Name
+            : AtWords("argument", "of") ? GesSchemaAnchorKind.Argument
+            : GesSchemaAnchorKind.None;
+        if (anchor == GesSchemaAnchorKind.None)
+            return new GesSchemaTypeSyntax { Kind = GesSchemaTypeKind.Text, Max = max.Value, MaxName = max.Name, MaxOffset = max.Offset, Offset = offset };
+        var first = ReadWord();
+        var (name, nameOffset) = ReadAnchor(first, first == "argument" ? "of" : "in");
+        var roots = new List<string>();
+        var rootOffsets = new List<int>();
+        var relative = false;
+        var (relativeTo, relativeToOffset) = ("", 0);
+        if (anchor == GesSchemaAnchorKind.Path)
+        {
+            if (AtWords("with", "roots"))
+            {
+                ReadWord();
+                SkipSpaces();
+                ExpectWord("roots");
+                do
+                {
+                    SkipSpaces();
+                    rootOffsets.Add(_position);
+                    roots.Add(ReadName(GesText.IsFieldName, "root field name"));
+                    SkipSpaces();
+                }
+                while (Consume(','));
+            }
+
+            if (AtWord("relative"))
+            {
+                ReadWord();
+                SkipSpaces();
+                relative = true;
+                if (AtWord("to")) (relativeTo, relativeToOffset) = ReadAnchor("to", null);
+            }
+        }
+
+        return new GesSchemaTypeSyntax
+        {
+            Kind = GesSchemaTypeKind.Text,
+            Max = max.Value,
+            MaxName = max.Name,
+            MaxOffset = max.Offset,
+            Anchor = anchor,
+            AnchorName = name,
+            AnchorOffset = nameOffset,
+            Roots = roots.ToArray(),
+            RootOffsets = rootOffsets.ToArray(),
+            Relative = relative,
+            RelativeTo = relativeTo,
+            RelativeToOffset = relativeToOffset,
+            Offset = offset
+        };
+    }
+
+    // Reads `first [second] name`, where the reader stands at `first` or just after it, and returns the field name it ends with.
+    private (string Name, int Offset) ReadAnchor(string first, string? second)
+    {
+        if (AtWord(first)) ReadWord();
+        SkipSpaces();
+        if (second is not null)
+        {
+            ExpectWord(second);
+            SkipSpaces();
+        }
+
+        var offset = _position;
+        var name = ReadName(GesText.IsFieldName, "field name");
+        SkipSpaces();
+        return (name, offset);
+    }
+
+    // Whether the reader stands at the word `first`, followed by spaces and the word `second`.
+    private bool AtWords(string first, string second)
+    {
+        if (!AtWord(first)) return false;
+        var position = _position + first.Length;
+        if (position >= _text.Length || _text[position] is not (' ' or '\t')) return false;
+        while (position < _text.Length && _text[position] is ' ' or '\t') position++;
+        var start = _position;
+        _position = position;
+        var at = AtWord(second);
+        _position = start;
+        return at;
     }
 
     private GesSchemaTypeSyntax ReadSpatial(GesSchemaTypeKind kind, int offset)

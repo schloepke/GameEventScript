@@ -209,6 +209,32 @@ internal sealed class GesSchemaTypeSyntax
 
     internal int Offset { get; init; }
 
+    // The kind of type a `:Type` holds, and for `:Type of @Name` or `:Type of :Name` that name with its prefix and where it starts.
+    internal GesSchemaTypeBound Bound { get; init; }
+
+    internal string BoundName { get; init; } = "";
+
+    internal int BoundOffset { get; init; }
+
+    // The anchor of a dependent field (specs/Schemas.md#dependent-fields): how it relates, the field it names and where.
+    internal GesSchemaAnchorKind Anchor { get; init; }
+
+    internal string AnchorName { get; init; } = "";
+
+    internal int AnchorOffset { get; init; }
+
+    // The root lists of `path in f with roots r, s`, and where each starts.
+    internal string[] Roots { get; init; } = [];
+
+    internal int[] RootOffsets { get; init; } = [];
+
+    // `relative`, and the sibling of `relative to g` with where it starts.
+    internal bool Relative { get; init; }
+
+    internal string RelativeTo { get; init; } = "";
+
+    internal int RelativeToOffset { get; init; }
+
     // The label of a union alternative, such as `bind` in `bind: :Loadout_UnitBind`, or empty, and where it starts.
     internal string Label { get; set; } = "";
 
@@ -504,6 +530,8 @@ internal sealed class GesSchemaDiagnostic
     internal const string DuplicateRoute = "schema.duplicateRoute";
     internal const string InvalidHandle = "schema.invalidHandle";
     internal const string InvalidProjection = "schema.invalidProjection";
+    internal const string InvalidAnchor = "schema.invalidAnchor";
+    internal const string InvalidRoot = "schema.invalidRoot";
 
     internal GesSchemaDiagnostic(string code, string text, int offset, string message)
     {

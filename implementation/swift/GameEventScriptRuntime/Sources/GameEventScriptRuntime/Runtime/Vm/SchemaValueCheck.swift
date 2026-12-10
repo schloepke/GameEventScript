@@ -228,7 +228,8 @@ final class GesSchemaValueCheck {
             try require(kind == .message && GesDocumentFormatter.isPrintable(value, handles: true))
         case .handler:
             try require(kind == .handler && GesDocumentFormatter.isPrintable(value))
-        case .nothing:
+        case .nothing, .type, .handlerSet, .dependent:
+            // Type values, handler sets and dependent fields have no value check here; only nothing passes.
             try require(kind == .nothing)
         }
     }

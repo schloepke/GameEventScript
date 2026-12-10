@@ -206,6 +206,10 @@ and ANSI text preservation.
 ```
 
 ```highlight
+{"name":"schema dependent fields","language":"gess","source":"schema :V as {\n  source: :Type handle\n  set: :HandlerSet\n  send: :Handler in set\n  path: :Text max 8 path in source with roots state relative to other\n  initial: type at path\n  name: :Text argument of send\n  relative: :Boolean\n  args: :List(:A) max 2 covering send\n}\n","expect":[{"text":"handle","kind":"keyword"},{"text":":HandlerSet","kind":"type"},{"text":"in","occurrence":0,"kind":"keyword"},{"text":"path","occurrence":0,"kind":"identifier"},{"text":"path","occurrence":1,"kind":"keyword"},{"text":"in","occurrence":1,"kind":"keyword"},{"text":"roots","kind":"keyword"},{"text":"relative","occurrence":0,"kind":"keyword"},{"text":"to","kind":"keyword"},{"text":"other","kind":"identifier"},{"text":"type","kind":"keyword"},{"text":"at","occurrence":3,"kind":"keyword"},{"text":"path","occurrence":2,"kind":"identifier"},{"text":"name","kind":"identifier"},{"text":"argument","kind":"keyword"},{"text":"relative","occurrence":1,"kind":"identifier"},{"text":"covering","kind":"keyword"}],"diagnostics":[]}
+```
+
+```highlight
 {"name":"schema named type without space","language":"gess","source":"type:Speed as :Percentage | :Boolean\n","expect":[{"text":"type","kind":"keyword"},{"text":":Speed","kind":"type"}],"diagnostics":[]}
 ```
 

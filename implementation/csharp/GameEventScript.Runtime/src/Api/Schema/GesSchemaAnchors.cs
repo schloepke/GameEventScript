@@ -1,0 +1,239 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+
+using System;
+using System.Collections.Generic;
+using GameEventScript.Syntax;
+using Code = GameEventScript.Syntax.GesSchemaDiagnostic;
+
+namespace GameEventScript.Api;
+
+// What a dependent field needs of the field its constraint names (specs/Schemas.md#dependent-fields).
+internal enum GesAnchorNeedKind : byte
+{
+    Path,
+    Root,
+    Name,
+    Argument,
+    Handler,
+    TypeAt,
+    Covering,
+
+    // `relative` without `to`: a field of the same name in an enclosing record, which may be absent.
+    Relative
+}
+
+// One anchor a dependent field looks up, where its name stands.
+internal sealed class GesAnchorNeed
+{
+    internal GesAnchorNeedKind Kind { get; init; }
+
+    internal string Name { get; init; } = "";
+
+    // The anchor of a relative path, which the enclosing path must share.
+    internal string PathAnchor { get; init; } = "";
+
+    internal string Declaration { get; init; } = "";
+
+    internal int Offset { get; init; }
+
+    internal GesFileScope Scope { get; init; } = null!;
+}
+
+// Checks the anchors of dependent fields. An anchor is looked up in the field's own record and then in the records that
+// enclose it, so each declaration keeps the anchors none of its fields holds, for the records that reach it. A
+// declaration no other one reaches is checked as a root when the set is read, any other when it is bound or checks a
+// document. Each port keeps this order, which decides the first error.
+internal static class GesSchemaAnchors
+{
+    internal static void Check(List<GesResolvedDeclaration> ordered)
+    {
+        // An abstract schema's fields are checked in the schemas that take them.
+        foreach (var declaration in ordered) declaration.OpenAnchors = declaration.Abstract ? [] : Local(declaration);
+        var verified = new HashSet<(GesResolvedDeclaration, GesAnchorNeed)>();
+        var children = new Dictionary<GesResolvedDeclaration, List<GesResolvedDeclaration>>();
+        foreach (var declaration in ordered) children[declaration] = Children(declaration);
+        for (var changed = true; changed;)
+        {
+            changed = false;
+            foreach (var declaration in ordered)
+            {
+                foreach (var child in children[declaration])
+                {
+                    for (var index = 0; index < child.OpenAnchors.Count; index++)
+                    {
+                        var need = child.OpenAnchors[index];
+                        if (!verified.Add((declaration, need))) continue;
+                        if (Find(declaration, need.Name) is { } field) Verify(need, field);
+                        else if (!declaration.OpenAnchors.Contains(need))
+                        {
+                            declaration.OpenAnchors.Add(need);
+                            changed = true;
+                        }
+                    }
+                }
+            }
+        }
+
+        var reached = new HashSet<GesResolvedDeclaration>();
+        foreach (var declaration in ordered)
+            foreach (var child in children[declaration])
+                if (child != declaration) reached.Add(child);
+        foreach (var declaration in ordered)
+            if (!declaration.Abstract && !reached.Contains(declaration)) CheckRoot(declaration);
+    }
+
+    // A root has no record around it, so every anchor its fields still look for is missing; a relative path then starts at
+    // its anchor.
+    internal static void CheckRoot(GesResolvedDeclaration root)
+    {
+        foreach (var need in root.OpenAnchors)
+        {
+            if (need.Kind == GesAnchorNeedKind.Relative) continue;
+            var what = need.Kind == GesAnchorNeedKind.Root ? "root list" : "anchor";
+            throw need.Scope.Error(Code.UnknownName, need.Offset,
+                $"The {what} '{need.Name}' of a field of '{need.Declaration}' is no field of it or of a record that encloses it from the root '{root.Name}'.");
+        }
+    }
+
+    // The anchors of a declaration's own fields that none of its fields holds; those it holds are verified here.
+    private static List<GesAnchorNeed> Local(GesResolvedDeclaration declaration)
+    {
+        var needs = new List<GesAnchorNeed>();
+        foreach (var field in declaration.Fields)
+            foreach (var type in field.Alternatives) Collect(declaration, field, type, needs);
+        var open = new List<GesAnchorNeed>();
+        foreach (var need in needs)
+        {
+            // The own record is not enclosing, so a relative path looks only outward.
+            if (need.Kind != GesAnchorNeedKind.Relative && Find(declaration, need.Name) is { } field) Verify(need, field);
+            else open.Add(need);
+        }
+
+        foreach (var field in declaration.Fields) CheckRelativeTo(declaration, field);
+        return open;
+    }
+
+    private static void Collect(GesResolvedDeclaration declaration, GesResolvedField field, GesResolvedType type, List<GesAnchorNeed> needs)
+    {
+        GesAnchorNeed Need(GesAnchorNeedKind kind, string name, int offset, string pathAnchor = "")
+            => new() { Kind = kind, Name = name, PathAnchor = pathAnchor, Declaration = declaration.Name, Offset = offset, Scope = field.Scope };
+
+        switch (type.Anchor)
+        {
+            case GesSchemaAnchorKind.Path:
+                needs.Add(Need(GesAnchorNeedKind.Path, type.AnchorName, type.AnchorOffset));
+                for (var index = 0; index < type.Roots.Length; index++) needs.Add(Need(GesAnchorNeedKind.Root, type.Roots[index], type.RootOffsets[index]));
+                if (type.Relative && type.RelativeTo.Length == 0) needs.Add(Need(GesAnchorNeedKind.Relative, field.Name, type.AnchorOffset, type.AnchorName));
+                break;
+            case GesSchemaAnchorKind.Name: needs.Add(Need(GesAnchorNeedKind.Name, type.AnchorName, type.AnchorOffset)); break;
+            case GesSchemaAnchorKind.Argument: needs.Add(Need(GesAnchorNeedKind.Argument, type.AnchorName, type.AnchorOffset)); break;
+            case GesSchemaAnchorKind.Handler: needs.Add(Need(GesAnchorNeedKind.Handler, type.AnchorName, type.AnchorOffset)); break;
+            case GesSchemaAnchorKind.TypeAt: needs.Add(Need(GesAnchorNeedKind.TypeAt, type.AnchorName, type.AnchorOffset)); break;
+            case GesSchemaAnchorKind.ValueOf:
+                // `value of` reads a sibling's type, never one of an enclosing record.
+                var sibling = Find(declaration, type.AnchorName)
+                    ?? throw field.Scope.Error(Code.UnknownName, type.AnchorOffset, $"'{type.AnchorName}' is no field of '{declaration.Name}', whose :Type 'value of' reads.");
+                if (!Array.TrueForAll(sibling.Alternatives, alternative => alternative.Kind == GesSchemaTypeKind.Type))
+                    throw field.Scope.Error(Code.InvalidAnchor, type.AnchorOffset, $"'{type.AnchorName}' holds no :Type, which 'value of' reads.");
+                break;
+            case GesSchemaAnchorKind.Covering:
+                needs.Add(Need(GesAnchorNeedKind.Covering, type.AnchorName, type.AnchorOffset));
+                foreach (var element in type.Element ?? [])
+                {
+                    if (element.Reference is not { } record || !Array.Exists(record.Fields, candidate => Array.Exists(candidate.Alternatives,
+                            alternative => alternative.Anchor == GesSchemaAnchorKind.Argument && alternative.AnchorName == type.AnchorName)))
+                        throw field.Scope.Error(Code.InvalidAnchor, type.AnchorOffset, $"Each element of a List covering '{type.AnchorName}' is a schema with an 'argument of {type.AnchorName}' field.");
+                }
+
+                break;
+        }
+
+        foreach (var element in type.Element ?? []) Collect(declaration, field, element, needs);
+    }
+
+    // `relative to g` reads in the type its sibling path selects, which must share its anchor; such siblings form no cycle.
+    private static void CheckRelativeTo(GesResolvedDeclaration declaration, GesResolvedField field)
+    {
+        var current = field;
+        var seen = new HashSet<GesResolvedField> { field };
+        while (PathOf(current) is { RelativeTo.Length: > 0 } path)
+        {
+            var sibling = Find(declaration, path.RelativeTo)
+                ?? throw current.Scope.Error(Code.UnknownName, path.RelativeToOffset, $"'{path.RelativeTo}' is no field of '{declaration.Name}', which 'relative to' names.");
+            if (PathOf(sibling) is not { } other || other.AnchorName != path.AnchorName)
+                throw current.Scope.Error(Code.InvalidAnchor, path.RelativeToOffset, $"'{path.RelativeTo}' is no path in '{path.AnchorName}', which 'relative to' reads in.");
+            if (!seen.Add(sibling))
+            {
+                var start = PathOf(field)!;
+                throw field.Scope.Error(Code.Cycle, start.RelativeToOffset, $"The relative paths of '{field.Name}' form a cycle.");
+            }
+
+            current = sibling;
+        }
+    }
+
+    private static void Verify(GesAnchorNeed need, GesResolvedField field)
+    {
+        var valid = need.Kind switch
+        {
+            GesAnchorNeedKind.Path => Array.TrueForAll(field.Alternatives, type => type.Kind == GesSchemaTypeKind.Type && type.Bound != GesSchemaTypeBound.Any
+                || type.Kind == GesSchemaTypeKind.Handler && type.Anchor == GesSchemaAnchorKind.Handler),
+            GesAnchorNeedKind.Root or GesAnchorNeedKind.Name => IsRootList(field),
+            GesAnchorNeedKind.Argument or GesAnchorNeedKind.Covering => Array.TrueForAll(field.Alternatives, type => type.Kind == GesSchemaTypeKind.Handler && type.Anchor == GesSchemaAnchorKind.Handler),
+            GesAnchorNeedKind.Handler => Array.TrueForAll(field.Alternatives, type => type.Kind == GesSchemaTypeKind.HandlerSet),
+            GesAnchorNeedKind.TypeAt => Array.TrueForAll(field.Alternatives, type => type.Kind == GesSchemaTypeKind.Text
+                && type.Anchor is GesSchemaAnchorKind.Path or GesSchemaAnchorKind.Name or GesSchemaAnchorKind.Argument),
+            _ => PathOf(field) is { } path && path.AnchorName == need.PathAnchor
+        };
+        if (valid) return;
+        if (need.Kind is GesAnchorNeedKind.Root or GesAnchorNeedKind.Name)
+            throw need.Scope.Error(Code.InvalidRoot, need.Offset, $"'{need.Name}' is no List of one schema with one :Text key and one :Type field, which declares names.");
+        var expected = need.Kind switch
+        {
+            GesAnchorNeedKind.Path => "a :Type handle, :Type schema, :Type of … or :Handler in field, whose type a path reads",
+            GesAnchorNeedKind.Argument or GesAnchorNeedKind.Covering => "a :Handler in field, whose labels it names",
+            GesAnchorNeedKind.Handler => "a :HandlerSet field, whose signatures it names",
+            GesAnchorNeedKind.TypeAt => "a path in, name in or argument of field, whose type it takes",
+            _ => $"a path in '{need.PathAnchor}', which a relative path continues"
+        };
+        throw need.Scope.Error(Code.InvalidAnchor, need.Offset, $"'{need.Name}' is no {expected}.");
+    }
+
+    // A List of one schema with one `:Text` key and one `:Type` field: each entry declares a name and its type.
+    private static bool IsRootList(GesResolvedField field)
+    {
+        if (field.Alternatives is not [{ Kind: GesSchemaTypeKind.List, Element: [{ Reference: { } entry }] }]) return false;
+        var keys = 0;
+        var types = 0;
+        foreach (var candidate in entry.Fields)
+        {
+            if (candidate.Alternatives is not [{ } only]) continue;
+            if (candidate.Marker == GesSchemaFieldMarker.Key && only.Kind == GesSchemaTypeKind.Text && only.Anchor == GesSchemaAnchorKind.None) keys++;
+            if (only.Kind == GesSchemaTypeKind.Type) types++;
+        }
+
+        return keys == 1 && types == 1;
+    }
+
+    private static GesResolvedType? PathOf(GesResolvedField field)
+        => Array.Find(field.Alternatives, type => type.Anchor == GesSchemaAnchorKind.Path);
+
+    private static GesResolvedField? Find(GesResolvedDeclaration declaration, string name)
+        => Array.Find(declaration.Fields, field => field.Name == name);
+
+    // The declarations a declaration's fields reach directly, in field order, each once.
+    private static List<GesResolvedDeclaration> Children(GesResolvedDeclaration declaration)
+    {
+        var children = new List<GesResolvedDeclaration>();
+        foreach (var field in declaration.Fields)
+            foreach (var type in field.Alternatives) Reach(type, children);
+        return children;
+    }
+
+    private static void Reach(GesResolvedType type, List<GesResolvedDeclaration> children)
+    {
+        if (type.Reference is { } reference && !children.Contains(reference)) children.Add(reference);
+        foreach (var element in type.Element ?? []) Reach(element, children);
+    }
+}

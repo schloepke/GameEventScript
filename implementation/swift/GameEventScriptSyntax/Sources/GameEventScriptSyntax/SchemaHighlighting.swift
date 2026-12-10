@@ -16,6 +16,8 @@ enum GesSchemaHighlighting {
         let bytes = spans.bytes
         var position = 0
         var previous = ""
+        // Whether the token before the current one, spaces aside, is the type `:Handler`, which `in` may follow.
+        var afterHandler = false
         if bytes.starts(with: [0xEF, 0xBB, 0xBF]) {
             spans.add(0, 3, .plain)
             position = 3
@@ -30,7 +32,10 @@ enum GesSchemaHighlighting {
                 kind = .comment
             } else if byte == 58 && GesNames.upper(next) {
                 position = GesNames.upperNameEnd(bytes, wordEnd(bytes, position + 1))
-                kind = .type
+                spans.add(start, position, .type)
+                previous = ""
+                afterHandler = bytes[start..<position].elementsEqual(":Handler".utf8)
+                continue
             } else if byte == 64 && GesNames.upper(next) {
                 // A handle type `@Name`, with a directly following projection `(:Name)` and `~` for its version.
                 position = GesNames.handleProjectionEnd(bytes, GesNames.upperNameEnd(bytes, wordEnd(bytes, position + 1)))
@@ -57,23 +62,34 @@ enum GesSchemaHighlighting {
                 // The words of `round half even`, `round half up` and `round half down` are keywords only there, and
                 // `state` is a keyword only in `sending state`, `changes` and `from` only in `accepting changes from`; `to`, `id`, `part`, `revision` and `hash` only in a handle's
                 // `attached to`, `with id`, `with part`, `versioned by revision` and `versioned by hash`; `keep` and `reject` only in
-                // `conflicts keep` and `conflicts reject`, `overwrite` only in `without overwrite`; `union` only before the type name
-                // of a declaration, `type :Name`, so a field or label `type:` stays a name.
+                // `conflicts keep` and `conflicts reject`, `overwrite` only in `without overwrite`; `type` only before the type name
+                // of a declaration, `type :Name`, so a field or label `type:` stays a name. The anchors of dependent fields are
+                // keywords only in their phrases: `path in`, `name in`, `argument of`, `type at`, `value of`, `:Handler in`,
+                // `with roots`, `relative to`, and `relative` and `covering` where no `:` makes them a field or label.
                 let mode =
                     previous == "round" && word == "half" || previous == "half" && (word == "even" || word == "up" || word == "down") || previous == "sending" && word == "state"
                     || previous == "accepting" && word == "changes" || previous == "changes" && word == "from"
                     || previous == "attached" && word == "to" || previous == "with" && (word == "id" || word == "part") || previous == "by" && (word == "revision" || word == "hash")
                     || previous == "conflicts" && (word == "keep" || word == "reject") || previous == "without" && word == "overwrite"
                     || word == "type" && declaresName(bytes, position)
+                    || (word == "path" || word == "name") && nextWord(bytes, position) == "in"
+                    || (word == "argument" || word == "value") && nextWord(bytes, position) == "of"
+                    || word == "type" && nextWord(bytes, position) == "at" || word == "in" && (previous == "path" || previous == "name" || afterHandler)
+                    || previous == "with" && word == "roots" || previous == "relative" && word == "to"
+                    || (word == "relative" || word == "covering") && !followedByColon(bytes, position)
                 kind = keywords.contains(word) || mode ? .keyword : GesNames.upper(byte) ? .message : .identifier
                 previous = word
+                afterHandler = false
                 spans.add(start, position, kind)
                 continue
             } else {
                 position += 1
                 while position < bytes.count && bytes[position] & 0xC0 == 0x80 { position += 1 }
             }
-            if kind != .plain || (byte != 32 && byte != 9 && byte != 13 && byte != 10) { previous = "" }
+            if kind != .plain || (byte != 32 && byte != 9 && byte != 13 && byte != 10) {
+                previous = ""
+                afterHandler = false
+            }
             spans.add(start, position, kind)
         }
         guard let error = GesSchemaSourceReader.read(text).error else { return [] }
@@ -99,6 +115,20 @@ enum GesSchemaHighlighting {
         var at = position
         while at < bytes.count && (bytes[at] == 32 || bytes[at] == 9) { at += 1 }
         return at + 1 < bytes.count && bytes[at] == 58 && GesNames.upper(bytes[at + 1])
+    }
+
+    // The word after spaces that follows the word ending at `position`, or empty.
+    private static func nextWord(_ bytes: [UInt8], _ position: Int) -> String {
+        var at = position
+        while at < bytes.count && (bytes[at] == 32 || bytes[at] == 9) { at += 1 }
+        return at == position ? "" : String(decoding: bytes[at..<wordEnd(bytes, at)], as: UTF8.self)
+    }
+
+    // Whether `:` follows the word that ends at `position`, after optional spaces: a field or a label.
+    private static func followedByColon(_ bytes: [UInt8], _ position: Int) -> Bool {
+        var at = position
+        while at < bytes.count && (bytes[at] == 32 || bytes[at] == 9) { at += 1 }
+        return at < bytes.count && bytes[at] == 58
     }
 
     private static func isNumberEnd(_ bytes: [UInt8], _ index: Int) -> Bool {

@@ -319,7 +319,7 @@ public enum GesHandleStates {
         guard record.kind == .record, let declaration = answerDeclaration(type, projection, record.customTypeName) else {
             throw fault(GesDiagnosticCodes.runtimeInvalidHandleState, "The state of \(symbol) is no \(expected(type, projection)) Record.", symbol)
         }
-        let (failure, chosen) = GesSchemaValueCheck.failing(record.asMap!, declaration)
+        let (failure, chosen) = GesSchemaValueCheck.failing(record.asMap!, declaration, type.names)
         if let failure { throw fault(GesDiagnosticCodes.runtimeInvalidHandleState, "The state of \(symbol) does not fit :\(declaration.name).", symbol, failure) }
         do {
             return (declaration, try GesSchemaValues.normalizeState(declaration, GesSchemaValues.documentShapes(declaration, record, chosen: chosen), "", type.declarations, derive: derive))

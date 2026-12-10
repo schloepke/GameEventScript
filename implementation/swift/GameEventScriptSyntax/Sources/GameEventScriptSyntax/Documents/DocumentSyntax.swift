@@ -38,6 +38,24 @@
     /// (specs/Documents.md#type-directed-names): how it is written, its name or canonical type reference text, the labels
     /// of a signature, the error plain reading reports for it, and the UTF-8 offset where it starts, which identifies it.
     case name(form: GesDocumentNameForm, name: String, labels: [String], pending: GesDocumentDiagnostic, offset: Int)
+
+    /// The first bare name of a value in reading order, or nil.
+    @_spi(Syntax) public static func firstName(_ node: GesDocumentNode) -> GesDocumentNode? {
+        switch node {
+        case .name: return node
+        case .list(let items, _), .handlerSet(let items): return firstName(items)
+        case .map(_, let values, _, _, _): return firstName(values)
+        case .form(_, _, let arguments, _), .message(_, _, let arguments, _): return firstName(arguments)
+        default: return nil
+        }
+    }
+
+    private static func firstName(_ nodes: [GesDocumentNode]) -> GesDocumentNode? {
+        for node in nodes {
+            if let name = firstName(node) { return name }
+        }
+        return nil
+    }
 }
 
 /// How a bare name of a document is written.
@@ -68,7 +86,8 @@
     @_spi(Syntax) public let limitName: String?
     @_spi(Syntax) public let limitValue: Int
 
-    init(_ code: String, _ start: Int, _ end: Int, limitName: String? = nil, limitValue: Int = 0) {
+    /// A diagnostic of a code over a UTF-8 range, with the limit it exceeds.
+    @_spi(Syntax) public init(_ code: String, _ start: Int, _ end: Int, limitName: String? = nil, limitValue: Int = 0) {
         self.code = code
         self.start = start
         self.end = end

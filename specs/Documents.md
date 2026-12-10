@@ -174,7 +174,12 @@ label      = LowerName | "_"
   built-in type. A name the set does not declare is `document.unknownName`; a type of the wrong kind for the field's
   bound is `document.fieldType`. A bare message set the set does not declare is `document.unknownName`, a message
   `document.fieldType`.
-- Highlighting judges a document with a schema header as such a document, so its bare names are no errors there.
+- [Store files](#stores) read their entries and imported state documents this way, since each entry is checked
+  against its type's state schema; an entry of an internal type, which has no schema, keeps the plain reading errors.
+  In a store, `@Name` without `~` is a [reference](#references), except where only a `:Type` value fits and no handle
+  does: there it is that type, as in `source: @Generator`.
+- Highlighting judges a document with a schema header, and a store file, as such a document, so its bare names are no
+  errors there.
 
 ## Strictness
 
@@ -379,6 +384,11 @@ Printed text must satisfy these rules so that every implementation can read it:
   header, then the entries of a single type at the root, or each type with entries as
   a section `@Type {` … `}` whose entries are indented one level, each entry as
   `key: [fields]` with the key in the text of its handle without type and version.
+  A type with a state schema writes a value by its [bare name](#type-directed-names) where its field reads one and the
+  name reads back as that value: a type, a handler, a Text with an anchor, and a handler set that a message set of the
+  schema set declares in the same order, the first such set in code-point order of the names. A nested record whose
+  field holds exactly that one schema is written as a Map of its fields, whose values follow the same rule; every other
+  value keeps its explicit form.
 - Printing options: indentation (default 2 spaces, at most 100), maximum line
   width (default 100 Unicode scalars) and prefixed units (default on). Disabling
   prefixed units prints every Quantity with its base symbol.
@@ -554,7 +564,8 @@ pinned     = handle-without-version "~"
   its id must still fit the type. A reference and a pinned handle must name an entry.
 - `@` followed by a `TypeName`, `:` and directly the start of an id is a handle; every
   other `@` followed by a name is a reference. A reference may be a Map key; then it
-  carries no `~`.
+  carries no `~`. Where the schema declares a `:Type` and no handle type, `@name` without `~` is no reference but the
+  [type it names](#type-directed-names).
 - A reference reads as the handle of the named entry, `@Unit:hull.light`, without a
   version. With a trailing `~`, a reference or a complete handle of an entry is pinned:
   it carries the content hash of the named entry as its version. Pinning needs a type

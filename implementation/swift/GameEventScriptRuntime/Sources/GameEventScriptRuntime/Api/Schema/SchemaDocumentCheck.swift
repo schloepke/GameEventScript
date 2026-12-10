@@ -478,26 +478,33 @@ struct GesSchemaDocumentCheck {
 
     // A type value of a `:Type` field: a name the set declares, of the kind the field's bound takes.
     private func typeValue(_ type: GesResolvedType, _ text: String, _ start: Int) throws {
-        guard let reference = GesTypeReferenceText.parse(text) else { throw fail(Self.fieldType, start) }
+        if let (code, detail) = Self.typeValueFailure(type, names, text) { throw fail(code, start, detail: detail) }
+    }
+
+    // Why a type value does not fit a `:Type` field: unknownName for a name the set does not declare, fieldType for a type of
+    // another kind than the bound takes; nil when it fits. Script-written values are checked the same way.
+    static func typeValueFailure(_ type: GesResolvedType, _ names: GesSchemaSet.Names, _ text: String) -> (code: String, detail: String)? {
+        guard let reference = GesTypeReferenceText.parse(text) else { return (fieldType, "") }
         switch reference.category {
         case .handle:
-            guard let handle = names.handleNamed(reference.name) else { throw fail(Self.unknownName, start, detail: "the set declares no handle type '@\(reference.name)'") }
+            guard let handle = names.handleNamed(reference.name) else { return (unknownName, "the set declares no handle type '@\(reference.name)'") }
             var projection: GesResolvedDeclaration?
             if let projectionName = reference.projection {
                 projection = names.schemaNamed(projectionName)
-                if projection == nil { throw fail(Self.unknownName, start, detail: "the set declares no projection ':\(projectionName)'") }
+                if projection == nil { return (unknownName, "the set declares no projection ':\(projectionName)'") }
             }
             var fits = type.bound != .schema && (type.boundHandle == nil || type.boundHandle === handle) && (type.bound == .any || handle.state != nil)
             if fits, let projection {
                 if let state = handle.state { fits = projection.isProjection && projection.narrows(state) } else { fits = false }
             }
-            if !fits { throw fail(Self.fieldType, start) }
+            return fits ? nil : (fieldType, "")
         case .custom:
-            guard let schema = names.schemaNamed(reference.name) else { throw fail(Self.unknownName, start, detail: "the set declares no schema ':\(reference.name)'") }
-            if type.bound == .handle || type.boundHandle != nil { throw fail(Self.fieldType, start) }
-            if let bound = type.boundSchema, schema !== bound && !schema.narrows(bound) { throw fail(Self.fieldType, start) }
+            guard let schema = names.schemaNamed(reference.name) else { return (unknownName, "the set declares no schema ':\(reference.name)'") }
+            if type.bound == .handle || type.boundHandle != nil { return (fieldType, "") }
+            if let bound = type.boundSchema, schema !== bound && !schema.narrows(bound) { return (fieldType, "") }
+            return nil
         default:
-            if type.bound != .any { throw fail(Self.fieldType, start) }
+            return type.bound != .any ? (fieldType, "") : nil
         }
     }
 

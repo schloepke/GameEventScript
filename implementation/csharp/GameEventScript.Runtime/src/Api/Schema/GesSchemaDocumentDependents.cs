@@ -103,12 +103,22 @@ internal sealed partial class GesSchemaDocumentCheck
         return ranks[field.Name] = rank;
     }
 
-    private static void Anchors(GesResolvedType type, List<string> names)
+    // The names a value of the type looks up as anchors in its record: its own, its elements', and those that the dependent
+    // fields of a nested record look up outside that record, so an enclosing field comes before a record that depends on it.
+    private static void Anchors(GesResolvedType type, List<string> names, HashSet<GesResolvedDeclaration>? visited = null)
     {
         if (type.Anchor != GesSchemaAnchorKind.None) names.Add(type.AnchorName);
         names.AddRange(type.Roots);
         if (type.RelativeTo.Length > 0) names.Add(type.RelativeTo);
-        foreach (var element in type.Element ?? []) Anchors(element, names);
+        foreach (var element in type.Element ?? []) Anchors(element, names, visited);
+        if (type.Reference is not { } reference || !(visited ??= []).Add(reference)) return;
+        var inner = new List<string>();
+        foreach (var field in reference.Fields)
+            foreach (var alternative in field.Alternatives)
+                Anchors(alternative, inner, visited);
+        foreach (var name in inner)
+            if (Array.Find(reference.Fields, field => field.Name == name) is null)
+                names.Add(name);
     }
 
     // The value of the nearest field of that name from the current record outward, with its record and field; the value is null

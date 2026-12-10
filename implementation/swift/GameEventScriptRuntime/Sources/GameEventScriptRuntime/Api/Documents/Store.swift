@@ -600,6 +600,9 @@ public final class GesStore: GesHandleResolver {
         var part = GesValue.nothing
         // The resolved references and handles of the value, in reading order.
         var links: [Link] = []
+        // The numbers of the references that stand where only a `:Type` value fits, which name a type instead
+        // (specs/Documents.md#references).
+        var typeNames: Set<Int> = []
         var broken = false
         // Whether the id check kept the entry: its key fits its type's id form and its id is the first of its store.
         var kept = false
@@ -923,7 +926,7 @@ public final class GesStore: GesHandleResolver {
                 report(file, item.pathOffset, GesStoreError.importMissing, "The root '\(file.root)' has no file '\(path)'.")
                 return
             }
-            let syntax = GesDocumentReader.read(text, references: true)
+            let syntax = GesDocumentReader.read(text, references: true, names: true)
             if GesDocumentReader.readStore(text).isStore {
                 report(file, item.pathOffset, GesStoreError.importKind, "'\(path)' is a store file, not a state document.")
                 return
@@ -1081,6 +1084,8 @@ public final class GesStore: GesHandleResolver {
             let number = counter
             counter += 1
             switch node {
+            case .reference(_, let pinned, _) where !pinned && Self.takesTypeName(types):
+                pending.typeNames.insert(number)
             case .reference(let name, let pinned, let offset):
                 resolve(pending, Site(node: number, key: -1), name, offset, pinned, Self.handleTypes(types, key: false))
             case .handle(let text, let pinned, let offset):
@@ -1129,6 +1134,16 @@ public final class GesStore: GesHandleResolver {
                 }
             }
             return result
+        }
+
+        // Whether `@Name` names a type there: a `:Type` value fits and no handle does.
+        private static func takesTypeName(_ types: [GesResolvedType]) -> Bool {
+            var type = false
+            for candidate in types {
+                if candidate.kind == .handle { return false }
+                if candidate.kind == .type { type = true }
+            }
+            return type
         }
 
         // The distinct handle types of a value's or, for `key`, a Map key's schema types.
@@ -1277,19 +1292,21 @@ public final class GesStore: GesHandleResolver {
                 replacements[link.site] = handle.description
             }
             var counter = 0
-            let root = Self.replace(pending.value, replacements, &counter)
+            let root = Self.replace(pending.value, replacements, pending.typeNames, &counter)
             let file = pending.valueFile
             let type = pending.owner.type
             let syntax = GesDocumentSyntax(bytes: file.bytes!, root: root)
             if type.isInternal { return checkInternal(pending, syntax, root) }
             let declaration = type.resolved.state!
             do {
-                let value = try GesDocumentReading.entries(syntax, root, recordType: type.stateName)
-                let (failure, chosen, _) = try GesSchemaDocumentCheck.choosing(syntax, declaration, nil, names: type.names, rootStart: pending.valueStart)
+                var value = try GesDocumentReading.entries(syntax, root, recordType: type.stateName)
+                let (failure, chosen, names) = try GesSchemaDocumentCheck.choosing(syntax, declaration, nil, names: type.names, rootStart: pending.valueStart)
                 if let failure {
                     reportError(file, failure)
                     return false
                 }
+                // Bare names have their values once the check gave them (specs/Documents.md#type-directed-names).
+                if GesDocumentNode.firstName(root) != nil { value = try GesDocumentReading.entries(syntax, root, recordType: type.stateName, names: names) }
                 let state = try GesSchemaValues.normalizeState(declaration, GesSchemaValues.documentShapes(declaration, value, chosen: chosen), "", type.declarations)
                 var handle = pending.identity!
                 if GesStore.hashed(type) {
@@ -1310,6 +1327,11 @@ public final class GesStore: GesHandleResolver {
         // An internal entry: its record constructor builds the state from the written fields.
         private mutating func checkInternal(_ pending: Pending, _ syntax: GesDocumentSyntax, _ root: GesDocumentNode) -> Bool {
             let file = pending.valueFile
+            // An internal type has no schema, which alone gives bare names a meaning; each keeps its plain reading error.
+            if case .name(_, _, _, let error, _)? = GesDocumentNode.firstName(root) {
+                reportDocument(file, error)
+                return false
+            }
             let written: GesValue
             do {
                 written = try GesDocumentReading.entries(syntax, root, recordType: nil)
@@ -1334,28 +1356,32 @@ public final class GesStore: GesHandleResolver {
             }
         }
 
-        // The value with every linked node and key replaced by its handle text.
-        private static func replace(_ node: GesDocumentNode, _ replacements: [Site: String], _ counter: inout Int) -> GesDocumentNode {
+        // The value with every linked node and key replaced by its handle text, and every reference that names a type by a bare
+        // type name that keeps a field type error until the schema check gives it its value.
+        private static func replace(_ node: GesDocumentNode, _ replacements: [Site: String], _ typeNames: Set<Int>, _ counter: inout Int) -> GesDocumentNode {
             let number = counter
             counter += 1
             switch node {
+            case .reference(let name, _, let offset) where typeNames.contains(number):
+                let pending = GesDocumentDiagnostic(GesSchemaDocumentCheck.fieldType, offset, offset + 1)
+                return .name(form: .type, name: "@" + name, labels: [], pending: pending, offset: offset)
             case .reference(_, _, let offset), .handle(_, _, let offset):
                 guard let text = replacements[Site(node: number, key: -1)] else { return node }
                 return .handle(text, pinned: false, offset: offset)
             case .list(let items, let offsets):
-                return .list(items.map { replace($0, replacements, &counter) }, offsets: offsets)
+                return .list(items.map { replace($0, replacements, typeNames, &counter) }, offsets: offsets)
             case .map(var keys, let values, let keyOffsets, let valueOffsets, let handleKeys):
                 var children: [GesDocumentNode] = []
                 children.reserveCapacity(values.count)
                 for index in values.indices {
                     if let key = replacements[Site(node: number, key: index)] { keys[index] = key }
-                    children.append(replace(values[index], replacements, &counter))
+                    children.append(replace(values[index], replacements, typeNames, &counter))
                 }
                 return .map(keys: keys, values: children, keyOffsets: keyOffsets, valueOffsets: valueOffsets, handleKeys: handleKeys)
             case .form(let type, let labels, let arguments, let offset):
-                return .form(type: type, labels: labels, arguments: arguments.map { replace($0, replacements, &counter) }, offset: offset)
+                return .form(type: type, labels: labels, arguments: arguments.map { replace($0, replacements, typeNames, &counter) }, offset: offset)
             case .message(let name, let labels, let arguments, let offset):
-                return .message(name: name, labels: labels, arguments: arguments.map { replace($0, replacements, &counter) }, offset: offset)
+                return .message(name: name, labels: labels, arguments: arguments.map { replace($0, replacements, typeNames, &counter) }, offset: offset)
             default:
                 return node
             }

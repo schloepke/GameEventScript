@@ -106,6 +106,16 @@ internal sealed class GesDocumentNode
     // The explicit value a schema check gives a bare name: a Text, type value, handler or handler set node.
     internal GesDocumentNode? Resolved { get; set; }
 
+    // The first bare name of a value in reading order, or null.
+    internal static GesDocumentNode? FirstName(GesDocumentNode node)
+    {
+        if (node.Kind == GesDocumentNodeKind.Name) return node;
+        foreach (var child in node.Children)
+            if (FirstName(child) is { } name)
+                return name;
+        return null;
+    }
+
     internal static GesDocumentNode BareName(GesDocumentNameForm form, string name, string[] labels, GesDocumentDiagnostic pending)
         => new(GesDocumentNodeKind.Name) { NameForm = form, Name = name, Labels = labels, Pending = pending };
 

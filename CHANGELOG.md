@@ -17,6 +17,14 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   and plain reading, keeps today's error at the same position. A type value names a declared schema, projection or
   handle type of the field's bound; a name the set does not declare is the new `document.unknownName`
   (specs/Documents.md#type-directed-names).
+- Stores read bare names too: entries and imported state documents of a type with a state schema write types, handler
+  sets, handlers and anchored Text by name, where `@Generator` is the type wherever only a `:Type` fits and no handle;
+  an internal type keeps its plain reading errors. `PrintStores` writes these values bare again, and nested records as
+  Maps, so printed stores keep reading back (specs/Documents.md#stores).
+- States that blocks, change requests and loads write check `:Type` values against the field's bound and accept
+  handler sets and dependent values, whose anchors only documents follow; before, every such state was `#fieldRule`.
+- A field comes before the records nested in its siblings whose paths, handlers or roots name it, so a document may
+  write `body: [path: level]` before `source: @Generator`.
 - Generated models hold `:Type` fields as `GesTypeReference`, `:Handler` as `GesMessageSignature`, `:HandlerSet` as the
   new `GesHandlerSet` (distinct signatures; a repeat fails where program code creates it) and `type at`/`value of` values as
   the new `GesDataValue` (data of any kind, `nothing` by default); their

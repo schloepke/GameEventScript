@@ -93,7 +93,7 @@ final class HostDataReadBenchmarkTests: XCTestCase {
             let type = try XCTUnwrap(try GesSchemaSet(parsing: Self.schemas).handleTypes.first { $0.name == "Bot" })
             let declaration = try XCTUnwrap(type.resolved.state)
             let record = Self.body(tick: 7)
-            let (failure, chosen) = GesSchemaValueCheck.failing(record.asMap!, declaration)
+            let (failure, chosen) = GesSchemaValueCheck.failing(record.asMap!, declaration, type.names)
             XCTAssertNil(failure)
             let shaped = GesSchemaValues.documentShapes(declaration, record, chosen: chosen)
             let text = try GesDocument(shaped).text()
@@ -113,7 +113,7 @@ final class HostDataReadBenchmarkTests: XCTestCase {
                 )
             }
 
-            step("value check") { _ = GesSchemaValueCheck.failing(record.asMap!, declaration) }
+            step("value check") { _ = GesSchemaValueCheck.failing(record.asMap!, declaration, type.names) }
             step("value shapes") { _ = GesSchemaValues.documentShapes(declaration, record, chosen: chosen) }
             try step("normalize, defaults") { _ = try GesSchemaValues.normalizeState(declaration, shaped, "", type.declarations, derive: false) }
             try step("normalize, computed") { _ = try GesSchemaValues.normalizeState(declaration, shaped, "", type.declarations, derive: true) }

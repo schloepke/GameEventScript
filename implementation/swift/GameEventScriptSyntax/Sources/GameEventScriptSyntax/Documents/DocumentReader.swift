@@ -37,11 +37,12 @@
 
     private static func inputLimit() -> GesDocumentDiagnostic { Code(Code.limitExceeded, 0, 0, limitName: "MaxLiteralInputScalars", limitValue: 1_048_576) }
 
-    /// Reads a store file. A text without a `:Store` header is no store file; reading reports no error for it.
+    /// Reads a store file. A text without a `:Store` header is no store file; reading reports no error for it. Its entries
+    /// are checked against their state schemas, so a value that is no literal but a bare name becomes a name node.
     @_spi(Syntax) public static func readStore(_ text: String) -> GesStoreSyntax {
         let bytes = Array(text.utf8)
         if text.unicodeScalars.count > 1_048_576 { return GesStoreSyntax(bytes: bytes, isStore: true, typeNames: [], headerOffset: 0, items: [], diagnostic: inputLimit()) }
-        var reader = Self(bytes, references: true)
+        var reader = Self(bytes, references: true, names: true)
         var items: [GesStoreItem] = []
         var typeNames: [String] = []
         let (isStore, headerOffset) = reader.storeFile(&items, &typeNames)
@@ -454,6 +455,18 @@
         case 3: return spatial(depth: depth, point: false)
         case 4: return spatial(depth: depth, point: true)
         default: return leaf(depth: depth)
+        }
+    }
+
+    /// Whether a store file reads the text as one bare name of the form, a type also as a reference `@Name`, which a place
+    /// that only a `:Type` value fits reads as that type (specs/Documents.md#references).
+    @_spi(Syntax) public static func readsAsStoreName(_ text: String, _ form: GesDocumentNameForm) -> Bool {
+        var reader = Self(Array(text.utf8), references: true, names: true)
+        guard let value = reader.value(depth: 0), reader.error == nil, reader.position == reader.bytes.count else { return false }
+        switch value {
+        case .name(let written, _, _, _, _): return written == form
+        case .reference(let name, let pinned, _): return form == .type && !pinned && text == "@" + name
+        default: return false
         }
     }
 

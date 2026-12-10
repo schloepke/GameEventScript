@@ -97,11 +97,24 @@ extension GesSchemaDocumentCheck {
         return rank
     }
 
+    // The names a value of the type looks up as anchors in its record: its own, its elements', and those that the dependent
+    // fields of a nested record look up outside that record, so an enclosing field comes before a record that depends on it.
     private static func anchors(_ type: GesResolvedType, _ names: inout [String]) {
+        var visited = Set<ObjectIdentifier>()
+        anchors(type, &names, &visited)
+    }
+
+    private static func anchors(_ type: GesResolvedType, _ names: inout [String], _ visited: inout Set<ObjectIdentifier>) {
         if type.anchor != .none { names.append(type.anchorName) }
         names.append(contentsOf: type.roots)
         if !type.relativeTo.isEmpty { names.append(type.relativeTo) }
-        for element in type.element ?? [] { anchors(element, &names) }
+        for element in type.element ?? [] { anchors(element, &names, &visited) }
+        guard let reference = type.reference, visited.insert(ObjectIdentifier(reference)).inserted else { return }
+        var inner: [String] = []
+        for field in reference.fields {
+            for alternative in field.alternatives { anchors(alternative, &inner, &visited) }
+        }
+        for name in inner where !reference.fields.contains(where: { $0.name == name }) { names.append(name) }
     }
 
     // The value of the nearest field of that name from the current record outward, with where it starts, its record and

@@ -154,6 +154,10 @@ and ANSI text preservation.
 ```
 
 ```highlight
+{"name":"store bare names","language":"gesd","source":":Store(@View)\nmain: [source: @Generator, actions: GeneratorActions, send: SetLevel(level), path: fault.text]\n","expect":[],"diagnostics":[]}
+```
+
+```highlight
 {"name":"document bare name without a schema","language":"gesd","source":"path: fault.text\n","expect":[],"diagnostics":[{"code":"document.unquotedText","text":"fault.text"}]}
 ```
 

@@ -44,13 +44,20 @@ final class GesSchemaValueCheck {
     private var choices: [(union: GesSchemaDocumentCheck.Choice, replaced: GesResolvedType?)] = []
     private var filled: Set<ObjectIdentifier> = []
     private var levels: [ObjectIdentifier: Int] = [:]
+    // The names of the schema set, which a type value must name.
+    private let names: GesSchemaSet.Names
 
-    private init() {}
+    private init(_ names: GesSchemaSet.Names) { self.names = names }
 
     // The first error of the fields of a Record or Map against the schema, as a wire error with the code of the document check
-    // and the value path of the field that fails, or nil with the alternative each union of several chose.
-    static func failing(_ fields: GesValueMap, _ schema: GesResolvedDeclaration) -> (failure: GesWireError?, chosen: [GesSchemaDocumentCheck.Choice: GesResolvedType]) {
-        let check = GesSchemaValueCheck()
+    // and the value path of the field that fails, or nil with the alternative each union of several chose. `names` are the
+    // names of the schema's set.
+    static func failing(
+        _ fields: GesValueMap,
+        _ schema: GesResolvedDeclaration,
+        _ names: GesSchemaSet.Names
+    ) -> (failure: GesWireError?, chosen: [GesSchemaDocumentCheck.Choice: GesResolvedType]) {
+        let check = GesSchemaValueCheck(names)
         do {
             try check.fields(fields, schema)
             return (nil, check.chosen)
@@ -228,8 +235,16 @@ final class GesSchemaValueCheck {
             try require(kind == .message && GesDocumentFormatter.isPrintable(value, handles: true))
         case .handler:
             try require(kind == .handler && GesDocumentFormatter.isPrintable(value))
-        case .nothing, .type, .handlerSet, .dependent:
-            // Type values, handler sets and dependent fields have no value check here; only nothing passes.
+        case .type:
+            try require(kind == .type)
+            try rule(GesSchemaDocumentCheck.typeValueFailure(type, names, value.typeReference!.text)?.code)
+        case .handlerSet:
+            try require(kind == .handlerSet)
+        // A script-written value has no document whose anchors it could follow (specs/Schemas.md#dependent-fields): a
+        // dependent value only needs printable data, an anchored Text, Handler or List only their own rules.
+        case .dependent:
+            try require(kind != .nothing && GesDocumentFormatter.isPrintable(value, handles: true))
+        case .nothing:
             try require(kind == .nothing)
         }
     }

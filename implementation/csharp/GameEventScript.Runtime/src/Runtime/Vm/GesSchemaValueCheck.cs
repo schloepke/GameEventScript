@@ -40,6 +40,11 @@ internal sealed class GesSchemaValueCheck
     private readonly HashSet<GesResolvedType> _filled = new();
     private readonly Dictionary<GesResolvedDeclaration, int> _levels = new();
 
+    // The names of the schema set, which a type value must name.
+    private readonly GesFileScope _scope;
+
+    private GesSchemaValueCheck(GesFileScope scope) => _scope = scope;
+
     private readonly record struct Made(string Position, GesResolvedType[] Alternatives, GesResolvedType Alternative, object? Value);
 
     // The first error of the fields of a Record or Map against the schema, as a wire error with the code of the document check
@@ -49,7 +54,7 @@ internal sealed class GesSchemaValueCheck
         GesResolvedDeclaration schema,
         out IReadOnlyDictionary<(string Position, GesResolvedType[] Alternatives), GesResolvedType> chosen)
     {
-        var check = new GesSchemaValueCheck();
+        var check = new GesSchemaValueCheck(schema.Scope);
         chosen = check._chosen;
         try
         {
@@ -297,6 +302,14 @@ internal sealed class GesSchemaValueCheck
             }
             case GesSchemaTypeKind.Message: Require(kind == GesBytecodeTypeKind.Message && GesDocumentFormatter.IsPrintable(in value, handles: true)); break;
             case GesSchemaTypeKind.Handler: Require(kind == GesBytecodeTypeKind.Handler && GesDocumentFormatter.IsPrintable(in value)); break;
+            case GesSchemaTypeKind.Type:
+                Require(kind == GesBytecodeTypeKind.Type);
+                Rule(GesSchemaDocumentCheck.TypeValueFailure(type, _scope, value.TypeReference!.Text, out _));
+                break;
+            case GesSchemaTypeKind.HandlerSet: Require(kind == GesBytecodeTypeKind.HandlerSet); break;
+            // A script-written value has no document whose anchors it could follow (specs/Schemas.md#dependent-fields): a
+            // dependent value only needs printable data, an anchored Text, Handler or List only their own rules.
+            case GesSchemaTypeKind.Dependent: Require(kind != GesBytecodeTypeKind.Nothing && GesDocumentFormatter.IsPrintable(in value, handles: true)); break;
             default: Require(kind == GesBytecodeTypeKind.Nothing); break;
         }
     }

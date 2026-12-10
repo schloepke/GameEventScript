@@ -2582,3 +2582,185 @@ schema:
           line: 3
           column: 42
 ```
+
+---
+
+## Test: entries write types, handlers, message sets and paths by their bare names
+
+Entries are checked against the state schema, so a field that reads a name takes it bare, as in a state document, also in
+an imported state document; `@Generator` names the type where only a `:Type` fits and stays a reference to an entry
+elsewhere. A nested record that comes before the field its paths start at is checked after it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-bare-names
+schemaApi:
+  sources: ["schema :GeneratorState as { level: :Percentage, mode: :Tag(#eco, #boost) }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessages GeneratorActions as (SetLevel, Stop)\nschema :ViewState as { source: :Type handle, actions: :HandlerSet optional, label: :Text max 32 optional, body: :Node optional, next: @View optional }\nschema :Node as { path: :Text max 64 path in source optional, send: :Handler in actions optional }\nhandle @View of :ViewState with id :Text max 32\n"]
+  store:
+    files:
+      - root: "content"
+        path: "views.gesd"
+        text: ":Store(@View)\nmain: [body: [path: level, send: SetLevel(level)], source: @Generator, actions: GeneratorActions, next: @Generator]\nGenerator: [source: :Type(@Generator), label: 'mode']\nthird: import 'third.gesd'\n"
+      - root: "content"
+        path: "third.gesd"
+        text: ":Schema(:ViewState)\nsource: @View\nbody: [path: next]\n"
+    stores:
+      - type: "View"
+        roots:
+          - name: "content"
+            path: "views.gesd"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  store:
+    entries:
+      - id: "Generator"
+        handle: "@View:Generator"
+        origin:
+          root: "content"
+          path: "views.gesd"
+          line: 3
+          column: 1
+        value:
+          type: ":ViewState"
+          entries:
+            - key: "label"
+              value:
+                type: ":Text"
+                value: "mode"
+            - key: "source"
+              value:
+                type: ":Type"
+                value: "@Generator"
+      - id: "main"
+        handle: "@View:main"
+        origin:
+          root: "content"
+          path: "views.gesd"
+          line: 2
+          column: 1
+        value:
+          type: ":ViewState"
+          entries:
+            - key: "actions"
+              value:
+                type: ":HandlerSet"
+                value: ":HandlerSet(SetLevel(level), Stop())"
+            - key: "body"
+              value:
+                type: ":Node"
+                entries:
+                  - key: "path"
+                    value:
+                      type: ":Text"
+                      value: "level"
+                  - key: "send"
+                    value:
+                      type: ":Handler"
+                      value: ":Handler(SetLevel(level))"
+            - key: "next"
+              value:
+                type: ":Handle"
+                value: "@View:Generator"
+            - key: "source"
+              value:
+                type: ":Type"
+                value: "@Generator"
+      - id: "third"
+        handle: "@View:third"
+        origin:
+          root: "content"
+          path: "views.gesd"
+          line: 4
+          column: 1
+        value:
+          type: ":ViewState"
+          entries:
+            - key: "body"
+              value:
+                type: ":Node"
+                entries:
+                  - key: "path"
+                    value:
+                      type: ":Text"
+                      value: "next"
+            - key: "source"
+              value:
+                type: ":Type"
+                value: "@View"
+```
+
+---
+
+## Test: bare names in entries that the state schema does not read
+
+A name the schema set does not declare, a path that names no field and a bare name where the field reads none each fail
+their entry at the name; a pinned reference stays a reference, which pins only an entry of a hashed type.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-bare-name-errors
+schemaApi:
+  sources: ["schema :GeneratorState as { level: :Percentage, mode: :Tag(#eco, #boost) }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessages GeneratorActions as (SetLevel, Stop)\nschema :ViewState as { source: :Type handle, actions: :HandlerSet optional, label: :Text max 32 optional, body: :Node optional, next: @View optional }\nschema :Node as { path: :Text max 64 path in source optional, send: :Handler in actions optional }\nhandle @View of :ViewState with id :Text max 32\n"]
+  store:
+    files:
+      - root: "content"
+        path: "views.gesd"
+        text: ":Store(@View)\na: [source: @Missing]\nb: [source: @Generator, body: [path: levels]]\nc: [source: @Generator, label: level]\nd: [source: @Generator, next: Stop]\ne: [source: @e~]\n"
+    stores:
+      - type: "View"
+        roots:
+          - name: "content"
+            path: "views.gesd"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  store:
+    errors:
+      - code: "document.unknownName"
+        location:
+          root: "content"
+          path: "views.gesd"
+          line: 2
+          column: 13
+        fieldPath: "source"
+      - code: "document.unknownName"
+        location:
+          root: "content"
+          path: "views.gesd"
+          line: 3
+          column: 38
+        fieldPath: "body.path"
+      - code: "document.unquotedText"
+        location:
+          root: "content"
+          path: "views.gesd"
+          line: 4
+          column: 32
+        fieldPath: "label"
+      - code: "document.unquotedText"
+        location:
+          root: "content"
+          path: "views.gesd"
+          line: 5
+          column: 31
+        fieldPath: "next"
+      - code: "store.invalidPin"
+        location:
+          root: "content"
+          path: "views.gesd"
+          line: 6
+          column: 13
+```

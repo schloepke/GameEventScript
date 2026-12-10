@@ -1293,8 +1293,9 @@ schema :UI_Argument as {
 - A dependent constraint makes no key and takes no default. A union holds one dependent value at most, which repeats the
   type name, and a `:Text` with an anchor repeats `:Text`: to tell a text from a path, give each its own schema with one
   field, such as `[text: "Pressure"]` and `[path: fault.text]`.
-- In a document, a record's fields are checked in document order, except that a field its own dependent fields name
-  comes before them; enclosing records are checked first. Bare names stand for these values as in
+- In a document, a record's fields are checked in document order, except that a field comes before the fields that
+  name it: its own record's dependent fields, and the fields whose nested records hold dependent fields that look it up
+  outside their own record. Enclosing records are checked first. Bare names stand for these values as in
   [type-directed names](Documents.md#type-directed-names). Errors:
 
   | Code | Reported when | Position |
@@ -1307,6 +1308,11 @@ schema :UI_Argument as {
   | `document.missingArgument` | a label of the handler has no element of a covering List | the List |
   | `document.duplicateName` | two entries of a root list declare one name | the second name |
   | `document.ambiguousName` | a path's first segment is declared by two roots, or by a root and a field of the type it would start in | the value |
+
+- A value that a block, a change request or a host writes into a state is checked by the rules of its own type, outside
+  any document: a `:Type` value names what the set declares within the field's bound, a `:HandlerSet` field takes any
+  handler set, an anchored value is checked as its base type and a `type at` or `value of` value takes any data with a
+  literal text. Anchors are not followed there.
 
 - `:Type`, `:HandlerSet`, `:Handler in`, `type at` and `value of` are only for documents; a `:Text` with an anchor
   encodes as its Text, and `covering` does not change a List's encoding. The [canonical form](#canonical-form)

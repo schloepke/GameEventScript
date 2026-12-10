@@ -31226,6 +31226,33 @@ schema:
 
 ---
 
+## Test: an enclosing anchor that the document writes after the record that depends on it
+
+A field comes after the fields of its record that a nested record's paths, handlers and roots name, whatever the
+document order: `body` and `state` stand before `source` and `actions`, and `state` before the `body` that names it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-anchor-after-record
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_View)\nbody: [path: fault, send: SetLevel(level), arguments: [[name: level, value: 50%]], selection: speed, value: 2m/s, children: [[path: text]]]\nstate: [[name: 'speed', type: :Quantity(m/s)]]\nactions: GeneratorActions\nsource: @Generator\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
 ## Test: a relative path below a path to a Text
 
 A relative path reads in the type the enclosing path selects, and a Text has no fields.

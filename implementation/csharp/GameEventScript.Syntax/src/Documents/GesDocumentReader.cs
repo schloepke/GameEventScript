@@ -54,11 +54,12 @@ internal sealed class GesDocumentReader
 
     private static GesDocumentDiagnostic InputLimit() => new(Code.LimitExceeded, 0, 0, "MaxLiteralInputScalars", MaximumInputScalars);
 
-    // Reads a store file. A text without a `:Store` header is no store file; reading reports no error for it.
+    // Reads a store file. A text without a `:Store` header is no store file; reading reports no error for it. Its entries
+    // are checked against their state schemas, so a value that is no literal but a bare name becomes a name node.
     internal static GesStoreSyntax ReadStore(string text)
     {
         if (GesText.CountScalars(text) > MaximumInputScalars) return new GesStoreSyntax(text, true, [], 0, [], InputLimit());
-        var reader = new GesDocumentReader(text, references: true);
+        var reader = new GesDocumentReader(text, references: true, names: true);
         var items = new List<GesStoreItem>();
         var typeNames = new List<string>();
         reader.ReadStoreFile(items, typeNames, out var isStore, out var headerOffset);
@@ -512,6 +513,16 @@ internal sealed class GesDocumentReader
 
         if (value is not null) value.Start = start;
         return value;
+    }
+
+    // Whether a store file reads the text as one bare name of the form, a type also as a reference `@Name`, which a place
+    // that only a `:Type` value fits reads as that type (specs/Documents.md#references).
+    internal static bool ReadsAsStoreName(string text, GesDocumentNameForm form)
+    {
+        var reader = new GesDocumentReader(text, references: true, names: true);
+        if (reader.ReadValue(0) is not { } value || reader._error is not null || reader._position != text.Length) return false;
+        if (value.Kind == GesDocumentNodeKind.Name) return value.NameForm == form;
+        return form == GesDocumentNameForm.Type && value.Kind == GesDocumentNodeKind.Reference && !value.Pinned && text == "@" + value.Name;
     }
 
     // A bare name ending where a value ends: a type reference `@Name`, `@Name(:P)` or `:Name`, names joined by `.`, or a

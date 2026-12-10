@@ -501,30 +501,48 @@ internal sealed partial class GesSchemaDocumentCheck
     // A type value of a `:Type` field: a name the set declares, of the kind the field's bound takes.
     private void TypeValue(GesResolvedType type, GesDocumentNode value, string text)
     {
-        if (GesTypeReferenceText.Parse(text) is not { } reference) throw Fail(FieldType, value.Start);
+        if (TypeValueFailure(type, _scope, text, out var detail) is { } code) throw Fail(code, value.Start, detail: detail);
+    }
+
+    // Why a type value does not fit a `:Type` field: UnknownName for a name the set does not declare, FieldType for a type of
+    // another kind than the bound takes; null when it fits. Script-written values are checked the same way.
+    internal static string? TypeValueFailure(GesResolvedType type, GesFileScope scope, string text, out string detail)
+    {
+        detail = "";
+        if (GesTypeReferenceText.Parse(text) is not { } reference) return FieldType;
         switch (reference.Category)
         {
             case GesTypeReferenceCategory.Handle:
-                if (_scope.HandleNamed(reference.Name) is not { } handle)
-                    throw Fail(UnknownName, value.Start, detail: $"the set declares no handle type '@{reference.Name}'");
+                if (scope.HandleNamed(reference.Name) is not { } handle)
+                {
+                    detail = $"the set declares no handle type '@{reference.Name}'";
+                    return UnknownName;
+                }
+
                 GesResolvedDeclaration? projection = null;
-                if (reference.Projection is { } projectionName && (projection = _scope.SchemaNamed(projectionName)) is null)
-                    throw Fail(UnknownName, value.Start, detail: $"the set declares no projection ':{projectionName}'");
+                if (reference.Projection is { } projectionName && (projection = scope.SchemaNamed(projectionName)) is null)
+                {
+                    detail = $"the set declares no projection ':{projectionName}'";
+                    return UnknownName;
+                }
+
                 var fits = type.Bound != GesSchemaTypeBound.Schema && (type.BoundHandle is null || type.BoundHandle == handle)
                     && (type.Bound == GesSchemaTypeBound.Any || handle.State is not null)
                     && (projection is null || handle.State is { } state && projection.IsProjection && projection.Narrows(state));
-                if (!fits) throw Fail(FieldType, value.Start);
-                break;
+                return fits ? null : FieldType;
             case GesTypeReferenceCategory.Custom:
-                if (_scope.SchemaNamed(reference.Name) is not { } schema)
-                    throw Fail(UnknownName, value.Start, detail: $"the set declares no schema ':{reference.Name}'");
-                if (type.Bound == GesSchemaTypeBound.Handle || type.BoundHandle is not null
-                    || type.BoundSchema is { } bound && schema != bound && !schema.Narrows(bound))
-                    throw Fail(FieldType, value.Start);
-                break;
+                if (scope.SchemaNamed(reference.Name) is not { } schema)
+                {
+                    detail = $"the set declares no schema ':{reference.Name}'";
+                    return UnknownName;
+                }
+
+                return type.Bound == GesSchemaTypeBound.Handle || type.BoundHandle is not null
+                    || type.BoundSchema is { } bound && schema != bound && !schema.Narrows(bound)
+                    ? FieldType
+                    : null;
             default:
-                if (type.Bound != GesSchemaTypeBound.Any) throw Fail(FieldType, value.Start);
-                break;
+                return type.Bound != GesSchemaTypeBound.Any ? FieldType : null;
         }
     }
 

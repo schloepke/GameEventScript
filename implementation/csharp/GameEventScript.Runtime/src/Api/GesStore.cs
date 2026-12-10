@@ -669,6 +669,9 @@ public sealed class GesStore : IGesHandleResolver
         // The resolved references and handles of the value, in reading order.
         internal List<Link> Links { get; } = [];
 
+        // The references that stand where only a `:Type` value fits, which name a type instead (specs/Documents.md#references).
+        internal List<GesDocumentNode> TypeNames { get; } = [];
+
         internal bool Broken { get; set; }
 
         // Whether the id check kept the entry: its key fits its type's id form and its id is the first of its store.
@@ -1008,7 +1011,7 @@ public sealed class GesStore : IGesHandleResolver
                 return;
             }
 
-            var syntax = GesDocumentReader.Read(text, references: true);
+            var syntax = GesDocumentReader.Read(text, references: true, names: true);
             if (GesDocumentReader.ReadStore(text).IsStore)
             {
                 Report(file, item.PathOffset, GesStoreException.ImportKind, $"'{path}' is a store file, not a state document.");
@@ -1179,7 +1182,8 @@ public sealed class GesStore : IGesHandleResolver
         // may have; their handle types name the store of a short reference (specs/Documents.md#references).
         private void Collect(Pending pending, GesDocumentNode node, List<GesResolvedType> types)
         {
-            if (node.Kind == GesDocumentNodeKind.Reference) Resolve(pending, node, -1, node.Name, node.Start, node.Pinned, HandleTypes(types, false));
+            if (node.Kind == GesDocumentNodeKind.Reference && !node.Pinned && TakesTypeName(types)) pending.TypeNames.Add(node);
+            else if (node.Kind == GesDocumentNodeKind.Reference) Resolve(pending, node, -1, node.Name, node.Start, node.Pinned, HandleTypes(types, false));
             else if (node.Kind == GesDocumentNodeKind.Handle) ResolveHandle(pending, node, -1, node.Name, node.Start, node.Pinned);
             var record = types.Count > 0 && node.Kind == GesDocumentNodeKind.Form && node.Name == "record" ? GesLiteralForms.Positions("record", node.Labels) : null;
             for (var index = 0; index < node.Children.Length; index++)
@@ -1222,6 +1226,19 @@ public sealed class GesStore : IGesHandleResolver
             }
 
             return result;
+        }
+
+        // Whether `@Name` names a type there: a `:Type` value fits and no handle does.
+        private static bool TakesTypeName(List<GesResolvedType> types)
+        {
+            var type = false;
+            foreach (var candidate in types)
+            {
+                if (candidate.Kind == GesSchemaTypeKind.Handle) return false;
+                type |= candidate.Kind == GesSchemaTypeKind.Type;
+            }
+
+            return type;
         }
 
         // The distinct handle types of a value's or, for `key`, a Map key's schema types.
@@ -1427,7 +1444,16 @@ public sealed class GesStore : IGesHandleResolver
                 else keys[(link.Node, link.KeyIndex)] = handle.ToString();
             }
 
-            var root = Replace(pending.Value, replacements, keys);
+            var names = new Dictionary<GesDocumentNode, GesDocumentNode>();
+            foreach (var reference in pending.TypeNames)
+            {
+                var name = GesDocumentNode.BareName(GesDocumentNameForm.Type, "@" + reference.Name, [],
+                    new GesDocumentDiagnostic(GesSchemaDocumentCheck.FieldType, reference.Start, reference.Start + 1));
+                name.Start = reference.Start;
+                names[reference] = name;
+            }
+
+            var root = Replace(pending.Value, replacements, keys, names);
             var text = pending.ValueFile.Text!;
             if (type.IsInternal) return CheckInternal(pending, text, root);
             var declaration = type.Resolved.State!;
@@ -1439,6 +1465,9 @@ public sealed class GesStore : IGesHandleResolver
                     ReportException(pending.ValueFile, failure);
                     return false;
                 }
+
+                // Bare names have their values once the check gave them (specs/Documents.md#type-directed-names).
+                if (GesDocumentNode.FirstName(root) is not null) value = GesDocumentReading.Entries(text, root, type.StateName);
 
                 var state = GesSchemaValues.NormalizeState(declaration, GesSchemaValues.DocumentShapes(declaration, value, chosen), "", type.Declarations);
                 var handle = pending.Identity!;
@@ -1468,6 +1497,13 @@ public sealed class GesStore : IGesHandleResolver
         // An internal entry: its record constructor builds the state from the written fields.
         private bool CheckInternal(Pending pending, string text, GesDocumentNode root)
         {
+            // An internal type has no schema, which alone gives bare names a meaning; each keeps its plain reading error.
+            if (GesDocumentNode.FirstName(root) is { Pending: { } error })
+            {
+                ReportDocument(pending.ValueFile, error);
+                return false;
+            }
+
             GesValue written;
             try
             {
@@ -1493,8 +1529,13 @@ public sealed class GesStore : IGesHandleResolver
             return true;
         }
 
-        private static GesDocumentNode Replace(GesDocumentNode node, Dictionary<GesDocumentNode, string> replacements, Dictionary<(GesDocumentNode, int), string> keys)
+        private static GesDocumentNode Replace(
+            GesDocumentNode node,
+            Dictionary<GesDocumentNode, string> replacements,
+            Dictionary<(GesDocumentNode, int), string> keys,
+            Dictionary<GesDocumentNode, GesDocumentNode> names)
         {
+            if (names.TryGetValue(node, out var name)) return name;
             if (replacements.TryGetValue(node, out var text))
             {
                 var handle = GesDocumentNode.Handle(text);
@@ -1513,7 +1554,7 @@ public sealed class GesStore : IGesHandleResolver
                     labels[index] = key;
                 }
 
-                var child = Replace(node.Children[index], replacements, keys);
+                var child = Replace(node.Children[index], replacements, keys, names);
                 if (ReferenceEquals(child, node.Children[index])) continue;
                 children ??= (GesDocumentNode[])node.Children.Clone();
                 children[index] = child;

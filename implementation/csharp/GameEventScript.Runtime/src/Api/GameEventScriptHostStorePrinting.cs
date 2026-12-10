@@ -54,11 +54,14 @@ public sealed partial class GameEventScriptHost
         }
 
         RequireStoreAccess("print stores");
-        var stores = new List<(string, List<(string, GesValue)>)>(names.Count);
+        var stores = new List<(string, GesResolvedDeclaration?, List<(string, GesValue)>)>(names.Count);
         foreach (var name in names)
         {
             var written = PrintedFields(name) ?? throw new ArgumentException($"The host does not own the handle type @{name}.", nameof(types));
-            stores.Add((name, PrintedEntries(Storage.Store(name)!, written)));
+            // A type with a state schema writes bare names where its fields read them (specs/Documents.md#type-directed-names).
+            var type = HandleResolvers[name].Type;
+            var state = type.IsInternal ? null : type.Resolved?.State;
+            stores.Add((name, state, PrintedEntries(Storage.Store(name)!, written)));
         }
 
         return GesDocumentFormatter.PrintStores(stores, new GesDocumentFormat());

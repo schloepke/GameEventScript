@@ -89,7 +89,8 @@ steps:
 ## Test: a key outside the declared range or a broken field rule loads nothing
 
 An id outside the handle's range is `store.invalidId` at the key, a List longer than its field's bound is
-`document.outOfRange`; neither load starts a transaction.
+`document.outOfRange`, and a bare name keeps its plain reading error, since an internal type has no schema that reads
+names; no load starts a transaction.
 
 ### Case description
 
@@ -105,6 +106,8 @@ stepActions:
       expectError: { phase: store, code: store.invalidId, line: 3, column: 1 }
     - loadStores: { document: ":Store(@Unit)\n1: [tags: ['a', 'b', 'c']]\n" }
       expectError: { phase: store, code: document.outOfRange }
+    - loadStores: { document: ":Store(@Unit)\n1: [hp: level]\n" }
+      expectError: { phase: store, code: document.unquotedText, line: 2, column: 9 }
 ```
 
 ### Source code under test
@@ -634,6 +637,91 @@ steps:
           - { name: defaulted, value: { type: ":Number.int64", value: "50" } }
           - { name: size, value: { type: ":Number.int64", value: "4" } }
           - { name: logged, value: { type: ":Number.int64", value: "1" } }
+```
+
+---
+
+## Test: a type with a state schema loads and prints bare names
+
+Fields that read names load them bare; the print writes them bare again, nested records as Maps, and loads back into the
+same entries. A block that writes a type value checks it against the field's bound.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-load-bare-names
+sources:
+  - name: store-load-bare-names.ges
+    program: main
+handles:
+  schemas: ["schema :GeneratorState as { level: :Percentage, mode: :Tag(#eco, #boost) }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessages GeneratorActions as (SetLevel, Stop)\nschema :ViewState as { source: :Type handle, actions: :HandlerSet optional, body: :Node optional }\nschema :Node as { path: :Text max 64 path in source optional, send: :Handler in actions optional }\nhandle @View of :ViewState with id :Text max 32\n"]
+  resolvers: []
+  sources: [View]
+  access: { View: writable }
+  lists:
+    - type: "View"
+      handles: []
+  answers: []
+stepActions:
+  look:
+    - loadStores: { document: ":Store(@View)\nmain: [body: [path: level, send: SetLevel(level)], source: @Generator, actions: GeneratorActions]\n" }
+      expectResult: true
+    - printStores: {}
+      expectResult: true
+    - loadStores: { printed: true }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on Look(view as @View) {
+  emit Out(source: view.source, actions: view.actions, path: view.body.path, send: view.body.send, logged: @Transaction[:count])
+}
+on Write(view as @View) {
+  let wrong be transaction { set view.source to :Type(:Number) }
+  let right be transaction { set view.source to :Type(@View) }
+  emit Out(wrong: wrong.status, reason: wrong.reason, right: right.status, source: view.source)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| look | Look | completion | |
+| write | Write | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  look:
+    input:
+      args:
+        - { name: view, value: { type: ":Handle", value: "@View:main" } }
+    local:
+      - name: Out
+        args:
+          - { name: source, value: { type: ":Type", value: "@Generator" } }
+          - { name: actions, value: { type: ":HandlerSet", value: ":HandlerSet(SetLevel(level), Stop())" } }
+          - { name: path, value: { type: ":Text", value: "level" } }
+          - { name: send, value: { type: ":Handler", value: ":Handler(SetLevel(level))" } }
+          - { name: logged, value: { type: ":Number.int64", value: "2" } }
+  write:
+    input:
+      args:
+        - { name: view, value: { type: ":Handle", value: "@View:main" } }
+    local:
+      - name: Out
+        args:
+          - { name: wrong, value: { type: ":Tag", value: "rejected" } }
+          - { name: reason, value: { type: ":Tag", value: "fieldRule" } }
+          - { name: right, value: { type: ":Tag", value: "applied" } }
+          - { name: source, value: { type: ":Type", value: "@View" } }
 ```
 
 ---

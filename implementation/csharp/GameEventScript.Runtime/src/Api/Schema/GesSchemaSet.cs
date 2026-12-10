@@ -739,6 +739,28 @@ internal sealed partial class GesFileScope
     // A message or message set of the set by name.
     internal GesResolvedDeclaration? MessageNamed(string name) => _messages.TryGetValue(name, out var declaration) ? declaration : null;
 
+    // The name of the message set that declares exactly these handlers in their order, the first in code-point order
+    // when several do; null when none does.
+    internal string? MessageSetOf(IReadOnlyList<GesMessageSignature> handlers)
+    {
+        string? found = null;
+        foreach (var declaration in _messages.Values)
+        {
+            if (declaration.Kind != GesSchemaKind.Messages || declaration.Members.Length != handlers.Count) continue;
+            if (found is not null && string.CompareOrdinal(declaration.Name, found) >= 0) continue;
+            var equal = true;
+            for (var index = 0; index < handlers.Count && equal; index++)
+            {
+                var member = declaration.Members[index];
+                equal = handlers[index].Equals(GesMessageSignature.Create(member.Name, Array.ConvertAll(member.Fields, field => field.Unlabeled ? "_" : field.Name)));
+            }
+
+            if (equal) found = declaration.Name;
+        }
+
+        return found;
+    }
+
     // A handle type of the set by name.
     internal GesResolvedHandle? HandleNamed(string name) => _handles.TryGetValue(name, out var handle) ? handle : null;
 

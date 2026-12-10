@@ -28,10 +28,13 @@ extension GameEventScriptHost {
         }
 
         try requireStoreAccess("print stores")
-        var stores: [(typeName: String, entries: [(key: String, fields: GesValue)])] = []
+        var stores: [(typeName: String, state: GesResolvedDeclaration?, names: GesSchemaSet.Names?, entries: [(key: String, fields: GesValue)])] = []
         for name in names {
             guard let written = printedFields(name) else { throw GesApiError.invalidArgument("The host does not own the handle type @\(name).") }
-            stores.append((name, try printedEntries(storage.store(name)!, written)))
+            // A type with a state schema writes bare names where its fields read them (specs/Documents.md#type-directed-names).
+            let type = handleResolvers[name]!.type
+            let state = type.isInternal ? nil : type.resolved.state
+            stores.append((name, state, type.names, try printedEntries(storage.store(name)!, written)))
         }
         return GesDocumentFormatter.printStores(stores, GesDocumentFormat())
     }

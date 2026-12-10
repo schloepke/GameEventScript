@@ -266,11 +266,15 @@ struct GesSchemaDocumentCheck {
             if let deep = attempts.deep[attemptOf(alternative, value, start)] { throw deep }
         }
         // The alternative that got furthest into the value reports its own error at its own position and path: one that
-        // took the value's kind and failed inside it, the furthest first and, at the same place, the first written.
+        // took the value's kind and failed inside it, the furthest first and, at the same place, the first written. An
+        // alternative that takes no bare name got no further than one of another kind.
+        var pendingCode: String?
+        if case .name(_, _, _, let pending, _) = value { pendingCode = pending.code }
         var furthest: Failure?
         for alternative in alternatives {
             guard let failure = attempts.failures[attemptOf(alternative, value, start)] else { continue }
-            if failure.code == Self.fieldType && failure.offset == start && failure.path == attempts.path { continue }
+            let rejected = failure.code == Self.fieldType || failure.code == pendingCode
+            if rejected && failure.offset == start && failure.path == attempts.path { continue }
             if furthest == nil || failure.offset > furthest!.offset { furthest = failure }
         }
         if let furthest { throw furthest }

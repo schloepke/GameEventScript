@@ -332,7 +332,8 @@ extension GesSchemaDocumentCheck {
             let continued = type.enclosing.isEmpty ? frame.current : type.enclosing
             var outer = frame.outer
             while let current = outer {
-                if let enclosing = current.selected[continued] { return enclosing.schema }
+                // A scalar keeps the start outside it.
+                if let enclosing = current.selected[continued], let schema = enclosing.schema { return schema }
                 outer = current.outer
             }
         }

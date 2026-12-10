@@ -340,7 +340,7 @@ internal sealed partial class GesSchemaDocumentCheck
     }
 
     // The record type a path starts in: the selection of the nearest enclosing path of the same field, or of g for `relative to
-    // enclosing g`, for a relative path, a sibling's for `relative to`, else the anchor's type; null when it has no fields. A
+    // enclosing g`, that selects a record, for a relative path (a scalar keeps the start outside it), a sibling's for `relative to`, else the anchor's type; null when it has no fields. A
     // path that a root starts needs no anchor.
     private GesResolvedDeclaration? Start(GesResolvedType type, GesDocumentNode value, bool required)
     {
@@ -350,7 +350,7 @@ internal sealed partial class GesSchemaDocumentCheck
         {
             var continued = type.Enclosing.Length > 0 ? type.Enclosing : _frame!.Current;
             for (var frame = _frame!.Outer; frame is not null; frame = frame.Outer)
-                if (frame.Selected.TryGetValue(continued, out var enclosing))
+                if (frame.Selected.TryGetValue(continued, out var enclosing) && enclosing.Schema is not null)
                     return enclosing.Schema;
         }
 

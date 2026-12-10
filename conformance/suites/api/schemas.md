@@ -31499,6 +31499,61 @@ schema:
 
 ---
 
+## Test: an enclosing path that selects a scalar
+
+A Boolean root or a Text field keeps the start of the records around it, so the paths below continue the nearest enclosing path that selects a record.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-enclosing-scalar
+schemaApi:
+  sources:
+    - "schema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nschema :GeneratorState as { level: :Percentage, fault: :Fault optional, rows: :List(:Row) max 4 }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage FaultRaised(message: :Text, code: :Number)\nmessages GeneratorEvents as (FaultRaised)\ntype :UI_Path as :Text max 128 path in source with roots state relative to enclosing path\ntype :UI_Value as number: :Number | path: :UI_Path\nschema :UI_View as {\n  source: type: :Type | event: :Handler in events\n  events: :HandlerSet optional\n  state: :List(:UI_Variable) max 8 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :UI_Path optional\n  at: :UI_Path optional\n  size: :UI_Value optional\n  set: :Tag max 32 name in state optional\n  value: type at set optional\n  children: :List(:UI_Node) max 8 depth 4 optional\n}\nschema :UI_Color as { name: :Tag max 32 key, light: :Text max 16 }\nschema :UI_Style as { name: :Tag max 32 key, foreground: :Tag max 32 name in colors optional }\nschema :UI_Theme as { colors: :List(:UI_Color) max 8, styles: :List(:UI_Style) max 8 }\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nstate: [[name: #showAll, type: :Boolean]]\nbody: [path: rows, children: [[path: label, children: [[at: value]]], [path: showAll, children: [[at: label]]]]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a bare path in a union
+
+A bare name that no alternative before the path takes reports the path's error.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-union-bare-path
+schemaApi:
+  sources:
+    - "schema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nschema :GeneratorState as { level: :Percentage, fault: :Fault optional, rows: :List(:Row) max 4 }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage FaultRaised(message: :Text, code: :Number)\nmessages GeneratorEvents as (FaultRaised)\ntype :UI_Path as :Text max 128 path in source with roots state relative to enclosing path\ntype :UI_Value as number: :Number | path: :UI_Path\nschema :UI_View as {\n  source: type: :Type | event: :Handler in events\n  events: :HandlerSet optional\n  state: :List(:UI_Variable) max 8 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :UI_Path optional\n  at: :UI_Path optional\n  size: :UI_Value optional\n  set: :Tag max 32 name in state optional\n  value: type at set optional\n  children: :List(:UI_Node) max 8 depth 4 optional\n}\nschema :UI_Color as { name: :Tag max 32 key, light: :Text max 16 }\nschema :UI_Style as { name: :Tag max 32 key, foreground: :Tag max 32 name in colors optional }\nschema :UI_Theme as { colors: :List(:UI_Color) max 8, styles: :List(:UI_Style) max 8 }\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nbody: [size: screen]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 3
+      column: 14
+```
+
+---
+
 ## Test: a path that does not continue the enclosing path
 
 A child's field reads below its parent's `path`, not at the source.
@@ -31559,7 +31614,7 @@ schema:
 
 ## Test: an event and a schema as the source
 
-A union anchor reads the parameters of the handler or the fields of the schema the document holds.
+A union anchor reads the parameters of the handler or the fields of the schema the document holds; `message` selects a Text, so the child's path starts at the handler again.
 
 ### Case description
 
@@ -31578,10 +31633,7 @@ schemaApi:
 gesBlock: expect
 schema:
   document:
-    error:
-      code: "document.unknownName"
-      line: 4
-      column: 39
+    ok: true
 ```
 
 ---

@@ -1291,9 +1291,10 @@ schema :UI_Argument as {
   in that entry's type. A root list is a keyed List whose schema also has one `:Type` field (the type). Roots are
   looked up like anchors and hold everywhere below them.
 - `relative to enclosing g` reads a path that starts at its anchor in the type that `g` selects in the nearest record
-  that encloses the field's own record and gives `g` a selection, a schema or the element schema of a List of one
-  schema; `g` is looked up only outward, never in the own record, and must be a `path in` field of the same anchor.
-  Without such a record the path starts at the anchor. Plain `relative` continues the enclosing field of the field's
+  that encloses the field's own record and whose `g` selects a schema or the element schema of a List of one schema;
+  a `g` that selects anything else, such as a Boolean or a Text, keeps the start of the records around it and is
+  skipped, whether it starts at the anchor or at a root. `g` is looked up only outward, never in the own record, and
+  must be a `path in` field of the same anchor. Without such a record the path starts at the anchor. Plain `relative` continues the enclosing field of the field's
   own name. `enclosing` after `to` always starts this form. `relative to g` reads it in the type the sibling field `g`
   selects, a `path in` field of the same anchor. Roots are not relative.
 - `covering f` stands on a List whose element is a schema, or a union of schemas, with an `argument of f` field each.
@@ -2168,7 +2169,8 @@ to a `GesSchema`, which ignores it, and takes optional parameters.
 - A union accepts a value that satisfies one of its alternatives, tried in source order;
   the first one decides. A value that satisfies none reports the error of the alternative that got furthest into it:
   among those that took its kind and failed with another error than `document.fieldType` at the value itself, the one
-  whose error stands furthest in the document, the first written at the same place, at its own position and path.
+  whose error stands furthest in the document, the first written at the same place, at its own position and path. For a
+  bare name, an alternative that takes no name reports the plain reading error and counts like `document.fieldType`.
   Without one it is `document.fieldType` at the value. A Map
   or a Record of that type satisfies a schema alternative when all its fields check. A
   model reads the alternative the check chose, also for each element of an explicit form

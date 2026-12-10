@@ -294,12 +294,14 @@ internal sealed partial class GesSchemaDocumentCheck
         foreach (var alternative in alternatives)
             if (_deep.TryGetValue(KeyOf(alternative, value), out var deep)) throw deep;
         // The alternative that got furthest into the value reports its own error at its own position and path: one that
-        // took the value's kind and failed inside it, the furthest first and, at the same place, the first written.
+        // took the value's kind and failed inside it, the furthest first and, at the same place, the first written. An
+        // alternative that takes no bare name got no further than one of another kind.
         Failure? furthest = null;
         foreach (var alternative in alternatives)
         {
             if (!_failures.TryGetValue(KeyOf(alternative, value), out var failure)) continue;
-            if (failure.Code == FieldType && failure.Offset == value.Start && failure.Path == _path) continue;
+            var rejected = failure.Code == FieldType || value.Kind == GesDocumentNodeKind.Name && failure.Code == value.Pending!.Code;
+            if (rejected && failure.Offset == value.Start && failure.Path == _path) continue;
             if (furthest is null || failure.Offset > furthest.Offset) furthest = failure;
         }
 

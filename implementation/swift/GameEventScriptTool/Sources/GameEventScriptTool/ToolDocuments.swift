@@ -118,11 +118,13 @@ extension Tool {
                     continue
                 }
                 documents.append(path)
-                guard let document = try readDocument(path, text) else {
+                // A document that names its schema may write bare names, which only the schema check reads
+                // (specs/Documents.md#type-directed-names); it reports reading errors as well.
+                if let schemas, GesDocumentReader.read(text, references: true).schema != .none {
+                    if !schemas.check(path, text, io) { failed += 1 }
+                } else if try readDocument(path, text) == nil {
                     failed += 1
-                    continue
                 }
-                if let schemas, !schemas.check(path, text, document, io) { failed += 1 }
             }
             guard storeTypes.isEmpty || !stores.isEmpty else { throw ToolError.usage("--store needs a store file.") }
             guard programArguments.isEmpty || !stores.isEmpty else { throw ToolError.usage("--program needs a store file.") }
@@ -184,17 +186,15 @@ final class ToolDocumentSchemas {
     // The handle type of the set with this name, or nil.
     func handleType(_ name: String) -> GesHandleType? { set.handleTypes.first { $0.name.utf8.elementsEqual(name.utf8) } }
 
-    // Checks a readable document against the schema of its header and reports the first error; a document without a
-    // header has nothing to check against.
-    func check(_ path: String, _ text: String, _ document: GesDocument, _ io: ToolIO) -> Bool {
-        guard let schema = document.schema else { return true }
+    // Checks a document with a schema header against that schema and reports the first error, a reading error included.
+    func check(_ path: String, _ text: String, _ io: ToolIO) -> Bool {
         do {
-            switch schema.kind {
-            case .type:
+            switch GesDocumentReader.read(text, references: true).schema {
+            case .none, .type:
                 try set.checkDocument(text)
-            case .file:
-                guard let set = try fileSet(path, schema.name) else {
-                    io.line("\(path): error schema.unknownName: The schema file '\(schema.name)' is none of the files given with --schema.", toError: true)
+            case .file(let name):
+                guard let set = try fileSet(path, name) else {
+                    io.line("\(path): error schema.unknownName: The schema file '\(name)' is none of the files given with --schema.", toError: true)
                     return false
                 }
                 try set.checkDocument(text)

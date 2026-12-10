@@ -228,12 +228,16 @@ internal sealed class GesSchemaTypeSyntax
 
     internal int[] RootOffsets { get; init; } = [];
 
-    // `relative`, and the sibling of `relative to g` with where it starts.
+    // `relative`, the sibling of `relative to g` and the enclosing field of `relative to enclosing g`, with where each starts.
     internal bool Relative { get; init; }
 
     internal string RelativeTo { get; init; } = "";
 
     internal int RelativeToOffset { get; init; }
+
+    internal string Enclosing { get; init; } = "";
+
+    internal int EnclosingOffset { get; init; }
 
     // The label of a union alternative, such as `bind` in `bind: :Loadout_UnitBind`, or empty, and where it starts.
     internal string Label { get; set; } = "";

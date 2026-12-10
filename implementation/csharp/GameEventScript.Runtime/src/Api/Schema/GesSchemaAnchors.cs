@@ -19,7 +19,7 @@ internal enum GesAnchorNeedKind : byte
     TypeAt,
     Covering,
 
-    // `relative` without `to`: a field of the same name in an enclosing record, which may be absent.
+    // `relative` or `relative to enclosing g`: a field of the same name, or g, in an enclosing record, which may be absent.
     Relative
 }
 
@@ -124,7 +124,13 @@ internal static class GesSchemaAnchors
             case GesSchemaAnchorKind.Path:
                 needs.Add(Need(GesAnchorNeedKind.Path, type.AnchorName, type.AnchorOffset));
                 for (var index = 0; index < type.Roots.Length; index++) needs.Add(Need(GesAnchorNeedKind.Root, type.Roots[index], type.RootOffsets[index]));
-                if (type.Relative && type.RelativeTo.Length == 0) needs.Add(Need(GesAnchorNeedKind.Relative, field.Name, type.AnchorOffset, type.AnchorName));
+                if (type.Relative && type.RelativeTo.Length == 0)
+                {
+                    needs.Add(type.Enclosing.Length > 0
+                        ? Need(GesAnchorNeedKind.Relative, type.Enclosing, type.EnclosingOffset, type.AnchorName)
+                        : Need(GesAnchorNeedKind.Relative, field.Name, type.AnchorOffset, type.AnchorName));
+                }
+
                 break;
             case GesSchemaAnchorKind.Name: needs.Add(Need(GesAnchorNeedKind.Name, type.AnchorName, type.AnchorOffset)); break;
             case GesSchemaAnchorKind.Argument: needs.Add(Need(GesAnchorNeedKind.Argument, type.AnchorName, type.AnchorOffset)); break;
@@ -177,13 +183,15 @@ internal static class GesSchemaAnchors
     {
         var valid = need.Kind switch
         {
-            GesAnchorNeedKind.Path => Array.TrueForAll(field.Alternatives, type => type.Kind == GesSchemaTypeKind.Type && type.Bound != GesSchemaTypeBound.Any
+            GesAnchorNeedKind.Path => Array.TrueForAll(field.Alternatives, type => type.Kind == GesSchemaTypeKind.Type
                 || type.Kind == GesSchemaTypeKind.Handler && type.Anchor == GesSchemaAnchorKind.Handler),
-            GesAnchorNeedKind.Root or GesAnchorNeedKind.Name => IsRootList(field),
+            GesAnchorNeedKind.Root => IsKeyedList(field, typed: true),
+            GesAnchorNeedKind.Name => IsKeyedList(field, typed: false),
             GesAnchorNeedKind.Argument or GesAnchorNeedKind.Covering => Array.TrueForAll(field.Alternatives, type => type.Kind == GesSchemaTypeKind.Handler && type.Anchor == GesSchemaAnchorKind.Handler),
             GesAnchorNeedKind.Handler => Array.TrueForAll(field.Alternatives, type => type.Kind == GesSchemaTypeKind.HandlerSet),
             GesAnchorNeedKind.TypeAt => Array.TrueForAll(field.Alternatives, type => type.Kind == GesSchemaTypeKind.Text
-                && type.Anchor is GesSchemaAnchorKind.Path or GesSchemaAnchorKind.Name or GesSchemaAnchorKind.Argument),
+                && type.Anchor is GesSchemaAnchorKind.Path or GesSchemaAnchorKind.Name or GesSchemaAnchorKind.Argument
+                || type.Kind == GesSchemaTypeKind.Tag && type.Anchor == GesSchemaAnchorKind.Name),
             _ => PathOf(field) is { } path && path.AnchorName == need.PathAnchor
         };
         if (valid)
@@ -192,21 +200,24 @@ internal static class GesSchemaAnchors
             return;
         }
 
-        if (need.Kind is GesAnchorNeedKind.Root or GesAnchorNeedKind.Name)
-            throw need.Scope.Error(Code.InvalidRoot, need.Offset, $"'{need.Name}' is no List of one schema with one :Text key and one :Type field, which declares names.");
+        if (need.Kind == GesAnchorNeedKind.Root)
+            throw need.Scope.Error(Code.InvalidRoot, need.Offset, $"'{need.Name}' is not a List of one schema with one :Text or :Tag key and one :Type field, whose entries start paths.");
+        if (need.Kind == GesAnchorNeedKind.Name)
+            throw need.Scope.Error(Code.InvalidRoot, need.Offset, $"'{need.Name}' is not a List of one schema with one :Text or :Tag key, whose entries declare names.");
         var expected = need.Kind switch
         {
-            GesAnchorNeedKind.Path => "a :Type handle, :Type schema, :Type of … or :Handler in field, whose type a path reads",
+            GesAnchorNeedKind.Path => "a :Type or :Handler in field, whose type a path reads",
             GesAnchorNeedKind.Argument or GesAnchorNeedKind.Covering => "a :Handler in field, whose labels it names",
             GesAnchorNeedKind.Handler => "a :HandlerSet field, whose signatures it names",
             GesAnchorNeedKind.TypeAt => "a path in, name in or argument of field, whose type it takes",
             _ => $"a path in '{need.PathAnchor}', which a relative path continues"
         };
-        throw need.Scope.Error(Code.InvalidAnchor, need.Offset, $"'{need.Name}' is no {expected}.");
+        throw need.Scope.Error(Code.InvalidAnchor, need.Offset, $"'{need.Name}' is not {expected}.");
     }
 
-    // A List of one schema with one `:Text` key and one `:Type` field: each entry declares a name and its type.
-    private static bool IsRootList(GesResolvedField field)
+    // A List of one schema with one `:Text` or open `:Tag` key, and for roots one `:Type` field: each entry declares a name
+    // and, typed, its type.
+    private static bool IsKeyedList(GesResolvedField field, bool typed)
     {
         if (field.Alternatives is not [{ Kind: GesSchemaTypeKind.List, Element: [{ Reference: { } entry }] }]) return false;
         var keys = 0;
@@ -214,11 +225,11 @@ internal static class GesSchemaAnchors
         foreach (var candidate in entry.Fields)
         {
             if (candidate.Alternatives is not [{ } only]) continue;
-            if (candidate.Marker == GesSchemaFieldMarker.Key && only.Kind == GesSchemaTypeKind.Text && only.Anchor == GesSchemaAnchorKind.None) keys++;
+            if (candidate.Marker == GesSchemaFieldMarker.Key && only.Kind is GesSchemaTypeKind.Text or GesSchemaTypeKind.Tag && only.Anchor == GesSchemaAnchorKind.None) keys++;
             if (only.Kind == GesSchemaTypeKind.Type) types++;
         }
 
-        return keys == 1 && types == 1;
+        return keys == 1 && (!typed || types == 1);
     }
 
     private static GesResolvedType? PathOf(GesResolvedField field)

@@ -125,6 +125,9 @@ public struct GesSchemaType: Sendable {
     public let isRelative: Bool
     /// The sibling of a path written `relative to g`, or an empty string.
     public let relativeTo: String
+    /// The enclosing field of a path written `relative to enclosing g`, or an empty string; a path written plain `relative`
+    /// continues the enclosing field of its own name.
+    public let relativeToEnclosing: String
     /// Whether a handle is written `@Name~` and carries its version.
     public let isVersioned: Bool
     /// The projection a handle written `@Name(:P)` reads through; nil for every other type (specs/Schemas.md#projections).
@@ -159,6 +162,7 @@ public struct GesSchemaType: Sendable {
         roots = type.roots
         isRelative = type.relative
         relativeTo = type.relativeTo
+        relativeToEnclosing = type.enclosing
     }
 }
 

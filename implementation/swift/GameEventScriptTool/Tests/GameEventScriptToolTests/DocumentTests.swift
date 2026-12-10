@@ -125,6 +125,33 @@ final class DocumentTests: XCTestCase {
         XCTAssertEqual(failed.output, "")
     }
 
+    // Check with --schema reads the bare names of a document with a schema header, which plain reading rejects, and reports
+    // a name the schema does not declare and a reading error at their positions.
+    func testCheckWithSchemasReadsBareNames() throws {
+        let schema = try tool.file(
+            "view.gess",
+            "schema :State as { level: :Percentage }\nhandle @Generator of :State with id :Number integer between 0 and 7\n"
+                + "message SetLevel(level: :Percentage)\nmessages Actions as (SetLevel)\n"
+                + "schema :View as { source: :Type handle, actions: :HandlerSet, path: :Text max 32 path in source }\n"
+        )
+        let view = try tool.file("view.gesd", ":Schema(:View)\nsource: @Generator\nactions: Actions\npath: level\n")
+        let unknown = try tool.file("unknown.gesd", ":Schema(:View)\nsource: @Generator\nactions: Actions\npath: mode\n")
+        let broken = try tool.file("broken.gesd", ":Schema(:View)\nsource: @Generator\nactions: [\n")
+        let plain = try tool.file("plain.gesd", "path: level\n")
+        let valid = tool.run(["document", "check", view, "--schema", schema])
+        XCTAssertEqual(valid.code, 0, valid.error)
+        XCTAssertEqual(valid.output, "Checked \(view).\n")
+
+        let invalid = tool.run(["document", "check", unknown, broken, plain, "--schema", schema])
+        XCTAssertEqual(invalid.code, 1)
+        let lines = invalid.error.split(separator: "\n").map(String.init)
+        XCTAssertEqual(lines.count, 3, invalid.error)
+        guard lines.count == 3 else { return }
+        XCTAssertTrue(lines[0].hasPrefix("\(unknown)(4,7): error document.unknownName: "), lines[0])
+        XCTAssertEqual(lines[1], "\(broken)(3,10): error document.unclosedBracket: This bracket is never closed.")
+        XCTAssertTrue(lines[2].hasPrefix("\(plain)(1,7): error document.unquotedText: "), lines[2])
+    }
+
     // Each store is read after the ones before it, every error is reported with its file and position, and a valid
     // store reports its entry count.
     func testCheckReadsStoreFilesAsOneRead() throws {

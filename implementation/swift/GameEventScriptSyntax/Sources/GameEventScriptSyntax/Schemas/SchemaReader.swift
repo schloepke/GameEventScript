@@ -918,7 +918,17 @@
             }
         case .tag:
             result.kind = .tag
-            if position < bytes.count && bytes[position] == 40 { result.tags = try tagSet() } else { try maximum(&result) }
+            if position < bytes.count && bytes[position] == 40 {
+                result.tags = try tagSet()
+            } else {
+                try maximum(&result)
+                // An open Tag may name an entry of a keyed List: `:Tag max 32 name in f`.
+                if atWords("name", "in") {
+                    _ = word()
+                    result.anchor = .name
+                    (result.anchorName, result.anchorOffset) = try anchorName("name", "in")
+                }
+            }
         case .flags:
             result.kind = .flags
             result.tags = try tagSet()
@@ -1023,7 +1033,8 @@
         skipSpaces()
     }
 
-    // At most one anchor after `:Text max n`: `path in f [with roots r, s] [relative [to g]]`, `name in f` or `argument of f`.
+    // At most one anchor after `:Text max n`: `path in f [with roots r, s] [relative [to [enclosing] g]]`, `name in f` or
+    // `argument of f`.
     private mutating func textAnchor(_ type: inout GesSchemaTypeSyntax) throws {
         let anchor: GesSchemaAnchorKind =
             atWords("path", "in") ? .path : atWords("name", "in") ? .name : atWords("argument", "of") ? .argument : .none
@@ -1047,7 +1058,16 @@
             _ = word()
             skipSpaces()
             type.relative = true
-            if atWord("to") { (type.relativeTo, type.relativeToOffset) = try anchorName("to", nil) }
+            if atWord("to") {
+                _ = word()
+                skipSpaces()
+                // `enclosing` after `to` always starts the enclosing form.
+                if atWord("enclosing") {
+                    (type.enclosing, type.enclosingOffset) = try anchorName("enclosing", nil)
+                } else {
+                    (type.relativeTo, type.relativeToOffset) = try anchorName("to", nil)
+                }
+            }
         }
     }
 

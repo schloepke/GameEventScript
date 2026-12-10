@@ -638,6 +638,7 @@ enum GesModelLayoutBuilder {
             value.tags = type.tags
             value.tagSet = type.tagSet
             value.max = type.max
+            value.constraint = constraint(type)
         case .flags:
             value.kind = .flags
             value.tags = type.tags
@@ -704,18 +705,27 @@ enum GesModelLayoutBuilder {
         return value
     }
 
-    // The anchor of a Text, Handler or List as a reader writes it after the type.
+    // The anchor of a Text, Tag, Handler or List as a reader writes it after the type.
     private static func constraint(_ type: GesSchemaType) -> String {
         switch type.anchorKind {
         case .path:
-            " path in " + type.anchor + (type.roots.isEmpty ? "" : " with roots " + type.roots.joined(separator: ", ")) + (type.isRelative ? " relative" : "")
-                + (type.relativeTo.isEmpty ? "" : " relative to " + type.relativeTo)
+            path(type)
         case .name: " name in " + type.anchor
         case .argument: " argument of " + type.anchor
         case .handler: " in " + type.anchor
         case .covering: " covering " + type.anchor
         default: ""
         }
+    }
+
+    // `path in f [with roots r, s] [relative [to g | to enclosing g]]`, built in typed steps for the type checker.
+    private static func path(_ type: GesSchemaType) -> String {
+        var text: String = " path in " + type.anchor
+        if !type.roots.isEmpty { text += " with roots " + type.roots.joined(separator: ", ") }
+        if type.isRelative { text += " relative" }
+        if !type.relativeTo.isEmpty { text += " to " + type.relativeTo }
+        if !type.relativeToEnclosing.isEmpty { text += " to enclosing " + type.relativeToEnclosing }
+        return text
     }
 
     private static func bound(_ bound: GesSchemaBound?) -> String? {

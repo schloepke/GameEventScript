@@ -215,6 +215,7 @@ public sealed class GesSchemaType
         Roots = new GesReadOnlyArray<string>(type.Roots);
         IsRelative = type.Relative;
         RelativeTo = type.RelativeTo;
+        RelativeToEnclosing = type.Enclosing;
     }
 
     internal static GesSchemaBound? BoundOf(GesResolvedValue? value) => value is null ? null : new GesSchemaBound(value);
@@ -306,6 +307,10 @@ public sealed class GesSchemaType
 
     /// <summary>Gets the sibling of a path written <c>relative to g</c>, or an empty string.</summary>
     public string RelativeTo { get; }
+
+    /// <summary>Gets the enclosing field of a path written <c>relative to enclosing g</c>, or an empty string; a path
+    /// written plain <c>relative</c> continues the enclosing field of its own name.</summary>
+    public string RelativeToEnclosing { get; }
 
     /// <summary>Gets whether a handle is written <c>@Name~</c> and carries its version.</summary>
     public bool IsVersioned { get; }

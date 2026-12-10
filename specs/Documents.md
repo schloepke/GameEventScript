@@ -156,6 +156,7 @@ the field's type says what the name means:
 | `:HandlerSet` | `GeneratorActions`, a message set of the schema set | `:HandlerSet(SetLevel(level), Stop())` |
 | `:Handler ...` | `SetLevel(level)` | `:Handler(SetLevel(level))` |
 | `:Text ...` with an [anchor](Schemas.md#dependent-fields) | `fault.text` | `'fault.text'` |
+| `:Tag ... name in f` | `showAll` | `#showAll` |
 
 ```text
 name       = typeref | word { "." word } | MessageName "(" [ label { "," label } ] ")"

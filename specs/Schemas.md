@@ -95,7 +95,7 @@ alternative = [ LowerName ":" ] type
 type        = ":Boolean"
             | numeric
             | spatial
-            | ":Tag" [ tagset | "max" maximum ]
+            | ":Tag" [ tagset | [ "max" maximum ] [ "name" "in" LowerName ] ]
             | ":Text" [ "max" maximum ] [ textanchor ]
             | ":Bytes" [ "max" maximum ]
             | ":List" [ "(" union ")" [ ( "max" | "exactly" ) maximum ] [ "depth" depth ] [ "covering" LowerName ] ]
@@ -106,7 +106,8 @@ type        = ":Boolean"
             | ":Map" | ":Range" | ":Series" | ":Message" | ":Handler" [ "in" LowerName ] | ":Nothing"
             | ":Type" [ "handle" | "schema" | "of" ( "@" TypeName | ":" TypeName ) ] | ":HandlerSet"
             | "type" "at" LowerName | "value" "of" LowerName
-textanchor  = "path" "in" LowerName [ "with" "roots" LowerName { "," LowerName } ] [ "relative" [ "to" LowerName ] ]
+textanchor  = "path" "in" LowerName [ "with" "roots" LowerName { "," LowerName } ]
+              [ "relative" [ "to" [ "enclosing" ] LowerName ] ]
             | "name" "in" LowerName | "argument" "of" LowerName
 numeric     = ( ":Number" | ":Percentage" | quantity ) constraints
 quantity    = ":Quantity" "(" unit ")"
@@ -270,11 +271,12 @@ A source is a sequence of declarations in any order; a reference may come before
   and schema types of any union. Wherever it stands, as a field, argument, List element or Map value, `:Name` is its
   alternatives written in place: the same constraints, encoding, values, [canonical form](#canonical-form) and hash, so
   the name belongs to no hash. A named type of one alternative, such as `type :Path as :Text max 128`, is that type and
-  no union: it stands wherever the type does, also as a key, a handle's id or with a default. A named type of several
+  no union: it stands wherever the type does, also as a key, a handle's id, with a default or as a labelled alternative
+  of a union, as in `number: :Number | path: :Path`. A named type of several
   alternatives is a named union. As an alternative of a bigger union, as in `:Name | :Text max 8`, its alternatives are
   flattened into it under the rules of a union written there; an error they cause stands at the use. `optional`, `key`
   and `default` follow the type written in place, so a named union is no key and takes a default only from another
-  field. The use takes no label (`schema.invalidUnion`), since the alternatives keep their own. A union never holds
+  field. The use of a named union takes no label (`schema.invalidUnion`), since its alternatives keep their own. A union never holds
   two alternatives of the same type name, also not a Text beside a constrained Text (`schema.invalidUnion`); single-field
   records such as `[text: "Pressure"]` and `[path: fault.text]` keep such values apart. A named type is resolved once
   in its file, without the lets of a schema, so its bounds, steps and maxima are literals or constants, never lets or
@@ -382,7 +384,7 @@ Types:
 | `:Map`, `:Range`, `:Series`, `:Message`, `:Handler` | a value of that kind |
 | `:Type`, `:Type handle`, `:Type schema`, `:Type of @Name`, `:Type of :Name` | a [type value](Language.md#type-values), of any kind or of the kind named; see [dependent fields](#dependent-fields) |
 | `:HandlerSet` | a [handler set](Language.md#handler-sets) |
-| `:Handler in f`, `:Text … path in f`, `:Text … name in f`, `:Text … argument of f`, `type at f`, `value of f` | a value that depends on the field `f`; see [dependent fields](#dependent-fields) |
+| `:Handler in f`, `:Text … path in f`, `:Text … name in f`, `:Tag … name in f`, `:Text … argument of f`, `type at f`, `value of f` | a value that depends on the field `f`; see [dependent fields](#dependent-fields) |
 
 A schema, message or message set cannot take the name of a built-in type of this table, nor
 `Record`, the language's type of all Records.
@@ -1264,8 +1266,8 @@ schema :UI_Argument as {
 | `:Type of @Name`, `:Type of :Name` | that handle type, also through a projection, or that schema or a projection of it | — |
 | `:HandlerSet` | a handler set, which a message set of the schema set names | — |
 | `:Handler in f` | a signature of the set that `f` holds | a `:HandlerSet` |
-| `:Text … path in f` | a path of fields in the type that `f` holds | a `:Type handle`, `:Type schema`, `:Type of …` or `:Handler in` field |
-| `:Text … name in f` | a name that an entry of the root list `f` declares | a root list |
+| `:Text … path in f` | a path of fields in the type that `f` holds | a `:Type` or `:Handler in` field, or a union of them |
+| `:Text … name in f`, `:Tag … name in f` | a name that an entry of the keyed List `f` declares | a keyed List |
 | `:Text … argument of f` | a label of the handler that `f` holds | a `:Handler in` field |
 | `type at f` | a value of the type that `f` selects | a `path in`, `name in` or `argument of` field |
 | `value of f` | a value of the type that `f` holds | a `:Type` field of the same record |
@@ -1275,23 +1277,32 @@ schema :UI_Argument as {
   the root; the nearest field of that name wins. A List or Map element belongs to the record of its field. Fields of
   siblings, other entries and other documents are never searched, so a node deep in a recursive List finds its view's
   `source`. `value of` looks only in the own record.
-- A path is `LowerName` segments joined by `.`, read in the type its anchor holds: a schema's fields, a handle's state
-  or the projection `@Name(:P)` names, or a handler's named parameters with the types its message set declares. Only a
+- A path is `LowerName` segments joined by `.`, read in the type its anchor holds: a schema's or projection's fields, a
+  handle's state or the projection `@Name(:P)` names, or a handler's named parameters with the types its message set
+  declares. An anchor that is a union reads in whichever alternative the document holds; a type without fields, such as
+  `:Number`, starts no path. Only a
   field of a single schema type opens a further segment; a List, union, handle or Map ends a path.
+- A keyed List is a `:List` of one schema with one `key` field of type `:Text` or of an open `:Tag` (`:Tag` or
+  `:Tag max n`), whose value is the name an entry declares. `name in f` takes one of those names; a Tag is written
+  `#showAll` where its entry declares it and bare, `showAll`, or as `#showAll` where a `:Tag … name in f` field names it.
+  A `type at` field takes the type of the named entry's `:Type` field; an entry without one selects no type, which no
+  value fits (`document.fieldType`).
 - `with roots r, …` lets a path also start at a name that an entry of the root list `r` declares; the path continues
-  in that entry's type. A root list is a `:List` of one schema with one `key` field of type `:Text` (the name) and
-  one `:Type` field (the type). Roots are looked up like anchors and hold everywhere below them.
-- `relative` reads a path that starts at its anchor in the type that the nearest enclosing field of the same name
-  selects, a schema or the element schema of a List of one schema, which must be a `path in` field of the same anchor;
-  without one it starts at the anchor. `relative to g`
-  reads it in the type the sibling field `g` selects, a `path in` field of the same anchor. Roots are not relative.
+  in that entry's type. A root list is a keyed List whose schema also has one `:Type` field (the type). Roots are
+  looked up like anchors and hold everywhere below them.
+- `relative to enclosing g` reads a path that starts at its anchor in the type that `g` selects in the nearest record
+  that encloses the field's own record and gives `g` a selection, a schema or the element schema of a List of one
+  schema; `g` is looked up only outward, never in the own record, and must be a `path in` field of the same anchor.
+  Without such a record the path starts at the anchor. Plain `relative` continues the enclosing field of the field's
+  own name. `enclosing` after `to` always starts this form. `relative to g` reads it in the type the sibling field `g`
+  selects, a `path in` field of the same anchor. Roots are not relative.
 - `covering f` stands on a List whose element is a schema, or a union of schemas, with an `argument of f` field each.
 - Each anchor is checked where the schema is reached: a missing one is `schema.unknownName` and one of the wrong type
   `schema.invalidAnchor` (`schema.invalidRoot` for a root list). A schema that no other declaration reaches is checked
   when the set is read, any other when it is bound or checks a document as a root. Siblings whose `relative to`
   form a cycle are `schema.cycle`.
 - A dependent constraint makes no key and takes no default. A union holds one dependent value at most, which repeats the
-  type name, and a `:Text` with an anchor repeats `:Text`: to tell a text from a path, give each its own schema with one
+  type name, and a `:Text` or `:Tag` with an anchor repeats its type name: to tell a text from a path, give each its own schema with one
   field, such as `[text: "Pressure"]` and `[path: fault.text]`.
 - In a document, a record's fields are checked in document order, except that a field comes before the fields that
   name it: its own record's dependent fields, and the fields whose nested records hold dependent fields that look it up
@@ -1314,8 +1325,8 @@ schema :UI_Argument as {
   handler set, an anchored value is checked as its base type and a `type at` or `value of` value takes any data with a
   literal text. Anchors are not followed there.
 
-- `:Type`, `:HandlerSet`, `:Handler in`, `type at` and `value of` are only for documents; a `:Text` with an anchor
-  encodes as its Text, and `covering` does not change a List's encoding. The [canonical form](#canonical-form)
+- `:Type`, `:HandlerSet`, `:Handler in`, `type at` and `value of` are only for documents; a `:Text` or `:Tag` with an anchor
+  encodes as its Text or Tag, and `covering` does not change a List's encoding. The [canonical form](#canonical-form)
   writes every constraint as written, so it belongs to the hash.
 
 ### Encodable and document-only types
@@ -1363,7 +1374,7 @@ the other declaration.*
 | `schema.notEncodable` | encoding reaches a document-only type, also when the sources are read for a [wire root](#roles) |
 | `schema.invalidKey` | a `key` breaks the [key rules](#rules), which a handle field does too |
 | `schema.invalidAnchor` | the anchor of a [dependent field](#dependent-fields) has the wrong type, or a `covering` List has an element without an `argument of` field *Since: Unreleased.* |
-| `schema.invalidRoot` | a root that `with roots` or `name in` names is no List of one schema with one `:Text` key and one `:Type` field *Since: Unreleased.* |
+| `schema.invalidRoot` | a field that `name in` names is no List of one schema with one `:Text` or open `:Tag` key, or one that `with roots` names also has no `:Type` field *Since: Unreleased.* |
 | `schema.invalidUnion` | a union alternative repeats a type name, also `@Name` beside `@Name~` or two dependent values, or has `delta within`, or a union with `:Nothing` is `optional` |
 | `schema.invalidBound` | an `integer` bound is fractional or outside Int64, or a Dice bound is outside `1` to `2^31 - 1` |
 | `schema.tooWide` | a quantized field exceeds the [limits](#quantization), a bound or default of a fractional field or a fractional let becomes infinite or zero in binary64, or Flags have more than 64 members |
@@ -1557,7 +1568,7 @@ The variable of a projection is not written, so renaming it keeps the hash.
 | `:Map(@Name → T) max n` | `Map(@Name -> <T>) max <n>`; `Map(@Name -> <T>)` without `max` |
 | `:Type`, `:Type handle`, `:Type schema`, `:Type of @Name`, `:Type of :Name` | `Type`, `Type handle`, `Type schema`, `Type of @Name`, `Type of Name` *Since: Unreleased.* |
 | `:HandlerSet`, `:Handler in f` | `HandlerSet`, `Handler in <f>` |
-| `:Text … path in f with roots r, s relative to g` | `Text … path in <f>`, then ` with roots <r> <s>` and ` relative` or ` relative to <g>` when written; `Text … name in <f>`, `Text … argument of <f>` |
+| `:Text … path in f with roots r, s relative to g` | `Text … path in <f>`, then ` with roots <r> <s>` and ` relative`, ` relative to <g>` or ` relative to enclosing <g>` when written; `Text … name in <f>`, `Tag … name in <f>`, `Text … argument of <f>` |
 | `type at f`, `value of f` | `type at <f>`, `value of <f>` |
 | `covering f` | after a List, ` covering <f>` |
 
@@ -2155,7 +2166,10 @@ to a `GesSchema`, which ignores it, and takes optional parameters.
   A position inside such a value is reported at the form. A form that constructs `nothing`
   is `document.invalidLiteral`, as in [reading](Documents.md).
 - A union accepts a value that satisfies one of its alternatives, tried in source order;
-  the first one decides. `document.fieldType` reports a value that satisfies none. A Map
+  the first one decides. A value that satisfies none reports the error of the alternative that got furthest into it:
+  among those that took its kind and failed with another error than `document.fieldType` at the value itself, the one
+  whose error stands furthest in the document, the first written at the same place, at its own position and path.
+  Without one it is `document.fieldType` at the value. A Map
   or a Record of that type satisfies a schema alternative when all its fields check. A
   model reads the alternative the check chose, also for each element of an explicit form
   such as `:List(...)`: a Map that a schema alternative of a union accepted reads as a Record
@@ -2960,7 +2974,7 @@ needs no ranges, steps or parameters, and every reached schema becomes one type,
 A union with a `:Nothing` alternative becomes a nullable value without it, and when one alternative remains, that
 alternative's type. A list element type is named `<Field>Item`, so a closed Tag in a list is `<Field>ItemTag`. `:Range`,
 `:Series` and `:Message` have no model type yet: `generate.unsupported`. *Since: Unreleased* — the
-[dependent field](#dependent-fields) types: a `:Text` with an anchor is a text and `covering` keeps a List; a model of them
+[dependent field](#dependent-fields) types: a `:Text` or `:Tag` with an anchor is a text or tag and `covering` keeps a List; a model of them
 reads documents that write bare names, checked against their anchors, and their property documentation writes the
 constraints.
 

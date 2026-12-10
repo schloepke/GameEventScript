@@ -1050,7 +1050,20 @@ internal sealed partial class GesSchemaSourceReader
             {
                 var tags = _position < _text.Length && _text[_position] == '(' ? ReadTagSet() : null;
                 var tagMax = tags is null ? ReadMax() : (null, "", 0);
-                return new GesSchemaTypeSyntax { Kind = GesSchemaTypeKind.Tag, Tags = tags, Max = tagMax.Value, MaxName = tagMax.Name, MaxOffset = tagMax.Offset, Offset = offset };
+                // An open Tag may name an entry of a keyed List: `:Tag max 32 name in f`.
+                var (tagAnchor, tagAnchorOffset) = tags is null && AtWords("name", "in") ? ReadAnchor("name", "in") : ("", 0);
+                return new GesSchemaTypeSyntax
+                {
+                    Kind = GesSchemaTypeKind.Tag,
+                    Tags = tags,
+                    Max = tagMax.Value,
+                    MaxName = tagMax.Name,
+                    MaxOffset = tagMax.Offset,
+                    Anchor = tagAnchor.Length > 0 ? GesSchemaAnchorKind.Name : GesSchemaAnchorKind.None,
+                    AnchorName = tagAnchor,
+                    AnchorOffset = tagAnchorOffset,
+                    Offset = offset
+                };
             }
             case GesSchemaTypeKind.Flags:
                 return new GesSchemaTypeSyntax { Kind = GesSchemaTypeKind.Flags, Tags = ReadTagSet(), Offset = offset };
@@ -1186,7 +1199,8 @@ internal sealed partial class GesSchemaSourceReader
         };
     }
 
-    // `:Text max n` with at most one anchor: `path in f [with roots r, s] [relative [to g]]`, `name in f` or `argument of f`.
+    // `:Text max n` with at most one anchor: `path in f [with roots r, s] [relative [to [enclosing] g]]`, `name in f` or
+    // `argument of f`.
     private GesSchemaTypeSyntax ReadText(int offset)
     {
         var max = ReadMax();
@@ -1202,6 +1216,7 @@ internal sealed partial class GesSchemaSourceReader
         var rootOffsets = new List<int>();
         var relative = false;
         var (relativeTo, relativeToOffset) = ("", 0);
+        var (enclosing, enclosingOffset) = ("", 0);
         if (anchor == GesSchemaAnchorKind.Path)
         {
             if (AtWords("with", "roots"))
@@ -1224,7 +1239,14 @@ internal sealed partial class GesSchemaSourceReader
                 ReadWord();
                 SkipSpaces();
                 relative = true;
-                if (AtWord("to")) (relativeTo, relativeToOffset) = ReadAnchor("to", null);
+                if (AtWord("to"))
+                {
+                    ReadWord();
+                    SkipSpaces();
+                    // `enclosing` after `to` always starts the enclosing form.
+                    if (AtWord("enclosing")) (enclosing, enclosingOffset) = ReadAnchor("enclosing", null);
+                    else (relativeTo, relativeToOffset) = ReadAnchor("to", null);
+                }
             }
         }
 
@@ -1242,6 +1264,8 @@ internal sealed partial class GesSchemaSourceReader
             Relative = relative,
             RelativeTo = relativeTo,
             RelativeToOffset = relativeToOffset,
+            Enclosing = enclosing,
+            EnclosingOffset = enclosingOffset,
             Offset = offset
         };
     }

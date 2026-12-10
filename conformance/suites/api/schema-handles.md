@@ -1725,7 +1725,7 @@ schema:
 
 ## Test: a document ref in a union alternative
 
-A handle alternative of a union is checked as the field type it names: `@Unit` takes no ref, so the alternative stays unsatisfied, and a value that satisfies no alternative is `document.fieldType`. *Since: Unreleased.*
+A handle alternative of a union is checked as the field type it names: `@Unit` takes no ref, so the alternative stays unsatisfied, and as the alternative of the value's kind it reports its own error. *Since: Unreleased.*
 
 ### Case description
 
@@ -1744,7 +1744,7 @@ gesBlock: expect
 schema:
   document:
     error:
-      code: "document.fieldType"
+      code: "document.unexpectedVersion"
       line: 3
       column: 9
 ```

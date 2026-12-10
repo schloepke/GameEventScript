@@ -301,10 +301,12 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     /// The root lists of `path in f with roots r, s`, and where each starts.
     @_spi(Syntax) public var roots: [String] = []
     @_spi(Syntax) public var rootOffsets: [Int] = []
-    /// `relative`, and the sibling of `relative to g` with where it starts.
+    /// `relative`, the sibling of `relative to g` and the enclosing field of `relative to enclosing g`, with where each starts.
     @_spi(Syntax) public var relative = false
     @_spi(Syntax) public var relativeTo = ""
     @_spi(Syntax) public var relativeToOffset = 0
+    @_spi(Syntax) public var enclosing = ""
+    @_spi(Syntax) public var enclosingOffset = 0
 }
 
 @_spi(Syntax) public struct GesSchemaFieldSyntax: Sendable {

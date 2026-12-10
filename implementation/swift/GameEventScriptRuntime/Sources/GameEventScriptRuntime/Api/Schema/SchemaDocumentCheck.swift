@@ -80,6 +80,8 @@ struct GesSchemaDocumentCheck {
         // The too-deep failure of each alternative that failed only for data deeper than a recursive List's depth, which the
         // union reports where no alternative holds, at the List where the depth runs out instead of at the union.
         var deep: [Attempt: Failure] = [:]
+        // Why an alternative does not hold a value, for the error a union reports.
+        var failures: [Attempt: Failure] = [:]
         // The fixed List types of fields whose default fills them, which may be shorter.
         var filled: Set<ObjectIdentifier> = []
         // The value each bare name takes, by its offset, with the values it replaced in the order they were given, so that an
@@ -249,6 +251,7 @@ struct GesSchemaDocumentCheck {
                     revert(mark)
                     revertNames(named)
                     if failure.code == GesSchemaRules.tooDeep { attempts.deep[attempt] = failure }
+                    attempts.failures[attempt] = failure
                     attempts.direct.removeSubrange(direct...)
                     attempts.holds[attempt] = false
                     continue
@@ -262,6 +265,15 @@ struct GesSchemaDocumentCheck {
         for alternative in alternatives {
             if let deep = attempts.deep[attemptOf(alternative, value, start)] { throw deep }
         }
+        // The alternative that got furthest into the value reports its own error at its own position and path: one that
+        // took the value's kind and failed inside it, the furthest first and, at the same place, the first written.
+        var furthest: Failure?
+        for alternative in alternatives {
+            guard let failure = attempts.failures[attemptOf(alternative, value, start)] else { continue }
+            if failure.code == Self.fieldType && failure.offset == start && failure.path == attempts.path { continue }
+            if furthest == nil || failure.offset > furthest!.offset { furthest = failure }
+        }
+        if let furthest { throw furthest }
         // A bare name no alternative reads keeps the error plain reading reports.
         throw mismatch(value, start)
     }
@@ -369,6 +381,7 @@ struct GesSchemaDocumentCheck {
         case .tag:
             guard case .tag(let name) = value else { return try require(false) }
             try rule(GesSchemaRules.tag(type, name))
+            if type.anchor != .none { try anchored(type, start, name) }
         case .text:
             guard case .text(let text) = value else { return try require(false) }
             try rule(GesSchemaRules.utf8(type, text))
@@ -453,7 +466,8 @@ struct GesSchemaDocumentCheck {
         }
     }
 
-    // A bare name, which only a type that names something reads: a type, a message set, a signature or a Text with an anchor.
+    // A bare name, which only a type that names something reads: a type, a message set, a signature, or a Text or Tag with an
+    // anchor.
     private func bare(_ type: GesResolvedType, _ form: GesDocumentNameForm, _ name: String, _ labels: [String], _ pending: GesDocumentDiagnostic, _ offset: Int) throws {
         switch type.kind {
         case .type where form == .type:
@@ -470,6 +484,12 @@ struct GesSchemaDocumentCheck {
         case .text where form == .word && type.anchor != .none:
             if let failure = GesSchemaRules.utf8(type, name) { throw fail(failure, offset) }
             give(offset, .text(name))
+            try anchored(type, offset, name)
+        case .tag where form == .word && type.anchor != .none:
+            // A declared name written bare, `showHistory` for `#showHistory`.
+            if name.contains(".") { throw fail(Self.fieldType, offset, detail: "'\(name)' is no tag name") }
+            if let failure = GesSchemaRules.tag(type, name) { throw fail(failure, offset) }
+            give(offset, .tag(name))
             try anchored(type, offset, name)
         default:
             throw fail(pending.code, pending.start)

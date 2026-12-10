@@ -65,7 +65,9 @@ enum GesSchemaHighlighting {
                 // `conflicts keep` and `conflicts reject`, `overwrite` only in `without overwrite`; `type` only before the type name
                 // of a declaration, `type :Name`, so a field or label `type:` stays a name. The anchors of dependent fields are
                 // keywords only in their phrases: `path in`, `name in`, `argument of`, `type at`, `value of`, `:Handler in`,
-                // `with roots`, `relative to`, and `relative` and `covering` where no `:` makes them a field or label.
+                // `with roots`, `relative to`, `to enclosing`, and `relative` and `covering` where no `:` makes them a field or label.
+                // A separate typed local keeps the expression below the type checker's limit.
+                let enclosing: Bool = previous == "to" && word == "enclosing"
                 let mode =
                     previous == "round" && word == "half" || previous == "half" && (word == "even" || word == "up" || word == "down") || previous == "sending" && word == "state"
                     || previous == "accepting" && word == "changes" || previous == "changes" && word == "from"
@@ -76,6 +78,7 @@ enum GesSchemaHighlighting {
                     || (word == "argument" || word == "value") && nextWord(bytes, position) == "of"
                     || word == "type" && nextWord(bytes, position) == "at" || word == "in" && (previous == "path" || previous == "name" || afterHandler)
                     || previous == "with" && word == "roots" || previous == "relative" && word == "to"
+                    || enclosing
                     || (word == "relative" || word == "covering") && !followedByColon(bytes, position)
                 kind = keywords.contains(word) || mode ? .keyword : GesNames.upper(byte) ? .message : .identifier
                 previous = word

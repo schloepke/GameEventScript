@@ -1686,6 +1686,7 @@ symbol {"access":"public","declaration":"let registerID: UInt16","kind":"swift.p
 symbol {"access":"public","declaration":"let registrationID: Int64","kind":"swift.property","path":"GameEventScriptRuntime.GesProgramInstance.registrationID"}
 symbol {"access":"public","declaration":"let registrationID: Int64","kind":"swift.property","path":"GameEventScriptRuntime.GesSubscription.registrationID"}
 symbol {"access":"public","declaration":"let relativeTo: String","kind":"swift.property","path":"GameEventScriptRuntime.GesSchemaType.relativeTo"}
+symbol {"access":"public","declaration":"let relativeToEnclosing: String","kind":"swift.property","path":"GameEventScriptRuntime.GesSchemaType.relativeToEnclosing"}
 symbol {"access":"public","declaration":"let request: GesChangeRequest","kind":"swift.property","path":"GameEventScriptRuntime.GesChangeProposal.request"}
 symbol {"access":"public","declaration":"let requiredCallStackDepth: UInt16","kind":"swift.property","path":"GameEventScriptRuntime.GesBindingSegment.Entry.requiredCallStackDepth"}
 symbol {"access":"public","declaration":"let requiredCallStackDepth: UInt16","kind":"swift.property","path":"GameEventScriptRuntime.GesProgramMetadataSegment.requiredCallStackDepth"}

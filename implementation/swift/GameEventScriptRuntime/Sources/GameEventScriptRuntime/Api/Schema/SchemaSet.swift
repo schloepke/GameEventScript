@@ -438,6 +438,9 @@ final class GesResolvedType {
     var relative = false
     var relativeTo = ""
     var relativeToOffset = 0
+    // The enclosing field of `relative to enclosing g`; empty for plain `relative`, which continues the field's own name.
+    var enclosing = ""
+    var enclosingOffset = 0
     // The schema a List with depth holds itself through: its element, alone or as the one schema alternative of a union.
     var recursion: GesResolvedDeclaration? { depth > 0 ? element?.first { $0.kind == .reference }?.reference : nil }
 
@@ -1209,15 +1212,21 @@ final class GesFileScope {
         for alternative in alternatives {
             let start = result.count
             if let named = namedUnion(alternative) {
-                if !alternative.label.isEmpty {
-                    throw error(Code.invalidUnion, alternative.labelOffset, "':\(named.name)' is a named type; its alternatives keep their own labels.")
-                }
                 let namedTypes = try unions.resolve(named.name, all, self, alternative.offset)
+                // A named type of one alternative stands where its type does and takes a label like it.
+                if !alternative.label.isEmpty && namedTypes.count > 1 {
+                    throw error(Code.invalidUnion, alternative.labelOffset, "':\(named.name)' is a named union; its alternatives keep their own labels.")
+                }
                 for type in namedTypes {
                     let copy = Self.relocate(type, alternative.offset)
                     copy.union = alternatives.count == 1 && namedTypes.count > 1 ? named.name : ""
                     result.append(copy)
-                    labelOffsets.append(alternative.offset)
+                    labelOffsets.append(alternative.label.isEmpty ? alternative.offset : alternative.labelOffset)
+                    if !alternative.label.isEmpty {
+                        if !union { throw error(Code.invalidUnion, alternative.labelOffset, "A label names an alternative of a union.") }
+                        if copy.kind == .nothing { throw error(Code.invalidUnion, alternative.labelOffset, "A :Nothing alternative holds no value to label.") }
+                        copy.label = alternative.label
+                    }
                 }
             } else {
                 let type = try resolveType(alternative, all)
@@ -1321,6 +1330,8 @@ final class GesFileScope {
         copy.relative = type.relative
         copy.relativeTo = type.relativeTo
         copy.relativeToOffset = offset
+        copy.enclosing = type.enclosing
+        copy.enclosingOffset = offset
         return copy
     }
 
@@ -1466,6 +1477,8 @@ final class GesFileScope {
         resolved.relative = type.relative
         resolved.relativeTo = type.relativeTo
         resolved.relativeToOffset = type.relativeToOffset
+        resolved.enclosing = type.enclosing
+        resolved.enclosingOffset = type.enclosingOffset
         return resolved
     }
 
@@ -1840,7 +1853,7 @@ enum GesSchemaCanonical {
         }
     }
 
-    // The anchor after a Text, Handler or List, as written (specs/Schemas.md#canonical-form).
+    // The anchor after a Text, Tag, Handler or List, as written (specs/Schemas.md#canonical-form).
     private static func writeAnchor(_ type: GesResolvedType, _ output: inout String) {
         switch type.anchor {
         case .path:
@@ -1848,6 +1861,7 @@ enum GesSchemaCanonical {
             if !type.roots.isEmpty { output += " with roots " + type.roots.joined(separator: " ") }
             if type.relative { output += " relative" }
             if !type.relativeTo.isEmpty { output += " to " + type.relativeTo }
+            if !type.enclosing.isEmpty { output += " to enclosing " + type.enclosing }
         case .name: output += " name in " + type.anchorName
         case .argument: output += " argument of " + type.anchorName
         case .handler: output += " in " + type.anchorName
@@ -1887,6 +1901,7 @@ enum GesSchemaCanonical {
             output += "Tag"
             if let tags = type.tags { output += "(" + tags.map { "#" + $0 }.joined(separator: " ") + ")" }
             if let max = type.max { output += " max \(max)" }
+            writeAnchor(type, &output)
         case .flags:
             output += "Flags(" + (type.tags ?? []).map { "#" + $0 }.joined(separator: " ") + ")"
         case .text, .bytes:

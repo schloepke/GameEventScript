@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using GameEventScript.Api;
+using GameEventScript.Syntax;
 
 namespace GameEventScript.Tool;
 
@@ -39,20 +40,19 @@ internal sealed class ToolDocumentSchemas
         return null;
     }
 
-    // Checks a readable document against the schema of its header and reports the first error; a document without a header
-    // has nothing to check against.
-    internal bool Check(string path, string text, GesDocument document)
+    // Checks a document with a schema header against that schema and reports the first error, a reading error included.
+    internal bool Check(string path, string text)
     {
         try
         {
-            switch (document.Schema)
+            var header = GesDocumentReader.Read(text, references: true);
+            switch (header.Schema)
             {
-                case null:
-                    return true;
-                case { Kind: GesDocumentSchemaKind.Type }:
+                case GesDocumentSchemaSyntax.Type:
                     _set.CheckDocument(text);
                     return true;
-                case { Name: var name }:
+                default:
+                    var name = header.SchemaName;
                     if (FileSet(path, name) is not { } set)
                     {
                         Console.Error.WriteLine($"{path}: error schema.unknownName: The schema file '{name}' is none of the files given with --schema.");

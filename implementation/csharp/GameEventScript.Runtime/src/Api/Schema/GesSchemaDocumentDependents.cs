@@ -96,7 +96,7 @@ internal sealed partial class GesSchemaDocumentCheck
         ranks[field.Name] = 0;
         var rank = 0;
         var names = new List<string>();
-        foreach (var alternative in field.Alternatives) Anchors(alternative, names);
+        foreach (var alternative in field.Alternatives) Anchors(alternative, names, null);
         foreach (var name in names)
             if (name != field.Name && Array.Find(schema.Fields, candidate => candidate.Name == name) is { } anchor)
                 rank = Math.Max(rank, Rank(schema, anchor, ranks) + 1);
@@ -105,7 +105,8 @@ internal sealed partial class GesSchemaDocumentCheck
 
     // The names a value of the type looks up as anchors in its record: its own, its elements', and those that the dependent
     // fields of a nested record look up outside that record, so an enclosing field comes before a record that depends on it.
-    private static void Anchors(GesResolvedType type, List<string> names, HashSet<GesResolvedDeclaration>? visited = null)
+    // A relative path continues an enclosing field, which is always outside its own record.
+    private static void Anchors(GesResolvedType type, List<string> names, HashSet<GesResolvedDeclaration>? visited)
     {
         if (type.Anchor != GesSchemaAnchorKind.None) names.Add(type.AnchorName);
         names.AddRange(type.Roots);
@@ -114,11 +115,24 @@ internal sealed partial class GesSchemaDocumentCheck
         if (type.Reference is not { } reference || !(visited ??= []).Add(reference)) return;
         var inner = new List<string>();
         foreach (var field in reference.Fields)
+        {
             foreach (var alternative in field.Alternatives)
+            {
                 Anchors(alternative, inner, visited);
+                Enclosing(alternative, field.Name, names);
+            }
+        }
+
         foreach (var name in inner)
             if (Array.Find(reference.Fields, field => field.Name == name) is null)
                 names.Add(name);
+    }
+
+    // The enclosing field a relative path of a field continues: `g` of `relative to enclosing g`, else the field's own name.
+    private static void Enclosing(GesResolvedType type, string field, List<string> names)
+    {
+        if (type.Relative && type.RelativeTo.Length == 0) names.Add(type.Enclosing.Length > 0 ? type.Enclosing : field);
+        foreach (var element in type.Element ?? []) Enclosing(element, field, names);
     }
 
     // The value of the nearest field of that name from the current record outward, with its record and field; the value is null
@@ -159,7 +173,8 @@ internal sealed partial class GesSchemaDocumentCheck
         Union([TypeFor(held.Name)], value);
     }
 
-    // A Text with an anchor: a path, a declared name or an argument label, whose selection a `type at` field takes.
+    // A Text with an anchor: a path, a declared name or an argument label, whose selection a `type at` field takes; a Tag
+    // with an anchor: a declared name.
     private void Anchored(GesResolvedType type, GesDocumentNode value, string text)
     {
         var selection = type.Anchor switch
@@ -185,12 +200,13 @@ internal sealed partial class GesSchemaDocumentCheck
         var entries = new List<(string, string, int)>();
         var schema = field.Alternatives[0].Element![0].Reference!;
         var key = Array.Find(schema.Fields, candidate => candidate.Marker == GesSchemaFieldMarker.Key)!.Name;
-        var typed = Array.Find(schema.Fields, candidate => candidate.Alternatives is [{ Kind: GesSchemaTypeKind.Type }])!.Name;
+        // A keyed List that declares only names has no `:Type` field.
+        var typed = Array.Find(schema.Fields, candidate => candidate.Alternatives is [{ Kind: GesSchemaTypeKind.Type }])?.Name ?? "";
         foreach (var item in Resolved(list).Children)
         {
             if (GesSchemaDocument.Entries(Resolved(item)) is not { } fields) continue;
             var keyIndex = Array.IndexOf(fields.Labels, key);
-            var typeIndex = Array.IndexOf(fields.Labels, typed);
+            var typeIndex = typed.Length > 0 ? Array.IndexOf(fields.Labels, typed) : -1;
             if (keyIndex < 0) continue;
             var name = Given(fields.Children[keyIndex]);
             var type = typeIndex < 0 ? null : Given(fields.Children[typeIndex]);
@@ -323,17 +339,21 @@ internal sealed partial class GesSchemaDocumentCheck
         return selection;
     }
 
-    // The record type a path starts in: the selection of the nearest enclosing path of the same field for a relative path, a
-    // sibling's for `relative to`, else the anchor's type; null when it has no fields. A path that a root starts needs no
-    // anchor.
+    // The record type a path starts in: the selection of the nearest enclosing path of the same field, or of g for `relative to
+    // enclosing g`, for a relative path, a sibling's for `relative to`, else the anchor's type; null when it has no fields. A
+    // path that a root starts needs no anchor.
     private GesResolvedDeclaration? Start(GesResolvedType type, GesDocumentNode value, bool required)
     {
         if (type.RelativeTo.Length > 0)
             return _frame!.Selected.TryGetValue(type.RelativeTo, out var sibling) ? sibling.Schema : throw Missing(type.RelativeTo, value);
         if (type.Relative)
+        {
+            var continued = type.Enclosing.Length > 0 ? type.Enclosing : _frame!.Current;
             for (var frame = _frame!.Outer; frame is not null; frame = frame.Outer)
-                if (frame.Selected.TryGetValue(_frame.Current, out var enclosing))
+                if (frame.Selected.TryGetValue(continued, out var enclosing))
                     return enclosing.Schema;
+        }
+
         var (anchor, _, _) = Anchor(type.AnchorName);
         if (anchor is null) return required ? throw Missing(type.AnchorName, value) : null;
         if (anchor.Kind == GesDocumentNodeKind.Handler)

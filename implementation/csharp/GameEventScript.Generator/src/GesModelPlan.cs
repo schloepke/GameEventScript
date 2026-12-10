@@ -563,6 +563,7 @@ internal static partial class GesModelPlanner
                 text.Append(":Tag");
                 if (value.Tags.Count > 0) text.Append("(#").Append(string.Join(", #", value.Tags)).Append(')');
                 else if (value.Max is { } tagMax) text.Append(" max ").Append(tagMax);
+                text.Append(value.Constraint);
                 break;
             case GesModelKind.Flags:
                 text.Append(":Flags(#").Append(string.Join(", #", value.Tags)).Append(')');

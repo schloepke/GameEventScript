@@ -420,6 +420,7 @@
             output += ":Tag"
             if let set = type.tags { tags(set, &output) }
             if let max = type.max { output += " max \(max)" } else if !type.maxName.isEmpty { output += " max \(type.maxName)" }
+            anchor(type, &output)
             return
         case .flags:
             output += ":Flags"
@@ -479,7 +480,7 @@
         constraints(type.constraints, &output)
     }
 
-    // The anchor after a `:Text`, `:Handler` or `:List`, as written.
+    // The anchor after a `:Text`, `:Tag`, `:Handler` or `:List`, as written.
     private static func anchor(_ type: GesSchemaTypeSyntax, _ output: inout String) {
         switch type.anchor {
         case .path:
@@ -487,6 +488,7 @@
             if !type.roots.isEmpty { output += " with roots " + type.roots.joined(separator: ", ") }
             if type.relative { output += " relative" }
             if !type.relativeTo.isEmpty { output += " to " + type.relativeTo }
+            if !type.enclosing.isEmpty { output += " to enclosing " + type.enclosing }
         case .name: output += " name in " + type.anchorName
         case .argument: output += " argument of " + type.anchorName
         case .handler: output += " in " + type.anchorName

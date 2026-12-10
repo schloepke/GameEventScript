@@ -555,6 +555,7 @@ internal static class GesSchemaFormatter
                 if (type.Tags is { } tags) Tags(tags, builder);
                 if (type.Max is { } tagMax) builder.Append(" max ").Append(tagMax);
                 else if (type.MaxName.Length > 0) builder.Append(" max ").Append(type.MaxName);
+                Anchor(type, builder);
                 return;
             case GesSchemaTypeKind.Flags:
                 builder.Append(":Flags");
@@ -636,6 +637,7 @@ internal static class GesSchemaFormatter
                 if (type.Roots.Length > 0) builder.Append(" with roots ").Append(string.Join(", ", type.Roots));
                 if (type.Relative) builder.Append(" relative");
                 if (type.RelativeTo.Length > 0) builder.Append(" to ").Append(type.RelativeTo);
+                if (type.Enclosing.Length > 0) builder.Append(" to enclosing ").Append(type.Enclosing);
                 break;
             case GesSchemaAnchorKind.Name: builder.Append(" name in ").Append(type.AnchorName); break;
             case GesSchemaAnchorKind.Argument: builder.Append(" argument of ").Append(type.AnchorName); break;

@@ -304,7 +304,7 @@ internal static class GesDocumentFormatter
     }
 
     // The bare text of a value its schema types read by name (specs/Documents.md#type-directed-names) when reading it back
-    // as a store value gives that name: a type, a handler, a declared message set, an anchored Text. Null otherwise.
+    // as a store value gives that name: a type, a handler, a declared message set, an anchored Text or Tag. Null otherwise.
     private static string? Bare(in GesValue value, GesFileScope scope, GesResolvedType[]? types)
     {
         if (types is null) return null;
@@ -320,12 +320,17 @@ internal static class GesDocumentFormatter
                 text = signature.SignatureId.Replace(",", ", ");
                 form = GesDocumentNameForm.Signature;
                 break;
-            case GesBytecodeTypeKind.HandlerSet when Has(types, GesSchemaTypeKind.HandlerSet) && !Anchored(types) && value.HandlerSet is { } set:
+            case GesBytecodeTypeKind.HandlerSet when Has(types, GesSchemaTypeKind.HandlerSet) && !Anchored(types, GesSchemaTypeKind.Text)
+                && !Anchored(types, GesSchemaTypeKind.Tag) && value.HandlerSet is { } set:
                 text = scope.MessageSetOf(set);
                 form = GesDocumentNameForm.Word;
                 break;
-            case Text when Anchored(types) && !Has(types, GesSchemaTypeKind.HandlerSet):
+            case Text when Anchored(types, GesSchemaTypeKind.Text) && !Has(types, GesSchemaTypeKind.HandlerSet) && !Anchored(types, GesSchemaTypeKind.Tag):
                 text = value.TextValue;
+                form = GesDocumentNameForm.Word;
+                break;
+            case Tag when Anchored(types, GesSchemaTypeKind.Tag) && !Has(types, GesSchemaTypeKind.HandlerSet) && !Anchored(types, GesSchemaTypeKind.Text):
+                text = value.AsText();
                 form = GesDocumentNameForm.Word;
                 break;
             default:
@@ -344,10 +349,10 @@ internal static class GesDocumentFormatter
     }
 
     // Whether a Text alternative depends on an anchor, so that it reads a bare word.
-    private static bool Anchored(GesResolvedType[] types)
+    private static bool Anchored(GesResolvedType[] types, GesSchemaTypeKind kind)
     {
         foreach (var type in types)
-            if (type.Kind == GesSchemaTypeKind.Text && type.Anchor != GesSchemaAnchorKind.None)
+            if (type.Kind == kind && type.Anchor != GesSchemaAnchorKind.None)
                 return true;
         return false;
     }

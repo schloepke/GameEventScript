@@ -99,6 +99,7 @@ extension GesSchemaDocumentCheck {
 
     // The names a value of the type looks up as anchors in its record: its own, its elements', and those that the dependent
     // fields of a nested record look up outside that record, so an enclosing field comes before a record that depends on it.
+    // A relative path continues an enclosing field, which is always outside its own record.
     private static func anchors(_ type: GesResolvedType, _ names: inout [String]) {
         var visited = Set<ObjectIdentifier>()
         anchors(type, &names, &visited)
@@ -112,9 +113,18 @@ extension GesSchemaDocumentCheck {
         guard let reference = type.reference, visited.insert(ObjectIdentifier(reference)).inserted else { return }
         var inner: [String] = []
         for field in reference.fields {
-            for alternative in field.alternatives { anchors(alternative, &inner, &visited) }
+            for alternative in field.alternatives {
+                anchors(alternative, &inner, &visited)
+                enclosing(alternative, field.name, &names)
+            }
         }
         for name in inner where !reference.fields.contains(where: { $0.name == name }) { names.append(name) }
+    }
+
+    // The enclosing field a relative path of a field continues: `g` of `relative to enclosing g`, else the field's own name.
+    private static func enclosing(_ type: GesResolvedType, _ field: String, _ names: inout [String]) {
+        if type.relative && type.relativeTo.isEmpty { names.append(type.enclosing.isEmpty ? field : type.enclosing) }
+        for element in type.element ?? [] { enclosing(element, field, &names) }
     }
 
     // The value of the nearest field of that name from the current record outward, with where it starts, its record and
@@ -171,7 +181,8 @@ extension GesSchemaDocumentCheck {
         try union([typeFor(Self.text(held.node))], value, start)
     }
 
-    // A Text with an anchor: a path, a declared name or an argument label, whose selection a `type at` field takes.
+    // A Text with an anchor: a path, a declared name or an argument label, whose selection a `type at` field takes; a Tag
+    // with an anchor: a declared name.
     func anchored(_ type: GesResolvedType, _ start: Int, _ text: String) throws {
         let selection: Selection
         switch type.anchor {
@@ -193,7 +204,8 @@ extension GesSchemaDocumentCheck {
         var entries: [RootEntry] = []
         let schema = field.alternatives[0].element![0].reference!
         let key = schema.fields.first { $0.marker == .key }!.name
-        let typed = schema.fields.first { $0.alternatives.count == 1 && $0.alternatives[0].kind == .type }!.name
+        // A keyed List that declares only names has no `:Type` field.
+        let typed = schema.fields.first { $0.alternatives.count == 1 && $0.alternatives[0].kind == .type }?.name ?? ""
         guard case .list(let items, let offsets) = Self.resolved(list.node, list.start) else { return entries }
         for (index, item) in items.enumerated() {
             guard let fields = GesSchemaDocument.entries(Self.resolved(item, offsets[index])), case .map(let keys, let values, _, let valueOffsets, _) = fields,
@@ -201,7 +213,7 @@ extension GesSchemaDocumentCheck {
             else { continue }
             let name = given(values[keyIndex], valueOffsets[keyIndex])
             var type = ""
-            if let typeIndex = keys.firstIndex(of: typed), case .typeValue(let text) = given(values[typeIndex], valueOffsets[typeIndex]) { type = text }
+            if !typed.isEmpty, let typeIndex = keys.firstIndex(of: typed), case .typeValue(let text) = given(values[typeIndex], valueOffsets[typeIndex]) { type = text }
             entries.append(RootEntry(name: Self.text(name), type: type, start: valueOffsets[keyIndex]))
         }
         return entries
@@ -307,9 +319,9 @@ extension GesSchemaDocumentCheck {
         return selection
     }
 
-    // The record type a path starts in: the selection of the nearest enclosing path of the same field for a relative path, a
-    // sibling's for `relative to`, else the anchor's type; nil when it has no fields. A path that a root starts needs no
-    // anchor.
+    // The record type a path starts in: the selection of the nearest enclosing path of the same field, or of g for `relative to
+    // enclosing g`, for a relative path, a sibling's for `relative to`, else the anchor's type; nil when it has no fields. A
+    // path that a root starts needs no anchor.
     private func start(_ type: GesResolvedType, _ start: Int, required: Bool) throws -> GesResolvedDeclaration? {
         let frame = attempts.frame!
         if !type.relativeTo.isEmpty {
@@ -317,9 +329,10 @@ extension GesSchemaDocumentCheck {
             return sibling.schema
         }
         if type.relative {
+            let continued = type.enclosing.isEmpty ? frame.current : type.enclosing
             var outer = frame.outer
             while let current = outer {
-                if let enclosing = current.selected[frame.current] { return enclosing.schema }
+                if let enclosing = current.selected[continued] { return enclosing.schema }
                 outer = current.outer
             }
         }

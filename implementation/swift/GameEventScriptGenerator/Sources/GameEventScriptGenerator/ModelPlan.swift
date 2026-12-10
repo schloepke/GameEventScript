@@ -451,6 +451,7 @@ enum GesModelPlanner {
             } else if let max = value.max {
                 text += " max \(max)"
             }
+            text += value.constraint
         case .flags:
             text += ":Flags(#" + value.tags.joined(separator: ", #") + ")"
         case .text:

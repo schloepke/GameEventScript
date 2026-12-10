@@ -514,6 +514,11 @@ internal sealed class GesResolvedType
 
     internal int RelativeToOffset { get; init; }
 
+    // The enclosing field of `relative to enclosing g`; empty for plain `relative`, which continues the field's own name.
+    internal string Enclosing { get; init; } = "";
+
+    internal int EnclosingOffset { get; init; }
+
     internal int Offset { get; init; }
 }
 
@@ -1395,15 +1400,22 @@ internal sealed partial class GesFileScope
             var start = result.Count;
             if (NamedUnion(alternative) is { } named)
             {
-                if (alternative.Label.Length > 0)
-                    throw Error(Code.InvalidUnion, alternative.LabelOffset, $"':{named.Name}' is a named type; its alternatives keep their own labels.");
                 var namedTypes = _unions.Resolve(named.Name, all, this, alternative.Offset);
+                // A named type of one alternative stands where its type does and takes a label like it.
+                if (alternative.Label.Length > 0 && namedTypes.Length > 1)
+                    throw Error(Code.InvalidUnion, alternative.LabelOffset, $"':{named.Name}' is a named union; its alternatives keep their own labels.");
                 foreach (var type in namedTypes)
                 {
                     var copy = Relocate(type, alternative.Offset);
                     copy.Union = alternatives.Length == 1 && namedTypes.Length > 1 ? named.Name : "";
                     result.Add(copy);
-                    labelOffsets.Add(alternative.Offset);
+                    labelOffsets.Add(alternative.Label.Length > 0 ? alternative.LabelOffset : alternative.Offset);
+                    if (alternative.Label.Length > 0)
+                    {
+                        if (!union) throw Error(Code.InvalidUnion, alternative.LabelOffset, "A label names an alternative of a union.");
+                        if (copy.Kind == GesSchemaTypeKind.Nothing) throw Error(Code.InvalidUnion, alternative.LabelOffset, "A :Nothing alternative holds no value to label.");
+                        copy.Label = alternative.Label;
+                    }
                 }
             }
             else
@@ -1512,6 +1524,8 @@ internal sealed partial class GesFileScope
         Relative = type.Relative,
         RelativeTo = type.RelativeTo,
         RelativeToOffset = offset,
+        Enclosing = type.Enclosing,
+        EnclosingOffset = offset,
         Offset = offset
     };
 
@@ -1624,6 +1638,8 @@ internal sealed partial class GesFileScope
             Relative = type.Relative,
             RelativeTo = type.RelativeTo,
             RelativeToOffset = type.RelativeToOffset,
+            Enclosing = type.Enclosing,
+            EnclosingOffset = type.EnclosingOffset,
             Offset = type.Offset
         };
     }
@@ -2059,7 +2075,7 @@ internal static class GesSchemaCanonical
                 }
 
                 if (type.Max is { } tagMax) builder.Append(" max ").Append(tagMax);
-
+                WriteAnchor(type, builder);
                 break;
             case GesSchemaTypeKind.Flags:
                 builder.Append("Flags(");
@@ -2131,7 +2147,7 @@ internal static class GesSchemaCanonical
         }
     }
 
-    // The anchor after a Text, Handler or List, as written (specs/Schemas.md#canonical-form).
+    // The anchor after a Text, Tag, Handler or List, as written (specs/Schemas.md#canonical-form).
     private static void WriteAnchor(GesResolvedType type, StringBuilder builder)
     {
         switch (type.Anchor)
@@ -2141,6 +2157,7 @@ internal static class GesSchemaCanonical
                 if (type.Roots.Length > 0) builder.Append(" with roots ").Append(string.Join(" ", type.Roots));
                 if (type.Relative) builder.Append(" relative");
                 if (type.RelativeTo.Length > 0) builder.Append(" to ").Append(type.RelativeTo);
+                if (type.Enclosing.Length > 0) builder.Append(" to enclosing ").Append(type.Enclosing);
                 break;
             case GesSchemaAnchorKind.Name: builder.Append(" name in ").Append(type.AnchorName); break;
             case GesSchemaAnchorKind.Argument: builder.Append(" argument of ").Append(type.AnchorName); break;

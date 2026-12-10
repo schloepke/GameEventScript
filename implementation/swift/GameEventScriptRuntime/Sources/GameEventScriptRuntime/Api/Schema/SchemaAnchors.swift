@@ -14,7 +14,7 @@ enum GesAnchorNeedKind {
     case handler
     case typeAt
     case covering
-    /// `relative` without `to`: a field of the same name in an enclosing record, which may be absent.
+    /// `relative` or `relative to enclosing g`: a field of the same name, or g, in an enclosing record, which may be absent.
     case relative
 }
 
@@ -122,7 +122,12 @@ enum GesSchemaAnchors {
         case .path:
             needs.append(need(.path, type.anchorName, type.anchorOffset))
             for index in type.roots.indices { needs.append(need(.root, type.roots[index], type.rootOffsets[index])) }
-            if type.relative && type.relativeTo.isEmpty { needs.append(need(.relative, field.name, type.anchorOffset, type.anchorName)) }
+            if type.relative && type.relativeTo.isEmpty {
+                needs.append(
+                    type.enclosing.isEmpty
+                        ? need(.relative, field.name, type.anchorOffset, type.anchorName) : need(.relative, type.enclosing, type.enclosingOffset, type.anchorName)
+                )
+            }
         case .name: needs.append(need(.name, type.anchorName, type.anchorOffset))
         case .argument: needs.append(need(.argument, type.anchorName, type.anchorOffset))
         case .handler: needs.append(need(.handler, type.anchorName, type.anchorOffset))
@@ -176,11 +181,15 @@ enum GesSchemaAnchors {
         let alternatives = field.alternatives
         let valid: Bool
         switch need.kind {
-        case .path: valid = alternatives.allSatisfy { $0.kind == .type && $0.bound != .any || $0.kind == .handler && $0.anchor == .handler }
-        case .root, .name: valid = isRootList(field)
+        case .path: valid = alternatives.allSatisfy { $0.kind == .type || $0.kind == .handler && $0.anchor == .handler }
+        case .root: valid = isKeyedList(field, typed: true)
+        case .name: valid = isKeyedList(field, typed: false)
         case .argument, .covering: valid = alternatives.allSatisfy { $0.kind == .handler && $0.anchor == .handler }
         case .handler: valid = alternatives.allSatisfy { $0.kind == .handlerSet }
-        case .typeAt: valid = alternatives.allSatisfy { $0.kind == .text && ($0.anchor == .path || $0.anchor == .name || $0.anchor == .argument) }
+        case .typeAt:
+            valid = alternatives.allSatisfy {
+                $0.kind == .text && ($0.anchor == .path || $0.anchor == .name || $0.anchor == .argument) || $0.kind == .tag && $0.anchor == .name
+            }
         case .relative: valid = pathOf(field)?.anchorName == need.pathAnchor
         }
         if valid {
@@ -188,22 +197,30 @@ enum GesSchemaAnchors {
             if need.kind == .root || need.kind == .name { declaration.rootLists.insert(field.name) }
             return
         }
-        if need.kind == .root || need.kind == .name {
-            throw need.scope.error(Code.invalidRoot, need.offset, "'\(need.name)' is no List of one schema with one :Text key and one :Type field, which declares names.")
+        if need.kind == .root {
+            throw need.scope.error(
+                Code.invalidRoot,
+                need.offset,
+                "'\(need.name)' is not a List of one schema with one :Text or :Tag key and one :Type field, whose entries start paths."
+            )
+        }
+        if need.kind == .name {
+            throw need.scope.error(Code.invalidRoot, need.offset, "'\(need.name)' is not a List of one schema with one :Text or :Tag key, whose entries declare names.")
         }
         let expected =
             switch need.kind {
-            case .path: "a :Type handle, :Type schema, :Type of … or :Handler in field, whose type a path reads"
+            case .path: "a :Type or :Handler in field, whose type a path reads"
             case .argument, .covering: "a :Handler in field, whose labels it names"
             case .handler: "a :HandlerSet field, whose signatures it names"
             case .typeAt: "a path in, name in or argument of field, whose type it takes"
             default: "a path in '\(need.pathAnchor)', which a relative path continues"
             }
-        throw need.scope.error(Code.invalidAnchor, need.offset, "'\(need.name)' is no \(expected).")
+        throw need.scope.error(Code.invalidAnchor, need.offset, "'\(need.name)' is not \(expected).")
     }
 
-    /// A List of one schema with one `:Text` key and one `:Type` field: each entry declares a name and its type.
-    private static func isRootList(_ field: GesResolvedField) -> Bool {
+    /// A List of one schema with one `:Text` or open `:Tag` key, and for roots one `:Type` field: each entry declares a name
+    /// and, typed, its type.
+    private static func isKeyedList(_ field: GesResolvedField, typed: Bool) -> Bool {
         guard field.alternatives.count == 1, field.alternatives[0].kind == .list, let element = field.alternatives[0].element, element.count == 1,
             let entry = element[0].reference
         else { return false }
@@ -211,10 +228,10 @@ enum GesSchemaAnchors {
         var types = 0
         for candidate in entry.fields where candidate.alternatives.count == 1 {
             let only = candidate.alternatives[0]
-            if candidate.marker == .key && only.kind == .text && only.anchor == .none { keys += 1 }
+            if candidate.marker == .key && (only.kind == .text || only.kind == .tag) && only.anchor == .none { keys += 1 }
             if only.kind == .type { types += 1 }
         }
-        return keys == 1 && types == 1
+        return keys == 1 && (!typed || types == 1)
     }
 
     private static func pathOf(_ field: GesResolvedField) -> GesResolvedType? { field.alternatives.first { $0.anchor == .path } }

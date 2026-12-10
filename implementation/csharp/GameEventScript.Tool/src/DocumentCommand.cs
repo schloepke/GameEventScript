@@ -3,6 +3,7 @@
 
 using System.Text;
 using GameEventScript.Api;
+using GameEventScript.Syntax;
 
 namespace GameEventScript.Tool;
 
@@ -140,7 +141,13 @@ from the schemas of --schema.
                             continue;
                         }
                         documents++;
-                        if (Read(path, source) is not { } read || schemas?.Check(path, source, read) == false) failed++;
+                        // A document that names its schema may write bare names, which only the schema check reads
+                        // (specs/Documents.md#type-directed-names); it reports reading errors as well.
+                        if (schemas is not null && GesDocumentReader.Read(source, references: true).Schema != GesDocumentSchemaSyntax.None)
+                        {
+                            if (!schemas.Check(path, source)) failed++;
+                        }
+                        else if (Read(path, source) is null) failed++;
                     }
                     catch (DecoderFallbackException exception)
                     {

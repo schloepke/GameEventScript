@@ -176,6 +176,33 @@ public sealed class GameEventScriptDocumentCommandTests
     }
 
     /// <summary>
+    /// Verifies that check with <c>--schema</c> reads the bare names of a document with a schema header, which plain reading
+    /// rejects, and reports a name the schema does not declare and a reading error at their positions.
+    /// </summary>
+    [TestMethod]
+    public void CheckWithSchemasReadsBareNames()
+    {
+        Write("view.gess", "schema :State as { level: :Percentage }\nhandle @Generator of :State with id :Number integer between 0 and 7\n"
+            + "message SetLevel(level: :Percentage)\nmessages Actions as (SetLevel)\n"
+            + "schema :View as { source: :Type handle, actions: :HandlerSet, path: :Text max 32 path in source }\n");
+        Write("view.gesd", ":Schema(:View)\nsource: @Generator\nactions: Actions\npath: level\n");
+        Write("unknown.gesd", ":Schema(:View)\nsource: @Generator\nactions: Actions\npath: mode\n");
+        Write("broken.gesd", ":Schema(:View)\nsource: @Generator\nactions: [\n");
+        Write("plain.gesd", "path: level\n");
+        var valid = Run("document", "check", "view.gesd", "--schema", "view.gess");
+        Assert.AreEqual(0, valid.ExitCode, valid.StandardError);
+        Assert.AreEqual(Lines("Checked view.gesd."), valid.StandardOutput);
+
+        var invalid = Run("document", "check", "unknown.gesd", "broken.gesd", "plain.gesd", "--schema", "view.gess");
+        Assert.AreEqual(1, invalid.ExitCode);
+        var lines = invalid.StandardError.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.HasCount(3, lines, invalid.StandardError);
+        StringAssert.StartsWith(lines[0], "unknown.gesd(4,7): error document.unknownName: ");
+        Assert.AreEqual("broken.gesd(3,10): error document.unclosedBracket: This bracket is never closed.", lines[1]);
+        StringAssert.StartsWith(lines[2], "plain.gesd(1,7): error document.unquotedText: ");
+    }
+
+    /// <summary>
     /// Verifies that check reads the given store files as the roots of one read, of every type of their headers or
     /// of the types of <c>--store</c>, reports every error with its file and position and counts the entries of each
     /// valid store.

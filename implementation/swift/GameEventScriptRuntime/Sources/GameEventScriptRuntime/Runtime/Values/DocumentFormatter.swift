@@ -241,7 +241,7 @@ enum GesDocumentFormatter {
     }
 
     // The bare text of a value its schema types read by name (specs/Documents.md#type-directed-names) when reading it back
-    // as a store value gives that name: a type, a handler, a declared message set, an anchored Text. Nil otherwise.
+    // as a store value gives that name: a type, a handler, a declared message set, an anchored Text or Tag. Nil otherwise.
     private static func bare(_ value: GesValue, _ names: GesSchemaSet.Names, _ types: [GesResolvedType]?) -> String? {
         guard let types else { return nil }
         let text: String?
@@ -253,10 +253,13 @@ enum GesDocumentFormatter {
         case .handler where has(types, .handler):
             text = value.signatureValue.map { $0.signatureId.split(separator: ",", omittingEmptySubsequences: false).joined(separator: ", ") }
             form = .signature
-        case .handlerSet where has(types, .handlerSet) && !anchored(types):
+        case .handlerSet where has(types, .handlerSet) && !anchored(types, .text) && !anchored(types, .tag):
             text = value.handlerSetValue.flatMap { names.messageSetOf($0) }
             form = .word
-        case .text where anchored(types) && !has(types, .handlerSet):
+        case .text where anchored(types, .text) && !has(types, .handlerSet) && !anchored(types, .tag):
+            text = value.textValue
+            form = .word
+        case .tag where anchored(types, .tag) && !has(types, .handlerSet) && !anchored(types, .text):
             text = value.textValue
             form = .word
         default:
@@ -268,8 +271,8 @@ enum GesDocumentFormatter {
 
     private static func has(_ types: [GesResolvedType], _ kind: GesSchemaTypeKind) -> Bool { types.contains { $0.kind == kind } }
 
-    // Whether a Text alternative depends on an anchor, so that it reads a bare word.
-    private static func anchored(_ types: [GesResolvedType]) -> Bool { types.contains { $0.kind == .text && $0.anchor != .none } }
+    // Whether an alternative of that kind depends on an anchor, so that it reads a bare word.
+    private static func anchored(_ types: [GesResolvedType], _ kind: GesSchemaTypeKind) -> Bool { types.contains { $0.kind == kind && $0.anchor != .none } }
 
     // The schema of a record value, when its types hold exactly one record and it has that name (any name for a Map).
     private static func recordOf(_ types: [GesResolvedType]?, _ typeName: String?) -> GesResolvedDeclaration? {

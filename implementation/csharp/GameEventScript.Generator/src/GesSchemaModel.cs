@@ -780,6 +780,7 @@ internal static class GesModelLayoutBuilder
                 value.Tags.AddRange(type.Tags);
                 value.TagSet = type.TagSet;
                 value.Max = type.Max;
+                value.Constraint = Constraint(type);
                 break;
             case GesSchemaTypeKind.Flags:
                 value.Kind = GesModelKind.Flags;
@@ -871,11 +872,12 @@ internal static class GesModelLayoutBuilder
         return value;
     }
 
-    // The anchor of a Text, Handler or List as a reader writes it after the type.
+    // The anchor of a Text, Tag, Handler or List as a reader writes it after the type.
     private static string Constraint(GesSchemaType type) => type.AnchorKind switch
     {
         GesSchemaAnchorKind.Path => " path in " + type.Anchor + (type.Roots.Count > 0 ? " with roots " + string.Join(", ", type.Roots) : "")
-            + (type.IsRelative ? " relative" : "") + (type.RelativeTo.Length > 0 ? " relative to " + type.RelativeTo : ""),
+            + (type.IsRelative ? " relative" : "") + (type.RelativeTo.Length > 0 ? " to " + type.RelativeTo : "")
+            + (type.RelativeToEnclosing.Length > 0 ? " to enclosing " + type.RelativeToEnclosing : ""),
         GesSchemaAnchorKind.Name => " name in " + type.Anchor,
         GesSchemaAnchorKind.Argument => " argument of " + type.Anchor,
         GesSchemaAnchorKind.Handler => " in " + type.Anchor,

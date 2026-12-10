@@ -88,7 +88,7 @@ internal static class GesSchemaHighlighting
                 // `conflicts keep` and `conflicts reject`, `overwrite` only in `without overwrite`; `type` only before the type name
                 // of a declaration, `type :Name`, so a field or label `type:` stays a name. The anchors of dependent fields are
                 // keywords only in their phrases: `path in`, `name in`, `argument of`, `type at`, `value of`, `:Handler in`,
-                // `with roots`, `relative to`, and `relative` and `covering` where no `:` makes them a field or label.
+                // `with roots`, `relative to`, `to enclosing`, and `relative` and `covering` where no `:` makes them a field or label.
                 var mode = previous == "round" && word == "half" || previous == "half" && word is "even" or "up" or "down" || previous == "sending" && word == "state"
                     || previous == "accepting" && word == "changes" || previous == "changes" && word == "from"
                     || previous == "attached" && word == "to" || previous == "with" && word is "id" or "part" || previous == "by" && word is "revision" or "hash"
@@ -96,7 +96,7 @@ internal static class GesSchemaHighlighting
                     || word == "type" && DeclaresName(text, position)
                     || word is "path" or "name" && NextWord(text, position) == "in" || word is "argument" or "value" && NextWord(text, position) == "of"
                     || word == "type" && NextWord(text, position) == "at" || word == "in" && (previous is "path" or "name" || afterHandler)
-                    || previous == "with" && word == "roots" || previous == "relative" && word == "to"
+                    || previous == "with" && word == "roots" || previous == "relative" && word == "to" || previous == "to" && word == "enclosing"
                     || word is "relative" or "covering" && !FollowedByColon(text, position);
                 kind = Keywords.Contains(word) || mode ? GesSyntaxKind.Keyword : char.IsUpper(c) ? GesSyntaxKind.Message : GesSyntaxKind.Identifier;
                 previous = word;

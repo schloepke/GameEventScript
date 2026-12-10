@@ -23,6 +23,14 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   Maps, so printed stores keep reading back (specs/Documents.md#stores).
 - States that blocks, change requests and loads write check `:Type` values against the field's bound and accept
   handler sets and dependent values, whose anchors only documents follow; before, every such state was `#fieldRule`.
+- Dependent fields for UI views: a path written `relative to enclosing g` continues the nearest enclosing record's
+  `g`, so every field of a node can read below its parent's `path`; a path's anchor may be a plain `:Type` or a union of
+  a `:Type` and a `:Handler in` alternative; keyed Lists may key their entries by an open Tag, `:Tag max n name in f`
+  names one (bare `showAll` or `#showAll`), and `name in` needs only a keyed List, while `with roots` still needs a
+  `:Type` field. A named type of one alternative takes a label as a union alternative
+  (specs/Schemas.md#dependent-fields).
+- `ges document check --schema` reads the bare names of documents with a schema header; before, plain reading rejected
+  them first.
 - A field comes before the records nested in its siblings whose paths, handlers or roots name it, so a document may
   write `body: [path: level]` before `source: @Generator`.
 - Generated models hold `:Type` fields as `GesTypeReference`, `:Handler` as `GesMessageSignature`, `:HandlerSet` as the

@@ -64,6 +64,9 @@ internal sealed partial class GesSchemaDocumentCheck
     // reports where no alternative holds, at the List where the depth runs out instead of at the union.
     private readonly Dictionary<Key, Failure> _deep = new();
 
+    // Why an alternative does not hold a value, for the error a union reports.
+    private readonly Dictionary<Key, Failure> _failures = new();
+
     // The value each bare name takes, with the values it replaced in the order they were given, so that an alternative that
     // fails takes them back; and the names each alternative that held gave, which a cached answer gives again.
     private readonly Dictionary<GesDocumentNode, GesDocumentNode> _names = new();
@@ -267,6 +270,7 @@ internal sealed partial class GesSchemaDocumentCheck
                     Revert(mark);
                     RevertNames(named);
                     if (failure.Code == GesSchemaRules.TooDeep) _deep[key] = failure;
+                    _failures[key] = failure;
                 }
 
                 _direct.RemoveRange(direct, _direct.Count - direct);
@@ -289,6 +293,17 @@ internal sealed partial class GesSchemaDocumentCheck
         // Data deeper than a recursive List's depth is reported where the depth runs out, not as a value no alternative holds.
         foreach (var alternative in alternatives)
             if (_deep.TryGetValue(KeyOf(alternative, value), out var deep)) throw deep;
+        // The alternative that got furthest into the value reports its own error at its own position and path: one that
+        // took the value's kind and failed inside it, the furthest first and, at the same place, the first written.
+        Failure? furthest = null;
+        foreach (var alternative in alternatives)
+        {
+            if (!_failures.TryGetValue(KeyOf(alternative, value), out var failure)) continue;
+            if (failure.Code == FieldType && failure.Offset == value.Start && failure.Path == _path) continue;
+            if (furthest is null || failure.Offset > furthest.Offset) furthest = failure;
+        }
+
+        if (furthest is not null) throw furthest;
         // A bare name no alternative reads keeps the error plain reading reports.
         if (value.Kind == GesDocumentNodeKind.Name) throw Pending(value);
         throw Fail(FieldType, value.Start);
@@ -386,6 +401,7 @@ internal sealed partial class GesSchemaDocumentCheck
             case GesSchemaTypeKind.Tag:
                 Require(value, value.Kind == GesDocumentNodeKind.Tag);
                 Rule(GesSchemaRules.Tag(type, value.Name), value.Start);
+                if (type.Anchor != GesSchemaAnchorKind.None) Anchored(type, value, value.Name);
                 break;
             case GesSchemaTypeKind.Text:
                 Require(value, value.Kind == GesDocumentNodeKind.Text);
@@ -458,7 +474,8 @@ internal sealed partial class GesSchemaDocumentCheck
         }
     }
 
-    // A bare name, which only a type that names something reads: a type, a message set, a signature or a Text with an anchor.
+    // A bare name, which only a type that names something reads: a type, a message set, a signature, or a Text or Tag with an
+    // anchor.
     private void Bare(GesResolvedType type, GesDocumentNode name)
     {
         switch (type.Kind)
@@ -491,6 +508,15 @@ internal sealed partial class GesSchemaDocumentCheck
                 var text = GesDocumentNode.Text(name.Name);
                 text.Start = name.Start;
                 Name(name, text);
+                Anchored(type, name, name.Name);
+                break;
+            case GesSchemaTypeKind.Tag when name.NameForm == GesDocumentNameForm.Word && type.Anchor != GesSchemaAnchorKind.None:
+                // A declared name written bare, `showHistory` for `#showHistory`.
+                if (name.Name.IndexOf('.') >= 0) throw Fail(FieldType, name.Start, detail: $"'{name.Name}' is no tag name");
+                Rule(GesSchemaRules.Tag(type, name.Name), name.Start);
+                var tag = GesDocumentNode.Tag(name.Name);
+                tag.Start = name.Start;
+                Name(name, tag);
                 Anchored(type, name, name.Name);
                 break;
             default:

@@ -1570,6 +1570,7 @@ sealed class GameEventScript.Api.GesSchemaType
   property System.String Anchor { get }
   property System.String Label { get }
   property System.String RelativeTo { get }
+  property System.String RelativeToEnclosing { get }
   property System.String TagSet { get }
   property System.String Union { get }
 enum GameEventScript.Api.GesSchemaTypeBound

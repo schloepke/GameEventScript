@@ -746,9 +746,9 @@ schema:
 
 ---
 
-## Test: a label on a named type
+## Test: a label on a named union
 
-The alternatives of a named type keep their own labels, so its use takes none.
+The alternatives of a named union keep their own labels, so its use takes none.
 
 ### Case description
 
@@ -769,6 +769,32 @@ schema:
     code: "schema.invalidUnion"
     line: 2
     column: 19
+```
+
+---
+
+## Test: a label on a named type of one alternative
+
+A named type of one alternative stands where its type does, so as a union alternative it takes a label like the type written in place.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: canonical-named-type-label
+schemaApi:
+  sources:
+    - "type :Path as :Text max 32\nschema :T as { v: number: :Number | path: :Path }\n"
+  root: "T"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema T\nfield v Number | Text max 32\n"
+  hash: "bea2777a844c15c8"
 ```
 
 ---
@@ -17144,7 +17170,7 @@ schema:
 
 ## Test: nested unions stay fast
 
-Without remembering what each alternative answered, this document would take minutes.
+Without remembering what each alternative answered, this document would take minutes. The innermost number breaks every alternative, which reports it where it stands.
 
 ### Case description
 
@@ -17165,9 +17191,40 @@ gesBlock: expect
 schema:
   document:
     error:
-      code: "document.fieldType"
+      code: "document.outOfRange"
       line: 2
-      column: 4
+      column: 104
+```
+
+---
+
+## Test: the error of the alternative that got furthest
+
+A List element that no alternative holds reports the error inside the node alternative, which took the Map, not
+`document.fieldType` at the element.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-union-furthest
+schemaApi:
+  sources:
+    - "schema :ViewState as { title: :Text max 8 }\nhandle @View of :ViewState with id :Number integer between 0 and 7\nschema :Node as {\n  label: :Text max 4\n  children: :List(view: @View | node: :Node) max 4 depth 3 optional\n}\n"
+  root: "Node"
+  document: ":Schema(:Node)\nlabel: 'a'\nchildren: [@View:1, [label: 'b', children: [[label: 'toolong']]]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.outOfRange"
+      line: 3
+      column: 53
 ```
 
 ---
@@ -30413,6 +30470,169 @@ schema:
 
 ---
 
+## Test: a path relative to an enclosing field of another name
+
+`relative to enclosing g` continues the nearest enclosing record's `g`, so every field of a node can continue the enclosing node's `path`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: relative-to-enclosing
+schemaApi:
+  sources:
+    - "schema :Row as { label: :Text max 16, cells: :List(:Cell) max 4 }\nschema :Cell as { text: :Text max 16 }\nschema :State as { rows: :List(:Row) max 4, title: :Text max 16 }\ntype :P as :Text max 32 path in source relative to enclosing path\nschema :View as { source: :Type schema, body: :Node }\nschema :Node as {\n  path: :P optional\n  at: :P optional\n  children: :List(:Node) max 4 depth 3 optional\n}\n"
+  root: "View"
+  bind: false
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema View\nfield source Type schema\nfield body Node\nschema Node\nfield path Text max 32 path in source relative to enclosing path optional\nfield at Text max 32 path in source relative to enclosing path optional\nfield children List(Node) max 4 depth 3 optional\n"
+  hash: "a0aa2915bb073193"
+```
+
+---
+
+## Test: an enclosing field of another anchor
+
+The enclosing field that `relative to enclosing` names is a path in the same anchor.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-relative-to-enclosing-other-anchor
+schemaApi:
+  sources:
+    - "schema :N as { at: :Text path in s relative to enclosing path }\nschema :V as { s: :Type schema, t: :Type schema, path: :Text path in t, n: :N }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidAnchor"
+    line: 1
+    column: 58
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a plain type as the source of paths
+
+A `:Type` anchor of any bound reads a handle's state or a schema's fields, whichever the value names, and a union of a `:Type` and a `:Handler in` alternative reads whichever the document holds.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: type-union-anchor
+schemaApi:
+  sources:
+    - "message Raised(message: :Text)\nmessages Events as (Raised)\nschema :V as {\n  source: type: :Type | event: :Handler in events\n  events: :HandlerSet optional\n  path: :Text max 32 path in source\n}\n"
+  root: "V"
+  bind: false
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema V\nfield source Type | Handler in events\nfield events HandlerSet optional\nfield path Text max 32 path in source\n"
+  hash: "3cbf99c3ddabf8cd"
+```
+
+---
+
+## Test: roots keyed by a Tag
+
+A root list may key its entries by an open Tag, and `:Tag … name in f` names such an entry.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: tag-roots
+schemaApi:
+  sources:
+    - "schema :Variable as { name: :Tag max 32 key, type: :Type }\nschema :V as {\n  source: :Type schema\n  state: :List(:Variable) max 8\n  path: :Text max 32 path in source with roots state optional\n  set: :Tag max 32 name in state optional\n  value: type at set optional\n}\n"
+  root: "V"
+  bind: false
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema V\nfield source Type schema\nfield state List(Variable) max 8\nfield path Text max 32 path in source with roots state optional\nfield set Tag max 32 name in state optional\nfield value type at set optional\nschema Variable\nfield name Tag max 32 key\nfield type Type\n"
+  hash: "57de59c64bbfb9ef"
+```
+
+---
+
+## Test: names of a keyed List without types
+
+`name in f` needs only a List of one schema with one key; its entries need no `:Type` field.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: name-in-keyed-list
+schemaApi:
+  sources:
+    - "schema :Color as { name: :Tag max 32 key, light: :Text max 16 }\nschema :Style as { name: :Text max 32 key, foreground: :Tag max 32 name in colors optional }\nschema :Theme as { colors: :List(:Color) max 64, styles: :List(:Style) max 16 }\n"
+  root: "Theme"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema Theme\nfield colors List(Color) max 64\nfield styles List(Style) max 16\nschema Color\nfield name Tag max 32 key\nfield light Text max 16\nschema Style\nfield name Text max 32 key\nfield foreground Tag max 32 name in colors optional\n"
+  hash: "92a5deff0da42f14"
+```
+
+---
+
+## Test: roots without types
+
+A path's roots need a `:Type` field, since a path continues in that type.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-roots-without-type
+schemaApi:
+  sources:
+    - "schema :E as { name: :Tag max 8 key }\nschema :V as { s: :Type schema, state: :List(:E) max 4, p: :Text path in s with roots state }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidRoot"
+    line: 2
+    column: 87
+    source: "schema0.gess"
+```
+
+---
+
 ## Test: a path as a key
 
 A dependent field is no key.
@@ -31249,6 +31469,174 @@ gesBlock: expect
 schema:
   document:
     ok: true
+```
+
+---
+
+## Test: a view of a handle type with Tag roots
+
+Paths continue the enclosing node's `path` whatever their field is called, a root list keyed by Tags declares `#showAll` that fields name bare, and a labelled named type holds a path.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-enclosing-view
+schemaApi:
+  sources:
+    - "schema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nschema :GeneratorState as { level: :Percentage, fault: :Fault optional, rows: :List(:Row) max 4 }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage FaultRaised(message: :Text, code: :Number)\nmessages GeneratorEvents as (FaultRaised)\ntype :UI_Path as :Text max 128 path in source with roots state relative to enclosing path\ntype :UI_Value as number: :Number | path: :UI_Path\nschema :UI_View as {\n  source: type: :Type | event: :Handler in events\n  events: :HandlerSet optional\n  state: :List(:UI_Variable) max 8 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :UI_Path optional\n  at: :UI_Path optional\n  size: :UI_Value optional\n  set: :Tag max 32 name in state optional\n  value: type at set optional\n  children: :List(:UI_Node) max 8 depth 4 optional\n}\nschema :UI_Color as { name: :Tag max 32 key, light: :Text max 16 }\nschema :UI_Style as { name: :Tag max 32 key, foreground: :Tag max 32 name in colors optional }\nschema :UI_Theme as { colors: :List(:UI_Color) max 8, styles: :List(:UI_Style) max 8 }\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nstate: [[name: #showAll, type: :Boolean, initial: false]]\nbody: [\n  path: rows\n  set: showAll\n  value: true\n  children: [[path: label, at: value, size: label], [at: label, set: #showAll]]\n]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a path that does not continue the enclosing path
+
+A child's field reads below its parent's `path`, not at the source.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-enclosing-unknown
+schemaApi:
+  sources:
+    - "schema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nschema :GeneratorState as { level: :Percentage, fault: :Fault optional, rows: :List(:Row) max 4 }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage FaultRaised(message: :Text, code: :Number)\nmessages GeneratorEvents as (FaultRaised)\ntype :UI_Path as :Text max 128 path in source with roots state relative to enclosing path\ntype :UI_Value as number: :Number | path: :UI_Path\nschema :UI_View as {\n  source: type: :Type | event: :Handler in events\n  events: :HandlerSet optional\n  state: :List(:UI_Variable) max 8 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :UI_Path optional\n  at: :UI_Path optional\n  size: :UI_Value optional\n  set: :Tag max 32 name in state optional\n  value: type at set optional\n  children: :List(:UI_Node) max 8 depth 4 optional\n}\nschema :UI_Color as { name: :Tag max 32 key, light: :Text max 16 }\nschema :UI_Style as { name: :Tag max 32 key, foreground: :Tag max 32 name in colors optional }\nschema :UI_Theme as { colors: :List(:UI_Color) max 8, styles: :List(:UI_Style) max 8 }\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nbody: [path: rows, children: [[at: fault.text]]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 3
+      column: 36
+```
+
+---
+
+## Test: a Tag that the root list does not declare
+
+A bare Tag names an entry of its keyed List.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-tag-name-unknown
+schemaApi:
+  sources:
+    - "schema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nschema :GeneratorState as { level: :Percentage, fault: :Fault optional, rows: :List(:Row) max 4 }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage FaultRaised(message: :Text, code: :Number)\nmessages GeneratorEvents as (FaultRaised)\ntype :UI_Path as :Text max 128 path in source with roots state relative to enclosing path\ntype :UI_Value as number: :Number | path: :UI_Path\nschema :UI_View as {\n  source: type: :Type | event: :Handler in events\n  events: :HandlerSet optional\n  state: :List(:UI_Variable) max 8 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :UI_Path optional\n  at: :UI_Path optional\n  size: :UI_Value optional\n  set: :Tag max 32 name in state optional\n  value: type at set optional\n  children: :List(:UI_Node) max 8 depth 4 optional\n}\nschema :UI_Color as { name: :Tag max 32 key, light: :Text max 16 }\nschema :UI_Style as { name: :Tag max 32 key, foreground: :Tag max 32 name in colors optional }\nschema :UI_Theme as { colors: :List(:UI_Color) max 8, styles: :List(:UI_Style) max 8 }\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nstate: [[name: #showAll, type: :Boolean]]\nbody: [set: showMore]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 4
+      column: 13
+```
+
+---
+
+## Test: an event and a schema as the source
+
+A union anchor reads the parameters of the handler or the fields of the schema the document holds.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-union-source
+schemaApi:
+  sources:
+    - "schema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nschema :GeneratorState as { level: :Percentage, fault: :Fault optional, rows: :List(:Row) max 4 }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage FaultRaised(message: :Text, code: :Number)\nmessages GeneratorEvents as (FaultRaised)\ntype :UI_Path as :Text max 128 path in source with roots state relative to enclosing path\ntype :UI_Value as number: :Number | path: :UI_Path\nschema :UI_View as {\n  source: type: :Type | event: :Handler in events\n  events: :HandlerSet optional\n  state: :List(:UI_Variable) max 8 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :UI_Path optional\n  at: :UI_Path optional\n  size: :UI_Value optional\n  set: :Tag max 32 name in state optional\n  value: type at set optional\n  children: :List(:UI_Node) max 8 depth 4 optional\n}\nschema :UI_Color as { name: :Tag max 32 key, light: :Text max 16 }\nschema :UI_Style as { name: :Tag max 32 key, foreground: :Tag max 32 name in colors optional }\nschema :UI_Theme as { colors: :List(:UI_Color) max 8, styles: :List(:UI_Style) max 8 }\n"
+  document: ":Schema(:UI_View)\nsource: FaultRaised(message, code)\nevents: GeneratorEvents\nbody: [path: message, children: [[at: code]]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 4
+      column: 39
+```
+
+---
+
+## Test: a schema as the source
+
+A plain `:Type` anchor holding a schema reads its fields.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-schema-source
+schemaApi:
+  sources:
+    - "schema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nschema :GeneratorState as { level: :Percentage, fault: :Fault optional, rows: :List(:Row) max 4 }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage FaultRaised(message: :Text, code: :Number)\nmessages GeneratorEvents as (FaultRaised)\ntype :UI_Path as :Text max 128 path in source with roots state relative to enclosing path\ntype :UI_Value as number: :Number | path: :UI_Path\nschema :UI_View as {\n  source: type: :Type | event: :Handler in events\n  events: :HandlerSet optional\n  state: :List(:UI_Variable) max 8 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :UI_Path optional\n  at: :UI_Path optional\n  size: :UI_Value optional\n  set: :Tag max 32 name in state optional\n  value: type at set optional\n  children: :List(:UI_Node) max 8 depth 4 optional\n}\nschema :UI_Color as { name: :Tag max 32 key, light: :Text max 16 }\nschema :UI_Style as { name: :Tag max 32 key, foreground: :Tag max 32 name in colors optional }\nschema :UI_Theme as { colors: :List(:UI_Color) max 8, styles: :List(:UI_Style) max 8 }\n"
+  document: ":Schema(:UI_View)\nsource: :Fault\nbody: [path: text, size: code]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a theme naming its own entries
+
+`name in` a keyed List without types names one of its keys, bare or as a Tag.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-theme-names
+schemaApi:
+  sources:
+    - "schema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nschema :GeneratorState as { level: :Percentage, fault: :Fault optional, rows: :List(:Row) max 4 }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage FaultRaised(message: :Text, code: :Number)\nmessages GeneratorEvents as (FaultRaised)\ntype :UI_Path as :Text max 128 path in source with roots state relative to enclosing path\ntype :UI_Value as number: :Number | path: :UI_Path\nschema :UI_View as {\n  source: type: :Type | event: :Handler in events\n  events: :HandlerSet optional\n  state: :List(:UI_Variable) max 8 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :UI_Path optional\n  at: :UI_Path optional\n  size: :UI_Value optional\n  set: :Tag max 32 name in state optional\n  value: type at set optional\n  children: :List(:UI_Node) max 8 depth 4 optional\n}\nschema :UI_Color as { name: :Tag max 32 key, light: :Text max 16 }\nschema :UI_Style as { name: :Tag max 32 key, foreground: :Tag max 32 name in colors optional }\nschema :UI_Theme as { colors: :List(:UI_Color) max 8, styles: :List(:UI_Style) max 8 }\n"
+  document: ":Schema(:UI_Theme)\ncolors: [[name: #accent, light: 'blue']]\nstyles: [[name: #title, foreground: accent], [name: #body, foreground: #accent], [name: #note, foreground: other]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 3
+      column: 108
 ```
 
 ---

@@ -501,6 +501,8 @@ internal partial class GesVirtualMachine
                 return left.IsTrue.CompareTo(right.IsTrue);
             case GesBytecodeTypeKind.Type when left.ObjectValue is GesTypeReference leftType && right.ObjectValue is GesTypeReference rightType:
                 return Math.Sign(GesText.CompareScalarOrdinal(leftType.Text, rightType.Text));
+            case GesBytecodeTypeKind.HandlerSet when left.ObjectValue is GesHandlerSetValue leftSet && right.ObjectValue is GesHandlerSetValue rightSet:
+                return Math.Sign(GesHandlerSetValue.Compare(leftSet, rightSet));
             case Bytes when right.Kind is Bytes && left.ObjectValue is byte[] leftBytes && right.ObjectValue is byte[] rightBytes:
                 return Math.Sign(leftBytes.AsSpan().SequenceCompareTo(rightBytes));
             case Dice when right.Kind is Dice && left.ObjectValue is int[] leftDice && right.ObjectValue is int[] rightDice:

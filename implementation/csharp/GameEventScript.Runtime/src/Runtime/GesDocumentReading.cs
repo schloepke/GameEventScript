@@ -154,6 +154,12 @@ internal static class GesDocumentReading
             case GesDocumentNodeKind.Message: return new GesLiteralNode("@message:" + node.Name, node.Labels, Values(node.Children), null, node.Offset).Value;
             case GesDocumentNodeKind.Handler: return GesValue.GesHandler(GesMessageSignature.Create(node.Name, node.Labels));
             case GesDocumentNodeKind.TypeValue: return GesValue.GesType(GesTypeReference.Parse(node.Name));
+            case GesDocumentNodeKind.HandlerSet:
+            {
+                var signatures = new GesMessageSignature[node.Children.Length];
+                for (var i = 0; i < signatures.Length; i++) signatures[i] = GesMessageSignature.Create(node.Children[i].Name, node.Children[i].Labels);
+                return GesValue.GesHandlerSet(signatures);
+            }
             // A store replaces every reference by its handle before a value is built.
             default: throw new InvalidOperationException($"A {node.Kind} node has no value.");
         }

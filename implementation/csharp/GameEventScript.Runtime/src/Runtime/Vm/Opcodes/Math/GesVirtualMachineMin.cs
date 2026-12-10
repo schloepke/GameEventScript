@@ -247,6 +247,9 @@ internal partial class GesVirtualMachine
             case GesBytecodeTypeKind.Type when a.ObjectValue is GesTypeReference leftType && b.ObjectValue is GesTypeReference rightType:
                 comparison = GesText.CompareScalarOrdinal(rightType.Text, leftType.Text);
                 break;
+            case GesBytecodeTypeKind.HandlerSet when a.ObjectValue is GesHandlerSetValue leftSet && b.ObjectValue is GesHandlerSetValue rightSet:
+                comparison = GesHandlerSetValue.Compare(rightSet, leftSet);
+                break;
             case GesBytecodeTypeKind.Boolean when b.Kind is GesBytecodeTypeKind.Boolean:
                 comparison = b.IsTrue.CompareTo(a.IsTrue);
                 break;

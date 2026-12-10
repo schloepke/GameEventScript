@@ -325,7 +325,7 @@
         return take().text
     }
 
-    static let builtinTypeNames: Set<String> = ["Nothing", "Number", "Boolean", "Percentage", "Vector", "Point", "Series", "Tag", "Text", "List", "Range", "Message", "Handler", "Type", "Map", "Dice", "Bytes", "Record"]
+    static let builtinTypeNames: Set<String> = ["Nothing", "Number", "Boolean", "Percentage", "Vector", "Point", "Series", "Tag", "Text", "List", "Range", "Message", "Handler", "HandlerSet", "Type", "Map", "Dice", "Bytes", "Record"]
 
     static let quantityUnitKinds: Set<GesTokenKind> = [.identifier, .message, .operatorDivide, .operatorMultiply, .operatorPower, .superscriptInteger, .float]
 
@@ -357,7 +357,7 @@
         let typeToken = take()
         var name = String(typeToken.text.dropFirst())
         if name == "Numeric" { throw failure("The numeric type helper is a keyword; use numeric without ':'.", typeToken) }
-        if Self.builtinTypeNames.contains(name) { name = name.lowercased() }
+        if Self.builtinTypeNames.contains(name) { name = GesLiteralForms.formName(name) }
         // Uppercase unit symbols such as N or Hz read as message-name tokens.
         if name == "Quantity", currentKind == .leftParen, peek().isWord || peekKind() == .identifier || peekKind() == .message, quantityUnitAhead() {
             advance()

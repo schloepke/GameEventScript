@@ -714,6 +714,8 @@ public enum GesBytecodeTypeKind: UInt16, Sendable, CaseIterable {
     case `handle` = 0x12
     /// Type value: a reference to a built-in, custom or handle type.
     case `type` = 0x13
+    /// Handler set value: distinct message signatures in their given order.
+    case `handlerSet` = 0x14
     /// Ordered immutable value collection.
     case `list` = 0x20
     /// Descending Int32 dice rolls.

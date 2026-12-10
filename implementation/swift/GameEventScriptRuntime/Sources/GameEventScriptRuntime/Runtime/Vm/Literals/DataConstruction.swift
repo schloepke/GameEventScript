@@ -16,6 +16,7 @@ enum GesDataConstruction {
     // Positions come from GesLiteralForms, resolved once per constant type/label list.
     static func create<Output: GesValueOutput>(_ type: String, positions: [Int], _ arguments: [GesValue], _ context: GesContext?, sink: Output) throws -> Output.Result {
         guard arguments.count == positions.count else { return sink.nothing }
+        if type == "handlerSet" { return handlerSet(arguments.count, { arguments[$0] }, sink: sink) }
         var slots = (GesValue.nothing, GesValue.nothing, GesValue.nothing)
         for (index, position) in positions.enumerated() { place(arguments[index], at: position, in: &slots) }
         if positions == [1] { return utf8(type, slots.1, sink: sink) }
@@ -26,10 +27,23 @@ enum GesDataConstruction {
     static func create<Output: GesValueOutput>(_ type: String, positions: [Int], registers list: UInt16, _ state: GesVirtualMachine, _ context: GesContext, sink: Output) throws -> Output.Result {
         let registers = state.list(list)
         guard registers.count == positions.count else { return sink.nothing }
+        if type == "handlerSet" { return handlerSet(registers.count, { state.value(Int(registers[$0])) }, sink: sink) }
         var slots = (GesValue.nothing, GesValue.nothing, GesValue.nothing)
         for (index, position) in positions.enumerated() { place(state.value(Int(registers[index])), at: position, in: &slots) }
         if positions == [1] { return utf8(type, slots.1, sink: sink) }
         return try create(type, count: registers.count, slots, context, sink: sink)
+    }
+
+    // `:HandlerSet(...)`: distinct Handlers in their order; another value or a repeated signature gives nothing.
+    private static func handlerSet<Output: GesValueOutput>(_ count: Int, _ argument: (Int) -> GesValue, sink: Output) -> Output.Result {
+        var signatures: [GesMessageSignature] = []
+        signatures.reserveCapacity(count)
+        for index in 0..<count {
+            guard let signature = argument(index).signatureValue else { return sink.nothing }
+            signatures.append(signature)
+        }
+        guard let set = GesHandlerSetValue.make(signatures) else { return sink.nothing }
+        return sink.copy(.handlerSet(set))
     }
 
     // `utf8:` converts between Text and its UTF-8 Bytes; invalid UTF-8 and other kinds give nothing. Only Text and Bytes

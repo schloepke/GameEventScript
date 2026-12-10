@@ -52,6 +52,8 @@ enum GesComparison {
         if let av = a.handleValue, let bv = b.handleValue { return GesHandle.compare(av, bv).signum() }
         // Type values order by their canonical text, compared by Unicode scalars.
         if let av = a.typeReference, let bv = b.typeReference { return GesText.scalarEqual(av.text, bv.text) ? 0 : GesText.scalarLess(av.text, bv.text) ? -1 : 1 }
+        // Handler sets order by their canonical text, compared by Unicode scalars.
+        if let av = a.handlerSetPayload, let bv = b.handlerSetPayload { return GesHandlerSetValue.compare(av, bv) }
         return 0
     }
 
@@ -72,6 +74,7 @@ enum GesComparison {
                 switch value.kind {
                 case .integerRange, .floatRange: 10
                 case .type: 19
+                case .handlerSet: 20
                 case .series: 49
                 case .record, .external: 255
                 default: 0

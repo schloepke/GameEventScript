@@ -1897,6 +1897,70 @@ document:
 
 ---
 
+## Test: Handler sets read and print
+
+`:HandlerSet(...)` holds handler signatures in their order, each written as in `:Handler(...)`.
+
+### Case description
+
+```yaml
+gesBlock: "case"
+id: "handler-sets"
+kind: "documentApi"
+level: "atomic"
+documentApi:
+  text: "actions: :HandlerSet(SetLevel(level),\n  Stop())\nnone: :HandlerSet()"
+  print: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+document:
+  value:
+    type: ":Map"
+    entries:
+      - key: "actions"
+        value:
+          type: ":HandlerSet"
+          value: ":HandlerSet(SetLevel(level), Stop())"
+      - key: "none"
+        value:
+          type: ":HandlerSet"
+          value: ":HandlerSet()"
+```
+
+---
+
+## Test: A repeated handler set signature is a duplicate key
+
+A signature may stand in a handler set once; the repeated one is `document.duplicateKey`.
+
+### Case description
+
+```yaml
+gesBlock: "case"
+id: "handler-set-repeated"
+kind: "documentApi"
+level: "atomic"
+documentApi:
+  text: "a: :HandlerSet(Stop(), Go(x), Stop())"
+```
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+document:
+  error:
+    code: "duplicateKey"
+    line: 1
+    column: 31
+```
+
+---
+
 ## Test: A Bytes item above 255 is an invalid literal
 
 Each item of `:Bytes[…]` is an integer literal from 0 to 255.

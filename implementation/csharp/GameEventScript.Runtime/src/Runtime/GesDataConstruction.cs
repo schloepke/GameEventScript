@@ -28,6 +28,19 @@ internal static class GesDataConstruction
     {
         if (arguments.Length != positions.Length)
             return default;
+        // `:HandlerSet(...)`: distinct Handlers in their order; another value or a repeated signature gives nothing.
+        if (type == "handlerSet")
+        {
+            var signatures = new GesMessageSignature[arguments.Length];
+            for (var i = 0; i < arguments.Length; i++)
+            {
+                if (arguments[i].Kind != Handler || arguments[i].ObjectValue is not GesMessageSignature signature) return default;
+                signatures[i] = signature;
+            }
+
+            return GesHandlerSetValue.FromOwned(signatures) is { } set ? GesValue.GesHandlerSet(set) : default;
+        }
+
         var values = new GesValue[Math.Max(3, arguments.Length)];
         for (var i = 0; i < arguments.Length; i++)
             values[positions[i]] = arguments[i];

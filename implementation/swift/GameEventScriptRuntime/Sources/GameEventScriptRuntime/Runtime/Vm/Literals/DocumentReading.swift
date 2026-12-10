@@ -109,6 +109,14 @@ struct GesDocumentReading {
         case .message(let name, let labels, let arguments, let offset): return literal("@message:" + name, labels, arguments, offset: offset)
         case .handler(let name, let labels): return (try? .handler(GesMessageSignature(name: name, parameters: labels))) ?? .nothing
         case .typeValue(let reference): return (try? GesTypeReference(parsing: reference)).map { .type($0) } ?? .nothing
+        case .handlerSet(let handlers):
+            // The reader rejects a repeated signature, so only an invalid name or label makes this nothing.
+            var signatures: [GesMessageSignature] = []
+            for case .handler(let name, let labels) in handlers {
+                guard let signature = try? GesMessageSignature(name: name, parameters: labels) else { return .nothing }
+                signatures.append(signature)
+            }
+            return GesHandlerSetValue.make(signatures).map { .handlerSet($0) } ?? .nothing
         // A store replaces every reference by its handle before a value is built.
         case .reference: preconditionFailure("A reference node has no value.")
         }

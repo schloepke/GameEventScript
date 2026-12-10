@@ -44,8 +44,8 @@ enum GesSelectionOrder {
         }
 
         if tieRank(a) != tieRank(b) { return tieRank(a) < tieRank(b) ? -1 : 1 }
-        // A type value orders against the other kinds of its rank by kind identifier, as in C#.
-        if (a.kind == .type) != (b.kind == .type) { return a.valueKind.rawValue < b.valueKind.rawValue ? -1 : 1 }
+        // A type value or handler set orders against the other kinds of its rank by kind identifier, as in C#.
+        if a.kind != b.kind && (a.kind == .type || a.kind == .handlerSet || b.kind == .type || b.kind == .handlerSet) { return a.valueKind.rawValue < b.valueKind.rawValue ? -1 : 1 }
         if a.spatialValue != nil && a.kind == b.kind && a.unit != b.unit { return unit(a.unit) < unit(b.unit) ? -1 : 1 }
         return GesComparison.order(a, b) ?? 0
     }

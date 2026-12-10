@@ -146,6 +146,14 @@ and ANSI text preservation.
 ```
 
 ```highlight
+{"name":"handler sets","language":"ges","source":"let actions be :HandlerSet(SetLevel(level), Stop())","expect":[{"text":":HandlerSet","kind":"type"},{"text":"SetLevel","kind":"message"},{"text":"Stop","kind":"message"}]}
+```
+
+```highlight
+{"name":"document handler sets","language":"gesd","source":"actions: :HandlerSet(SetLevel(level), Stop())\n","expect":[{"text":":HandlerSet","kind":"type"},{"text":"SetLevel","kind":"message"},{"text":"level","kind":"identifier"},{"text":"Stop","kind":"message"}],"diagnostics":[]}
+```
+
+```highlight
 {"name":"strict literal parsing","language":"ges","source":"let a be parse strict input\nlet b be parse input\nlet strict be 1","expect":[{"text":"parse","occurrence":0,"kind":"keyword"},{"text":"strict","occurrence":0,"kind":"keyword"},{"text":"input","occurrence":0,"kind":"identifier"},{"text":"parse","occurrence":1,"kind":"keyword"},{"text":"strict","occurrence":1,"kind":"identifier"}]}
 ```
 

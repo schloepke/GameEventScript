@@ -111,6 +111,7 @@ internal static class GesText
         "Message" => "message",
         "Handler" => "handler",
         "Type" => "type",
+        "HandlerSet" => "handlerSet",
         "Tag" => "tag",
         "Text" => "text",
         "List" => "list",

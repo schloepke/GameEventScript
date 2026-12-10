@@ -23,6 +23,9 @@ internal partial class GesVirtualMachine
             case Dice when source.ObjectValue is int[] dice:
                 SetInteger(destinationRegister, dice.Length);
                 return;
+            case GesBytecodeTypeKind.HandlerSet when source.ObjectValue is GesHandlerSetValue set:
+                SetInteger(destinationRegister, set.Count);
+                return;
             case Bytes when source.ObjectValue is byte[] bytes:
                 SetInteger(destinationRegister, bytes.Length);
                 return;

@@ -2211,7 +2211,7 @@ internal static partial class GesCompiler
                 );
                 return;
             }
-            if (constructor.TypeName == "record" || constructor.TypeName is "number" or "range" or "series" or "message" or "nothing" or "percentage" or "boolean" or "text" or "tag" or "list" or "map" or "dice" or "bytes" or "handler" &&
+            if (constructor.TypeName is "record" or "handlerSet" || constructor.TypeName is "number" or "range" or "series" or "message" or "nothing" or "percentage" or "boolean" or "text" or "tag" or "list" or "map" or "dice" or "bytes" or "handler" &&
                 (constructor.Arguments.Count != 1 || constructor.Arguments[0].Label is not null || constructor.TypeName == "series"))
             {
                 var inputs = EmitArgumentExpressionRegisters(constructor.Arguments, context, state);
@@ -2565,6 +2565,7 @@ internal static partial class GesCompiler
                 "message" => GesBytecodeTypeKind.Message,
                 "handler" => GesBytecodeTypeKind.Handler,
                 "type" => GesBytecodeTypeKind.Type,
+                "handlerSet" => GesBytecodeTypeKind.HandlerSet,
                 "map" => GesBytecodeTypeKind.Map,
                 "dice" => GesBytecodeTypeKind.Dice,
                 "bytes" => GesBytecodeTypeKind.Bytes,

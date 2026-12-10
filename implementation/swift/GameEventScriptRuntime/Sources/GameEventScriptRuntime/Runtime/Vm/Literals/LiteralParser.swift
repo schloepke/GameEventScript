@@ -148,6 +148,7 @@ struct GesLiteralParser {
         if depth >= 64 { return setLimit("MaxLiteralDepth") }
         guard let head = typedHead(formStart) else { return nil }
         if head.constructor == nil && head.type == "type" { return typeValueForm() }
+        if head.constructor == nil && head.type == "handlerSet" { return handlerSetForm() }
         switch head.form {
         case .data: return typedArguments(depth: depth + 1, head, formStart: formStart)
         case .handler: return handlerForm()
@@ -167,7 +168,7 @@ struct GesLiteralParser {
     private mutating func typedHead(_ formStart: Int) -> TypedHead? {
         position += 1
         guard let name = name(), GesNames.type(name) else { return nil }
-        let type = name.lowercased()
+        let type = GesLiteralForms.formName(name)
         let builtin = GesLiteralForms.isBuiltinName(name)
         let constructor = builtin ? nil : state?.linked?.recordsByName[name]
         if !builtin && constructor == nil { return nil }
@@ -255,6 +256,29 @@ struct GesLiteralParser {
     }
 
     private mutating func handlerForm() -> GesValue? {
+        guard let signature = signature() else { return nil }
+        whitespace()
+        return closeMessage(.handler(signature))
+    }
+
+    // `:HandlerSet(Name(labels), ...)`: distinct signatures; a repeated one makes the form no literal.
+    private mutating func handlerSetForm() -> GesValue? {
+        var signatures: [GesMessageSignature] = []
+        if !consume(41) {
+            while position < bytes.count {
+                if !item() { return nil }
+                guard let signature = signature() else { return nil }
+                signatures.append(signature)
+                let next = separator(41)
+                if next < 0 { return nil }
+                if next > 0 { break }
+            }
+        }
+        return GesHandlerSetValue.make(signatures).map { .handlerSet($0) }
+    }
+
+    // A signature `Name(label, _)` of a Handler or handler set; the caller closes the form.
+    private mutating func signature() -> GesMessageSignature? {
         guard let name = messageHead() else { return nil }
         var labels: [String] = []
         // Labels are checked through a set: a form may hold up to the literal item limit of them.
@@ -271,9 +295,7 @@ struct GesLiteralParser {
                 if next > 0 { break }
             }
         }
-        whitespace()
-        guard let signature = try? GesMessageSignature(name: name, parameters: labels) else { return nil }
-        return closeMessage(.handler(signature))
+        return try? GesMessageSignature(name: name, parameters: labels)
     }
 
     // The `Name(arguments)` of a Message form, before optional tags.

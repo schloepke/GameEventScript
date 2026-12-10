@@ -298,6 +298,10 @@ public enum GesBytecodeTypeKind : byte
     /// Type value: a reference to a built-in, custom or handle type.
     /// </summary>
     Type = 0x13,
+    /// <summary>
+    /// Handler set value: distinct message signatures in their given order.
+    /// </summary>
+    HandlerSet = 0x14,
 
     /// <summary>
     /// Ordered immutable value collection.

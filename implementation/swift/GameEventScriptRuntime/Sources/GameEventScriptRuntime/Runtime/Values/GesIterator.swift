@@ -27,6 +27,7 @@ class GesIterator: GesValue.Payload {
         case .list: return GesListIterator(source.listValue!)
         case .dice: return GesIntIterator(source.diceRolls!)
         case .bytes: return GesBytesIterator(source.bytesValue!)
+        case .handlerSet: return GesHandlerSetIterator(source.handlerSetPayload!.signatures)
         case .map, .record: return GesMapValueIterator(source.asMap!)
         case .vector, .point: return GesTripletIterator(x: source.x, y: source.y, z: source.z)
         case .text, .tag: return GesStringIterator(source.textValue!)
@@ -186,6 +187,41 @@ final class GesMapValueIterator: GesIterator {
 }
 
 /// Yields each byte as an Int64 number from 0 to 255.
+// Yields each signature of a handler set as a Handler, in the set's order.
+final class GesHandlerSetIterator: GesIterator {
+    private var signatures: [GesMessageSignature]
+    private var index = 0
+
+    init(_ signatures: [GesMessageSignature]) {
+        self.signatures = signatures
+        super.init(patternSequence: false, integerRange: false)
+    }
+
+    override func next() -> GesValue? {
+        guard !exhausted, index < signatures.count else {
+            exhausted = true
+            return nil
+        }
+        defer { index += 1 }
+        return .handler(signatures[index])
+    }
+
+    override func next(into output: GesRegisterOutput) -> Bool {
+        guard !exhausted, index < signatures.count else {
+            exhausted = true
+            return false
+        }
+        output.handler(signatures[index])
+        index += 1
+        return true
+    }
+
+    override func close() {
+        super.close()
+        signatures = []
+    }
+}
+
 final class GesBytesIterator: GesIterator {
     private var values: [UInt8]
     private var index = 0

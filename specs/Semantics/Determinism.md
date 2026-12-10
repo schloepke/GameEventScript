@@ -244,7 +244,7 @@ The script operators `=` and `<>` use script equality:
 - Vector and point require the same kind and unit. Handlers require the same
   signature. Series require the same signature and offset. Ranges require the
   same representation and bounds/step. Type values require the same canonical
-  text (*Since: Unreleased*).
+  text, handler sets the same signatures in the same order (*Since: Unreleased*).
 - Lists, maps, records, and message arguments use structural value equality for
   their nested values. Structural equality requires the same value kind and
   unit; it does not apply top-level numeric coercion or the two-ULP tolerance.
@@ -299,8 +299,9 @@ values have no finer ordering, their comparison is equal and stable source
 order is retained. Bytes order lexicographically by unsigned byte, and a
 shorter prefix comes first. **Since: Unreleased:** handles take rank 8 and order
 among themselves by the [handle key order](../Language.md#handles).
-**Since: Unreleased:** [type values](../Language.md#type-values) take rank 8 and order
-among themselves by their canonical text in Unicode scalar order.
+**Since: Unreleased:** [type values](../Language.md#type-values) and
+[handler sets](../Language.md#handler-sets) take rank 8 and order among themselves by their
+canonical text in Unicode scalar order.
 
 ### Highest/lowest slicing
 
@@ -320,7 +321,7 @@ Boolean and Dice participate through their numeric views. Otherwise use:
 | 4 | vector |
 | 5 | point |
 | 7 | series |
-| 8 | range, then type values |
+| 8 | range, then type values, then handler sets |
 | 9 | message |
 | 10 | handler |
 | 11 | list |
@@ -331,8 +332,8 @@ Within rank 1, a Tag follows Boolean, Number and Percentage but precedes Dice;
 numeric-to-numeric comparison still takes precedence. Within rank 12, a Map
 precedes a custom value. Text/Tag pairs of the same kind compare by Unicode
 scalars; vectors/points of the same kind compare units first, then coordinates
-lexicographically; Bytes compare as in the sort order; type values compare by their canonical text
-in Unicode scalar order (*Since: Unreleased*). Other same-rank pairs have no finer ordering.
+lexicographically; Bytes compare as in the sort order; type values and handler sets compare by their
+canonical text in Unicode scalar order (*Since: Unreleased*). Other same-rank pairs have no finer ordering.
 
 Equal candidates retain source order. `take highest/lowest` selects successive
 extrema in that stable order; `drop highest/lowest` removes those candidates and

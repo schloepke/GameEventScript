@@ -640,7 +640,7 @@ extension GesCompiler {
 
     func constructor(_ type: String, _ arguments: [GesArgument], _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {
         if Self.splitTypes.contains(type) { return try splitText(arguments, d, r, scope) }
-        if type == "record" || type == "series" || Self.dataTypes.contains(type) && (arguments.count != 1 || arguments[0].label != "_") { return try constructData(type, arguments, d, r, scope) }
+        if type == "record" || type == "series" || type == "handlerSet" || Self.dataTypes.contains(type) && (arguments.count != 1 || arguments[0].label != "_") { return try constructData(type, arguments, d, r, scope) }
         if type == "vector" || type == "point" { return try spatial(type, arguments, d, r, scope) }
         if let record = records[type] { return try recordConstructor(type, record, arguments, d, r, scope) }
         if type.first?.isUppercase == true, let external = try catalog?.resolve(type) { return try externalConstructor(type, external, arguments, d, r, scope) }

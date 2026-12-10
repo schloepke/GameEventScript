@@ -424,8 +424,8 @@ Opcode values are grouped in aligned operation-family blocks. Every family
 starts at a `0x_0` boundary, and larger families may span multiple 16-value
 pages. The VM still dispatches directly on the full opcode byte; the high nibble
 is a portable layout convention and may be used by validators, dumpers, or
-decoders. Each group owns exactly one reserved tail range at the end of
-the group; reserved opcode pages are not modeled as separate groups. The defined
+decoders. Each group owns at most one reserved tail range at the end of
+the group, and Group 1 has none left; reserved opcode pages are not modeled as separate groups. The defined
 groups are:
 
 ```text
@@ -433,7 +433,7 @@ groups are:
 0x10 Group 1 continuation: emit/publish operations, casts, checks, move, access, handler binding
 0x20 Group 1 type checks, loads, argument staging, value creation
 0x30 Group 1 argument staging and value creation continuation
-0x40 Group 1 record/external type construction, presence helpers, store reads, reserved tail 0x4E..0x4F
+0x40 Group 1 record/external type construction, presence helpers, store reads, type values
 0x50 Group 2: boolean algebra, comparison, math
 0x60 Group 2 math/random/series continuation and numeric intrinsics
 0x70 Group 2 numeric/degree intrinsics and trigonometry
@@ -442,16 +442,16 @@ groups are:
 0xA0 Group 3: collection slicing, text/collection operators, map projections
 0xB0 Group 3 membership, collection algebra, map projections, element terminals
 0xC0 Group 3 iterators, aggregations, weighted terminals, collect terminals
-0xD0 Group 3 generated collection/order/group/distinct builders, pattern operators, literal parsing, result-bearing sends, Cartesian, named timers, transactions, deferred sends, subscriptions, reserved tail 0xF2..0xFF
+0xD0 Group 3 generated collection/order/group/distinct builders, pattern operators, literal parsing, result-bearing sends, Cartesian, named timers, transactions, deferred sends, subscriptions, signature checks, reserved tail 0xF3..0xFF
 ```
 
-The exhaustive [canonical opcode field map](#canonical-opcode-field-map) in this document lists every defined opcode as its own row, and every group ends with one `reserved` row for its unused tail range.
+The exhaustive [canonical opcode field map](#canonical-opcode-field-map) in this document lists every defined opcode as its own row, and every group with an unused tail range ends with one `reserved` row for it.
 
 ### Experimental opcode reservation
 
 `0xF8..0xFF` (eight values) is reserved exclusively for local experimental
 opcodes, within the reserved tail of Group 3. It must not be allocated to
-permanent standard opcodes. `0xF2..0xF7` remains available for future standard
+permanent standard opcodes. `0xF3..0xF7` remains available for future standard
 allocations.
 
 This reservation defines no executable instructions or operand layouts.
@@ -671,6 +671,11 @@ Handles are kind `0x12` (*Since: Unreleased*); it is no `Cast` or `CheckType` op
 handle types are checked by name with `CheckCustomType`.
 Type values are kind `0x13` (*Since: Unreleased*); `Cast :Type` keeps a type value and
 writes `nothing` for every other value, and `CheckType :Type` tests the kind.
+Handler sets are kind `0x14` (*Since: Unreleased*), with `Cast` and `CheckType` alike.
+`ConstructData` with the type name `handlerSet` builds a [handler set](Language.md#handler-sets)
+from any number of unlabeled arguments (`_` labels), so this form alone is not bound by
+the three-parameter maximum of the other forms; `Contains`, `Count` and `IteratorCreate`
+accept a handler set.
 `TypeOf` writes the [runtime type](Language.md#type-values) of `X`: a type value, the
 signature of a Message as a Handler, or `nothing` for `nothing`. `CheckSignature`
 writes whether `X` is a Message or a Handler whose name and ordered labels equal the

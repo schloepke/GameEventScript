@@ -720,7 +720,7 @@
           }
         },
         {
-          "match": ":(?:Nothing|Text|Boolean|Number|Percentage|Vector|Point|Series|Range|Message|Handler|Type|Tag|List|Map|Dice|Bytes|Record)(?=$|[^A-Za-z0-9_])",
+          "match": ":(?:Nothing|Text|Boolean|Number|Percentage|Vector|Point|Series|Range|Message|Handler|HandlerSet|Type|Tag|List|Map|Dice|Bytes|Record)(?=$|[^A-Za-z0-9_])",
           "name": "support.type.primitive.gameeventscript"
         },
         {

@@ -1516,6 +1516,7 @@ The source language recognizes these built-in types:
 - `:Range`
 - `:Message`
 - `:Handler`
+- `:HandlerSet` ([handler sets](#handler-sets), *Since: Unreleased*)
 - `:Type` ([type values](#type-values), *Since: Unreleased*)
 - `:Tag`
 - `:Text`
@@ -2366,7 +2367,7 @@ before `of`, and `type of` binds like a prefix operator:
 | `nothing` | `nothing` |
 | Number | `:Type(:Number)` |
 | Quantity | `:Type(:Quantity(unit))` with its canonical unit |
-| Boolean, Percentage, Text, Tag, Vector, Point, Range, Series, List, Map, Dice, Bytes, Handler, Type | the built-in type |
+| Boolean, Percentage, Text, Tag, Vector, Point, Range, Series, List, Map, Dice, Bytes, Handler, HandlerSet, Type | the built-in type |
 | Record, external value | `:Type(:Name)` |
 | handle | `:Type(@Name)`; a projection is static only |
 | Message | its signature as a Handler, such as `:Handler(Hit(target, _))` |
@@ -2377,6 +2378,36 @@ keeps a type value and gives `nothing` for every other value; `is :Type` tests t
 kind. There is no dynamic `is` or `as` with a type value: compare with
 `type of value = t`. `as :Text`, `parse`, `parse strict` and documents read and
 write `:Type(reference)`; `parse` does not resolve the name inside it.
+
+### Handler sets
+
+> **Since: Unreleased**
+
+A value of kind `:HandlerSet` holds distinct message signatures in a given order, as a
+Handler holds one. Source writes it in the explicit form `:HandlerSet(handler, ...)`, whose
+unlabeled arguments are Handlers, often handler literals; `:HandlerSet()` is empty.
+
+```ges
+let actions be :HandlerSet(SetLevel(level), Stop())
+if type of message in actions { emit Accepted() }
+for handler in actions { emit Offer(action: handler) }
+```
+
+- A labeled argument, a message literal and a handler literal that repeats a signature
+  are `validate.invalidTypeConstructor`. At run time, an argument that is no Handler or a
+  repeated signature makes the form `nothing`.
+- `handler in set` is true for a Handler with a signature of the set and false for every
+  other value; a Message is no member, so `type of message in set` tests its signature.
+- `set[:count]` gives the number of signatures, and `for handler in set` yields them as
+  Handlers in their order.
+- Two handler sets are equal when they hold the same signatures in the same order, since
+  the order of a message set is part of its wire format. They order by their text within
+  rank 8 ([Determinism](Semantics/Determinism.md#ordering)).
+- `as :HandlerSet` keeps a handler set and gives `nothing` for every other value;
+  `is :HandlerSet` tests the kind. `as :Text`, `parse`, `parse strict` and documents read
+  and write `:HandlerSet(SetLevel(level), Stop())`, with the labels of each signature as in
+  `:Handler(...)`; a repeated signature makes the text no literal, and a document reports
+  `document.duplicateKey` at it.
 
 ### Handles
 
@@ -3799,7 +3830,7 @@ object_entry ::= LOWER_NAME ':' (expression | object_pattern)
 type_reference ::= built_in_type_tag | custom_type_tag
 built_in_type_tag ::= ':Boolean' | ':Number' | ':Percentage' |
                       ':Quantity' '(' unit_name ')' | ':Vector' | ':Point' |
-                      ':Series' | ':Range' | ':Message' | ':Handler' | ':Tag' |
+                      ':Series' | ':Range' | ':Message' | ':Handler' | ':HandlerSet' | ':Tag' |
                       ':Text' | ':List' | ':Map' | ':Dice' | ':Bytes' | ':Nothing'
 custom_type_tag ::= TYPE_TAG
 handle_union ::= HANDLE_TYPE ('|' HANDLE_TYPE)*

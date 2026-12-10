@@ -508,6 +508,7 @@
         if depth >= 64 { return setLimit("MaxLiteralDepth", 64, formStart) }
         guard let head = typedHead(formStart) else { return nil }
         if head.type == "type" { return typeValueForm(head, formStart: formStart) }
+        if head.type == "handlerSet" { return handlerSetForm(head, formStart: formStart) }
         switch head.form {
         case .data: return typedArguments(depth: depth + 1, head, formStart: formStart)
         case .handler: return handlerForm(formStart: formStart, outerOpen: head.open)
@@ -528,7 +529,7 @@
             fail(Code.unknownType, formStart)
             return nil
         }
-        let type = name.lowercased()
+        let type = GesLiteralForms.formName(name)
         whitespace()
         let open = position
         // `:Dice [...]` with whitespace is the Dice result literal, read after this form fails.
@@ -550,6 +551,44 @@
         whitespace()
         if position == bytes.count { return fail(Code.unclosedBracket, head.open) }
         return consume(41) ? .typeValue(reference.text) : fail(Code.invalidLiteral, formStart)
+    }
+
+    // `:HandlerSet(Name(labels), ...)` after its opening parenthesis: distinct signatures, a repeated one is a duplicate key.
+    private mutating func handlerSetForm(_ head: TypedHead, formStart: Int) -> GesDocumentNode? {
+        var handlers: [GesDocumentNode] = []
+        var seen: Set<String> = []
+        if position == bytes.count { return fail(Code.unclosedBracket, head.open) }
+        if consume(41) { return .handlerSet([]) }
+        while position < bytes.count {
+            if !item() { return nil }
+            let handlerStart = position
+            guard let name = name(), GesNames.type(name) else { return fail(Code.invalidLiteral, formStart) }
+            whitespace()
+            let handlerOpen = position
+            if !consume(40) { return fail(Code.invalidLiteral, formStart) }
+            whitespace()
+            var labels: [String] = []
+            if position == bytes.count { return fail(Code.unclosedBracket, handlerOpen) }
+            if !consume(41) {
+                while position < bytes.count {
+                    if !item() { return nil }
+                    let labelStart = position
+                    guard let label = self.name() else { return fail(Code.invalidLiteral, formStart) }
+                    if label != "_" && !GesNames.plain(label) { return fail(Code.invalidKey, labelStart) }
+                    if label != "_" && labels.contains(label) { return fail(Code.duplicateKey, labelStart) }
+                    labels.append(label)
+                    let next = separator(41, handlerOpen)
+                    if next < 0 { return nil }
+                    if next > 0 { break }
+                }
+            }
+            if !seen.insert(name + "(" + labels.joined(separator: ",") + ")").inserted { return fail(Code.duplicateKey, handlerStart) }
+            handlers.append(.handler(name: name, labels: labels))
+            let next = separator(41, head.open)
+            if next < 0 { return nil }
+            if next > 0 { break }
+        }
+        return position > 0 && bytes[position - 1] == 41 ? .handlerSet(handlers) : nil
     }
 
     private mutating func typedArguments(depth: Int, _ head: TypedHead, formStart: Int) -> GesDocumentNode? {

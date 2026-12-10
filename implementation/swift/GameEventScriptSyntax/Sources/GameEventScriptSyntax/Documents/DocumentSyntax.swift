@@ -32,6 +32,8 @@
     case handler(name: String, labels: [String])
     /// The type value of `:Type(:Quantity(m))` with its canonical reference text.
     case typeValue(String)
+    /// The handler set of `:HandlerSet(Stop(), Go(x))`, its `handler` nodes in their order.
+    case handlerSet([GesDocumentNode])
 }
 
 /// The schema reference of a read document.

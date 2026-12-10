@@ -45,6 +45,8 @@ enum GesValueKind: Hashable {
     case handler
     /// Type value: a reference to a built-in, custom or handle type.
     case type
+    /// Handler set value: distinct message signatures in their given order.
+    case handlerSet
     /// Lazy built-in numeric series.
     case series
     /// A host-provided external value.
@@ -182,6 +184,7 @@ public struct GesValue: Hashable, CustomStringConvertible {
         case .handle: .handle
         case .handler: .handler
         case .type: .type
+        case .handlerSet: .handlerSet
         case .series: .series
         }
     }
@@ -399,6 +402,8 @@ public struct GesValue: Hashable, CustomStringConvertible {
     mutating func setHandler(_ value: GesMessageSignature) { setObject(.handler, value.storage) }
 
     mutating func setTypeReference(_ value: GesValueObject<GesTypeReference>) { setObject(.type, value) }
+
+    mutating func setHandlerSet(_ value: GesValueObject<GesHandlerSetValue>) { setObject(.handlerSet, value) }
 
     // Safety: `GesHandle` is a public final native Swift class and so cannot derive from the internal payload base.
     // Its reference is stored reinterpreted as that base: native retain and release act on the object's own header and
@@ -652,6 +657,21 @@ public struct GesValue: Hashable, CustomStringConvertible {
         return result
     }
 
+    /// Creates a handler set value of distinct signatures in the given order.
+    ///
+    /// - Parameter signatures: The signatures; their order is part of the value.
+    /// - Throws: `GesApiError.invalidArgument` when a signature repeats.
+    public static func handlerSet(_ signatures: [GesMessageSignature]) throws(GesApiError) -> Self {
+        guard let set = GesHandlerSetValue.make(signatures) else { throw .invalidArgument("A handler set holds each signature once.") }
+        return handlerSet(set)
+    }
+
+    static func handlerSet(_ set: GesValueObject<GesHandlerSetValue>) -> Self {
+        var result = Self()
+        result.setHandlerSet(set)
+        return result
+    }
+
     /// Wraps a built-in series descriptor without evaluating terms.
     @_spi(Compiler) public static func series(_ value: GesSeriesValue) -> Self {
         var result = Self()
@@ -807,6 +827,9 @@ public struct GesValue: Hashable, CustomStringConvertible {
     public var signatureValue: GesMessageSignature? { kind == .handler ? .init(storage: unsafeDowncast(object!, to: GesSignatureStorage.self)) : nil }
     /// Type reference of a type value, or nil for other kinds.
     public var typeReference: GesTypeReference? { kind == .type ? payload(GesTypeReference.self) : nil }
+    /// Signatures of a handler set value in their order, or nil for other kinds.
+    public var handlerSetValue: [GesMessageSignature]? { kind == .handlerSet ? payload(GesHandlerSetValue.self).signatures : nil }
+    var handlerSetPayload: GesHandlerSetValue? { kind == .handlerSet ? payload(GesHandlerSetValue.self) : nil }
     /// Stored series descriptor, or nil for other kinds.
     @_spi(Compiler) public var seriesValue: GesSeriesValue? { kind == .series ? payload(GesSeriesValue.self) : nil }
 
@@ -829,6 +852,7 @@ public struct GesValue: Hashable, CustomStringConvertible {
         case .handle: return a.handleValue! == b.handleValue!
         case .handler: return a.signatureValue == b.signatureValue
         case .type: return a.typeReference == b.typeReference
+        case .handlerSet: return a.handlerSetPayload == b.handlerSetPayload
         case .series: return a.seriesValue == b.seriesValue
         case .external: return a.externalStorage == b.externalStorage
         }
@@ -856,6 +880,7 @@ public struct GesValue: Hashable, CustomStringConvertible {
         case .handle: hasher.combine(handleValue!)
         case .handler: hasher.combine(signatureValue!)
         case .type: hasher.combine(typeReference!)
+        case .handlerSet: hasher.combine(handlerSetPayload!)
         case .series: hasher.combine(seriesValue!)
         case .external: hasher.combine(externalStorage!)
         }
@@ -933,6 +958,7 @@ public struct GesValue: Hashable, CustomStringConvertible {
             let value = signatureValue!
             return ":Handler(" + value.signatureId.split(separator: ",", omittingEmptySubsequences: false).joined(separator: ", ") + ")"
         case .type: return ":Type(" + typeReference!.text + ")"
+        case .handlerSet: return handlerSetPayload!.text
         case .series:
             let value = seriesValue!
             return ":Series(\(value.signatureID), offset: \(value.offset))"

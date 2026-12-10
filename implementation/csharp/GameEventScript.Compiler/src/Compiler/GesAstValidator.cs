@@ -1500,6 +1500,11 @@ internal static class GesAstValidator
             ValidateExpressionReferences(parsedScriptContext, constructor.Arguments[argumentIndex].Expression, callables, typeDefinitions, errors, declaredTypes);
 
         if (constructor.TypeName is "__split" or "__splitWhitespace") return;
+        if (constructor.TypeName == "handlerSet")
+        {
+            ValidateHandlerSetConstructor(parsedScriptContext, constructor, errors);
+            return;
+        }
         if (constructor.TypeName is "record" or "range" or "series" or "number" or "message" or "nothing" or "percentage" or "boolean" or "text" or "tag" or "list" or "map" or "dice" or "bytes" or "handler")
         {
             var labels = new string[constructor.Arguments.Count];
@@ -1946,12 +1951,37 @@ internal static class GesAstValidator
         return $"The alternatives of '{typeName}' have no common root type.";
     }
 
+    // `:HandlerSet(...)` takes unlabeled Handlers; a message literal or a repeated handler literal is an error here, while
+    // other values that are no distinct Handlers make the set nothing at run time.
+    private static void ValidateHandlerSetConstructor(GesParsedScript parsedScriptContext, GesTypeConstructorExpressionNode constructor, GesValidationErrors errors)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var argument in constructor.Arguments)
+        {
+            if (argument.Label is not null)
+            {
+                AddTypeConstructorError(parsedScriptContext, constructor, "A handler set takes unlabeled Handlers such as ':HandlerSet(Stop(), Go(x))'.", errors);
+                return;
+            }
+
+            switch (argument.Expression)
+            {
+                case GesMessageLiteralExpressionNode message:
+                    AddTypeConstructorError(parsedScriptContext, constructor, $"A handler set holds Handlers, not the Message '{message.Message}(...)'; write its labels without values.", errors);
+                    return;
+                case GesHandlerLiteralExpressionNode handler when !seen.Add(GesMessageSignature.CreateSignatureId(handler.Message, handler.SignatureLabels)):
+                    AddTypeConstructorError(parsedScriptContext, constructor, $"A handler set holds each signature once, but '{GesMessageSignature.CreateSignatureId(handler.Message, handler.SignatureLabels)}' repeats.", errors);
+                    return;
+            }
+        }
+    }
+
     private static readonly Dictionary<string, GesHandleType> NoHandleTypes = new(StringComparer.Ordinal);
 
     private static bool IsBuiltinConstructorType(string typeName)
         => typeName is "nothing" or "tag" or "text" or "percentage" or
             "vector" or "point" or "boolean" or "number" or "numeric" or "series" or
-            "list" or "range" or "message" or "handler" or "type" or "map" or "dice" or "bytes" ||
+            "list" or "range" or "message" or "handler" or "handlerSet" or "type" or "map" or "dice" or "bytes" ||
             GesQuantityUnits.ParseQuantityTypeName(typeName) is not null;
 
     private static bool IsKnownType(string typeName, IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions)

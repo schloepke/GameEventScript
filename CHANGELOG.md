@@ -11,6 +11,13 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- Handler sets: `:HandlerSet(SetLevel(level), Stop())` holds distinct message signatures in their order. `handler in
+  set` tests a Handler (`type of message in set` a Message's signature), `set[:count]` counts and `for handler in set`
+  yields the Handlers in order; equality takes the order into account. A repeated or message literal is
+  `validate.invalidTypeConstructor`, a repeated signature at run time gives `nothing`. Text, `parse`, documents (a
+  repeated signature is `document.duplicateKey`) and product JSON (`{"type":"HandlerSet","handlers":[...]}`); type kind
+  0x14, built through `ConstructData`; API `GesValue.GesHandlerSet` and `HandlerSet` (Swift `.handlerSet(_:) throws`,
+  `handlerSetValue`) (specs/Language.md#handler-sets).
 - Type values: `:Type(ref)` holds a type reference (`:Number`, `:Quantity(m/s)`, `:Unit`, `@Drone`, `@Drone(:View)`)
   as an immutable value without resolving it; `type of x` gives the type of a value (a Message gives its Handler
   signature, `nothing` gives `nothing`). Type values compare by their canonical text, sort after Handles and Ranges,

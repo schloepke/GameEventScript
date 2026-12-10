@@ -7,6 +7,8 @@
 enum GesDocumentHighlighting {
     private enum Context {
         case container, form, messageForm, handlerForm, seriesForm, message, handler
+        // `:HandlerSet(...)`, whose items are all handler signatures.
+        case handlerSetForm
     }
 
     static func highlight(_ text: String, _ spans: inout GesSpanBuilder) -> [GesSpanBuilder.Diagnostic] {
@@ -63,6 +65,7 @@ enum GesDocumentHighlighting {
                 switch name {
                 case "Message": pending = .messageForm
                 case "Handler": pending = .handlerForm
+                case "HandlerSet": pending = .handlerSetForm
                 case "Series": pending = .seriesForm
                 default: pending = .form
                 }
@@ -94,9 +97,9 @@ enum GesDocumentHighlighting {
                 position = nameEnd(bytes, position)
                 let word = String(decoding: bytes[start..<position], as: UTF8.self)
                 let context = contexts.last ?? .container
-                if (context == .messageForm || context == .handlerForm) && firstInContext && (65...90).contains(c) {
+                if ((context == .messageForm || context == .handlerForm) && firstInContext || context == .handlerSetForm) && (65...90).contains(c) {
                     kind = .message
-                    pending = context == .handlerForm ? .handler : .message
+                    pending = context == .messageForm ? .message : .handler
                 } else if followedByColon(bytes, position) || context == .handler {
                     kind = .identifier
                     afterSeriesKind = word == "kind" && context == .seriesForm

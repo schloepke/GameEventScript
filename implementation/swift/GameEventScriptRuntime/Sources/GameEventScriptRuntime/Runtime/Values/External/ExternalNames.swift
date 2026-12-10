@@ -34,6 +34,7 @@ extension GesExternalTypeNames {
         case "Message": .message
         case "Handler": .handler
         case "Type": .type
+        case "HandlerSet": .handlerSet
         case "List": .list
         case "Map": .map
         case "Dice": .dice
@@ -43,7 +44,8 @@ extension GesExternalTypeNames {
     }
 
     static func typeName(_ kind: GesBytecodeTypeKind, _ unit: GesQuantityUnit) throws -> String {
-        guard [.nothing, .tag, .text, .percentage, .vector, .point, .float, .boolean, .series, .range, .handler, .type, .list, .map, .dice, .bytes].contains(kind), unit == .none || kind == .float || kind == .vector || kind == .point else {
+        guard [.nothing, .tag, .text, .percentage, .vector, .point, .float, .boolean, .series, .range, .handler, .type, .handlerSet, .list, .map, .dice, .bytes].contains(kind), unit == .none || kind == .float || kind == .vector || kind == .point
+        else {
             throw GesApiError.invalidArgument("Unsupported external value kind or unit")
         }
         if (kind == .float || kind == .integer) && unit != .none { return "Quantity(" + unit.suffix + ")" }

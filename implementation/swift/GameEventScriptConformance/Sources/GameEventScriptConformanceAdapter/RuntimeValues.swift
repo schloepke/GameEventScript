@@ -81,6 +81,9 @@ enum RuntimeValues {
         case ":Tag": return try .tag(node.text("value"))
         case ":Handle": return .handle(try GesHandle(parsing: node.text("value")))
         case ":Type": return .type(try GesTypeReference(parsing: node.text("value")))
+        case ":HandlerSet":
+            guard let set = try GesValue(strictLiteral: node.text("value")), set.valueKind == .handlerSet else { throw ConformanceExecutionError.invalidInput("Invalid handler set text.") }
+            return set
         case ":Vector": return try .vector(x: parseNumber(node.text("x")), y: parseNumber(node.text("y")), z: parseNumber(node.text("z")), unit: unit)
         case ":Point": return try .point(x: parseNumber(node.text("x")), y: parseNumber(node.text("y")), z: parseNumber(node.text("z")), unit: unit)
         case ":List":
@@ -181,6 +184,7 @@ extension RuntimeValues {
         case .text, .tag: return ["type": value.valueKind == .text ? ":Text" : ":Tag", "value": value.textValue ?? ""]
         case .handle: return ["type": ":Handle", "value": value.handleValue!.description]
         case .type: return ["type": ":Type", "value": value.typeReference!.text]
+        case .handlerSet: return ["type": ":HandlerSet", "value": value.toText]
         case .integer, .float:
             result = ["type": (value.unit == .none ? ":Number." : ":Quantity.") + (value.valueKind == .integer ? "int64" : "binary64"), "value": value.valueKind == .integer ? String(value.integerValue!) : numberText(value.asNumber)]
         case .percentage: return ["type": ":Percentage", "value": numberText(value.asNumber)]

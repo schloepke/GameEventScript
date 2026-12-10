@@ -875,6 +875,70 @@ message:
 
 ---
 
+## Test: handler-set
+
+This case verifies that a handler set writes its signatures in order and round-trips.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: "handler-set"
+messageApi:
+  signature:
+    name: "Done"
+    parameters:
+      - "value"
+  message:
+    name: "Done"
+    args: []
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"handlers\":[{\"labels\":[\"level\"],\"name\":\"SetLevel\"},{\"labels\":[],\"name\":\"Stop\"}],\"type\":\"HandlerSet\"}}],\"name\":\"Done\",\"tags\":[\"ready\"]},\"version\":1}"
+  roundTripJson: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+message:
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"handlers\":[{\"labels\":[\"level\"],\"name\":\"SetLevel\"},{\"labels\":[],\"name\":\"Stop\"}],\"type\":\"HandlerSet\"}}],\"name\":\"Done\",\"tags\":[\"ready\"]},\"version\":1}"
+  messageSignatureId: "Done(value)"
+  argumentCount: 1
+```
+
+---
+
+## Test: handler-set-repeated
+
+This case verifies that a handler set with a repeated signature is invalid.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: "handler-set-repeated"
+messageApi:
+  signature:
+    name: "Done"
+    parameters:
+      - "value"
+  message:
+    name: "Done"
+    args: []
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"handlers\":[{\"labels\":[],\"name\":\"Stop\"},{\"labels\":[],\"name\":\"Stop\"}],\"type\":\"HandlerSet\"}}],\"name\":\"Done\",\"tags\":[\"ready\"]},\"version\":1}"
+  roundTripJson: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+message:
+  error: "message.invalidValue"
+```
+
+---
+
 ## Test: message
 
 This case verifies message.

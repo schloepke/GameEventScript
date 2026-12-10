@@ -18,6 +18,8 @@ internal static class GesDocumentHighlighting
         Form,
         MessageForm,
         HandlerForm,
+        // `:HandlerSet(...)`, whose items are all handler signatures.
+        HandlerSetForm,
         SeriesForm,
         Message,
         Handler
@@ -82,6 +84,7 @@ internal static class GesDocumentHighlighting
                 {
                     "Message" => Context.MessageForm,
                     "Handler" => Context.HandlerForm,
+                    "HandlerSet" => Context.HandlerSetForm,
                     "Series" => Context.SeriesForm,
                     _ => Context.Form
                 };
@@ -129,10 +132,10 @@ internal static class GesDocumentHighlighting
                 position = NameEnd(text, position);
                 var word = text.Substring(start, position - start);
                 var context = contexts.Count > 0 ? contexts[^1] : Context.Container;
-                if (context is Context.MessageForm or Context.HandlerForm && firstInContext && GesText.IsAsciiUpper(c))
+                if ((context is Context.MessageForm or Context.HandlerForm && firstInContext || context == Context.HandlerSetForm) && GesText.IsAsciiUpper(c))
                 {
                     kind = GesSyntaxKind.Message;
-                    pending = context == Context.HandlerForm ? Context.Handler : Context.Message;
+                    pending = context == Context.MessageForm ? Context.Message : Context.Handler;
                 }
                 else if (FollowedByColon(text, position) || context == Context.Handler)
                 {

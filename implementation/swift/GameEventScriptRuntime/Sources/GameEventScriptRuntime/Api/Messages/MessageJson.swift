@@ -158,6 +158,18 @@ final class GesMessageJsonCodec {
         return list
     }
 
+    static func signatureLabels(_ signature: GesMessageSignature) -> GesValue { .list(signature.parameters.map(GesValue.text)) }
+
+    // The `name` and `labels` of a Handler or of one handler of a handler set.
+    static func decodeSignature(_ value: GesValue) throws -> GesMessageSignature {
+        let labels = try list(get(value, "labels")).map { item in
+            let label = try string(item)
+            if label != "_" && !GesNames.plain(label) { throw GesJson.error() }
+            return label
+        }
+        do { return try GesMessageSignature(name: messageName(get(value, "name")), parameters: labels) } catch is GesMessageError { throw GesJson.error() }
+    }
+
     static func typed(_ name: String, _ fields: [(String, GesValue)] = []) -> GesValue { GesJson.object([("type", .text(name))] + fields) }
 
     static func number(_ value: GesValue) throws -> GesValue {
@@ -250,8 +262,12 @@ final class GesMessageJsonCodec {
             return Self.typed("Series", [("kind", .text(series.signatureID)), ("offset", .text(String(series.offset)))])
         case .handler:
             let signature = value.signatureValue!
-            _ = try Self.messageName(.text(signature.name))
-            return Self.typed("Handler", [("name", .text(signature.name)), ("labels", .list(signature.parameters.map(GesValue.text)))])
+            return Self.typed("Handler", [("name", .text(try Self.messageName(.text(signature.name)))), ("labels", Self.signatureLabels(signature))])
+        case .handlerSet:
+            let handlers = try value.handlerSetValue!.map { signature in
+                GesJson.object([("name", .text(try Self.messageName(.text(signature.name)))), ("labels", Self.signatureLabels(signature))])
+            }
+            return Self.typed("HandlerSet", [("handlers", .list(handlers))])
         case .type: return Self.typed("Type", [("value", .text(value.typeReference!.text))])
         case .message: return Self.typed("Message", [("value", try encodeMessage(value.messageValue!, depth + 1))])
         case .handle: return try encodeHandle(value.handleValue!, depth)
@@ -397,12 +413,16 @@ final class GesMessageJsonCodec {
             return .series(.init(signatureID: kind, offset: offset))
         case "Handler":
             try fields("name", "labels")
-            let labels = try Self.list(get("labels")).map { item in
-                let label = try Self.string(item)
-                if label != "_" && !GesNames.plain(label) { throw GesJson.error() }
-                return label
+            return .handler(try Self.decodeSignature(value))
+        case "HandlerSet":
+            try fields("handlers")
+            let signatures = try Self.list(get("handlers")).map { item in
+                try Self.fields(item, ["name", "labels"])
+                return try Self.decodeSignature(item)
             }
-            do { return .handler(try .init(name: Self.messageName(get("name")), parameters: labels)) } catch is GesMessageError { throw GesJson.error() }
+            // A repeated signature is no handler set.
+            guard let set = GesHandlerSetValue.make(signatures) else { throw GesJson.error() }
+            return .handlerSet(set)
         case "Type":
             try fields("value")
             let text = try Self.string(get("value"))

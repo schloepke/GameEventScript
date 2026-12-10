@@ -5,6 +5,7 @@ using System;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Collections.Generic;
 using System.Text;
 using GameEventScript.Api;
 using GameEventScript.Runtime;
@@ -19,7 +20,7 @@ internal readonly record struct GesNumericWithUnit(double Value, GesQuantityUnit
 
 /// <summary>
 /// An immutable GES value: Nothing, a number with optional quantity unit, Boolean, Text, Tag, Vector, Point, Dice,
-/// Bytes, List, Map, Record, external value, Range, Series, Message, Handler, handle or type value. Equality is strict and structural.
+/// Bytes, List, Map, Record, external value, Range, Series, Message, Handler, handler set, handle or type value. Equality is strict and structural.
 /// </summary>
 [SuppressMessage("ReSharper", "MemberCanBePrivate.Global")]
 [SuppressMessage("ReSharper", "ConvertToAutoPropertyWithPrivateSetter")]
@@ -459,6 +460,31 @@ public partial struct GesValue : IEquatable<GesValue>
         return value;
     }
 
+    /// <summary>
+    /// Creates a handler set value of distinct signatures in the given order.
+    /// </summary>
+    /// <param name="signatures">The signatures; their order is part of the value.</param>
+    /// <returns>The handler set value.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="signatures"/> or one of its items is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">Thrown when a signature repeats.</exception>
+    public static GesValue GesHandlerSet(IReadOnlyList<GesMessageSignature> signatures)
+    {
+        if (signatures is null) throw new ArgumentNullException(nameof(signatures));
+        var copy = new GesMessageSignature[signatures.Count];
+        for (var i = 0; i < copy.Length; i++) copy[i] = signatures[i] ?? throw new ArgumentNullException(nameof(signatures));
+        var set = GesHandlerSetValue.FromOwned(copy) ?? throw new ArgumentException("A handler set holds each signature once.", nameof(signatures));
+        var value = new GesValue();
+        value.SetHandlerSet(set);
+        return value;
+    }
+
+    internal static GesValue GesHandlerSet(GesHandlerSetValue set)
+    {
+        var value = new GesValue();
+        value.SetHandlerSet(set);
+        return value;
+    }
+
     internal static GesValue GesSeries(GesSeriesValue series)
     {
         var value = new GesValue();
@@ -617,6 +643,11 @@ public partial struct GesValue : IEquatable<GesValue>
     /// Gets the type reference of a type value, otherwise <see langword="null"/>.
     /// </summary>
     public readonly GesTypeReference? TypeReference => ObjectValue as GesTypeReference;
+
+    /// <summary>
+    /// Gets the signatures of a handler set value in their order, otherwise <see langword="null"/>.
+    /// </summary>
+    public readonly IReadOnlyList<GesMessageSignature>? HandlerSet => ObjectValue as GesHandlerSetValue;
 
     /// <summary>
     /// Gets the type name of a Record or the definition name of an external value, otherwise <see langword="null"/>.
@@ -1082,6 +1113,15 @@ public partial struct GesValue : IEquatable<GesValue>
         ObjectValue = reference;
     }
 
+    internal void SetHandlerSet(GesHandlerSetValue set)
+    {
+        Kind = GesBytecodeTypeKind.HandlerSet;
+        Flags = StorageObjectFlag | HasValueFlag;
+        Unit = UnitNone;
+        IntegerValue = 0;
+        ObjectValue = set;
+    }
+
     internal void SetHandle(GameEventScript.Api.GesHandle handle)
     {
         Kind = GesBytecodeTypeKind.Handle;
@@ -1255,6 +1295,8 @@ public partial struct GesValue : IEquatable<GesValue>
                 return left.Equals(right);
             case GesBytecodeTypeKind.Type when ObjectValue is GesTypeReference left && other.ObjectValue is GesTypeReference right:
                 return left.Equals(right);
+            case GesBytecodeTypeKind.HandlerSet when ObjectValue is GesHandlerSetValue left && other.ObjectValue is GesHandlerSetValue right:
+                return left.Equals(right);
             case GesBytecodeTypeKind.Message when ObjectValue is GameEventScriptMessage left && other.ObjectValue is GameEventScriptMessage right:
                 return left.Equals(right);
             case GesBytecodeTypeKind.Handle when ObjectValue is GameEventScript.Api.GesHandle left && other.ObjectValue is GameEventScript.Api.GesHandle right:
@@ -1337,6 +1379,9 @@ public partial struct GesValue : IEquatable<GesValue>
             case GesBytecodeTypeKind.Type when ObjectValue is GesTypeReference reference:
                 hash.Add(reference);
                 break;
+            case GesBytecodeTypeKind.HandlerSet when ObjectValue is GesHandlerSetValue set:
+                hash.Add(set);
+                break;
             case GesBytecodeTypeKind.Message when ObjectValue is GameEventScriptMessage message:
                 hash.Add(message);
                 break;
@@ -1369,6 +1414,8 @@ public partial struct GesValue : IEquatable<GesValue>
                 return new GesIntIterator(dices);
             case Bytes when ObjectValue is byte[] bytes:
                 return new GesBytesIterator(bytes);
+            case GesBytecodeTypeKind.HandlerSet when ObjectValue is GesHandlerSetValue set:
+                return new GesHandlerSetIterator(set);
             case Map when ObjectValue is GesValueMap map:
                 return new GesListIterator(map.ValueList);
             case Custom when ObjectValue is GesCustomObject custom:
@@ -1404,6 +1451,7 @@ public partial struct GesValue : IEquatable<GesValue>
         Series when ObjectValue is GesSeriesValue series => $":Series({series.SignatureId}, offset: {series.Offset.ToString(CultureInfo.InvariantCulture)})",
         GesBytecodeTypeKind.Handler when ObjectValue is GesMessageSignature signature => $":Handler({signature.SignatureId.Replace(",", ", ")})",
         GesBytecodeTypeKind.Type when ObjectValue is GesTypeReference reference => $":Type({reference.Text})",
+        GesBytecodeTypeKind.HandlerSet when ObjectValue is GesHandlerSetValue set => set.Text,
         GesBytecodeTypeKind.Message when ObjectValue is GameEventScriptMessage message => FormatMessage(message),
         GesBytecodeTypeKind.Handle when ObjectValue is GameEventScript.Api.GesHandle handle => handle.ToString(),
         _ => Kind.ToString()

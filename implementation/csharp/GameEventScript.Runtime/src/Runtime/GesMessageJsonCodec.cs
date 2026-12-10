@@ -49,6 +49,36 @@ internal sealed class GesMessageJsonCodec
                 throw Error();
     }
 
+    private static GesValue SignatureLabels(GesMessageSignature signature)
+    {
+        var labels = new GesValue[signature.Parameters.Count];
+        for (var i = 0; i < labels.Length; i++)
+            labels[i] = Text(signature.Parameters[i]);
+        return Array(labels);
+    }
+
+    // The `name` and `labels` of a Handler or of one handler of a handler set.
+    private static GesMessageSignature DecodeSignature(GesValue value)
+    {
+        var labels = List(Get(value, "labels"));
+        var names = new string[labels.Length];
+        for (var i = 0; i < labels.Length; i++)
+        {
+            names[i] = String(labels[i]);
+            if (names[i] != "_" && !GesText.IsFieldName(names[i]))
+                throw Error();
+        }
+
+        try
+        {
+            return GesMessageSignature.Create(MessageName(Get(value, "name")), names);
+        }
+        catch (ArgumentException)
+        {
+            throw Error();
+        }
+    }
+
     private static GesValue[] List(GesValue value) => value.Kind == GesBytecodeTypeKind.List && value.ObjectValue is GesValue[] items ? items : throw Error();
     // Units use their canonical symbols, for example "m/s"; the empty string is unitless.
     private static GesQuantityUnit Unit(GesValue value) => GesQuantityUnits.ParseSymbol(String(value)) ?? throw Error();
@@ -198,12 +228,18 @@ internal sealed class GesMessageJsonCodec
                     throw Error("message.unsupportedSeries");
                 return Typed("Series", ("kind", Text(series.SignatureId)), ("offset", Text(series.Offset.ToString(CultureInfo.InvariantCulture))));
             case Handler:
+            {
                 var handler = value.Handler ?? throw Error();
-                MessageName(Text(handler.Name));
-                var labels = new GesValue[handler.Parameters.Count];
-                for (var i = 0; i < labels.Length; i++)
-                    labels[i] = Text(handler.Parameters[i]);
-                return Typed("Handler", ("name", Text(handler.Name)), ("labels", Array(labels)));
+                return Typed("Handler", ("name", Text(MessageName(Text(handler.Name)))), ("labels", SignatureLabels(handler)));
+            }
+            case GesBytecodeTypeKind.HandlerSet:
+            {
+                var set = value.HandlerSet ?? throw Error();
+                var handlers = new GesValue[set.Count];
+                for (var i = 0; i < handlers.Length; i++)
+                    handlers[i] = Object([("name", Text(MessageName(Text(set[i].Name)))), ("labels", SignatureLabels(set[i]))]);
+                return Typed("HandlerSet", ("handlers", Array(handlers)));
+            }
             case GesBytecodeTypeKind.Type:
                 return Typed("Type", ("value", Text((value.TypeReference ?? throw Error()).Text)));
             case Message:
@@ -433,23 +469,21 @@ internal sealed class GesMessageJsonCodec
                 return GesValue.GesSeries(series.Drop(offset.IntegerValue));
             case "Handler":
                 Fields(value, "type", "name", "labels");
-                var labels = List(Get(value, "labels"));
-                var names = new string[labels.Length];
-                for (var i = 0; i < labels.Length; i++)
+                return GesValue.GesHandler(DecodeSignature(value));
+            case "HandlerSet":
+            {
+                Fields(value, "type", "handlers");
+                var handlers = List(Get(value, "handlers"));
+                var signatures = new GesMessageSignature[handlers.Length];
+                for (var i = 0; i < signatures.Length; i++)
                 {
-                    names[i] = String(labels[i]);
-                    if (names[i] != "_" && !GesText.IsFieldName(names[i]))
-                        throw Error();
+                    Fields(handlers[i], "name", "labels");
+                    signatures[i] = DecodeSignature(handlers[i]);
                 }
 
-                try
-                {
-                    return GesValue.GesHandler(GesMessageSignature.Create(MessageName(Get(value, "name")), names));
-                }
-                catch (ArgumentException)
-                {
-                    throw Error();
-                }
+                // A repeated signature is no handler set.
+                return GesHandlerSetValue.FromOwned(signatures) is { } set ? GesValue.GesHandlerSet(set) : throw Error();
+            }
 
             case "Type":
             {

@@ -401,7 +401,7 @@
         1: "support.type.primitive.gameeventscript"
         3: "punctuation.bracket.gameeventscript"
     -
-      "match": ":(?:Nothing|Text|Boolean|Number|Percentage|Vector|Point|Series|Range|Message|Handler|Type|Tag|List|Map|Dice|Bytes|Record)(?=$|[^A-Za-z0-9_])"
+      "match": ":(?:Nothing|Text|Boolean|Number|Percentage|Vector|Point|Series|Range|Message|Handler|HandlerSet|Type|Tag|List|Map|Dice|Bytes|Record)(?=$|[^A-Za-z0-9_])"
       "scope": "support.type.primitive.gameeventscript"
     -
       "match": "(?<![A-Za-z0-9_`)\\]]):[a-z][a-z0-9]*(?:\\.[a-z][A-Za-z0-9]*)+"

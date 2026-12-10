@@ -29,7 +29,7 @@
 
 /// Reads the text of a type reference, shared by `parse`, documents and the Runtime's type values.
 @_spi(Syntax) public enum GesTypeReferenceText {
-    private static let builtInNames: Set<String> = ["Boolean", "Number", "Percentage", "Quantity", "Vector", "Point", "Series", "Range", "Message", "Handler", "Tag", "Text", "List", "Map", "Dice", "Bytes", "Type"]
+    private static let builtInNames: Set<String> = ["Boolean", "Number", "Percentage", "Quantity", "Vector", "Point", "Series", "Range", "Message", "Handler", "HandlerSet", "Tag", "Text", "List", "Map", "Dice", "Bytes", "Type"]
 
     /// The built-in types a type value names; `:Quantity(unit)` takes its unit separately.
     @_spi(Syntax) public static func isBuiltInName(_ name: String) -> Bool { builtInNames.contains(name) }

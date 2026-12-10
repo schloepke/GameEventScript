@@ -40,6 +40,7 @@ internal partial class GesVirtualMachine
         Series => GesTypeReference.BuiltIn("Series"),
         Bytes => GesTypeReference.BuiltIn("Bytes"),
         Handler => GesTypeReference.BuiltIn("Handler"),
+        GesBytecodeTypeKind.HandlerSet => GesTypeReference.BuiltIn("HandlerSet"),
         GesBytecodeTypeKind.Type => GesTypeReference.BuiltIn("Type"),
         List => GesTypeReference.BuiltIn("List"),
         Dice => GesTypeReference.BuiltIn("Dice"),

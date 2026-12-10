@@ -142,7 +142,7 @@ final class GesSyntaxBinder {
     let source: GesSource
     var module = ""
 
-    static let builtinTypeNames: Set<String> = ["Nothing", "Number", "Boolean", "Percentage", "Vector", "Point", "Series", "Tag", "Text", "List", "Range", "Message", "Handler", "Type", "Map", "Dice", "Bytes", "Record"]
+    static let builtinTypeNames: Set<String> = ["Nothing", "Number", "Boolean", "Percentage", "Vector", "Point", "Series", "Tag", "Text", "List", "Range", "Message", "Handler", "HandlerSet", "Type", "Map", "Dice", "Bytes", "Record"]
 
     static let mathConstants: [GesTokenKind: Double] = [.mathConstantPi: Double.pi, .mathConstantE: 2.718281828459045, .mathConstantTau: Double.pi * 2, .mathConstantInfinity: Double.infinity]
 
@@ -576,7 +576,7 @@ final class GesSyntaxBinder {
                     alternatives += try c.advance().text
                 } else {
                     let name = String(try c.expect(.typeName).text.dropFirst())
-                    alternatives += Self.builtinTypeNames.contains(name) ? name.lowercased() : name
+                    alternatives += Self.builtinTypeNames.contains(name) ? GesLiteralForms.formName(name) : name
                 }
                 if !(try c.match(.operatorCollectionUnion)) { return alternatives }
                 try c.newlines()
@@ -588,7 +588,7 @@ final class GesSyntaxBinder {
 
     func typeNameCore(_ c: inout Cursor) throws -> String {
         var name = String(try c.expect(.typeName).text.dropFirst())
-        if Self.builtinTypeNames.contains(name) { name = name.lowercased() }
+        if Self.builtinTypeNames.contains(name) { name = GesLiteralForms.formName(name) }
         // Only a quantity type owns a parenthesized unit, such as `:Quantity(m/s)`.
         if name == "Quantity", c.is(.leftParen) {
             try c.advance()

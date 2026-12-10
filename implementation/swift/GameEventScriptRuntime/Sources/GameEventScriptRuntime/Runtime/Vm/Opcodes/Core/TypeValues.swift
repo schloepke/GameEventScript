@@ -30,6 +30,7 @@ extension GesVirtualMachine {
         case .bytes: GesTypeReference.builtIn("Bytes")
         case .handler: GesTypeReference.builtIn("Handler")
         case .type: GesTypeReference.builtIn("Type")
+        case .handlerSet: GesTypeReference.builtIn("HandlerSet")
         case .list: GesTypeReference.builtIn("List")
         case .dice: GesTypeReference.builtIn("Dice")
         case .map: GesTypeReference.builtIn("Map")

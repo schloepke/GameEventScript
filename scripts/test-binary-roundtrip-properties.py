@@ -123,7 +123,7 @@ def main():
                         '--scratch-path', 'artifacts/swift/conformance', '--disable-build-manifest-caching',
                         '--configuration', 'release'], cwd=ROOT, check=True)
     adapters = {
-        'csharp': ['dotnet', str(ROOT / 'artifacts/csharp/runtime-fixture-exporter/bin/release/GameEventScript.RuntimeFixtureExporter.dll')],
+        'csharp': ['dotnet', str(ROOT / 'artifacts/csharp/runtime-fixture-exporter/bin/Release/net10.0/GameEventScript.RuntimeFixtureExporter.dll')],
         'swift': [str(ROOT / 'artifacts/swift/conformance/release/ges-conformance-probe')],
     }
     started = time.monotonic()

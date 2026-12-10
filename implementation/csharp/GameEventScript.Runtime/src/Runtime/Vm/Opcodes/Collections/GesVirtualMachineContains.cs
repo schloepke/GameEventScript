@@ -20,6 +20,10 @@ internal partial class GesVirtualMachine
             case Text or Tag:
                 SetBoolean(dst, false);
                 return;
+            // A handler set holds Handlers; any other value is no member.
+            case GesBytecodeTypeKind.HandlerSet when b.ObjectValue is GesHandlerSetValue set:
+                SetBoolean(dst, a.Kind == Handler && a.ObjectValue is GesMessageSignature signature && set.Contains(signature));
+                return;
             case List when b.ObjectValue is GesValue[] list:
                 for (var i = 0; i < list.Length; i++)
                 {

@@ -46,7 +46,7 @@ def main():
         subprocess.run(['swift', 'build', '--package-path', str(PACKAGE), '--scratch-path', str(SCRATCH),
                         '--disable-build-manifest-caching', '--configuration', 'release'], cwd=ROOT, check=True)
     adapters = {
-        'csharp': ['dotnet', str(ROOT / 'artifacts/csharp/runtime-fixture-exporter/bin/release/GameEventScript.RuntimeFixtureExporter.dll')],
+        'csharp': ['dotnet', str(ROOT / 'artifacts/csharp/runtime-fixture-exporter/bin/Release/net10.0/GameEventScript.RuntimeFixtureExporter.dll')],
         'swift': [str(SCRATCH / 'release/ges-conformance-probe')],
     }
     vectors = corpus_vectors()

@@ -694,6 +694,7 @@ internal sealed partial class GesSyntaxBinder
         "Message" => "message",
         "Handler" => "handler",
         "Type" => "type",
+        "HandlerSet" => "handlerSet",
         "Tag" => "tag",
         "Text" => "text",
         "List" => "list",

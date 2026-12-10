@@ -35,7 +35,7 @@ internal static partial class GesCompiler
         private GesBytecodeTypeKind AssemblyType(GesExpressionNode operand)
         {
             var name = AssemblyText(operand);
-            return name == "Number" ? GesBytecodeTypeKind.Float : GetBytecodeTypeKind(name.ToLowerInvariant()) ?? throw AssemblyFailure("Unknown assembly type.", name, operand);
+            return name == "Number" ? GesBytecodeTypeKind.Float : GetBytecodeTypeKind(GameEventScript.Syntax.GesLiteralForms.FormName(name)) ?? throw AssemblyFailure("Unknown assembly type.", name, operand);
         }
 
         // Unit tags are the portable unit type names, plus the short tags #m and #s.

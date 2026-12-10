@@ -43,6 +43,7 @@ internal static class GesProgramEnumValidation
             or GesBytecodeTypeKind.Handler
             or GesBytecodeTypeKind.Message
             or GesBytecodeTypeKind.Type
+            or GesBytecodeTypeKind.HandlerSet
             or GesBytecodeTypeKind.List
             or GesBytecodeTypeKind.Dice
             or GesBytecodeTypeKind.Map

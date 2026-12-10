@@ -482,6 +482,7 @@ enum GameEventScript.Api.GesBytecodeTypeKind
   enum-field Message = 17
   enum-field Handle = 18
   enum-field Type = 19
+  enum-field HandlerSet = 20
   enum-field List = 32
   enum-field Dice = 33
   enum-field Map = 34
@@ -2516,6 +2517,7 @@ struct GameEventScript.Runtime.Values.GesValue
   method static GameEventScript.Runtime.Values.GesValue GesFloat(System.Double number, GameEventScript.Api.GesQuantityUnit unit)
   method static GameEventScript.Runtime.Values.GesValue GesHandle(GameEventScript.Api.GesHandle handle)
   method static GameEventScript.Runtime.Values.GesValue GesHandler(GameEventScript.Api.GesMessageSignature signature)
+  method static GameEventScript.Runtime.Values.GesValue GesHandlerSet(System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesMessageSignature> signatures)
   method static GameEventScript.Runtime.Values.GesValue GesInteger(System.Int64 integer, GameEventScript.Api.GesQuantityUnit unit)
   method static GameEventScript.Runtime.Values.GesValue GesList(GameEventScript.Runtime.Values.GesValue[] items)
   method static GameEventScript.Runtime.Values.GesValue GesMap(System.String[] keys, GameEventScript.Runtime.Values.GesValue[] values)
@@ -2549,6 +2551,7 @@ struct GameEventScript.Runtime.Values.GesValue
   property System.Boolean HasValue { get }
   property System.Boolean IsNothing { get }
   property System.Boolean IsNumeric { get }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesMessageSignature> HandlerSet { get }
   property System.Double X { get }
   property System.Double Y { get }
   property System.Double Z { get }

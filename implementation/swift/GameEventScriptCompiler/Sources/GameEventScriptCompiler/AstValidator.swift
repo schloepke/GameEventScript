@@ -377,7 +377,7 @@ final class GesAstValidator {
 
     // A built-in constructor type or a quantity with a known unit.
     static func builtinConstructorType(_ type: String) -> Bool {
-        ["nothing", "tag", "text", "percentage", "vector", "point", "boolean", "number", "numeric", "series", "list", "range", "message", "handler", "type", "map", "dice", "bytes"].contains(type)
+        ["nothing", "tag", "text", "percentage", "vector", "point", "boolean", "number", "numeric", "series", "list", "range", "message", "handler", "handlerSet", "type", "map", "dice", "bytes"].contains(type)
             || type.hasPrefix("quantity:") && GesCompilerSupport.quantityUnit(String(type.dropFirst(9))) != nil
     }
 
@@ -1044,10 +1044,29 @@ final class GesAstValidator {
         }
     }
 
+    // `:HandlerSet(...)` takes unlabeled Handlers; a message literal or a repeated handler literal is an error here, while
+    // other values that are no distinct Handlers make the set nothing at run time.
+    private func handlerSetConstructor(_ args: [GesArgument], _ e: GesExpression) {
+        func invalid(_ message: String) { report("validate.invalidTypeConstructor", e.location, symbol: "handlerSet", kind: .type, message: message) }
+
+        var seen: Set<String> = []
+        for argument in args {
+            if argument.label != "_" { return invalid("A handler set takes unlabeled Handlers such as ':HandlerSet(Stop(), Go(x))'.") }
+            switch argument.value.kind {
+            case .message(let name, _): return invalid("A handler set holds Handlers, not the Message '\(name)(...)'; write its labels without values.")
+            case .handler(let name, let parameters):
+                let signature = name + "(" + parameters.map(\.label).joined(separator: ",") + ")"
+                if !seen.insert(signature).inserted { return invalid("A handler set holds each signature once, but '\(signature)' repeats.") }
+            default: break
+            }
+        }
+    }
+
     private func constructor(_ type: String, _ args: [GesArgument], _ e: GesExpression, _ types: [String: String]) {
         func invalid() { report("validate.invalidTypeConstructor", e.location, symbol: type, kind: .type) }
 
         if ["__split", "__splitWhitespace"].contains(type) { return }
+        if type == "handlerSet" { return handlerSetConstructor(args, e) }
         if ["record", "range", "series", "number", "message", "nothing", "percentage", "boolean", "text", "tag", "list", "map", "dice", "bytes", "handler"].contains(type) {
             if type == "message" {
                 var isLiteral = false

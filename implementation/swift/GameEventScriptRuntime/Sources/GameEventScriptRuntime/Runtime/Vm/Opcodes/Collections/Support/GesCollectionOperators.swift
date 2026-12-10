@@ -48,6 +48,8 @@ enum GesCollectionOperators {
             return (0...(a.count - b.count)).contains { a[$0..<($0 + b.count)].elementsEqual(b) }
         }
         if let list = value.listValue { return list.contains(needle) }
+        // A handler set holds Handlers; any other value is no member.
+        if let set = value.handlerSetPayload { return needle.signatureValue.map(set.contains) ?? false }
         if let dice = value.diceRolls { return needle.kind == .integer && !needle.hasUnit && dice.contains { Int64($0) == needle.asInteger } }
         if let bytes = value.bytesValue { return needle.kind == .integer && !needle.hasUnit && bytes.contains { Int64($0) == needle.asInteger } }
         if value.kind == .map {

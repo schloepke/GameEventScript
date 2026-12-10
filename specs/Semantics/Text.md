@@ -391,7 +391,8 @@ are Record constructors, not Vector or Point forms.
 `as :Text` writes Range as `:Range(from: ..., to: ..., step: ...)`, Series as
 `:Series(fibonacci, offset: ...)` or `:Series(factorial, offset: ...)`, Handler as
 `:Handler(Done(value, _))`, Message as `:Message(Done(value: ...) with #ready)`,
-a type value as `:Type(:Quantity(m))` (*Since: Unreleased*),
+a type value as `:Type(:Quantity(m))` and a handler set as
+`:HandlerSet(SetLevel(level), Stop())` (*Since: Unreleased*),
 and Records as `:Record("TypeName", [field: value, ...])`. All nested Text values
 are quoted using the ordinary doubled-delimiter grammar, including message
 arguments and Record fields. Top-level Text still returns itself unchanged.

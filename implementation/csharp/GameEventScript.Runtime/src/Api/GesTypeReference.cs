@@ -126,7 +126,7 @@ public sealed class GesTypeReference : IEquatable<GesTypeReference>
     private static Dictionary<string, GesTypeReference> CreateBuiltIns()
     {
         var result = new Dictionary<string, GesTypeReference>(StringComparer.Ordinal);
-        foreach (var name in new[] { "Boolean", "Number", "Percentage", "Vector", "Point", "Series", "Range", "Message", "Handler", "Tag", "Text", "List", "Map", "Dice", "Bytes", "Type" })
+        foreach (var name in new[] { "Boolean", "Number", "Percentage", "Vector", "Point", "Series", "Range", "Message", "Handler", "HandlerSet", "Tag", "Text", "List", "Map", "Dice", "Bytes", "Type" })
             result.Add(name, new GesTypeReference(GesTypeReferenceKind.BuiltIn, name, GesQuantityUnit.UnitNone, null, ":" + name));
         return result;
     }

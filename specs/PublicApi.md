@@ -734,6 +734,12 @@ A [type value](Language.md#type-values) *(Since: Unreleased)* holds one type ref
 | reference | `sealed class GesTypeReference` with `Kind` (`GesTypeReferenceKind`: `BuiltIn`, `Custom`, `Handle`), `Name`, `Unit` (the unit of `:Quantity(unit)`, else `UnitNone`), `Projection` (the projection of a handle type or empty), `Text` (the canonical text, such as `:Quantity(m/s)`), `static Parse(text)`, `ToString()`; `IEquatable<GesTypeReference>` by `Text` | `struct GesTypeReference` with `kind` (`GesTypeReferenceKind`: `.builtIn`, `.custom`, `.handle`), `name`, `unit`, `projection`, `text`, `init(parsing:) throws`, `description`; `Hashable`, `Sendable` |
 | value | `GesValue.GesType(reference)`, `ValueKind == GesBytecodeTypeKind.Type`, `TypeReference` (null for another kind) | `GesValue.type(_:)`, `kind == .type`, `typeReference` |
 
+A [handler set](Language.md#handler-sets) *(Since: Unreleased)* holds distinct message signatures in order:
+
+| Concept | C# | Swift |
+| --- | --- | --- |
+| value | `GesValue.GesHandlerSet(IReadOnlyList<GesMessageSignature>)`, which throws `ArgumentException` for a repeated signature; `ValueKind == GesBytecodeTypeKind.HandlerSet`; `HandlerSet` (`IReadOnlyList<GesMessageSignature>`, null for another kind) | `GesValue.handlerSet(_:) throws` with `[GesMessageSignature]`, throwing `GesApiError.invalidArgument` for a repeated signature; `kind == .handlerSet`; `handlerSetValue` (`[GesMessageSignature]?`) |
+
 Lenient parsing returns unrecognized input as unchanged Text. Strict parsing
 returns absence for unrecognized input and Nothing for the `nothing` literal.
 Both are synchronous and data-only: they never execute constructors or callbacks.

@@ -139,7 +139,7 @@ internal struct GesLiteralParser
         _position++;
         var name = ReadName();
         if (name is null || !GesText.IsTypeName(name)) return null;
-        var builtin = name.ToLowerInvariant();
+        var builtin = GesLiteralForms.FormName(name);
         // Built-in names are case-sensitive; user Record definitions retain their declared spelling.
         var isBuiltin = GesLiteralForms.IsBuiltinName(name);
         GesBindingSegment.Entry? constructor = null;
@@ -156,6 +156,7 @@ internal struct GesLiteralParser
         SkipWhitespace();
         if (builtin is "handler" or "message" && _position < _text.Length && GesText.IsAsciiUpper(_text[_position]))
             return ReadMessageForm(depth + 1, builtin == "handler", formStart);
+        if (builtin == "handlerSet") return ReadHandlerSet();
         if (builtin == "type")
         {
             // `:Type(...)` holds one type reference, never a value.
@@ -215,6 +216,13 @@ internal struct GesLiteralParser
 
     private GesValue? ReadMessageForm(int depth, bool handler, int formStart)
     {
+        if (handler)
+        {
+            if (ReadSignature() is not { } signature) return null;
+            SkipWhitespace();
+            return Consume(')') ? GesValue.GesHandler(signature) : null;
+        }
+
         var name = ReadName();
         if (name is null) return null;
         try { _ = GesMessageSignature.Create(name, null); }
@@ -230,35 +238,24 @@ internal struct GesLiteralParser
             while (_position < _text.Length)
             {
                 if (_items++ >= MaximumItems) return Limit("MaxLiteralItems");
-                if (handler)
-                {
-                    var label = ReadName();
-                    if (label is null) return null;
-                    if (label != "_" && !GesText.IsFieldName(label)) return null;
-                    if (label != "_" && !seen.Add(label)) return null;
-                    labels.Add(label);
-                }
-                else
-                {
-                    var saved = _position;
-                    var label = ReadKey();
-                    SkipWhitespace();
-                    if (label is null || !Consume(':')) { label = "_"; _position = saved; }
-                    else if (!GesText.IsFieldName(label)) return null;
-                    else if (!seen.Add(label)) return null;
-                    var value = ReadValue(depth);
-                    if (value is not { } item) return null;
-                    labels.Add(label);
-                    values.Add(item);
-                }
+                var saved = _position;
+                var label = ReadKey();
+                SkipWhitespace();
+                if (label is null || !Consume(':')) { label = "_"; _position = saved; }
+                else if (!GesText.IsFieldName(label)) return null;
+                else if (!seen.Add(label)) return null;
+                var value = ReadValue(depth);
+                if (value is not { } item) return null;
+                labels.Add(label);
+                values.Add(item);
                 var separator = Separator(')');
                 if (separator < 0) return null;
                 if (separator > 0) break;
             }
         }
         SkipWhitespace();
-        GesValue result = handler ? GesValue.GesHandler(GesMessageSignature.Create(name, labels)) : new GesLiteralNode("@message:" + name, labels.ToArray(), values.ToArray(), null, formStart).Value;
-        if (!handler && _text.AsSpan(_position).StartsWith("with".AsSpan(), StringComparison.Ordinal))
+        GesValue result = new GesLiteralNode("@message:" + name, labels.ToArray(), values.ToArray(), null, formStart).Value;
+        if (_text.AsSpan(_position).StartsWith("with".AsSpan(), StringComparison.Ordinal))
         {
             _position += 4;
             var tags = new List<GesValue>();
@@ -273,6 +270,55 @@ internal struct GesLiteralParser
         }
         if (Consume(')')) return result;
         return null;
+    }
+
+    // A signature `Name(label, _)` of a Handler or handler set; the caller closes the form.
+    private GesMessageSignature? ReadSignature()
+    {
+        var name = ReadName();
+        if (name is null) return null;
+        try { _ = GesMessageSignature.Create(name, null); }
+        catch (ArgumentException) { return null; }
+        SkipWhitespace();
+        if (!Consume('(')) return null;
+        SkipWhitespace();
+        var labels = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        if (!Consume(')'))
+        {
+            while (_position < _text.Length)
+            {
+                if (_items++ >= MaximumItems) { _ = Limit("MaxLiteralItems"); return null; }
+                var label = ReadName();
+                if (label is null) return null;
+                if (label != "_" && !GesText.IsFieldName(label)) return null;
+                if (label != "_" && !seen.Add(label)) return null;
+                labels.Add(label);
+                var separator = Separator(')');
+                if (separator < 0) return null;
+                if (separator > 0) break;
+            }
+        }
+        return GesMessageSignature.Create(name, labels);
+    }
+
+    // `:HandlerSet(Name(labels), ...)`: distinct signatures; a repeated one makes the form no literal.
+    private GesValue? ReadHandlerSet()
+    {
+        var signatures = new List<GesMessageSignature>();
+        if (!Consume(')'))
+        {
+            while (_position < _text.Length)
+            {
+                if (_items++ >= MaximumItems) return Limit("MaxLiteralItems");
+                if (ReadSignature() is not { } signature) return null;
+                signatures.Add(signature);
+                var separator = Separator(')');
+                if (separator < 0) return null;
+                if (separator > 0) break;
+            }
+        }
+        return GesHandlerSetValue.FromOwned(signatures.ToArray()) is { } set ? GesValue.GesHandlerSet(set) : null;
     }
 
     private static GesValue Tagged(GesValue message, List<GesValue> tags, int formStart)

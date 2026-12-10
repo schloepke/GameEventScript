@@ -556,7 +556,7 @@ internal sealed class GesDocumentReader
         if (name is null || !GesText.IsTypeName(name)) return Fail(Code.InvalidLiteral, formStart);
         // Built-in names are case-sensitive; documents know no Program Record constructors.
         if (!GesLiteralForms.IsBuiltinName(name)) return Fail(Code.UnknownType, formStart);
-        var builtin = name.ToLowerInvariant();
+        var builtin = GesLiteralForms.FormName(name);
         SkipWhitespace();
         var open = _position;
         // `:Dice [...]` with whitespace is the Dice result literal, read after this form fails.
@@ -564,6 +564,7 @@ internal sealed class GesDocumentReader
         SkipWhitespace();
         if (builtin is "handler" or "message" && _position < _text.Length && GesText.IsAsciiUpper(_text[_position]))
             return ReadMessageForm(depth + 1, builtin == "handler", formStart, open);
+        if (builtin == "handlerSet") return ReadHandlerSet(formStart, open);
         if (builtin == "type")
         {
             // `:Type(...)` holds one type reference, never a value.
@@ -672,6 +673,52 @@ internal sealed class GesDocumentReader
         }
         if (Consume(')')) return result;
         return _position == _text.Length ? Fail(Code.UnclosedBracket, outerOpen) : Fail(Code.UnexpectedToken, _position);
+    }
+
+    // `:HandlerSet(Name(labels), ...)` after its opening parenthesis: distinct signatures, a repeated one is a duplicate key.
+    private GesDocumentNode? ReadHandlerSet(int formStart, int open)
+    {
+        var handlers = new List<GesDocumentNode>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        if (_position == _text.Length) return Fail(Code.UnclosedBracket, open);
+        if (Consume(')')) return GesDocumentNode.HandlerSet([]);
+        while (_position < _text.Length)
+        {
+            if (_items++ >= MaximumItems) return Limit("MaxLiteralItems", MaximumItems, _position);
+            var handlerStart = _position;
+            var name = ReadName();
+            if (name is null || !GesText.IsMessageName(name)) return Fail(Code.InvalidLiteral, formStart);
+            SkipWhitespace();
+            var handlerOpen = _position;
+            if (!Consume('(')) return Fail(Code.InvalidLiteral, formStart);
+            SkipWhitespace();
+            var labels = new List<string>();
+            if (_position == _text.Length) return Fail(Code.UnclosedBracket, handlerOpen);
+            if (!Consume(')'))
+            {
+                while (_position < _text.Length)
+                {
+                    if (_items++ >= MaximumItems) return Limit("MaxLiteralItems", MaximumItems, _position);
+                    var labelStart = _position;
+                    var label = ReadName();
+                    if (label is null) return Fail(Code.InvalidLiteral, formStart);
+                    if (label != "_" && !GesText.IsFieldName(label)) return Fail(Code.InvalidKey, labelStart);
+                    if (label != "_" && labels.Contains(label)) return Fail(Code.DuplicateKey, labelStart);
+                    labels.Add(label);
+                    var labelSeparator = Separator(')', handlerOpen);
+                    if (labelSeparator < 0) return null;
+                    if (labelSeparator > 0) break;
+                }
+            }
+
+            if (!seen.Add(name + "(" + string.Join(",", labels) + ")")) return Fail(Code.DuplicateKey, handlerStart);
+            handlers.Add(GesDocumentNode.Handler(name, labels.ToArray()));
+            var separator = Separator(')', open);
+            if (separator < 0) return null;
+            if (separator > 0) break;
+        }
+
+        return _position > 0 && _text[_position - 1] == ')' ? GesDocumentNode.HandlerSet(handlers.ToArray()) : null;
     }
 
     // Callers skip any permitted whitespace first; a type name follows its `:` directly, like the source type token.

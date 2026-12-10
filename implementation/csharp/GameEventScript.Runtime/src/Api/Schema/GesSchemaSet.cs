@@ -146,6 +146,20 @@ public sealed class GesSchemaSet
         Check(text, syntax, schema, parameters);
     }
 
+    // Prints a document whose header names a schema of the set in the recommended layout, the values its fields read by
+    // name written bare (specs/Documents.md#recommended-layout). Errors are those of CheckDocument.
+    internal string FormatDocument(string text, GesDocumentFormat format)
+    {
+        var syntax = ReadDocument(text);
+        var schema = syntax.Schema == GesDocumentSchemaSyntax.Type ? TypeDeclaration(syntax.SchemaName)
+            : syntax.Schema == GesDocumentSchemaSyntax.File ? RootSchema(syntax.SchemaName)
+            : throw new GesSchemaException(Code.UnknownName, "", 0, 0, "The document names no schema.");
+        Check(text, syntax, schema, null);
+        GesSchemaDocumentCheck.Failing(text, syntax.Root!, schema, null, out var chosen);
+        var value = GesSchemaValues.DocumentShapes(schema, GesDocumentReading.Read(text, syntax, out _), chosen);
+        return GesDocumentFormatter.PrintChecked(syntax.Schema == GesDocumentSchemaSyntax.Type, syntax.SchemaName, value, schema, format);
+    }
+
     internal static GesDocumentSyntax ReadDocument(string text)
     {
         if (text is null) throw new ArgumentNullException(nameof(text));

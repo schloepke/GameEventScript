@@ -213,6 +213,30 @@ public final class GesSchemaSet: @unchecked Sendable {
         try Self.check(syntax, schema, parameters, names)
     }
 
+    /// Prints a document whose header names a schema of the set in the recommended layout, the values its fields read by
+    /// name written bare (specs/Documents.md#recommended-layout).
+    /// - Parameters:
+    ///   - text: The document text.
+    ///   - format: The layout options.
+    /// - Returns: The document text in the recommended layout.
+    /// - Throws: The errors of ``checkDocument(_:parameters:)``.
+    @_spi(Tool)
+    public func formatDocument(_ text: String, format: GesDocumentFormat) throws -> String {
+        let syntax = try Self.readDocument(text)
+        let schema: GesResolvedDeclaration
+        let typeHeader: Bool
+        let schemaName: String
+        switch syntax.schema {
+        case .type(let name): (schema, typeHeader, schemaName) = (try typeDeclaration(name), true, name)
+        case .file(let source): (schema, typeHeader, schemaName) = (try rootSchema(source), false, source)
+        case .none: throw GesSchemaError(code: Code.unknownName, sourceName: "", line: 0, column: 0, message: "The document names no schema.")
+        }
+        try Self.check(syntax, schema, nil, names)
+        let (_, chosen, given) = try GesSchemaDocumentCheck.choosing(syntax, schema, nil, names: names)
+        let value = GesSchemaValues.documentShapes(schema, try GesDocumentReading.read(syntax, names: given).0, chosen: chosen)
+        return GesDocumentFormatter.printChecked(typeHeader: typeHeader, schemaName, value, schema, names, format)
+    }
+
     static func readDocument(_ text: String) throws -> GesDocumentSyntax {
         // A schema check reads bare names (specs/Documents.md#type-directed-names).
         let syntax = GesDocumentReader.read(text, names: true)

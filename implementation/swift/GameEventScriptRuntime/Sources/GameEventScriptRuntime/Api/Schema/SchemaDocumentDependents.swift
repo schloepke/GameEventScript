@@ -326,7 +326,9 @@ extension GesSchemaDocumentCheck {
         let frame = attempts.frame!
         if !type.relativeTo.isEmpty {
             guard let sibling = frame.selected[type.relativeTo] else { throw missing(type.relativeTo, start) }
-            return sibling.schema
+            // A sibling that selects no record gives the path nothing to continue in.
+            guard let schema = sibling.schema else { throw fail(Self.unknownName, start, detail: "'\(type.relativeTo)' selects no record that the path could continue in") }
+            return schema
         }
         if type.relative {
             let continued = type.enclosing.isEmpty ? frame.current : type.enclosing

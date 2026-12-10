@@ -15,14 +15,15 @@ internal static class DocumentCommand
 Usage:
   dotnet ges document check <data.gesd> [more.gesd ...] [--schema <file.gess> ...] [-q]
   dotnet ges document check <store.gesd> ... [--schema <file.gess> ...] [--program <file.ges|.gesb> ...] [--store @<Type> ...] [-q]
-  dotnet ges document format <data.gesd> [-o <output.gesd>] [--color]
+  dotnet ges document format <data.gesd> [--schema <file.gess> ...] [-o <output.gesd>] [--color]
 
 Commands:
   check   Read GES documents and report the first error of each with its line and column.
   format  Print a GES document in the recommended layout.
 
 Options:
-  --schema <file.gess> Check each document against the schema its header names; repeatable.
+  --schema <file.gess> Check each document against the schema its header names, or
+                       format it as that check reads it; repeatable.
   --program <file>     Read the internal stores of this Program: sources are compiled
                        together, .gesb files are read; repeatable.
   --store @<Type>      Read only this handle type from the store files; repeatable.
@@ -35,7 +36,10 @@ Options:
 Reading follows the strict document rules: unquoted Text, duplicate keys and
 invalid literals are errors. Formatting drops comments and layout; the output
 reads back to an equal document. An existing output file is replaced only after
-successful reading. The schema reference is kept, but schema files are not read.
+successful reading. The schema reference is kept; without --schema, schema files
+are not read and bare names are errors. With --schema, format checks a document
+with a header against its schema first and writes the values its fields read by
+name bare and nested records as Maps.
 
 With --schema, check reads the given files as one schema set and checks every
 document with a header against its schema: :Schema(:Name) names a schema of the
@@ -87,7 +91,7 @@ from the schemas of --schema.
                 outputPath = arguments[++index];
             }
             else if (parseOptions && check && argument is "-q" or "--quiet") quiet = true;
-            else if (parseOptions && check && argument == ToolSchemas.Option)
+            else if (parseOptions && argument == ToolSchemas.Option)
             {
                 if (index + 1 == arguments.Length || arguments[index + 1].StartsWith('-') || string.IsNullOrWhiteSpace(arguments[index + 1]))
                     return UsageError("Specify a schema path after --schema; prefix a path starting with '-' with './'.");
@@ -143,9 +147,9 @@ from the schemas of --schema.
                         documents++;
                         // A document that names its schema may write bare names, which only the schema check reads
                         // (specs/Documents.md#type-directed-names); it reports reading errors as well.
-                        if (schemas is not null && GesDocumentReader.Read(source, references: true).Schema != GesDocumentSchemaSyntax.None)
+                        if (schemas is not null && ToolDocumentSchemas.Header(source) is { Kind: not GesDocumentSchemaSyntax.None } header)
                         {
-                            if (!schemas.Check(path, source)) failed++;
+                            if (!schemas.Check(path, source, header)) failed++;
                         }
                         else if (Read(path, source) is null) failed++;
                     }
@@ -174,8 +178,18 @@ from the schemas of --schema.
                 var comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
                 if (string.Equals(Path.GetFullPath(paths[0]), outputPath, comparison)) return UsageError("Input and output must be different files.");
             }
-            if (Read(paths[0], StrictUtf8.GetString(File.ReadAllBytes(paths[0]))) is not { } document) return 1;
-            var text = document.Print();
+            var input = StrictUtf8.GetString(File.ReadAllBytes(paths[0]));
+            string text;
+            // With --schema, a document with a schema header is formatted as its check reads it, bare names included.
+            if (ToolDocumentSchemas.Load(schemaArguments, ref activePath) is { } formatSchemas
+                && ToolDocumentSchemas.Header(input) is { Kind: not GesDocumentSchemaSyntax.None } formatHeader)
+            {
+                activePath = paths[0];
+                if (formatSchemas.Format(paths[0], input, formatHeader, new GesDocumentFormat()) is not { } formatted) return 1;
+                text = formatted;
+            }
+            else if (Read(paths[0], input) is { } document) text = document.Print();
+            else return 1;
             if (outputPath is not null)
             {
                 ToolFileOutput.Write(outputPath, StrictUtf8.GetBytes(text));

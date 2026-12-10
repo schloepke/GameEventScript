@@ -122,7 +122,7 @@ Compilation/check reports and ordinary dumps go to stdout.
 `path(line,column): error document.code: message`, and with `--schema <file.gess>`
 also checks each document against the schema its header names. Store files (`:Store(@Type, ...)` headers, with
 `--schema` or `--program`) are read together as the roots of one store read, of every type their headers name or only of
-the types of `--store @Type` (repeatable); the internal types of a `--program` Program are read as its host loads them. `document format` prints a document in the recommended layout or writes it with `-o`. Both behave like
+the types of `--store @Type` (repeatable); the internal types of a `--program` Program are read as its host loads them. `document format` prints a document in the recommended layout or writes it with `-o`; with `--schema` it first checks a document with a header against its schema, reporting its first error as `check` does, and writes the values its fields read by name bare again. Both behave like
 the C# commands documented in the C# CLI README.
 
 ### Handle types

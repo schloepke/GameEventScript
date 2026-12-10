@@ -698,6 +698,7 @@ dotnet ges document check saves/tides.gesd --program tides.ges
 dotnet ges document format data/drive.gesd
 dotnet ges document format data/drive.gesd --color
 dotnet ges document format data/drive.gesd -o data/drive.gesd.new
+dotnet ges document format views/main.gesd --schema schemas/ui-view.gess
 dotnet ges document --help
 ```
 
@@ -710,7 +711,9 @@ the recommended layout; comments and layout are not kept, and the output reads
 back to an equal document. `--color` highlights terminal output unless `NO_COLOR`
 is set. `-o` writes a UTF-8 file instead, replacing an existing one only after
 successful reading; input and output must differ. Schema references are kept,
-but schema files are not read unless `document check` is given `--schema`.
+but schema files are not read without `--schema`. With `--schema`, `document format`
+checks a document with a header against its schema first, reporting its first error as
+`check` does, and writes the values its fields read by name bare again.
 Invalid arguments use `cli.usage` with exit code `2`.
 
 > **Since: Unreleased** — `document check --schema`

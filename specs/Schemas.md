@@ -1296,7 +1296,7 @@ schema :UI_Argument as {
   skipped, whether it starts at the anchor or at a root. `g` is looked up only outward, never in the own record, and
   must be a `path in` field of the same anchor. Without such a record the path starts at the anchor. Plain `relative` continues the enclosing field of the field's
   own name. `enclosing` after `to` always starts this form. `relative to g` reads it in the type the sibling field `g`
-  selects, a `path in` field of the same anchor. Roots are not relative.
+  selects, a `path in` field of the same anchor; a `g` that selects no record is `document.unknownName` at the path. Roots are not relative.
 - `covering f` stands on a List whose element is a schema, or a union of schemas, with an `argument of f` field each.
 - Each anchor is checked where the schema is reached: a missing one is `schema.unknownName` and one of the wrong type
   `schema.invalidAnchor` (`schema.invalidRoot` for a root list). A schema that no other declaration reaches is checked

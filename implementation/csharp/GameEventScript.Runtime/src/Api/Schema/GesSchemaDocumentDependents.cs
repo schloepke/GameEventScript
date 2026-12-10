@@ -345,7 +345,12 @@ internal sealed partial class GesSchemaDocumentCheck
     private GesResolvedDeclaration? Start(GesResolvedType type, GesDocumentNode value, bool required)
     {
         if (type.RelativeTo.Length > 0)
-            return _frame!.Selected.TryGetValue(type.RelativeTo, out var sibling) ? sibling.Schema : throw Missing(type.RelativeTo, value);
+        {
+            if (!_frame!.Selected.TryGetValue(type.RelativeTo, out var sibling)) throw Missing(type.RelativeTo, value);
+            // A sibling that selects no record gives the path nothing to continue in.
+            return sibling.Schema ?? throw Fail(UnknownName, value.Start, detail: $"'{type.RelativeTo}' selects no record that the path could continue in");
+        }
+
         if (type.Relative)
         {
             var continued = type.Enclosing.Length > 0 ? type.Enclosing : _frame!.Current;

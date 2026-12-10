@@ -40,26 +40,45 @@ internal sealed class ToolDocumentSchemas
         return null;
     }
 
-    // Checks a document with a schema header against that schema and reports the first error, a reading error included.
-    internal bool Check(string path, string text)
+    // The schema header of a document: its kind and the schema or file it names; None for a document without one.
+    internal static (GesDocumentSchemaSyntax Kind, string Name) Header(string text)
+    {
+        var header = GesDocumentReader.Read(text, references: true);
+        return (header.Schema, header.SchemaName);
+    }
+
+    // Checks a document with a schema header against that schema and reports the first error, a reading error included; a
+    // document without a header has nothing to check against.
+    internal bool Check(string path, string text, (GesDocumentSchemaSyntax Kind, string Name) header)
+        => Run(path, header, set =>
+        {
+            set.CheckDocument(text);
+            return "";
+        }) is not null;
+
+    // Prints a document with a schema header in the recommended layout, its bare names written bare again, or reports the
+    // first error of its check and returns null.
+    internal string? Format(string path, string text, (GesDocumentSchemaSyntax Kind, string Name) header, GesDocumentFormat format)
+        => Run(path, header, set => set.FormatDocument(text, format));
+
+    // Runs an action on the set the header names and reports its schema error; null when it fails.
+    private string? Run(string path, (GesDocumentSchemaSyntax Kind, string Name) header, Func<GesSchemaSet, string> action)
     {
         try
         {
-            var header = GesDocumentReader.Read(text, references: true);
-            switch (header.Schema)
+            switch (header.Kind)
             {
+                case GesDocumentSchemaSyntax.None:
+                    return "";
                 case GesDocumentSchemaSyntax.Type:
-                    _set.CheckDocument(text);
-                    return true;
+                    return action(_set);
                 default:
-                    var name = header.SchemaName;
-                    if (FileSet(path, name) is not { } set)
+                    if (FileSet(path, header.Name) is not { } set)
                     {
-                        Console.Error.WriteLine($"{path}: error schema.unknownName: The schema file '{name}' is none of the files given with --schema.");
-                        return false;
+                        Console.Error.WriteLine($"{path}: error schema.unknownName: The schema file '{header.Name}' is none of the files given with --schema.");
+                        return null;
                     }
-                    set.CheckDocument(text);
-                    return true;
+                    return action(set);
             }
         }
         catch (GesSchemaException exception)
@@ -68,7 +87,7 @@ internal sealed class ToolDocumentSchemas
                 : exception.Line > 0 ? $"{exception.SourceName}({exception.Line},{exception.Column})"
                 : path;
             Console.Error.WriteLine($"{place}: error {exception.Code}: {exception.Message}");
-            return false;
+            return null;
         }
     }
 

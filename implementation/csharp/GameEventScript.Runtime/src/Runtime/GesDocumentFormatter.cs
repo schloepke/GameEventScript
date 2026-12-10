@@ -37,6 +37,27 @@ internal static class GesDocumentFormatter
         return builder.ToString();
     }
 
+    // Writes a document checked against its schema (specs/Documents.md#recommended-layout): its header, then the
+    // fields of its record, whose values its fields read by name are written bare and whose nested records are Maps.
+    internal static string PrintChecked(bool typeHeader, string schemaName, GesValue record, GesResolvedDeclaration schema, GesDocumentFormat format)
+    {
+        var builder = new StringBuilder(":Schema(");
+        if (typeHeader) builder.Append(':').Append(schemaName);
+        else GesTextLiteralReader.AppendQuoted(builder, schemaName);
+        builder.Append(")\n");
+        var entries = record.ObjectValue is GesCustomObject custom ? custom.Map : (GesValueMap)record.ObjectValue!;
+        for (var i = 0; i < entries.Length; i++)
+        {
+            var start = builder.Length;
+            AppendKey(builder, entries, i);
+            builder.Append(": ");
+            WriteValue(builder, entries.ValueAt(i), 0, ScalarLength(builder, start), format, commas: false, schema.Scope, EntryTypes(entries, i, schema, null));
+            builder.Append('\n');
+        }
+
+        return builder.ToString();
+    }
+
     // Writes a store document (specs/Documents.md#printing-stores): the header names every type; one type writes its
     // entries at the root, several types one section each, an empty one none. Each entry is a key text and a Map of fields.
     // A type with a state schema writes the values its fields read by name bare, and its nested records as Maps.

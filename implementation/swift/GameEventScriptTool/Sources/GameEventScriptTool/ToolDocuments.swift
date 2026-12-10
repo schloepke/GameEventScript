@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
-import GameEventScriptRuntime
+@_spi(Tool) import GameEventScriptRuntime
 @_spi(Syntax) import GameEventScriptSyntax
 
 // Reads GES documents for the document commands and :show, with the Syntax module's explanation of an error.
@@ -57,7 +57,7 @@ extension Tool {
                 output = arguments[index]
             } else if options && check && ["-q", "--quiet"].contains(argument) {
                 quiet = true
-            } else if options && check && argument == "--schema" {
+            } else if options && argument == "--schema" {
                 guard index + 1 < arguments.count, !arguments[index + 1].hasPrefix("-"), !arguments[index + 1].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                     throw ToolError.usage("Specify a schema path after --schema; prefix a path starting with '-' with './'.")
                 }
@@ -120,8 +120,8 @@ extension Tool {
                 documents.append(path)
                 // A document that names its schema may write bare names, which only the schema check reads
                 // (specs/Documents.md#type-directed-names); it reports reading errors as well.
-                if let schemas, GesDocumentReader.read(text, references: true).schema != .none {
-                    if !schemas.check(path, text, io) { failed += 1 }
+                if let schemas, let header = ToolDocumentSchemas.header(text) {
+                    if !schemas.check(path, text, header, io) { failed += 1 }
                 } else if try readDocument(path, text) == nil {
                     failed += 1
                 }
@@ -132,8 +132,17 @@ extension Tool {
             if !quiet && failed == 0 && !documents.isEmpty { io.line(documents.count == 1 ? "Checked \(documents[0])." : "Checked \(documents.count) documents.") }
             return failed == 0 ? 0 : 1
         }
-        guard let document = try readDocument(paths[0], ToolFiles.source(paths[0])) else { return 1 }
-        var text = document.text()
+        let input = try ToolFiles.source(paths[0])
+        var text: String
+        // With --schema, a document with a schema header is formatted as its check reads it, bare names included.
+        if let schemas = try ToolDocumentSchemas.load(schemaArguments), let header = ToolDocumentSchemas.header(input) {
+            guard let formatted = schemas.format(paths[0], input, header, GesDocumentFormat(), io) else { return 1 }
+            text = formatted
+        } else if let document = try readDocument(paths[0], input) {
+            text = document.text()
+        } else {
+            return 1
+        }
         if let output {
             try ToolFiles.write(Data(text.utf8), to: output)
             io.line("Formatted \(paths[0]) -> \(output).")
@@ -186,27 +195,49 @@ final class ToolDocumentSchemas {
     // The handle type of the set with this name, or nil.
     func handleType(_ name: String) -> GesHandleType? { set.handleTypes.first { $0.name.utf8.elementsEqual(name.utf8) } }
 
-    // Checks a document with a schema header against that schema and reports the first error, a reading error included.
-    func check(_ path: String, _ text: String, _ io: ToolIO) -> Bool {
+    // The schema header of a document: the schema or file it names; nil for a document without one.
+    static func header(_ text: String) -> GesDocumentSchemaSyntax? {
+        let header = GesDocumentReader.read(text, references: true).schema
+        return header == .none ? nil : header
+    }
+
+    // Checks a document with a schema header against that schema and reports the first error, a reading error included; a
+    // document without a header has nothing to check against.
+    func check(_ path: String, _ text: String, _ header: GesDocumentSchemaSyntax, _ io: ToolIO) -> Bool {
+        run(path, header, io) { set in
+            try set.checkDocument(text)
+            return ""
+        } != nil
+    }
+
+    // Prints a document with a schema header in the recommended layout, its bare names written bare again, or reports the
+    // first error of its check and returns nil.
+    func format(_ path: String, _ text: String, _ header: GesDocumentSchemaSyntax, _ format: GesDocumentFormat, _ io: ToolIO) -> String? {
+        run(path, header, io) { set in try set.formatDocument(text, format: format) }
+    }
+
+    // Runs an action on the set the header names and reports its schema error; nil when it fails.
+    private func run(_ path: String, _ header: GesDocumentSchemaSyntax, _ io: ToolIO, _ action: (GesSchemaSet) throws -> String) -> String? {
         do {
-            switch GesDocumentReader.read(text, references: true).schema {
-            case .none, .type:
-                try set.checkDocument(text)
+            switch header {
+            case .none:
+                return ""
+            case .type:
+                return try action(set)
             case .file(let name):
                 guard let set = try fileSet(path, name) else {
                     io.line("\(path): error schema.unknownName: The schema file '\(name)' is none of the files given with --schema.", toError: true)
-                    return false
+                    return nil
                 }
-                try set.checkDocument(text)
+                return try action(set)
             }
-            return true
         } catch let error as GesSchemaError {
             let place = error.line > 0 && error.sourceName.isEmpty ? "\(path)(\(error.line),\(error.column))" : error.line > 0 ? "\(error.sourceName)(\(error.line),\(error.column))" : path
             io.line("\(place): error \(error.code): \(error.message)", toError: true)
-            return false
+            return nil
         } catch {
             io.report(error)
-            return false
+            return nil
         }
     }
 

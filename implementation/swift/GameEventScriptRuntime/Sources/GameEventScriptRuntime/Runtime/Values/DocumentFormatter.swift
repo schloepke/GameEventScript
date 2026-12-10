@@ -20,6 +20,28 @@ enum GesDocumentFormatter {
         return output
     }
 
+    // A document checked against its schema (specs/Documents.md#recommended-layout): its header, then the fields of its
+    // record, whose values its fields read by name are written bare and whose nested records are Maps; `names` are the names
+    // of its schema set.
+    static func printChecked(
+        typeHeader: Bool,
+        _ schemaName: String,
+        _ record: GesValue,
+        _ schema: GesResolvedDeclaration,
+        _ names: GesSchemaSet.Names,
+        _ format: GesDocumentFormat
+    ) -> String {
+        var output = ":Schema(" + (typeHeader ? ":" + schemaName : GesText.quoted(schemaName)) + ")\n"
+        let entries = record.asMap!
+        for index in 0..<entries.length {
+            let key = keyText(entries, index) + ": "
+            output += key
+            write(&output, entries.value(at: index), level: 0, column: key.unicodeScalars.count, format, commas: false, names, entryTypes(entries, index, schema, nil))
+            output += "\n"
+        }
+        return output
+    }
+
     // A store document (specs/Documents.md#printing-stores): the header names the types in order; one type writes its
     // entries at the root, several write a section per type that has entries. A type with a state schema writes the values
     // its fields read by name bare, and its nested records as Maps; `names` are the names of its schema set.

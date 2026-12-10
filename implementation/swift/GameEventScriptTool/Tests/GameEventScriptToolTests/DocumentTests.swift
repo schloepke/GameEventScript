@@ -152,6 +152,37 @@ final class DocumentTests: XCTestCase {
         XCTAssertTrue(lines[2].hasPrefix("\(plain)(1,7): error document.unquotedText: "), lines[2])
     }
 
+    // Format with --schema formats a document with a schema header as its check reads it, writing bare names bare again, and
+    // reports the check's first error; without --schema a bare name stays a reading error.
+    func testFormatWithSchemasWritesBareNames() throws {
+        let schema = try tool.file(
+            "view.gess",
+            "schema :State as { level: :Percentage }\nhandle @Generator of :State with id :Number integer between 0 and 7\n"
+                + "message SetLevel(level: :Percentage)\nmessages Actions as (SetLevel)\n"
+                + "schema :Node as { path: :Text max 32 path in source, send: :Handler in actions optional }\n"
+                + "schema :View as { source: :Type handle, actions: :HandlerSet, body: :Node }\n"
+        )
+        let view = try tool.file("view.gesd", ":Schema(:View)\nsource: @Generator  // the generator\nactions: Actions\nbody: [path: level, send: SetLevel(level)]\n")
+        let unknown = try tool.file("unknown.gesd", ":Schema(:View)\nsource: @Generator\nactions: Actions\nbody: [path: mode]\n")
+        let formatted = tool.run(["document", "format", view, "--schema", schema])
+        XCTAssertEqual(formatted.code, 0, formatted.error)
+        XCTAssertEqual(formatted.output, ":Schema(:View)\nactions: Actions\nbody: [path: level, send: SetLevel(level)]\nsource: @Generator\n")
+
+        let out = try tool.file("out.gesd", "")
+        let written = tool.run(["document", "format", view, "--schema", schema, "-o", out])
+        XCTAssertEqual(written.code, 0, written.error)
+        let check = tool.run(["document", "check", out, "--schema", schema])
+        XCTAssertEqual(check.code, 0, check.error)
+
+        let failed = tool.run(["document", "format", unknown, "--schema", schema])
+        XCTAssertEqual(failed.code, 1)
+        XCTAssertTrue(failed.error.hasPrefix("\(unknown)(4,14): error document.unknownName: "), failed.error)
+
+        let plain = tool.run(["document", "format", view])
+        XCTAssertEqual(plain.code, 1)
+        XCTAssertTrue(plain.error.hasPrefix("\(view)(2,9): error document."), plain.error)
+    }
+
     // Each store is read after the ones before it, every error is reported with its file and position, and a valid
     // store reports its entry count.
     func testCheckReadsStoreFilesAsOneRead() throws {
@@ -263,7 +294,7 @@ final class DocumentTests: XCTestCase {
         let s = try tool.file("s.gesd", ":Store(@Unit)\nscout: [name: 'Scout']\n")
         for arguments in [
             ["document"], ["document", "lint", a], ["document", "check"], ["document", "format", a, b], ["document", "format", a, "-o", a], ["document", "check", "--color", a], ["document", "check", ""], ["document", "format", "", "-o", "out.gesd"],
-            ["document", "check", a, "--schema"], ["document", "check", a, "--schema", "-q"], ["document", "format", a, "--schema", "units.gess"],
+            ["document", "check", a, "--schema"], ["document", "check", a, "--schema", "-q"],
             ["document", "check", "--store", "@Unit", a], ["document", "check", "--schema", "a.gess", "--store", "Unit", a], ["document", "check", "--schema", g, a, "--store"],
             ["document", "check", "--schema", g, "--store", "@Unit"], ["document", "check", "--schema", g, "--store", "@Unit", a],
             ["document", "check", "--schema", g, "--store", "@Unit", "--store", "@Unit", s], ["document", "check", "--schema", g, s, s],

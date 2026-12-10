@@ -385,11 +385,13 @@ Printed text must satisfy these rules so that every implementation can read it:
   header, then the entries of a single type at the root, or each type with entries as
   a section `@Type {` … `}` whose entries are indented one level, each entry as
   `key: [fields]` with the key in the text of its handle without type and version.
-  A type with a state schema writes a value by its [bare name](#type-directed-names) where its field reads one and the
-  name reads back as that value: a type, a handler, a Text with an anchor, and a handler set that a message set of the
-  schema set declares in the same order, the first such set in code-point order of the names. A nested record whose
-  field holds exactly that one schema is written as a Map of its fields, whose values follow the same rule; every other
-  value keeps its explicit form.
+  A type with a state schema writes its entries by the schema-directed rule below.
+- Print a document checked against the schema its header names by the schema-directed rule. *Since: Unreleased.*
+- The schema-directed rule writes a value by its [bare name](#type-directed-names) where its field reads one and the
+  name reads back as that value: a type, a handler, a Text or Tag with an anchor, and a handler set that a message set
+  of the schema set declares in the same order, the first such set in code-point order of the names. A nested record
+  whose field holds exactly that one schema is written as a Map of its fields, whose values follow the same rule;
+  every other value keeps its explicit form.
 - Printing options: indentation (default 2 spaces, at most 100), maximum line
   width (default 100 Unicode scalars) and prefixed units (default on). Disabling
   prefixed units prints every Quantity with its base symbol.

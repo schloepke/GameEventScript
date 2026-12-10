@@ -21,7 +21,7 @@ Usage:
   dotnet ges dump <program.gesb> [-o <output.gesa>] [--addresses]
   dotnet ges bench <program.gesb> [--entry <name>] [--warmup <count>] [--iterations <count>] [--json]
   dotnet ges document check <data.gesd> [more.gesd ...] [-q]
-  dotnet ges document format <data.gesd> [-o <output.gesd>] [--color]
+  dotnet ges document format <data.gesd> [--schema <file.gess> ...] [-o <output.gesd>] [--color]
   dotnet ges schema <check|format|hash|canonical|dump|layout|generate> <schema.gess> ...
 
 Commands:

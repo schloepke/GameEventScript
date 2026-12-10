@@ -97,7 +97,6 @@ public sealed class GameEventScriptDocumentCommandTests
     [DataRow("document", "format", "", "-o", "out.gesd")]
     [DataRow("document", "check", "a.gesd", "--schema")]
     [DataRow("document", "check", "a.gesd", "--schema", "-q")]
-    [DataRow("document", "format", "a.gesd", "--schema", "units.gess")]
     [DataRow("document", "check", "--store", "@Unit", "a.gesd")]
     [DataRow("document", "check", "--schema", "a.gess", "--store", "Unit", "a.gesd")]
     [DataRow("document", "check", "--schema", "a.gess", "a.gesd", "--store")]
@@ -200,6 +199,38 @@ public sealed class GameEventScriptDocumentCommandTests
         StringAssert.StartsWith(lines[0], "unknown.gesd(4,7): error document.unknownName: ");
         Assert.AreEqual("broken.gesd(3,10): error document.unclosedBracket: This bracket is never closed.", lines[1]);
         StringAssert.StartsWith(lines[2], "plain.gesd(1,7): error document.unquotedText: ");
+    }
+
+    /// <summary>
+    /// Verifies that format with <c>--schema</c> formats a document with a schema header as its check reads it, writing bare
+    /// names bare again, and reports the check's first error; without <c>--schema</c> a bare name stays a reading error.
+    /// </summary>
+    [TestMethod]
+    public void FormatWithSchemasWritesBareNames()
+    {
+        Write("view.gess", "schema :State as { level: :Percentage }\nhandle @Generator of :State with id :Number integer between 0 and 7\n"
+            + "message SetLevel(level: :Percentage)\nmessages Actions as (SetLevel)\n"
+            + "schema :Node as { path: :Text max 32 path in source, send: :Handler in actions optional }\n"
+            + "schema :View as { source: :Type handle, actions: :HandlerSet, body: :Node }\n");
+        Write("view.gesd", ":Schema(:View)\nsource: @Generator  // the generator\nactions: Actions\nbody: [path: level, send: SetLevel(level)]\n");
+        Write("unknown.gesd", ":Schema(:View)\nsource: @Generator\nactions: Actions\nbody: [path: mode]\n");
+        var formatted = Run("document", "format", "view.gesd", "--schema", "view.gess");
+        Assert.AreEqual(0, formatted.ExitCode, formatted.StandardError);
+        Assert.AreEqual(":Schema(:View)\nactions: Actions\nbody: [path: level, send: SetLevel(level)]\nsource: @Generator\n", formatted.StandardOutput);
+
+        Write("out.gesd", "");
+        var written = Run("document", "format", "view.gesd", "--schema", "view.gess", "-o", "out.gesd");
+        Assert.AreEqual(0, written.ExitCode, written.StandardError);
+        var check = Run("document", "check", "out.gesd", "--schema", "view.gess");
+        Assert.AreEqual(0, check.ExitCode, check.StandardError);
+
+        var unknown = Run("document", "format", "unknown.gesd", "--schema", "view.gess");
+        Assert.AreEqual(1, unknown.ExitCode);
+        StringAssert.StartsWith(unknown.StandardError, "unknown.gesd(4,14): error document.unknownName: ");
+
+        var plain = Run("document", "format", "view.gesd");
+        Assert.AreEqual(1, plain.ExitCode);
+        StringAssert.StartsWith(plain.StandardError, "view.gesd(2,9): error document.");
     }
 
     /// <summary>

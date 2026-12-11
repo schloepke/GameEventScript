@@ -555,19 +555,26 @@ extension GesModelPlanner {
     /// The translator of a model layout's computed fields: paths read the fields of model types, with optional chaining through
     /// optional fields, and a computed field through its exact value.
     static func computed(_ layout: GesModelLayout, _ helper: String, swift: Bool) -> GesComputedEmitter {
-        GesComputedEmitter(swift: swift, helper: helper, access: GesModelAccess(layout: layout, swift: swift))
+        GesComputedEmitter(swift: swift, helper: helper, access: GesModelAccess(layout: layout, swift: swift, big: nil))
+    }
+
+    /// TypeScript models hold an absent optional field as undefined: a path tests it and then asserts it, as TypeScript wire
+    /// records do, and members start at `this`. An integer is a bigint where `big` says so.
+    static func computedTypeScript(_ layout: GesModelLayout, _ helper: String, _ big: @escaping (GesModelPlanValue) -> Bool) -> GesComputedEmitter {
+        GesComputedEmitter(swift: false, helper: helper, access: GesModelAccess(layout: layout, swift: true, big: big), typescript: true)
     }
 }
 
 private struct GesModelAccess: GesComputedAccess {
     let layout: GesModelLayout
     let swift: Bool
+    let big: ((GesModelPlanValue) -> Bool)?
 
     func reach(_ root: String, _ owner: String, _ path: [String]) -> GesComputedReach {
-        let reach = GesComputedReach(text: root)
+        let reach = GesComputedReach(text: big != nil && root.isEmpty ? "this" : root)
         var type: GesModelType? = owner.isEmpty ? nil : layout.type(owner)
         var value: GesModelPlanValue?
-        for name in path {
+        for (step, name) in path.enumerated() {
             let separator = reach.text.isEmpty ? "" : reach.nullable ? "?." : "."
             guard let field = GesModelPlanner.fields(type!).first(where: { $0.field.name == name }) else {
                 reach.computedOwner = type!.name
@@ -575,19 +582,30 @@ private struct GesModelAccess: GesComputedAccess {
                 if reach.nullable { reach.text += "?" }
                 return reach
             }
-            reach.text += separator + member(field.base)
-            if field.value.nullable { reach.nullable = true }
+            if big != nil {
+                let read = (reach.text.isEmpty ? "" : reach.text + ".") + member(field.base)
+                if field.value.nullable { reach.conditions.append((step, read + " !== undefined")) }
+                reach.text = field.value.nullable ? read + "!" : read
+            } else {
+                reach.text += separator + member(field.base)
+                if field.value.nullable { reach.nullable = true }
+            }
             value = field.value
             type = field.value.kind == .schema ? layout.type(field.value.model.schema) : nil
         }
-        if let value { Self.declare(value, reach) }
+        if let value { declare(value, reach) }
         return reach
     }
 
     func element(_ owner: String, _ path: [String]) -> GesComputedReach {
         let reach = GesComputedReach(text: "item")
-        Self.declare(value(owner, path).element!, reach)
+        declare(value(owner, path).element!, reach)
         return reach
+    }
+
+    private func declare(_ value: GesModelPlanValue, _ reach: GesComputedReach) {
+        Self.declareRange(value, reach)
+        reach.big = big != nil && value.model.integer && big!(value)
     }
 
     func elementOwner(_ owner: String, _ path: [String]) -> String {
@@ -598,7 +616,7 @@ private struct GesModelAccess: GesComputedAccess {
     func computed(_ owner: String) -> [GesSchemaComputedFieldInfo] { layout.type(owner).computed }
 
     /// The declared range of a number, where its bounds are literals, and the largest count of a list.
-    private static func declare(_ value: GesModelPlanValue, _ reach: GesComputedReach) {
+    private static func declareRange(_ value: GesModelPlanValue, _ reach: GesComputedReach) {
         let model = value.model
         reach.integer = model.integer
         if model.integer {
@@ -629,6 +647,6 @@ private struct GesModelAccess: GesComputedAccess {
     private func member(_ pascal: String) -> String {
         if !swift { return pascal }
         let camel = GesSchemaPlanner.camel(pascal)
-        return GesSwiftEmitter.keywords.contains(camel) ? "`" + camel + "`" : camel
+        return big == nil && GesSwiftEmitter.keywords.contains(camel) ? "`" + camel + "`" : camel
     }
 }

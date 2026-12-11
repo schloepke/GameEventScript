@@ -7,6 +7,9 @@ public enum GesSchemaLanguage: Sendable {
     case csharp
     /// Swift 6.
     case swift
+    /// TypeScript 5 or later in strict mode as ES modules, which import only `@gameeventscript/runtime` and
+    /// `@gameeventscript/network`: wire code without GES value conversions and models with them.
+    case typescript
 }
 
 /// The visibility of generated types.

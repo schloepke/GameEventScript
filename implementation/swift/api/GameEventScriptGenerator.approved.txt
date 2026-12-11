@@ -26,6 +26,7 @@ symbol {"access":"public","declaration":"case file","kind":"swift.enum.case","pa
 symbol {"access":"public","declaration":"case none","kind":"swift.enum.case","path":"GameEventScriptGenerator.GesSchemaSplit.none"}
 symbol {"access":"public","declaration":"case schema","kind":"swift.enum.case","path":"GameEventScriptGenerator.GesSchemaSplit.schema"}
 symbol {"access":"public","declaration":"case swift","kind":"swift.enum.case","path":"GameEventScriptGenerator.GesSchemaLanguage.swift"}
+symbol {"access":"public","declaration":"case typescript","kind":"swift.enum.case","path":"GameEventScriptGenerator.GesSchemaLanguage.typescript"}
 symbol {"access":"public","declaration":"enum GesSchemaAccess","kind":"swift.enum","path":"GameEventScriptGenerator.GesSchemaAccess"}
 symbol {"access":"public","declaration":"enum GesSchemaGenerator","kind":"swift.enum","path":"GameEventScriptGenerator.GesSchemaGenerator"}
 symbol {"access":"public","declaration":"enum GesSchemaLanguage","kind":"swift.enum","path":"GameEventScriptGenerator.GesSchemaLanguage"}

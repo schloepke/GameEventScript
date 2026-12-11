@@ -36,8 +36,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   content hash input). The fixture exporter records the server's store steps and events, so every networkApi store
   case runs against the TypeScript client; the optional capability `network-client-stores` replaces `network-stores`
   and marks only the cases whose client owns stores with objects (C# and Swift adapters advertise it).
-- TypeScript schema code, phase D1 (development only): `ges schema generate --language typescript` (C# CLI and
-  `GesSchemaLanguage.TypeScript`; the Swift generator follows) writes strict ES modules that import only
+- TypeScript schema code, phases D1 and D2 (development only): `ges schema generate --language typescript` (both CLIs,
+  C# `GesSchemaLanguage.TypeScript` and Swift `GesSchemaLanguage.typescript`, with identical output) writes strict ES modules that import only
   `@gameeventscript/runtime` and `@gameeventscript/network`: wire codecs with deltas, packed and keyed lists, recursion
   and geometry; models with defaults, computed fields (bit-exact binary64 through a generated `GesComputed`), GES value
   and V1 value JSON conversion; tag sets as string literal unions with a constant object; named unions and message sets as

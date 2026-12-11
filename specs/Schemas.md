@@ -2473,8 +2473,8 @@ value; models reach no parameter, so every `--param` of a `--model` run fails, a
 error there.
 
 `generate` takes the same roots and parameters and writes code in the language of `--language`,
-`csharp` (C# 9, for Unity), `swift` (Swift 6, without Foundation) or [`typescript`](#typescript) (*Since: Unreleased*;
-for now only the C# CLI writes it); every CLI writes C# and Swift, and both CLIs write identical text. Each reached schema becomes one type that writes and reads its
+`csharp` (C# 9, for Unity), `swift` (Swift 6, without Foundation) or [`typescript`](#typescript) (*Since: Unreleased*);
+every CLI writes every language, and both CLIs write identical text. Each reached schema becomes one type that writes and reads its
 records over the [bit primitives](#bit-primitives) with the bytes, `wire.*` codes and field paths of
 the writer and reader, with parameters as constants. A type without Text, Bytes, List or Dice, directly or
 in a type it holds, is a value type (C# `struct`, Swift `Sendable` struct); otherwise it is a class

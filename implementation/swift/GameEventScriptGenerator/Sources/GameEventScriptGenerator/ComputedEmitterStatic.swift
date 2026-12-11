@@ -449,11 +449,28 @@ extension GesComputedEmitter {
 
     private static func wrap(_ text: Text, _ precedence: Int) -> String { text.precedence < precedence ? "(" + text.value + ")" : text.value }
 
-    private var nan: String { swift ? "Double.nan" : "double.NaN" }
+    private var nan: String { swift ? "Double.nan" : ts ? "NaN" : "double.NaN" }
 
-    private func isNan(_ value: Text) -> String { swift ? Self.wrap(value, 10) + ".isNaN" : "double.IsNaN(\(value.value))" }
+    private func isNan(_ value: Text) -> String { swift ? Self.wrap(value, 10) + ".isNaN" : ts ? "Number.isNaN(\(value.value))" : "double.IsNaN(\(value.value))" }
 
-    private var null: String { swift ? "nil" : "(bool?)null" }
+    private var null: String { swift ? "nil" : ts ? "undefined" : "(bool?)null" }
+
+    /// A read integer as binary64: TypeScript holds it as a number or a bigint, which Number converts.
+    private func double(_ reach: GesComputedReach, _ member: String) -> Text {
+        if !reach.integer { return Text(member, 10) }
+        if ts { return Text(reach.big ? "Number(\(member))" : member, 10) }
+        return swift ? Text("Double(\(member))", 10) : Text("(double)\(member)", 9)
+    }
+
+    /// An optional read integer as binary64, NaN where it is absent.
+    private func optionalDouble(_ reach: GesComputedReach, _ member: String, _ fallback: String) -> String {
+        if ts && reach.integer && reach.big { return "(\(member) === undefined ? \(fallback) : Number(\(member)))" }
+        let number = reach.integer && swift ? "\(member).map { Double($0) }" : member
+        return "(\(number) ?? \(fallback))"
+    }
+
+    /// Whether a C++ compiler may contract a product and an addition, as IL2CPP may for C#; Swift and JavaScript do not.
+    private var contracts: Bool { !swift && !ts }
 
     func staticMembers(_ code: inout Code, _ field: GesSchemaComputedFieldInfo, _ known: Facts, _ access: String) {
         let root = facts[ObjectIdentifier(field.tree)]!
@@ -467,7 +484,19 @@ extension GesComputedEmitter {
             text = field.isOptional ? call("Optional", value.value) : root.negativeZero ? call("PositiveZero", value.value) : value.value
         }
         summary(&code, field)
-        let property = Self.property(field.name, owner, swift: swift)
+        let property = Self.property(field.name, owner, swift: camelCase)
+        if ts {
+            let head = "get \(property)(): \(Self.typeScriptType(field))"
+            if head.count + text.count + 14 <= 120 {
+                code.line("\(head) { return \(text); }")
+            } else {
+                code.open(head + " {")
+                let lines = Self.lines(text)
+                for (index, line) in lines.enumerated() { code.line((index == 0 ? "return " : "    ") + line + (index == lines.count - 1 ? ";" : "")) }
+                code.close()
+            }
+            return
+        }
         let type = Self.propertyType(field, swift: swift)
         if swift {
             let head = "\(access.isEmpty ? "" : access + " ")var \(member(property)): \(type)"
@@ -532,8 +561,8 @@ extension GesComputedEmitter {
     // an addition takes in the same expression into one fused operation with other rounding; a product computed by a helper
     // call stays a separate operation, as in the VM. Swift does not contract without an explicit option.
     private func operand(_ node: GesComputedNode, _ root: String) -> Text {
-        if !swift && node.op == .multiply { return Text(product(node, root), 10) }
-        if !swift && node.op == .negate && node.children[0].op == .multiply { return Text("-" + product(node.children[0], root), 9) }
+        if contracts && node.op == .multiply { return Text(product(node, root), 10) }
+        if contracts && node.op == .negate && node.children[0].op == .multiply { return Text("-" + product(node.children[0], root), 9) }
         return emit(node, .plain, root)
     }
 
@@ -556,13 +585,14 @@ extension GesComputedEmitter {
             let operand = emit(children[0], .plain, root)
             return Text("-" + Self.wrap(operand, operand.value.hasPrefix("-") ? 11 : 9), 9)
         case .abs:
+            if ts { return Text(call("Abs", emit(children[0], .plain, root).value), 10) }
             return Text((swift ? "abs(" : "global::System.Math.Abs(") + emit(children[0], .plain, root).value + ")", 10)
         case .add, .subtract:
             let symbol = node.op == .add ? " + " : " - "
             let a = operand(children[0], root)
             let b = operand(children[1], root)
             if children[0].type == .number && children[1].type == .percentage {
-                if swift && a.precedence == 10 && children[0].op != .literal && !a.value.contains("(") {
+                if !contracts && a.precedence == 10 && children[0].op != .literal && !a.value.contains("(") {
                     return Text(a.value + symbol + a.value + " * " + Self.wrap(b, 9), 7)
                 }
                 return Text(call(node.op == .add ? "AddPercentage" : "SubtractPercentage", a.value, b.value), 10)
@@ -590,12 +620,13 @@ extension GesComputedEmitter {
             if !child.mayBeNothing { return Text("!" + Self.wrap(emit(children[0], .plain, root), 9), 9) }
             let operand = emit(children[0], .tri, root)
             if want == .plain { return Text(Self.wrap(operand, 6) + " == false", 5) }
+            if ts { return Text(call("Not", operand.value), 10) }
             return swift ? Text(Self.wrap(operand, 10) + ".map { !$0 }", 10) : Text("!" + Self.wrap(operand, 9), 9)
         case .and, .or:
             let and = node.op == .and
             if want == .tri && facts.mayBeNothing {
                 let left = emit(children[0], .tri, root)
-                if !held(children[1]) { return Text(call(and ? "And" : "Or", left.value, emit(children[1], .tri, root).value), 10) }
+                if !held(children[1]) { return Text(call(and ? "And" : "Or", left.value, lazy(emit(children[1], .tri, root).value)), 10) }
                 let (name, operand) = hold { emit(children[1], .tri, root).value }
                 let decides = and ? "false" : "true"
                 // A switch binds tighter than every binary operator, so its operand stays whole.
@@ -631,7 +662,7 @@ extension GesComputedEmitter {
             return hasValue(node, root)
         case .count:
             let list = access.reach(root, owner, children[0].path).text
-            return swift ? Text("Double(\(list).count)", 10) : Text("(double)\(list).Count", 9)
+            return swift ? Text("Double(\(list).count)", 10) : ts ? Text("\(list).length", 10) : Text("(double)\(list).Count", 9)
         case .sum:
             return staticSum(node, root)
         default:
@@ -661,7 +692,7 @@ extension GesComputedEmitter {
             let half = exponent.literal.kind != .integer && exponent.literal.number == 0.5
             if exponent.op == .literal && half { return squareRootText(x, base) }
             if exponent.op == .literal && !base.mayBeNothing {
-                return Text(swift ? call("Power", x.value, operands[1].value) : "\(math)Pow(\(x.value), \(operands[1].value))", 10)
+                return Text(swift || ts ? call("Power", x.value, operands[1].value) : "\(math)Pow(\(x.value), \(operands[1].value))", 10)
             }
             return Text(call("Power", x.value, operands[1].value), 10)
         case .sqrt:
@@ -669,7 +700,7 @@ extension GesComputedEmitter {
         case .sin, .cos, .tan:
             let name = node.op == .sin ? "Sine" : node.op == .cos ? "Cosine" : "Tangent"
             return Text(call(name, node.first ? call("Radians", x.value) : x.value), 10)
-        case .floor, .ceil, .truncate, .roundHalfEven, .roundHalfUp:
+        case .floor where !ts, .ceil where !ts, .truncate where !ts, .roundHalfEven where !ts, .roundHalfUp where !ts:
             if swift {
                 let rule: String
                 switch node.op {
@@ -696,7 +727,7 @@ extension GesComputedEmitter {
     /// A square root: the platform's correctly rounded one, through the helper where the operand may be -infinity, whose
     /// root is +infinity as with pow.
     private func squareRootText(_ x: Text, _ operand: Facts) -> Text {
-        if operand.lower == -.infinity { return Text(call("SquareRoot", x.value), 10) }
+        if ts || operand.lower == -.infinity { return Text(call("SquareRoot", x.value), 10) }
         return swift ? Text("\(Self.wrap(x, 10)).squareRoot()", 10) : Text("global::System.Math.Sqrt(\(x.value))", 10)
     }
 
@@ -707,7 +738,7 @@ extension GesComputedEmitter {
         let when = conditions.joined(separator: " && ")
         if !reach.computedName.isEmpty {
             let target = target(reach)
-            var text = Self.join(reach.text, member(Self.property(target.name, reach.computedOwner, swift: swift)))
+            var text = Self.join(reach.text, member(Self.property(target.name, reach.computedOwner, swift: camelCase)))
             if target.kind == .boolean {
                 if reach.nullable { return want == .tri ? Text(text, 10) : Text(text + " == true", 5) }
                 if conditions.isEmpty { return Text(text, 10) }
@@ -722,13 +753,10 @@ extension GesComputedEmitter {
             if conditions.isEmpty { return Text(member, 10) }
             return want == .tri ? Text("\(when) ? \(member) : \(null)", 2) : Text("\(when) && \(member)", 4)
         }
-        if reach.nullable {
-            let number = reach.integer && swift ? "\(member).map { Double($0) }" : member
-            return Text("(\(number) ?? \(nan))", 10)
-        }
-        let value = reach.integer ? (swift ? "Double(\(member))" : "(double)\(member)") : member
-        if conditions.isEmpty { return Text(value, reach.integer && !swift ? 9 : 10) }
-        return Text("\(when) ? \(value) : \(nan)", 2)
+        if reach.nullable { return Text(optionalDouble(reach, member, nan), 10) }
+        let value = double(reach, member)
+        if conditions.isEmpty { return value }
+        return Text("\(when) ? \(value.value) : \(nan)", 2)
     }
 
     private func equality(_ node: GesComputedNode, _ want: Want, _ root: String) -> Text {
@@ -757,6 +785,7 @@ extension GesComputedEmitter {
     private func truth(_ value: Text, _ positive: Bool, _ want: Want) -> Text {
         if want == .plain { return Text(value.value + (positive ? " == true" : " == false"), 5) }
         if positive { return value }
+        if ts { return Text(call("Not", value.value), 10) }
         return swift ? Text(value.value + ".map { !$0 }", 10) : Text("!" + value.value, 9)
     }
 
@@ -777,16 +806,13 @@ extension GesComputedEmitter {
             let reach = access.reach(self.root(children[0], root), owner(children[0]), children[0].path)
             if reach.computedName.isEmpty && reach.conditions.count + (reach.nullable ? 1 : 0) > 0 && (reach.conditions.isEmpty || !reach.nullable) {
                 let conditions = reach.conditions.filter { $0.step >= children[0].present }.map(\.condition)
-                let member = reach.integer ? (swift ? "Double(\(reach.text))" : "(double)\(reach.text)") : reach.text
-                if reach.nullable {
-                    let number = reach.integer && swift ? "\(reach.text).map { Double($0) }" : reach.text
-                    return Text("(\(number) ?? \(Self.wrap(right(), 10)))", 10)
-                }
+                let member = double(reach, reach.text).value
+                if reach.nullable { return Text(optionalDouble(reach, reach.text, Self.wrap(right(), 10)), 10) }
                 if !conditions.isEmpty { return Text("\(conditions.joined(separator: " && ")) ? \(member) : \(Self.wrap(right(), 3))", 2) }
             }
         }
         let known = emit(children[0], .plain, root)
-        if !held(children[1]) { return Text(call("Otherwise", known.value, right().value), 10) }
+        if !held(children[1]) { return Text(call("Otherwise", known.value, lazy(right().value)), 10) }
         let (name, operand) = hold { emit(children[1], .plain, root).value }
         return Text("(\(Self.wrap(known, 10)) switch { var \(name) when !double.IsNaN(\(name)) => \(name), _ => \(operand) })", 10)
     }
@@ -800,13 +826,13 @@ extension GesComputedEmitter {
         if child.op == .field || child.op == .item {
             let reach = access.reach(self.root(child, root), owner(child), child.path)
             if reach.computedName.isEmpty {
-                if reach.nullable { return Text(reach.text + (swift ? " != nil" : " != null"), 5) }
+                if reach.nullable { return Text(reach.text + notNull, 5) }
                 let conditions = reach.conditions.filter { $0.step >= child.present }.map(\.condition)
                 if conditions.isEmpty { return Text("true", 10) }
-                return Text(conditions.joined(separator: " && "), conditions.count == 1 ? 10 : 4)
+                return Text(conditions.joined(separator: " && "), conditions.count > 1 ? 4 : ts ? 5 : 10)
             }
         }
-        if child.type == .boolean { return Text(Self.wrap(emit(child, .tri, root), 6) + (swift ? " != nil" : " != null"), 5) }
+        if child.type == .boolean { return Text(Self.wrap(emit(child, .tri, root), 6) + notNull, 5) }
         return Text("!" + isNan(emit(child, .plain, root)), 9)
     }
 
@@ -823,11 +849,17 @@ extension GesComputedEmitter {
             value = emit(node.children[1], .plain, selfName).value
         } else {
             let element = access.element(owner, node.children[0].path)
-            value = element.integer ? (swift ? "Double(item)" : "(double)item") : "item"
+            value = double(element, "item").value
         }
         element = previous
         var body = ""
-        if swift {
+        if ts {
+            body += "private \(name)(): number {\n"
+            body += "    let sum = 0;\n"
+            body += "    for (const item of \(list)) sum += \(value);\n"
+            body += "    return sum;\n"
+            body += "}"
+        } else if swift {
             body += "private func \(name)() -> Double {\n"
             body += "    var sum = 0.0\n"
             body += "    for item in \(list) { sum += \(value) }\n"
@@ -842,6 +874,6 @@ extension GesComputedEmitter {
             body += "}"
         }
         sums.append(body)
-        return Text("\(name)()", 10)
+        return Text("\(ts ? "this." : "")\(name)()", 10)
     }
 }

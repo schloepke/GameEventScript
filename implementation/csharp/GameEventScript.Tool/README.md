@@ -780,7 +780,7 @@ dotnet ges schema generate network.gess --root Game --param worldSize=2km --lang
 ```
 
 `generate` writes C# or Swift types that write and read the records of the roots without allocating, or
-TypeScript modules for browser and Node clients (Since: Unreleased; only this CLI for now, see
+TypeScript modules for browser and Node clients (Since: Unreleased; both CLIs write identical text, see
 [TypeScript](../../../specs/Schemas.md#typescript)), whose models always convert to GES values and whose wire code
 rejects `--values` and `--models`; TypeScript rejects `--bindings`, `--documents`, `--stores`, `--use-models` and schema sets;
 `--values` adds the conversion to and from GES values and messages, `--checked-exclusivity` keeps the

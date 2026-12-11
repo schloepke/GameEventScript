@@ -65,8 +65,9 @@ public enum GesSchemaGenerator {
         if options.useModels != nil {
             throw GesGeneratorError(GesGeneratorError.usage, "Using another generation's models concerns model code; wire code shares models through Models.")
         }
+        if options.language == .typescript { try GesTypeScriptEmitter.checkWireOptions(options) }
         // Both namespaces are checked first, so that an invalid one reports itself rather than a collision.
-        let keywords = options.language == .csharp ? GesCSharpEmitter.keywords : GesSwiftEmitter.keywords
+        let keywords = keywords(options.language)
         let wireSpace = try GesSchemaPlanner.namespace(options.namespace, keywords)
         var modelSpace: [String]?
         if let models = options.models { modelSpace = try GesSchemaPlanner.namespace(models, keywords) }
@@ -83,7 +84,22 @@ public enum GesSchemaGenerator {
             )
         }
         try checkMessageSuffix(options.messageSuffix)
-        let layout = try GesSchemaLayoutBuilder.build(set, roots: roots, parameters: parameters, messageSuffix: options.messageSuffix)
+        var layout = try GesSchemaLayoutBuilder.build(set, roots: roots, parameters: parameters, messageSuffix: options.messageSuffix)
+        // TypeScript code binds a network from its layout, which holds the store views as further roots; the code declares them too.
+        var networkLayout: String?
+        if options.language == .typescript && !layout.networks.isEmpty {
+            var withViews = roots
+            while true {
+                var added = false
+                for view in GesTypeScriptEmitter.storeViews(layout) where !withViews.contains(view) {
+                    withViews.append(view)
+                    added = true
+                }
+                if !added { break }
+                layout = try GesSchemaLayoutBuilder.build(set, roots: withViews, parameters: parameters, messageSuffix: options.messageSuffix)
+            }
+            networkLayout = GesSchemaLayoutJson.write(layout)
+        }
         let types = try GesSchemaPlanner.plan(layout)
         try checkMessageNames(layout, types)
         // Packed records are model types over one word, which wire code declares itself unless it shares those of models.
@@ -121,10 +137,21 @@ public enum GesSchemaGenerator {
                 )
             }
         }
-        let document =
-            options.language == .csharp
-            ? try GesCSharpEmitter.emit(layout, types, options, shared, models) : try GesSwiftEmitter.emit(layout, types, options, shared, models, extended: extended, declared: wireNames)
+        let document: GesCodeDocument
+        switch options.language {
+        case .csharp: document = try GesCSharpEmitter.emit(layout, types, options, shared, models)
+        case .typescript: document = try GesTypeScriptEmitter.emit(layout, types, options, networkLayout)
+        case .swift: document = try GesSwiftEmitter.emit(layout, types, options, shared, models, extended: extended, declared: wireNames)
+        }
         return (document, layout)
+    }
+
+    private static func keywords(_ language: GesSchemaLanguage) -> Set<String> {
+        switch language {
+        case .csharp: GesCSharpEmitter.keywords
+        case .typescript: GesTypeScriptEmitter.keywords
+        case .swift: GesSwiftEmitter.keywords
+        }
     }
 
     /// Lists the wire roots of a group: the declarations marked `wire(group)`, or `wire` for the group `default`, in
@@ -202,6 +229,7 @@ public enum GesSchemaGenerator {
         if options.models != nil {
             throw GesGeneratorError(GesGeneratorError.usage, "Models concern wire code, which shares their types; models do not name another namespace.")
         }
+        if options.language == .typescript { try GesTypeScriptModelEmitter.checkModelOptions(options) }
         var layout = try GesModelLayoutBuilder.build(set, roots: roots, messageSuffix: options.messageSuffix)
         if options.useModels != nil { try useModels(set, &layout, options) }
         // Reading documents converts through the plain values, and stores read documents.
@@ -210,7 +238,12 @@ public enum GesSchemaGenerator {
             effective.values = true
             effective.documents = true
         }
-        let document = effective.language == .csharp ? try GesCSharpModelEmitter.emit(layout, effective) : try GesSwiftModelEmitter.emit(layout, effective, extended: extended)
+        let document: GesCodeDocument
+        switch effective.language {
+        case .csharp: document = try GesCSharpModelEmitter.emit(layout, effective)
+        case .typescript: document = try GesTypeScriptModelEmitter.emit(layout, effective)
+        case .swift: document = try GesSwiftModelEmitter.emit(layout, effective, extended: extended)
+        }
         return (document, layout)
     }
 
@@ -297,7 +330,7 @@ public enum GesSchemaGenerator {
         json.beginObject()
         json.number("manifest", 1)
         json.string("code", model ? "model" : "wire")
-        json.string("language", options.language == .csharp ? "csharp" : "swift")
+        json.string("language", options.language == .csharp ? "csharp" : options.language == .typescript ? "typescript" : "swift")
         json.string("split", options.split == .schema ? "schema" : "file")
         json.string("namespace", options.namespace)
         json.string("access", options.access == .public ? "public" : "internal")
@@ -346,6 +379,9 @@ public enum GesSchemaGenerator {
         guard let extend = options.extendNamespace else { return 0 }
         if options.language == .csharp {
             throw GesGeneratorError(GesGeneratorError.usage, "Extending namespace components concerns Swift, whose namespaces are enums; C# merges namespaces.")
+        }
+        if options.language == .typescript {
+            throw GesGeneratorError(GesGeneratorError.usage, "Extending namespace components concerns Swift, whose namespaces are enums; TypeScript modules have none.")
         }
         let space = try GesSchemaPlanner.namespace(options.namespace, GesSwiftEmitter.keywords)
         let extended = try GesSchemaPlanner.namespace(extend, GesSwiftEmitter.keywords)

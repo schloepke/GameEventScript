@@ -17,6 +17,8 @@ final class GesComputedReach {
     var computedName = ""
     /// Whether the field holds an Int64, and the closed range it declares, unbounded without one.
     var integer = false
+    /// Whether TypeScript holds the integer as a bigint, which binary64 code converts with Number.
+    var big = false
     var lower = -Double.infinity
     var upper = Double.infinity
     /// The largest element count of a list, unbounded without a max.
@@ -41,7 +43,7 @@ protocol GesComputedAccess {
     func computed(_ owner: String) -> [GesSchemaComputedFieldInfo]
 }
 
-/// Translates the checked expressions of computed fields into C# or Swift. A field whose operands binding proves to give the
+/// Translates the checked expressions of computed fields into C#, Swift or TypeScript. A field whose operands binding proves to give the
 /// bits of the GES virtual machine in plain binary64 becomes one property in the language's own operators (static code); any
 /// other field keeps the dynamic form, a property over a method that returns the exact GES value with the rules of the
 /// virtual machine. The helpers of both forms live in one type per generation, `GesComputed`.
@@ -49,6 +51,7 @@ final class GesComputedEmitter {
     typealias Code = GesSchemaPlanner.Code
 
     let swift: Bool
+    let ts: Bool
     let helper: String
     let access: any GesComputedAccess
     var sums: [String] = []
@@ -59,12 +62,22 @@ final class GesComputedEmitter {
     var fields: [String: GesComputedFacts] = [:]
     var analyzed: Set<String> = []
     var heldDepth = 0
+    /// Whether the code being written is the dynamic form, whose TypeScript helpers take other names than the binary64 ones
+    /// where both exist, since TypeScript has no overloads.
+    var value = false
 
-    init(swift: Bool, helper: String, access: any GesComputedAccess) {
+    init(swift: Bool, helper: String, access: any GesComputedAccess, typescript: Bool = false) {
         self.swift = swift
+        self.ts = typescript
         self.helper = helper
         self.access = access
     }
+
+    /// Whether member and helper names are camelCase, as in Swift and TypeScript.
+    var camelCase: Bool { swift || ts }
+
+    /// The type of the exact values of the dynamic form.
+    var valueType: String { ts ? helper + "Value" : helper + ".Value" }
 
     /// The helper type: `GesComputed` in a namespace, otherwise with the suffix of the generation, so that two generations
     /// without namespaces can share a module.
@@ -94,6 +107,12 @@ final class GesComputedEmitter {
         if field.kind == .boolean { return swift ? "Bool" : "bool" }
         if let spatial = spatialType(field.kind) { return spatial + (field.isOptional ? "?" : "") }
         return (swift ? "Double" : "double") + (field.isOptional ? "?" : "")
+    }
+
+    /// The TypeScript type of a computed field's property.
+    static func typeScriptType(_ field: GesSchemaComputedFieldInfo) -> String {
+        if field.kind == .boolean { return "boolean" }
+        return (spatialType(field.kind) ?? "number") + (field.isOptional ? " | undefined" : "")
     }
 
     /// The runtime type of a spatial schema type, or nil for another one.
@@ -128,8 +147,8 @@ final class GesComputedEmitter {
 
     /// The exact GES value of a computed field of a record, which conversions to GES values read.
     func valueOf(_ record: String, _ owner: String, _ field: GesSchemaComputedFieldInfo) -> String {
-        if analyze(owner, field) == nil { return "\(record).\(Self.method(field.name, owner, swift: swift))()" }
-        let property = "\(record).\(member(Self.property(field.name, owner, swift: swift)))"
+        if analyze(owner, field) == nil { return "\(record).\(Self.method(field.name, owner, swift: camelCase))()" }
+        let property = "\(record).\(member(Self.property(field.name, owner, swift: camelCase)))"
         return call(field.kind == .percentage ? "ReadPercentage" : "Read", property)
     }
 
@@ -137,7 +156,7 @@ final class GesComputedEmitter {
     func members(_ code: inout Code, _ owner: String, _ computed: [GesSchemaComputedFieldInfo], _ access: String) {
         for field in computed {
             self.owner = owner
-            self.field = Self.property(field.name, owner, swift: swift)
+            self.field = Self.property(field.name, owner, swift: camelCase)
             element = ""
             sums = []
             code.blank()
@@ -183,6 +202,16 @@ final class GesComputedEmitter {
     }
 
     func summary(_ code: inout Code, _ field: GesSchemaComputedFieldInfo) {
+        if ts {
+            // A comment ends at the first `*/`, which a division by a product could spell.
+            let spelling = Self.replace(field.spelling, "*/", "*\\/")
+            code.line(
+                !field.projection.isEmpty
+                    ? "/** Whether this entry passes the rule of `:\(field.projection)`, `\(spelling)`; false where the rule gives nothing. */"
+                    : "/** `\(field.name)` computed by `\(spelling)`; \(Self.absent(field)). */"
+            )
+            return
+        }
         if !field.projection.isEmpty {
             code.line(
                 swift
@@ -198,7 +227,22 @@ final class GesComputedEmitter {
         )
     }
 
-    func camel(_ name: String) -> String { swift ? GesSchemaPlanner.camel(name) : name }
+    func camel(_ name: String) -> String {
+        if !ts { return swift ? GesSchemaPlanner.camel(name) : name }
+        // A static `length` would clash with that of every class, and a value helper takes its own name beside a binary64 one.
+        if name == "Length" { return "vectorLength" }
+        return GesSchemaPlanner.camel(name) + (value && Self.valueNames.contains(name) ? "Value" : "")
+    }
+
+    /// The helpers of the dynamic form that share their name with a binary64 helper in C# and Swift.
+    static let valueNames: Set<String> = [
+        "Equal", "And", "Or", "Not", "Abs", "Clamp", "Power", "SquareRoot", "CubeRoot", "Sine", "Cosine", "Tangent", "Arcsine", "Arccosine",
+        "Arctangent", "Hypotenuse", "Exponential", "Logarithm", "Floor", "Ceiling", "Truncate", "RoundHalfEven", "RoundHalfUp", "RoundHalfDown",
+        "Radians", "Degrees",
+    ]
+
+    /// An operand that the helper evaluates only when it chooses it: a TypeScript function, a Swift autoclosure or C# text.
+    func lazy(_ operand: String) -> String { ts ? "() => " + operand : operand }
 
     func call(_ name: String, _ arguments: String...) -> String { "\(helper).\(camel(name))(\(arguments.joined(separator: ", ")))" }
 
@@ -207,7 +251,7 @@ final class GesComputedEmitter {
     /// Whether generated code evaluates an operand only when it is chosen. Swift helpers take it as an autoclosure; C# has no lazy
     /// parameter, so its code holds the deciding value in a switch and evaluates the operand only in the arm that chooses it. A
     /// literal costs no more than the test that would skip it and keeps the helper call.
-    func held(_ operand: GesComputedNode) -> Bool { !swift && operand.op != .literal }
+    func held(_ operand: GesComputedNode) -> Bool { !swift && !ts && operand.op != .literal }
 
     /// The name of the value a C# switch holds and the text of the operand it chooses, emitted one level deeper so that nested
     /// switches name their own values.
@@ -227,6 +271,9 @@ final class GesComputedEmitter {
     func owner(_ node: GesComputedNode) -> String { node.op == .item ? element : owner }
 
     static func join(_ root: String, _ member: String) -> String { root.isEmpty ? member : root + "." + member }
+
+    /// The test that an optional value is present.
+    var notNull: String { swift ? " != nil" : ts ? " !== undefined" : " != null" }
 
     func target(_ reach: GesComputedReach) -> GesSchemaComputedFieldInfo {
         access.computed(reach.computedOwner).first { $0.name == reach.computedName }!

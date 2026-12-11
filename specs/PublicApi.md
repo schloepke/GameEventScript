@@ -900,7 +900,7 @@ depends on it, so a game never ships it. It is synchronous, reads no files and r
 | generated file | `sealed class GesGeneratedFile` with `Path`, `Text` | `struct GesGeneratedFile` with `path`, `text` |
 | options | `sealed class GesSchemaGenerateOptions` with `Language`, `Namespace`, `Access`, `Values`, `CheckedExclusivity`, `Bindings`, `Documents`, `Stores`, `Split`, `Models`, `ExtendNamespace`, `SchemaSet`, `UseSchemaSet`, `Imports`, `MessageSuffix`, `UseModels`, `UseModelRoots` | `struct GesSchemaGenerateOptions` with `init(language:namespace:access:values:checkedExclusivity:bindings:documents:stores:split:models:extendNamespace:schemaSet:useSchemaSet:imports:messageSuffix:useModels:useModelRoots:)` and the same properties |
 | split | `enum GesSchemaSplit` with `None`, `Schema`, `File` | `enum GesSchemaSplit` with `none`, `schema`, `file` |
-| target language | `enum GesSchemaLanguage` with `CSharp`, `Swift`, `TypeScript` (*Since: Unreleased*) | `enum GesSchemaLanguage` with `csharp`, `swift` |
+| target language | `enum GesSchemaLanguage` with `CSharp`, `Swift`, `TypeScript` (*Since: Unreleased*) | `enum GesSchemaLanguage` with `csharp`, `swift`, `typescript` (*Since: Unreleased*) |
 | access | `enum GesSchemaAccess` with `Public`, `Internal` | `enum GesSchemaAccess` with `public`, `internal` |
 | generation error | `GesGeneratorException` with `Code` | `GesGeneratorError` with `code`, `message` |
 
@@ -914,7 +914,7 @@ port.
 > **Since: Unreleased** — TypeScript
 
 `TypeScript` writes [TypeScript code](Schemas.md#typescript) for the ES modules `@gameeventscript/runtime` and
-`@gameeventscript/network`; for now only the C# generator writes it, the Swift generator follows. Its wire code takes no
+`@gameeventscript/network`; the C# and Swift generators write identical text. Its wire code takes no
 value conversion, schema set, model, import or checked-exclusivity options, and its models no bindings, documents, stores,
 schema sets or shared models; those fail with `generate.usage`.
 

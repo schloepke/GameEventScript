@@ -18,7 +18,7 @@ extension ToolHelp {
                             [--param <name>=<literal> ...] [-o <layout.json>]
           ges schema generate <schema.gess> [more.gess ...] (--root <Name> ... | --all-roots | --wire <group> | --model <group>)
                               [--param <name>=<literal> ...]
-                              --language csharp|swift [--namespace <A.B>] [--access public|internal] [--values]
+                              --language csharp|swift|typescript [--namespace <A.B>] [--access public|internal] [--values]
                               [--checked-exclusivity] [--message-suffix <text>] [--bindings] [--documents] [--stores] [--models <namespace>]
                               [--use-models <group>=<namespace>] [--extend-namespace <A>]
                               [--schemas <Name> | --use-schemas <A.Name>] [--import <Module> ...]
@@ -31,15 +31,16 @@ extension ToolHelp {
           canonical  Print the canonical form that the schema hash runs over.
           dump       List each field of binary data with its bit offset, width and value.
           layout     Print the language-neutral generation layout of the roots and every type they reach as JSON.
-          generate   Generate C# or Swift code that writes and reads the records of the roots and every type they reach.
+          generate   Generate C#, Swift or TypeScript code that writes and reads the records of the roots and every type they reach.
 
         Options:
           --root <Name>             The schema, message or message set; layout and generate accept several and a network.
           --all-roots               Make every declaration of the files a root of layout or generate.
           --wire <group>            Make the wire roots of the group the roots, in declaration order; wire alone is the group default.
           --model <group>           Generate plain model types of the model roots of the group instead of wire code.
-          --language <name>         The language that generate writes: csharp or swift.
-          --namespace <A.B>         The namespace of the generated types; Swift declares it as nested enums.
+          --language <name>         The language that generate writes: csharp, swift or typescript.
+          --namespace <A.B>         The namespace of the generated types; Swift declares it as nested enums, and TypeScript
+                                    modules use it only to name split files.
           --access <level>          The visibility of the generated types: public (default) or internal.
           --values                  Also convert generated records and models to and from GES values and messages.
           --checked-exclusivity     Keep the dynamic exclusivity checks of generated Swift classes.
@@ -205,7 +206,9 @@ extension Tool {
         if useModels != nil && modelGroup == nil { throw ToolError.usage("--use-models concerns model code and requires --model.") }
         let usedModels = useModels?.firstIndex(of: "=").map { (group: String(useModels![..<$0]), space: String(useModels![useModels!.index(after: $0)...])) }
         if useModels != nil && usedModels?.group.isEmpty != false { throw ToolError.usage("--use-models is written group=namespace.") }
-        if command == "generate" && language != "csharp" && language != "swift" { throw ToolError.usage("generate requires --language csharp or --language swift.") }
+        if command == "generate" && language != "csharp" && language != "swift" && language != "typescript" {
+            throw ToolError.usage("generate requires --language csharp, --language swift or --language typescript.")
+        }
         if extendNamespace != nil && language != "swift" {
             throw ToolError.usage("--extend-namespace concerns Swift, whose namespaces are enums; C# merges namespaces.")
         }
@@ -247,7 +250,7 @@ extension Tool {
                     command == "layout"
                     ? nil
                     : GesSchemaGenerateOptions(
-                        language: language == "swift" ? .swift : .csharp,
+                        language: language == "swift" ? .swift : language == "typescript" ? .typescript : .csharp,
                         namespace: space ?? "",
                         access: access == "internal" ? .internal : .public,
                         values: withValues,

@@ -829,16 +829,23 @@ extension GesSchemaPlanner {
     /// The translator of wire records' computed fields: an optional field on a path is read only where its presence flag is
     /// set, and a computed field through its property or exact value.
     static func computed(_ types: [GesPlanType], _ helper: String, swift: Bool) -> GesComputedEmitter {
-        GesComputedEmitter(swift: swift, helper: helper, access: GesWireAccess(types: types, swift: swift))
+        GesComputedEmitter(swift: swift, helper: helper, access: GesWireAccess(types: types, swift: swift, big: nil))
+    }
+
+    /// TypeScript wire records hold an absent optional field as undefined: a path tests it and then asserts it, and members
+    /// always start at `this`. An integer is a bigint where `big` says so.
+    static func computedTypeScript(_ types: [GesPlanType], _ helper: String, _ big: @escaping (GesPlanValue) -> Bool) -> GesComputedEmitter {
+        GesComputedEmitter(swift: false, helper: helper, access: GesWireAccess(types: types, swift: true, big: big), typescript: true)
     }
 }
 
 private struct GesWireAccess: GesComputedAccess {
     let types: [GesPlanType]
     let swift: Bool
+    let big: ((GesPlanValue) -> Bool)?
 
     func reach(_ root: String, _ owner: String, _ path: [String]) -> GesComputedReach {
-        let reach = GesComputedReach(text: root)
+        let reach = GesComputedReach(text: big != nil && root.isEmpty ? "this" : root)
         var type = self.type(owner)
         var value: GesPlanValue?
         for (step, name) in path.enumerated() {
@@ -847,18 +854,24 @@ private struct GesWireAccess: GesComputedAccess {
                 reach.computedName = name
                 return reach
             }
-            if field.optional { reach.conditions.append((step, GesComputedEmitter.join(reach.text, (swift ? "has" : "Has") + field.base))) }
-            reach.text = GesComputedEmitter.join(reach.text, member(field.base))
+            if big != nil {
+                let read = GesComputedEmitter.join(reach.text, member(field.base))
+                if field.optional { reach.conditions.append((step, read + " !== undefined")) }
+                reach.text = field.optional ? read + "!" : read
+            } else {
+                if field.optional { reach.conditions.append((step, GesComputedEmitter.join(reach.text, (swift ? "has" : "Has") + field.base))) }
+                reach.text = GesComputedEmitter.join(reach.text, member(field.base))
+            }
             value = field.value
             type = field.value.encoding.kind == .schema ? self.type(field.value.encoding.schema) : nil
         }
-        if let value { Self.declare(value.encoding, reach) }
+        if let value { declare(value, reach) }
         return reach
     }
 
     func element(_ owner: String, _ path: [String]) -> GesComputedReach {
         let reach = GesComputedReach(text: "item")
-        Self.declare(value(owner, path).element!.encoding, reach)
+        declare(value(owner, path).element!, reach)
         return reach
     }
 
@@ -870,10 +883,12 @@ private struct GesWireAccess: GesComputedAccess {
     func computed(_ owner: String) -> [GesSchemaComputedFieldInfo] { type(owner)!.layout.computed }
 
     /// The declared range of a number and the largest count of a list.
-    private static func declare(_ encoding: GesLayoutEncoding, _ reach: GesComputedReach) {
+    private func declare(_ value: GesPlanValue, _ reach: GesComputedReach) {
+        let encoding = value.encoding
         switch encoding.kind {
         case .integer:
             reach.integer = true
+            reach.big = big?(value) ?? false
             reach.lower = encoding.range ? Double(encoding.lower) : Double(Int64.min)
             reach.upper = encoding.range ? Double(encoding.lower) + Double(encoding.maxIndex) : Double(Int64.max)
         case .quantized:
@@ -904,6 +919,6 @@ private struct GesWireAccess: GesComputedAccess {
     private func member(_ pascal: String) -> String {
         if !swift { return pascal }
         let camel = GesSchemaPlanner.camel(pascal)
-        return GesSwiftEmitter.keywords.contains(camel) ? "`" + camel + "`" : camel
+        return big == nil && GesSwiftEmitter.keywords.contains(camel) ? "`" + camel + "`" : camel
     }
 }

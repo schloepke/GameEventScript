@@ -89,7 +89,7 @@ public struct GesTypeReference: Hashable, Sendable, CustomStringConvertible {
 
     // These shared payloads hold only immutable references, never host values or VM objects.
     nonisolated(unsafe) private static let quantities: [GesQuantityUnit: GesValueObject<GesTypeReference>] = Dictionary(
-        uniqueKeysWithValues: (1..<32).compactMap { GesQuantityUnit(unitID: UInt8($0)) }.map {
+        uniqueKeysWithValues: (1...UInt8.max).compactMap { GesQuantityUnit(unitID: $0) }.map {
             ($0, GesValueObject(Self(kind: .builtIn, name: "Quantity", unit: $0, projection: nil, text: ":Quantity(" + $0.suffix + ")")))
         }
     )

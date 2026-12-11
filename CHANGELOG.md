@@ -601,6 +601,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `CallExternal` only, and every bit an opcode does not define must be zero (specs/Bytecode.md#modifiers). Both
   validators check the byte from one per-opcode table and now reject `InvalidOperand` for a unit or the `0x20` bit on
   any other opcode, which they used to accept; programs from both compilers are unaffected.
+- The unit field of `LoadInteger`, `LoadFloat`, `StageInteger`, `StageFloat`, `CastUnit` and `CheckUnit` widens from
+  five to six bits (Modifiers bits 0..5, UnitIds 0 to 63), making room for further units; bits 6 and 7 stay undefined
+  for these opcodes. The defined UnitIds remain 0 to 30, ids 31 to 63 are reserved and `InvalidOperand`
+  (specs/Bytecode.md#modifiers); encoded bytes of valid programs are unchanged.
 - The WebSocket listeners of both ports accept an upgrade request head of up to 16384 bytes instead of 8192, so
   browsers with large cookies upgrade; a longer head is still answered 400 (specs/Network.md#api).
 - Reading a store checks ids, references and state schemas in one pass after the files are read: a repeated or

@@ -427,7 +427,7 @@ its byte is `0`. An opcode defines its byte from these fields:
 
 | Field | Bits | Opcodes | Valid values |
 | --- | --- | --- | --- |
-| unit | 0..4 | `LoadInteger`, `LoadFloat`, `StageInteger`, `StageFloat`, `CastUnit`, `CheckUnit` | a defined UnitId of the table below; `0` is no unit |
+| unit | 0..5 | `LoadInteger`, `LoadFloat`, `StageInteger`, `StageFloat`, `CastUnit`, `CheckUnit` | a defined UnitId of the table below; `0` is no unit |
 | NormalizeResultAsPredicate | `0x20` | `Call`, `CallExternal` | normalizes the result to a Boolean or `nothing`, as a predicate result |
 | Numeric | `0x40` | `Move`, `Add`, `Subtract`, `Multiply`, `Divide`, `Power`, `IntegerDivide`, `Modulo`, `Remainder`, `Min`, `Max`, `Negate`, `Abs`, `Clamp` | the strict numeric view, see [Numeric arithmetic mode](#numeric-arithmetic-mode) |
 | Strict | `0x40` | `ParseLiteral` | `parse strict` |
@@ -487,12 +487,12 @@ room for likely game-domain units:
 | `28` | kilogram per second | `kilogramPerSecond` | Mass flow: fuel consumption, pumps, mining. |
 | `29` | ohm | `ohm` | Electrical resistance. |
 | `30` | coulomb | `coulomb` | Electrical charge, battery capacity. |
-| `31` | reserved | | Additional built-in or domain units. |
+| `31`–`63` | reserved | | Additional built-in or domain units. |
 
-Programs may encode only the defined UnitIds 0 to 30; validation rejects
-reserved ids. Unit arithmetic, symbols and literal spellings are
-defined in [Language quantities](Language.md#quantities). The extended map keeps
-additional unit IDs representable without reshaping the instruction word.
+The six-bit unit field holds UnitIds 0 to 63. Programs may encode only the defined UnitIds 0 to 30;
+validation rejects the reserved ids 31 to 63. Unit arithmetic, symbols and literal spellings are
+defined in [Language quantities](Language.md#quantities). The reserved ids keep additional units
+representable without reshaping the instruction word.
 
 ## Execution Model
 

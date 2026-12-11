@@ -397,8 +397,8 @@ public enum GesBytecodeSeriesKind : ushort
 [StructLayout(LayoutKind.Sequential, Size = 16)]
 public struct GesBytecodeInstruction
 {
-    /// <summary>The unit field of the opcodes that carry a unit: bits 0 to 4 of <see cref="Modifiers"/>.</summary>
-    internal const byte UnitFieldMask = 0x1F;
+    /// <summary>The unit field of the opcodes that carry a unit: bits 0 to 5 of <see cref="Modifiers"/>, UnitIds 0 to 63.</summary>
+    internal const byte UnitFieldMask = 0x3F;
 
     /// <summary>
     /// The operation, which determines how the operands are interpreted.

@@ -4440,7 +4440,7 @@ binary:
 
 > **Since: Unreleased**
 
-`LoadInteger` defines only its unit field (bits 0..4); bit `0x20` is undefined for it. Every bit an opcode does not define in its Modifiers must be zero.
+`LoadInteger` defines only its unit field (bits 0..5); bit `0x40` is undefined for it. Every bit an opcode does not define in its Modifiers must be zero.
 
 ### Case description
 
@@ -4451,12 +4451,12 @@ binaryFixture:
   id: gesb-v1-modifiers-load-integer-flag
   resourceId: gesb-v1.modifiers-load-integer-flag
   relativePath: GesbV1/modifiers-load-integer-flag.gesb
-  sha256: D42B152C3CD1762E2022A4D771FD6DBA49FD8FE178D6E960897C394A7C897303
+  sha256: E81FD0DF68802E790B6DBF2909CD77165FD6F87DBB80B0CD97871AAEE1E2D62D
   compilerId: steph.ges.compiler.csharp
   compilerVersion: 0.1.0
   programVersion: 42
   compareCompiledRuntime: false
-  derivation: "Replace the Modifiers of instruction 1 (LoadInteger) of valid-runtime.gesb with 0x20; all remaining bytes are unchanged."
+  derivation: "Replace the Modifiers of instruction 1 (LoadInteger) of valid-runtime.gesb with 0x40; all remaining bytes are unchanged."
 ```
 
 ### Source code under test
@@ -4481,7 +4481,7 @@ binary:
 
 > **Since: Unreleased**
 
-`LoadInteger` defines only its unit field (bits 0..4); a defined unit with bit `0x80` is still invalid. Every bit an opcode does not define in its Modifiers must be zero.
+`LoadInteger` defines only its unit field (bits 0..5); a defined unit with bit `0x80` is still invalid. Every bit an opcode does not define in its Modifiers must be zero.
 
 ### Case description
 
@@ -4498,6 +4498,88 @@ binaryFixture:
   programVersion: 42
   compareCompiledRuntime: false
   derivation: "Replace the Modifiers of instruction 1 (LoadInteger) of valid-runtime.gesb with 0x82; all remaining bytes are unchanged."
+```
+
+### Source code under test
+
+```ges
+module binaryfixture
+on Start(value) { emit Done(value: value) }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: A reserved UnitId above 31 in the unit field of `LoadInteger` is invalid
+
+> **Since: Unreleased**
+
+The unit field of `LoadInteger` spans bits 0..5 and holds UnitIds 0 to 63, of which only the defined ids are valid; `0x25` is the reserved UnitId 37.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: modifiers-load-integer-reserved-unit
+binaryFixture:
+  id: gesb-v1-modifiers-load-integer-reserved-unit
+  resourceId: gesb-v1.modifiers-load-integer-reserved-unit
+  relativePath: GesbV1/modifiers-load-integer-reserved-unit.gesb
+  sha256: 4DC1DE5927D3C856F957D16A14C706790D9B404B043E9A82994A5A23BD4C1ACC
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 42
+  compareCompiledRuntime: false
+  derivation: "Replace the Modifiers of instruction 1 (LoadInteger) of valid-runtime.gesb with 0x25 (UnitId 37); all remaining bytes are unchanged."
+```
+
+### Source code under test
+
+```ges
+module binaryfixture
+on Start(value) { emit Done(value: value) }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: The reserved UnitId 31 in the unit field of `LoadInteger` is invalid
+
+> **Since: Unreleased**
+
+UnitId 31 fits the unit field of `LoadInteger` but is reserved, so it is invalid like every other undefined UnitId.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: modifiers-load-integer-unit-31
+binaryFixture:
+  id: gesb-v1-modifiers-load-integer-unit-31
+  resourceId: gesb-v1.modifiers-load-integer-unit-31
+  relativePath: GesbV1/modifiers-load-integer-unit-31.gesb
+  sha256: F6C4C182F39BD9FA471F56A6618E4CD83FFA84B2BFCD6E0BB9DCFACC498698CF
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 42
+  compareCompiledRuntime: false
+  derivation: "Replace the Modifiers of instruction 1 (LoadInteger) of valid-runtime.gesb with 0x1F (UnitId 31); all remaining bytes are unchanged."
 ```
 
 ### Source code under test

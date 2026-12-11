@@ -283,13 +283,13 @@ public struct GesBytecodeInstruction: Sendable, Equatable {
     public var c: UInt16 { UInt16(truncatingIfNeeded: payload >> 32) }
     /// Payload bits 48...63 interpreted as UInt16.
     public var d: UInt16 { UInt16(truncatingIfNeeded: payload >> 48) }
-    /// The quantity unit of the unit field (bits 0...4) that only the unit opcodes carry; unassigned codes yield none.
+    /// The quantity unit of the unit field (bits 0...5) that only the unit opcodes carry; unassigned codes yield none.
     /// Validation rejects invalid encodings.
     public var unit: GesQuantityUnit { decodedUnit }
     // Inlined into VM dispatch; the public accessor shares this single mapping.
     var decodedUnit: GesQuantityUnit { GesQuantityUnit(unitID: modifiers & GesBytecodeInstruction.unitFieldMask) ?? .none }
-    // The unit field of the opcodes that carry a unit (specs/Bytecode.md#modifiers).
-    static var unitFieldMask: UInt8 { 0x1f }
+    // The unit field of the opcodes that carry a unit, UnitIds 0...63 (specs/Bytecode.md#modifiers).
+    static var unitFieldMask: UInt8 { 0x3f }
     /// Whether a `call` or `callExternal` instruction requests Boolean predicate normalization (flag 0x20).
     public var normalizeResultAsPredicate: Bool { modifiers & 0x20 != 0 }
     // Whether the instruction is a store read of keys, values or entries with the Iterate flag, which writes an iterator.

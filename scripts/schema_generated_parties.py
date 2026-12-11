@@ -7,6 +7,8 @@ request runs through the generated type and through the interpreted path of its 
 `GesSchemaDelta`): an executable prints the generated result, or `mismatch` when the two paths differ in bytes, byte
 counts, error codes, paths or, through `--values`, decoded values. The caller compares these lines with its oracle and the
 two ports with each other. The Swift classes keep their exclusivity checks, so an overlapping access in generated code traps.
+The C# CLI also generates TypeScript wire code, whose Node program joins as a further party: it has no interpreted path of
+its own, so it prints the generated result, which the caller compares with its oracle and with the other ports.
 """
 from pathlib import Path
 import shutil
@@ -15,6 +17,7 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 CSHARP_CLI = ROOT / 'artifacts/csharp/tool/bin/Release/net8.0/GameEventScript.Tool.dll'
 SWIFT_CLI = ROOT / 'artifacts/swift/tool/debug/ges'
+TYPESCRIPT_TOOLS = ROOT / 'implementation/typescript/node_modules/.bin'
 
 
 def _generate(command, source, root, language, space):
@@ -208,9 +211,99 @@ while let line = readLine() {{
 '''
 
 
+def _typescript_program(schemas):
+    cases = []
+    for index, (root, _) in enumerate(schemas):
+        cases.append(f'''        case "{root}": {{
+            const record = new S{index}.{root}();
+            if (operation === "decode") return "ok " + record.read(first, limit) + " " + hex(record.encoded());
+            const baseline = new S{index}.{root}();
+            baseline.read(second);
+            if (operation === "delta") return "ok " + record.readDelta(first, baseline, limit) + " " + hex(record.encoded());
+            record.read(first);
+            return "ok " + hex(record.deltaEncoded(baseline));
+        }}''')
+    imports = '\n'.join(f'import * as S{index} from "./S{index}.js";' for index in range(len(schemas)))
+    return f'''import {{ readFileSync }} from "node:fs";
+import {{ GesWireError }} from "@gameeventscript/runtime";
+{imports}
+
+function hex(bytes: Uint8Array): string {{
+    return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}}
+
+function bytes(text: string): Uint8Array {{
+    const result = new Uint8Array(text === "." ? 0 : text.length / 2);
+    for (let index = 0; index < result.length; index++) result[index] = parseInt(text.substring(2 * index, 2 * index + 2), 16);
+    return result;
+}}
+
+function run(root: string, operation: string, first: Uint8Array, second: Uint8Array, limit: number): string {{
+    switch (root) {{
+{chr(10).join(cases)}
+        default:
+            throw new Error(root);
+    }}
+}}
+
+for (const line of readFileSync(0, "utf8").split("\\n")) {{
+    if (line.length === 0) continue;
+    const parts = line.split(" ");
+    try {{
+        console.log(run(parts[0]!, parts[1]!, bytes(parts[2]!), bytes(parts[3]!), parts[4] === "-" ? Number.MAX_SAFE_INTEGER : Number(parts[4])));
+    }} catch (error) {{
+        if (!(error instanceof GesWireError)) throw error;
+        console.log("error " + error.code + " " + error.path);
+    }}
+}}
+'''
+
+
+def _typescript_build(work, schemas):
+    """Generates TypeScript wire code with the C# CLI and bundles the Node program; returns its command."""
+    directory = work / 'typescript'
+    directory.mkdir(parents=True)
+    for index, (root, path) in enumerate(schemas):
+        source = Path(path)
+        run = subprocess.run(['dotnet', str(CSHARP_CLI), 'schema', 'generate', source.name, '--root', root, '--language', 'typescript'], cwd=source.parent, capture_output=True, check=False)
+        if run.returncode != 0:
+            raise SystemExit(f'generate {root} typescript: {run.stderr.decode("utf-8", "replace")}')
+        (directory / f'S{index}.ts').write_text(run.stdout.decode('utf-8'), encoding='utf-8')
+    (directory / 'Harness.ts').write_text(_typescript_program(schemas), encoding='utf-8')
+    (directory / 'node.d.ts').write_text('declare module "node:fs" {\n    export function readFileSync(file: number, encoding: "utf8"): string;\n}\n'
+                                         'declare const console: { log(text: string): void };\n', encoding='utf-8')
+    packages = ROOT / 'implementation/typescript/packages'
+    (directory / 'package.json').write_text('{"type": "module"}\n', encoding='utf-8')
+    (directory / 'tsconfig.json').write_text(f'''{{
+  "extends": "{ROOT / 'implementation/typescript/tsconfig.base.json'}",
+  "compilerOptions": {{
+    "composite": false,
+    "declaration": false,
+    "sourceMap": false,
+    "noEmit": true,
+    "paths": {{
+      "@gameeventscript/runtime": ["{packages / 'runtime/src/index.ts'}"],
+      "@gameeventscript/network": ["{packages / 'network/src/index.ts'}"]
+    }}
+  }},
+  "include": ["**/*.ts"]
+}}
+''', encoding='utf-8')
+    bundle = work / 'typescript-bin/harness.mjs'
+    for command in ([str(TYPESCRIPT_TOOLS / 'tsc'), '-p', str(directory)],
+                    [str(TYPESCRIPT_TOOLS / 'esbuild'), str(directory / 'Harness.ts'), '--bundle', '--platform=node', '--format=esm', f'--tsconfig={directory / "tsconfig.json"}',
+                     '--log-level=warning', f'--outfile={bundle}']):
+        result = subprocess.run(command, capture_output=True, check=False)
+        if result.returncode != 0:
+            lines = result.stdout.decode('utf-8', 'replace').splitlines() + result.stderr.decode('utf-8', 'replace').splitlines()
+            raise SystemExit('\n'.join(dict.fromkeys(line for line in lines if 'error' in line)) or f'{command[0]} build failed')
+    return ['node', str(bundle)]
+
+
 def build(work, schemas):
     """Generates the schemas with both CLIs, checks that they write identical text and builds both executables. `schemas`
-    lists (root, source text); returns the commands of the C# and the Swift executable."""
+    lists (root, source text); returns the commands of the C# and the Swift executable, and of the TypeScript program where
+    the TypeScript workspace is installed."""
     if work.exists():
         shutil.rmtree(work)
     csharp, swift = work / 'csharp', work / 'swift/Sources/Generated'
@@ -266,7 +359,10 @@ let package = Package(
         if result.returncode != 0:
             lines = result.stdout.decode('utf-8', 'replace').splitlines() + result.stderr.decode('utf-8', 'replace').splitlines()
             raise SystemExit('\n'.join(dict.fromkeys(line for line in lines if 'error' in line)) or f'{command[0]} build failed')
-    return {'C#': ['dotnet', str(work / 'csharp-bin/Harness.dll')], 'Swift': [str(work / 'swift/.build/release/Generated')]}
+    commands = {'C#': ['dotnet', str(work / 'csharp-bin/Harness.dll')], 'Swift': [str(work / 'swift/.build/release/Generated')]}
+    if (TYPESCRIPT_TOOLS / 'tsc').exists():
+        commands['TypeScript'] = _typescript_build(work, listed)
+    return commands
 
 
 def run(commands, requests):

@@ -192,6 +192,10 @@ only	csharp	Compiler	GesUnitIntegerLiteralExpressionNode
 only	csharp	Compiler	GesValidationErrors
 only	csharp	Compiler	GesVariadicTaggedExpressionNode
 only	csharp	Compiler	GesVerbStatementNode
+only	csharp	Generator	GesTypeScriptEmitter
+only	csharp	Generator	GesTypeScriptHandles
+only	csharp	Generator	GesTypeScriptModelEmitter
+only	csharp	Generator	GesTypeScriptModelSupport
 only	csharp	Network	GesNetworkEndHandler
 only	csharp	Network	GesNetworkEnds
 only	csharp	Runtime	GesCallbackFailureError

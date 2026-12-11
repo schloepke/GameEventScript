@@ -10,13 +10,14 @@ using GameEventScript.Syntax;
 
 namespace GameEventScript.Generator;
 
-// Translates the checked expressions of computed fields into C# or Swift. A field whose operands binding proves to give the
+// Translates the checked expressions of computed fields into C#, Swift or TypeScript. A field whose operands binding proves to give the
 // bits of the GES virtual machine in plain binary64 becomes one property in the language's own operators (static code); any
 // other field keeps the dynamic form, a property over a method that returns the exact GES value with the rules of the
 // virtual machine. The helpers of both forms live in one type per generation, `GesComputed`.
 internal sealed partial class GesComputedEmitter
 {
     private readonly bool _swift;
+    private readonly bool _ts;
     private readonly string _helper;
     private readonly IGesComputedAccess _access;
     private readonly List<string> _sums = [];
@@ -25,12 +26,23 @@ internal sealed partial class GesComputedEmitter
     private string _element = "";
     private int _held;
 
-    internal GesComputedEmitter(bool swift, string helper, IGesComputedAccess access)
+    // Whether the code being written is the dynamic form, whose TypeScript helpers take other names than the binary64 ones
+    // where both exist, since TypeScript has no overloads.
+    private bool _value;
+
+    internal GesComputedEmitter(bool swift, string helper, IGesComputedAccess access, bool typescript = false)
     {
         _swift = swift;
+        _ts = typescript;
         _helper = helper;
         _access = access;
     }
+
+    // Whether member and helper names are camelCase, as in Swift and TypeScript.
+    private bool CamelCase => _swift || _ts;
+
+    // The type of the exact values of the dynamic form.
+    private string ValueType => _ts ? _helper + "Value" : _helper + ".Value";
 
     // The helper type: `GesComputed` in a namespace, otherwise with the suffix of the generation, so that two generations
     // without namespaces can share a module.
@@ -66,6 +78,13 @@ internal sealed partial class GesComputedEmitter
         if (field.Kind == GesSchemaTypeKind.Boolean) return swift ? "Bool" : "bool";
         if (SpatialType(field.Kind) is { } spatial) return spatial + (field.Optional ? "?" : "");
         return (swift ? "Double" : "double") + (field.Optional ? "?" : "");
+    }
+
+    // The TypeScript type of a computed field's property.
+    internal static string TypeScriptType(GesResolvedComputed field)
+    {
+        if (field.Kind == GesSchemaTypeKind.Boolean) return "boolean";
+        return (SpatialType(field.Kind) ?? "number") + (field.Optional ? " | undefined" : "");
     }
 
     // The runtime type of a spatial schema type, or null for another one.
@@ -110,8 +129,8 @@ internal sealed partial class GesComputedEmitter
     // The exact GES value of a computed field of a record, which conversions to GES values read.
     internal string ValueOf(string record, string owner, GesResolvedComputed field)
     {
-        if (Analyze(owner, field) is null) return $"{record}.{Method(field.Name, owner, _swift)}()";
-        var property = $"{record}.{Member(Property(field.Name, owner, _swift))}";
+        if (Analyze(owner, field) is null) return $"{record}.{Method(field.Name, owner, CamelCase)}()";
+        var property = $"{record}.{Member(Property(field.Name, owner, CamelCase))}";
         return Call(field.Kind == GesSchemaTypeKind.Percentage ? "ReadPercentage" : "Read", property);
     }
 
@@ -121,7 +140,7 @@ internal sealed partial class GesComputedEmitter
         foreach (var field in computed)
         {
             _owner = owner;
-            _field = Property(field.Name, owner, _swift);
+            _field = Property(field.Name, owner, CamelCase);
             _element = "";
             _sums.Clear();
             code.Blank();
@@ -149,6 +168,16 @@ internal sealed partial class GesComputedEmitter
     private void Summary(GesSchemaPlanner.Code code, GesResolvedComputed field)
     {
         var spelling = Spelling(field);
+        if (_ts)
+        {
+            // A comment ends at the first `*/`, which a division by a product could spell.
+            spelling = spelling.Replace("*/", "*\\/");
+            code.Line(field.Projection.Length > 0
+                ? $"/** Whether this entry passes the rule of `:{field.Projection}`, `{spelling}`; false where the rule gives nothing. */"
+                : $"/** `{field.Name}` computed by `{spelling}`; {Absent(field)}. */");
+            return;
+        }
+
         if (field.Projection.Length > 0)
         {
             code.Line(_swift
@@ -162,14 +191,32 @@ internal sealed partial class GesComputedEmitter
             : $"/// <summary><c>{Escape(field.Name)}</c> computed by <c>{Escape(spelling)}</c>; {Absent(field)}.</summary>");
     }
 
-    private string Camel(string name) => _swift ? GesSchemaPlanner.Camel(name) : name;
+    private string Camel(string name)
+    {
+        if (!_ts) return _swift ? GesSchemaPlanner.Camel(name) : name;
+
+        // A static `length` would clash with that of every class, and a value helper takes its own name beside a binary64 one.
+        if (name == "Length") return "vectorLength";
+        return GesSchemaPlanner.Camel(name) + (_value && ValueNames.Contains(name) ? "Value" : "");
+    }
+
+    // The helpers of the dynamic form that share their name with a binary64 helper in C# and Swift.
+    private static readonly HashSet<string> ValueNames = new(StringComparer.Ordinal)
+    {
+        "Equal", "And", "Or", "Not", "Abs", "Clamp", "Power", "SquareRoot", "CubeRoot", "Sine", "Cosine", "Tangent", "Arcsine", "Arccosine",
+        "Arctangent", "Hypotenuse", "Exponential", "Logarithm", "Floor", "Ceiling", "Truncate", "RoundHalfEven", "RoundHalfUp", "RoundHalfDown",
+        "Radians", "Degrees"
+    };
+
+    // An operand that the helper evaluates only when it chooses it: a TypeScript function, a Swift autoclosure or C# text.
+    private string Lazy(string operand) => _ts ? "() => " + operand : operand;
 
     private string Call(string name, params string[] arguments) => $"{_helper}.{Camel(name)}({string.Join(", ", arguments)})";
 
     // Whether generated code evaluates an operand only when it is chosen. Swift helpers take it as an autoclosure; C# has no lazy
     // parameter, so its code holds the deciding value in a switch and evaluates the operand only in the arm that chooses it. A
     // literal costs no more than the test that would skip it and keeps the helper call.
-    private bool Held(GesComputedNode operand) => !_swift && operand.Op != GesComputedOp.Literal;
+    private bool Held(GesComputedNode operand) => !_swift && !_ts && operand.Op != GesComputedOp.Literal;
 
     // The name of the value a C# switch holds and the text of the operand it chooses, emitted one level deeper so that nested
     // switches name their own values.
@@ -216,6 +263,9 @@ internal sealed class GesComputedReach
 
     // Whether the field holds an Int64, and the closed range it declares, unbounded without one.
     internal bool Integer;
+
+    // Whether TypeScript holds the integer as a bigint, which binary64 code converts with Number.
+    internal bool Big;
     internal double Lower = double.NegativeInfinity;
     internal double Upper = double.PositiveInfinity;
 

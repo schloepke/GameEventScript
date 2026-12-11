@@ -13,7 +13,13 @@ public enum GesSchemaLanguage
     CSharp,
 
     /// <summary>Swift 6.</summary>
-    Swift
+    Swift,
+
+    /// <summary>
+    /// TypeScript 5 or later in strict mode as ES modules, which import only <c>@gameeventscript/runtime</c> and
+    /// <c>@gameeventscript/network</c>: wire code without GES value conversions and models with them.
+    /// </summary>
+    TypeScript
 }
 
 /// <summary>The visibility of generated types.</summary>

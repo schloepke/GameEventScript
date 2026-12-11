@@ -776,9 +776,13 @@ dotnet ges schema generate world.gess view.gess --model view --language csharp -
 dotnet ges schema generate world.gess panels.gess --wire world --param worldWidth=2000m --language csharp --namespace Game.Net -d Generated/Net
 dotnet ges schema generate world.gess view.gess --model view --language csharp --namespace Game.Model -d Generated/Model --split file --check
 dotnet ges schema generate map.gess --wire map --language csharp --namespace Game.Net --models Game.Model -o MapWire.g.cs
+dotnet ges schema generate network.gess --root Game --param worldSize=2km --language typescript -o game.ts
 ```
 
-`generate` writes C# or Swift types that write and read the records of the roots without allocating;
+`generate` writes C# or Swift types that write and read the records of the roots without allocating, or
+TypeScript modules for browser and Node clients (Since: Unreleased; only this CLI for now, see
+[TypeScript](../../../specs/Schemas.md#typescript)), whose models always convert to GES values and whose wire code
+rejects `--values` and `--models`; TypeScript rejects `--bindings`, `--documents`, `--stores`, `--use-models` and schema sets;
 `--values` adds the conversion to and from GES values and messages, `--checked-exclusivity` keeps the
 dynamic exclusivity checks of generated Swift classes, `--message-suffix <text>` names every generated message type
 `<Name><text>` (such as `MoveMessage`) in wire and model code so that a message may share its name with a schema, and `--check` fails when the file of `-o` differs

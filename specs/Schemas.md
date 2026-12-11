@@ -2473,8 +2473,8 @@ value; models reach no parameter, so every `--param` of a `--model` run fails, a
 error there.
 
 `generate` takes the same roots and parameters and writes code in the language of `--language`,
-`csharp` (C# 9, for Unity) or `swift` (Swift 6, without Foundation); every CLI writes every language,
-and both CLIs write identical text. Each reached schema becomes one type that writes and reads its
+`csharp` (C# 9, for Unity), `swift` (Swift 6, without Foundation) or [`typescript`](#typescript) (*Since: Unreleased*;
+for now only the C# CLI writes it); every CLI writes C# and Swift, and both CLIs write identical text. Each reached schema becomes one type that writes and reads its
 records over the [bit primitives](#bit-primitives) with the bytes, `wire.*` codes and field paths of
 the writer and reader, with parameters as constants. A type without Text, Bytes, List or Dice, directly or
 in a type it holds, is a value type (C# `struct`, Swift `Sendable` struct); otherwise it is a class
@@ -3356,6 +3356,60 @@ Reflection, so managed code stripping under IL2CPP removes nothing it needs. Wit
 - Wire types get no bindings: a wire record reuses its storage, so a script holding one would see it change with the next
   read. `--values` converts wire records to and from GES values through their exact bytes and models to and from the same
   plain values; `--bindings` without `--model` is a usage error, and the Generator rejects it with `generate.usage`.
+
+### TypeScript
+
+> **Since: Unreleased**
+
+`generate --language typescript` writes one ES module (or, with `-d`, [split files](#split-output) that import each
+other) for browser and Node clients. It compiles with `tsc --strict` and `exactOptionalPropertyTypes` and imports only
+`@gameeventscript/runtime` and, for a network, `@gameeventscript/network`. A module has no namespace: `--namespace` only
+names the shared file of split output, every type is exported whatever `--access` says, and `--import`,
+`--extend-namespace` and `--checked-exclusivity` are usage errors. A top-level name that two types or
+a type and a global the code uses (such as `Map`, `Number` or `Uint8Array`) would share fails with
+`generate.nameCollision`. Members are camel case like Swift's. The records encode, decode, compare and compute exactly as
+the C# and Swift code does, with the same bytes, `wire.*` codes and paths.
+
+| Schema | TypeScript |
+| --- | --- |
+| Boolean | `boolean` |
+| integer Number, Quantity or Percentage whose bounds both lie within ±(2^53−1) | `number` |
+| integer without a range or beyond ±(2^53−1), handle id | `bigint` |
+| fractional Number, Quantity or Percentage ratio | `number` (binary64) |
+| Text, Bytes | `string`, `Uint8Array` |
+| List, Dice | array |
+| closed Tag, tag set | string literal union `"idle" \| "attack"` and a constant object of the same name |
+| Flags | `Set` of the member names, a string literal union `<Owner>_<Field>Flag` |
+| Point, Vector, Box, Disc, Poly | `GesPoint`, `GesVector`, `GesBox`, `GesDisc`, an array of Points with a `GesPoly` view |
+| handle | generated `<Name>Handle` class |
+| `optional` field | `T \| undefined` |
+| union (model and named union) | discriminated union `{ kind: "label"; value: T }` with a constant object of creators; a named type with one alternative is that type |
+| message set | discriminated union `{ member: "name"; value: T }` (`<Set>_Case`) |
+
+**Wire code.** Each schema, message and message set becomes a class with `schemaHash`, `bindingHash` and `maxByteCount`
+as static constants (hashes as `bigint`), `write(buffer)`, `encodedByteCount()`, `encoded()`, `read(data, byteLimit?)`, a
+static `readKey` for keyed lists, and, where the record allows deltas, `writeDelta`, `deltaEncodedByteCount`,
+`deltaEncoded`, `readDelta`, `wireEquals`, `copyFrom` and `quantize`, with the [delta](#deltas), packed and keyed list,
+recursion and geometry rules of the other ports. A message set holds `selected`, one record per member, `asCase` and
+`assign(case)`. Wire code converts no GES values: `--values`, `--models` and schema sets are usage errors. Computed fields
+are getters, in the plain binary64 form where binding proves the bits equal, else in the dynamic form over the generated
+class `GesComputed` that repeats the [virtual machine's](#computed-fields) exact Int64 and binary64 rules.
+
+**Models.** `--model` writes a class per model record with its fields (and defaults) as properties, a constructor that takes
+the fields as one object, `equals`, `toGesValue()`, `toStoredValue()`, `toJson()` (the V1 value JSON), static
+`fromGesValue(value)` and `fromJson(text)`, which fail with `GesWireError` codes and paths as the other ports' conversions
+do. Messages add `toMessage()` and `fromMessage(message)`; a message set adds typed creators (`from<Message>`), a
+`<Set>_Handlers<R>` interface with one method per member and `dispatch(handlers)`. Handles carry their projections, and a
+filtered projection's rule is a generated getter. `:Type`, `:Handler`, `:HandlerSet` and their dependent values map to the
+runtime's `GesTypeReference`, `GesMessageSignature` and `GesHandlerSet`. `--bindings`, `--documents`, `--stores`,
+`--use-models` and schema sets are usage errors.
+
+**Networks.** A network root generates its [constants](#network-constants) as static members of the network class, a static
+typed send per client route and the client end `Game.Client` (`Game_Client`): `connect(connector, options?, token?, clock?)`
+or `new Game.Client(end)`, one `send<Root>`/`publish<Root>` per client route that takes a record or a message case, the
+server's stores as `<type>Store` caches, `close` and `poll(handler)`, which hands each received record decoded into a new
+record as a `Game.ClientEvent`, a discriminated union on `kind`. The bound network (`Game.bound`) is created once from
+the generation layout that the module embeds as an object literal; no text is parsed. TypeScript has no server end.
 
 ### Model layout
 

@@ -9,7 +9,7 @@ namespace GameEventScript.Generator;
 // that are integers when they are whole, percentage ratios, three-valued Booleans and nothing, with the unit checks resolved
 // when the code is generated. Functions and powers add the math helpers, which only a generation that uses them holds. Both
 // generators write identical text.
-internal static class GesComputedLibrary
+internal static partial class GesComputedLibrary
 {
     internal static void Write(GesSchemaPlanner.Code code, string helper, bool swift, bool values, bool math, bool spatial = false)
     {

@@ -2164,6 +2164,7 @@ static class GameEventScript.Generator.GesSchemaGenerator
 enum GameEventScript.Generator.GesSchemaLanguage
   enum-field CSharp = 0
   enum-field Swift = 1
+  enum-field TypeScript = 2
 enum GameEventScript.Generator.GesSchemaSplit
   enum-field None = 0
   enum-field Schema = 1

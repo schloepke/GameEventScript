@@ -27,6 +27,8 @@ public sealed class GesGeneratedCodeTests
         var swift = Path.Combine(TestRepositoryPaths.Root, "implementation", "swift", "GameEventScriptConformance", "Tests", "GameEventScriptConformanceTests", "Generated", "Fleet.swift");
         Assert.AreEqual(File.ReadAllText(csharp), Generated(GesSchemaLanguage.CSharp, "GameEventScript.Tests.Generator.Generated"), "Regenerate Fleet.g.cs with ges schema generate.");
         Assert.AreEqual(File.ReadAllText(swift), Generated(GesSchemaLanguage.Swift, "Generated"), "Regenerate Fleet.swift with ges schema generate.");
+        var typescript = Path.Combine(TestRepositoryPaths.Root, "implementation", "typescript", "Generated", "Fleet.ts");
+        Assert.AreEqual(File.ReadAllText(typescript), Generated(GesSchemaLanguage.TypeScript, ""), "Regenerate Fleet.ts with ges schema generate.");
     }
 
     [TestMethod]

@@ -233,13 +233,18 @@ internal static class GesSchemaPlanner
 
     // The translator of wire records' computed fields: an optional field on a path is read only where its presence flag is
     // set, and a computed field through its property or exact value.
-    internal static GesComputedEmitter Computed(List<GesPlanType> types, string helper, bool swift) => new(swift, helper, new WireAccess(types, swift));
+    internal static GesComputedEmitter Computed(List<GesPlanType> types, string helper, bool swift) => new(swift, helper, new WireAccess(types, swift, null));
 
-    private sealed class WireAccess(List<GesPlanType> types, bool swift) : IGesComputedAccess
+    // TypeScript wire records hold an absent optional field as undefined: a path tests it and then asserts it, and members
+    // always start at `this`. An integer is a bigint where `big` says so.
+    internal static GesComputedEmitter ComputedTypeScript(List<GesPlanType> types, string helper, Func<GesPlanValue, bool> big)
+        => new(false, helper, new WireAccess(types, true, big), typescript: true);
+
+    private sealed class WireAccess(List<GesPlanType> types, bool swift, Func<GesPlanValue, bool>? big) : IGesComputedAccess
     {
         public GesComputedReach Reach(string root, string owner, string[] path)
         {
-            var reach = new GesComputedReach { Text = root };
+            var reach = new GesComputedReach { Text = big is not null && root.Length == 0 ? "this" : root };
             var type = Type(owner);
             GesPlanValue? value = null;
             for (var step = 0; step < path.Length; step++)
@@ -253,13 +258,23 @@ internal static class GesSchemaPlanner
                     return reach;
                 }
 
-                if (field.Optional) reach.Conditions.Add((step, Join(reach.Text, (swift ? "has" : "Has") + field.Base)));
-                reach.Text = Join(reach.Text, Member(field.Base));
+                if (big is not null)
+                {
+                    var member = Join(reach.Text, Member(field.Base));
+                    if (field.Optional) reach.Conditions.Add((step, member + " !== undefined"));
+                    reach.Text = field.Optional ? member + "!" : member;
+                }
+                else
+                {
+                    if (field.Optional) reach.Conditions.Add((step, Join(reach.Text, (swift ? "has" : "Has") + field.Base)));
+                    reach.Text = Join(reach.Text, Member(field.Base));
+                }
+
                 value = field.Value;
                 type = value.Encoding.Kind == GesLayoutKind.Schema ? Type(value.Encoding.Schema) : null;
             }
 
-            if (value is not null) Declare(value.Encoding, reach);
+            if (value is not null) Declare(value, reach);
             return reach;
         }
 
@@ -267,7 +282,7 @@ internal static class GesSchemaPlanner
         {
             var list = Value(owner, path);
             var reach = new GesComputedReach { Text = "item" };
-            Declare(list.Element!.Encoding, reach);
+            Declare(list.Element!, reach);
             return reach;
         }
 
@@ -280,12 +295,14 @@ internal static class GesSchemaPlanner
         public GesResolvedComputed[] Computed(string owner) => Type(owner)!.Layout.Computed;
 
         // The declared range of a number and the largest count of a list.
-        private static void Declare(GesLayoutEncoding encoding, GesComputedReach reach)
+        private void Declare(GesPlanValue value, GesComputedReach reach)
         {
+            var encoding = value.Encoding;
             switch (encoding.Kind)
             {
                 case GesLayoutKind.Integer:
                     reach.Integer = true;
+                    reach.Big = big is not null && big(value);
                     reach.Lower = encoding.Range ? encoding.Lower : long.MinValue;
                     reach.Upper = encoding.Range ? encoding.Lower + (double)encoding.MaxIndex : long.MaxValue;
                     break;
@@ -324,7 +341,7 @@ internal static class GesSchemaPlanner
         {
             if (!swift) return pascal;
             var camel = Camel(pascal);
-            return GesSwiftEmitter.Keywords.Contains(camel) ? "`" + camel + "`" : camel;
+            return big is null && GesSwiftEmitter.Keywords.Contains(camel) ? "`" + camel + "`" : camel;
         }
     }
 

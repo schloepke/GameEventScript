@@ -32,6 +32,9 @@ internal sealed class GesCodeDocument
     internal List<string> Space = [];
     internal bool Swift;
 
+    // Whether the code is TypeScript: ES modules without namespaces, whose imports each file computes from what it names.
+    internal bool TypeScript;
+
     // How many leading Swift namespace components another generation of the module declares, which this one extends.
     internal int Extended;
 
@@ -48,12 +51,13 @@ internal sealed class GesCodeDocument
 
 // Assembles generated declarations into one file or, split, into a file per declaration or per schema source with the
 // shared part in its own file. The single file keeps one blank line between declarations, as split files do.
-internal static class GesCodeFiles
+internal static partial class GesCodeFiles
 {
     internal const string Manifest = ".ges-generated.json";
 
     internal static string Single(GesCodeDocument document)
     {
+        if (document.TypeScript) return TypeScriptSingle(document);
         var code = new GesSchemaPlanner.Code();
         code.Raw(document.Header);
         code.Raw(document.Prologue);
@@ -135,7 +139,7 @@ internal static class GesCodeFiles
     internal static List<GesGeneratedFile> Split(GesCodeDocument document, GesSchemaSplit split, Func<string, string> sourceOf, Func<string, string> handleSourceOf, Func<List<string>, string> manifest)
     {
         if (split == GesSchemaSplit.None) throw new GesGeneratorException(GesGeneratorException.Usage, "Split output needs a split by schema or by file.");
-        var extension = document.Swift ? ".swift" : ".g.cs";
+        var extension = document.TypeScript ? ".ts" : document.Swift ? ".swift" : ".g.cs";
         // Swift requires distinct file names within a module, so names carry the namespace: wire and model code of one target
         // live in different namespaces.
         var space = string.Join(".", document.Space);
@@ -166,8 +170,13 @@ internal static class GesCodeFiles
         }
 
         var files = new List<GesGeneratedFile>();
-        if (SharedText(document, sharedUnits) is { } sharedText) files.Add(new GesGeneratedFile(shared, sharedText));
-        foreach (var (name, units) in groups) files.Add(new GesGeneratedFile(name, FileText(document, units)));
+        if (document.TypeScript) files = TypeScriptFiles(document, shared, sharedUnits, groups);
+        else
+        {
+            if (SharedText(document, sharedUnits) is { } sharedText) files.Add(new GesGeneratedFile(shared, sharedText));
+            foreach (var (name, units) in groups) files.Add(new GesGeneratedFile(name, FileText(document, units)));
+        }
+
         var folded = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var file in files)
         {

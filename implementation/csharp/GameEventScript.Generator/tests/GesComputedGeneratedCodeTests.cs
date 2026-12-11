@@ -37,6 +37,11 @@ public sealed class GesComputedGeneratedCodeTests
         Assert.AreEqual(File.ReadAllText(Path.Combine(swift, "ComputedWire.swift")), GesSchemaGenerator.Generate(set, wire, parameters, Options(GesSchemaLanguage.Swift, "ComputedWire")));
         Assert.AreEqual(Generated("ComputedModel.g.cs"), GesSchemaGenerator.GenerateModels(set, model, Options(GesSchemaLanguage.CSharp, "GameEventScript.Tests.Generator.Computed.Model")));
         Assert.AreEqual(File.ReadAllText(Path.Combine(swift, "ComputedModel.swift")), GesSchemaGenerator.GenerateModels(set, model, Options(GesSchemaLanguage.Swift, "ComputedModel")));
+        // TypeScript wire code converts no GES values; its models always do.
+        var typescript = Path.Combine(TestRepositoryPaths.Root, "implementation", "typescript", "Generated");
+        var plain = new GesSchemaGenerateOptions { Language = GesSchemaLanguage.TypeScript };
+        Assert.AreEqual(File.ReadAllText(Path.Combine(typescript, "ComputedWire.ts")), GesSchemaGenerator.Generate(set, wire, parameters, plain));
+        Assert.AreEqual(File.ReadAllText(Path.Combine(typescript, "ComputedModel.ts")), GesSchemaGenerator.GenerateModels(set, model, plain));
     }
 
     [TestMethod]

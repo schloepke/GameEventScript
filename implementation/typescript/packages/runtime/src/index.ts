@@ -11,6 +11,7 @@
 export { GesBitReader, GesBitWriter } from "./bits.js";
 export { GesSystemClock, GesVirtualClock, type GesClock } from "./clock.js";
 export { GesApiError, GesError, GesMessageError, GesMessageFormatError, GesWireError, type GesApiErrorReason, type GesMessageErrorReason } from "./errors.js";
+export { GesBox, GesDisc, GesPoint, GesPoly, GesVector } from "./geometry.js";
 export { GesHandle } from "./handle.js";
 export { GesBytecodeTypeKind } from "./kinds.js";
 export { GesValueMap } from "./map.js";

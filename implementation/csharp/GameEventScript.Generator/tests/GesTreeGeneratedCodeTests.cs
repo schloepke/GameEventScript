@@ -36,6 +36,11 @@ public sealed class GesTreeGeneratedCodeTests
         Assert.AreEqual(File.ReadAllText(Path.Combine(swift, "TreeWire.swift")), GesSchemaGenerator.Generate(set, wire, parameters, Options(GesSchemaLanguage.Swift, "TreeWire")));
         Assert.AreEqual(File.ReadAllText(Path.Combine(csharp, "TreeModel.g.cs")), GesSchemaGenerator.GenerateModels(set, model, Options(GesSchemaLanguage.CSharp, "GameEventScript.Tests.Generator.Tree.Model")));
         Assert.AreEqual(File.ReadAllText(Path.Combine(swift, "TreeModel.swift")), GesSchemaGenerator.GenerateModels(set, model, Options(GesSchemaLanguage.Swift, "TreeModel")));
+        // TypeScript wire code converts no GES values; its models always do.
+        var typescript = Path.Combine(TestRepositoryPaths.Root, "implementation", "typescript", "Generated");
+        var plain = new GesSchemaGenerateOptions { Language = GesSchemaLanguage.TypeScript };
+        Assert.AreEqual(File.ReadAllText(Path.Combine(typescript, "TreeWire.ts")), GesSchemaGenerator.Generate(set, wire, parameters, plain));
+        Assert.AreEqual(File.ReadAllText(Path.Combine(typescript, "TreeModel.ts")), GesSchemaGenerator.GenerateModels(set, model, plain));
     }
 
     private static Wire.Bind Bind(string name, params Wire.Bind[] units)

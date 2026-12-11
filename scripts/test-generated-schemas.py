@@ -27,6 +27,7 @@ sys.path.insert(0, str(ROOT / "conformance/runner"))
 from core.corpus import read_corpus  # noqa: E402
 
 CSHARP_CLI = ROOT / "artifacts/csharp/tool/bin/Release/net8.0/GameEventScript.Tool.dll"
+TYPESCRIPT_TOOLS = ROOT / "implementation/typescript/node_modules/.bin"
 WORK = ROOT / "artifacts/generated-schemas"
 CODE = re.compile(r"error ([a-z]+\.[A-Za-z]+)")
 FLEET_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/fleet.gess"
@@ -260,7 +261,7 @@ NETWORK_GATE = "".join(f"wire schema :{root} as {{\n  x: :Number integer between
     "  server owns @Near sending state accepting changes from client\n  client owns @Far accepting changes from server\n}\n"
 
 
-def generate(directory, sources, root, parameters, language, space, more=()):
+def generate(directory, sources, root, parameters, language, space, more=(), values=True):
     directory.mkdir(parents=True, exist_ok=True)
     files = []
     for number, text in enumerate(sources):
@@ -268,7 +269,7 @@ def generate(directory, sources, root, parameters, language, space, more=()):
         path.write_text(text, encoding="utf-8")
         files.append(path.name)
     options = [argument for name, value in parameters for argument in ("--param", f"{name}={value}")]
-    run = subprocess.run(["dotnet", str(CSHARP_CLI), "schema", "generate", *files, "--root", root, *more, *options, "--language", language, "--namespace", space, "--values"],
+    run = subprocess.run(["dotnet", str(CSHARP_CLI), "schema", "generate", *files, "--root", root, *more, *options, "--language", language, "--namespace", space, *(["--values"] if values else [])],
                          cwd=directory, capture_output=True, check=False)
     if run.returncode != 0:
         match = CODE.search(run.stderr.decode("utf-8", "replace"))
@@ -471,6 +472,94 @@ def swift_program(entries):
     return "\n".join(lines) + "\n"
 
 
+def typescript_class(code, root):
+    """The body of an exported TypeScript class, or an empty text."""
+    found = re.search(rf"\nexport class {re.escape(root)} {{\n", code)
+    if found is None:
+        return ""
+    end = code.find("\n}\n", found.start())
+    return code[found.start():end]
+
+
+def typescript_program(entries):
+    """A Node program over the generated TypeScript of every schema, with the protocol of the C# and Swift harnesses."""
+    lines = ['import { readFileSync } from "node:fs";', 'import { GesBox, GesDisc, GesPoint, GesPoly, GesVector, GesWireError } from "@gameeventscript/runtime";']
+    lines += [f'import * as Case{index} from "./Case{index}.js";' for index, *_ in entries]
+    lines += ["",
+              'function hex(bytes: Uint8Array): string { return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join(""); }',
+              'function bytes(text: string): Uint8Array {',
+              '    if (text === ".") return new Uint8Array(0);',
+              '    return Uint8Array.from(text.match(/../g) ?? [], (pair) => parseInt(pair, 16));',
+              '}',
+              'const scratch = new DataView(new ArrayBuffer(8));',
+              'function b(value: number): string { scratch.setFloat64(0, value); return scratch.getBigUint64(0).toString(16).padStart(16, "0"); }',
+              'function points(values: readonly GesPoint[]): string { return values.map((point) => [point.x, point.y, point.z].map(b).join(",")).join(";"); }',
+              "// A computed property as the other harnesses print it.",
+              'export function p(value: unknown): string {',
+              '    if (value === undefined) return "nothing";',
+              '    if (typeof value === "boolean") return value ? "true" : "false";',
+              '    if (typeof value === "number") return Number.isNaN(value) ? "nothing" : b(value);',
+              '    if (value instanceof GesVector) return Number.isNaN(value.x) ? "nothing" : "vector:" + [value.x, value.y, value.z].map(b).join(",");',
+              '    if (value instanceof GesPoint) return Number.isNaN(value.x) ? "nothing" : "point:" + [value.x, value.y, value.z].map(b).join(",");',
+              '    if (value instanceof GesBox) return Number.isNaN(value.min.x) ? "nothing" : "box:" + [value.min.x, value.min.y, value.min.z, value.max.x, value.max.y, value.max.z].map(b).join(",");',
+              '    if (value instanceof GesDisc) return Number.isNaN(value.radius) && Number.isNaN(value.center.x) ? "nothing" : "disc:" + [value.center.x, value.center.y, value.center.z, value.radius].map(b).join(",");',
+              '    if (value instanceof GesPoly) return "poly:" + points(value.points);',
+              '    return String(value);',
+              '}', "",
+              'function run(schema: number, operation: string, data: Uint8Array, second: Uint8Array, limit: number): string {',
+              '    switch (schema) {']
+    for index, root, key, delta, computed in entries:
+        name = f"Case{index}.{root}"
+        lines += [f"        case {index}: {{"]
+        lines += [f'            if (operation === "key") return "ok " + String({name}.readKey(data));' if key else '            if (operation === "key") return "none";']
+        lines += [f"            const record = new {name}();"]
+        if computed:
+            values = ", ".join(f"p(record.{member(field, root, swift=True)})" for field in computed)
+            lines += ['            if (operation === "computed") {', "                record.read(data, limit);", f'                return "ok " + [{values}].join(" ");', "            }"]
+        if delta:
+            lines += ['            if (operation !== "decode") {', f"                const baseline = new {name}();", "                baseline.read(second);",
+                      '                if (operation === "deltaDecode") {', "                    const used = record.readDelta(data, baseline, limit);",
+                      '                    return "ok " + used + " " + hex(record.encoded());', "                }", "                record.read(data);",
+                      '                return "ok " + hex(record.deltaEncoded(baseline));', "            }"]
+        else:
+            lines += ['            if (operation !== "decode") return "none";']
+        lines += ["            const count = record.read(data, limit);", '            return "ok " + count + " " + hex(record.encoded());', "        }"]
+    lines += ["        default:", '            return "none";', "    }", "}", "",
+              'for (const line of readFileSync(0, "utf8").split("\\n")) {',
+              '    if (line === "") continue;',
+              '    const parts = line.split(" ");',
+              '    const limit = parts[4] === "-" ? Number.MAX_SAFE_INTEGER : Number(parts[4]);',
+              "    try {",
+              "        console.log(run(Number(parts[0]), parts[1]!, bytes(parts[2]!), bytes(parts[3]!), limit));",
+              "    } catch (error) {",
+              '        if (!(error instanceof GesWireError)) throw error;',
+              '        console.log("error " + error.code + " " + error.path);',
+              "    }", "}"]
+    return "\n".join(lines) + "\n"
+
+
+def typescript_project(directory):
+    """The package and compiler settings of the TypeScript harness: the strict base settings, with the runtime packages mapped
+    to their sources."""
+    packages = ROOT / "implementation/typescript/packages"
+    (directory / "package.json").write_text('{"type": "module"}\n', encoding="utf-8")
+    (directory / "tsconfig.json").write_text(f"""{{
+  "extends": "{ROOT / 'implementation/typescript/tsconfig.base.json'}",
+  "compilerOptions": {{
+    "composite": false,
+    "declaration": false,
+    "sourceMap": false,
+    "noEmit": true,
+    "paths": {{
+      "@gameeventscript/runtime": ["{packages / 'runtime/src/index.ts'}"],
+      "@gameeventscript/network": ["{packages / 'network/src/index.ts'}"]
+    }}
+  }},
+  "include": ["**/*.ts"]
+}}
+""", encoding="utf-8")
+
+
 def verdict(expected, observed, data):
     """None when an observation meets the corpus expectation, otherwise why not."""
     parts = observed.split(" ")
@@ -552,11 +641,14 @@ def main():
         self_test()
         return 0
     remove_work()
-    csharp, swift = WORK / "csharp", WORK / "swift/Sources/Harness"
+    csharp, swift, typescript = WORK / "csharp", WORK / "swift/Sources/Harness", WORK / "typescript"
     csharp.mkdir(parents=True)
     swift.mkdir(parents=True)
+    typescript.mkdir(parents=True)
     schemas = cases(sorted((ROOT / "conformance/suites").rglob("*.md")))
     entries, requests, skipped = [], [], {}
+    # TypeScript generates no GES value conversions in wire code, so its records come without --values.
+    typescript_entries, typescript_skipped = [], {}
     for index, ((sources, root, parameters), operations) in enumerate(schemas.items()):
         directory = WORK / "schemas" / str(index)
         directory.mkdir(parents=True)
@@ -579,8 +671,19 @@ def main():
                     code, swift_code, model = wired["csharp"], wired["swift"], True
                     (csharp / f"Case{index}M.g.cs").write_text(models["csharp"], encoding="utf-8")
                     (swift / f"Case{index}M.swift").write_text(models["swift"], encoding="utf-8")
+                # TypeScript models compile beside the wire code, which declares its own types.
+                typescript_models = generate_models(directory / "models-typescript", marked, "typescript", "")
+                if typescript_models is not None:
+                    (typescript / f"Case{index}M.ts").write_text(typescript_models, encoding="utf-8")
         (csharp / f"Case{index}.g.cs").write_text(code, encoding="utf-8")
         (swift / f"Case{index}.swift").write_text(swift_code, encoding="utf-8")
+        typescript_code, typescript_error = generate(directory / "typescript", sources, root, parameters, "typescript", "", values=False)
+        if typescript_code is None:
+            typescript_skipped[typescript_error] = typescript_skipped.get(typescript_error, 0) + len(operations)
+        else:
+            (typescript / f"Case{index}.ts").write_text(typescript_code, encoding="utf-8")
+            body = typescript_class(typescript_code, root)
+            typescript_entries.append((index, root, "static readKey(" in body, "readDelta(" in body, computed_names(sources, root)))
         delta = has_delta(code, root)
         # A Text key, or a Tag key without a set, reads as a string; every other key as a number.
         key = "text" if declares(code, root, " string ReadKey(") else declares(code, root, " ReadKey(")
@@ -656,6 +759,23 @@ def main():
                                   "--access", "internal", "-o", str(WORK / "swift/Sources" / target / f"Generation{index}.swift")], cwd=schema.parent, capture_output=True, check=False)
             if run.returncode != 0:
                 raise SystemExit(f"The fixture {schema.name} does not generate for {target}: {run.stderr.decode('utf-8', 'replace').strip()}")
+    # The TypeScript gate and the split output of the role and handle fixtures compile beside the corpus schemas.
+    for name, sources, roots in (("Gate", [GATE_SCHEMA], ["First", "Second"]), ("NetworkGate", [NETWORK_GATE], ["Names"])):
+        code, error = generate(typescript / "schemas" / name, sources, roots[0], [], "typescript", "", [argument for root in roots[1:] for argument in ("--root", root)], values=False)
+        if code is None:
+            raise SystemExit(f"The {name} schema does not generate as TypeScript: {error}")
+        (typescript / f"{name}.ts").write_text(code, encoding="utf-8")
+    for split, selection, space in SPLITS:
+        # TypeScript wire code converts through models and models bind no external types.
+        dropped = ("--bindings",) if "--model" in selection else ("--values", "--bindings")
+        run = subprocess.run(["dotnet", str(CSHARP_CLI), "schema", "generate", *ROLE_FILES, *[item for item in selection if item not in dropped],
+                              "--language", "typescript", "--namespace", space, "--out-dir", str(typescript / "split" / space), "--split", split], cwd=ROLES, capture_output=True, check=False)
+        if run.returncode != 0:
+            raise SystemExit(f"The role fixture does not generate as TypeScript split by {split}: {run.stderr.decode('utf-8', 'replace').strip()}")
+    (typescript / "Harness.ts").write_text(typescript_program(typescript_entries), encoding="utf-8")
+    (typescript / "node.d.ts").write_text('declare module "node:fs" {\n    export function readFileSync(file: number, encoding: "utf8"): string;\n}\n'
+                                           "declare const console: { log(text: string): void };\n", encoding="utf-8")
+    typescript_project(typescript)
     (csharp / "Harness.cs").write_text(csharp_program(entries), encoding="utf-8")
     (csharp / "Harness.csproj").write_text(f"""<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
@@ -776,13 +896,17 @@ let package = Package(
                     ["dotnet", "build", str(csharp), "-c", "Release", "-o", str(WORK / "csharp-bin"), "-nologo"],
                     ["dotnet", "build", str(WORK / "csharp-unchecked"), "-c", "Release", "-o", str(WORK / "csharp-unchecked-bin"), "-nologo"],
                     ["dotnet", "build", str(WORK / "csharp-unchecked-control"), "-c", "Release", "-o", str(WORK / "csharp-unchecked-control-bin"), "-nologo"],
-                    ["swift", "build", "-c", "release", "--package-path", str(WORK / "swift"), "--disable-build-manifest-caching"]):
+                    ["swift", "build", "-c", "release", "--package-path", str(WORK / "swift"), "--disable-build-manifest-caching"],
+                    [str(TYPESCRIPT_TOOLS / "tsc"), "-p", str(typescript)],
+                    [str(TYPESCRIPT_TOOLS / "esbuild"), str(typescript / "Harness.ts"), "--bundle", "--platform=node", "--format=esm", f"--tsconfig={typescript / 'tsconfig.json'}",
+                     "--log-level=warning", f"--outfile={WORK / 'typescript-bin/harness.mjs'}"]):
         build = subprocess.run(command, capture_output=True, check=False)
         if build.returncode != 0:
             errors = [line for line in build.stdout.decode("utf-8", "replace").splitlines() + build.stderr.decode("utf-8", "replace").splitlines() if "error" in line]
             raise SystemExit("\n".join(dict.fromkeys(errors[:40])) or f"{command[0]} build failed")
     lines = "".join(f"{index} {operation} {data or '.'} {second or '.'} {'-' if limit is None else limit}\n" for _, index, operation, data, second, limit, _ in requests)
     runs = {"C#": ["dotnet", str(WORK / "csharp-bin/Harness.dll")], "Swift": [str(WORK / "swift/.build/release/Harness")]}
+    typescript_indices = {entry[0] for entry in typescript_entries}
     failures = len(mismatches)
     for mismatch in mismatches:
         print(mismatch)
@@ -794,6 +918,16 @@ let package = Package(
     if control.returncode == 0:
         failures += 1
         print("C# unchecked control: the program passes without the guard of a shared list.")
+    typescript_requests = [request for request in requests if request[1] in typescript_indices]
+    typescript_lines = "".join(f"{index} {operation} {data or '.'} {second or '.'} {'-' if limit is None else limit}\n" for _, index, operation, data, second, limit, _ in typescript_requests)
+    output = subprocess.run(["node", str(WORK / "typescript-bin/harness.mjs")], input=typescript_lines.encode(), capture_output=True, check=True).stdout.decode().splitlines()
+    if len(output) != len(typescript_requests):
+        raise SystemExit(f"TypeScript: {len(output)} results for {len(typescript_requests)} requests")
+    for (case_id, _, operation, data, _, _, expected), observed in zip(typescript_requests, output):
+        problem = verdict(expected, observed, data)
+        if problem:
+            failures += 1
+            print(f"TypeScript {case_id} {operation}: {problem}")
     for port, command in runs.items():
         interop = subprocess.run([*command, "suffixes"], capture_output=True, check=False).stdout.decode().strip()
         if interop != "ok":
@@ -809,6 +943,8 @@ let package = Package(
                 print(f"{port} {case_id} {operation}: {problem}")
     skipped_text = ", ".join(f"{count} {code}" for code, count in sorted(skipped.items()))
     print(f"{len(entries)} generated schemas ({sum(1 for entry in entries if entry[-1])} with models), {len(requests)} operations in each port: {failures} failures; skipped {skipped_text or 'none'}")
+    typescript_text = ", ".join(f"{count} {code}" for code, count in sorted(typescript_skipped.items()))
+    print(f"TypeScript: {len(typescript_entries)} generated schemas, {len(typescript_requests)} operations; skipped {typescript_text or 'none'}")
     return 1 if failures else 0
 
 

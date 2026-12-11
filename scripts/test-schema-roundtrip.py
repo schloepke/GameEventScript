@@ -7,7 +7,8 @@ Random values, values at each bound and half-step ties encode to the bytes of an
 and mutated bytes decode to the same result in both ports, and every schema of the corpus has the same canonical form and
 hash. Deltas between random records match the oracle too, also element by element in keyed lists, and random and mutated deltas
 decode alike. Code that both CLIs generate for these schemas joins as a third and fourth party: in each port it gives the
-oracle's bytes and the results of the interpreted path, values included. Negative controls qualify
+oracle's bytes and the results of the interpreted path, values included. TypeScript wire code that the C# CLI generates
+joins as a fifth party where the TypeScript workspace is installed and must give the lines of C#. Negative controls qualify
 the comparison.
 """
 import argparse
@@ -861,6 +862,8 @@ def main():
                 failures.append(f'generated {port} {request[0]} {request[1]} {request[2]}: expected {wanted or "agreement"}, got {line}')
         if lines['C#'][position] != lines['Swift'][position]:
             failures.append(f'generated {request[0]} {request[1]} {request[2]}: C# {lines["C#"][position]}, Swift {lines["Swift"][position]}')
+        if 'TypeScript' in lines and lines['TypeScript'][position] != lines['C#'][position]:
+            failures.append(f'generated {request[0]} {request[1]} {request[2]}: C# {lines["C#"][position]}, TypeScript {lines["TypeScript"][position]}')
     generated_accepted = sum(line.startswith('ok') for (_, wanted), line in zip(generated, lines['C#']) if wanted is None)
     for name in ('exchange', 'keyed', 'keyed-fuzz', 'corpus'):
         different = compare(observations[('csharp', name)], observations[('swift', name)])
@@ -920,7 +923,7 @@ def main():
         return 1
     print(f'Schema bytes verified: {options.count} encodings in both ports, {options.count} fuzzed inputs with equal results ({accepted} accepted), {options.count} deltas, {options.count} fuzzed deltas ({accepted_deltas} accepted), {len(observations[("csharp", "corpus")])} corpus cases.')
     print(f'Keyed lists verified: {options.count} deltas in both ports, {options.count} fuzzed deltas with equal results ({accepted_keyed} accepted).')
-    print(f'Generated code verified: {len(generated)} requests in C# and Swift, {sum(wanted is None for _, wanted in generated)} of them untrusted ({generated_accepted} accepted).')
+    print(f'Generated code verified: {len(generated)} requests in {", ".join(lines)}, {sum(wanted is None for _, wanted in generated)} of them untrusted ({generated_accepted} accepted).')
     return 0
 
 

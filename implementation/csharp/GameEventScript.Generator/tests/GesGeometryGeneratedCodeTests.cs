@@ -35,6 +35,11 @@ public sealed class GesGeometryGeneratedCodeTests
         Assert.AreEqual(File.ReadAllText(Path.Combine(swift, "GeometryWire.swift")), GesSchemaGenerator.Generate(set, wire, parameters, Options(GesSchemaLanguage.Swift, "GeometryWire", false)));
         Assert.AreEqual(Generated("GeometryModel.g.cs"), GesSchemaGenerator.GenerateModels(set, model, Options(GesSchemaLanguage.CSharp, "GameEventScript.Tests.Generator.Geometry.Model", true)));
         Assert.AreEqual(File.ReadAllText(Path.Combine(swift, "GeometryModel.swift")), GesSchemaGenerator.GenerateModels(set, model, Options(GesSchemaLanguage.Swift, "GeometryModel", true)));
+        // TypeScript wire code converts no GES values; its models always do.
+        var typescript = Path.Combine(TestRepositoryPaths.Root, "implementation", "typescript", "Generated");
+        var plain = new GesSchemaGenerateOptions { Language = GesSchemaLanguage.TypeScript };
+        Assert.AreEqual(File.ReadAllText(Path.Combine(typescript, "GeometryWire.ts")), GesSchemaGenerator.Generate(set, wire, parameters, plain));
+        Assert.AreEqual(File.ReadAllText(Path.Combine(typescript, "GeometryModel.ts")), GesSchemaGenerator.GenerateModels(set, model, plain));
     }
 
     private static Wire.Zone Zone()

@@ -111,16 +111,35 @@ export class GesWireError extends GesError {
     static readonly typeMismatch = "wire.typeMismatch";
     /** A target buffer overlaps an input. */
     static readonly overlappingBuffers = "wire.overlappingBuffers";
+    /** A value has no wire value in its field, such as NaN or a fraction in an integer field. */
+    static readonly notRepresentable = "wire.notRepresentable";
+    /** A record lacks a required field. */
+    static readonly missingField = "wire.missingField";
+    /** A required field holds Nothing. */
+    static readonly nothingValue = "wire.nothingValue";
+    /** A handle carries an unresolved ref where its version must be known. */
+    static readonly unresolvedRef = "wire.unresolvedRef";
+    /** A tag or flag is no member of its field. */
+    static readonly unknownTag = "wire.unknownTag";
+    /** A List of a fixed count holds fewer elements. */
+    static readonly tooShort = "wire.tooShort";
+    /** A recursive List nests deeper than its depth. */
+    static readonly tooDeep = "wire.tooDeep";
+    /** The fields of a record arrive out of order. */
+    static readonly fieldOrder = "wire.fieldOrder";
 
     /** The stable `wire.*` code. */
     readonly code: string;
     /** The path of the field, empty for the record itself. */
     readonly path: string;
+    /** What the data breaks, such as `deeper than depth 3`, or empty; informative text, not a portable comparison value. */
+    readonly detail: string;
 
-    /** Creates the error with its code and the path of its field. */
-    constructor(code: string, path: string) {
-        super(code + " at '" + path + "'");
+    /** Creates the error with its code, the path of its field and an optional explanation for people. */
+    constructor(code: string, path: string, detail = "") {
+        super(code + " at '" + path + "'" + (detail === "" ? "" : ": " + detail));
         this.code = code;
         this.path = path;
+        this.detail = detail;
     }
 }

@@ -467,11 +467,30 @@ internal sealed partial class GesComputedEmitter
 
     private static string Wrap(Text text, int precedence) => text.Precedence < precedence ? "(" + text.Value + ")" : text.Value;
 
-    private string Nan => _swift ? "Double.nan" : "double.NaN";
+    private string Nan => _swift ? "Double.nan" : _ts ? "NaN" : "double.NaN";
 
-    private string IsNan(Text value) => _swift ? Wrap(value, 10) + ".isNaN" : $"double.IsNaN({value.Value})";
+    private string IsNan(Text value) => _swift ? Wrap(value, 10) + ".isNaN" : _ts ? $"Number.isNaN({value.Value})" : $"double.IsNaN({value.Value})";
 
-    private string Null => _swift ? "nil" : "(bool?)null";
+    private string Null => _swift ? "nil" : _ts ? "undefined" : "(bool?)null";
+
+    // A read integer as binary64: TypeScript holds it as a number or a bigint, which Number converts.
+    private Text Double(GesComputedReach reach, string member)
+    {
+        if (!reach.Integer) return new Text(member, 10);
+        if (_ts) return new Text(reach.Big ? $"Number({member})" : member, 10);
+        return _swift ? new Text($"Double({member})", 10) : new Text($"(double){member}", 9);
+    }
+
+    // An optional read integer as binary64, NaN where it is absent.
+    private string OptionalDouble(GesComputedReach reach, string member, string fallback)
+    {
+        if (_ts && reach.Integer && reach.Big) return $"({member} === undefined ? {fallback} : Number({member}))";
+        var number = reach.Integer && _swift ? $"{member}.map {{ Double($0) }}" : member;
+        return $"({number} ?? {fallback})";
+    }
+
+    // Whether a C++ compiler may contract a product and an addition, as IL2CPP may for C#; Swift and JavaScript do not.
+    private bool Contracts => !_swift && !_ts;
 
     private void Static(GesSchemaPlanner.Code code, GesResolvedComputed field, Facts facts, string access)
     {
@@ -484,7 +503,23 @@ internal sealed partial class GesComputedEmitter
         else text = field.Optional ? Call("Optional", value.Value) : root.NegativeZero ? Call("PositiveZero", value.Value) : value.Value;
 
         Summary(code, field);
-        var property = Property(field.Name, _owner, _swift);
+        var property = Property(field.Name, _owner, CamelCase);
+        if (_ts)
+        {
+            var head = $"get {property}(): {TypeScriptType(field)}";
+            if (head.Length + text.Length + 14 <= 120) code.Line($"{head} {{ return {text}; }}");
+            else
+            {
+                code.Open(head + " {");
+                var lines = Lines(text);
+                for (var index = 0; index < lines.Count; index++)
+                    code.Line((index == 0 ? "return " : "    ") + lines[index] + (index == lines.Count - 1 ? ";" : ""));
+                code.Close();
+            }
+
+            return;
+        }
+
         var type = PropertyType(field, _swift);
         if (_swift)
         {
@@ -546,8 +581,8 @@ internal sealed partial class GesComputedEmitter
     // call stays a separate operation, as in the VM. Swift does not contract without an explicit option.
     private Text Operand(GesComputedNode node, string root)
     {
-        if (!_swift && node.Op == GesComputedOp.Multiply) return new Text(Product(node, root), 10);
-        if (!_swift && node.Op == GesComputedOp.Negate && node.Children[0].Op == GesComputedOp.Multiply) return new Text("-" + Product(node.Children[0], root), 9);
+        if (Contracts && node.Op == GesComputedOp.Multiply) return new Text(Product(node, root), 10);
+        if (Contracts && node.Op == GesComputedOp.Negate && node.Children[0].Op == GesComputedOp.Multiply) return new Text("-" + Product(node.Children[0], root), 9);
         return Emit(node, Want.Plain, root);
     }
 
@@ -574,6 +609,7 @@ internal sealed partial class GesComputedEmitter
                 return new Text("-" + Wrap(operand, operand.Value.StartsWith("-", StringComparison.Ordinal) ? 11 : 9), 9);
             }
             case GesComputedOp.Abs:
+                if (_ts) return new Text(Call("Abs", Emit(children[0], Want.Plain, root).Value), 10);
                 return new Text((_swift ? "abs(" : "global::System.Math.Abs(") + Emit(children[0], Want.Plain, root).Value + ")", 10);
             case GesComputedOp.Add or GesComputedOp.Subtract:
             {
@@ -582,7 +618,7 @@ internal sealed partial class GesComputedEmitter
                 var b = Operand(children[1], root);
                 if (children[0].Type == GesComputedType.Number && children[1].Type == GesComputedType.Percentage)
                 {
-                    if (_swift && a.Precedence == 10 && children[0].Op != GesComputedOp.Literal && !a.Value.Contains("("))
+                    if (!Contracts && a.Precedence == 10 && children[0].Op != GesComputedOp.Literal && !a.Value.Contains("("))
                         return new Text(a.Value + symbol + a.Value + " * " + Wrap(b, 9), 7);
                     return new Text(Call(node.Op == GesComputedOp.Add ? "AddPercentage" : "SubtractPercentage", a.Value, b.Value), 10);
                 }
@@ -621,6 +657,7 @@ internal sealed partial class GesComputedEmitter
                 if (!child.MayBeNothing) return new Text("!" + Wrap(Emit(children[0], Want.Plain, root), 9), 9);
                 var operand = Emit(children[0], Want.Tri, root);
                 if (want == Want.Plain) return new Text(Wrap(operand, 6) + " == false", 5);
+                if (_ts) return new Text(Call("Not", operand.Value), 10);
                 return _swift ? new Text(Wrap(operand, 10) + ".map { !$0 }", 10) : new Text("!" + Wrap(operand, 9), 9);
             }
             case GesComputedOp.And or GesComputedOp.Or:
@@ -629,7 +666,7 @@ internal sealed partial class GesComputedEmitter
                 if (want == Want.Tri && facts.MayBeNothing)
                 {
                     var left = Emit(children[0], Want.Tri, root);
-                    if (!Held(children[1])) return new Text(Call(and ? "And" : "Or", left.Value, Emit(children[1], Want.Tri, root).Value), 10);
+                    if (!Held(children[1])) return new Text(Call(and ? "And" : "Or", left.Value, Lazy(Emit(children[1], Want.Tri, root).Value)), 10);
                     var (name, operand) = Hold(() => Emit(children[1], Want.Tri, root).Value);
                     var decides = and ? "false" : "true";
                     // A switch binds tighter than every binary operator, so its operand stays whole.
@@ -670,7 +707,7 @@ internal sealed partial class GesComputedEmitter
             case GesComputedOp.Count:
             {
                 var list = _access.Reach(root, _owner, children[0].Path).Text;
-                return _swift ? new Text($"Double({list}.count)", 10) : new Text($"(double){list}.Count", 9);
+                return _swift ? new Text($"Double({list}.count)", 10) : _ts ? new Text($"{list}.length", 10) : new Text($"(double){list}.Count", 9);
             }
             case GesComputedOp.Sum:
                 return StaticSum(node, root);
@@ -704,7 +741,7 @@ internal sealed partial class GesComputedEmitter
                 var exponent = children[1];
                 if (exponent.Op == GesComputedOp.Literal && exponent.Literal.Numeric == 0.5) return Root(x, _facts[children[0]]);
                 if (exponent.Op == GesComputedOp.Literal && !_facts[children[0]].MayBeNothing)
-                    return new Text(_swift ? Call("Power", x.Value, operands[1].Value) : $"{math}Pow({x.Value}, {operands[1].Value})", 10);
+                    return new Text(_swift || _ts ? Call("Power", x.Value, operands[1].Value) : $"{math}Pow({x.Value}, {operands[1].Value})", 10);
                 return new Text(Call("Power", x.Value, operands[1].Value), 10);
             }
             case GesComputedOp.Sqrt:
@@ -714,7 +751,7 @@ internal sealed partial class GesComputedEmitter
                 var name = node.Op switch { GesComputedOp.Sin => "Sine", GesComputedOp.Cos => "Cosine", _ => "Tangent" };
                 return new Text(Call(name, node.First ? Call("Radians", x.Value) : x.Value), 10);
             }
-            case GesComputedOp.Floor or GesComputedOp.Ceil or GesComputedOp.Truncate or GesComputedOp.RoundHalfEven or GesComputedOp.RoundHalfUp:
+            case GesComputedOp.Floor or GesComputedOp.Ceil or GesComputedOp.Truncate or GesComputedOp.RoundHalfEven or GesComputedOp.RoundHalfUp when !_ts:
             {
                 if (_swift)
                 {
@@ -751,7 +788,7 @@ internal sealed partial class GesComputedEmitter
     // root is +infinity as with pow.
     private Text Root(Text x, Facts operand)
     {
-        if (double.IsNegativeInfinity(operand.Lower)) return new Text(Call("SquareRoot", x.Value), 10);
+        if (_ts || double.IsNegativeInfinity(operand.Lower)) return new Text(Call("SquareRoot", x.Value), 10);
         return _swift ? new Text($"{Wrap(x, 10)}.squareRoot()", 10) : new Text($"global::System.Math.Sqrt({x.Value})", 10);
     }
 
@@ -809,7 +846,7 @@ internal sealed partial class GesComputedEmitter
         if (reach.ComputedName.Length > 0)
         {
             var target = Array.Find(_access.Computed(reach.ComputedOwner), candidate => candidate.Name == reach.ComputedName)!;
-            var text = Join(reach.Text, Member(Property(target.Name, reach.ComputedOwner, _swift)));
+            var text = Join(reach.Text, Member(Property(target.Name, reach.ComputedOwner, CamelCase)));
             if (target.Kind == GesSchemaTypeKind.Boolean)
             {
                 if (reach.Nullable) return want == Want.Tri ? new Text(text, 10) : new Text(text + " == true", 5);
@@ -829,15 +866,11 @@ internal sealed partial class GesComputedEmitter
             return want == Want.Tri ? new Text($"{when} ? {member} : {Null}", 2) : new Text($"{when} && {member}", 4);
         }
 
-        if (reach.Nullable)
-        {
-            var number = reach.Integer ? _swift ? $"{member}.map {{ Double($0) }}" : member : member;
-            return new Text($"({number} ?? {Nan})", 10);
-        }
+        if (reach.Nullable) return new Text(OptionalDouble(reach, member, Nan), 10);
 
-        var value = reach.Integer ? _swift ? $"Double({member})" : $"(double){member}" : member;
-        if (conditions.Count == 0) return new Text(value, reach.Integer && !_swift ? 9 : 10);
-        return new Text($"{when} ? {value} : {Nan}", 2);
+        var value = Double(reach, member);
+        if (conditions.Count == 0) return value;
+        return new Text($"{when} ? {value.Value} : {Nan}", 2);
     }
 
     private Text Equality(GesComputedNode node, Want want, string root)
@@ -871,6 +904,7 @@ internal sealed partial class GesComputedEmitter
     {
         if (want == Want.Plain) return new Text(value.Value + (positive ? " == true" : " == false"), 5);
         if (positive) return value;
+        if (_ts) return new Text(Call("Not", value.Value), 10);
         return _swift ? new Text(value.Value + ".map { !$0 }", 10) : new Text("!" + value.Value, 9);
     }
 
@@ -899,19 +933,15 @@ internal sealed partial class GesComputedEmitter
                 var conditions = new List<string>();
                 foreach (var (step, condition) in reach.Conditions)
                     if (step >= children[0].Present) conditions.Add(condition);
-                var member = reach.Integer ? _swift ? $"Double({reach.Text})" : $"(double){reach.Text}" : reach.Text;
-                if (reach.Nullable)
-                {
-                    var number = reach.Integer && _swift ? $"{reach.Text}.map {{ Double($0) }}" : reach.Text;
-                    return new Text($"({number} ?? {Wrap(Right(), 10)})", 10);
-                }
+                var member = Double(reach, reach.Text).Value;
+                if (reach.Nullable) return new Text(OptionalDouble(reach, reach.Text, Wrap(Right(), 10)), 10);
 
                 if (conditions.Count > 0) return new Text($"{string.Join(" && ", conditions)} ? {member} : {Wrap(Right(), 3)}", 2);
             }
         }
 
         var known = Emit(children[0], Want.Plain, root);
-        if (!Held(children[1])) return new Text(Call("Otherwise", known.Value, Right().Value), 10);
+        if (!Held(children[1])) return new Text(Call("Otherwise", known.Value, Lazy(Right().Value)), 10);
         var (held, operand) = Hold(() => Emit(children[1], Want.Plain, root).Value);
         return new Text($"({Wrap(known, 10)} switch {{ var {held} when !double.IsNaN({held}) => {held}, _ => {operand} }})", 10);
     }
@@ -929,16 +959,16 @@ internal sealed partial class GesComputedEmitter
             var reach = _access.Reach(Root(child, root), Owner(child), child.Path);
             if (reach.ComputedName.Length == 0)
             {
-                if (reach.Nullable) return new Text(reach.Text + (_swift ? " != nil" : " != null"), 5);
+                if (reach.Nullable) return new Text(reach.Text + NotNull, 5);
                 var conditions = new List<string>();
                 foreach (var (step, condition) in reach.Conditions)
                     if (step >= child.Present) conditions.Add(condition);
                 if (conditions.Count == 0) return new Text("true", 10);
-                return new Text(string.Join(" && ", conditions), conditions.Count == 1 ? 10 : 4);
+                return new Text(string.Join(" && ", conditions), conditions.Count > 1 ? 4 : _ts ? 5 : 10);
             }
         }
 
-        if (child.Type == GesComputedType.Boolean) return new Text(Wrap(Emit(child, Want.Tri, root), 6) + (_swift ? " != nil" : " != null"), 5);
+        if (child.Type == GesComputedType.Boolean) return new Text(Wrap(Emit(child, Want.Tri, root), 6) + NotNull, 5);
         return new Text("!" + IsNan(Emit(child, Want.Plain, root)), 9);
     }
 
@@ -956,12 +986,20 @@ internal sealed partial class GesComputedEmitter
         else
         {
             var element = _access.Element(_owner, node.Children[0].Path);
-            value = element.Integer ? _swift ? "Double(item)" : "(double)item" : "item";
+            value = Double(element, "item").Value;
         }
 
         _element = previous;
         var body = new StringBuilder();
-        if (_swift)
+        if (_ts)
+        {
+            body.Append($"private {name}(): number {{\n");
+            body.Append("    let sum = 0;\n");
+            body.Append($"    for (const item of {list}) sum += {value};\n");
+            body.Append("    return sum;\n");
+            body.Append('}');
+        }
+        else if (_swift)
         {
             body.Append($"private func {name}() -> Double {{\n");
             body.Append("    var sum = 0.0\n");
@@ -980,6 +1018,6 @@ internal sealed partial class GesComputedEmitter
         }
 
         _sums.Add(body.ToString());
-        return new Text($"{name}()", 10);
+        return new Text($"{(_ts ? "this." : "")}{name}()", 10);
     }
 }

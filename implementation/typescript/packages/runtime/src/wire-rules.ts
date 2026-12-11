@@ -7,10 +7,14 @@
 
 import type { GesBitReader, GesBitWriter } from "./bits.js";
 import { GesWireError } from "./errors.js";
+import { scalarCompare } from "./text.js";
 import { utf8Decode, utf8Encode } from "./utf8.js";
 
 // 2^50, the largest step count of a quantized value.
 const largestSteps = 1125899906842624;
+
+// The view through which binary64 values and their bits convert.
+const scratch = new DataView(new ArrayBuffer(8));
 
 /** The value rules of the schema wire format (specs/Schemas.md#quantization and #deltas). */
 export class GesWireRules {
@@ -130,6 +134,117 @@ export class GesWireRules {
         if (!GesWireRules.isValidUtf8(bytes)) throw new GesWireError(GesWireError.invalidText, path);
         const text = utf8Decode(bytes);
         return current === text ? current : text;
+    }
+
+    /** Writes a tag name without `#` as its UTF-8 byte count and bytes; `wire.invalidTag` when it is no tag name. */
+    static writeTagName(writer: GesBitWriter, text: string, width: number, maxCount: number, path: string): void {
+        const bytes = utf8Encode(text);
+        if (bytes.length > maxCount) throw new GesWireError(GesWireError.tooLong, path);
+        if (!GesWireRules.isTagName(bytes)) throw new GesWireError(GesWireError.invalidTag, path);
+        writer.write(bytes.length, width);
+        writer.writeBytes(bytes);
+    }
+
+    /** Reads a tag name without `#`; `current` is returned when it has the same bytes. */
+    static readTagName(reader: GesBitReader, width: number, maxCount: number, current: string | undefined, path: string): string {
+        const count = reader.read(width, path);
+        if (count > maxCount) throw new GesWireError(GesWireError.invalidCount, path);
+        reader.require(count * 8, path);
+        const bytes = new Uint8Array(count);
+        reader.readBytes(bytes, path);
+        if (!GesWireRules.isTagName(bytes)) throw new GesWireError(GesWireError.invalidTag, path);
+        const text = utf8Decode(bytes);
+        return current === text ? current : text;
+    }
+
+    /** Writes Bytes as their count and the bytes; `wire.tooLong` beyond the maximum. */
+    static writeBytes(writer: GesBitWriter, bytes: Uint8Array, width: number, maxCount: number, path: string): void {
+        if (bytes.length > maxCount) throw new GesWireError(GesWireError.tooLong, path);
+        writer.write(bytes.length, width);
+        writer.writeBytes(bytes);
+    }
+
+    /** Reads Bytes into a new array. */
+    static readBytes(reader: GesBitReader, width: number, maxCount: number, path: string): Uint8Array {
+        const count = reader.read(width, path);
+        if (count > maxCount) throw new GesWireError(GesWireError.invalidCount, path);
+        reader.require(count * 8, path);
+        const bytes = new Uint8Array(count);
+        reader.readBytes(bytes, path);
+        return bytes;
+    }
+
+    /** The bits of a binary64 as an unsigned 64-bit integer. */
+    static binary64Bits(value: number): bigint {
+        scratch.setFloat64(0, value, true);
+        return scratch.getBigUint64(0, true);
+    }
+
+    /** The binary64 of 64 bits. */
+    static binary64(bits: bigint): number {
+        scratch.setBigUint64(0, BigInt.asUintN(64, bits), true);
+        return scratch.getFloat64(0, true);
+    }
+
+    /**
+     * The UTF-8 bytes of a Text or tag-name key, checked as writing it checks them: `wire.tooLong` beyond the maximum and
+     * `wire.invalidTag` for a tag name that breaks the grammar.
+     */
+    static keyBytes(text: string, maxCount: number, tagName: boolean, path: string): Uint8Array {
+        const bytes = utf8Encode(text);
+        if (bytes.length > maxCount) throw new GesWireError(GesWireError.tooLong, path);
+        if (tagName && !GesWireRules.isTagName(bytes)) throw new GesWireError(GesWireError.invalidTag, path);
+        return bytes;
+    }
+
+    /** Reads the UTF-8 bytes of a Text or tag-name key and checks them as reading the Text does. */
+    static readKeyBytes(reader: GesBitReader, width: number, maxCount: number, tagName: boolean, path: string): Uint8Array {
+        const count = reader.read(width, path);
+        if (count > maxCount) throw new GesWireError(GesWireError.invalidCount, path);
+        reader.require(count * 8, path);
+        const bytes = new Uint8Array(count);
+        reader.readBytes(bytes, path);
+        if (tagName ? !GesWireRules.isTagName(bytes) : !GesWireRules.isValidUtf8(bytes)) throw new GesWireError(tagName ? GesWireError.invalidTag : GesWireError.invalidText, path);
+        return bytes;
+    }
+
+    /** The text of well-formed UTF-8 bytes. */
+    static textOf(bytes: Uint8Array): string {
+        return utf8Decode(bytes);
+    }
+
+    /** Compares bytes, which for UTF-8 is Unicode scalar order with a prefix first: below 0, 0 when equal, or above 0. */
+    static compareBytes(a: Uint8Array, b: Uint8Array): number {
+        const shared = Math.min(a.length, b.length);
+        for (let index = 0; index < shared; index++) if (a[index] !== b[index]) return a[index]! < b[index]! ? -1 : 1;
+        return a.length - b.length;
+    }
+
+    /** Sets the bits of a count written as zeros before, such as the count of a keyed list's delta section. */
+    static setCount(writer: GesBitWriter, countBit: number, count: number, width: number): void {
+        for (let bit = 0; bit < width; bit++) if (Math.floor(count / 2 ** bit) % 2 === 1) writer.setBit(countBit + bit);
+    }
+
+    /** Compares two texts in Unicode scalar order, which is the order of their UTF-8 bytes: below 0, 0 when equal, or above 0. */
+    static compareText(a: string, b: string): number {
+        return a === b ? 0 : scalarCompare(a, b);
+    }
+
+    /** The number of UTF-8 bytes of a text. */
+    static utf8Length(text: string): number {
+        return utf8Encode(text).length;
+    }
+
+    /** Whether two texts write the same UTF-8 bytes, which lone surrogates make possible for different strings. */
+    static sameText(a: string, b: string): boolean {
+        return a === b || GesWireRules.sameBytes(utf8Encode(a), utf8Encode(b));
+    }
+
+    /** Whether two byte arrays hold the same bytes. */
+    static sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+        if (a.length !== b.length) return false;
+        for (let index = 0; index < a.length; index++) if (a[index] !== b[index]) return false;
+        return true;
     }
 
     /**

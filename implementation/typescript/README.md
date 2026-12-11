@@ -69,9 +69,27 @@ cache.requestChange(1, [{ verb: "set", typeName: "Unit", entry: GesHandle.parse(
 // later: connection.nextEvent() (or the client end's poll) delivers storeUpdated / changeAnswered to the listener
 ```
 
+Phase D1, generated schema code ([specs/Schemas.md#typescript](../../specs/Schemas.md#typescript)):
+
+- `ges schema generate --language typescript` (C# CLI for now) writes ES modules that import only these two packages:
+  wire records with `write`/`read`, deltas and keyed lists, models with `toGesValue`/`fromGesValue` and
+  `toJson`/`fromJson`, tag sets, unions, message sets with `dispatch`, handles and, for a network root, the typed client
+  end `Game.Client`, whose bound network comes from the layout the module embeds.
+- `Generated` holds the checked-in output for the fleet, network, tree, geometry and computed fixtures, which the C#
+  Generator tests and `scripts/compare-schema-generation.py` require current; `scripts/test-generated-schemas.py`
+  compiles the TypeScript output of every corpus schema and runs its bytes through a harness.
+
+```ts
+const client = Game.Client.connect(new GesNetworkWebSocketConnector("wss://example.test/game"));
+client.sendCommands({ member: "move", value: Object.assign(new Move(), { x: 12 }) });
+client.poll((event) => {
+    if (event.kind === "world") render(event.value.x);
+});
+```
+
 Outside the client: compiling, executing, `parse` and other GES literal parsing, reading `.gesd` documents, external
 values and types, server roles, GES encryption, the datagram transport and stores the client owns with objects. Later
-phases add static stores and generated schema code.
+phases add static stores.
 
 Names follow the C# and Swift ports in TypeScript spelling (Swift's lowercase members are the model): types keep their
 names, members are camelCase, factories are static (`GesValue.integer(5n)`), and every error derives from `GesError`;
@@ -86,6 +104,7 @@ names, members are camelCase, factories are static (`GesValue.integer(5n)`), and
 | `packages/network/src` | `@gameeventscript/network`; `index.ts` is the entry point |
 | `packages/network/tests` | `node:test` unit tests: varints, Deflate, SHA-256, retries, polls, WebSocket connector, stores |
 | `conformance-adapter/src` | private Node adapter for the Python Conformance runner (`valueApi`, `messageApi`, `networkApi`) |
+| `Generated` | checked-in `ges schema generate --language typescript` output of the SchemaGeneration fixtures |
 | `types/node.d.ts` | the few Node.js declarations the tests and the adapter use |
 
 The workspace uses npm workspaces, ECMAScript modules, TypeScript `strict` with target ES2022 and no runtime

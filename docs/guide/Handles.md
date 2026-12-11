@@ -273,7 +273,11 @@ each entry is the state of one object under its id:
 Larger stores group Text ids in `module` blocks, split files with `import` and refer to other entries with short
 references such as `@scout`. `GesStore.Read` (Swift `GesStore.read`) reads a store through files the host passes.
 The result is a resolver of its type, so the host can register it with `WithHandleResolver` and scripts can read and
-list its entries. Both CLIs check store files against the schema:
+list its entries. The way back needs no host either: `GesStore.Create(type, entries)` (Swift `GesStore(type, entries:)`)
+builds a store from handles and states, for example the rows of a database, and `store.Print()` (Swift `store.text()`)
+or `GesStore.Print(stores)` for several types writes the store document a host would print for the same entries
+([creating and printing stores](../../specs/Documents.md#creating-and-printing-stores)). Both CLIs check store files
+against the schema:
 
 ```sh
 ges document check contacts.gesd --schema radar.gess

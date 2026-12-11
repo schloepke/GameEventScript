@@ -217,7 +217,7 @@ public final class GesStore: GesHandleResolver {
     /// The view a network cache holds, the owner's projection or the full state; nil for a store read from documents.
     let view: GesResolvedDeclaration?
 
-    private init(_ type: GesHandleType, _ entries: [GesStoreEntry], _ sources: [GesHandle], _ view: GesResolvedDeclaration? = nil) {
+    init(_ type: GesHandleType, _ entries: [GesStoreEntry], _ sources: [GesHandle], _ view: GesResolvedDeclaration? = nil) {
         self.type = type
         self.entries = entries
         self.sources = sources

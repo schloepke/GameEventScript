@@ -894,7 +894,7 @@ resolvedRefs:
 
 `resolvedRefs` without `resolveRefs` is invalid. Every host of the case reports the same entries.
 
-`stores` has the shape of a [`schemaApi` store input](#schemaapi) without `index`: `files` and `stores`, optionally
+`stores` has the shape of a [`schemaApi` store input](#schemaapi) without `index`, `print` and `create`: `files` and `stores`, optionally
 `refs` and `latest`. The host reads them against `hostSchemas` and registers each store as the resolver of its type;
 the other selected types get scripted resolvers. A type with a store has no answers or listing.
 

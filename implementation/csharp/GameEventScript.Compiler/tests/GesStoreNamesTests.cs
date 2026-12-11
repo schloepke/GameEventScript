@@ -78,6 +78,51 @@ public sealed class GesStoreNamesTests
         Assert.AreEqual(("document.unknownName", 2, 13), (unknown.Code, unknown.Location.Line, unknown.Location.Column));
     }
 
+    [TestMethod]
+    public void StoresPrintWithoutAHostAsTheHostPrintsThem()
+    {
+        // One schema set gives the host and the stores the same types.
+        var set = GesSchemaSet.Parse([new GesSchemaSource("views.gess", Schemas)]);
+        var view = set.HandleType("View");
+        var generator = set.HandleType("Generator");
+        var program = new GesProgramBuilder().WithHandleTypes([view], GesHandleAccess.Writable).AddScript("on Read(view as @View) { }").Compile();
+        var host = GameEventScriptHost.CreateBuilder().WithHandleStorage(view).WithHandleStorage(generator).Build();
+        host.Load(program);
+        Assert.AreEqual(GesStartState.Ready, host.Start().State);
+        Assert.AreEqual(GesTransactionReason.None, Load(host, """
+            :Store(@Generator, @View)
+            @Generator {
+              3: [level: 40%, mode: #boost]
+              1: [level: 0%, mode: #eco]
+            }
+            @View {
+              main: [source: @Generator, actions: GeneratorActions, body: [path: level, send: SetLevel(level)], next: @other]
+              other: [source: :Type(@Generator), actions: :HandlerSet(Stop()), label: 'mode']
+            }
+            """).Reason);
+        var printed = host.PrintStores();
+        var single = host.PrintStores(["View"]);
+
+        // Read back and printed without a host, one type or several, the text is the host's.
+        var files = new Files(("all", "all.gesd", printed), ("views", "views.gesd", single));
+        var read = GesStore.Read([generator, view], [new GesStoreRoot("all", "all.gesd")], files);
+        Assert.AreEqual(printed, GesStore.Print(read));
+        Assert.AreEqual(single, GesStore.Read(view, [new GesStoreRoot("views", "views.gesd")], files).Print());
+        Assert.AreEqual(single, read[1].Print());
+        Assert.AreEqual(host.PrintStores(["View", "Generator"]), GesStore.Print([read[1], read[0]]));
+        Assert.AreEqual("", GesStore.Print([]));
+
+        // Stores created from handles and states print the same, in any entry order; a type without entries has no section.
+        var created = read.Select(store => GesStore.Create(store.Type, store.Enumerate(null)!.Reverse())).ToArray();
+        Assert.AreEqual(printed, GesStore.Print(created));
+        CollectionAssert.AreEqual(read[1].Entries.Select(entry => (entry.Id, entry.Handle)).ToArray(), created[1].Entries.Select(entry => (entry.Id, entry.Handle)).ToArray());
+        StringAssert.StartsWith(GesStore.Print([GesStore.Create(generator, []), created[1]]), ":Store(@Generator, @View)\n@View {\n  main: [\n");
+        Assert.AreEqual(":Store(@View)\n", GesStore.Create(view, []).Print());
+
+        // The format applies as in a document.
+        StringAssert.StartsWith(GesStore.Print(created, new GesDocumentFormat { Indentation = 4 }), ":Store(@Generator, @View)\n@Generator {\n    1: [level: 0%, mode: #eco]\n");
+    }
+
     private static GesStoreLoadResult Load(GameEventScriptHost host, string document)
     {
         try
@@ -97,5 +142,15 @@ public sealed class GesStoreNamesTests
         host.Load(program);
         Assert.AreEqual(GesStartState.Ready, host.Start().State);
         return host;
+    }
+
+    private sealed class Files(params (string Root, string Path, string Text)[] files) : IGesStoreFiles
+    {
+        public string? Read(string root, string path)
+        {
+            foreach (var file in files)
+                if (file.Root == root && file.Path == path) return file.Text;
+            return null;
+        }
     }
 }

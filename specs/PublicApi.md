@@ -824,6 +824,9 @@ a host-provided file source, or from root handles through a versioned source; Ru
 | read from handles | `static GesStore GesStore.Read(GesHandleType type, IReadOnlyList<GesStoreSourceRoot> roots, IGesStoreSource source, IReadOnlyList<GesStore>? dependencies = null)` | `static func GesStore.read(_:roots:source:dependencies:) throws` |
 | read several types from handles | `static IReadOnlyList<GesStore> GesStore.Read(IReadOnlyList<GesHandleType> types, IReadOnlyList<GesStoreSourceRoot> roots, IGesStoreSource source, IReadOnlyList<GesStore>? dependencies = null)` | `static func GesStore.read(_ types: [GesHandleType], roots:source:dependencies:) throws -> [GesStore]` |
 | store | `sealed class GesStore : IGesHandleResolver` with `Type`, `Sources`, `Entries`, `this[id]`, `Module(name)`, `Index(projection)`, `Contains(handle)` | `final class GesStore: GesHandleResolver` with `type`, `sources`, `entries`, `subscript(_:)`, `module(_:)`, `index(_:)`, `contains(_:)` |
+| create *(Since: Unreleased)* | `static GesStore GesStore.Create(GesHandleType type, IEnumerable<(GesHandle Handle, GesValue State)> entries)` | `convenience init(_ type: GesHandleType, entries: [(handle: GesHandle, state: GesValue)]) throws` |
+| print *(Since: Unreleased)* | `string Print(GesDocumentFormat? format = null)` | `func text(format: GesDocumentFormat = .init()) throws -> String` |
+| print several types *(Since: Unreleased)* | `static string GesStore.Print(IReadOnlyList<GesStore> stores, GesDocumentFormat? format = null)` | `static func GesStore.text(_ stores: [GesStore], format: GesDocumentFormat = .init()) throws -> String` |
 | entry | `sealed class GesStoreEntry` with `Id`, `Handle`, `Value`, `Origin` | `struct GesStoreEntry` with `id`, `handle`, `value`, `origin` |
 | error | `GesStoreException` with `Diagnostics` and a constant per `store.*` code | `GesStoreError` with `diagnostics` and a static constant per code |
 | diagnostic | `sealed class GesStoreDiagnostic` with `Code`, `Message`, `Location`, `FieldPath`, `Other`, `Suggestion` | `struct GesStoreDiagnostic` with `code`, `message`, `location`, `fieldPath`, `other`, `suggestion` |
@@ -840,6 +843,16 @@ root-relative path. Entries and module lists are sorted by id in ordinal order; 
 unknown id yields null (Swift nil), an unknown module an empty list. `Index(projection)` returns the handles of all
 entries in id order, through a [filtered projection](Schemas.md#filtered-projections) only those whose state passes its rule, each carrying the projection and its version; a projection of another state schema throws
 `ArgumentException` (Swift `GesApiError.invalidArgument`).
+
+*Since: Unreleased* — creating and printing. `Create` builds a store from handles and states as
+[Documents](Documents.md#creating-and-printing-stores) describes, without files and without a host; `Print` (Swift `text`)
+prints one store or the stores of several types as one store document, the text a host owning the same entries prints
+with `PrintStores`. A type without a state or an internal type, a handle that does not fit the type or carries a
+projection or ref, an identity given twice and a state that does not fit the state schema throw `ArgumentException`
+(Swift `GesApiError.invalidArgument`), as do two printed stores of one type and a network cache among several printed
+stores; printing one network cache throws `InvalidOperationException` (Swift `GesApiError.invalidOperation`). For
+example, a server that keeps entries in a database prints them with
+`GesStore.Create(type, rows).Print()` (Swift `try GesStore(type, entries: rows).text()`).
 
 *Since: Unreleased* — reading from handles. The source overload reads every root as
 [Documents](Documents.md#reading-from-handles) describes: it asks the source for each file by the root

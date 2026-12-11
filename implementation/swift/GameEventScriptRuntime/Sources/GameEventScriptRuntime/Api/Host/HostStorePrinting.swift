@@ -60,7 +60,7 @@ extension GameEventScriptHost {
         guard store.source != nil else {
             for slot in 0..<store.count {
                 for field in 0..<fields.count { fields[field] = store.field(slot, field) }
-                entries.append((Self.keyText(store.key(slot)), Self.printedRecord(store, written, fields)))
+                entries.append((GesStore.keyText(store.key(slot)), GesStore.printedRecord(store, written, fields)))
             }
             return entries
         }
@@ -73,26 +73,8 @@ extension GameEventScriptHost {
             let state = try GesHandleStates.resolve(binding, call, handle, nil, 0, modelChecks: modelChecks)
             if state.notVisible { continue }
             store.readState(state.state, into: &fields, 0)
-            entries.append((Self.keyText(handle), Self.printedRecord(store, written, fields)))
+            entries.append((GesStore.keyText(handle), GesStore.printedRecord(store, written, fields)))
         }
         return entries
-    }
-
-    // The Map of the written fields that hold a value other than their default.
-    private static func printedRecord(_ store: GesInternalStore, _ written: [Bool], _ fields: [GesValue]) -> GesValue {
-        var keys: [String] = []
-        var values: [GesValue] = []
-        for field in 0..<fields.count {
-            if !written[field] || fields[field].isNothing { continue }
-            if store.hasDefaults && fields[field] == store.defaults[field] { continue }
-            keys.append(store.fieldName(field))
-            values.append(fields[field])
-        }
-        return .map(keys: keys, values: values)
-    }
-
-    // An entry's key as a store document writes it: the handle's text without type and version.
-    private static func keyText(_ handle: GesHandle) -> String {
-        String(handle.withoutVersion().description.unicodeScalars.dropFirst(handle.typeName.unicodeScalars.count + 2))
     }
 }

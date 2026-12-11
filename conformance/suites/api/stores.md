@@ -23,7 +23,10 @@ reads its stores in order from one file table; a later store depends on every ea
 several `types` together, from named roots or, [from sources](../../../specs/Documents.md#reading-from-handles), root handles with the paths of their root
 files: the table's root is then the root handle's id, and a file answers with its own `version`, else the root handle's,
 else `latest`. The expectation holds the entries of the last read, of each of its types in requested order, with the
-`sources` of its last type, the errors of the first store that fails, or the `failure` code of a handle read.
+`sources` of its last type, the errors of the first store that fails, or the `failure` code of a handle read. With
+`print`, it may hold only the store document the stores of the last read [print as](../../../specs/Documents.md#creating-and-printing-stores)
+without a host; `create` instead lists stores created from handles and states, which print in the given order, or fail
+with `printFailure`.
 
 ---
 
@@ -2763,4 +2766,187 @@ schema:
           path: "views.gesd"
           line: 6
           column: 13
+```
+
+---
+
+## Test: stores print as one document without a host
+
+The stores of one read print as the store document a host that owned their entries would print: the header names the
+types in read order, each type with entries has a section, entries follow in key order without fields equal to their
+default, references keep their pins and nested records are Maps. Reading the printed document gives the same entries.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-print
+schemaApi:
+  sources: ["schema :Hull as { name: :Text max 32, armor: :Number integer between 0 and 100 default 10 }\nhandle @Hull of :Hull with id :Text max 32 versioned by hash(#ges)\nschema :Crew as { pilot: :Text max 16, size: :Number integer between 1 and 9 default 1 }\nschema :Composition as { name: :Text max 64, hull: @Hull~ optional, crew: :Crew optional, cost: :Number integer between 0 and 1000 default 10 }\nhandle @Unit of :Composition with id :Text max 16\nschema :Contact as { label: :Text max 16 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  store:
+    files:
+      - root: "content"
+        path: "all.gesd"
+        text: ":Store(@Hull, @Unit, @Target)\n@Unit {\n  scout: [name: 'Scout', hull: @Hull:light~, crew: [pilot: 'Ada', size: 1], cost: 10]\n  module drone { gnabblo: [name: 'Gnabblo', crew: [pilot: 'Bo', size: 3], cost: 40] }\n}\n@Hull {\n  light: [name: 'Light']\n  heavy: [name: 'Heavy', armor: 80]\n}\n"
+    stores:
+      - types: ["Unit", "Hull", "Target"]
+        roots:
+          - name: "content"
+            path: "all.gesd"
+    print: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  store:
+    printed: ":Store(@Unit, @Hull, @Target)\n@Unit {\n  drone.gnabblo: [cost: 40, crew: [pilot: \"Bo\", size: 3], name: \"Gnabblo\"]\n  scout: [\n    crew: [pilot: \"Ada\", size: 1]\n    hull: @Hull:light~7d948be165bc8421231544583ea72157a0be314af7905469fff4b39d0e026b04\n    name: \"Scout\"\n  ]\n}\n@Hull {\n  heavy: [armor: 80, name: \"Heavy\"]\n  light: [name: \"Light\"]\n}\n"
+```
+
+---
+
+## Test: printed stores read back to the same entries
+
+A document printed without a host reads back to the entries it was printed from.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-print-reads-back
+schemaApi:
+  sources: ["schema :Hull as { name: :Text max 32, armor: :Number integer between 0 and 100 default 10 }\nhandle @Hull of :Hull with id :Text max 32 versioned by hash(#ges)\nschema :Crew as { pilot: :Text max 16, size: :Number integer between 1 and 9 default 1 }\nschema :Composition as { name: :Text max 64, hull: @Hull~ optional, crew: :Crew optional, cost: :Number integer between 0 and 1000 default 10 }\nhandle @Unit of :Composition with id :Text max 16\nschema :Contact as { label: :Text max 16 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  store:
+    files:
+      - root: "content"
+        path: "all.gesd"
+        text: ":Store(@Unit, @Hull, @Target)\n@Unit {\n  drone.gnabblo: [cost: 40, crew: [pilot: \"Bo\", size: 3], name: \"Gnabblo\"]\n  scout: [\n    crew: [pilot: \"Ada\", size: 1]\n    hull: @Hull:light~7d948be165bc8421231544583ea72157a0be314af7905469fff4b39d0e026b04\n    name: \"Scout\"\n  ]\n}\n@Hull {\n  heavy: [armor: 80, name: \"Heavy\"]\n  light: [name: \"Light\"]\n}\n"
+    stores:
+      - types: ["Unit", "Hull", "Target"]
+        roots:
+          - name: "content"
+            path: "all.gesd"
+    print: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  store:
+    printed: ":Store(@Unit, @Hull, @Target)\n@Unit {\n  drone.gnabblo: [cost: 40, crew: [pilot: \"Bo\", size: 3], name: \"Gnabblo\"]\n  scout: [\n    crew: [pilot: \"Ada\", size: 1]\n    hull: @Hull:light~7d948be165bc8421231544583ea72157a0be314af7905469fff4b39d0e026b04\n    name: \"Scout\"\n  ]\n}\n@Hull {\n  heavy: [armor: 80, name: \"Heavy\"]\n  light: [name: \"Light\"]\n}\n"
+```
+
+---
+
+## Test: stores created from handles and states print without a host
+
+Stores created from handles and their states, in any order, print as the host prints the same entries: a single type
+writes its entries at the root, several types one section each and a type without entries none, Number ids in numeric
+order.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-print-created
+schemaApi:
+  sources: ["schema :Hull as { name: :Text max 32, armor: :Number integer between 0 and 100 default 10 }\nhandle @Hull of :Hull with id :Text max 32 versioned by hash(#ges)\nschema :Crew as { pilot: :Text max 16, size: :Number integer between 1 and 9 default 1 }\nschema :Composition as { name: :Text max 64, hull: @Hull~ optional, crew: :Crew optional, cost: :Number integer between 0 and 1000 default 10 }\nhandle @Unit of :Composition with id :Text max 16\nschema :Contact as { label: :Text max 16 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  store:
+    files: []
+    stores: []
+    create:
+      - type: "Target"
+        entries:
+          - handle: "@Target:10"
+            state:
+              type: ":Contact"
+              entries:
+                - key: "label"
+                  value:
+                    type: ":Text"
+                    value: "Ten"
+          - handle: "@Target:9"
+            state:
+              type: ":Contact"
+              entries:
+                - key: "label"
+                  value:
+                    type: ":Text"
+                    value: "Nine"
+      - type: "Hull"
+        entries: []
+      - type: "Unit"
+        entries:
+          - handle: "@Unit:scout"
+            state:
+              type: ":Composition"
+              entries:
+                - key: "crew"
+                  value:
+                    type: ":Crew"
+                    entries:
+                      - key: "pilot"
+                        value:
+                          type: ":Text"
+                          value: "Ada"
+                - key: "hull"
+                  value:
+                    type: ":Handle"
+                    value: "@Hull:light~ceb617dc154ff63867314365e0b1b213314376f154fccf932aac68e3a3096966"
+                - key: "name"
+                  value:
+                    type: ":Text"
+                    value: "Scout"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  store:
+    printed: ":Store(@Target, @Hull, @Unit)\n@Target {\n  9: [label: \"Nine\"]\n  10: [label: \"Ten\"]\n}\n@Unit {\n  scout: [\n    crew: [pilot: \"Ada\", size: 1]\n    hull: @Hull:light~ceb617dc154ff63867314365e0b1b213314376f154fccf932aac68e3a3096966\n    name: \"Scout\"\n  ]\n}\n"
+```
+
+---
+
+## Test: created entries must fit their type
+
+A handle of another type, an id outside the type's id form, the same identity twice or a state that does not fit the
+state schema is an argument error, and nothing is printed.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-print-created-invalid
+schemaApi:
+  sources: ["schema :Hull as { name: :Text max 32, armor: :Number integer between 0 and 100 default 10 }\nhandle @Hull of :Hull with id :Text max 32 versioned by hash(#ges)\nschema :Crew as { pilot: :Text max 16, size: :Number integer between 1 and 9 default 1 }\nschema :Composition as { name: :Text max 64, hull: @Hull~ optional, crew: :Crew optional, cost: :Number integer between 0 and 1000 default 10 }\nhandle @Unit of :Composition with id :Text max 16\nschema :Contact as { label: :Text max 16 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"]
+  store:
+    files: []
+    stores: []
+    create:
+      - type: "Target"
+        entries:
+          - handle: "@Target:7"
+            state:
+              type: ":Contact"
+              entries:
+                - key: "label"
+                  value:
+                    type: ":Text"
+                    value: "a label longer than sixteen bytes"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  store:
+    printFailure: "invalidArgument"
 ```

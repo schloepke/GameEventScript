@@ -201,9 +201,9 @@ enum SchemaApiObservations {
 
     // Reads the stores in order, each with every earlier one as a dependency, from named roots or from sources: the entries
     // of every type the last read names, with the sources of its last type, the errors of the first that fails, or the code
-    // of a source failure.
+    // of a source failure. A printed input adds the document of the last read, or of the stores created from entries.
     private static func stores(_ set: GesSchemaSet, _ input: Input) throws -> [String: Any] {
-        try Validation.fields(input, ["files", "stores", "latest", "index"])
+        try Validation.fields(input, ["files", "stores", "latest", "index", "print", "create"])
         let read: [[GesStore]]
         do {
             read = try readGroups(set, input)
@@ -213,13 +213,28 @@ enum SchemaApiObservations {
             return ["failure": error.code]
         }
         let last = read.last?.last
-        return [
+        var result: [String: Any] = [
             "entries": try (read.last ?? []).flatMap(\.entries).map { entry -> [String: Any] in
                 ["id": entry.id, "handle": entry.handle.description, "origin": location(entry.origin), "value": try RuntimeValues.encode(entry.value)]
             },
             "sources": (last?.sources ?? []).map(\.description),
             "indexes": try last.map { try indexes($0, input) } ?? [:],
         ]
+        if input["print"]?.boolValue == true { result["printed"] = try GesStore.text(read.last ?? []) }
+        if let create = input["create"]?.arrayValue {
+            do {
+                let created = try create.map { store in
+                    try GesStore(
+                        try set.handleType(try store.text("type")),
+                        entries: try store.values("entries").map { (try GesHandle(parsing: try $0.text("handle")), try RuntimeValues.decode(try $0.required("state"))) }
+                    )
+                }
+                result["printed"] = try GesStore.text(created)
+            } catch GesApiError.invalidArgument {
+                result["printFailure"] = "invalidArgument"
+            }
+        }
+        return result
     }
 
     // Reads the stores of a store input in order, each with every earlier one as a dependency; the first failure throws.

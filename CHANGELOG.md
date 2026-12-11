@@ -11,6 +11,13 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- Store documents print without a host: `GesStore.Create(type, entries)` (Swift `GesStore(_:entries:)`) builds a store
+  of an external handle type from handles and states, checked like a resolver's answer, and `store.Print(format)` (Swift
+  `store.text(format:)`) or `GesStore.Print(stores, format)` (Swift `GesStore.text(_:format:)`) for several types prints
+  exactly the document a host owning the same entries prints with `PrintStores`: defaults left out, nested records as
+  Maps, one section per type. A server no longer needs a script-less host with a writable native source to write store
+  documents, and a read store prints back. The host's `PrintStores` now shares this printer, unchanged.
+  specs/Documents.md#creating-and-printing-stores.
 - A store update tells why the cache dropped an entry: the `Removed` and `Evicted` lists of a `StoreUpdated` event (C#
   `GesNetworkEvent`, `GesNetworkEndEvent`; Swift `removed`, `evicted`; TypeScript `removed`, `evicted` of an `updated`
   store event) hold `GesStoreRemoval` values with the handle and a `GesStoreRemovalReason`: `missing`, `notVisible` or

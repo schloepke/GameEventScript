@@ -87,6 +87,60 @@ final class StoreNamesTests: XCTestCase {
         }
     }
 
+    func testStoresPrintWithoutAHostAsTheHostPrintsThem() throws {
+        // One schema set gives the host and the stores the same types.
+        let set = try GesSchemaSet(sources: [GesSchemaSource(name: "views.gess", text: Self.schemas)])
+        let view = try set.handleType("View")
+        let generator = try set.handleType("Generator")
+        let program = try GesProgramBuilder().withHandleTypes([view], access: .writable).addScript("on Read(view as @View) { }").compile()
+        let host = try GameEventScriptHost.makeBuilder().withHandleStorage(view).withHandleStorage(generator).build()
+        _ = try host.load(program)
+        _ = try host.startForTest()
+        let loaded = try load(
+            host,
+            """
+            :Store(@Generator, @View)
+            @Generator {
+              3: [level: 40%, mode: #boost]
+              1: [level: 0%, mode: #eco]
+            }
+            @View {
+              main: [source: @Generator, actions: GeneratorActions, body: [path: level, send: SetLevel(level)], next: @other]
+              other: [source: :Type(@Generator), actions: :HandlerSet(Stop()), label: 'mode']
+            }
+            """
+        )
+        XCTAssertEqual(loaded.reason, .none)
+        let printed = try host.printStores()
+        let single = try host.printStores(["View"])
+
+        // Read back and printed without a host, one type or several, the text is the host's.
+        let files = Files(files: [("all", "all.gesd", printed), ("views", "views.gesd", single)])
+        let read = try GesStore.read([generator, view], roots: [GesStoreRoot(name: "all", path: "all.gesd")], files: files)
+        XCTAssertEqual(try GesStore.text(read), printed)
+        XCTAssertEqual(try GesStore.read(view, roots: [GesStoreRoot(name: "views", path: "views.gesd")], files: files).text(), single)
+        XCTAssertEqual(try read[1].text(), single)
+        XCTAssertEqual(try GesStore.text([read[1], read[0]]), try host.printStores(["View", "Generator"]))
+        XCTAssertEqual(try GesStore.text([]), "")
+
+        // Stores created from handles and states print the same, in any entry order; a type without entries has no section.
+        var created: [GesStore] = []
+        for store in read {
+            var entries: [(handle: GesHandle, state: GesValue)] = []
+            let enumeration = try XCTUnwrap(store.enumerate(root: nil))
+            while let entry = try enumeration.next() { entries.insert(entry, at: 0) }
+            created.append(try GesStore(store.type, entries: entries))
+        }
+        XCTAssertEqual(try GesStore.text(created), printed)
+        XCTAssertEqual(created[1].entries.map(\.id), read[1].entries.map(\.id))
+        XCTAssertEqual(created[1].entries.map(\.handle), read[1].entries.map(\.handle))
+        XCTAssertTrue(try GesStore.text([GesStore(generator, entries: []), created[1]]).hasPrefix(":Store(@Generator, @View)\n@View {\n  main: [\n"))
+        XCTAssertEqual(try GesStore(view, entries: []).text(), ":Store(@View)\n")
+
+        // The format applies as in a document.
+        XCTAssertTrue(try GesStore.text(created, format: GesDocumentFormat(indentation: 4)).hasPrefix(":Store(@Generator, @View)\n@Generator {\n    1: [level: 0%, mode: #eco]\n"))
+    }
+
     private func load(_ host: GameEventScriptHost, _ document: String) throws -> GesStoreLoadResult {
         do {
             return try host.loadStores(document)
@@ -102,5 +156,11 @@ final class StoreNamesTests: XCTestCase {
         let host = try GameEventScriptHost.makeBuilder().withHandleStorage(type).build()
         _ = try host.load(program)
         return try host.startForTest()
+    }
+
+    private struct Files: GesStoreFiles {
+        let files: [(root: String, path: String, text: String)]
+
+        func read(root: String, path: String) -> String? { files.first { $0.root == root && $0.path == path }?.text }
     }
 }

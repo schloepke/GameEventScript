@@ -185,6 +185,55 @@ public sealed class GesStoreTests
         Assert.IsEmpty(GesStore.Read(unit, Array.Empty<GesStoreSourceRoot>(), source).Sources);
     }
 
+    [TestMethod]
+    public void CreatesStoresFromHandlesAndStatesThatPrintAndReadBack()
+    {
+        var target = Type("Target");
+        var store = GesStore.Create(target, [
+            (GesHandle.Create("Target", GesValue.GesInteger(9)), GesValue.GesRecord("Contact", ("label", GesValue.GesText("Nine")))),
+            (GesHandle.Create("Target", GesValue.GesInteger(3)), GesValue.GesRecord("Contact", ("label", GesValue.GesText("Three")))),
+        ]);
+        CollectionAssert.AreEqual(new[] { "3", "9" }, store.Entries.Select(entry => entry.Id).ToArray());
+        Assert.AreEqual("", store["3"]!.Origin.SourceName);
+        Assert.IsNull(store["3"]!.Origin.Line);
+        var printed = store.Print();
+        Assert.AreEqual(":Store(@Target)\n3: [label: \"Three\"]\n9: [label: \"Nine\"]\n", printed);
+        var read = GesStore.Read(target, [new GesStoreRoot("content", "targets.gesd")], new Files(("content", "targets.gesd", printed)));
+        CollectionAssert.AreEqual(read.Entries.Select(entry => (entry.Id, entry.Handle, entry.Value)).ToArray(), store.Entries.Select(entry => (entry.Id, entry.Handle, entry.Value)).ToArray());
+
+        // A type versioned by hash gets the content hash of each state, as reading gives it; a passed version is not kept.
+        var hulls = Hulls();
+        var created = GesStore.Create(Type("Hull"), hulls.Entries.Select(entry => (entry.Handle.WithVersion(GesValue.GesBytes(new byte[32])), entry.Value)));
+        CollectionAssert.AreEqual(hulls.Entries.Select(entry => entry.Handle).ToArray(), created.Entries.Select(entry => entry.Handle).ToArray());
+        Assert.AreEqual(hulls.Print(), created.Print());
+    }
+
+    [TestMethod]
+    public void RejectsEntriesThatDoNotFitTheType()
+    {
+        var target = Type("Target");
+        var label = GesValue.GesRecord("Contact", ("label", GesValue.GesText("x")));
+        (GesHandle, GesValue) Entry(string handle, GesValue state) => (GesHandle.Parse(handle), state);
+        Assert.ThrowsExactly<ArgumentNullException>(() => GesStore.Create(null!, []));
+        Assert.ThrowsExactly<ArgumentNullException>(() => GesStore.Create(target, null!));
+        Assert.ThrowsExactly<ArgumentNullException>(() => GesStore.Create(target, [(null!, label)]));
+        Assert.ThrowsExactly<ArgumentException>(() => GesStore.Create(SourceType("Stateless"), []));
+        foreach (var handle in new[] { "@Unit:a", "@Target:'a'", "@Target:70000", "@Target:1~#live" })
+            Assert.ThrowsExactly<ArgumentException>(() => GesStore.Create(target, [Entry(handle, label)]), handle);
+        Assert.ThrowsExactly<ArgumentException>(() => GesStore.Create(target, [(GesHandle.Create("Target", GesValue.GesInteger(1)).WithProjection("Contact"), label)]));
+        Assert.ThrowsExactly<ArgumentException>(() => GesStore.Create(target, [Entry("@Target:1", label), Entry("@Target:1", label)]));
+        Assert.ThrowsExactly<ArgumentException>(() => GesStore.Create(target, [Entry("@Target:1", GesValue.GesRecord("Hull", ("armor", GesValue.GesInteger(1))))]));
+        Assert.ThrowsExactly<ArgumentException>(() => GesStore.Create(target, [Entry("@Target:1", GesValue.GesRecord("Contact", ("label", GesValue.GesText(new string('x', 17)))))]));
+        Assert.ThrowsExactly<ArgumentException>(() => GesStore.Create(target, [Entry("@Target:1", GesValue.GesText("x"))]));
+        Assert.ThrowsExactly<ArgumentException>(() => GesStore.Create(Type("Slot"), [Entry("@Slot:a", label)]));
+        Assert.HasCount(1, GesStore.Create(Type("Slot"), [Entry("@Slot:a/3", label)]).Entries);
+        Assert.ThrowsExactly<ArgumentException>(() => GesStore.Create(Type("Slot"), [Entry("@Slot:a/16", label)]));
+        Assert.ThrowsExactly<ArgumentNullException>(() => GesStore.Print(null!));
+        Assert.ThrowsExactly<ArgumentNullException>(() => GesStore.Print([null!]));
+        var store = GesStore.Create(target, []);
+        Assert.ThrowsExactly<ArgumentException>(() => GesStore.Print([store, GesStore.Create(target, [])]));
+    }
+
     private sealed class Source(Func<GesHandle, string, GesStoreFile> answer) : IGesStoreSource
     {
         public GesStoreFile Read(GesHandle root, string path) => answer(root, path);

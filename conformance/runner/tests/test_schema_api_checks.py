@@ -159,6 +159,37 @@ class SchemaApiExternalInputTests(unittest.TestCase):
         self.assertEqual('failed', compare(mismatch, seen({'failure': 'runtime.handleResolveFailed'}))[0])
         self.assertEqual('failed', compare(mismatch, seen({'entries': []}))[0])
 
+    def test_printed_stores_are_requested_and_compared(self):
+        printed = prepare(self.cases['store-print'])['store']
+        self.assertTrue(printed['print'])
+        self.assertIsNone(printed['create'])
+        created = prepare(self.cases['store-print-created'])['store']
+        self.assertFalse(created['print'])
+        self.assertEqual(['Target', 'Hull', 'Unit'], [store['type'] for store in created['create']])
+        self.assertEqual({'handle': '@Target:10', 'state': created['create'][0]['entries'][0]['state']}, created['create'][0]['entries'][0])
+        self.assertFalse(prepare(self.cases['store-entries'])['store']['print'])
+        for change in (lambda c: c.update(print=False), lambda c: c.update(create=[]), lambda c: c.update(stores=[]),
+                       lambda c: c.update(create=[{'type': 'unit', 'entries': []}])):
+            with self.assertRaises(InvalidDocument):
+                prepare(self.store_case('store-print', change))
+        for change in (lambda c: c.update(create={}), lambda c: c['create'][0]['entries'][0].pop('state'),
+                       lambda c: c['create'][0]['entries'][0].update(handle='Target:10'), lambda c: c['create'][0].update(extra=1)):
+            with self.assertRaises(InvalidDocument):
+                prepare(self.store_case('store-print-created', change))
+        for name, expected in (('store-print', {'entries': []}), ('store-print', {'printFailure': 'invalidArgument'}),
+                               ('store-print-created', {'printed': 1}), ('store-print-created', {'printed': '', 'printFailure': 'invalidArgument'}),
+                               ('store-print-created', {'printFailure': 'other'}), ('store-entries', {'entries': [], 'printed': ''})):
+            with self.assertRaises(InvalidDocument):
+                prepare(self.store_case(name, expected=expected))
+        seen = lambda store: {'status': 'ok', 'schema': {'store': store}}
+        case = self.cases['store-print']
+        text = case.expected['schema']['store']['printed']
+        self.assertEqual('passed', compare(case, seen({'entries': [], 'printed': text}))[0])
+        self.assertEqual('failed', compare(case, seen({'entries': [], 'printed': text + '\n'}))[0])
+        invalid = self.cases['store-print-created-invalid']
+        self.assertEqual('passed', compare(invalid, seen({'entries': [], 'printFailure': 'invalidArgument'}))[0])
+        self.assertEqual('failed', compare(invalid, seen({'entries': [], 'printed': ''}))[0])
+
     def test_projection_indexes_are_requested_and_compared(self):
         case = self.cases['store-projection-index']
         self.assertEqual(['UnitDisplay', 'UnitLabel'], prepare(case)['store']['index'])

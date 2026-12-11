@@ -909,6 +909,9 @@ The host refuses `PrintStores` from its own callbacks, while it pumps or starts,
 while a script handler is paused, with `InvalidOperationException` (Swift
 `GesApiError.invalidOperation`).
 
+Entries that no host owns print the same document through
+[stores created from them](Documents.md#creating-and-printing-stores). *Since: Unreleased.*
+
 ### Transaction log
 
 The log keeps the latest `GesRuntimeLimits.MaxTransactionLog` transactions, 64 by

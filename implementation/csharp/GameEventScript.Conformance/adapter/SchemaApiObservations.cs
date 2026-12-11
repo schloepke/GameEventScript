@@ -274,10 +274,10 @@ internal static class SchemaApiObservations
 
     // Reads the stores in order, each with every earlier one as a dependency, from named roots or from sources: the entries
     // of every type the last read names, with the sources of its last type, the errors of the first that fails, or the code
-    // of a source failure.
+    // of a source failure. A printed input adds the document of the last read, or of the stores created from entries.
     private static object Stores(GesSchemaSet set, JsonElement input)
     {
-        RuntimeValues.Fields(input, "files", "stores", "latest", "index");
+        RuntimeValues.Fields(input, "files", "stores", "latest", "index", "print", "create");
         List<IReadOnlyList<GesStore>> read;
         try
         {
@@ -292,18 +292,35 @@ internal static class SchemaApiObservations
             return new { failure = exception.Code };
         }
 
-        return new
+        var last = read.Count > 0 ? read[^1] : [];
+        var result = new Dictionary<string, object?>
         {
-            entries = read[^1].SelectMany(store => store.Entries).Select(entry => new
+            ["entries"] = last.SelectMany(store => store.Entries).Select(entry => new
             {
                 id = entry.Id,
                 handle = entry.Handle.ToString(),
                 origin = Location(entry.Origin),
                 value = RuntimeValues.Encode(entry.Value)
             }).ToArray(),
-            sources = read[^1][^1].Sources.Select(source => source.ToString()).ToArray(),
-            indexes = Indexes(read[^1][^1], input)
+            ["sources"] = last.Count > 0 ? last[^1].Sources.Select(source => source.ToString()).ToArray() : [],
+            ["indexes"] = last.Count > 0 ? Indexes(last[^1], input) : new Dictionary<string, string[]>()
         };
+        if (input.GetProperty("print").GetBoolean()) result["printed"] = GesStore.Print(last);
+        if (input.GetProperty("create").ValueKind == JsonValueKind.Array)
+        {
+            try
+            {
+                var created = input.GetProperty("create").EnumerateArray().Select(store => GesStore.Create(set.HandleType(store.GetProperty("type").GetString()!),
+                    store.GetProperty("entries").EnumerateArray().Select(entry => (GesHandle.Parse(entry.GetProperty("handle").GetString()!), ValueApiObservations.Construct(entry.GetProperty("state")))).ToArray())).ToArray();
+                result["printed"] = GesStore.Print(created);
+            }
+            catch (ArgumentException)
+            {
+                result["printFailure"] = "invalidArgument";
+            }
+        }
+
+        return result;
     }
 
     // Reads the stores of a store input in order, each with every earlier one as a dependency; the first failure throws.

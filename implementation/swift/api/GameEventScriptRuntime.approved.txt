@@ -977,6 +977,7 @@ symbol {"access":"public","declaration":"case writable","kind":"swift.enum.case"
 symbol {"access":"public","declaration":"case xor","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.xor"}
 symbol {"access":"public","declaration":"case zip","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.zip"}
 symbol {"access":"public","declaration":"convenience init()","kind":"swift.init","path":"GameEventScriptRuntime.GesRandomGenerator.init()"}
+symbol {"access":"public","declaration":"convenience init(_ type: GesHandleType, entries: [(handle: GesHandle, state: GesValue)]) throws","kind":"swift.init","path":"GameEventScriptRuntime.GesStore.init(_:entries:)","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.class"}}
 symbol {"access":"public","declaration":"convenience init(entropy: [UInt8]) throws","kind":"swift.init","path":"GameEventScriptRuntime.GesRandomGenerator.init(entropy:)"}
 symbol {"access":"public","declaration":"convenience init(parsing text: String) throws","kind":"swift.init","path":"GameEventScriptRuntime.GesSchemaSet.init(parsing:)"}
 symbol {"access":"public","declaration":"convenience init(parsing text: String) throws(GesApiError)","kind":"swift.init","path":"GameEventScriptRuntime.GesHandle.init(parsing:)"}
@@ -1265,6 +1266,7 @@ symbol {"access":"public","declaration":"func subscriptionRefused(_ target: GesS
 symbol {"access":"public","declaration":"func term(at oneBasedIndex: Int64) -> Double?","kind":"swift.method","path":"GameEventScriptRuntime.GesFloatRange.term(at:)"}
 symbol {"access":"public","declaration":"func term(at oneBasedIndex: Int64) -> Int64?","kind":"swift.method","path":"GameEventScriptRuntime.GesIntegerRange.term(at:)"}
 symbol {"access":"public","declaration":"func text(format: GesDocumentFormat = .init()) -> String","kind":"swift.method","path":"GameEventScriptRuntime.GesDocument.text(format:)"}
+symbol {"access":"public","declaration":"func text(format: GesDocumentFormat = .init()) throws -> String","kind":"swift.method","path":"GameEventScriptRuntime.GesStore.text(format:)","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.class"}}
 symbol {"access":"public","declaration":"func toGesValue() -> GesValue","kind":"swift.method","path":"GameEventScriptRuntime.GesModel.toGesValue()"}
 symbol {"access":"public","declaration":"func toStoredValue() -> GesValue","kind":"swift.method","path":"GameEventScriptRuntime.GesModel.toStoredValue()"}
 symbol {"access":"public","declaration":"func toValue() -> GesValue","kind":"swift.method","path":"GameEventScriptRuntime.GesDataList.toValue()"}
@@ -1972,6 +1974,7 @@ symbol {"access":"public","declaration":"static func record(typeName: String, ke
 symbol {"access":"public","declaration":"static func reject(_ reason: GesTransactionReason, detail: String? = nil) throws(GesApiError) -> GesChangeDecision","kind":"swift.type.method","path":"GameEventScriptRuntime.GesChangeDecision.reject(_:detail:)"}
 symbol {"access":"public","declaration":"static func seedFromEntropy(_ entropy: [UInt8]) throws -> Int64","kind":"swift.type.method","path":"GameEventScriptRuntime.GesRandomGenerator.seedFromEntropy(_:)"}
 symbol {"access":"public","declaration":"static func tag(_ name: String) throws -> GesValue","kind":"swift.type.method","path":"GameEventScriptRuntime.GesValue.tag(_:)"}
+symbol {"access":"public","declaration":"static func text(_ stores: [GesStore], format: GesDocumentFormat = .init()) throws -> String","kind":"swift.type.method","path":"GameEventScriptRuntime.GesStore.text(_:format:)","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.class"}}
 symbol {"access":"public","declaration":"static func text(_ value: String) -> GesValue","kind":"swift.type.method","path":"GameEventScriptRuntime.GesValue.text(_:)"}
 symbol {"access":"public","declaration":"static func type(_ name: String) throws -> GesDocumentSchema","kind":"swift.type.method","path":"GameEventScriptRuntime.GesDocumentSchema.type(_:)"}
 symbol {"access":"public","declaration":"static func type(_ reference: GesTypeReference) -> GesValue","kind":"swift.type.method","path":"GameEventScriptRuntime.GesValue.type(_:)"}

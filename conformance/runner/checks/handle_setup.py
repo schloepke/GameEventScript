@@ -63,11 +63,14 @@ def ref_answer(raw):
 
 
 def store_setup(raw):
-    """The host's stores, read from a file table like a schema API store input without projections."""
+    """The host's stores, read from a file table like a schema API store input without projections or printing."""
     if isinstance(raw, dict) and 'index' in raw:
         raise InvalidDocument('A host store reads no projections')
+    if isinstance(raw, dict) and ('print' in raw or 'create' in raw):
+        raise InvalidDocument('A host store prints nothing')
     result = schema_api_checks.store_input(raw)
-    del result['index']
+    for key in ('index', 'print', 'create'):
+        del result[key]
     return result
 
 

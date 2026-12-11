@@ -218,4 +218,57 @@ final class StoreTests: XCTestCase {
         }
         XCTAssertTrue(try GesStore.read(unit, roots: [], source: source).sources.isEmpty)
     }
+
+    func testCreatesStoresFromHandlesAndStatesThatPrintAndReadBack() throws {
+        let target = try type("Target")
+        let store = try GesStore(
+            target,
+            entries: [
+                (try GesHandle(typeName: "Target", id: .integer(9)), .record(typeName: "Contact", [("label", .text("Nine"))])),
+                (try GesHandle(typeName: "Target", id: .integer(3)), .record(typeName: "Contact", [("label", .text("Three"))])),
+            ]
+        )
+        XCTAssertEqual(store.entries.map(\.id), ["3", "9"])
+        XCTAssertEqual(store["3"]?.origin.sourceName, "")
+        XCTAssertNil(store["3"]?.origin.line)
+        let printed = try store.text()
+        XCTAssertEqual(printed, ":Store(@Target)\n3: [label: \"Three\"]\n9: [label: \"Nine\"]\n")
+        let read = try GesStore.read(target, roots: [GesStoreRoot(name: "content", path: "targets.gesd")], files: Files(("content", "targets.gesd", printed)))
+        XCTAssertEqual(read.entries.map(\.id), store.entries.map(\.id))
+        XCTAssertEqual(read.entries.map(\.handle), store.entries.map(\.handle))
+        XCTAssertEqual(read.entries.map(\.value), store.entries.map(\.value))
+
+        // A type versioned by hash gets the content hash of each state, as reading gives it; a passed version is not kept.
+        let hulls = try hulls()
+        let created = try GesStore(try type("Hull"), entries: hulls.entries.map { (try $0.handle.withVersion(.bytes([UInt8](repeating: 0, count: 32))), $0.value) })
+        XCTAssertEqual(created.entries.map(\.handle), hulls.entries.map(\.handle))
+        XCTAssertEqual(try created.text(), try hulls.text())
+    }
+
+    func testRejectsEntriesThatDoNotFitTheType() throws {
+        let target = try type("Target")
+        let label = GesValue.record(typeName: "Contact", [("label", .text("x"))])
+
+        func rejects(_ type: GesHandleType, _ entries: [(handle: GesHandle, state: GesValue)], file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertThrowsError(try GesStore(type, entries: entries), file: file, line: line) { error in
+                guard case GesApiError.invalidArgument = error else { return XCTFail("\(error)", file: file, line: line) }
+            }
+        }
+
+        rejects(try sourceType("Stateless"), [])
+        for text in ["@Unit:a", "@Target:'a'", "@Target:70000", "@Target:1~#live"] { rejects(target, [(try GesHandle(parsing: text), label)]) }
+        rejects(target, [(try GesHandle(typeName: "Target", id: .integer(1)).withProjection("Contact"), label)])
+        let one = try GesHandle(parsing: "@Target:1")
+        rejects(target, [(one, label), (one, label)])
+        rejects(target, [(one, .record(typeName: "Hull", [("armor", .integer(1))]))])
+        rejects(target, [(one, .record(typeName: "Contact", [("label", .text(String(repeating: "x", count: 17)))]))])
+        rejects(target, [(one, .text("x"))])
+        rejects(try type("Slot"), [(try GesHandle(parsing: "@Slot:a"), label)])
+        XCTAssertEqual(try GesStore(try type("Slot"), entries: [(try GesHandle(parsing: "@Slot:a/3"), label)]).entries.count, 1)
+        rejects(try type("Slot"), [(try GesHandle(parsing: "@Slot:a/16"), label)])
+        let empty = try GesStore(target, entries: [])
+        XCTAssertThrowsError(try GesStore.text([empty, try GesStore(target, entries: [])])) { error in
+            guard case GesApiError.invalidArgument = error else { return XCTFail("\(error)") }
+        }
+    }
 }

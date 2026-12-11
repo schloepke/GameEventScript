@@ -715,6 +715,28 @@ known id with the entry's state and, for a type `versioned by hash(#ges)`, its c
 every other handle as *missing*. A handle that carries another version is checked by
 the host as for every resolver and fails with `runtime.handleVersionMismatch`.
 
+### Creating and printing stores
+
+> **Since: Unreleased**
+
+A store can also be *created* from its entries without files, as a native source or a database holds them: a handle type
+with a state that is not [internal](Language.md#internal-stores), and for each entry a handle of that type and its state,
+a Record of the state type, in any order. Each handle must have the type's form: a part exactly when the type has one,
+and an id and part that a store file could [declare](#ids) — a Text of at most the declared UTF-8 bytes or an integer in
+the declared range; it carries no projection and no ref, and its version is not kept. Two handles with the same identity
+are not allowed. Each state is checked and completed as a [resolver's](HostRuntime.md#handles) answer that a block
+commits: it must fit the state schema, gets its defaults and keeps no computed field. Every violation is an argument
+error. The created store holds the entries as a read would: sorted by id, the id that a read of the handle's key gives,
+the handle without version or, for a type `versioned by hash(#ges)`, with the content hash of its state, and an origin
+without root, path or position. Pinned references inside states are not checked against other stores.
+
+Stores of distinct types, read or created, print as one store document without a host, exactly as a host that owned the
+same entries would [print](HostRuntime.md#printing-stores) them: the header names the types in the given order, a single
+type writes its entries at the root and several types one section each, a type without entries none; entries follow in
+key order, without the fields equal to their defaults, nested records as Maps by the [schema-directed
+rule](#recommended-layout), with the given [layout options](#recommended-layout). No store prints as an empty Text.
+[Reading](#reading-a-store) the printed document gives the same entries; a network cache does not print.
+
 ### Store exports
 
 > **Since: Unreleased**

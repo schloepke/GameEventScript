@@ -105,7 +105,7 @@ public sealed partial class GameEventScriptHost
             for (var slot = 0; slot < store.Count; slot++)
             {
                 for (var field = 0; field < fields.Length; field++) fields[field] = store.Field(slot, field);
-                entries.Add((KeyText(store.Key(slot)), PrintedRecord(store, written, fields)));
+                entries.Add((GesStore.KeyText(store.Key(slot)), GesStore.PrintedRecord(store, written, fields)));
             }
 
             return entries;
@@ -122,33 +122,9 @@ public sealed partial class GameEventScriptHost
             var state = GesHandleStates.Resolve(binding, call, handle, null, 0, ModelChecks);
             if (state.NotVisible) continue;
             store.ReadState(state.State, fields);
-            entries.Add((KeyText(handle), PrintedRecord(store, written, fields)));
+            entries.Add((GesStore.KeyText(handle), GesStore.PrintedRecord(store, written, fields)));
         }
 
         return entries;
-    }
-
-    // The Map of the written fields that hold a value other than their default.
-    private static GesValue PrintedRecord(GesInternalStore store, bool[] written, GesValue[] fields)
-    {
-        var defaults = store.Defaults;
-        var keys = new List<string>();
-        var values = new List<GesValue>();
-        for (var field = 0; field < fields.Length; field++)
-        {
-            if (!written[field] || fields[field].IsNothing) continue;
-            if (store.HasDefaults && fields[field].EqualsValue(in defaults[field])) continue;
-            keys.Add(store.FieldName(field));
-            values.Add(fields[field]);
-        }
-
-        return GesValue.GesMap(keys.ToArray(), values.ToArray());
-    }
-
-    // An entry's key as a store document writes it: the handle's text without type and version.
-    private static string KeyText(GesHandle handle)
-    {
-        var text = handle.WithoutVersion().ToString();
-        return text.Substring(handle.TypeName.Length + 2);
     }
 }

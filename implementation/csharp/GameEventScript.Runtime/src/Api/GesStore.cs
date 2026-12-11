@@ -218,7 +218,7 @@ public sealed class GesStoreException : Exception
 /// Text id, with references between entries replaced by handles and every state checked against the state schema. A store
 /// is the handle resolver of its type (specs/Documents.md#stores-as-resolvers).
 /// </summary>
-public sealed class GesStore : IGesHandleResolver
+public sealed partial class GesStore : IGesHandleResolver
 {
     private readonly GesStoreEntry[] _entries;
     private readonly GesHandle[] _sources;

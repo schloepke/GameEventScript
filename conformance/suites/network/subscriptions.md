@@ -23,7 +23,7 @@ This suite verifies [store subscriptions](../../../specs/Network.md#store-subscr
 unsubscribe call and `<side> storeChanged` for a commit reported to the owner's store listener. A store update lists the
 changes its cache watchers hear as `<side> storeChange created|changed|removed <id>[ <part>]`, followed by its cache view as
 in the store suite, and a refused subscription
-adds `<side> subscriptionRefused <store index> store <type>|root <type> <id>|entry <type> <id>[ <part>] limit|notVisible|notEnumerable`.
+adds `<side> subscriptionRefused <store index> store <type>|root <type> <id>|entry <type> <id>[ <part>] limit|missing|notEnumerable`.
 
 ---
 
@@ -205,9 +205,9 @@ network:
 
 ---
 
-## Test: An entry the receiver may not see refuses with notVisible
+## Test: An entry the receiver may not see is accepted with notVisible
 
-A subscription to an invisible entry is refused with `notVisible`; a commit of the visible entry pushes nothing to a receiver that subscribed to nothing else, and losing visibility of a subscribed entry removes it.
+A subscription to an invisible entry is accepted with a `notVisible` marker as its initial state: the receiver lists the entry it never held as removed with that reason. Losing visibility of a subscribed entry removes it, and the invisible entry arrives in full once it becomes visible.
 
 ### Case description
 
@@ -233,6 +233,11 @@ networkApi:
     - {"advance": 1000}
     - {"advance": 1000}
     - {"read": {"side": "client", "type": "Unit"}}
+    - {"storeChanged": {"side": "server", "type": "Unit", "set": [{"id": "fleet.hidden", "state": ":Record(\"Composition\", [name: \"hidden\"])"}]}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"read": {"side": "client", "type": "Unit"}}
 ```
 
 ### Expectation
@@ -246,7 +251,8 @@ network:
     - "client connected"
     - "client storeSubscribe true"
     - "client storeSubscribe true"
-    - "client subscriptionRefused 1 entry Unit fleet.hidden notVisible"
+    - "client store 1"
+    - "client cacheRemoved fleet.hidden notVisible"
     - "client store 1"
     - "client cacheAdded fleet.alpha"
     - "server storeChanged"
@@ -254,6 +260,110 @@ network:
     - "client storeChange removed fleet.alpha"
     - "client cacheRemoved fleet.alpha notVisible"
     - "client cache Unit 0"
+    - "server storeChanged"
+    - "client store 1"
+    - "client storeChange created fleet.hidden"
+    - "client cacheAdded fleet.hidden"
+    - "client cache Unit 1"
+    - "client entry fleet.hidden 4d60cb72cef5e864daf9bf6050aca1ec7215bdae728e2377882d107a728a419a {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"5\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"hidden\"}}],\"name\":\"Composition\",\"type\":\"Record\"},\"version\":1}"
+```
+
+---
+
+## Test: A missing entry is refused with missing
+
+A subscription to an entry the owner has no object for is refused with `missing`. When the receiver holds the entry, a `missing` marker removes it first.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: subscribe-entry-missing
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Ping as { value: :Number integer between 0 and 9 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Crew of :Contact with id :Text max 32\nhandle @Slot of :Contact keyed by @Crew with part :Number integer between 0 and 15\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Game as {\n  server sends :Note reliable\n  server owns @Unit sending state\n  server owns @Slot\n}\n"]
+  network: "Game"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Unit", "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}, {"id": "fleet.hidden", "state": ":Record(\"Composition\", [name: \"hidden\"])", "visible": false}]}}
+    - {"resolve": {"side": "client", "handles": [{"type": "Unit", "id": "fleet.alpha"}]}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"storeChanged": {"side": "server", "type": "Unit", "remove": [{"id": "fleet.alpha"}]}}
+    - {"storeSubscribe": {"side": "client", "type": "Unit", "handle": {"id": "fleet.alpha"}}}
+    - {"storeSubscribe": {"side": "client", "type": "Unit", "handle": {"id": "fleet.ghost"}}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"read": {"side": "client", "type": "Unit"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "client resolve queued"
+    - "client store 1"
+    - "client cacheAdded fleet.alpha"
+    - "server storeChanged"
+    - "client storeSubscribe true"
+    - "client storeSubscribe true"
+    - "client store 1"
+    - "client cacheRemoved fleet.alpha missing"
+    - "client subscriptionRefused 1 entry Unit fleet.alpha missing"
+    - "client subscriptionRefused 1 entry Unit fleet.ghost missing"
+    - "client cache Unit 0"
+```
+
+---
+
+## Test: A not-visible entry counts toward the subscription limit
+
+With a subscription limit of 1 the accepted subscription to an invisible entry takes the only place, so the next subscription is refused with `limit`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: subscribe-entry-not-visible-limit
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Ping as { value: :Number integer between 0 and 9 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Crew of :Contact with id :Text max 32\nhandle @Slot of :Contact keyed by @Crew with part :Number integer between 0 and 15\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Game as {\n  server sends :Note reliable\n  server owns @Unit sending state\n  server owns @Slot\n}\n"]
+  network: "Game"
+  options: {"maxSubscriptions": 1}
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Unit", "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}, {"id": "fleet.hidden", "state": ":Record(\"Composition\", [name: \"hidden\"])", "visible": false}]}}
+    - {"storeSubscribe": {"side": "client", "type": "Unit", "handle": {"id": "fleet.hidden"}}}
+    - {"storeSubscribe": {"side": "client", "type": "Unit", "handle": {"id": "fleet.alpha"}}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "client storeSubscribe true"
+    - "client storeSubscribe true"
+    - "client store 1"
+    - "client cacheRemoved fleet.hidden notVisible"
+    - "client subscriptionRefused 1 entry Unit fleet.alpha limit"
 ```
 
 ---

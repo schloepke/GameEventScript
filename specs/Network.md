@@ -543,7 +543,7 @@ tell what the cache holds now against what it held before.
 |---|---|
 | `added` | entries the cache did not hold, whatever brought them: an answer to a fetch or resolve, the initial state or a pushed frame of a [subscription](#store-subscriptions) or the [state sent](#sending-state) with a message |
 | `changed` | entries the cache held and now holds at another content hash |
-| `removed` | entries the cache held that the owner answered or pushed `missing`, `notVisible` or `removed`, or that an index no longer lists |
+| `removed` | entries the cache held that the owner answered or pushed `missing`, `notVisible` or `removed`, or that an index no longer lists; and an entry the cache did not hold that the owner answered `notVisible` while an unanswered [subscription](#store-subscriptions) covers it, such as the initial state of an entry subscription to an entry that is not visible *(Since: Unreleased)* |
 | `evicted` | entries this side [evicted](#cache-eviction) to make room |
 
 Each entry of `removed` and `evicted` carries its *removal reason*, so a view can tell a private object from a deleted one.
@@ -658,14 +658,19 @@ The owner answers a subscribe frame in arrival order:
 1. Without a registered resolver the subscription waits for `Own` (Swift `own`): it counts toward the
    [subscription limit](#limits) at once, which refuses it with `limit` when the other side already holds as many, and
    `Own` serves the waiting subscriptions in arrival order, after a [static subscription](#static-subscriptions) of the
-   store. An unsubscribe frame ends a waiting subscription. For an entry its resolver answers `notVisible`, the owner
-   refuses with `notVisible`.
+   store. An unsubscribe frame ends a waiting subscription.
 2. For a store or root target it lists the objects of its resolver's `handles` that the target covers, together with the
    covered entries the receiver holds, in identity order without repeats; a resolver that cannot list (`handles` none)
    refuses with `notEnumerable`. A store target covers every entry, a root target the parts of its root, an entry target
    its entry.
 3. It resolves them in one batch. The initial state is the visible entries and, for entries the receiver holds, the
-   `missing` or `notVisible` markers; its bytes are the encodings of the visible states in the view.
+   `missing` or `notVisible` markers; its bytes are the encodings of the visible states in the view. *Since: Unreleased —*
+   An entry target whose resolver answers `missing` is refused with `missing`, after a `missing` marker when the receiver
+   holds the entry. One whose resolver answers `notVisible` is accepted like any other: its initial state is the
+   `notVisible` marker, whether or not the receiver holds the entry, with no bytes, and the subscription then holds the
+   entry exactly as an accepted subscription holds an entry that leaves the view; when the entry becomes visible, a push
+   sends its full state. An owner that does not want to reveal whether an object exists answers `notVisible` for missing
+   objects too; that is the owner's choice, not a rule of GES.
 4. It refuses with `limit` when the other side holds as many accepted subscriptions on the stores this side owns as the
    [subscription limit](#limits) allows, or the initial state would take the bytes of their initial states past the
    subscribed bytes limit. Later growth of a subscription is never refused.
@@ -686,7 +691,7 @@ fit the send queue or whose resolver fails closes the connection as an answer do
 **Receiving.** The receiver reports an accepted answer by no event and passes it to `AcceptSubscription` of its
 `ReceivingHost`, after the initial state it answers, once the embedding has taken the events received before it, so that
 the changes they carry fire before the acceptance; a refusal ends the subscription and reports `subscriptionRefused`
-with the store index, the target and the refusal (`limit`, `notVisible` or `notEnumerable`). The connection has already
+with the store index, the target and the refusal (`limit`, `missing` or `notEnumerable`). The connection has already
 passed the refusal to `RefuseSubscription` of its `ReceivingHost` (Swift `receivingHost`, held weakly), the host whose
 change route it is, so the event only informs the embedding, which does not pass it on. An answer to a subscription the
 receiver ended already is ignored, and an acceptance still waiting in the event queue when its subscription ends is
@@ -704,6 +709,14 @@ page of a pushed frame, the receiver refuses its newest subscription with `limit
 the subscription in its receiving host and reports `subscriptionRefused`, and repeats this until the entries fit; only
 without a subscription left does it close with `network.queueFull`.
 
+*Since: Unreleased —* **Entries that are not visible.** A receiver that subscribes to an entry the owner does not show
+reports a `storeUpdated` event whose `removed` list holds the entry with the [removal reason](#removal-reasons)
+`notVisible`, also when its cache did not hold the entry, and no change for the watches; then the acceptance. The cache
+holds no entry for it, and its resolver answers it as missing, without a request, as for any subscribed entry the cache
+lacks. The event tells such an entry from one still waiting for its initial state, which has no event yet. While the
+entry stays invisible nothing more arrives; when it becomes visible, a pushed frame brings its full state, reported in
+`added` and as a created change. An entry the owner has no object for is refused with `missing` instead.
+
 A closed connection ends every subscription without an event: the owner releases its owned subscriptions, and the
 receiver forgets its own.
 
@@ -720,8 +733,7 @@ counting in the receiver's host. When a connection becomes connected:
   so its host counts every [watch](HostRuntime.md#subscriptions) of the store as covered.
 - The owner serves the subscription as it answers a subscribe frame of a store target, before it queues any message of
   its own: the initial state and the answer `accepted` arrive before every message the owner sends after the handshake.
-  Without a registered resolver it waits for `Own` (Swift `own`) instead of refusing with `notVisible`, and serves it
-  there. A host passed to `Own` counts it as an owned subscription.
+  Without a registered resolver it waits for `Own` (Swift `own`) and serves it there. A host passed to `Own` counts it as an owned subscription.
 
 The subscription follows the rules of the other subscriptions: the same [limits](#limits) on the owner, which refuse it
 with `limit`; the same pushing, current cache and [eviction](#cache-eviction) exemption; the same refusal by the
@@ -1249,7 +1261,7 @@ byte:
 | `8` compensation answer | owner | varint transaction id; the reason tag without `#`, empty when compensated: `conflict`, `expired`, `notFound`, `notCompensable`, `ownerLimit` or `unreachable` |
 | `9` subscribe | receiver | varint subscription number, above every earlier one of the direction; the target byte (`0` store, `1` root, `2` entry); for a root the identity of the root, written as a partless identity, for an entry its identity |
 | `10` unsubscribe | receiver | varint subscription number |
-| `11` subscription answer | owner | varint subscription number; the answer byte: `0` accepted, `1` limit, `2` notVisible, `3` notEnumerable |
+| `11` subscription answer | owner | varint subscription number; the answer byte: `0` accepted, `1` limit, `2` missing (*Since: Unreleased*, formerly notVisible), `3` notEnumerable |
 | `12` pushed | owner | 1 byte, `1` on the final page, else `0`; varint count; per object an [entry](Schemas.md#entry-deltas) |
 
 A page fills a frame up to the store frame limit. The receiver closes with `network.malformed` when a kind is unknown or

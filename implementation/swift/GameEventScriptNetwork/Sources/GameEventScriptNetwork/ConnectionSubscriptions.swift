@@ -11,7 +11,7 @@ extension GesNetworkConnection {
     // The answers of a subscribe frame on the wire.
     private static let subscriptionAccepted: UInt8 = 0
     private static let subscriptionLimit: UInt8 = 1
-    private static let subscriptionNotVisible: UInt8 = 2
+    private static let subscriptionMissing: UInt8 = 2
     private static let subscriptionNotEnumerable: UInt8 = 3
 
     /// The listener an owner host registers with `withStoreListener` for each store this side owns: after each commit or
@@ -149,7 +149,12 @@ extension GesNetworkConnection {
         }
 
         try resolveStates(link, binding, identities)
-        if target.kind == .entry && storeStates[0].notVisible { return writeSubscriptionAnswer(index, number, Self.subscriptionNotVisible) }
+        if target.kind == .entry && !storeUnchanged[0] && storeStates[0].state.isNothing && !storeStates[0].notVisible {
+            // A missing entry is refused; one the receiver holds is removed first. An entry that is not visible is accepted
+            // with its notVisible marker as the initial state, as a subscription holds it when its entry leaves the view.
+            if link.held[.init(GesStore.entryId(identities[0]))] != nil, try !serveEntries(index, link, identities, false, Link.entries, resolved: true) { return false }
+            return writeSubscriptionAnswer(index, number, Self.subscriptionMissing)
+        }
         if target.kind != .entry {
             // The initial state lists the visible entries and markers only for what the receiver holds.
             var kept = 0
@@ -272,7 +277,7 @@ extension GesNetworkConnection {
         }
 
         link.subscriptions.removeValue(forKey: number)
-        let refusal: GesSubscriptionRefusal = answer == Self.subscriptionLimit ? .limit : answer == Self.subscriptionNotVisible ? .notVisible : .notEnumerable
+        let refusal: GesSubscriptionRefusal = answer == Self.subscriptionLimit ? .limit : answer == Self.subscriptionMissing ? .missing : .notEnumerable
         return addSubscriptionRefused(index, subscription.target, refusal)
     }
 
@@ -291,14 +296,14 @@ extension GesNetworkConnection {
     private static func refusalCode(_ refusal: GesSubscriptionRefusal) -> Int64 {
         switch refusal {
         case .limit: 0
-        case .notVisible: 1
+        case .missing: 1
         case .notEnumerable: 2
         }
     }
 
     static func refusal(_ total: Int64) -> GesSubscriptionRefusal {
         switch total {
-        case 1: .notVisible
+        case 1: .missing
         case 2: .notEnumerable
         default: .limit
         }

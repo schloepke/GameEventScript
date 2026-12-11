@@ -17,7 +17,7 @@ public sealed partial class GesNetworkConnection
     // The answers of a subscribe frame on the wire.
     private const byte SubscriptionAccepted = 0;
     private const byte SubscriptionLimit = 1;
-    private const byte SubscriptionNotVisible = 2;
+    private const byte SubscriptionMissing = 2;
     private const byte SubscriptionNotEnumerable = 3;
 
     private readonly int _maxSubscriptions;
@@ -183,7 +183,14 @@ public sealed partial class GesNetworkConnection
         }
 
         ResolveStates(link, binding, identities);
-        if (target.Kind == GesSubscriptionKind.Entry && _storeStates[0].NotVisible) return WriteSubscriptionAnswer(index, number, SubscriptionNotVisible);
+        if (target.Kind == GesSubscriptionKind.Entry && !_storeUnchanged[0] && _storeStates[0].State.IsNothing && !_storeStates[0].NotVisible)
+        {
+            // A missing entry is refused; one the receiver holds is removed first. An entry that is not visible is accepted
+            // with its notVisible marker as the initial state, as a subscription holds it when its entry leaves the view.
+            if (link.Held.ContainsKey(GesStore.EntryId(identities[0])) && !ServeEntries(index, link, identities, false, Link.Entries, resolved: true)) return false;
+            return WriteSubscriptionAnswer(index, number, SubscriptionMissing);
+        }
+
         if (target.Kind != GesSubscriptionKind.Entry)
         {
             // The initial state lists the visible entries and markers only for what the receiver holds.
@@ -322,7 +329,7 @@ public sealed partial class GesNetworkConnection
         }
 
         link.Subscriptions.Remove(number);
-        var refusal = answer switch { SubscriptionLimit => GesSubscriptionRefusal.Limit, SubscriptionNotVisible => GesSubscriptionRefusal.NotVisible, _ => GesSubscriptionRefusal.NotEnumerable };
+        var refusal = answer switch { SubscriptionLimit => GesSubscriptionRefusal.Limit, SubscriptionMissing => GesSubscriptionRefusal.Missing, _ => GesSubscriptionRefusal.NotEnumerable };
         return AddSubscriptionRefused(index, subscription.Target, refusal);
     }
 

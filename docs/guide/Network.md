@@ -674,6 +674,13 @@ foreach (var removal in networkEvent.Removed)
     view.Hide(removal.Handle, removal.Reason == GesStoreRemovalReason.NotVisible ? "This profile is private." : "Deleted.");
 ```
 
+The same reason answers a subscription to one entry that the server does not show: the subscription is accepted, and
+its first `StoreUpdated` lists the entry in `Removed` with `NotVisible` although the cache never held it, so the view
+can show "private" at once instead of waiting. The subscription stays and counts toward the server's limits; when the
+entry becomes visible, its full state arrives in `Added`. A subscription to an entry the server has no object for is
+refused with `Missing` (`SubscriptionRefused`). A server that does not want to reveal whether an object exists answers
+`notVisible` for missing objects too. *Since: Unreleased.*
+
 To let scripts read the cache, register the connection's resolver with the client's host. It answers from the cache;
 a handle the cache lacks reads as missing at first and is requested, so a later read finds it:
 

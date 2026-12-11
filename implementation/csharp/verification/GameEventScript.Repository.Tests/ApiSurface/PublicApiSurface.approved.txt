@@ -1830,7 +1830,7 @@ enum GameEventScript.Api.GesSubscriptionKind
   enum-field Entry = 2
 enum GameEventScript.Api.GesSubscriptionRefusal
   enum-field Limit = 0
-  enum-field NotVisible = 1
+  enum-field Missing = 1
   enum-field NotEnumerable = 2
 sealed class GameEventScript.Api.GesSubscriptionTarget
   method System.Boolean Equals(GameEventScript.Api.GesSubscriptionTarget other)

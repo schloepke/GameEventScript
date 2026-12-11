@@ -127,8 +127,11 @@ export class GesSubscriptionTarget {
     }
 }
 
-/** Why the owner, or this side's cache limit, refused a store subscription. */
-export type GesSubscriptionRefusal = "limit" | "notVisible" | "notEnumerable";
+/**
+ * Why the owner, or this side's cache limit, refused a store subscription: `missing` for an entry the owner has no object
+ * for; an entry it does not show is accepted with a `notVisible` removal as its initial state.
+ */
+export type GesSubscriptionRefusal = "limit" | "missing" | "notEnumerable";
 
 /** The verb of a change operation, as the transaction verbs of specs/Language.md#transactions. */
 export type GesChangeVerb = "set" | "add" | "subtract" | "scale" | "raise" | "lower" | "append" | "removeFirst" | "remove" | "removeAll";

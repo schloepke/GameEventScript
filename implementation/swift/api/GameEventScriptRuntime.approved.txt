@@ -793,6 +793,7 @@ symbol {"access":"public","declaration":"case messageHandler","kind":"swift.enum
 symbol {"access":"public","declaration":"case messageNameHandler","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBinaryBindKind.messageNameHandler"}
 symbol {"access":"public","declaration":"case messages","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesSchemaKind.messages"}
 symbol {"access":"public","declaration":"case min","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.min"}
+symbol {"access":"public","declaration":"case missing","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesSubscriptionRefusal.missing"}
 symbol {"access":"public","declaration":"case missingArgument","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesMessageError.missingArgument"}
 symbol {"access":"public","declaration":"case missingRequiredSection","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesProgramFormatErrorCode.missingRequiredSection"}
 symbol {"access":"public","declaration":"case modulo","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.modulo"}
@@ -812,7 +813,6 @@ symbol {"access":"public","declaration":"case notEnumerable","kind":"swift.enum.
 symbol {"access":"public","declaration":"case notEqual","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.notEqual"}
 symbol {"access":"public","declaration":"case notFound","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesTransactionReason.notFound"}
 symbol {"access":"public","declaration":"case notOwned","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesTransactionReason.notOwned"}
-symbol {"access":"public","declaration":"case notVisible","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesSubscriptionRefusal.notVisible"}
 symbol {"access":"public","declaration":"case nothing","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeTypeKind.nothing"}
 symbol {"access":"public","declaration":"case number","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesSchemaDefaultKind.number"}
 symbol {"access":"public","declaration":"case oneRandom","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.oneRandom"}

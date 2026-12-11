@@ -667,7 +667,9 @@ public sealed partial class GesNetworkConnection
 
         foreach (var pair in received.Removes)
         {
-            if (link.Cache[pair.Key] is null) continue;
+            // An entry the cache lacks is reported only when the owner answered it notVisible for an unanswered
+            // subscription, such as the initial state of an entry subscription to an entry that is not visible.
+            if (link.Cache[pair.Key] is null && (pushed || pair.Value.Reason != GesStoreRemovalReason.NotVisible || !Unanswered(link, pair.Value.Handle))) continue;
             (removed ??= []).Add(pair.Value);
             if (pushed) (changes ??= []).Add(new GesHandleChange(GesHandleChangeKind.Removed, pair.Value.Handle));
         }

@@ -24,8 +24,11 @@ public enum GesSubscriptionRefusal
     /// <summary>The subscription would exceed a subscription limit of the owner or the byte limit of the cache.</summary>
     Limit,
 
-    /// <summary>The owner does not show the target to the subscriber.</summary>
-    NotVisible,
+    /// <summary>
+    /// The owner has no object for an entry target. An entry the owner does not show is accepted with a not-visible
+    /// initial state instead.
+    /// </summary>
+    Missing,
 
     /// <summary>The owner cannot list the entries of a store or root target.</summary>
     NotEnumerable

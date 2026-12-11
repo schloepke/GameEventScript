@@ -361,7 +361,9 @@ public readonly ref struct GesNetworkEvent
     /// Gets the entries the owner removed from a <see cref="GesNetworkEventKind.StoreUpdated"/> event's cache, in handle
     /// order, each with its reason: <see cref="GesStoreRemovalReason.Missing"/>, <see cref="GesStoreRemovalReason.NotVisible"/>
     /// or <see cref="GesStoreRemovalReason.Removed"/> as the owner answered or pushed it, or
-    /// <see cref="GesStoreRemovalReason.Unlisted"/> for an entry an index no longer lists. Empty for other events.
+    /// <see cref="GesStoreRemovalReason.Unlisted"/> for an entry an index no longer lists. It also holds, with
+    /// <see cref="GesStoreRemovalReason.NotVisible"/>, an entry the cache did not hold that the owner answered not visible
+    /// for an unanswered subscription, such as the initial state of an entry subscription. Empty for other events.
     /// </summary>
     public IReadOnlyList<GesStoreRemoval> Removed { get; }
 

@@ -201,7 +201,9 @@ public struct GesNetworkEvent {
     public var changed: [GesHandle] = []
     /// The entries the owner removed from a `GesNetworkEventKind.storeUpdated` event's cache, in handle order, each with its
     /// reason: `GesStoreRemovalReason.missing`, `.notVisible` or `.removed` as the owner answered or pushed it, or
-    /// `.unlisted` for an entry an index no longer lists. Empty for other events.
+    /// `.unlisted` for an entry an index no longer lists. It also holds, with `.notVisible`, an entry the cache did not
+    /// hold that the owner answered not visible for an unanswered subscription, such as the initial state of an entry
+    /// subscription. Empty for other events.
     public var removed: [GesStoreRemoval] = []
     /// The entries this side evicted from a `GesNetworkEventKind.storeUpdated` event's cache, in handle order
     /// (specs/Network.md#cache-eviction), each with the reason `GesStoreRemovalReason.evicted`. Empty for other events.

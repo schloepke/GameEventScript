@@ -18,8 +18,9 @@ public enum GesSubscriptionRefusal: Sendable {
     /// The subscription would exceed a subscription limit of the owner or the byte limit of the cache.
     case limit
 
-    /// The owner does not show the target to the subscriber.
-    case notVisible
+    /// The owner has no object for an entry target. An entry the owner does not show is accepted with a not-visible
+    /// initial state instead.
+    case missing
 
     /// The owner cannot list the entries of a store or root target.
     case notEnumerable

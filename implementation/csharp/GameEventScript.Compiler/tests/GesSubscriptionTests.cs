@@ -89,8 +89,8 @@ public sealed class GesSubscriptionTests
     {
         var (host, route, observer, _, _) = Start(Counter);
 
-        Assert.IsFalse(host.RefuseSubscription(Store, GesSubscriptionRefusal.NotVisible));
-        CollectionAssert.AreEqual(new[] { "@Target NotVisible" }, observer.Refused, "A route's own subscription, such as a static one, is still reported.");
+        Assert.IsFalse(host.RefuseSubscription(Store, GesSubscriptionRefusal.Missing));
+        CollectionAssert.AreEqual(new[] { "@Target Missing" }, observer.Refused, "A route's own subscription, such as a static one, is still reported.");
         Assert.IsEmpty(route.Events);
         Assert.ThrowsExactly<ArgumentNullException>(() => host.RefuseSubscription(null!, GesSubscriptionRefusal.Limit));
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => host.RefuseSubscription(Store, (GesSubscriptionRefusal)99));

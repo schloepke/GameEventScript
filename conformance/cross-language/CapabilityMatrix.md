@@ -40,7 +40,7 @@ selects none of its cases. It advertises `value-api`, `message-api` and `network
 and omits the optional capabilities its client deliberately lacks. Verified on
 2026-12-11 (Node.js 26, macOS arm64) with `scripts/test-typescript.sh`: `valueApi` 78
 cases, 30 passed and 48 skipped for `literal-parsing` (34) and `external-values` (14);
-`messageApi` 156 passed; `networkApi` 165 cases against a server recorded from C#, 136
+`messageApi` 156 passed; `networkApi` 167 cases against a server recorded from C#, 138
 passed and 29 skipped for `network-datagram` (13), `network-encryption` (13),
 `network-server-end` (5) and `network-client-stores` (2). No case failed or ended with an error.
 

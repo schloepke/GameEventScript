@@ -78,8 +78,8 @@ final class SubscriptionTests: XCTestCase {
     func testRefusingAnUnheldTargetOnlyReportsIt() throws {
         let started = try start(Self.counter)
 
-        XCTAssertFalse(started.host.refuseSubscription(try Self.store(), reason: .notVisible))
-        XCTAssertEqual(started.observer.refused, ["@Target notVisible"])
+        XCTAssertFalse(started.host.refuseSubscription(try Self.store(), reason: .missing))
+        XCTAssertEqual(started.observer.refused, ["@Target missing"])
         XCTAssertEqual(started.route.events, [])
     }
 

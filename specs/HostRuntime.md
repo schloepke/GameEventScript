@@ -231,8 +231,8 @@ several fail.
 **Refusal.** The owner may refuse a subscription it accepted to ask for, and a cache may give one up when it has no room
 for the entries it covers ([store subscriptions](Network.md#store-subscriptions)). A network connection passes such a
 refusal to its receiving host itself; another route's embedding passes it to `RefuseSubscription(target, reason)` (Swift `refuseSubscription(_:reason:)`), with a `GesSubscriptionRefusal` of
-`Limit` (a limit of the owner or of the cache), `NotVisible` (the owner does not show the target to this side) or
-`NotEnumerable` (the owner cannot list the entries of a store or root target). Every instance gives the target up, its
+`Limit` (a limit of the owner or of the cache), `Missing` (the owner has no object for an entry target; one it does not
+show is accepted, *Since: Unreleased*) or `NotEnumerable` (the owner cannot list the entries of a store or root target). Every instance gives the target up, its
 count becomes 0, and the observer hears `SubscriptionRefused(target, reason)` (Swift `subscriptionRefused(_:reason:)`);
 the route hears no unsubscription. It yields whether the host held the target. A target it does not hold changes
 nothing and yields false; the observer still hears the refusal when the type has a route, as for a

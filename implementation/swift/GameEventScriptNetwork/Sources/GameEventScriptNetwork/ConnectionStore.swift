@@ -554,7 +554,9 @@ extension GesNetworkConnection {
                 changes.append(GesHandleChange(kind: cached == nil ? .created : .changed, handle: identity))
             }
         }
-        for (id, removal) in received.removes where link.cache[id.text] != nil {
+        // An entry the cache lacks is reported only when the owner answered it notVisible for an unanswered subscription,
+        // such as the initial state of an entry subscription to an entry that is not visible.
+        for (id, removal) in received.removes where link.cache[id.text] != nil || !pushed && removal.reason == .notVisible && Self.unanswered(link, removal.handle) {
             removed.append(removal)
             if pushed { changes.append(GesHandleChange(kind: .removed, handle: removal.handle)) }
         }

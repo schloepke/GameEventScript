@@ -94,7 +94,7 @@ public sealed partial class GameEventScriptHost
     public bool RefuseSubscription(GesSubscriptionTarget target, GesSubscriptionRefusal reason)
     {
         if (target is null) throw new ArgumentNullException(nameof(target));
-        if (reason is not (GesSubscriptionRefusal.Limit or GesSubscriptionRefusal.NotVisible or GesSubscriptionRefusal.NotEnumerable))
+        if (reason is not (GesSubscriptionRefusal.Limit or GesSubscriptionRefusal.Missing or GesSubscriptionRefusal.NotEnumerable))
             throw new ArgumentOutOfRangeException(nameof(reason), reason, "The refusal reason is not defined.");
         if (_subscriptionCounts is null || !_subscriptionCounts.Remove(target))
         {

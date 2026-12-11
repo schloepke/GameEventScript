@@ -70,7 +70,7 @@ const missingForm = 4;
 
 const subscriptionAccepted = 0;
 const subscriptionLimit = 1;
-const refusals: readonly GesSubscriptionRefusal[] = ["limit", "notVisible", "notEnumerable"];
+const refusals: readonly GesSubscriptionRefusal[] = ["limit", "missing", "notEnumerable"];
 const compensationReasons: readonly GesTransactionReason[] = ["none", "conflict", "expired", "notFound", "notCompensable", "ownerLimit", "unreachable"];
 
 // A growable byte buffer of a store frame.
@@ -837,7 +837,8 @@ export class StoreLinks {
                 changes.push({ kind: cached === undefined ? "created" : "changed", handle: identity });
         }
         for (const [id, removal] of received.removes) {
-            if (!link.byId.has(id)) continue;
+            // An entry the cache lacks counts only when answered notVisible for an unanswered subscription (its initial state).
+            if (!link.byId.has(id) && (pushed || removal.reason !== "notVisible" || !this.unanswered(link, removal.handle))) continue;
             removed.push(removal);
             if (pushed) changes.push({ kind: "removed", handle: removal.handle });
         }

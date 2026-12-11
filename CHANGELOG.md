@@ -11,6 +11,16 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- A subscription to an entry the owner does not show learns when it becomes visible: it is accepted with a `notVisible`
+  marker as its initial state instead of being refused, counts toward the subscription limits like any other, and holds
+  the entry as an accepted subscription holds one that leaves the view, so the full state follows when the entry becomes
+  visible. The receiver reports the entry in the `Removed` list of its first `StoreUpdated` event with the removal reason
+  `NotVisible` (Swift `.notVisible`, TypeScript `"notVisible"`), also when its cache never held it, so a view tells a
+  private entry from one still waiting for data. Breaking: a subscription to an entry the owner has no object for is
+  now refused with the new `GesSubscriptionRefusal.Missing` (Swift `.missing`, TypeScript `"missing"`), after a
+  `missing` marker when the receiver holds the entry; `GesSubscriptionRefusal.NotVisible` is gone, and the
+  subscription answer byte `2` on the wire now means `missing`. An owner that does not want to reveal existence answers
+  `notVisible` for missing objects too. specs/Network.md#store-subscriptions, specs/Network.md#cache-updates.
 - A reliable topic reaches a client that connects later: the server end keeps the last published state of every topic,
   and whenever a client's subscription to a reliable topic starts, as it connects or by a later `Subscribe` (Swift
   `subscribe(client:route:)`), it publishes that state to the client at once, after the reliable messages queued to it

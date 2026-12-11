@@ -1,0 +1,23 @@
+{
+  "name": "gameeventscript-typescript",
+  "version": "0.0.0",
+  "private": true,
+  "description": "TypeScript port of GameEventScript: npm workspaces for the client runtime and its Conformance adapter.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "workspaces": [
+    "packages/runtime",
+    "conformance-adapter"
+  ],
+  "scripts": {
+    "build": "tsc -b && node -e \"require('fs').writeFileSync('../../artifacts/typescript/package.json', '{\\\"type\\\":\\\"module\\\"}\\\\n')\"",
+    "test": "npm run build && node --test ../../artifacts/typescript/packages/runtime/tests/*.test.js"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2"
+  }
+}

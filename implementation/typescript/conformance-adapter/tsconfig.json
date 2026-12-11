@@ -1,0 +1,17 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "../../../artifacts/typescript/conformance-adapter/src",
+    "tsBuildInfoFile": "../../../artifacts/typescript/conformance-adapter/src.tsbuildinfo"
+  },
+  "include": [
+    "src/**/*.ts",
+    "../types/node.d.ts"
+  ],
+  "references": [
+    {
+      "path": "../packages/runtime"
+    }
+  ]
+}

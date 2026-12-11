@@ -1133,6 +1133,8 @@ serialization once and `toMessageJson: true` that of a message with the value as
 the expectations `readFields` (one value or `null` each), `materialized` (one entry list or
 `null` each), `json` and `messageJson` (the text) report them, or `{ failure: code }` for a
 getter failure. The expectation `length` reports the value's `Length`, read first.
+A case with `external` declares `requires: { optional: [external-values] }`; without it the
+document is invalid.
 
 ```yaml
 valueApi:
@@ -1164,7 +1166,8 @@ recognized `value`, `unrecognized: true` (strict mode only), or the reported
 `text` may instead be a mapping with a non-empty `repeat` Text, a positive
 `count`, and optional `prefix` and `suffix` Text; the runner sends `prefix`,
 `count` copies of `repeat` and `suffix` as one Text of at most 2,097,152
-Unicode scalars, so adapters always receive plain Text.
+Unicode scalars, so adapters always receive plain Text. A `literal` case declares
+`requires: { optional: [literal-parsing] }`; without it the document is invalid.
 
 ```yaml
 valueApi:

@@ -11,6 +11,11 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- TypeScript client runtime, phase A (development only, not published): `@gameeventscript/runtime` under
+  `implementation/typescript` holds the value model, messages, signatures, handles, type references and message/value
+  JSON V1 for browsers and Node.js without dependencies, verified by the shared `valueApi` and `messageApi` corpus. The
+  Conformance runner gains the optional capabilities `literal-parsing` and `external-values`, which the C# and Swift
+  adapters advertise and the client runtime omits.
 - Type-directed names in documents: checked against a schema, a document writes a `:Type` field's value as `@Generator`,
   `@Generator(:Display)` or `:Navigation`, a `:HandlerSet` field's as a message set name, a `:Handler` field's as
   `SetLevel(level)` and an anchored Text as `fault.text`; models read them as their explicit forms. Every other place,

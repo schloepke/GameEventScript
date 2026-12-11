@@ -190,3 +190,14 @@ class ValueApiTests(unittest.TestCase):
             changed.metadata['valueApi']['access'].update(change)
             with self.assertRaises(InvalidDocument):
                 prepare(changed)
+
+    def test_client_scope_inputs_declare_their_optional_capability(self):
+        for suffix, capability in (('/literal-strict-bare-word', 'literal-parsing'), ('/access-external', 'external-values')):
+            case = copy.deepcopy(next(c for c in self.cases if c.id.endswith(suffix)))
+            self.assertEqual([capability], requests([case])['cases'][0]['requires']['optional'])
+            for requires in ({}, {'optional': []}, {'core': ['value-api']}):
+                case.metadata['requires'] = requires
+                with self.assertRaises(InvalidDocument):
+                    prepare(case)
+        plain = next(c for c in self.cases if c.id.endswith('map-ordering-and-copy'))
+        self.assertEqual([], requests([plain])['cases'][0]['requires']['optional'])

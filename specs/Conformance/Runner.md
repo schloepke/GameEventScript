@@ -87,6 +87,10 @@ V1 defines these optional IDs:
 
 - `performance`
 - `bytecode-snapshot`
+- `literal-parsing`: the public data literal parsing API (`ParseLiteral`, `ParseLiteralStrict`)
+- `external-values`: host-defined external values with field getters
+
+A client runtime without a compiler or host, such as the TypeScript port, omits the last two.
 
 Kinds add their required capabilities as specified by
 [Markdown format](MarkdownFormat.md). If a required core capability is absent, the case is

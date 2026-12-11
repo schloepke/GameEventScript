@@ -1,0 +1,8 @@
+{
+  "files": [],
+  "references": [
+    { "path": "packages/runtime" },
+    { "path": "packages/runtime/tests" },
+    { "path": "conformance-adapter" }
+  ]
+}

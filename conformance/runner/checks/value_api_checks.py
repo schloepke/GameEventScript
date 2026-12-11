@@ -156,11 +156,22 @@ def prepare_access(case, raw):
     return {'access': {'value': input_value(access['value']) if 'value' in access else None, 'external': external, 'fromEntries': from_entries, 'members': members, 'readFields': read_fields, 'materialize': materialize, 'toJson': to_json, 'toMessageJson': to_message_json}}
 
 
+def require_optional(case, capability):
+    """Literal parsing and external values lie outside a client runtime, so their cases declare the capability."""
+    requires = case.metadata.get('requires', {})
+    if not isinstance(requires, dict) or capability not in (requires.get('optional') or []):
+        raise InvalidDocument(f'This value API input requires the optional capability {capability}')
+
+
 def prepare(case):
     if case.sources or case.steps or case.assembler is not None:
         raise InvalidDocument('Value API requires no source, Steps or assembler')
     numeric_checks.options(case)
     raw = case.metadata.get('valueApi')
+    if isinstance(raw, dict) and 'literal' in raw:
+        require_optional(case, 'literal-parsing')
+    if isinstance(raw, dict) and isinstance(raw.get('access'), dict) and raw['access'].get('external') is not None:
+        require_optional(case, 'external-values')
     if isinstance(raw, dict) and 'literal' in raw:
         return prepare_literal(case, raw)
     if isinstance(raw, dict) and 'access' in raw:

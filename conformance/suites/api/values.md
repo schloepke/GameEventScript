@@ -518,6 +518,8 @@ gesBlock: case
 id: literal-lenient-quantity
 kind: valueApi
 level: atomic
+requires:
+  optional: [literal-parsing]
 valueApi:
   literal:
     text: "150kW"
@@ -545,6 +547,8 @@ gesBlock: case
 id: literal-lenient-bare-word
 kind: valueApi
 level: atomic
+requires:
+  optional: [literal-parsing]
 valueApi:
   literal:
     text: "standard"
@@ -572,6 +576,8 @@ gesBlock: case
 id: literal-lenient-malformed
 kind: valueApi
 level: atomic
+requires:
+  optional: [literal-parsing]
 valueApi:
   literal:
     text: "[1, 2"
@@ -599,6 +605,8 @@ gesBlock: case
 id: literal-lenient-program-record
 kind: valueApi
 level: atomic
+requires:
+  optional: [literal-parsing]
 valueApi:
   literal:
     text: ":Hit(5)"
@@ -626,6 +634,8 @@ gesBlock: case
 id: literal-strict-quantity
 kind: valueApi
 level: atomic
+requires:
+  optional: [literal-parsing]
 valueApi:
   literal:
     text: "150kW"
@@ -653,6 +663,8 @@ gesBlock: case
 id: literal-strict-bare-word
 kind: valueApi
 level: atomic
+requires:
+  optional: [literal-parsing]
 valueApi:
   literal:
     text: "standard"
@@ -680,6 +692,8 @@ gesBlock: case
 id: literal-strict-quoted-text
 kind: valueApi
 level: atomic
+requires:
+  optional: [literal-parsing]
 valueApi:
   literal:
     text: "'standard'"
@@ -707,6 +721,8 @@ gesBlock: case
 id: literal-strict-tag
 kind: valueApi
 level: atomic
+requires:
+  optional: [literal-parsing]
 valueApi:
   literal:
     text: "#standard"
@@ -734,6 +750,8 @@ gesBlock: case
 id: literal-strict-malformed
 kind: valueApi
 level: atomic
+requires:
+  optional: [literal-parsing]
 valueApi:
   literal:
     text: "[1, 2"
@@ -761,6 +779,8 @@ gesBlock: case
 id: literal-handle-text
 kind: valueApi
 level: atomic
+requires:
+  optional: [literal-parsing]
 valueApi:
   literal:
     text: "@Drone:7~120"
@@ -788,6 +808,8 @@ gesBlock: case
 id: literal-strict-handle
 kind: valueApi
 level: atomic
+requires:
+  optional: [literal-parsing]
 valueApi:
   literal:
     text: "@Target:3"
@@ -815,6 +837,8 @@ gesBlock: case
 id: literal-strict-empty
 kind: valueApi
 level: atomic
+requires:
+  optional: [literal-parsing]
 valueApi:
   literal:
     text: ""
@@ -842,6 +866,8 @@ gesBlock: case
 id: literal-strict-nothing
 kind: valueApi
 level: atomic
+requires:
+  optional: [literal-parsing]
 valueApi:
   literal:
     text: "nothing"
@@ -869,6 +895,8 @@ gesBlock: case
 id: literal-strict-surrounding-whitespace
 kind: valueApi
 level: atomic
+requires:
+  optional: [literal-parsing]
 valueApi:
   literal:
     text: "  [1]\n"
@@ -896,6 +924,8 @@ gesBlock: case
 id: literal-strict-map
 kind: valueApi
 level: atomic
+requires:
+  optional: [literal-parsing]
 valueApi:
   literal:
     text: "[energy: 150kW, mode: #standard]"
@@ -929,6 +959,8 @@ gesBlock: case
 id: literal-strict-record-data
 kind: valueApi
 level: atomic
+requires:
+  optional: [literal-parsing]
 valueApi:
   literal:
     text: ":Record(\"Hit\", [damage: 5])"
@@ -960,6 +992,8 @@ gesBlock: case
 id: literal-strict-program-record
 kind: valueApi
 level: atomic
+requires:
+  optional: [literal-parsing]
 valueApi:
   literal:
     text: ":Hit(5)"
@@ -987,6 +1021,8 @@ gesBlock: case
 id: literal-depth-limit
 kind: valueApi
 level: atomic
+requires:
+  optional: [literal-parsing]
 valueApi:
   literal:
     text: "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]"
@@ -1014,6 +1050,8 @@ gesBlock: case
 id: literal-items-limit
 kind: valueApi
 level: atomic
+requires:
+  optional: [literal-parsing]
 valueApi:
   literal:
     text:
@@ -1045,6 +1083,8 @@ gesBlock: case
 id: literal-strict-input-scalars-limit
 kind: valueApi
 level: atomic
+requires:
+  optional: [literal-parsing]
 valueApi:
   literal:
     text:
@@ -1074,6 +1114,8 @@ gesBlock: case
 id: literal-strict-type-name-after-colon
 kind: valueApi
 level: atomic
+requires:
+  optional: [literal-parsing]
 valueApi:
   literal:
     text: ": Number(5)"
@@ -1101,6 +1143,8 @@ gesBlock: case
 id: literal-strict-depth-limit
 kind: valueApi
 level: atomic
+requires:
+  optional: [literal-parsing]
 valueApi:
   literal:
     text: "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]"
@@ -1128,6 +1172,8 @@ gesBlock: case
 id: literal-range-materialization-limit
 kind: valueApi
 level: atomic
+requires:
+  optional: [literal-parsing]
 valueApi:
   literal:
     text: ":List(:Range(1, 10001))"
@@ -1155,6 +1201,8 @@ gesBlock: case
 id: literal-range-materialization-total-limit
 kind: valueApi
 level: atomic
+requires:
+  optional: [literal-parsing]
 valueApi:
   literal:
     text: "[:List(:Range(1, 6000)), :List(:Range(1, 6000))]"
@@ -1182,6 +1230,8 @@ gesBlock: case
 id: literal-range-materialization-count-overflow
 kind: valueApi
 level: atomic
+requires:
+  optional: [literal-parsing]
 valueApi:
   literal:
     text: "[:List(:Range(from: 1, to: 1)), :List(:Range(from: 1, to: 9223372036854775807)), 7]"
@@ -1209,6 +1259,8 @@ gesBlock: case
 id: literal-invalid-underscore-name-1
 kind: valueApi
 level: atomic
+requires:
+  optional: [literal-parsing]
 valueApi:
   literal:
     text: ":Handler(Unit__Fire(value))"
@@ -1236,6 +1288,8 @@ gesBlock: case
 id: literal-invalid-underscore-name-2
 kind: valueApi
 level: atomic
+requires:
+  optional: [literal-parsing]
 valueApi:
   literal:
     text: ":Handler(Unit__Fire(value))"
@@ -1263,6 +1317,8 @@ gesBlock: case
 id: literal-invalid-underscore-name-3
 kind: valueApi
 level: atomic
+requires:
+  optional: [literal-parsing]
 valueApi:
   literal:
     text: ":Message(Unit_1())"
@@ -1290,6 +1346,8 @@ gesBlock: case
 id: literal-invalid-underscore-name-4
 kind: valueApi
 level: atomic
+requires:
+  optional: [literal-parsing]
 valueApi:
   literal:
     text: ":Record(\"Unit__Weapon\", [a: 1])"
@@ -1317,6 +1375,8 @@ gesBlock: case
 id: literal-invalid-underscore-record-lenient
 kind: valueApi
 level: atomic
+requires:
+  optional: [literal-parsing]
 valueApi:
   literal:
     text: ":Record(\"Unit__Weapon\", [a: 1])"
@@ -1344,6 +1404,8 @@ gesBlock: case
 id: literal-spatial-gap-lenient
 kind: valueApi
 level: atomic
+requires:
+  optional: [literal-parsing]
 valueApi:
   literal:
     text: ":Vector(x: 1, z: 2)"
@@ -1371,6 +1433,8 @@ gesBlock: case
 id: literal-spatial-gap-strict
 kind: valueApi
 level: atomic
+requires:
+  optional: [literal-parsing]
 valueApi:
   literal:
     text: ":Vector(x: 1, z: 2)"
@@ -1398,6 +1462,8 @@ gesBlock: case
 id: literal-spatial-boolean-lenient
 kind: valueApi
 level: atomic
+requires:
+  optional: [literal-parsing]
 valueApi:
   literal:
     text: ":Vector(true, false, true)"
@@ -1425,6 +1491,8 @@ gesBlock: case
 id: literal-spatial-boolean-strict
 kind: valueApi
 level: atomic
+requires:
+  optional: [literal-parsing]
 valueApi:
   literal:
     text: ":Vector(true, false, true)"
@@ -1905,6 +1973,8 @@ gesBlock: case
 id: access-external
 kind: valueApi
 level: atomic
+requires:
+  optional: [external-values]
 valueApi:
   access:
     external: counting
@@ -1938,6 +2008,8 @@ gesBlock: case
 id: access-external-read-field
 kind: valueApi
 level: atomic
+requires:
+  optional: [external-values]
 valueApi:
   access:
     external: counting
@@ -1969,6 +2041,8 @@ gesBlock: case
 id: access-external-materialized
 kind: valueApi
 level: atomic
+requires:
+  optional: [external-values]
 valueApi:
   access:
     external: counting
@@ -2065,6 +2139,8 @@ gesBlock: case
 id: access-external-declared-type
 kind: valueApi
 level: atomic
+requires:
+  optional: [external-values]
 valueApi:
   access:
     external: typed
@@ -2097,6 +2173,8 @@ gesBlock: case
 id: access-external-getter-failure
 kind: valueApi
 level: atomic
+requires:
+  optional: [external-values]
 valueApi:
   access:
     external: failing
@@ -2132,6 +2210,8 @@ gesBlock: case
 id: access-external-getter-fault
 kind: valueApi
 level: atomic
+requires:
+  optional: [external-values]
 valueApi:
   access:
     external: faulting
@@ -2167,6 +2247,8 @@ gesBlock: case
 id: access-external-first-declared-failure
 kind: valueApi
 level: atomic
+requires:
+  optional: [external-values]
 valueApi:
   access:
     external: ordered
@@ -2200,6 +2282,8 @@ gesBlock: case
 id: access-external-absent-field
 kind: valueApi
 level: atomic
+requires:
+  optional: [external-values]
 valueApi:
   access:
     external: sparse
@@ -2234,6 +2318,8 @@ gesBlock: case
 id: access-external-length-runs-no-getter
 kind: valueApi
 level: atomic
+requires:
+  optional: [external-values]
 valueApi:
   access:
     external: failing
@@ -2261,6 +2347,8 @@ gesBlock: case
 id: access-external-json
 kind: valueApi
 level: atomic
+requires:
+  optional: [external-values]
 valueApi:
   access:
     external: counting
@@ -2289,6 +2377,8 @@ gesBlock: case
 id: access-external-json-getter-failure
 kind: valueApi
 level: atomic
+requires:
+  optional: [external-values]
 valueApi:
   access:
     external: failing
@@ -2317,6 +2407,8 @@ gesBlock: case
 id: access-external-json-getter-fault
 kind: valueApi
 level: atomic
+requires:
+  optional: [external-values]
 valueApi:
   access:
     external: faulting
@@ -2345,6 +2437,8 @@ gesBlock: case
 id: access-external-message-json-getter-failure
 kind: valueApi
 level: atomic
+requires:
+  optional: [external-values]
 valueApi:
   access:
     external: failing
@@ -2373,6 +2467,8 @@ gesBlock: case
 id: access-external-message-json-getter-fault
 kind: valueApi
 level: atomic
+requires:
+  optional: [external-values]
 valueApi:
   access:
     external: faulting

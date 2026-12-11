@@ -1,0 +1,12 @@
+{
+  "name": "@gameeventscript/runtime",
+  "version": "0.0.0",
+  "private": true,
+  "description": "GameEventScript values and message/value JSON V1 for browser and Node clients.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20"
+  }
+}

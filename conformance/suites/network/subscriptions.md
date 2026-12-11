@@ -146,7 +146,7 @@ network:
     - "client storeChange created fleet.gamma"
     - "client cacheAdded fleet.gamma"
     - "client cacheChanged fleet.beta"
-    - "client cacheRemoved fleet.alpha"
+    - "client cacheRemoved fleet.alpha missing"
     - "client cache Unit 2"
     - "client entry fleet.beta 855c036caaad838cf96f19718633cf27286f85a96e7e3f3bb1a9b901804ff7ec {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"5\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"bravo\"}}],\"name\":\"Composition\",\"type\":\"Record\"},\"version\":1}"
     - "client entry fleet.gamma 140adaef96bfb5eb60c1f58d718fb3e21f7ea67fe3e7cd309f0bc634c33bb0b9 {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"5\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"gamma\"}}],\"name\":\"Composition\",\"type\":\"Record\"},\"version\":1}"
@@ -252,7 +252,7 @@ network:
     - "server storeChanged"
     - "client store 1"
     - "client storeChange removed fleet.alpha"
-    - "client cacheRemoved fleet.alpha"
+    - "client cacheRemoved fleet.alpha notVisible"
     - "client cache Unit 0"
 ```
 

@@ -547,6 +547,16 @@ internal static class NetworkApiObservations
         foreach (var handle in handles) trace.Add($"{name} {label} {Key(handle.Id)}{(handle.HasPart ? " " + Key(handle.Part) : "")}");
     }
 
+    // Traces the removed entries of a store updated event with their reasons, or the evicted ones without.
+    private static void CacheTrace(List<string> trace, string name, string label, IReadOnlyList<GesStoreRemoval> removals, bool reasons)
+    {
+        foreach (var removal in removals)
+        {
+            var handle = removal.Handle;
+            trace.Add($"{name} {label} {Key(handle.Id)}{(handle.HasPart ? " " + Key(handle.Part) : "")}{(reasons ? " " + Camel(removal.Reason.ToString()) : "")}");
+        }
+    }
+
     private static void Drain(GesNetworkConnection connection, string name, List<string> trace, Dictionary<string, GesChangeRequest> requests,
         Dictionary<string, GesCompensationRequest> compensations)
     {
@@ -584,8 +594,8 @@ internal static class NetworkApiObservations
                         trace.Add($"{name} storeChange {Camel(change.Kind.ToString())} {Key(change.Handle.Id)}{(change.Handle.HasPart ? " " + Key(change.Handle.Part) : "")}");
                     CacheTrace(trace, name, "cacheAdded", next.Added);
                     CacheTrace(trace, name, "cacheChanged", next.Changed);
-                    CacheTrace(trace, name, "cacheRemoved", next.Removed);
-                    CacheTrace(trace, name, "cacheEvicted", next.Evicted);
+                    CacheTrace(trace, name, "cacheRemoved", next.Removed, true);
+                    CacheTrace(trace, name, "cacheEvicted", next.Evicted, false);
                     break;
                 case GesNetworkEventKind.SubscriptionRefused:
                     trace.Add($"{name} subscriptionRefused {next.Route} {TargetText(next.Subscription!)} {Camel(next.Refusal.ToString())}");

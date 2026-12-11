@@ -438,14 +438,14 @@ extension GesNetworkConnection {
 
         var removes: [String] = []
         var removedIds = Set<GesNetworkStoreLink.Key>()
-        var removed: [GesHandle] = []
+        var removed: [GesStoreRemoval] = []
         link.misses.removeAll(keepingCapacity: true)
         for change in storeChanges {
             if change.kind == .removed {
                 let id = GesStore.entryId(change.baseline!.identity)
                 if removedIds.insert(.init(id)).inserted {
                     removes.append(id)
-                    removed.append(change.baseline!.identity)
+                    removed.append(GesStoreRemoval(handle: change.baseline!.identity, reason: .unlisted))
                 }
             } else {
                 Self.addMiss(link, change.current!.identity)
@@ -456,7 +456,7 @@ extension GesNetworkConnection {
         if requestEntries(index, link, false) != .queued { return fail(GesNetworkCodes.queueFull) }
         if !removes.isEmpty && !applyCache(link, [], removes) { return false }
         if removes.isEmpty && requested > 0 { return true }
-        removed.sort { GesEntryDelta.compare($0, $1) < 0 }
+        removed.sort { GesEntryDelta.compare($0.handle, $1.handle) < 0 }
         return addStoreUpdated(index, [], [], [], removed)
     }
 
@@ -473,7 +473,7 @@ extension GesNetworkConnection {
     final class ReceivedEntries {
         var puts: [GesStoreEntry?] = []
         var putIndex: [GesNetworkStoreLink.Key: Int] = [:]
-        var removes: [GesNetworkStoreLink.Key: GesHandle] = [:]
+        var removes: [GesNetworkStoreLink.Key: GesStoreRemoval] = [:]
         var arrived = false
     }
 
@@ -495,7 +495,7 @@ extension GesNetworkConnection {
                 if received.putIndex[id] == nil && (received.removes[id] != nil || link.cache[text] == nil) { Self.addMiss(link, entry.identity) }
             case .removed, .missing, .notVisible:
                 if let position = received.putIndex.removeValue(forKey: id) { received.puts[position] = nil }
-                received.removes[id] = entry.identity
+                received.removes[id] = GesStoreRemoval(handle: entry.identity, reason: entry.form == .missing ? .missing : entry.form == .notVisible ? .notVisible : .removed)
                 link.forgotten.remove(id)
             case .full, .delta:
                 let baseline: [UInt8]?
@@ -541,7 +541,7 @@ extension GesNetworkConnection {
         var changes: [GesHandleChange] = []
         var added: [GesHandle] = []
         var changed: [GesHandle] = []
-        var removed: [GesHandle] = []
+        var removed: [GesStoreRemoval] = []
         for put in entries {
             let cached = link.cache[put.id]
             let identity = put.handle.withView(.nothing, "")
@@ -554,20 +554,20 @@ extension GesNetworkConnection {
                 changes.append(GesHandleChange(kind: cached == nil ? .created : .changed, handle: identity))
             }
         }
-        for (id, identity) in received.removes where link.cache[id.text] != nil {
-            removed.append(identity)
-            if pushed { changes.append(GesHandleChange(kind: .removed, handle: identity)) }
+        for (id, removal) in received.removes where link.cache[id.text] != nil {
+            removed.append(removal)
+            if pushed { changes.append(GesHandleChange(kind: .removed, handle: removal.handle)) }
         }
         changes.sort { GesEntryDelta.compare($0.handle, $1.handle) < 0 }
         added.sort { GesEntryDelta.compare($0, $1) < 0 }
         changed.sort { GesEntryDelta.compare($0, $1) < 0 }
-        removed.sort { GesEntryDelta.compare($0, $1) < 0 }
+        removed.sort { GesEntryDelta.compare($0.handle, $1.handle) < 0 }
         return applyCache(link, entries, received.removes.keys.map(\.text)) && addStoreUpdated(index, changes, added, changed, removed)
     }
 
     // Reports a receiver store's update with the changes its watchers hear and the cache view
     // (specs/Network.md#cache-updates), whose evicted entries the last apply left in storeEvicted.
-    func addStoreUpdated(_ index: Int, _ changes: [GesHandleChange], _ added: [GesHandle], _ changed: [GesHandle], _ removed: [GesHandle]) -> Bool {
+    func addStoreUpdated(_ index: Int, _ changes: [GesHandleChange], _ added: [GesHandle], _ changed: [GesHandle], _ removed: [GesStoreRemoval]) -> Bool {
         let empty = changes.isEmpty && added.isEmpty && changed.isEmpty && removed.isEmpty && storeEvicted.isEmpty
         let update = empty ? nil : GesNetworkStoreUpdate(changes, added, changed, removed, storeEvicted)
         storeEvicted.removeAll(keepingCapacity: true)
@@ -674,7 +674,7 @@ extension GesNetworkConnection {
 
             if evicted.isEmpty { continue }
             storeIdentities.sort()
-            let identities = storeIdentities
+            let identities = storeIdentities.map { GesStoreRemoval(handle: $0, reason: .evicted) }
             if !writeForget(index, link) { return false }
             var bytes: Int64 = 0
             for id in evicted {

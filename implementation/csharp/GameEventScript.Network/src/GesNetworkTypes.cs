@@ -243,8 +243,8 @@ public readonly ref struct GesNetworkEvent
         Changes = update?.Changes ?? Array.Empty<GesHandleChange>();
         Added = update?.Added ?? Array.Empty<GesHandle>();
         Changed = update?.Changed ?? Array.Empty<GesHandle>();
-        Removed = update?.Removed ?? Array.Empty<GesHandle>();
-        Evicted = update?.Evicted ?? Array.Empty<GesHandle>();
+        Removed = update?.Removed ?? Array.Empty<GesStoreRemoval>();
+        Evicted = update?.Evicted ?? Array.Empty<GesStoreRemoval>();
         Conflicts = conflicts;
         CompensationRequest = compensationRequest;
         TickNumber = tickNumber;
@@ -358,16 +358,19 @@ public readonly ref struct GesNetworkEvent
     public IReadOnlyList<GesHandle> Changed { get; }
 
     /// <summary>
-    /// Gets the identities the owner removed from a <see cref="GesNetworkEventKind.StoreUpdated"/> event's cache, in handle
-    /// order: removed, missing or no longer visible entries and entries an index no longer lists. Empty for other events.
+    /// Gets the entries the owner removed from a <see cref="GesNetworkEventKind.StoreUpdated"/> event's cache, in handle
+    /// order, each with its reason: <see cref="GesStoreRemovalReason.Missing"/>, <see cref="GesStoreRemovalReason.NotVisible"/>
+    /// or <see cref="GesStoreRemovalReason.Removed"/> as the owner answered or pushed it, or
+    /// <see cref="GesStoreRemovalReason.Unlisted"/> for an entry an index no longer lists. Empty for other events.
     /// </summary>
-    public IReadOnlyList<GesHandle> Removed { get; }
+    public IReadOnlyList<GesStoreRemoval> Removed { get; }
 
     /// <summary>
-    /// Gets the identities this side evicted from a <see cref="GesNetworkEventKind.StoreUpdated"/> event's cache, in
-    /// handle order (specs/Network.md#cache-eviction). Empty for other events.
+    /// Gets the entries this side evicted from a <see cref="GesNetworkEventKind.StoreUpdated"/> event's cache, in handle
+    /// order (specs/Network.md#cache-eviction), each with the reason <see cref="GesStoreRemovalReason.Evicted"/>. Empty for
+    /// other events.
     /// </summary>
-    public IReadOnlyList<GesHandle> Evicted { get; }
+    public IReadOnlyList<GesStoreRemoval> Evicted { get; }
 }
 
 // The changes of a store updated event: the watchers' changes and the cache view.
@@ -375,8 +378,8 @@ internal sealed class GesNetworkStoreUpdate(
     GesHandleChange[] changes,
     GesHandle[] added,
     GesHandle[] changed,
-    GesHandle[] removed,
-    GesHandle[] evicted)
+    GesStoreRemoval[] removed,
+    GesStoreRemoval[] evicted)
 {
     internal GesHandleChange[] Changes { get; } = changes;
 
@@ -384,9 +387,56 @@ internal sealed class GesNetworkStoreUpdate(
 
     internal GesHandle[] Changed { get; } = changed;
 
-    internal GesHandle[] Removed { get; } = removed;
+    internal GesStoreRemoval[] Removed { get; } = removed;
 
-    internal GesHandle[] Evicted { get; } = evicted;
+    internal GesStoreRemoval[] Evicted { get; } = evicted;
+}
+
+/// <summary>
+/// Why a receiver's cache does not hold an entry (specs/Network.md#cache-updates): the owner's answer, an index that no
+/// longer lists it, or this side's eviction.
+/// </summary>
+public enum GesStoreRemovalReason
+{
+    /// <summary>The owner answered or pushed <c>missing</c>: it has no such object, as for an object it deleted.</summary>
+    Missing,
+
+    /// <summary>
+    /// The owner answered or pushed <c>notVisible</c>: the object exists, but the owner does not show it to this side, or
+    /// it left a filtered projection.
+    /// </summary>
+    NotVisible,
+
+    /// <summary>The owner answered or pushed the entry form <c>removed</c>: the object left the listed set.</summary>
+    Removed,
+
+    /// <summary>
+    /// An index no longer lists the entry; it leaves out missing and invisible objects alike, so it does not tell which.
+    /// </summary>
+    Unlisted,
+
+    /// <summary>This side evicted the entry to make room (specs/Network.md#cache-eviction); the owner may still have it.</summary>
+    Evicted,
+}
+
+/// <summary>One entry a receiver's cache dropped, with the reason it dropped it.</summary>
+public readonly struct GesStoreRemoval
+{
+    /// <summary>Creates a removal.</summary>
+    /// <param name="handle">The entry's identity, without version, ref or projection.</param>
+    /// <param name="reason">Why the cache dropped it.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="handle"/> is <see langword="null"/>.</exception>
+    public GesStoreRemoval(GesHandle handle, GesStoreRemovalReason reason)
+    {
+        Handle = handle ?? throw new ArgumentNullException(nameof(handle));
+        Reason = reason;
+    }
+
+    /// <summary>Gets the entry's identity.</summary>
+    public GesHandle Handle { get; }
+
+    /// <summary>Gets why the cache dropped the entry.</summary>
+    public GesStoreRemovalReason Reason { get; }
 }
 
 /// <summary>The limits and transport of one connection. Values are checked when a connection is created.</summary>

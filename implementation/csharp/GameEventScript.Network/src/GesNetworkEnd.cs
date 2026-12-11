@@ -270,16 +270,16 @@ public readonly ref struct GesNetworkEndEvent
     public IReadOnlyList<GesHandle> Changed { get; }
 
     /// <summary>
-    /// Gets the identities the owner removed from a <see cref="GesNetworkEndEventKind.StoreUpdated"/> event's cache, in
-    /// handle order; empty for other events.
+    /// Gets the entries the owner removed from a <see cref="GesNetworkEndEventKind.StoreUpdated"/> event's cache, in handle
+    /// order, each with its reason (<see cref="GesNetworkEvent.Removed"/>); empty for other events.
     /// </summary>
-    public IReadOnlyList<GesHandle> Removed { get; }
+    public IReadOnlyList<GesStoreRemoval> Removed { get; }
 
     /// <summary>
-    /// Gets the identities this side evicted from a <see cref="GesNetworkEndEventKind.StoreUpdated"/> event's cache, in
-    /// handle order; empty for other events.
+    /// Gets the entries this side evicted from a <see cref="GesNetworkEndEventKind.StoreUpdated"/> event's cache, in handle
+    /// order, each with the reason <see cref="GesStoreRemovalReason.Evicted"/>; empty for other events.
     /// </summary>
-    public IReadOnlyList<GesHandle> Evicted { get; }
+    public IReadOnlyList<GesStoreRemoval> Evicted { get; }
 }
 
 /// <summary>Receives the events of an end during its poll.</summary>

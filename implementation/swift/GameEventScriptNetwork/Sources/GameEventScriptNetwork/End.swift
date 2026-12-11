@@ -155,12 +155,12 @@ public struct GesNetworkEndEvent {
     /// The identities a `GesNetworkEndEventKind.storeUpdated` event's cache now holds at another content hash, in handle
     /// order; empty for other events.
     public let changed: [GesHandle]
-    /// The identities the owner removed from a `GesNetworkEndEventKind.storeUpdated` event's cache, in handle order; empty
-    /// for other events.
-    public let removed: [GesHandle]
-    /// The identities this side evicted from a `GesNetworkEndEventKind.storeUpdated` event's cache, in handle order; empty
-    /// for other events.
-    public let evicted: [GesHandle]
+    /// The entries the owner removed from a `GesNetworkEndEventKind.storeUpdated` event's cache, in handle order, each with
+    /// its reason (`GesNetworkEvent.removed`); empty for other events.
+    public let removed: [GesStoreRemoval]
+    /// The entries this side evicted from a `GesNetworkEndEventKind.storeUpdated` event's cache, in handle order, each with
+    /// the reason `GesStoreRemovalReason.evicted`; empty for other events.
+    public let evicted: [GesStoreRemoval]
 
     init(_ kind: GesNetworkEndEventKind, client: Int, source: GesNetworkEvent, security: GesNetworkSecurity) {
         self.kind = kind

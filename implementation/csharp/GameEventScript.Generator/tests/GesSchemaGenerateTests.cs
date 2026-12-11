@@ -159,7 +159,7 @@ public sealed class GesSchemaGenerateTests
         var csharp = Generate(owned, "Game", GesSchemaLanguage.CSharp);
         string[] members =
         [
-            "void OnStoreUpdated(int store, IReadOnlyList<GesHandle> added, IReadOnlyList<GesHandle> changed, IReadOnlyList<GesHandle> removed, IReadOnlyList<GesHandle> evicted)",
+            "void OnStoreUpdated(int store, IReadOnlyList<GesHandle> added, IReadOnlyList<GesHandle> changed, IReadOnlyList<GesStoreRemoval> removed, IReadOnlyList<GesStoreRemoval> evicted)",
             "void OnChangeRequested(", "void OnCompensationRequested(", "void OnChangeAnswered(long transaction", "void OnCompensationAnswered(long transaction",
         ];
         foreach (var member in members)

@@ -41,7 +41,7 @@ public sealed partial class GesNetworkConnection
     private readonly List<GesEntryChange> _storeChanges = [];
 
     // The entries of the applied store that the last apply evicted, in identity order, for its update event.
-    private readonly List<GesHandle> _storeEvicted = [];
+    private readonly List<GesStoreRemoval> _storeEvicted = [];
     private readonly List<GesHandle> _storeIdentities = [];
     private int _storeCount;
 
@@ -552,19 +552,19 @@ public sealed partial class GesNetworkConnection
         link.IndexItems.Clear();
 
         var removes = new HashSet<string>(StringComparer.Ordinal);
-        List<GesHandle>? removed = null;
+        List<GesStoreRemoval>? removed = null;
         link.Misses.Clear();
         foreach (var change in _storeChanges)
         {
             if (change.Kind != GesEntryChangeKind.Removed) AddMiss(link, change.Current.Identity);
-            else if (removes.Add(GesStore.EntryId(change.Baseline.Identity))) (removed ??= []).Add(change.Baseline.Identity);
+            else if (removes.Add(GesStore.EntryId(change.Baseline.Identity))) (removed ??= []).Add(new GesStoreRemoval(change.Baseline.Identity, GesStoreRemovalReason.Unlisted));
         }
 
         var requested = link.Misses.Count;
         if (RequestEntries(index, link, false) != GesNetworkSendStatus.Queued) return Fail(GesNetworkCodes.QueueFull);
         if (removes.Count > 0 && !ApplyCache(link, [], removes)) return false;
         if (removes.Count == 0 && requested > 0) return true;
-        removed?.Sort(static (left, right) => left.CompareTo(right));
+        removed?.Sort(static (left, right) => left.Handle.CompareTo(right.Handle));
         return AddStoreUpdated(index, null, null, null, removed);
     }
 
@@ -582,7 +582,7 @@ public sealed partial class GesNetworkConnection
     {
         internal Dictionary<string, GesStoreEntry> Puts { get; } = new(StringComparer.Ordinal);
 
-        internal Dictionary<string, GesHandle> Removes { get; } = new(StringComparer.Ordinal);
+        internal Dictionary<string, GesStoreRemoval> Removes { get; } = new(StringComparer.Ordinal);
 
         internal bool Arrived { get; set; }
     }
@@ -609,7 +609,12 @@ public sealed partial class GesNetworkConnection
                     break;
                 case GesEntryForm.Removed or GesEntryForm.Missing or GesEntryForm.NotVisible:
                     puts.Remove(id);
-                    removes[id] = entry.Identity;
+                    removes[id] = new GesStoreRemoval(entry.Identity, entry.Form switch
+                    {
+                        GesEntryForm.Missing => GesStoreRemovalReason.Missing,
+                        GesEntryForm.NotVisible => GesStoreRemovalReason.NotVisible,
+                        _ => GesStoreRemovalReason.Removed,
+                    });
                     link.Forgotten.Remove(id);
                     break;
                 default:
@@ -649,7 +654,7 @@ public sealed partial class GesNetworkConnection
         List<GesHandleChange>? changes = null;
         List<GesHandle>? added = null;
         List<GesHandle>? changed = null;
-        List<GesHandle>? removed = null;
+        List<GesStoreRemoval>? removed = null;
         foreach (var put in received.Puts.Values)
         {
             var cached = link.Cache[put.Id];
@@ -664,19 +669,19 @@ public sealed partial class GesNetworkConnection
         {
             if (link.Cache[pair.Key] is null) continue;
             (removed ??= []).Add(pair.Value);
-            if (pushed) (changes ??= []).Add(new GesHandleChange(GesHandleChangeKind.Removed, pair.Value));
+            if (pushed) (changes ??= []).Add(new GesHandleChange(GesHandleChangeKind.Removed, pair.Value.Handle));
         }
 
         changes?.Sort(static (left, right) => left.Handle.CompareTo(right.Handle));
         added?.Sort(static (left, right) => left.CompareTo(right));
         changed?.Sort(static (left, right) => left.CompareTo(right));
-        removed?.Sort(static (left, right) => left.CompareTo(right));
+        removed?.Sort(static (left, right) => left.Handle.CompareTo(right.Handle));
         return ApplyCache(link, [.. received.Puts.Values], [.. received.Removes.Keys]) && AddStoreUpdated(index, changes, added, changed, removed);
     }
 
     // Reports a receiver store's update with the changes its watchers hear and the cache view
     // (specs/Network.md#cache-updates), whose evicted entries the last apply left in _storeEvicted.
-    private bool AddStoreUpdated(int index, List<GesHandleChange>? changes, List<GesHandle>? added, List<GesHandle>? changed, List<GesHandle>? removed)
+    private bool AddStoreUpdated(int index, List<GesHandleChange>? changes, List<GesHandle>? added, List<GesHandle>? changed, List<GesStoreRemoval>? removed)
     {
         var update = changes is null && added is null && changed is null && removed is null && _storeEvicted.Count == 0
             ? null
@@ -791,7 +796,8 @@ public sealed partial class GesNetworkConnection
 
             if (evicted.Count == 0) continue;
             _storeIdentities.Sort((left, right) => left.CompareTo(right));
-            var identities = _storeIdentities.ToArray();
+            var identities = new GesStoreRemoval[_storeIdentities.Count];
+            for (var position = 0; position < identities.Length; position++) identities[position] = new GesStoreRemoval(_storeIdentities[position], GesStoreRemovalReason.Evicted);
             if (!WriteForget(index, link)) return false;
             var bytes = 0L;
             foreach (var id in evicted)

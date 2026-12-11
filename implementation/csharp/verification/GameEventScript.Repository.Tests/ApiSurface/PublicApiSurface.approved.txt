@@ -2298,9 +2298,9 @@ struct GameEventScript.Network.GesNetworkEndEvent
   property System.Boolean ByPeer { get }
   property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> Added { get }
   property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> Changed { get }
-  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> Evicted { get }
-  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> Removed { get }
   property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandleChange> Changes { get }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Network.GesStoreRemoval> Evicted { get }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Network.GesStoreRemoval> Removed { get }
   property System.Int32 Client { get }
   property System.Int32 Conflicts { get }
   property System.Int32 Route { get }
@@ -2340,9 +2340,9 @@ struct GameEventScript.Network.GesNetworkEvent
   property System.Boolean ByPeer { get }
   property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> Added { get }
   property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> Changed { get }
-  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> Evicted { get }
-  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> Removed { get }
   property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandleChange> Changes { get }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Network.GesStoreRemoval> Evicted { get }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Network.GesStoreRemoval> Removed { get }
   property System.Int32 Conflicts { get }
   property System.Int32 Route { get }
   property System.Int32 TickNumber { get }
@@ -2465,6 +2465,16 @@ enum GameEventScript.Network.GesNetworkTransport
   enum-field Message = 0
   enum-field Stream = 1
   enum-field Datagram = 2
+struct GameEventScript.Network.GesStoreRemoval
+  ctor GesStoreRemoval(GameEventScript.Api.GesHandle handle, GameEventScript.Network.GesStoreRemovalReason reason)
+  property GameEventScript.Api.GesHandle Handle { get }
+  property GameEventScript.Network.GesStoreRemovalReason Reason { get }
+enum GameEventScript.Network.GesStoreRemovalReason
+  enum-field Missing = 0
+  enum-field NotVisible = 1
+  enum-field Removed = 2
+  enum-field Unlisted = 3
+  enum-field Evicted = 4
 interface GameEventScript.Network.IGesNetworkAcceptor
   method GameEventScript.Network.IGesNetworkLink Accept(System.Int64 now)
 interface GameEventScript.Network.IGesNetworkConnector

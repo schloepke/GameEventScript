@@ -11,6 +11,13 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- A store update tells why the cache dropped an entry: the `Removed` and `Evicted` lists of a `StoreUpdated` event (C#
+  `GesNetworkEvent`, `GesNetworkEndEvent`; Swift `removed`, `evicted`; TypeScript `removed`, `evicted` of an `updated`
+  store event) hold `GesStoreRemoval` values with the handle and a `GesStoreRemovalReason`: `missing`, `notVisible` or
+  `removed` as the owner answered or pushed it, `unlisted` for an entry an index no longer lists, and `evicted`. A view
+  can thus show a private object (`notVisible`) differently from a deleted one (`missing`). Breaking: both lists held
+  handles before, and generated `OnStoreUpdated` (Swift `storeUpdated`) passes the removals. No wire change; the
+  conformance trace appends the reason to a `cacheRemoved` line. specs/Network.md#removal-reasons.
 - The generation layout (`ges schema layout`) and the model layout (`--model`) keep the name of a named type of one
   alternative: a field, List element, Map value or union alternative written as `:FieldError`, with
   `type :FieldError as :Text max 128`, adds `"named": "FieldError"` after `kind`, so a data-driven renderer can tell such a

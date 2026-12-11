@@ -665,8 +665,8 @@ function storeLines(name: string, route: number, event: GesStoreEvent): string[]
                 ...event.changes.map((change) => name + " storeChange " + change.kind + " " + identity(change.handle)),
                 ...event.added.map((handle) => name + " cacheAdded " + identity(handle)),
                 ...event.changed.map((handle) => name + " cacheChanged " + identity(handle)),
-                ...event.removed.map((handle) => name + " cacheRemoved " + identity(handle)),
-                ...event.evicted.map((handle) => name + " cacheEvicted " + identity(handle)),
+                ...event.removed.map((removal) => name + " cacheRemoved " + identity(removal.handle) + " " + removal.reason),
+                ...event.evicted.map((removal) => name + " cacheEvicted " + identity(removal.handle)),
             ];
         case "subscriptionRefused": {
             const target = event.target;

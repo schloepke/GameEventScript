@@ -199,16 +199,55 @@ public struct GesNetworkEvent {
     /// The identities a `GesNetworkEventKind.storeUpdated` event's cache held before and now holds at another content hash,
     /// in handle order. Empty for other events.
     public var changed: [GesHandle] = []
-    /// The identities the owner removed from a `GesNetworkEventKind.storeUpdated` event's cache, in handle order: removed,
-    /// missing or no longer visible entries and entries an index no longer lists. Empty for other events.
-    public var removed: [GesHandle] = []
-    /// The identities this side evicted from a `GesNetworkEventKind.storeUpdated` event's cache, in handle order
-    /// (specs/Network.md#cache-eviction). Empty for other events.
-    public var evicted: [GesHandle] = []
+    /// The entries the owner removed from a `GesNetworkEventKind.storeUpdated` event's cache, in handle order, each with its
+    /// reason: `GesStoreRemovalReason.missing`, `.notVisible` or `.removed` as the owner answered or pushed it, or
+    /// `.unlisted` for an entry an index no longer lists. Empty for other events.
+    public var removed: [GesStoreRemoval] = []
+    /// The entries this side evicted from a `GesNetworkEventKind.storeUpdated` event's cache, in handle order
+    /// (specs/Network.md#cache-eviction), each with the reason `GesStoreRemovalReason.evicted`. Empty for other events.
+    public var evicted: [GesStoreRemoval] = []
     /// Why this side closed the connection of a `GesNetworkEventKind.closed` event when an error caused the close, such
     /// as the description of the error an owner's store resolver threw (specs/Network.md#stores). It stays on this side:
     /// the peer receives only `detail`. Empty for other closes and events.
     public var cause = ""
+}
+
+/// Why a receiver's cache does not hold an entry (specs/Network.md#cache-updates): the owner's answer, an index that no
+/// longer lists it, or this side's eviction.
+public enum GesStoreRemovalReason: Sendable, Equatable {
+    /// The owner answered or pushed `missing`: it has no such object, as for an object it deleted.
+    case missing
+
+    /// The owner answered or pushed `notVisible`: the object exists, but the owner does not show it to this side, or it left
+    /// a filtered projection.
+    case notVisible
+
+    /// The owner answered or pushed the entry form `removed`: the object left the listed set.
+    case removed
+
+    /// An index no longer lists the entry; it leaves out missing and invisible objects alike, so it does not tell which.
+    case unlisted
+
+    /// This side evicted the entry to make room (specs/Network.md#cache-eviction); the owner may still have it.
+    case evicted
+}
+
+/// One entry a receiver's cache dropped, with the reason it dropped it.
+public struct GesStoreRemoval: Sendable, Hashable {
+    /// The entry's identity, without version, ref or projection.
+    public let handle: GesHandle
+    /// Why the cache dropped the entry.
+    public let reason: GesStoreRemovalReason
+
+    /// Creates a removal.
+    ///
+    /// - Parameters:
+    ///   - handle: The entry's identity, without version, ref or projection.
+    ///   - reason: Why the cache dropped it.
+    public init(handle: GesHandle, reason: GesStoreRemovalReason) {
+        self.handle = handle
+        self.reason = reason
+    }
 }
 
 /// The limits and timings of a connection. Times are microseconds.

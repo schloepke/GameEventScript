@@ -1604,11 +1604,11 @@ enum GesCSharpEmitter {
         if end.hasStores {
             method(
                 "A store the other side owns changed in this side's receiver store, with its cache view in handle order.",
-                "OnStoreUpdated(\(client)int store, IReadOnlyList<GesHandle> added, IReadOnlyList<GesHandle> changed, IReadOnlyList<GesHandle> removed, IReadOnlyList<GesHandle> evicted)",
+                "OnStoreUpdated(\(client)int store, IReadOnlyList<GesHandle> added, IReadOnlyList<GesHandle> changed, IReadOnlyList<GesStoreRemoval> removed, IReadOnlyList<GesStoreRemoval> evicted)",
                 "/// <param name=\"store\">The store index.</param>",
                 "/// <param name=\"added\">The entries the cache gained.</param>",
                 "/// <param name=\"changed\">The entries the cache holds at another content hash.</param>",
-                "/// <param name=\"removed\">The entries the owner removed from the cache.</param>",
+                "/// <param name=\"removed\">The entries the owner removed from the cache, each with its reason.</param>",
                 "/// <param name=\"evicted\">The entries this side evicted from the cache.</param>"
             )
         }

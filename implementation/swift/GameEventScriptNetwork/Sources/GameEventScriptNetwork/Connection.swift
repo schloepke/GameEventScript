@@ -95,7 +95,7 @@ public final class GesNetworkConnection {
     var storeChanges: [GesEntryChange] = []
     var storeIdentities: [GesHandle] = []
     // The entries of the applied store that the last apply evicted, in identity order, for its update event.
-    var storeEvicted: [GesHandle] = []
+    var storeEvicted: [GesStoreRemoval] = []
     var storeCount = 0
     // While a send queues its companion state, the changes of what the receiver holds, so that a send whose message and
     // frames do not fit the send queue can take them back (sendState).
@@ -981,10 +981,10 @@ final class GesNetworkStoreUpdate {
     let changes: [GesHandleChange]
     let added: [GesHandle]
     let changed: [GesHandle]
-    let removed: [GesHandle]
-    let evicted: [GesHandle]
+    let removed: [GesStoreRemoval]
+    let evicted: [GesStoreRemoval]
 
-    init(_ changes: [GesHandleChange], _ added: [GesHandle], _ changed: [GesHandle], _ removed: [GesHandle], _ evicted: [GesHandle]) {
+    init(_ changes: [GesHandleChange], _ added: [GesHandle], _ changed: [GesHandle], _ removed: [GesStoreRemoval], _ evicted: [GesStoreRemoval]) {
         self.changes = changes
         self.added = added
         self.changed = changed

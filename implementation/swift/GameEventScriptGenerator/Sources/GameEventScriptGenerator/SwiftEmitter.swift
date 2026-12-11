@@ -1445,8 +1445,8 @@ enum GesSwiftEmitter {
         event("A transfer was cancelled, with the route index, the transfer and the cancel code; the session continues.", "transferCancelled(\(client)route: Int, transferId: Int, code: String)")
         if end.hasStores {
             event(
-                "A store the other side owns changed in this side's receiver store, with the store index and its cache view in handle order: the entries the cache gained, holds at another content hash, lost to the owner and evicted.",
-                "storeUpdated(\(client)store: Int, added: [GesHandle], changed: [GesHandle], removed: [GesHandle], evicted: [GesHandle])"
+                "A store the other side owns changed in this side's receiver store, with the store index and its cache view in handle order: the entries the cache gained, holds at another content hash, lost to the owner and evicted, each lost or evicted entry with its reason.",
+                "storeUpdated(\(client)store: Int, added: [GesHandle], changed: [GesHandle], removed: [GesStoreRemoval], evicted: [GesStoreRemoval])"
             )
         }
         if end.requests {

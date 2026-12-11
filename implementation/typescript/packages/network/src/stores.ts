@@ -32,6 +32,7 @@ import {
     type GesChangeOperation,
     type GesStoreChange,
     type GesStoreEvent,
+    type GesStoreRemoval,
     type GesStoreListener,
     type GesStoreSource,
     type GesSubscriptionRefusal,
@@ -268,6 +269,10 @@ function sortHandles(handles: GesHandle[]): GesHandle[] {
     return handles.sort(GesHandle.compare);
 }
 
+function sortRemovals(removals: GesStoreRemoval[]): GesStoreRemoval[] {
+    return removals.sort((left, right) => GesHandle.compare(left.handle, right.handle));
+}
+
 function equalBytes(left: Uint8Array, right: Uint8Array): boolean {
     if (left.length !== right.length) return false;
     for (let index = 0; index < left.length; index++) if (left[index] !== right[index]) return false;
@@ -288,7 +293,7 @@ interface IndexItem {
 // The entries of one entries frame or of the pages of one pushed frame, applied to the cache at once.
 interface Received {
     readonly puts: Map<string, GesStoreEntry>;
-    readonly removes: Map<string, GesHandle>;
+    readonly removes: Map<string, GesStoreRemoval>;
 }
 
 // One store of a connection.
@@ -359,7 +364,7 @@ export class StoreLinks {
     private clock = 0;
     private subscriptionNumber = 0n;
     private pendingSubscribers = 0;
-    private evicted: GesHandle[] = [];
+    private evicted: GesStoreRemoval[] = [];
     private readonly frame = new Writer();
     private readonly body = new Writer();
     private readonly entry = new Writer();
@@ -726,7 +731,7 @@ export class StoreLinks {
         const items = link.indexItems;
         link.indexItems = [];
         const removes = new Set<string>();
-        const removed: GesHandle[] = [];
+        const removed: GesStoreRemoval[] = [];
         link.misses = [];
         link.missIds.clear();
         let left = 0;
@@ -737,7 +742,7 @@ export class StoreLinks {
                 const gone = cached[left++]!;
                 if (!removes.has(gone.id)) {
                     removes.add(gone.id);
-                    removed.push(gone.identity);
+                    removed.push({ handle: gone.identity, reason: "unlisted" });
                 }
             } else if (order > 0) this.addMiss(link, items[right++]!.identity);
             else {
@@ -750,7 +755,7 @@ export class StoreLinks {
         if (this.requestEntries(index, link, false) !== "queued") return this.fail(GesNetworkCodes.queueFull);
         if (removes.size > 0 && !this.applyCache(link, [], removes)) return false;
         if (removes.size === 0 && requested > 0) return true;
-        return this.storeUpdated(index, [], [], [], sortHandles(removed));
+        return this.storeUpdated(index, [], [], [], sortRemovals(removed));
     }
 
     private receiveEntries(index: number, link: Link, message: Uint8Array): boolean {
@@ -779,7 +784,7 @@ export class StoreLinks {
             }
             if (form > unchangedForm) {
                 puts.delete(id);
-                removes.set(id, identity);
+                removes.set(id, { handle: identity, reason: form === missingForm ? "missing" : form > missingForm ? "notVisible" : "removed" });
                 link.forgotten.delete(id);
                 continue;
             }
@@ -821,7 +826,7 @@ export class StoreLinks {
         const changes: GesStoreChange[] = [];
         const added: GesHandle[] = [];
         const changed: GesHandle[] = [];
-        const removed: GesHandle[] = [];
+        const removed: GesStoreRemoval[] = [];
         for (const put of received.puts.values()) {
             const cached = link.byId.get(put.id);
             const identity = put.handle.identity;
@@ -831,19 +836,19 @@ export class StoreLinks {
             if (cached !== undefined ? differs && (pushed || !this.unanswered(link, identity)) : pushed)
                 changes.push({ kind: cached === undefined ? "created" : "changed", handle: identity });
         }
-        for (const [id, handle] of received.removes) {
+        for (const [id, removal] of received.removes) {
             if (!link.byId.has(id)) continue;
-            removed.push(handle);
-            if (pushed) changes.push({ kind: "removed", handle });
+            removed.push(removal);
+            if (pushed) changes.push({ kind: "removed", handle: removal.handle });
         }
         changes.sort((left, right) => GesHandle.compare(left.handle, right.handle));
         return (
             this.applyCache(link, [...received.puts.values()], new Set(received.removes.keys())) &&
-            this.storeUpdated(index, changes, sortHandles(added), sortHandles(changed), sortHandles(removed))
+            this.storeUpdated(index, changes, sortHandles(added), sortHandles(changed), sortRemovals(removed))
         );
     }
 
-    private storeUpdated(index: number, changes: GesStoreChange[], added: GesHandle[], changed: GesHandle[], removed: GesHandle[]): boolean {
+    private storeUpdated(index: number, changes: GesStoreChange[], added: GesHandle[], changed: GesHandle[], removed: GesStoreRemoval[]): boolean {
         const evicted = this.evicted;
         this.evicted = [];
         return this.event("storeUpdated", index, { kind: "updated", typeName: this.links[index]!.type.name, changes, added, changed, removed, evicted });
@@ -920,8 +925,9 @@ export class StoreLinks {
             this.storeBytes -= bytes;
             link.bytes -= bytes;
             link.apply([], evicted);
-            if (link === current) this.evicted.push(...identities);
-            else if (!this.connection.reserve("storeUpdated", index, { kind: "updated", typeName: link.type.name, changes: [], added: [], changed: [], removed: [], evicted: identities }))
+            const removals = identities.map((handle): GesStoreRemoval => ({ handle, reason: "evicted" }));
+            if (link === current) this.evicted.push(...removals);
+            else if (!this.connection.reserve("storeUpdated", index, { kind: "updated", typeName: link.type.name, changes: [], added: [], changed: [], removed: [], evicted: removals }))
                 return false;
         }
         return true;

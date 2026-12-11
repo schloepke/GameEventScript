@@ -134,8 +134,10 @@ internal sealed class NetworkStoreSteps(GesNetworkConnection connection, GesSche
             case GesNetworkEventKind.StoreUpdated:
                 trace.Add($"{name} store {next.Route}");
                 foreach (var change in next.Changes) trace.Add($"{name} storeChange {Camel(change.Kind.ToString())} {Identity(change.Handle)}");
-                foreach (var (label, handles) in new[] { ("cacheAdded", next.Added), ("cacheChanged", next.Changed), ("cacheRemoved", next.Removed), ("cacheEvicted", next.Evicted) })
+                foreach (var (label, handles) in new[] { ("cacheAdded", next.Added), ("cacheChanged", next.Changed) })
                     foreach (var handle in handles) trace.Add($"{name} {label} {Identity(handle)}");
+                foreach (var removal in next.Removed) trace.Add($"{name} cacheRemoved {Identity(removal.Handle)} {Camel(removal.Reason.ToString())}");
+                foreach (var removal in next.Evicted) trace.Add($"{name} cacheEvicted {Identity(removal.Handle)}");
                 break;
             case GesNetworkEventKind.SubscriptionRefused:
                 trace.Add($"{name} subscriptionRefused {next.Route} {TargetText(next.Subscription!)} {Camel(next.Refusal.ToString())}");

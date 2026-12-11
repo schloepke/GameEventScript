@@ -48,7 +48,25 @@ export function sameKey(left: GesValue, right: GesValue): boolean {
     return left.integerValue !== undefined ? left.integerValue === right.integerValue : left.textValue !== undefined && left.textValue === right.textValue;
 }
 
-/** How an entry changed for the watchers of a store: a pushed state creates, changes and removes entries. */
+/**
+ * Why the client's cache does not hold an entry (specs/Network.md#cache-updates), as C# GesStoreRemovalReason:
+ * `missing`, `notVisible` or `removed` as the owner answered or pushed it, `unlisted` when an index no longer lists it,
+ * which does not tell which of these, and `evicted` when this side made room.
+ */
+export type GesStoreRemovalReason = "missing" | "notVisible" | "removed" | "unlisted" | "evicted";
+
+/** One entry the client's cache dropped, with its reason, as C# GesStoreRemoval. */
+export interface GesStoreRemoval {
+    /** The entry's identity. */
+    readonly handle: GesHandle;
+    /** Why the cache dropped it. */
+    readonly reason: GesStoreRemovalReason;
+}
+
+/**
+ * How an entry changed for the watchers of a store: a pushed state creates, changes and removes entries. The reason of
+ * a removal stands in the `removed` list of the same `updated` event.
+ */
 export interface GesStoreChange {
     /** What happened to the entry. */
     readonly kind: "created" | "changed" | "removed";
@@ -195,7 +213,7 @@ export const transactionReasons: readonly GesTransactionReason[] = [
  * - `updated`: entries arrived, changed or left the cache. `changes` are what the watchers of the store hear: a pushed
  *   state creates, changes and removes entries, other arrivals only change entries held at another content hash that
  *   no unanswered subscription covers. `added`, `changed`, `removed` and `evicted` are the cache view, each sorted by
- *   handle.
+ *   handle; each entry of `removed` and `evicted` carries its {@link GesStoreRemovalReason}.
  * - `changeAnswered`: the owner's answer to a change request, `none` when it applied.
  * - `compensationAnswered`: the owner's answer to a compensation, `none` when it compensated.
  * - `subscriptionRefused`: the owner, or this side's cache limit, ended a subscription.
@@ -207,8 +225,8 @@ export type GesStoreEvent =
           readonly changes: readonly GesStoreChange[];
           readonly added: readonly GesHandle[];
           readonly changed: readonly GesHandle[];
-          readonly removed: readonly GesHandle[];
-          readonly evicted: readonly GesHandle[];
+          readonly removed: readonly GesStoreRemoval[];
+          readonly evicted: readonly GesStoreRemoval[];
       }
     | { readonly kind: "changeAnswered"; readonly typeName: string; readonly transaction: bigint; readonly reason: GesTransactionReason; readonly detail: string; readonly conflicts: number }
     | { readonly kind: "compensationAnswered"; readonly typeName: string; readonly transaction: bigint; readonly reason: GesTransactionReason }

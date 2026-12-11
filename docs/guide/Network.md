@@ -655,6 +655,15 @@ The event also tells what changed in the cache: `Added` lists the entries it gai
 it now holds at another content hash, `Removed` those the owner removed and `Evicted` those the client dropped to stay
 within its byte limit, each in handle order. A typed end passes the four lists to `OnStoreUpdated`.
 
+Each removed or evicted entry is a `GesStoreRemoval` with its `Handle` and a `Reason`, so a view can tell a private
+object from a deleted one ([removal reasons](../../specs/Network.md#removal-reasons)): `Missing`, `NotVisible` or
+`Removed` as the owner answered or pushed it, `Unlisted` when an index no longer lists it, and `Evicted`:
+
+```csharp
+foreach (var removal in networkEvent.Removed)
+    view.Hide(removal.Handle, removal.Reason == GesStoreRemovalReason.NotVisible ? "This profile is private." : "Deleted.");
+```
+
 To let scripts read the cache, register the connection's resolver with the client's host. It answers from the cache;
 a handle the cache lacks reads as missing at first and is requested, so a later read finds it:
 

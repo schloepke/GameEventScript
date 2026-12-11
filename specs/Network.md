@@ -539,11 +539,29 @@ tell what the cache holds now against what it held before.
 | `removed` | entries the cache held that the owner answered or pushed `missing`, `notVisible` or `removed`, or that an index no longer lists |
 | `evicted` | entries this side [evicted](#cache-eviction) to make room |
 
+Each entry of `removed` and `evicted` carries its *removal reason*, so a view can tell a private object from a deleted one.
+
 An entry arriving with the content hash the cache holds is in no list. The view is net: an identity stands in at most
 one list of an event, because an apply never evicts the entries it puts or removes. An eviction reports its entries only
 in `evicted`: in the event of the apply that needed the room for entries of the same store, and in an event of its own
 for each other store. The cache view is independent of the *changes* the cache watchers hear (below), which leave out
 what a fill brings for the first time and what an eviction drops.
+
+##### Removal reasons
+
+> **Since: Unreleased**
+
+| Reason | List | The cache dropped the entry because |
+|---|---|---|
+| `missing` | `removed` | the owner answered or pushed `missing`: it has no such object, as for an object it deleted |
+| `notVisible` | `removed` | the owner answered or pushed `notVisible`: the object exists, but the owner does not show it to this side, or it left a [filtered projection](Schemas.md#filtered-projections) |
+| `removed` | `removed` | the owner answered or pushed the [entry form](Schemas.md#entry-deltas) `removed`: the object left the listed set |
+| `unlisted` | `removed` | an index no longer lists it; an index leaves out missing and invisible objects alike and does not tell which |
+| `evicted` | `evicted` | this side evicted it; the owner may still have the object |
+
+The reason is the last marker of the entry in the frame, or the pages of one pushed frame, that removed it. It needs no
+wire data of its own: the markers and the index already carry it. The changes the cache watchers hear keep their
+`removed` kind; the reason of a pushed removal stands in the event's `removed` list.
 
 #### Cache eviction
 

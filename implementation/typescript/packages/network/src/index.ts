@@ -34,6 +34,8 @@ export {
     type GesStoreChange,
     type GesStoreEvent,
     type GesStoreListener,
+    type GesStoreRemoval,
+    type GesStoreRemovalReason,
     type GesStoreSource,
     type GesSubscriptionRefusal,
     type GesTransactionReason,

@@ -22,7 +22,8 @@ and [store frames](../../../specs/Network.md#store-frames) with the [entry delta
 they carry. Traces follow the [session suite](sessions.md); a store adds `<side> store <index>` for an updated store,
 followed by `<side> storeChange changed <id>[ <part>]` per entry a fill changed (see the
 [subscription suite](subscriptions.md)) and by the [cache view](../../../specs/Network.md#cache-updates) as
-`<side> cacheAdded|cacheChanged|cacheRemoved|cacheEvicted <id>[ <part>]`, one line per entry in that order of lists,
+`<side> cacheAdded|cacheChanged|cacheRemoved|cacheEvicted <id>[ <part>]`, one line per entry in that order of lists, a
+`cacheRemoved` line followed by the entry's [removal reason](../../../specs/Network.md#removal-reasons),
 `<side> fetch <status>` and `<side> resolve <status>` for the calls, and for a read step `<side> cache <type> <count>`
 followed by `<side> entry <id>[ <part>] <version> <value JSON>` per entry, where the version is the native version or `-`.
 [Change requests](../../../specs/Network.md#change-requests) add `<side> change sent` for a sent request,
@@ -135,6 +136,133 @@ network:
     - "client cacheAdded fleet.alpha"
     - "client cache Unit 1"
     - "client entry fleet.alpha 711ee0a1ee95cc4dd290d4d8e5629853eca0d2e26033ab5d1fc4ff87c82fd47a {\"value\":{\"entries\":[{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"alpha\"}}],\"name\":\"UnitPublic\",\"type\":\"Record\"},\"version\":1}"
+```
+
+---
+
+## Test: A removed entry carries its reason
+
+The receiver fetches four entries of module `fleet`. The owner then drops `fleet.beta` and hides `fleet.gamma`; a resolve
+of both removes them with the owner's answers `missing` and `notVisible`. After the owner also drops `fleet.delta`, a
+second fetch removes it as `unlisted`, since an index does not tell why it leaves an entry out.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: removal-reasons
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Brain as { level: :Number integer between 0 and 9 }\nprojection :UnitPublic of :Composition as { name }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Drone of :Composition with id :Number integer between 0 and 99 versioned by revision max 65535\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Body of :Contact attached to @Drone\nhandle @Slot of :Contact attached to @Unit with part :Number integer between 0 and 15\nhandle @Stats of :Brain keyed by @Target with part :Number integer between 0 and 9 versioned by revision\nhandle @Mind of :Brain keyed by @Target\nwire schema :Look as { drones: :List(@Drone) max 2 }\nwire schema :Forms as { unit: @Unit(:UnitPublic), body: @Body, slot: @Slot, stats: @Stats, mind: @Mind }\nwire schema :Tick as { drone: @Drone }\nnetwork :Game as {\n  server sends :Look reliable\n  server sends :Forms reliable\n  server publishes :Tick latest\n  server owns @Unit as :UnitPublic sending state\n  server owns @Drone sending state\n  server owns @Stats sending state\n  server owns @Mind\n  client owns @Target\n}\n"]
+  network: "Game"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Unit", "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}, {"id": "fleet.beta", "state": ":Record(\"Composition\", [name: \"beta\"])"}, {"id": "fleet.delta", "state": ":Record(\"Composition\", [name: \"delta\"])"}, {"id": "fleet.gamma", "state": ":Record(\"Composition\", [name: \"gamma\"])"}]}}
+    - {"fetch": {"side": "client", "type": "Unit", "module": "fleet"}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"own": {"side": "server", "type": "Unit", "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}, {"id": "fleet.delta", "state": ":Record(\"Composition\", [name: \"delta\"])"}, {"id": "fleet.gamma", "state": ":Record(\"Composition\", [name: \"gamma\"])", "visible": false}]}}
+    - {"resolve": {"side": "client", "handles": [{"type": "Unit", "id": "fleet.beta"}, {"type": "Unit", "id": "fleet.gamma"}]}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"own": {"side": "server", "type": "Unit", "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
+    - {"fetch": {"side": "client", "type": "Unit", "module": "fleet"}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"read": {"side": "client", "type": "Unit"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "client fetch queued"
+    - "client store 4"
+    - "client cacheAdded fleet.alpha"
+    - "client cacheAdded fleet.beta"
+    - "client cacheAdded fleet.delta"
+    - "client cacheAdded fleet.gamma"
+    - "client resolve queued"
+    - "client store 4"
+    - "client cacheRemoved fleet.beta missing"
+    - "client cacheRemoved fleet.gamma notVisible"
+    - "client fetch queued"
+    - "client store 4"
+    - "client cacheRemoved fleet.delta unlisted"
+    - "client cache Unit 1"
+    - "client entry fleet.alpha 711ee0a1ee95cc4dd290d4d8e5629853eca0d2e26033ab5d1fc4ff87c82fd47a {\"value\":{\"entries\":[{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"alpha\"}}],\"name\":\"UnitPublic\",\"type\":\"Record\"},\"version\":1}"
+```
+
+---
+
+## Test: An entry form removed carries the reason removed
+
+The owner answers a resolve of an entry it dropped with `missing`; the receiver receives the same packet with the entry
+form `removed` instead and removes the entry with that reason.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: removal-reason-removed
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Brain as { level: :Number integer between 0 and 9 }\nprojection :UnitPublic of :Composition as { name }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Drone of :Composition with id :Number integer between 0 and 99 versioned by revision max 65535\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Body of :Contact attached to @Drone\nhandle @Slot of :Contact attached to @Unit with part :Number integer between 0 and 15\nhandle @Stats of :Brain keyed by @Target with part :Number integer between 0 and 9 versioned by revision\nhandle @Mind of :Brain keyed by @Target\nwire schema :Look as { drones: :List(@Drone) max 2 }\nwire schema :Forms as { unit: @Unit(:UnitPublic), body: @Body, slot: @Slot, stats: @Stats, mind: @Mind }\nwire schema :Tick as { drone: @Drone }\nnetwork :Game as {\n  server sends :Look reliable\n  server sends :Forms reliable\n  server publishes :Tick latest\n  server owns @Unit as :UnitPublic sending state\n  server owns @Drone sending state\n  server owns @Stats sending state\n  server owns @Mind\n  client owns @Target\n}\n"]
+  network: "Game"
+  token: ""
+  link: "none"
+  steps:
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"accept": true}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"own": {"side": "server", "type": "Unit", "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
+    - {"resolve": {"side": "client", "handles": [{"type": "Unit", "id": "fleet.alpha"}]}}
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"own": {"side": "server", "type": "Unit", "objects": []}}
+    - {"resolve": {"side": "client", "handles": [{"type": "Unit", "id": "fleet.alpha"}]}}
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"transmit": "server"}
+    - {"receive": {"side": "client", "bytes": "050301000100010000000801000011110301000b666c6565742e616c7068610203"}}
+    - {"read": {"side": "client", "type": "Unit"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "client packet 014745534e01c013ec76c44d3ce4034dc1715d6b328ef81d5985cdfa78aa3135c95c14c9292ff28080018080048080802001000000"
+    - "server connecting -"
+    - "server connected"
+    - "server packet 03018080018080048080802001"
+    - "client connected"
+    - "client resolve queued"
+    - "client packet 050200000800000010100201000b666c6565742e616c70686102"
+    - "server packet 050300000000000000000800000039390301000b666c6565742e616c7068610200711ee0a1ee95cc4dd290d4d8e5629853eca0d2e26033ab5d1fc4ff87c82fd47a0006258c0d0e2d0c"
+    - "client store 4"
+    - "client cacheAdded fleet.alpha"
+    - "client resolve queued"
+    - "client packet 050301000000000000000801000010100201000b666c6565742e616c70686102"
+    - "server packet 050301000100010000000801000011110301000b666c6565742e616c7068610204"
+    - "client store 4"
+    - "client cacheRemoved fleet.alpha removed"
+    - "client cache Unit 0"
 ```
 
 ---
@@ -1941,7 +2069,7 @@ network:
     - "server packet 050201000202000032320302010202050104020011263c60ea5cd4f9beaefff010827feb8930512d7f9e12d43c33651a505b933c01040583eeeecd030103000002020604"
     - "client store 0"
     - "client cacheAdded 2"
-    - "client cacheRemoved 1"
+    - "client cacheRemoved 1 notVisible"
     - "client message 0 0604"
     - "client cache Drone 1"
     - "client entry 2 2 {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"30\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"two\"}}],\"name\":\"Heavy\",\"type\":\"Record\"},\"version\":1}"

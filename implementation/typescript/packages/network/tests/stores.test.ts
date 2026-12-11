@@ -274,7 +274,10 @@ test("a cache over its limit evicts the least recently used entry and forgets it
     assert.equal(updated.kind, "updated");
     if (updated.kind === "updated") {
         assert.deepEqual(updated.added.map(String), ["@Unit:b"]);
-        assert.deepEqual(updated.evicted.map(String), ["@Unit:a"]);
+        assert.deepEqual(
+            updated.evicted.map((removal) => String(removal.handle) + " " + removal.reason),
+            ["@Unit:a evicted"],
+        );
     }
     assert.deepEqual(cache.entries.map((entry) => entry.id), ["b"]);
     // Forget: kind 4 with the evicted identity.

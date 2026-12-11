@@ -230,6 +230,7 @@ enum GesSchemaLayoutJson {
     private static func encoding(_ json: inout Writer, _ encoding: GesLayoutEncoding) {
         json.beginValueObject()
         json.string("kind", encoding.poly ? "poly" : kind(encoding.kind))
+        if !encoding.named.isEmpty { json.string("named", encoding.named) }
         switch encoding.kind {
         case .integer, .quantized, .float:
             json.string("type", encoding.type)

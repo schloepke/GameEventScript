@@ -311,6 +311,9 @@ final class GesLayoutEncoding {
     var deltaWidth = 0
     var depends: [String] = []
 
+    // The named type of one alternative that the value was written as, or empty (specs/Schemas.md#generation-layout).
+    var named = ""
+
     // Tag sets, Texts and lists. A Tag of a named tag set carries its name.
     var tags: [String] = []
     var tagSet = ""
@@ -578,6 +581,7 @@ enum GesSchemaLayoutBuilder {
         var field = GesLayoutField(name: name, path: bound.infos[index].path, optional: node.optional, key: node.key)
         if alternatives.count == 1 {
             field.encoding = encoding(bound, &index, alternatives[0])
+            field.encoding.named = alternatives[0].named
             return field
         }
         let union = GesLayoutEncoding()
@@ -597,6 +601,7 @@ enum GesSchemaLayoutBuilder {
             } else {
                 encoding = self.encoding(bound, &index, alternative)
             }
+            encoding.named = alternative.named
             union.alternatives.append(GesLayoutField(name: label, path: path, encoding: encoding))
         }
         field.encoding = union

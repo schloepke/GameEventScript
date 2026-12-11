@@ -11,6 +11,13 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- The generation layout (`ges schema layout`) and the model layout (`--model`) keep the name of a named type of one
+  alternative: a field, List element, Map value or union alternative written as `:FieldError`, with
+  `type :FieldError as :Text max 128`, adds `"named": "FieldError"` after `kind`, so a data-driven renderer can tell such a
+  Text from any other. Where one named type names another, the name written at the use stands (`type :Notice as
+  :FieldError` gives `Notice`); types written in place have no `named`, and a named union keeps its model layout `union`.
+  The C# `GesSchemaType.Named` and Swift `GesSchemaType.named` expose the name. Hashes, encodings and generated code are
+  unchanged. specs/Schemas.md#generation-layout.
 - Schema unions of Quantities that differ by unit, such as `type :UI_Size as :Quantity(dp) | :Quantity(em)`, are valid
   instead of `schema.invalidUnion`; a Number, whose unit is none, already stood beside a Quantity. A value selects the
   alternative of exactly its unit when it is encoded, checked in a document or converted to a model, and no unit

@@ -1095,6 +1095,36 @@ schema:
 
 ---
 
+## Test: named types that name each other
+
+A named type of one alternative that names another, as a List element and as an alternative of a named union and of a
+union written in place, is the type written in place: the names belong to no canonical form and no hash, which equal
+those of `alias: :Text max 128, errors: :List(:Text max 128) max 4, outcome: :Number integer between 0 and 9 | text:
+:Text max 8, value: count: :Number integer between 0 and 3 | error: :Text max 128`. The generation and model layouts
+keep each name as written at the use.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: canonical-named-type-nested
+schemaApi:
+  sources:
+    - "type :FieldError as :Text max 128\ntype :Notice as :FieldError\ntype :Status as :Number integer between 0 and 9\ntype :Result as :Status | text: :Text max 8\nschema :T as { alias: :Notice, errors: :List(:FieldError) max 4, outcome: :Result, value: count: :Number integer between 0 and 3 | error: :FieldError }\n"
+  root: "T"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema T\nfield alias Text max 128\nfield errors List(Text max 128) max 4\nfield outcome Number integer between 0e0 9e0 | Text max 8\nfield value Number integer between 0e0 3e0 | Text max 128\n"
+  hash: "855936b2f33dc5c7"
+```
+
+---
+
 ## Test: a parameter bound in a named type
 
 A named type is resolved once for every use, so its bounds are literals or constants.

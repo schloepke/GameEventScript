@@ -390,6 +390,9 @@ internal sealed class GesLayoutEncoding
     internal int DeltaWidth;
     internal List<string> Depends = [];
 
+    // The named type of one alternative that the value was written as, or empty (specs/Schemas.md#generation-layout).
+    internal string Named = "";
+
     // Tag sets, Texts and lists. A Tag of a named tag set carries its name.
     internal List<string> Tags = [];
     internal string TagSet = "";
@@ -683,6 +686,7 @@ internal static class GesSchemaLayoutBuilder
         if (alternatives.Count == 1)
         {
             field.Encoding = Encoding(nodes, ref index, alternatives[0]);
+            field.Encoding.Named = alternatives[0].Named;
             return field;
         }
 
@@ -695,6 +699,7 @@ internal static class GesSchemaLayoutBuilder
             var given = GesSchemaType.AlternativeLabel(alternative.Label, alternative.Kind, alternative.Unit, byUnit);
             var label = given.Length > 0 ? given : path.Substring(path.LastIndexOf(':') + 1).TrimStart('@');
             var encoding = alternative.Kind == GesSchemaTypeKind.Nothing ? Nothing(ref index) : Encoding(nodes, ref index, alternative);
+            encoding.Named = alternative.Named;
             union.Alternatives.Add(new GesLayoutField { Name = label, Path = path, Encoding = encoding });
         }
 

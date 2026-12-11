@@ -445,6 +445,9 @@ final class GesResolvedType {
     // The named union of a field, List element or Map value that is that union written by name, on each of its alternatives;
     // empty for a union written in place or one a named union is flattened into.
     var union = ""
+    // The named type of one alternative this type was written as, the outermost name where one names another; empty for a
+    // type written in place.
+    var named = ""
     // The `depth` of a List whose element is the schema that declares it: how many records of it nest; 0 without one.
     var depth = 0
     // Whether a List was written `exactly n`: it always holds max elements (specs/Schemas.md#fixed-lists).
@@ -1244,6 +1247,7 @@ final class GesFileScope {
                 for type in namedTypes {
                     let copy = Self.relocate(type, alternative.offset)
                     copy.union = alternatives.count == 1 && namedTypes.count > 1 ? named.name : ""
+                    if namedTypes.count == 1 { copy.named = named.name }
                     result.append(copy)
                     labelOffsets.append(alternative.label.isEmpty ? alternative.offset : alternative.labelOffset)
                     if !alternative.label.isEmpty {
@@ -1353,6 +1357,7 @@ final class GesFileScope {
         copy.projection = type.projection
         copy.label = type.label
         copy.union = type.union
+        copy.named = type.named
         copy.bound = type.bound
         copy.boundHandle = type.boundHandle
         copy.boundSchema = type.boundSchema
@@ -1435,7 +1440,11 @@ final class GesFileScope {
             if tagSet.kind == .union {
                 // A named type of one alternative stands wherever that type does, one of several only where a union does.
                 let single = try unions.resolve(type.name, all, self, type.offset)
-                if single.count == 1 { return Self.relocate(single[0], type.offset) }
+                if single.count == 1 {
+                    let copy = Self.relocate(single[0], type.offset)
+                    copy.named = type.name
+                    return copy
+                }
                 throw error(Code.invalidUnion, type.offset, "':\(type.name)' is a named type of several alternatives, which stands only where a union does.")
             }
             return GesResolvedType(

@@ -114,6 +114,41 @@ public sealed class GesSchemaLayoutTests
     }
 
     [TestMethod]
+    public void TypesKeepTheNamedTypeTheyWereWrittenAs()
+    {
+        var set = GesSchemaSet.Parse("""
+            type :FieldError as :Text max 128
+            type :Notice as :FieldError
+            type :Status as :Number integer between 0 and 9
+            type :Result as :Status | text: :Text max 8
+            schema :Form as {
+              message: :FieldError
+              alias: :Notice
+              errors: :List(:FieldError) max 4
+              outcome: :Result
+              value: count: :Number integer between 0 and 9 | error: :FieldError
+              note: :Text max 8
+            }
+            """);
+        // The field, the outermost of two names, a List element, an alternative of a named union and one written in place;
+        // a type written in place has no name.
+        string[] expected = ["FieldError", "Notice", "FieldError", "Status", "FieldError"];
+        var layout = GesSchemaGenerator.Layout(set, ["Form"], new GesSchemaParameters());
+        var model = GesSchemaGenerator.ModelLayout(set, ["Form"]);
+        CollectionAssert.AreEqual(expected, Named(layout));
+        CollectionAssert.AreEqual(expected, Named(model));
+        Assert.Contains("\"kind\": \"text\",\n            \"named\": \"FieldError\",\n            \"tagName\": false", layout);
+        Assert.Contains("\"kind\": \"text\",\n            \"named\": \"FieldError\",\n            \"max\": 128", model);
+        Assert.Contains("\"union\": \"Result\"", model);
+    }
+
+    private static string[] Named(string json)
+    {
+        var parts = json.Split("\"named\": \"");
+        return [.. parts.Skip(1).Select(part => part[..part.IndexOf('"', StringComparison.Ordinal)])];
+    }
+
+    [TestMethod]
     public void TheLayoutIsCanonicalJson()
     {
         var set = GesSchemaSet.Parse("schema :S as {\n  on: :Boolean\n}\n");

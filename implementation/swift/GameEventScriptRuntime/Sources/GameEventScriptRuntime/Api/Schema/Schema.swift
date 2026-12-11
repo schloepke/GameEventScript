@@ -92,6 +92,11 @@ public struct GesSchemaType: Sendable {
     /// the name. A named union flattened into another union, and a named type of one alternative, leave it empty; the name
     /// belongs to no hash and does not change the encoding.
     public let union: String
+    /// The name of the named type of one alternative, `type :Name as ...`, that the field, List element, Map value or union
+    /// alternative was written as, or an empty string; where one named type names another, the name written at the use wins.
+    /// A type written in place leaves it empty, and so does a named union of several alternatives, which `union` names; the
+    /// name belongs to no hash and does not change the encoding.
+    public let named: String
     /// The label of a union alternative, as in `bind: :Loadout_UnitBind`, or an empty string; generated code names the
     /// alternative after it, and it belongs to no hash.
     public let label: String
@@ -146,6 +151,7 @@ public struct GesSchemaType: Sendable {
         tags = type.tags ?? []
         tagSet = type.tagSet
         union = type.union
+        named = type.named
         label = type.label
         max = type.max
         isExact = type.exact

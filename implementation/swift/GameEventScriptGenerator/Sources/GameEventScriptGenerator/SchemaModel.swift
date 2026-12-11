@@ -188,6 +188,9 @@ final class GesModelValue {
 
     // The named union a union is, written by name; empty for one written in place.
     var union = ""
+
+    // The named type of one alternative the value was written as, or empty.
+    var named = ""
     var max: Int64?
     // A List of exactly max elements.
     var fixed = false
@@ -599,6 +602,7 @@ enum GesModelLayoutBuilder {
         field.path = path
         if alternatives.count == 1 {
             field.value = try value(alternatives[0], path)
+            field.value.named = alternatives[0].named
             return field
         }
         field.value.kind = .union
@@ -616,6 +620,7 @@ enum GesModelLayoutBuilder {
             item.name = given.isEmpty ? String(type.drop { $0 == "@" }) : given
             item.path = path + ":" + type
             item.value = try value(alternative, item.path)
+            item.value.named = alternative.named
             field.value.alternatives.append(item)
         }
         return field
@@ -884,6 +889,7 @@ enum GesModelLayoutJson {
     private static func value(_ json: inout GesSchemaLayoutJson.Writer, _ value: GesModelValue) {
         json.beginValueObject()
         json.string("kind", kind(value.kind))
+        if !value.named.isEmpty { json.string("named", value.named) }
         switch value.kind {
         case .number:
             json.string("type", value.type)

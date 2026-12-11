@@ -241,6 +241,9 @@ internal sealed class GesModelValue
 
     // The named union a union is, written by name; empty for one written in place.
     internal string Union = "";
+
+    // The named type of one alternative the value was written as, or empty.
+    internal string Named = "";
     internal long? Max;
 
     // A List of exactly Max elements.
@@ -738,6 +741,7 @@ internal static class GesModelLayoutBuilder
         if (alternatives.Count == 1)
         {
             field.Value = Value(alternatives[0], path);
+            field.Value.Named = alternatives[0].Named;
             return field;
         }
 
@@ -748,7 +752,9 @@ internal static class GesModelLayoutBuilder
             var type = GesSchemaType.AlternativeTypeName(alternative.Kind, alternative.Kind == GesSchemaTypeKind.Handle ? alternative.HandleType!.Name : alternative.Schema?.Name ?? "", alternative.Unit, byUnit);
             var given = GesSchemaType.AlternativeLabel(alternative.Label, alternative.Kind, alternative.Unit, byUnit);
             var label = given.Length > 0 ? given : type.TrimStart('@');
-            field.Value.Alternatives.Add(new GesModelField { Name = label, Path = path + ":" + type, Value = Value(alternative, path + ":" + type) });
+            var value = Value(alternative, path + ":" + type);
+            value.Named = alternative.Named;
+            field.Value.Alternatives.Add(new GesModelField { Name = label, Path = path + ":" + type, Value = value });
         }
 
         return field;
@@ -1081,6 +1087,7 @@ internal static class GesModelLayoutJson
     {
         json.BeginValueObject();
         json.String("kind", Kind(value.Kind));
+        if (value.Named.Length > 0) json.String("named", value.Named);
         switch (value.Kind)
         {
             case GesModelKind.Number:

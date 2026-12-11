@@ -195,6 +195,7 @@ public sealed class GesSchemaType
         Tags = new GesReadOnlyArray<string>(type.Tags);
         TagSet = type.TagSet;
         Union = type.Union;
+        Named = type.Named;
         Label = type.Label;
         Max = type.Max;
         IsExact = type.Exact;
@@ -256,6 +257,12 @@ public sealed class GesSchemaType
     /// of it carries the name. A named union flattened into another union, and a named type of one alternative, leave it
     /// empty; the name belongs to no hash and does not change the encoding.</summary>
     public string Union { get; }
+
+    /// <summary>Gets the name of the named type of one alternative, <c>type :Name as ...</c>, that the field, List element, Map
+    /// value or union alternative was written as, or an empty string; where one named type names another, the name written at
+    /// the use wins. A type written in place leaves it empty, and so does a named union of several alternatives, which
+    /// <see cref="Union"/> names; the name belongs to no hash and does not change the encoding.</summary>
+    public string Named { get; }
 
     /// <summary>Gets the label of a union alternative, as in <c>bind: :Loadout_UnitBind</c>, or an empty string; generated code
     /// names the alternative after it, and it belongs to no hash.</summary>

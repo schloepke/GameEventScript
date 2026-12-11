@@ -299,6 +299,7 @@ internal static class GesSchemaLayoutJson
     {
         json.BeginValueObject();
         json.String("kind", encoding.Poly ? "poly" : Kind(encoding.Kind));
+        if (encoding.Named.Length > 0) json.String("named", encoding.Named);
         switch (encoding.Kind)
         {
             case GesLayoutKind.List when encoding.Poly:

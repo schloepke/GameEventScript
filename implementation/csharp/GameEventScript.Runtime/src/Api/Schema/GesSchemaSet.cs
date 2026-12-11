@@ -504,6 +504,10 @@ internal sealed class GesResolvedType
     // empty for a union written in place or one a named union is flattened into.
     internal string Union { get; set; } = "";
 
+    // The named type of one alternative this type was written as, the outermost name where one names another; empty for a
+    // type written in place.
+    internal string Named { get; set; } = "";
+
     // The kind of type a `:Type` holds, and the handle type or schema of `:Type of @Name` or `:Type of :Name`.
     internal GesSchemaTypeBound Bound { get; init; }
 
@@ -1422,6 +1426,7 @@ internal sealed partial class GesFileScope
                 {
                     var copy = Relocate(type, alternative.Offset);
                     copy.Union = alternatives.Length == 1 && namedTypes.Length > 1 ? named.Name : "";
+                    if (namedTypes.Length == 1) copy.Named = named.Name;
                     result.Add(copy);
                     labelOffsets.Add(alternative.Label.Length > 0 ? alternative.LabelOffset : alternative.Offset);
                     if (alternative.Label.Length > 0)
@@ -1541,6 +1546,7 @@ internal sealed partial class GesFileScope
         TagSet = type.TagSet,
         Label = type.Label,
         Union = type.Union,
+        Named = type.Named,
         Bound = type.Bound,
         BoundHandle = type.BoundHandle,
         BoundSchema = type.BoundSchema,
@@ -1556,6 +1562,12 @@ internal sealed partial class GesFileScope
         EnclosingOffset = offset,
         Offset = offset
     };
+
+    private static GesResolvedType Named(GesResolvedType type, string name)
+    {
+        type.Named = name;
+        return type;
+    }
 
     private static GesResolvedConstraints Relocate(GesResolvedConstraints constraints, int offset) => new()
     {
@@ -1605,7 +1617,7 @@ internal sealed partial class GesFileScope
         if (type.Kind == GesSchemaTypeKind.Reference && _tagSets.TryGetValue(type.Name, out var tagSet))
             return tagSet.Kind != GesSchemaDeclarationKind.Union ? new GesResolvedType { Kind = GesSchemaTypeKind.Tag, Tags = tagSet.Tags, TagSet = tagSet.Name, Offset = type.Offset }
                 // A named type of one alternative stands wherever that type does, one of several only where a union does.
-                : _unions.Resolve(type.Name, all, this, type.Offset) is { Length: 1 } single ? Relocate(single[0], type.Offset)
+                : _unions.Resolve(type.Name, all, this, type.Offset) is { Length: 1 } single ? Named(Relocate(single[0], type.Offset), type.Name)
                 : throw Error(Code.InvalidUnion, type.Offset, $"':{type.Name}' is a named type of several alternatives, which stands only where a union does.");
         GesResolvedDeclaration? reference = null;
         if (type.Kind == GesSchemaTypeKind.Reference && (!all.TryGetValue(type.Name, out reference) || reference.Kind != GesSchemaKind.Schema))

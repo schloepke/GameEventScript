@@ -290,7 +290,9 @@ A source is a sequence of declarations in any order; a reference may come before
   (`schema.invalidConstraint`). A named type that reaches itself through the types it names is `schema.cycle` at the
   name that closes the cycle; a named union where only a single type stands, such as a handle's id, is
   `schema.invalidUnion`. It is no root and takes no role. There are no generic types. [Generated code](#model-types)
-  declares one model type per named union and none for a named type of one alternative. *Since: Unreleased.*
+  declares one model type per named union and none for a named type of one alternative; the [generation](#generation-layout)
+  and [model layouts](#model-layout) keep the name of a named type of one alternative where it is used, as `named`.
+  *Since: Unreleased.*
 
 - **`network :Name as { ... }`** declares the routes between a client and a server: which side sends or publishes
   which wire root in which delivery class. [GES network](Network.md#declaration) owns its rules, errors, binding and
@@ -3455,7 +3457,8 @@ absent one is not. A required List without a default starts empty when the const
 `protocols`, ordered by name. A type has `name`, `hash` and `fields`, a schema with lets `constants` and one with computed
 fields `computed` as in the generation layout, and `takes`, the schemas it takes unchanged, when it has any. A protocol has `name`, `abstract`, `takes` (the
 protocols it refines) and `fields` (the shared fields it requires besides those). A field has
-`name`, `path`, `optional`, `key`, `default` as in the generation layout when it has one, and `type`. A type has `kind` and the members of its kind: `number` adds `type`, `unit`,
+`name`, `path`, `optional`, `key`, `default` as in the generation layout when it has one, and `type`. A type has `kind`,
+`named` after it under the rule of the [generation layout](#generation-layout) (*Since: Unreleased*), and the members of its kind: `number` adds `type`, `unit`,
 `integer`, `wrapping`, `lower`, `upper` and `step`, a bound as its canonical decimal or parameter name or `null`; `tag` adds
 `tags` and `max`, `flags` adds `tags`, `text` and `bytes` add `max`, `list` adds `max`, `fixed` (`true`) only for a [fixed List](#fixed-lists), `depth` only for a [recursive List](#recursion), and `element`, `dice` adds `max`, `lower` and `upper`, `point` and
 `vector` add `unit` and `axes` (the names of an axis block), so do `box` and `disc`, whose axes may name `radius`, `poly` adds `unit`, `axes` and `max`, `schema` adds `name`, `union` adds `alternatives` and, for a [named union](#declarations) that stands alone, `union`
@@ -3530,7 +3533,14 @@ any, then `members` and `memberWidth`; a schema
   have no index.
   *Since: Unreleased.* A network with `subscribes` routes adds `subscriptions` after `owners`, in ascending scalar order
   of the handle type's name, each with `side`, the subscribing side, and `handle`. *Since: Unreleased.*
-- An encoding has `kind` and the members of its kind:
+- An encoding has `kind`, then `named` for a value written as a [named type](#declarations) of one alternative, and then
+  the members of its kind. `named` is the declared name without `:`, such as `FieldError` for `message: :FieldError` with
+  `type :FieldError as :Text max 128`, on a field, a List element, a Map value or a union alternative, also one that a named
+  union brings. Where one named type names another, the name written at the use stands: `type :Notice as :FieldError`
+  gives `Notice` where a field is written `:Notice`. Inside a named type each value keeps the name it is written with
+  there: a field of `type :Errors as :List(:FieldError) max 4` has `named` `Errors`, its element `FieldError`.
+  A type written in place has no `named`, and neither has a union: a named union of several alternatives is named by the
+  model layout's `union`. The name belongs to no hash and changes no encoding. *Since: Unreleased* — `named`.
   - `boolean`: none.
   - `integer`, `quantized` and `float`: `type`, `unit`, `range`; `integer` and `quantized` add
     `wrapping`, `lower` and `maxIndex`; then `width`; `quantized` adds `numerator` and `tenPower`,

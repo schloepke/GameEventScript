@@ -115,6 +115,39 @@ final class LayoutTests: XCTestCase {
         XCTAssertTrue(text.contains("\"name\": \"Slot\""))
     }
 
+    func testTypesKeepTheNamedTypeTheyWereWrittenAs() throws {
+        let set = try GesSchemaSet(
+            parsing: """
+                type :FieldError as :Text max 128
+                type :Notice as :FieldError
+                type :Status as :Number integer between 0 and 9
+                type :Result as :Status | text: :Text max 8
+                schema :Form as {
+                  message: :FieldError
+                  alias: :Notice
+                  errors: :List(:FieldError) max 4
+                  outcome: :Result
+                  value: count: :Number integer between 0 and 9 | error: :FieldError
+                  note: :Text max 8
+                }
+                """
+        )
+        // The field, the outermost of two names, a List element, an alternative of a named union and one written in place;
+        // a type written in place has no name.
+        let expected = ["FieldError", "Notice", "FieldError", "Status", "FieldError"]
+        let layout = try GesSchemaGenerator.layout(set, roots: ["Form"], parameters: GesSchemaParameters())
+        let model = try GesSchemaGenerator.modelLayout(set, roots: ["Form"])
+        XCTAssertEqual(named(layout), expected)
+        XCTAssertEqual(named(model), expected)
+        XCTAssertTrue(layout.contains("\"kind\": \"text\",\n            \"named\": \"FieldError\",\n            \"tagName\": false"))
+        XCTAssertTrue(model.contains("\"kind\": \"text\",\n            \"named\": \"FieldError\",\n            \"max\": 128"))
+        XCTAssertTrue(model.contains("\"union\": \"Result\""))
+    }
+
+    private func named(_ json: String) -> [String] {
+        json.components(separatedBy: "\"named\": \"").dropFirst().map { String($0.prefix { $0 != "\"" }) }
+    }
+
     func testTheLayoutIsCanonicalJson() throws {
         let set = try GesSchemaSet(parsing: "schema :S as {\n  on: :Boolean\n}\n")
         let text = try GesSchemaGenerator.layout(set, roots: ["S", "S"], parameters: GesSchemaParameters())

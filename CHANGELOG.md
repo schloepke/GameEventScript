@@ -11,6 +11,9 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- `scripts/stage-typescript-packages.py --build --pack` compiles the TypeScript workspace, stages
+  `@gameeventscript/runtime` and `@gameeventscript/network` and writes their npm tarballs to `artifacts/typescript/npm`,
+  so a project can install both from a checkout before they are published (docs/guide/distribution/Packages.md).
 - Store documents print without a host: `GesStore.Create(type, entries)` (Swift `GesStore(_:entries:)`) builds a store
   of an external handle type from handles and states, checked like a resolver's answer, and `store.Print(format)` (Swift
   `store.text(format:)`) or `GesStore.Print(stores, format)` (Swift `GesStore.text(_:format:)`) for several types prints

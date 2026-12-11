@@ -54,6 +54,24 @@ Until then `scripts/test-typescript.sh` stages both below `artifacts/typescript/
 list of `npm pack --dry-run` (package.json, README, LICENSE and the compiled `dist` modules with type
 declarations, nothing else) and imports them by name from a disposable consumer.
 
+To use both packages from a checkout before they are published, build, stage and pack them:
+
+```bash
+python3 scripts/stage-typescript-packages.py --build --pack
+```
+
+This compiles the workspace (`npm ci` when its dev dependencies are missing), stages both packages and writes
+`gameeventscript-runtime-<version>.tgz` and `gameeventscript-network-<version>.tgz` to `artifacts/typescript/npm`.
+A project installs both tarballs in one command, so the network package finds its runtime:
+
+```bash
+npm install <checkout>/artifacts/typescript/npm/gameeventscript-runtime-0.1.0.tgz <checkout>/artifacts/typescript/npm/gameeventscript-network-0.1.0.tgz
+```
+
+`file:` dependencies on both staged folders (`artifacts/typescript/npm/runtime` and `.../network`) work as well and
+follow each restaging. A `file:` dependency on a package folder below `implementation/typescript/packages` does not:
+those folders hold sources, and the `dist` modules the manifests export exist only in the staged copies.
+
 ## Version policy
 
 GES uses `MAJOR.MINOR.PATCH` release numbers. This section owns the release

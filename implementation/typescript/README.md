@@ -128,7 +128,9 @@ Phase E, packages and gates:
   ([Packages](../../docs/guide/distribution/Packages.md)).
 - `scripts/stage-typescript-packages.py` stages both below `artifacts/typescript/npm` and requires the release version,
   the exact `npm pack --dry-run` file list, imports that stay in the package or name a dependency, and a consumer that
-  imports both by name.
+  imports both by name. With `--build --pack` it also compiles the workspace and writes both tarballs, so a project can
+  install the packages from a checkout before they are published
+  ([Packages](../../docs/guide/distribution/Packages.md)).
 - Size budgets in min+gzip bytes: the runtime at most 28,672 (28 KiB), runtime and network client at most 51,200
   (50 KiB); `test-typescript.sh` fails above them and prints the headroom.
 - The TypeScript CI workflow (`.github/workflows/typescript-ci.yml`) runs `test-typescript.sh --ci` on Node.js 20 and

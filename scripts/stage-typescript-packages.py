@@ -14,7 +14,14 @@ README.md, the repository LICENSE and the compiled `.js` and `.d.ts` files as `d
   maps or build information;
 - every import in dist to stay inside its package or name a declared dependency;
 - a disposable consumer to import both packages by name through their `exports` maps.
+
+`--build` first installs the pinned dev dependencies when they are missing and compiles the workspace, so a checkout
+needs no other step. `--pack` also writes the two tarballs `npm pack` would publish to artifacts/typescript/npm, for a
+project that uses the packages before they are published: it installs both tarballs together, or adds both staged
+folders as `file:` dependencies.
 """
+
+import argparse
 
 import json
 import re
@@ -112,7 +119,32 @@ def consume(targets, problems):
         problems.append(f"the staged packages cannot be imported by name: {result.stderr.strip() or 'check failed'}")
 
 
+def build():
+    """Install the pinned dev dependencies when missing and compile the workspace below artifacts/typescript."""
+    if not (WORKSPACE / "node_modules/typescript").is_dir():
+        subprocess.run(["npm", "ci", "--no-audit", "--no-fund"], cwd=WORKSPACE, check=True)
+    subprocess.run(["npm", "run", "build"], cwd=WORKSPACE, check=True)
+
+
+def pack(targets):
+    """Write the tarballs `npm pack` would publish next to the staged folders and return their paths."""
+    tarballs = []
+    for name, target in targets.items():
+        result = subprocess.run(["npm", "pack", "--json", "--ignore-scripts", "--pack-destination", str(OUTPUT / "npm")],
+                                cwd=target, capture_output=True, text=True)
+        if result.returncode != 0:
+            raise SystemExit(f"npm pack failed for @gameeventscript/{name}:\n{result.stderr}")
+        tarballs.append(OUTPUT / "npm" / json.loads(result.stdout)[0]["filename"])
+    return tarballs
+
+
 def main():
+    parser = argparse.ArgumentParser(description="Stage the npm packages of the TypeScript port; never publishes.")
+    parser.add_argument("--build", action="store_true", help="compile the workspace first (npm ci when needed, npm run build)")
+    parser.add_argument("--pack", action="store_true", help="also write the package tarballs to artifacts/typescript/npm")
+    arguments = parser.parse_args()
+    if arguments.build:
+        build()
     version = release_version()
     problems = []
     targets = {name: stage(name, version, problems) for name in PACKAGES}
@@ -121,6 +153,9 @@ def main():
         print(problem, file=sys.stderr)
     if problems:
         return 1
+    if arguments.pack:
+        for tarball in pack(targets):
+            print(f"packed {tarball}")
     print(f"npm packages staged below {OUTPUT / 'npm'} at version {version}; nothing was published.")
     return 0
 

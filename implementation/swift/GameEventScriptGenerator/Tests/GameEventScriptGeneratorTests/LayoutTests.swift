@@ -53,6 +53,41 @@ final class LayoutTests: XCTestCase {
         XCTAssertTrue(text.contains("\"handle\": \"Unit\",\n          \"projection\": \"UnitPublic\",\n          \"sendingState\": true\n"))
     }
 
+    func testTypeScriptWarnsAboutStoresTheClientOwns() throws {
+        let set = try GesSchemaSet(
+            parsing: """
+                schema :Contact as { label: :Text max 8 }
+                handle @Unit of :Contact with id :Number integer between 0 and 9
+                handle @Target of :Contact with id :Number integer between 0 and 9
+                handle @Far of :Contact with id :Number integer between 0 and 9
+                wire schema :World as { tick: :Number integer between 0 and 9 }
+                network :Game as {
+                  server publishes :World latest
+                  server owns @Unit
+                  client owns @Target
+                  client owns @Far accepting changes from server
+                }
+                network :Lobby as {
+                  server publishes :World latest
+                  server owns @Unit
+                }
+                """
+        )
+        let parameters = GesSchemaParameters()
+        let typescript = GesSchemaGenerateOptions(language: .typescript)
+        let warnings = try GesSchemaGenerator.warnings(set, roots: ["Lobby", "Game"], parameters: parameters, options: typescript)
+        XCTAssertEqual(warnings.map(\.code), ["generate.clientOwnedStore"])
+        XCTAssertEqual(
+            warnings.first?.message,
+            "The TypeScript client of the network 'Game' holds no objects of @Far, @Target, which the client owns; it answers their stores as an owner without objects: an empty index, missing entries on resolve and refused change requests."
+        )
+        // Generation still succeeds; a network without client-owned stores and the other languages give no warnings.
+        XCTAssertFalse(try GesSchemaGenerator.generate(set, roots: ["Game"], parameters: parameters, options: typescript).isEmpty)
+        XCTAssertEqual(try GesSchemaGenerator.warnings(set, roots: ["Lobby"], parameters: parameters, options: typescript), [])
+        XCTAssertEqual(try GesSchemaGenerator.warnings(set, roots: ["Game"], parameters: parameters, options: GesSchemaGenerateOptions(language: .csharp)), [])
+        XCTAssertEqual(try GesSchemaGenerator.warnings(set, roots: ["Game"], parameters: parameters, options: GesSchemaGenerateOptions(language: .swift)), [])
+    }
+
     func testSubscriptionsNameTheSubscribingSide() throws {
         let set = try GesSchemaSet(
             parsing: """

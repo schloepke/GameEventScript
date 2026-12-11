@@ -312,6 +312,41 @@ final class ToolTests: XCTestCase {
         XCTAssertTrue(invalid.error.contains("error generate.invalidNamespace"))
     }
 
+    func testSchemaGenerateTypeScriptWarns() throws {
+        let game = try file(
+            "game.gess",
+            "wire schema :World as { tick: :Number integer between 0 and 9 }\nschema :Contact as { label: :Text max 8 }\n"
+                + "handle @Target of :Contact with id :Number integer between 0 and 9\nnetwork :Game as {\n  server publishes :World latest\n  client owns @Target\n}\n"
+        )
+        let owned =
+            "schema: warning generate.clientOwnedStore: The TypeScript client of the network 'Game' holds no objects of @Target, which the client owns; it answers their stores as an owner without objects: an empty index, missing entries on resolve and refused change requests."
+        let access = "warning cli.ignoredAccess: --access has no effect for TypeScript, whose generated modules export every type."
+        let typescript = run(["schema", "generate", game, "--root", "Game", "--language", "typescript", "--access", "internal"])
+        XCTAssertEqual(typescript.code, 0, typescript.error)
+        XCTAssertEqual(typescript.error, "\(access)\n\(owned)\n")
+        XCTAssertTrue(typescript.output.contains("export class Game"))
+        // Written and checked, the code warns alike and the check still decides the exit code.
+        let output = directory.appendingPathComponent("game.ts").path
+        XCTAssertEqual(run(["schema", "generate", game, "--root", "Game", "--language", "typescript", "-o", output]).code, 0)
+        let check = run(["schema", "generate", game, "--root", "Game", "--language", "typescript", "-o", output, "--check"])
+        XCTAssertEqual(check.code, 0, check.error)
+        XCTAssertEqual(check.error, "\(owned)\n")
+        try (try String(contentsOfFile: output, encoding: .utf8) + "// edited\n").write(toFile: output, atomically: true, encoding: .utf8)
+        XCTAssertEqual(run(["schema", "generate", game, "--root", "Game", "--language", "typescript", "-o", output, "--check"]).code, 1)
+        let split = run(["schema", "generate", game, "--root", "Game", "--language", "typescript", "-d", directory.appendingPathComponent("split").path])
+        XCTAssertEqual(split.code, 0, split.error)
+        XCTAssertTrue(split.error.contains(owned), split.error)
+        // Other languages and models give neither warning.
+        let csharp = run(["schema", "generate", game, "--root", "Game", "--language", "csharp", "--access", "internal"])
+        XCTAssertEqual(csharp.code, 0, csharp.error)
+        XCTAssertEqual(csharp.error, "")
+        let model = try file("model.gess", "model schema :Drone as { on: :Boolean }\n")
+        let models = run(["schema", "generate", model, "--model", "default", "--language", "typescript", "--access", "public"])
+        XCTAssertEqual(models.code, 0, models.error)
+        XCTAssertEqual(models.error, "\(access)\n")
+        XCTAssertEqual(run(["schema", "generate", model, "--model", "default", "--language", "typescript"]).error, "")
+    }
+
     func testSchemaGenerateKeepsFilesRenamedOnlyInCase() throws {
         // A namespace renamed only in case keeps the generated files, also where the file system ignores case.
         let source = try file("s.gess", "model schema :Alpha as { a: :Number }\n")

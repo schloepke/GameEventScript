@@ -197,3 +197,19 @@ public struct GesGeneratorError: Error, Sendable, Equatable {
         self.message = message
     }
 }
+
+/// A remark on a generation that succeeds, such as a declaration whose generated code supports it only in part. Callers
+/// branch on `code`, a stable `generate.*` code; the message is informative text.
+public struct GesGeneratorWarning: Sendable, Equatable {
+    /// The stable `generate.*` code.
+    public let code: String
+    /// Informative text, not a portable comparison value.
+    public let message: String
+
+    static let clientOwnedStore = "generate.clientOwnedStore"
+
+    init(_ code: String, _ message: String) {
+        self.code = code
+        self.message = message
+    }
+}

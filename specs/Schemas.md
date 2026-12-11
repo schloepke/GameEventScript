@@ -1317,7 +1317,7 @@ schema :UI_Argument as {
   | `document.fieldType`, `document.outOfRange` | a `type at` or `value of` value does not fit the selected field's union and constraints or the held type | the value |
   | `document.unnamedParameter` | a `:Handler in` value, or a handler a path starts at, has a parameter without a name (`_`) | the handler |
   | `document.duplicateArgument` | a second element of a covering List names a label | that element's label |
-  | `document.missingArgument` | a label of the handler has no element of a covering List | the List |
+  | `document.missingArgument` | a label of the handler has no element of a covering List the document holds, even an empty one; an optional covering List that is absent or `nothing` is not checked | the List |
   | `document.duplicateName` | two entries of a root list declare one name | the second name |
   | `document.ambiguousName` | a path's first segment is declared by two roots, or by a root and a field of the type it would start in | the value |
 
@@ -3364,7 +3364,8 @@ Reflection, so managed code stripping under IL2CPP removes nothing it needs. Wit
 `generate --language typescript` writes one ES module (or, with `-d`, [split files](#split-output) that import each
 other) for browser and Node clients. It compiles with `tsc --strict` and `exactOptionalPropertyTypes` and imports only
 `@gameeventscript/runtime` and, for a network, `@gameeventscript/network`. A module has no namespace: `--namespace` only
-names the shared file of split output, every type is exported whatever `--access` says, and `--import`,
+names the shared file of split output, every type is exported whatever `--access` says (the CLI then warns with
+`cli.ignoredAccess`, and the exit code stays 0), and `--import`,
 `--extend-namespace` and `--checked-exclusivity` are usage errors. A top-level name that two types or
 a type and a global the code uses (such as `Map`, `Number` or `Uint8Array`) would share fails with
 `generate.nameCollision`. Members are camel case like Swift's. The records encode, decode, compare and compute exactly as
@@ -3410,6 +3411,17 @@ or `new Game.Client(end)`, one `send<Root>`/`publish<Root>` per client route tha
 server's stores as `<type>Store` caches, `close` and `poll(handler)`, which hands each received record decoded into a new
 record as a `Game.ClientEvent`, a discriminated union on `kind`. The bound network (`Game.bound`) is created once from
 the generation layout that the module embeds as an object literal; no text is parsed. TypeScript has no server end.
+The TypeScript client holds no objects: it answers each store the client owns (`client owns @X`) as an owner without
+objects, with an empty index, missing entries on resolve, subscriptions that wait and refused change requests. Generation
+still succeeds, with the warning `generate.clientOwnedStore` once per network that has such stores, naming the network and
+its client-owned handle types; the CLI prints it to stderr as `schema: warning generate.clientOwnedStore: <message>`, and
+the exit code and `--check` are unaffected. C# and Swift generation never warns.
+
+**Optional Lists.** An `optional` List field of a model stays `undefined` when it is not given and is never replaced by
+an empty List, so `toGesValue()` leaves it out and `fromGesValue` reads an absent or `nothing` field back as `undefined`
+and an empty List as `[]`; `equals` tells the two apart, as the C# (`null`) and Swift (`nil`) models do. The distinction
+matters: a [covering](#dependent-fields) List that is present is checked against its handler even when it is empty, an
+absent one is not. A required List without a default starts empty when the constructor does not get it.
 
 ### Model layout
 

@@ -44,6 +44,21 @@ final class GeneratedViewsCodeTests: XCTestCase {
         XCTAssertNotEqual(again, view)
     }
 
+    func testOptionalListsStayAbsentUnlessGiven() throws {
+        // An absent covering List is not checked against its handler, a present empty one is, so models keep them apart.
+        let absent = ViewsModel.UI_Node()
+        XCTAssertNil(absent.arguments)
+        XCTAssertEqual(absent.toGesValue()["arguments"], .nothing)
+        XCTAssertNil(try ViewsModel.UI_Node(gesValue: absent.toGesValue()).arguments)
+        let empty = ViewsModel.UI_Node(arguments: [])
+        XCTAssertEqual(empty.toGesValue()["arguments"], .list([]))
+        XCTAssertEqual(try ViewsModel.UI_Node(gesValue: empty.toGesValue()).arguments, [])
+        XCTAssertNotEqual(absent, empty)
+        XCTAssertEqual(try ViewsModel.UI_Node(gesValue: absent.toGesValue()), absent)
+        XCTAssertEqual(try ViewsModel.UI_Node(gesValue: empty.toGesValue()), empty)
+        XCTAssertNil(try ViewsModel.UI_View(document: viewDocument.replacingOccurrences(of: "arguments: [[name: level, value: 50%]]", with: "")).body.arguments)
+    }
+
     func testDocumentsCheckWhatTheirAnchorsSelect() {
         func failure(_ from: String, _ to: String) -> [String] {
             do {

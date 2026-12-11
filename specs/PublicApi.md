@@ -908,6 +908,7 @@ depends on it, so a game never ships it. It is synchronous, reads no files and r
 | target language | `enum GesSchemaLanguage` with `CSharp`, `Swift`, `TypeScript` (*Since: Unreleased*) | `enum GesSchemaLanguage` with `csharp`, `swift`, `typescript` (*Since: Unreleased*) |
 | access | `enum GesSchemaAccess` with `Public`, `Internal` | `enum GesSchemaAccess` with `public`, `internal` |
 | generation error | `GesGeneratorException` with `Code` | `GesGeneratorError` with `code`, `message` |
+| warnings | `Warnings(set, roots, parameters, options)` returning `IReadOnlyList<GesGeneratorWarning>`; `sealed class GesGeneratorWarning` with `Code`, `Message` (*Since: Unreleased*) | `warnings(_:roots:parameters:options:)` returning `[GesGeneratorWarning]`; `struct GesGeneratorWarning` with `code`, `message` (*Since: Unreleased*) |
 
 The roots are schema, message or message set names of the set; a repeated root counts once, and an empty
 list fails with `generate.usage`. Errors of the sources, of binding and of parameters keep their `schema.*`
@@ -922,6 +923,9 @@ port.
 `@gameeventscript/network`; the C# and Swift generators write identical text. Its wire code takes no
 value conversion, schema set, model, import or checked-exclusivity options, and its models no bindings, documents, stores,
 schema sets or shared models; those fail with `generate.usage`.
+`Warnings` lists what a wire generation with the same arguments succeeds with but supports only in part, in root order:
+`generate.clientOwnedStore` for each network whose client owns stores when TypeScript is generated (see
+[TypeScript networks](Schemas.md#typescript)). Generation itself never warns, and C# and Swift give no warnings.
 
 > **Since: 0.5.0** — roles and models
 

@@ -10,5 +10,5 @@
       "@gameeventscript/network": ["../../src/index.ts"]
     }
   },
-  "include": ["*.ts", "../../../../Generated/StoreModel.ts", "../../../../types/node.d.ts"]
+  "include": ["*.ts", "../../../../Generated/StoreModel.ts", "../../../../Generated/TreeModel.ts", "../../../../Generated/ViewsModel.ts", "../../../../types/node.d.ts"]
 }

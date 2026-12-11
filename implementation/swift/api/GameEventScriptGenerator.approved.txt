@@ -9,6 +9,8 @@ relationship {"kind":"conformsTo","source":"GameEventScriptGenerator.GesGenerate
 relationship {"kind":"conformsTo","source":"GameEventScriptGenerator.GesGeneratorError :: struct GesGeneratorError","target":"Swift.Equatable"}
 relationship {"kind":"conformsTo","source":"GameEventScriptGenerator.GesGeneratorError :: struct GesGeneratorError","target":"Swift.Error"}
 relationship {"kind":"conformsTo","source":"GameEventScriptGenerator.GesGeneratorError :: struct GesGeneratorError","target":"Swift.Sendable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptGenerator.GesGeneratorWarning :: struct GesGeneratorWarning","target":"Swift.Equatable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptGenerator.GesGeneratorWarning :: struct GesGeneratorWarning","target":"Swift.Sendable"}
 relationship {"kind":"conformsTo","source":"GameEventScriptGenerator.GesSchemaAccess :: enum GesSchemaAccess","target":"Swift.Equatable"}
 relationship {"kind":"conformsTo","source":"GameEventScriptGenerator.GesSchemaAccess :: enum GesSchemaAccess","target":"Swift.Hashable"}
 relationship {"kind":"conformsTo","source":"GameEventScriptGenerator.GesSchemaAccess :: enum GesSchemaAccess","target":"Swift.Sendable"}
@@ -33,7 +35,9 @@ symbol {"access":"public","declaration":"enum GesSchemaLanguage","kind":"swift.e
 symbol {"access":"public","declaration":"enum GesSchemaSplit","kind":"swift.enum","path":"GameEventScriptGenerator.GesSchemaSplit"}
 symbol {"access":"public","declaration":"init(language: GesSchemaLanguage = .csharp, namespace: String = \"\", access: GesSchemaAccess = .public, values: Bool = false, checkedExclusivity: Bool = false, bindings: Bool = false, documents: Bool = false, stores: Bool = false, split: GesSchemaSplit = .none, models: String? = nil, extendNamespace: String? = nil, schemaSet: String? = nil, useSchemaSet: String? = nil, imports: [String] = [], messageSuffix: String = \"\", useModels: String? = nil, useModelRoots: [String] = [])","kind":"swift.init","path":"GameEventScriptGenerator.GesSchemaGenerateOptions.init(language:namespace:access:values:checkedExclusivity:bindings:documents:stores:split:models:extendNamespace:schemaSet:useSchemaSet:imports:messageSuffix:useModels:useModelRoots:)"}
 symbol {"access":"public","declaration":"let code: String","kind":"swift.property","path":"GameEventScriptGenerator.GesGeneratorError.code"}
+symbol {"access":"public","declaration":"let code: String","kind":"swift.property","path":"GameEventScriptGenerator.GesGeneratorWarning.code"}
 symbol {"access":"public","declaration":"let message: String","kind":"swift.property","path":"GameEventScriptGenerator.GesGeneratorError.message"}
+symbol {"access":"public","declaration":"let message: String","kind":"swift.property","path":"GameEventScriptGenerator.GesGeneratorWarning.message"}
 symbol {"access":"public","declaration":"let path: String","kind":"swift.property","path":"GameEventScriptGenerator.GesGeneratedFile.path"}
 symbol {"access":"public","declaration":"let text: String","kind":"swift.property","path":"GameEventScriptGenerator.GesGeneratedFile.text"}
 symbol {"access":"public","declaration":"static func generate(_ set: GesSchemaSet, roots: [String], parameters: GesSchemaParameters, options: GesSchemaGenerateOptions) throws -> String","kind":"swift.type.method","path":"GameEventScriptGenerator.GesSchemaGenerator.generate(_:roots:parameters:options:)"}
@@ -43,9 +47,11 @@ symbol {"access":"public","declaration":"static func generateModels(_ set: GesSc
 symbol {"access":"public","declaration":"static func layout(_ set: GesSchemaSet, roots: [String], parameters: GesSchemaParameters) throws -> String","kind":"swift.type.method","path":"GameEventScriptGenerator.GesSchemaGenerator.layout(_:roots:parameters:)"}
 symbol {"access":"public","declaration":"static func modelLayout(_ set: GesSchemaSet, roots: [String]) throws -> String","kind":"swift.type.method","path":"GameEventScriptGenerator.GesSchemaGenerator.modelLayout(_:roots:)"}
 symbol {"access":"public","declaration":"static func modelRoots(_ set: GesSchemaSet, group: String) -> [String]","kind":"swift.type.method","path":"GameEventScriptGenerator.GesSchemaGenerator.modelRoots(_:group:)"}
+symbol {"access":"public","declaration":"static func warnings(_ set: GesSchemaSet, roots: [String], parameters: GesSchemaParameters, options: GesSchemaGenerateOptions) throws -> [GesGeneratorWarning]","kind":"swift.type.method","path":"GameEventScriptGenerator.GesSchemaGenerator.warnings(_:roots:parameters:options:)"}
 symbol {"access":"public","declaration":"static func wireRoots(_ set: GesSchemaSet, group: String) -> [String]","kind":"swift.type.method","path":"GameEventScriptGenerator.GesSchemaGenerator.wireRoots(_:group:)"}
 symbol {"access":"public","declaration":"struct GesGeneratedFile","kind":"swift.struct","path":"GameEventScriptGenerator.GesGeneratedFile"}
 symbol {"access":"public","declaration":"struct GesGeneratorError","kind":"swift.struct","path":"GameEventScriptGenerator.GesGeneratorError"}
+symbol {"access":"public","declaration":"struct GesGeneratorWarning","kind":"swift.struct","path":"GameEventScriptGenerator.GesGeneratorWarning"}
 symbol {"access":"public","declaration":"struct GesSchemaGenerateOptions","kind":"swift.struct","path":"GameEventScriptGenerator.GesSchemaGenerateOptions"}
 symbol {"access":"public","declaration":"var access: GesSchemaAccess","kind":"swift.property","path":"GameEventScriptGenerator.GesSchemaGenerateOptions.access"}
 symbol {"access":"public","declaration":"var bindings: Bool","kind":"swift.property","path":"GameEventScriptGenerator.GesSchemaGenerateOptions.bindings"}

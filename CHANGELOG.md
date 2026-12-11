@@ -58,6 +58,19 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   publishing. `test-typescript.sh` fails when the runtime bundle exceeds 28 KiB or runtime and network client exceed
   50 KiB min+gzip. A TypeScript CI workflow runs it on Node.js 20 and 22, and `verify-port-names.py` checks the
   exported TypeScript names against the C# types (specs/PublicApi.md#typescript).
+- Generator warnings: `GesSchemaGenerator.Warnings(set, roots, parameters, options)` (Swift
+  `warnings(_:roots:parameters:options:)`) returns `GesGeneratorWarning` values with a stable `generate.*` code and a
+  message. TypeScript wire code for a network whose client owns stores (`client owns @X`) warns with
+  `generate.clientOwnedStore`, since the TypeScript client holds no objects and answers those stores as an owner without
+  objects (empty index, missing entries on resolve, refused change requests); generation still succeeds. Both CLIs print
+  it as `schema: warning generate.clientOwnedStore: <message>` to stderr with exit code 0, `--check` included.
+- `ges schema generate --language typescript --access ...` prints `warning cli.ignoredAccess: --access has no effect for
+  TypeScript, whose generated modules export every type.` to stderr in both CLIs instead of ignoring the option silently.
+- Optional Lists of TypeScript models are pinned: an `optional` List stays `undefined` unless given and never becomes
+  `[]` (`toGesValue` omits it, `fromGesValue` and `equals` keep absent and empty apart), as in C# and Swift models; a
+  required List starts empty. The specification now states that an absent or `nothing` optional covering List is not
+  checked for `document.missingArgument`, while a present empty one is (specs/Schemas.md#dependent-fields), with
+  corpus cases for both.
 - WebSocket origin allowlist: `GesNetworkSocketListener.ListenWebSocket` (C#, optional `allowedOrigins`) and
   `listenWebSocket(...allowedOrigins:)` (Swift) answer an upgrade without exactly one `Origin` header naming an allowed
   origin with 403 and close it; without an allowlist, the default, every origin upgrades (specs/Network.md#api).

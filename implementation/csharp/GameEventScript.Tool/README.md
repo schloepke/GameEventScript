@@ -807,7 +807,11 @@ dotnet ges schema generate network.gess --root Game --param worldSize=2km --lang
 `generate` writes C# or Swift types that write and read the records of the roots without allocating, or
 TypeScript modules for browser and Node clients (Since: Unreleased; both CLIs write identical text, see
 [TypeScript](../../../specs/Schemas.md#typescript)), whose models always convert to GES values and whose wire code
-rejects `--values` and `--models`; TypeScript rejects `--bindings`, `--documents`, `--stores`, `--use-models` and schema sets;
+rejects `--values` and `--models`; TypeScript rejects `--bindings`, `--documents`, `--stores`, `--use-models` and schema sets
+and exports every type, so `--access` there only prints `warning cli.ignoredAccess: --access has no effect for TypeScript,
+whose generated modules export every type.`; TypeScript wire code for a network whose client owns stores prints
+`schema: warning generate.clientOwnedStore: ...`, since the TypeScript client answers those stores as an owner without
+objects (both warnings go to stderr and keep the exit code 0);
 `--values` adds the conversion to and from GES values and messages, `--checked-exclusivity` keeps the
 dynamic exclusivity checks of generated Swift classes, `--message-suffix <text>` names every generated message type
 `<Name><text>` (such as `MoveMessage`) in wire and model code so that a message may share its name with a schema, and `--check` fails when the file of `-o` differs

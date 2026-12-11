@@ -46,7 +46,8 @@ Options:
   --language <name>         The language that generate writes: csharp, swift or typescript.
   --namespace <A.B>         The namespace of the generated types; Swift declares it as nested enums, and TypeScript
                             modules use it only to name split files.
-  --access <level>          The visibility of the generated types: public (default) or internal.
+  --access <level>          The visibility of the generated types: public (default) or internal. TypeScript exports
+                            every type, so generate warns that --access has no effect there.
   --values                  Also convert generated records and models to and from GES values and messages.
   --checked-exclusivity     Keep the dynamic exclusivity checks of generated Swift classes.
   --message-suffix <text>   Append the text to every generated message type name, such as Message for MoveMessage,
@@ -77,6 +78,8 @@ Options:
   -q, --quiet               Hide the success report of check.
   -h, --help                Show this help.
 """;
+
+    internal const string IgnoredAccess = "warning cli.ignoredAccess: --access has no effect for TypeScript, whose generated modules export every type.";
 
     internal static int Run(string[] arguments)
     {
@@ -226,6 +229,7 @@ Options:
             if (paths.Any(path => string.Equals(Path.GetFullPath(path), outputPath, comparison))) return UsageError("Input and output must be different files.");
         }
 
+        if (command == "generate" && language == "typescript" && access is not null) Console.Error.WriteLine(IgnoredAccess);
         try
         {
             if (command == "format")
@@ -393,12 +397,14 @@ Options:
             if (outDir is not null)
             {
                 var files = model ? GesSchemaGenerator.GenerateModelFiles(set, roots, options!) : GesSchemaGenerator.GenerateFiles(set, roots, values, options!);
+                if (!model) Warn(GesSchemaGenerator.Warnings(set, roots, values, options!));
                 return check ? ToolGeneratedDirectory.Check(outDir, files) : ToolGeneratedDirectory.Write(outDir, files);
             }
 
             text = model
                 ? options is null ? GesSchemaGenerator.ModelLayout(set, roots) : GesSchemaGenerator.GenerateModels(set, roots, options)
                 : options is null ? GesSchemaGenerator.Layout(set, roots, values) : GesSchemaGenerator.Generate(set, roots, values, options);
+            if (!model && options is not null) Warn(GesSchemaGenerator.Warnings(set, roots, values, options));
         }
         catch (GesGeneratorException exception)
         {
@@ -417,6 +423,12 @@ Options:
         if (output is null) Console.Write(text);
         else ToolFileOutput.Write(Path.GetFullPath(output), StrictUtf8.GetBytes(text));
         return 0;
+    }
+
+    // Reports the warnings of a generation that succeeded; they leave the exit code alone.
+    private static void Warn(IReadOnlyList<GesGeneratorWarning> warnings)
+    {
+        foreach (var warning in warnings) Console.Error.WriteLine($"schema: warning {warning.Code}: {warning.Message}");
     }
 
     private static int GenerateUsage(string message)

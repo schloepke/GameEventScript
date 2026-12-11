@@ -120,6 +120,12 @@ stopping execution. Runtime/CLI failures override it with 1; invalid command-lin
 usage returns 2. Diagnostics, event traces and run summaries go to stderr.
 Compilation/check reports and ordinary dumps go to stdout.
 
+`schema generate --language typescript` exports every type, so `--access` there only prints
+`warning cli.ignoredAccess: --access has no effect for TypeScript, whose generated modules export every type.` to
+stderr. TypeScript wire code for a network whose client owns stores prints `schema: warning generate.clientOwnedStore: ...`
+to stderr, since the TypeScript client answers those stores as an owner without objects. Both keep the exit code 0, and
+the C# CLI prints the same text.
+
 `document check` reads GES documents and reports the first error of each as
 `path(line,column): error document.code: message`, and with `--schema <file.gess>`
 also checks each document against the schema its header names. Store files (`:Store(@Type, ...)` headers, with

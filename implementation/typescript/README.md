@@ -56,7 +56,7 @@ Phase B2, stores the server owns ([specs/Network.md#stores](../../specs/Network.
   native version. `GesStaticStore` (phase C) implements the same interface.
 - A store the client owns is answered as an owner without objects: an empty index, missing entries, subscriptions
   that wait, change requests `noRight` or `notOwned`, compensations `notFound`. Owning objects on the client is not
-  supported.
+  supported; `ges schema generate --language typescript` for such a network warns with `generate.clientOwnedStore`.
 
 ```ts
 const cache = connection.store("Unit");
@@ -75,9 +75,13 @@ Phase D1, generated schema code ([specs/Schemas.md#typescript](../../specs/Schem
   wire records with `write`/`read`, deltas and keyed lists, models with `toGesValue`/`fromGesValue` and
   `toJson`/`fromJson`, tag sets, unions, message sets with `dispatch`, handles and, for a network root, the typed client
   end `Game.Client`, whose bound network comes from the layout the module embeds.
-- `Generated` holds the checked-in output for the fleet, network, tree, geometry, computed and store fixtures, which the
-  C# Generator tests and `scripts/compare-schema-generation.py` require current; `scripts/test-generated-schemas.py`
+- `Generated` holds the checked-in output for the fleet, network, tree, geometry, computed, store and views fixtures,
+  which the C# Generator tests and `scripts/compare-schema-generation.py` require current; `scripts/test-generated-schemas.py`
   compiles the TypeScript output of every corpus schema and runs its bytes through a harness.
+- An `optional` List of a model stays `undefined` unless given and never becomes `[]`: `toGesValue` leaves it out, and
+  `fromGesValue` and `equals` keep absent and empty apart, since a present covering List is checked against its handler
+  even when empty. A required List starts as `[]`. `packages/network/tests/model/optional-list-model.test.ts` pins this
+  on `Generated/ViewsModel.ts` and `Generated/TreeModel.ts`.
 
 ```ts
 const client = Game.Client.connect(new GesNetworkWebSocketConnector("wss://example.test/game"));

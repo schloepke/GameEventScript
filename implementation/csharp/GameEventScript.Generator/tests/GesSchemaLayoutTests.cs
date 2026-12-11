@@ -56,6 +56,41 @@ public sealed class GesSchemaLayoutTests
     }
 
     [TestMethod]
+    public void TypeScriptWarnsAboutStoresTheClientOwns()
+    {
+        var set = GesSchemaSet.Parse("""
+            schema :Contact as { label: :Text max 8 }
+            handle @Unit of :Contact with id :Number integer between 0 and 9
+            handle @Target of :Contact with id :Number integer between 0 and 9
+            handle @Far of :Contact with id :Number integer between 0 and 9
+            wire schema :World as { tick: :Number integer between 0 and 9 }
+            network :Game as {
+              server publishes :World latest
+              server owns @Unit
+              client owns @Target
+              client owns @Far accepting changes from server
+            }
+            network :Lobby as {
+              server publishes :World latest
+              server owns @Unit
+            }
+            """);
+        var parameters = new GesSchemaParameters();
+        var typescript = new GesSchemaGenerateOptions { Language = GesSchemaLanguage.TypeScript };
+        var warnings = GesSchemaGenerator.Warnings(set, ["Lobby", "Game"], parameters, typescript);
+        Assert.HasCount(1, warnings);
+        Assert.AreEqual("generate.clientOwnedStore", warnings[0].Code);
+        Assert.AreEqual(
+            "The TypeScript client of the network 'Game' holds no objects of @Far, @Target, which the client owns; it answers their stores as an owner without objects: an empty index, missing entries on resolve and refused change requests.",
+            warnings[0].Message);
+        // Generation still succeeds; a network without client-owned stores and the other languages give no warnings.
+        Assert.IsFalse(string.IsNullOrEmpty(GesSchemaGenerator.Generate(set, ["Game"], parameters, typescript)));
+        Assert.IsEmpty(GesSchemaGenerator.Warnings(set, ["Lobby"], parameters, typescript));
+        Assert.IsEmpty(GesSchemaGenerator.Warnings(set, ["Game"], parameters, new GesSchemaGenerateOptions { Language = GesSchemaLanguage.CSharp }));
+        Assert.IsEmpty(GesSchemaGenerator.Warnings(set, ["Game"], parameters, new GesSchemaGenerateOptions { Language = GesSchemaLanguage.Swift }));
+    }
+
+    [TestMethod]
     public void SubscriptionsNameTheSubscribingSide()
     {
         var set = GesSchemaSet.Parse("""

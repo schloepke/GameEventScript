@@ -39,6 +39,11 @@ final class TypeScriptGeneratedCodeTests: XCTestCase {
         try checkGroup("computed.gess", "computed", "ComputedWire.ts", "ComputedModel.ts")
     }
 
+    func testCheckedInViewsModelIsCurrent() throws {
+        let set = try Self.set("views.gess")
+        XCTAssertEqual(try Self.golden("ViewsModel.ts"), try GesSchemaGenerator.generateModels(set, roots: GesSchemaGenerator.modelRoots(set, group: "views"), options: Self.options))
+    }
+
     func testOptionsOfOtherLanguagesAreRejected() throws {
         let set = try GesSchemaSet(parsing: "schema :S as { a: :Number integer between 0 and 9 }\n")
 

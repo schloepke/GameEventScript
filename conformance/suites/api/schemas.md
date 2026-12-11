@@ -31982,7 +31982,7 @@ schema:
 
 ## Test: an argument missing
 
-Each label of the handler has an argument.
+Each label of the handler has an argument in a present covering List, even an empty one.
 
 ### Case description
 
@@ -32008,6 +32008,58 @@ schema:
 ```
 
 ---
+## Test: an absent optional covering List
+
+An optional covering List that the document leaves out is not checked against the handler, whose labels then need no argument; a present List, even an empty one, must cover them.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-covering-absent
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nactions: GeneratorActions\nbody: [send: SetLevel(level)]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: an optional covering List that is nothing
+
+An optional covering List written as `nothing` is absent and is not checked against the handler.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-covering-nothing
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nactions: GeneratorActions\nbody: [send: SetLevel(level), arguments: nothing]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
 
 ## Test: an argument twice
 

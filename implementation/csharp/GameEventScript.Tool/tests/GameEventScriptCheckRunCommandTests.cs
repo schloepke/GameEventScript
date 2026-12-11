@@ -372,6 +372,39 @@ public sealed class GameEventScriptCheckRunCommandTests
         StringAssert.Contains(invalid.StandardError, "error generate.invalidNamespace");
     }
 
+    /// <summary>Verifies the warnings of TypeScript generation: --access has no effect, and stores the client owns.</summary>
+    [TestMethod]
+    public void SchemaGenerateTypeScriptWarns()
+    {
+        Write("game.gess", "wire schema :World as { tick: :Number integer between 0 and 9 }\nschema :Contact as { label: :Text max 8 }\n" +
+            "handle @Target of :Contact with id :Number integer between 0 and 9\nnetwork :Game as {\n  server publishes :World latest\n  client owns @Target\n}\n");
+        const string owned = "schema: warning generate.clientOwnedStore: The TypeScript client of the network 'Game' holds no objects of @Target, which the client owns; it answers their stores as an owner without objects: an empty index, missing entries on resolve and refused change requests.";
+        const string access = "warning cli.ignoredAccess: --access has no effect for TypeScript, whose generated modules export every type.";
+        var typescript = Run("schema", "generate", "game.gess", "--root", "Game", "--language", "typescript", "--access", "internal");
+        Assert.AreEqual(0, typescript.ExitCode, typescript.StandardError);
+        Assert.AreEqual($"{access}\n{owned}\n", typescript.StandardError.ReplaceLineEndings("\n"));
+        StringAssert.Contains(typescript.StandardOutput, "export class Game");
+        // Written and checked, the code warns alike and the check still decides the exit code.
+        Assert.AreEqual(0, Run("schema", "generate", "game.gess", "--root", "Game", "--language", "typescript", "-o", "game.ts").ExitCode);
+        var check = Run("schema", "generate", "game.gess", "--root", "Game", "--language", "typescript", "-o", "game.ts", "--check");
+        Assert.AreEqual(0, check.ExitCode, check.StandardError);
+        Assert.AreEqual($"{owned}\n", check.StandardError.ReplaceLineEndings("\n"));
+        File.AppendAllText(Path.Combine(_directory, "game.ts"), "// edited\n");
+        Assert.AreEqual(1, Run("schema", "generate", "game.gess", "--root", "Game", "--language", "typescript", "-o", "game.ts", "--check").ExitCode);
+        var split = Run("schema", "generate", "game.gess", "--root", "Game", "--language", "typescript", "-d", "split");
+        Assert.AreEqual(0, split.ExitCode, split.StandardError);
+        StringAssert.Contains(split.StandardError, owned);
+        // Other languages and models give neither warning.
+        var csharp = Run("schema", "generate", "game.gess", "--root", "Game", "--language", "csharp", "--access", "internal");
+        Assert.AreEqual(0, csharp.ExitCode, csharp.StandardError);
+        Assert.AreEqual("", csharp.StandardError);
+        Write("model.gess", "model schema :Drone as { on: :Boolean }\n");
+        var model = Run("schema", "generate", "model.gess", "--model", "default", "--language", "typescript", "--access", "public");
+        Assert.AreEqual(0, model.ExitCode, model.StandardError);
+        Assert.AreEqual($"{access}\n", model.StandardError.ReplaceLineEndings("\n"));
+        Assert.AreEqual("", Run("schema", "generate", "model.gess", "--model", "default", "--language", "typescript").StandardError);
+    }
+
     /// <summary>Verifies that a namespace renamed only in case keeps the generated files, also where the file system ignores case.</summary>
     [TestMethod]
     public void SchemaGenerateKeepsFilesRenamedOnlyInCase()

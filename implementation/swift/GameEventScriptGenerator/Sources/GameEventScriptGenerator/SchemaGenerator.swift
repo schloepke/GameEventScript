@@ -58,6 +58,34 @@ public enum GesSchemaGenerator {
         }
     }
 
+    /// Lists the warnings of a wire generation that `generate` or `generateFiles` carries out with the same arguments, in
+    /// root order: `generate.clientOwnedStore` once for each network whose client owns stores when TypeScript is generated,
+    /// since the TypeScript client holds no objects and answers those stores as an owner without objects. Every port lists
+    /// identical warnings.
+    /// - Parameters:
+    ///   - set: The schemas.
+    ///   - roots: The schemas, messages, message sets or networks to generate.
+    ///   - parameters: A value for every parameter the roots reach.
+    ///   - options: The options of the generation; only the language and the message suffix matter.
+    /// - Returns: The warnings, empty when there are none.
+    /// - Throws: `GesGeneratorError` with `generate.usage` when no root is given, and `GesSchemaError` when a root is not
+    ///   declared or cannot be bound, for example because a parameter has no value.
+    public static func warnings(_ set: GesSchemaSet, roots: [String], parameters: GesSchemaParameters, options: GesSchemaGenerateOptions) throws -> [GesGeneratorWarning] {
+        guard options.language == .typescript else { return [] }
+        var warnings: [GesGeneratorWarning] = []
+        for network in try GesSchemaLayoutBuilder.build(set, roots: roots, parameters: parameters, messageSuffix: options.messageSuffix).networks {
+            let owned = network.owners.filter { $0.side == "client" }.map { "@" + $0.handle }
+            if owned.isEmpty { continue }
+            warnings.append(
+                GesGeneratorWarning(
+                    GesGeneratorWarning.clientOwnedStore,
+                    "The TypeScript client of the network '\(network.name)' holds no objects of \(owned.joined(separator: ", ")), which the client owns; it answers their stores as an owner without objects: an empty index, missing entries on resolve and refused change requests."
+                )
+            )
+        }
+        return warnings
+    }
+
     private static func wire(_ set: GesSchemaSet, _ roots: [String], _ parameters: GesSchemaParameters, _ options: GesSchemaGenerateOptions) throws -> (document: GesCodeDocument, layout: GesSchemaLayout) {
         if options.bindings { throw GesGeneratorError(GesGeneratorError.usage, "Bindings concern model code; wire code converts through Values.") }
         if options.documents { throw GesGeneratorError(GesGeneratorError.usage, "Documents concern model code; wire code converts through Values.") }

@@ -5,10 +5,11 @@
 
 Every distinct combination of sources, root and parameters in the schemaApi cases of the corpus runs `schema layout` in
 both CLIs, once with its root and once with --all-roots, and `schema generate` for C#, Swift and TypeScript with its root.
-Both must print the same text, or both must fail with the same error code. The SHA-256 of every output is also ratcheted
+Both must print the same text and the same warnings on stderr, or both must fail with the same error code. The SHA-256 of every output is also ratcheted
 against scripts/schema-generation-baseline.txt, so a change that alters existing generated code or layouts is noticed;
 --update-baseline records a deliberate change. The role fixture is also generated into directories, split by schema and
-by file, where both CLIs must write the same files with the same bytes, in every language. --self-test qualifies the
+by file, where both CLIs must write the same files with the same bytes, in every language. A network whose client owns
+stores must give the same TypeScript warnings in both CLIs, as must --access with TypeScript. --self-test qualifies the
 comparison with negative controls.
 """
 import argparse
@@ -72,6 +73,13 @@ def difference(csharp, swift):
     return f"C# {csharp[:3]!r}, Swift {swift[:3]!r}"
 
 
+def warning_difference(csharp, swift):
+    """None when both runs fail or print the same warnings to stderr, otherwise a short description."""
+    if csharp.returncode != 0 or swift.returncode != 0 or csharp.stderr == swift.stderr:
+        return None
+    return f"stderr: C# {csharp.stderr.decode('utf-8', 'replace').strip()!r}, Swift {swift.stderr.decode('utf-8', 'replace').strip()!r}"
+
+
 def compare(index, item, csharp, swift, work):
     sources, root, parameters = item
     directory = work / str(index)
@@ -90,7 +98,7 @@ def compare(index, item, csharp, swift, work):
                       ["generate", "--root", root, "--language", "typescript"]):
         arguments = ["schema", selection[0], *files, *selection[1:], *options]
         runs = [subprocess.run([*command, *arguments], cwd=directory, capture_output=True, check=False, timeout=TIMEOUT_SECONDS) for command in (csharp, swift)]
-        found = difference(outcome(runs[0]), outcome(runs[1]))
+        found = difference(outcome(runs[0]), outcome(runs[1])) or warning_difference(runs[0], runs[1])
         if found:
             differences.append(f"{' '.join(selection)}: {found}")
         digests.append((key(item) + " " + "/".join(selection[:1] + [part for part in selection[1:] if part in ("csharp", "swift", "typescript", "--all-roots")]), digest(outcome(runs[0]))))
@@ -145,6 +153,13 @@ def self_test():
     assert difference(outcome(failed), outcome(other))
     longer = subprocess.CompletedProcess([], 0, b'{\n  "a": 1\n}\n\n', b"")
     assert difference(outcome(ok), outcome(longer))
+    # Warnings of a successful generation go to stderr, which both CLIs must print alike.
+    warned = subprocess.CompletedProcess([], 0, b'{\n  "a": 1\n}\n', b"schema: warning generate.clientOwnedStore: x\n")
+    reworded = subprocess.CompletedProcess([], 0, b'{\n  "a": 1\n}\n', b"schema: warning generate.clientOwnedStore: y\n")
+    assert warning_difference(warned, warned) is None
+    assert warning_difference(failed, failed) is None
+    assert "stderr" in warning_difference(ok, warned)
+    assert "stderr" in warning_difference(warned, reworded)
     with tempfile.TemporaryDirectory() as temporary:
         work = Path(temporary)
         for side in ("a", "b"):
@@ -274,6 +289,8 @@ TYPESCRIPT_GOLDENS = (
     (COMPUTED_FIXTURE.parent, [COMPUTED_FIXTURE.name], ["--model", "computed"], TYPESCRIPT_GENERATED / "ComputedModel.ts"),
     # The models of the store states that the static store test reads from conformance/fixtures/StoreExport.
     (STORE_FIXTURE.parent, [STORE_FIXTURE.name], ["--model", "store"], TYPESCRIPT_GENERATED / "StoreModel.ts"),
+    # Optional Lists that the model test keeps absent unless given.
+    (VIEWS_FIXTURE.parent, [VIEWS_FIXTURE.name], ["--model", "views"], TYPESCRIPT_GENERATED / "ViewsModel.ts"),
 )
 # The layouts of the role fixture, which both CLIs must print identically.
 ROLE_LAYOUTS = (["--wire", "world", "--param", "worldWidth=2000m"], ["--wire", "panels"], ["--model", "view"])
@@ -400,6 +417,40 @@ def role_layouts(csharp, swift):
     return differences
 
 
+# A network whose client owns stores, which TypeScript generation warns about, and the runs whose stderr both CLIs must
+# print alike: (selection, the warning codes stderr must hold).
+WARNING_SOURCE = ("wire schema :World as { tick: :Number integer between 0 and 9 }\nschema :Contact as { label: :Text max 8 }\n"
+                  "handle @Unit of :Contact with id :Number integer between 0 and 9\nhandle @Target of :Contact with id :Number integer between 0 and 9\n"
+                  "handle @Far of :Contact with id :Number integer between 0 and 9\nmodel schema :Panel as { on: :Boolean }\n"
+                  "network :Game as {\n  server publishes :World latest\n  server owns @Unit\n  client owns @Target\n  client owns @Far accepting changes from server\n}\n")
+WARNING_RUNS = ((["--root", "Game", "--language", "typescript"], ["generate.clientOwnedStore"]),
+                (["--root", "Game", "--language", "typescript", "--access", "internal"], ["cli.ignoredAccess", "generate.clientOwnedStore"]),
+                (["--root", "Game", "--language", "typescript", "-d", "out"], ["generate.clientOwnedStore"]),
+                (["--model", "default", "--language", "typescript", "--access", "public"], ["cli.ignoredAccess"]),
+                (["--root", "Game", "--language", "csharp", "--access", "internal"], []),
+                (["--root", "Game", "--language", "swift"], []))
+
+
+def warning_outputs(csharp, swift, work):
+    """The runs whose warnings differ between the CLIs or from the expected codes."""
+    differences = []
+    for index, (selection, codes) in enumerate(WARNING_RUNS):
+        directory = work / f"warnings{index}"
+        directory.mkdir()
+        (directory / "game.gess").write_text(WARNING_SOURCE, encoding="utf-8")
+        runs = [subprocess.run([*command, "schema", "generate", "game.gess", *selection], cwd=directory, capture_output=True, check=False, timeout=TIMEOUT_SECONDS)
+                for command in (csharp, swift)]
+        name = "warnings " + " ".join(selection)
+        for label, run in zip(("C#", "Swift"), runs):
+            found = re.findall(r"warning ([a-z]+\.[A-Za-z]+):", run.stderr.decode("utf-8", "replace"))
+            if run.returncode != 0 or found != codes:
+                differences.append(f"{name}: {label} CLI exits {run.returncode} with warnings {found}, expected 0 with {codes}")
+        found = warning_difference(runs[0], runs[1])
+        if found:
+            differences.append(f"{name}: {found}")
+    return differences
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--csharp", type=Path, default=CSHARP_CLI, help="C# GameEventScript.Tool.dll")
@@ -415,12 +466,13 @@ def main():
     with tempfile.TemporaryDirectory() as temporary, ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
         work = Path(temporary)
         results = list(pool.map(lambda pair: compare(pair[0], pair[1], ["dotnet", str(args.csharp)], [str(args.swift)], work), enumerate(items)))
-        splits = role_splits(["dotnet", str(args.csharp)], [str(args.swift)], work) + set_outputs(["dotnet", str(args.csharp)], [str(args.swift)], work)
+        splits = role_splits(["dotnet", str(args.csharp)], [str(args.swift)], work) + set_outputs(["dotnet", str(args.csharp)], [str(args.swift)], work) \
+            + warning_outputs(["dotnet", str(args.csharp)], [str(args.swift)], work)
     differences = [line for result, _ in results for line in result] + baseline_differences([entry for _, found in results for entry in found], args.update_baseline) + stale_goldens(["dotnet", str(args.csharp)], [str(args.swift)]) \
         + role_layouts(["dotnet", str(args.csharp)], [str(args.swift)]) + splits
     for line in differences:
         print(line)
-    print(f"{len(items)} schema inputs, {2 * len(items)} layouts and {3 * len(items)} generated sources, {len(ROLE_LAYOUTS)} role layouts, {2 * len(SPLIT_OUTPUTS)} split outputs, {len(SET_OUTPUTS)} schema set outputs, {len(GOLDENS) + len(TYPESCRIPT_GOLDENS)} checked-in files: {len(differences)} port differences")
+    print(f"{len(items)} schema inputs, {2 * len(items)} layouts and {3 * len(items)} generated sources, {len(ROLE_LAYOUTS)} role layouts, {2 * len(SPLIT_OUTPUTS)} split outputs, {len(SET_OUTPUTS)} schema set outputs, {len(WARNING_RUNS)} warning runs, {len(GOLDENS) + len(TYPESCRIPT_GOLDENS)} checked-in files: {len(differences)} port differences")
     return 1 if differences else 0
 
 

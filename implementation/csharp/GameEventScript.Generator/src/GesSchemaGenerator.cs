@@ -90,6 +90,40 @@ public static class GesSchemaGenerator
             files => Manifest(options, model: false, layout.RootNames, name => layout.RootHashes(keys[layout.RootNames.IndexOf(name)]), layout.Parameters, files));
     }
 
+    /// <summary>
+    /// Lists the warnings of a wire generation that <see cref="Generate"/> or <see cref="GenerateFiles"/> carries out with
+    /// the same arguments, in root order: <c>generate.clientOwnedStore</c> once for each network whose client owns stores
+    /// when TypeScript is generated, since the TypeScript client holds no objects and answers those stores as an owner
+    /// without objects. Every port lists identical warnings.
+    /// </summary>
+    /// <param name="set">The schemas.</param>
+    /// <param name="roots">The schemas, messages, message sets or networks to generate.</param>
+    /// <param name="parameters">A value for every parameter the roots reach.</param>
+    /// <param name="options">The options of the generation; only the language and the message suffix matter.</param>
+    /// <returns>The warnings, empty when there are none.</returns>
+    /// <exception cref="ArgumentException">A root is not declared.</exception>
+    /// <exception cref="GesGeneratorException">No root is given.</exception>
+    /// <exception cref="GesSchemaException">A root cannot be bound, for example because a parameter has no value.</exception>
+    public static IReadOnlyList<GesGeneratorWarning> Warnings(GesSchemaSet set, IReadOnlyList<string> roots, GesSchemaParameters parameters, GesSchemaGenerateOptions options)
+    {
+        if (set is null) throw new ArgumentNullException(nameof(set));
+        if (roots is null) throw new ArgumentNullException(nameof(roots));
+        if (parameters is null) throw new ArgumentNullException(nameof(parameters));
+        if (options is null) throw new ArgumentNullException(nameof(options));
+        var warnings = new List<GesGeneratorWarning>();
+        if (options.Language != GesSchemaLanguage.TypeScript) return warnings;
+        foreach (var network in GesSchemaLayoutBuilder.Build(set, roots, parameters, options.MessageSuffix).Networks)
+        {
+            var owned = network.Owners.FindAll(owner => owner.Side == "client").ConvertAll(owner => "@" + owner.Handle);
+            if (owned.Count == 0) continue;
+            warnings.Add(new GesGeneratorWarning(
+                GesGeneratorWarning.ClientOwnedStore,
+                $"The TypeScript client of the network '{network.Name}' holds no objects of {string.Join(", ", owned)}, which the client owns; it answers their stores as an owner without objects: an empty index, missing entries on resolve and refused change requests."));
+        }
+
+        return warnings;
+    }
+
     private static GesCodeDocument Wire(GesSchemaSet set, IReadOnlyList<string> roots, GesSchemaParameters parameters, GesSchemaGenerateOptions options, out GesSchemaLayout layout)
     {
         if (options.Bindings) throw new GesGeneratorException(GesGeneratorException.Usage, "Bindings concern model code; wire code converts through Values.");

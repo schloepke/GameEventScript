@@ -32,6 +32,25 @@ public sealed class GesViewsGeneratedCodeTests
         var model = GesSchemaGenerator.ModelRoots(set, "views");
         Assert.AreEqual(File.ReadAllText(Path.Combine(csharp, "ViewsModel.g.cs")), GesSchemaGenerator.GenerateModels(set, model, Options(GesSchemaLanguage.CSharp, "GameEventScript.Tests.Generator.Views.Model")));
         Assert.AreEqual(File.ReadAllText(Path.Combine(swift, "ViewsModel.swift")), GesSchemaGenerator.GenerateModels(set, model, Options(GesSchemaLanguage.Swift, "ViewsModel")));
+        var typescript = Path.Combine(TestRepositoryPaths.Root, "implementation", "typescript", "Generated", "ViewsModel.ts");
+        Assert.AreEqual(File.ReadAllText(typescript), GesSchemaGenerator.GenerateModels(set, model, new GesSchemaGenerateOptions { Language = GesSchemaLanguage.TypeScript }));
+    }
+
+    [TestMethod]
+    public void OptionalListsStayAbsentUnlessGiven()
+    {
+        // An absent covering List is not checked against its handler, a present empty one is, so models keep them apart.
+        var absent = new Model.UI_Node();
+        Assert.IsNull(absent.Arguments);
+        Assert.IsNull(absent.ToGesValue().AsMap()!.Get("arguments"));
+        Assert.IsNull(Model.UI_Node.FromGesValue(absent.ToGesValue()).Arguments);
+        var empty = new Model.UI_Node { Arguments = [] };
+        Assert.AreEqual(GesValue.GesList([]), empty.ToGesValue().AsMap()!.Get("arguments"));
+        Assert.IsEmpty(Model.UI_Node.FromGesValue(empty.ToGesValue()).Arguments!);
+        Assert.AreNotEqual(absent, empty);
+        Assert.AreEqual(absent, Model.UI_Node.FromGesValue(absent.ToGesValue()));
+        Assert.AreEqual(empty, Model.UI_Node.FromGesValue(empty.ToGesValue()));
+        Assert.IsNull(Model.UI_View.FromDocument(ViewDocument.Replace("arguments: [[name: level, value: 50%]]", "")).Body.Arguments);
     }
 
     private const string ViewDocument = """

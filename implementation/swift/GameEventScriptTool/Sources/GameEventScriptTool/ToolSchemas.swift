@@ -41,7 +41,8 @@ extension ToolHelp {
           --language <name>         The language that generate writes: csharp, swift or typescript.
           --namespace <A.B>         The namespace of the generated types; Swift declares it as nested enums, and TypeScript
                                     modules use it only to name split files.
-          --access <level>          The visibility of the generated types: public (default) or internal.
+          --access <level>          The visibility of the generated types: public (default) or internal. TypeScript exports
+                                    every type, so generate warns that --access has no effect there.
           --values                  Also convert generated records and models to and from GES values and messages.
           --checked-exclusivity     Keep the dynamic exclusivity checks of generated Swift classes.
           --message-suffix <text>   Append the text to every generated message type name, such as Message for MoveMessage,
@@ -75,6 +76,8 @@ extension ToolHelp {
 }
 
 extension Tool {
+    static let ignoredAccess = "warning cli.ignoredAccess: --access has no effect for TypeScript, whose generated modules export every type."
+
     func schema(_ arguments: [String]) throws -> Int {
         if arguments.isEmpty || arguments == ["--help"] || arguments == ["-h"] {
             io.line(ToolHelp.schema)
@@ -226,6 +229,7 @@ extension Tool {
             guard !output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw ToolError.usage("The output path must not be empty.") }
             try ToolFiles.ensureDistinct(output, from: paths)
         }
+        if command == "generate" && language == "typescript" && access != nil { io.line(Self.ignoredAccess, toError: true) }
         do {
             if command == "format" {
                 let syntax = GesSchemaSourceReader.read(try ToolFiles.source(paths[0]))
@@ -356,6 +360,7 @@ extension Tool {
                     model
                     ? try GesSchemaGenerator.generateModelFiles(set, roots: roots, options: options)
                     : try GesSchemaGenerator.generateFiles(set, roots: roots, parameters: values, options: options)
+                if !model { warn(try GesSchemaGenerator.warnings(set, roots: roots, parameters: values, options: options)) }
                 let directory = ToolGeneratedDirectory(io: io)
                 return check ? try directory.check(outDir, files) : try directory.write(outDir, files)
             }
@@ -363,6 +368,7 @@ extension Tool {
                 text = try options.map { try GesSchemaGenerator.generateModels(set, roots: roots, options: $0) } ?? GesSchemaGenerator.modelLayout(set, roots: roots)
             } else {
                 text = try options.map { try GesSchemaGenerator.generate(set, roots: roots, parameters: values, options: $0) } ?? GesSchemaGenerator.layout(set, roots: roots, parameters: values)
+                if let options { warn(try GesSchemaGenerator.warnings(set, roots: roots, parameters: values, options: options)) }
             }
         } catch let error as GesGeneratorError {
             io.line("schema: error \(error.code): \(error.message)", toError: true)
@@ -380,6 +386,11 @@ extension Tool {
         }
         if let output { try ToolFiles.write(Data(text.utf8), to: try ToolFiles.fullPath(output)) } else { io.write(text) }
         return 0
+    }
+
+    // Reports the warnings of a generation that succeeded; they leave the exit code alone.
+    private func warn(_ warnings: [GesGeneratorWarning]) {
+        for warning in warnings { io.line("schema: warning \(warning.code): \(warning.message)", toError: true) }
     }
 
     private func generateUsage(_ message: String) -> Int {

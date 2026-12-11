@@ -10,7 +10,7 @@
 # artifacts/typescript/network-fixtures (scripts/prepare-network-fixtures.py selects the cases). A runner exit of 3
 # passes only when every case that did not pass is a skip for an optional capability the client deliberately lacks
 # (literal-parsing, external-values, network-datagram, network-encryption, network-client-stores). A static store test
-# reads the checked-in store export with generated models. Finally it measures the min+gzip sizes of the runtime bundle, of
+# reads the checked-in store export with generated models, and a model test pins optional and required Lists. Finally it measures the min+gzip sizes of the runtime bundle, of
 # runtime and network client bundled together, and of runtime and the static store, and fails when the runtime exceeds
 # 28,672 bytes (28 KiB) or runtime and network client exceed 51,200 bytes (50 KiB).
 set -eu
@@ -50,6 +50,11 @@ npx --no-install tsc -p packages/network/tests/model/tsconfig.json
     --target=es2022 --tsconfig=packages/network/tests/model/tsconfig.json --log-level=warning \
     --outfile="$output/model-tests/static-store-model.test.mjs"
 node "$output/model-tests/static-store-model.test.mjs" "$root/conformance/fixtures/StoreExport/export.json"
+# Optional Lists of generated models stay absent unless given; required ones start empty.
+"$workspace/node_modules/.bin/esbuild" packages/network/tests/model/optional-list-model.test.ts --bundle --platform=node --format=esm \
+    --target=es2022 --tsconfig=packages/network/tests/model/tsconfig.json --log-level=warning \
+    --outfile="$output/model-tests/optional-list-model.test.mjs"
+node "$output/model-tests/optional-list-model.test.mjs"
 
 cd "$root"
 # Record the C# server of every networkApi case the client runs; expectations stay in the corpus.

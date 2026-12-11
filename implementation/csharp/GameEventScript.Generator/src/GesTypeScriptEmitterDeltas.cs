@@ -756,7 +756,7 @@ internal sealed partial class GesTypeScriptEmitter
                 code.Line($"const value{node} = {_owner}.__wire{node}({a}, paths, at);");
                 code.Line($"const held{node} = {_owner}.__wire{node}({b}, paths, at);");
                 code.Open($"if (value{node} !== held{node}) {{");
-                if (encoding.DeltaRange == 0) code.Line($"writer.write(value{node}, {width});");
+                if (encoding.DeltaRange == 0) code.Line(WriteWire(value, "value" + node));
                 else
                 {
                     CheckDeltaRange(value);

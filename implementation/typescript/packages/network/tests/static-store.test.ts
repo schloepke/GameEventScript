@@ -80,6 +80,7 @@ test("an invalid export fails with a message code", () => {
     assert.throws(() => GesStaticStore.read(store(entry("a"), `,"note":"x"`)), code("message.invalidValue"));
     assert.throws(() => GesStaticStore.read(store(entry("a") + "," + entry("a"))), code("message.invalidValue"));
     assert.throws(() => GesStaticStore.read(store(entry("a", "abc"))), code("message.invalidValue"));
+    assert.throws(() => GesStaticStore.read(store(entry("a", hashA.toUpperCase()))), code("message.invalidValue"));
     assert.throws(() => GesStaticStore.read(store(`{"contentHash":"${hashA}","handle":${handle("Hull", "a")},"state":${record("Unit", "a")}}`)), code("message.invalidValue"));
     assert.throws(() => GesStaticStore.read(store(`{"contentHash":"${hashA}","handle":{"type":"Text","value":"a"},"state":${record("Unit", "a")}}`)), code("message.invalidValue"));
     assert.throws(() => GesStaticStore.read(store(`{"contentHash":"${hashA}","handle":${handle("Unit", "a")},"state":{"type":"Number","value":"1"}}`)), code("message.invalidValue"));

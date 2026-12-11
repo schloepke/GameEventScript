@@ -607,7 +607,7 @@ extension GesTypeScriptEmitter {
         case .boolean:
             code.line("writer.write(\(target) ? 1 : 0, 1);")
         case .integer, .quantized, .float, .tag, .flags:
-            code.line("writer.write(\(wireExpression(&code, value, target)), \(width));")
+            code.line(Self.writeWire(value, wireExpression(&code, value, target)))
         case .text where encoding.tagName:
             code.line("GesWireRules.writeTagName(writer, \(target), \(width), \(max), \(Self.path(value)));")
         case .text:
@@ -667,7 +667,13 @@ extension GesTypeScriptEmitter {
         }
     }
 
-    // The wire value of a scalar: its index, its bits or its mask, after the checks that writing it needs. Locals carry the node.
+    // Writes the wire value of a scalar: a binary64 as its two 32-bit halves, without a bigint.
+    static func writeWire(_ value: GesPlanValue, _ wire: String) -> String {
+        value.encoding.kind == .float ? "writer.writeBinary64(\(wire));" : "writer.write(\(wire), \(n(value.encoding.width)));"
+    }
+
+    // The wire value of a scalar: its index, the binary64 with negative zero made zero, or its mask, after the checks that
+    // writing it needs. Locals carry the node.
     func wireExpression(_ code: inout Code, _ value: GesPlanValue, _ target: String) -> String {
         let encoding = value.encoding
         let node = Self.n(value.node)
@@ -704,7 +710,7 @@ extension GesTypeScriptEmitter {
             if encoding.range {
                 code.line("if (\(target) < \(Self.num(encoding.lowerValue)) || \(target) > \(Self.num(encoding.upperValue))) \(Self.throwing("outOfRange", value))")
             }
-            return "GesWireRules.binary64Bits(\(target) === 0 ? 0 : \(target))"
+            return "\(target) === 0 ? 0 : \(target)"
         case .tag:
             code.line("const tag\(node) = \(tagsArray(value)).indexOf(\(target));")
             code.line("if (tag\(node) < 0) \(Self.throwing("unknownTag", value))")
@@ -839,13 +845,11 @@ extension GesTypeScriptEmitter {
         let local = "wire" + node
         let width = Self.n(encoding.width)
         if encoding.kind == .float {
-            code.line("const \(local) = reader.readBig(64, \(Self.path(value)));")
-            code.line("const float\(node) = GesWireRules.binary64(\(local));")
-            code.line(
-                "if (Number.isNaN(float\(node)) || \(local) === 0x8000000000000000n\(encoding.range ? " || !Number.isFinite(float\(node))" : "")) \(Self.throwing("invalidNumber", value))"
-            )
+            // Without NaN and negative zero, two binary64 wire values are equal exactly when their bits are.
+            code.line("const \(local) = reader.readBinary64(\(Self.path(value)));")
+            code.line("if (\(encoding.range ? "!Number.isFinite" : "Number.isNaN")(\(local)) || Object.is(\(local), -0)) \(Self.throwing("invalidNumber", value))")
             if encoding.range {
-                code.line("if (float\(node) < \(Self.num(encoding.lowerValue)) || float\(node) > \(Self.num(encoding.upperValue))) \(Self.throwing("outOfRange", value))")
+                code.line("if (\(local) < \(Self.num(encoding.lowerValue)) || \(local) > \(Self.num(encoding.upperValue))) \(Self.throwing("outOfRange", value))")
             }
             return local
         }
@@ -863,10 +867,9 @@ extension GesTypeScriptEmitter {
         return local
     }
 
-    // Whether the wire value of a scalar is a bigint: the bits of a binary64, an index beyond 2^53 − 1 or a wide mask.
+    // Whether the wire value of a scalar is a bigint: an index beyond 2^53 − 1 or a wide mask. A binary64 is a number.
     func wireIsBig(_ value: GesPlanValue) -> Bool {
         switch value.encoding.kind {
-        case .float: true
         case .integer: bigIndex(value)
         case .flags: value.encoding.width > 31
         default: false
@@ -888,7 +891,7 @@ extension GesTypeScriptEmitter {
         case .quantized:
             return "GesWireRules.quantizedValue(\(wire), \(Self.long(encoding.lower)), \(Self.number(encoding.numerator)), \(Self.number(encoding.tenPower)))"
         case .float:
-            return "GesWireRules.binary64(\(wire))"
+            return wire
         case .tag:
             return "\(tagsArray(value))[\(wire)]!"
         default:

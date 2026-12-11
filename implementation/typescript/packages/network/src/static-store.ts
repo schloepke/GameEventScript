@@ -57,7 +57,7 @@ function text(node: GesJsonNode | undefined): string {
 
 function hash(node: GesJsonNode | undefined): Uint8Array {
     const digits = text(node);
-    if (!/^[0-9A-Fa-f]{64}$/.test(digits)) invalid();
+    if (!/^[0-9a-f]{64}$/.test(digits)) invalid();
     const bytes = new Uint8Array(32);
     for (let index = 0; index < 32; index++) bytes[index] = parseInt(digits.slice(index * 2, index * 2 + 2), 16);
     return bytes;

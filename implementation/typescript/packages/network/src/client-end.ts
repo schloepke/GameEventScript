@@ -229,7 +229,9 @@ export class GesNetworkClientEnd {
             this.link.receive(now);
             let received = false;
             let skipping = false;
-            for (let next = this.connection.nextEvent(); next.kind !== "none"; next = this.connection.nextEvent()) {
+            // After the handler closed the session, the events up to the disconnect are skipped, store events included,
+            // which then reach no listener either.
+            for (let next = this.connection.takeEvent(!skipping); next.kind !== "none"; next = this.connection.takeEvent(!skipping)) {
                 // A store event went to the listeners of its store as the connection reported it.
                 if ((skipping && next.kind !== "closed") || next.store !== undefined) continue;
                 if (next.kind === "connected") this.passQueue();

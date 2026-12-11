@@ -8,7 +8,7 @@
 import type { GesBitReader, GesBitWriter } from "./bits.js";
 import { GesWireError } from "./errors.js";
 import { scalarCompare } from "./text.js";
-import { utf8Decode, utf8Encode } from "./utf8.js";
+import { utf8Decode, utf8Encode, utf8Length } from "./utf8.js";
 
 // 2^50, the largest step count of a quantized value.
 const largestSteps = 1125899906842624;
@@ -72,6 +72,9 @@ export class GesWireRules {
 
     /** The value of a quantized index: `(index + lower) · p / 10^k`, the product exact as in Int64. */
     static quantizedValue(index: number, lower: number, numerator: number, tenPower: number): number {
+        // Below 2^53 the number product is exact, and a larger one cannot round down into the safe range.
+        const product = (index + lower) * numerator;
+        if (Number.isSafeInteger(product)) return product / tenPower;
         return Number(BigInt.asIntN(64, (BigInt(index) + BigInt(lower)) * BigInt(numerator))) / tenPower;
     }
 
@@ -232,12 +235,15 @@ export class GesWireRules {
 
     /** The number of UTF-8 bytes of a text. */
     static utf8Length(text: string): number {
-        return utf8Encode(text).length;
+        return utf8Length(text);
     }
 
     /** Whether two texts write the same UTF-8 bytes, which lone surrogates make possible for different strings. */
     static sameText(a: string, b: string): boolean {
-        return a === b || GesWireRules.sameBytes(utf8Encode(a), utf8Encode(b));
+        if (a === b) return true;
+        // Different strings without surrogates write different bytes; a lone surrogate writes U+FFFD, which can meet one.
+        if (!hasSurrogate(a) && !hasSurrogate(b)) return false;
+        return GesWireRules.sameBytes(utf8Encode(a), utf8Encode(b));
     }
 
     /** Whether two byte arrays hold the same bytes. */
@@ -259,6 +265,14 @@ export class GesWireRules {
         const negative = forward >= period - Math.floor(period / 2);
         return [negative ? period - forward : forward, negative];
     }
+}
+
+function hasSurrogate(text: string): boolean {
+    for (let index = 0; index < text.length; index++) {
+        const unit = text.charCodeAt(index);
+        if (unit >= 0xd800 && unit <= 0xdfff) return true;
+    }
+    return false;
 }
 
 // The step count of a quantized value, rounded half to even.

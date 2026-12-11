@@ -10,6 +10,9 @@ import { GesApiError, GesWireError } from "./errors.js";
 
 const twoTo32 = 4294967296;
 
+// The view through which a binary64 moves as two 32-bit halves, without a bigint.
+const halves = new DataView(new ArrayBuffer(8));
+
 /**
  * Writes bit fields into a buffer, or only counts the bytes they need ({@link GesBitWriter.counting}). Generated
  * schema code and the delta conversion build on it.
@@ -62,6 +65,13 @@ export class GesBitWriter {
         if (width > 53) throw new GesApiError("A number holds at most 53 bits; write wider values as a bigint.");
         this.write32(value % twoTo32 >>> 0, 32);
         this.write32(Math.floor(value / twoTo32), width - 32);
+    }
+
+    /** Writes the 64 bits of a binary64, as `write` writes its bits as an unsigned integer, without a bigint. */
+    writeBinary64(value: number): void {
+        halves.setFloat64(0, value, true);
+        this.write32(halves.getUint32(0, true), 32);
+        this.write32(halves.getUint32(4, true), 32);
     }
 
     /** Writes whole bytes, eight bits each. */
@@ -174,6 +184,14 @@ export class GesBitReader {
         if (width <= 32) return BigInt(this.read32(width));
         const low = this.read32(32);
         return (BigInt(this.read32(width - 32)) << 32n) | BigInt(low);
+    }
+
+    /** Reads the 64 bits of a binary64 written by `writeBinary64`, without a bigint. */
+    readBinary64(path: string): number {
+        this.require(64, path);
+        halves.setUint32(0, this.read32(32), true);
+        halves.setUint32(4, this.read32(32), true);
+        return halves.getFloat64(0, true);
     }
 
     /** Fills the destination with bytes, eight bits each. */

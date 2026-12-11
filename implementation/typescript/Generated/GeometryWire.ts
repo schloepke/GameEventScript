@@ -113,12 +113,12 @@ export class Reach {
         if (value5 !== undefined) {
             writer.write(1, 1);
             if (Number.isNaN(value5.center.x)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 7]!);
-            writer.write(GesWireRules.binary64Bits(value5.center.x === 0 ? 0 : value5.center.x), 64);
+            writer.writeBinary64(value5.center.x === 0 ? 0 : value5.center.x);
             if (Number.isNaN(value5.center.y)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 8]!);
-            writer.write(GesWireRules.binary64Bits(value5.center.y === 0 ? 0 : value5.center.y), 64);
+            writer.writeBinary64(value5.center.y === 0 ? 0 : value5.center.y);
             if (value5.center.z !== 0) throw new GesWireError(GesWireError.typeMismatch, paths[at + 6]!);
             if (Number.isNaN(value5.radius)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 9]!);
-            writer.write(GesWireRules.binary64Bits(value5.radius === 0 ? 0 : value5.radius), 64);
+            writer.writeBinary64(value5.radius === 0 ? 0 : value5.radius);
         } else {
             writer.write(0, 1);
         }
@@ -134,12 +134,12 @@ export class Reach {
         case "disc":
             writer.write(0, 1);
             if (Number.isNaN(this.pickDisc.center.x)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 19]!);
-            writer.write(GesWireRules.binary64Bits(this.pickDisc.center.x === 0 ? 0 : this.pickDisc.center.x), 64);
+            writer.writeBinary64(this.pickDisc.center.x === 0 ? 0 : this.pickDisc.center.x);
             if (Number.isNaN(this.pickDisc.center.y)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 20]!);
-            writer.write(GesWireRules.binary64Bits(this.pickDisc.center.y === 0 ? 0 : this.pickDisc.center.y), 64);
+            writer.writeBinary64(this.pickDisc.center.y === 0 ? 0 : this.pickDisc.center.y);
             if (this.pickDisc.center.z !== 0) throw new GesWireError(GesWireError.typeMismatch, paths[at + 18]!);
             if (Number.isNaN(this.pickDisc.radius)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 21]!);
-            writer.write(GesWireRules.binary64Bits(this.pickDisc.radius === 0 ? 0 : this.pickDisc.radius), 64);
+            writer.writeBinary64(this.pickDisc.radius === 0 ? 0 : this.pickDisc.radius);
             break;
         case "nothing":
             writer.write(1, 1);
@@ -176,21 +176,18 @@ export class Reach {
             let value5: GesDisc = this.free ?? new GesDisc();
             let center5: GesPoint;
             let x7: number;
-            const wire7 = reader.readBig(64, paths[at + 7]!);
-            const float7 = GesWireRules.binary64(wire7);
-            if (Number.isNaN(float7) || wire7 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 7]!);
-            x7 = GesWireRules.binary64(wire7);
+            const wire7 = reader.readBinary64(paths[at + 7]!);
+            if (Number.isNaN(wire7) || Object.is(wire7, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 7]!);
+            x7 = wire7;
             let y8: number;
-            const wire8 = reader.readBig(64, paths[at + 8]!);
-            const float8 = GesWireRules.binary64(wire8);
-            if (Number.isNaN(float8) || wire8 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 8]!);
-            y8 = GesWireRules.binary64(wire8);
+            const wire8 = reader.readBinary64(paths[at + 8]!);
+            if (Number.isNaN(wire8) || Object.is(wire8, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 8]!);
+            y8 = wire8;
             center5 = new GesPoint(x7, y8);
             let radius5: number;
-            const wire9 = reader.readBig(64, paths[at + 9]!);
-            const float9 = GesWireRules.binary64(wire9);
-            if (Number.isNaN(float9) || wire9 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 9]!);
-            radius5 = GesWireRules.binary64(wire9);
+            const wire9 = reader.readBinary64(paths[at + 9]!);
+            if (Number.isNaN(wire9) || Object.is(wire9, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 9]!);
+            radius5 = wire9;
             value5 = new GesDisc(center5, radius5);
             this.free = value5;
         } else {
@@ -216,21 +213,18 @@ export class Reach {
         case 0: {
             let center17: GesPoint;
             let x19: number;
-            const wire19 = reader.readBig(64, paths[at + 19]!);
-            const float19 = GesWireRules.binary64(wire19);
-            if (Number.isNaN(float19) || wire19 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 19]!);
-            x19 = GesWireRules.binary64(wire19);
+            const wire19 = reader.readBinary64(paths[at + 19]!);
+            if (Number.isNaN(wire19) || Object.is(wire19, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 19]!);
+            x19 = wire19;
             let y20: number;
-            const wire20 = reader.readBig(64, paths[at + 20]!);
-            const float20 = GesWireRules.binary64(wire20);
-            if (Number.isNaN(float20) || wire20 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 20]!);
-            y20 = GesWireRules.binary64(wire20);
+            const wire20 = reader.readBinary64(paths[at + 20]!);
+            if (Number.isNaN(wire20) || Object.is(wire20, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 20]!);
+            y20 = wire20;
             center17 = new GesPoint(x19, y20);
             let radius17: number;
-            const wire21 = reader.readBig(64, paths[at + 21]!);
-            const float21 = GesWireRules.binary64(wire21);
-            if (Number.isNaN(float21) || wire21 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 21]!);
-            radius17 = GesWireRules.binary64(wire21);
+            const wire21 = reader.readBinary64(paths[at + 21]!);
+            if (Number.isNaN(wire21) || Object.is(wire21, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 21]!);
+            radius17 = wire21;
             this.pickDisc = new GesDisc(center17, radius17);
             break;
         }
@@ -297,55 +291,52 @@ export class Reach {
     static __value4(wire: number): number { return GesWireRules.quantizedValue(wire, 0, 1, 1); }
 
     /** @internal */
-    static __wire7(value: number, paths: readonly string[], at: number): bigint {
+    static __wire7(value: number, paths: readonly string[], at: number): number {
         if (Number.isNaN(value)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 7]!);
-        return GesWireRules.binary64Bits(value === 0 ? 0 : value);
+        return value === 0 ? 0 : value;
     }
 
     /** @internal */
-    static __read7(reader: GesBitReader, paths: readonly string[], at: number): bigint {
-        const wire7 = reader.readBig(64, paths[at + 7]!);
-        const float7 = GesWireRules.binary64(wire7);
-        if (Number.isNaN(float7) || wire7 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 7]!);
+    static __read7(reader: GesBitReader, paths: readonly string[], at: number): number {
+        const wire7 = reader.readBinary64(paths[at + 7]!);
+        if (Number.isNaN(wire7) || Object.is(wire7, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 7]!);
         return wire7;
     }
 
     /** @internal */
-    static __value7(wire: bigint): number { return GesWireRules.binary64(wire); }
+    static __value7(wire: number): number { return wire; }
 
     /** @internal */
-    static __wire8(value: number, paths: readonly string[], at: number): bigint {
+    static __wire8(value: number, paths: readonly string[], at: number): number {
         if (Number.isNaN(value)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 8]!);
-        return GesWireRules.binary64Bits(value === 0 ? 0 : value);
+        return value === 0 ? 0 : value;
     }
 
     /** @internal */
-    static __read8(reader: GesBitReader, paths: readonly string[], at: number): bigint {
-        const wire8 = reader.readBig(64, paths[at + 8]!);
-        const float8 = GesWireRules.binary64(wire8);
-        if (Number.isNaN(float8) || wire8 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 8]!);
+    static __read8(reader: GesBitReader, paths: readonly string[], at: number): number {
+        const wire8 = reader.readBinary64(paths[at + 8]!);
+        if (Number.isNaN(wire8) || Object.is(wire8, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 8]!);
         return wire8;
     }
 
     /** @internal */
-    static __value8(wire: bigint): number { return GesWireRules.binary64(wire); }
+    static __value8(wire: number): number { return wire; }
 
     /** @internal */
-    static __wire9(value: number, paths: readonly string[], at: number): bigint {
+    static __wire9(value: number, paths: readonly string[], at: number): number {
         if (Number.isNaN(value)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 9]!);
-        return GesWireRules.binary64Bits(value === 0 ? 0 : value);
+        return value === 0 ? 0 : value;
     }
 
     /** @internal */
-    static __read9(reader: GesBitReader, paths: readonly string[], at: number): bigint {
-        const wire9 = reader.readBig(64, paths[at + 9]!);
-        const float9 = GesWireRules.binary64(wire9);
-        if (Number.isNaN(float9) || wire9 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 9]!);
+    static __read9(reader: GesBitReader, paths: readonly string[], at: number): number {
+        const wire9 = reader.readBinary64(paths[at + 9]!);
+        if (Number.isNaN(wire9) || Object.is(wire9, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 9]!);
         return wire9;
     }
 
     /** @internal */
-    static __value9(wire: bigint): number { return GesWireRules.binary64(wire); }
+    static __value9(wire: number): number { return wire; }
 
     /** @internal */
     static __wire12(value: number, paths: readonly string[], at: number): number {
@@ -378,55 +369,52 @@ export class Reach {
     static __value15(wire: number): number { return GesWireRules.quantizedValue(wire, 0, 1, 1); }
 
     /** @internal */
-    static __wire19(value: number, paths: readonly string[], at: number): bigint {
+    static __wire19(value: number, paths: readonly string[], at: number): number {
         if (Number.isNaN(value)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 19]!);
-        return GesWireRules.binary64Bits(value === 0 ? 0 : value);
+        return value === 0 ? 0 : value;
     }
 
     /** @internal */
-    static __read19(reader: GesBitReader, paths: readonly string[], at: number): bigint {
-        const wire19 = reader.readBig(64, paths[at + 19]!);
-        const float19 = GesWireRules.binary64(wire19);
-        if (Number.isNaN(float19) || wire19 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 19]!);
+    static __read19(reader: GesBitReader, paths: readonly string[], at: number): number {
+        const wire19 = reader.readBinary64(paths[at + 19]!);
+        if (Number.isNaN(wire19) || Object.is(wire19, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 19]!);
         return wire19;
     }
 
     /** @internal */
-    static __value19(wire: bigint): number { return GesWireRules.binary64(wire); }
+    static __value19(wire: number): number { return wire; }
 
     /** @internal */
-    static __wire20(value: number, paths: readonly string[], at: number): bigint {
+    static __wire20(value: number, paths: readonly string[], at: number): number {
         if (Number.isNaN(value)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 20]!);
-        return GesWireRules.binary64Bits(value === 0 ? 0 : value);
+        return value === 0 ? 0 : value;
     }
 
     /** @internal */
-    static __read20(reader: GesBitReader, paths: readonly string[], at: number): bigint {
-        const wire20 = reader.readBig(64, paths[at + 20]!);
-        const float20 = GesWireRules.binary64(wire20);
-        if (Number.isNaN(float20) || wire20 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 20]!);
+    static __read20(reader: GesBitReader, paths: readonly string[], at: number): number {
+        const wire20 = reader.readBinary64(paths[at + 20]!);
+        if (Number.isNaN(wire20) || Object.is(wire20, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 20]!);
         return wire20;
     }
 
     /** @internal */
-    static __value20(wire: bigint): number { return GesWireRules.binary64(wire); }
+    static __value20(wire: number): number { return wire; }
 
     /** @internal */
-    static __wire21(value: number, paths: readonly string[], at: number): bigint {
+    static __wire21(value: number, paths: readonly string[], at: number): number {
         if (Number.isNaN(value)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 21]!);
-        return GesWireRules.binary64Bits(value === 0 ? 0 : value);
+        return value === 0 ? 0 : value;
     }
 
     /** @internal */
-    static __read21(reader: GesBitReader, paths: readonly string[], at: number): bigint {
-        const wire21 = reader.readBig(64, paths[at + 21]!);
-        const float21 = GesWireRules.binary64(wire21);
-        if (Number.isNaN(float21) || wire21 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 21]!);
+    static __read21(reader: GesBitReader, paths: readonly string[], at: number): number {
+        const wire21 = reader.readBinary64(paths[at + 21]!);
+        if (Number.isNaN(wire21) || Object.is(wire21, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 21]!);
         return wire21;
     }
 
     /** @internal */
-    static __value21(wire: bigint): number { return GesWireRules.binary64(wire); }
+    static __value21(wire: number): number { return wire; }
 
     /** @internal */
     static __wire26(value: number, paths: readonly string[], at: number): number {
@@ -669,12 +657,12 @@ export class Reach {
                 writer.write(a5 !== undefined ? 1 : 0, 1);
                 if (a5 !== undefined) {
                     if (Number.isNaN(a5.center.x)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 7]!);
-                    writer.write(GesWireRules.binary64Bits(a5.center.x === 0 ? 0 : a5.center.x), 64);
+                    writer.writeBinary64(a5.center.x === 0 ? 0 : a5.center.x);
                     if (Number.isNaN(a5.center.y)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 8]!);
-                    writer.write(GesWireRules.binary64Bits(a5.center.y === 0 ? 0 : a5.center.y), 64);
+                    writer.writeBinary64(a5.center.y === 0 ? 0 : a5.center.y);
                     if (a5.center.z !== 0) throw new GesWireError(GesWireError.typeMismatch, paths[at + 6]!);
                     if (Number.isNaN(a5.radius)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 9]!);
-                    writer.write(GesWireRules.binary64Bits(a5.radius === 0 ? 0 : a5.radius), 64);
+                    writer.writeBinary64(a5.radius === 0 ? 0 : a5.radius);
                 }
                 set5 = true;
             } else if (a5 !== undefined && b5 !== undefined) {
@@ -694,7 +682,7 @@ export class Reach {
                                     const value7 = Reach.__wire7(a5.center.x, paths, at);
                                     const held7 = Reach.__wire7(b5.center.x, paths, at);
                                     if (value7 !== held7) {
-                                        writer.write(value7, 64);
+                                        writer.writeBinary64(value7);
                                         set7 = true;
                                     }
                                 }
@@ -709,7 +697,7 @@ export class Reach {
                                     const value8 = Reach.__wire8(a5.center.y, paths, at);
                                     const held8 = Reach.__wire8(b5.center.y, paths, at);
                                     if (value8 !== held8) {
-                                        writer.write(value8, 64);
+                                        writer.writeBinary64(value8);
                                         set8 = true;
                                     }
                                 }
@@ -732,7 +720,7 @@ export class Reach {
                             const value9 = Reach.__wire9(a5.radius, paths, at);
                             const held9 = Reach.__wire9(b5.radius, paths, at);
                             if (value9 !== held9) {
-                                writer.write(value9, 64);
+                                writer.writeBinary64(value9);
                                 set9 = true;
                             }
                         }
@@ -832,12 +820,12 @@ export class Reach {
                 case "disc":
                     writer.write(0, 1);
                     if (Number.isNaN(this.pickDisc.center.x)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 19]!);
-                    writer.write(GesWireRules.binary64Bits(this.pickDisc.center.x === 0 ? 0 : this.pickDisc.center.x), 64);
+                    writer.writeBinary64(this.pickDisc.center.x === 0 ? 0 : this.pickDisc.center.x);
                     if (Number.isNaN(this.pickDisc.center.y)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 20]!);
-                    writer.write(GesWireRules.binary64Bits(this.pickDisc.center.y === 0 ? 0 : this.pickDisc.center.y), 64);
+                    writer.writeBinary64(this.pickDisc.center.y === 0 ? 0 : this.pickDisc.center.y);
                     if (this.pickDisc.center.z !== 0) throw new GesWireError(GesWireError.typeMismatch, paths[at + 18]!);
                     if (Number.isNaN(this.pickDisc.radius)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 21]!);
-                    writer.write(GesWireRules.binary64Bits(this.pickDisc.radius === 0 ? 0 : this.pickDisc.radius), 64);
+                    writer.writeBinary64(this.pickDisc.radius === 0 ? 0 : this.pickDisc.radius);
                     break;
                 case "nothing":
                     writer.write(1, 1);
@@ -865,7 +853,7 @@ export class Reach {
                                         const value19 = Reach.__wire19(this.pickDisc.center.x, paths, at);
                                         const held19 = Reach.__wire19(baseline.pickDisc.center.x, paths, at);
                                         if (value19 !== held19) {
-                                            writer.write(value19, 64);
+                                            writer.writeBinary64(value19);
                                             set19 = true;
                                         }
                                     }
@@ -880,7 +868,7 @@ export class Reach {
                                         const value20 = Reach.__wire20(this.pickDisc.center.y, paths, at);
                                         const held20 = Reach.__wire20(baseline.pickDisc.center.y, paths, at);
                                         if (value20 !== held20) {
-                                            writer.write(value20, 64);
+                                            writer.writeBinary64(value20);
                                             set20 = true;
                                         }
                                     }
@@ -903,7 +891,7 @@ export class Reach {
                                 const value21 = Reach.__wire21(this.pickDisc.radius, paths, at);
                                 const held21 = Reach.__wire21(baseline.pickDisc.radius, paths, at);
                                 if (value21 !== held21) {
-                                    writer.write(value21, 64);
+                                    writer.writeBinary64(value21);
                                     set21 = true;
                                 }
                             }
@@ -1131,21 +1119,18 @@ export class Reach {
                     if (local5 === stored5) local5 = new GesDisc();
                     let center5: GesPoint;
                     let x7: number;
-                    const wire7 = reader.readBig(64, paths[at + 7]!);
-                    const float7 = GesWireRules.binary64(wire7);
-                    if (Number.isNaN(float7) || wire7 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 7]!);
-                    x7 = GesWireRules.binary64(wire7);
+                    const wire7 = reader.readBinary64(paths[at + 7]!);
+                    if (Number.isNaN(wire7) || Object.is(wire7, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 7]!);
+                    x7 = wire7;
                     let y8: number;
-                    const wire8 = reader.readBig(64, paths[at + 8]!);
-                    const float8 = GesWireRules.binary64(wire8);
-                    if (Number.isNaN(float8) || wire8 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 8]!);
-                    y8 = GesWireRules.binary64(wire8);
+                    const wire8 = reader.readBinary64(paths[at + 8]!);
+                    if (Number.isNaN(wire8) || Object.is(wire8, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 8]!);
+                    y8 = wire8;
                     center5 = new GesPoint(x7, y8);
                     let radius5: number;
-                    const wire9 = reader.readBig(64, paths[at + 9]!);
-                    const float9 = GesWireRules.binary64(wire9);
-                    if (Number.isNaN(float9) || wire9 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 9]!);
-                    radius5 = GesWireRules.binary64(wire9);
+                    const wire9 = reader.readBinary64(paths[at + 9]!);
+                    if (Number.isNaN(wire9) || Object.is(wire9, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 9]!);
+                    radius5 = wire9;
                     local5 = new GesDisc(center5, radius5);
                     this.free = local5;
                 } else {
@@ -1352,21 +1337,18 @@ export class Reach {
                         } else {
                             let center17: GesPoint;
                             let x19: number;
-                            const wire19 = reader.readBig(64, paths[at + 19]!);
-                            const float19 = GesWireRules.binary64(wire19);
-                            if (Number.isNaN(float19) || wire19 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 19]!);
-                            x19 = GesWireRules.binary64(wire19);
+                            const wire19 = reader.readBinary64(paths[at + 19]!);
+                            if (Number.isNaN(wire19) || Object.is(wire19, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 19]!);
+                            x19 = wire19;
                             let y20: number;
-                            const wire20 = reader.readBig(64, paths[at + 20]!);
-                            const float20 = GesWireRules.binary64(wire20);
-                            if (Number.isNaN(float20) || wire20 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 20]!);
-                            y20 = GesWireRules.binary64(wire20);
+                            const wire20 = reader.readBinary64(paths[at + 20]!);
+                            if (Number.isNaN(wire20) || Object.is(wire20, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 20]!);
+                            y20 = wire20;
                             center17 = new GesPoint(x19, y20);
                             let radius17: number;
-                            const wire21 = reader.readBig(64, paths[at + 21]!);
-                            const float21 = GesWireRules.binary64(wire21);
-                            if (Number.isNaN(float21) || wire21 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 21]!);
-                            radius17 = GesWireRules.binary64(wire21);
+                            const wire21 = reader.readBinary64(paths[at + 21]!);
+                            if (Number.isNaN(wire21) || Object.is(wire21, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 21]!);
+                            radius17 = wire21;
                             this.pickDisc = new GesDisc(center17, radius17);
                         }
                         break;
@@ -1568,17 +1550,17 @@ export class Zone {
         if (value8 !== undefined) {
             writer.write(1, 1);
             if (Number.isNaN(value8.min.x)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 10]!);
-            writer.write(GesWireRules.binary64Bits(value8.min.x === 0 ? 0 : value8.min.x), 64);
+            writer.writeBinary64(value8.min.x === 0 ? 0 : value8.min.x);
             if (Number.isNaN(value8.min.y)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 11]!);
-            writer.write(GesWireRules.binary64Bits(value8.min.y === 0 ? 0 : value8.min.y), 64);
+            writer.writeBinary64(value8.min.y === 0 ? 0 : value8.min.y);
             if (Number.isNaN(value8.min.z)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 12]!);
-            writer.write(GesWireRules.binary64Bits(value8.min.z === 0 ? 0 : value8.min.z), 64);
+            writer.writeBinary64(value8.min.z === 0 ? 0 : value8.min.z);
             if (Number.isNaN(value8.max.x)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 14]!);
-            writer.write(GesWireRules.binary64Bits(value8.max.x === 0 ? 0 : value8.max.x), 64);
+            writer.writeBinary64(value8.max.x === 0 ? 0 : value8.max.x);
             if (Number.isNaN(value8.max.y)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 15]!);
-            writer.write(GesWireRules.binary64Bits(value8.max.y === 0 ? 0 : value8.max.y), 64);
+            writer.writeBinary64(value8.max.y === 0 ? 0 : value8.max.y);
             if (Number.isNaN(value8.max.z)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 16]!);
-            writer.write(GesWireRules.binary64Bits(value8.max.z === 0 ? 0 : value8.max.z), 64);
+            writer.writeBinary64(value8.max.z === 0 ? 0 : value8.max.z);
         } else {
             writer.write(0, 1);
         }
@@ -1593,26 +1575,26 @@ export class Zone {
         writer.write(this.free.length, 3);
         for (const item21 of this.free) {
             if (Number.isNaN(item21.x)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 23]!);
-            writer.write(GesWireRules.binary64Bits(item21.x === 0 ? 0 : item21.x), 64);
+            writer.writeBinary64(item21.x === 0 ? 0 : item21.x);
             if (Number.isNaN(item21.y)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 24]!);
-            writer.write(GesWireRules.binary64Bits(item21.y === 0 ? 0 : item21.y), 64);
+            writer.writeBinary64(item21.y === 0 ? 0 : item21.y);
             if (item21.z !== 0) throw new GesWireError(GesWireError.typeMismatch, paths[at + 22]!);
         }
         switch (this.pick) {
         case "box":
             writer.write(0, 1);
             if (Number.isNaN(this.pickBox.min.x)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 28]!);
-            writer.write(GesWireRules.binary64Bits(this.pickBox.min.x === 0 ? 0 : this.pickBox.min.x), 64);
+            writer.writeBinary64(this.pickBox.min.x === 0 ? 0 : this.pickBox.min.x);
             if (Number.isNaN(this.pickBox.min.y)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 29]!);
-            writer.write(GesWireRules.binary64Bits(this.pickBox.min.y === 0 ? 0 : this.pickBox.min.y), 64);
+            writer.writeBinary64(this.pickBox.min.y === 0 ? 0 : this.pickBox.min.y);
             if (Number.isNaN(this.pickBox.min.z)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 30]!);
-            writer.write(GesWireRules.binary64Bits(this.pickBox.min.z === 0 ? 0 : this.pickBox.min.z), 64);
+            writer.writeBinary64(this.pickBox.min.z === 0 ? 0 : this.pickBox.min.z);
             if (Number.isNaN(this.pickBox.max.x)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 32]!);
-            writer.write(GesWireRules.binary64Bits(this.pickBox.max.x === 0 ? 0 : this.pickBox.max.x), 64);
+            writer.writeBinary64(this.pickBox.max.x === 0 ? 0 : this.pickBox.max.x);
             if (Number.isNaN(this.pickBox.max.y)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 33]!);
-            writer.write(GesWireRules.binary64Bits(this.pickBox.max.y === 0 ? 0 : this.pickBox.max.y), 64);
+            writer.writeBinary64(this.pickBox.max.y === 0 ? 0 : this.pickBox.max.y);
             if (Number.isNaN(this.pickBox.max.z)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 34]!);
-            writer.write(GesWireRules.binary64Bits(this.pickBox.max.z === 0 ? 0 : this.pickBox.max.z), 64);
+            writer.writeBinary64(this.pickBox.max.z === 0 ? 0 : this.pickBox.max.z);
             break;
         case "nothing":
             writer.write(1, 1);
@@ -1654,37 +1636,31 @@ export class Zone {
             let value8: GesBox = this.bounds ?? new GesBox();
             let lower8: GesPoint;
             let x10: number;
-            const wire10 = reader.readBig(64, paths[at + 10]!);
-            const float10 = GesWireRules.binary64(wire10);
-            if (Number.isNaN(float10) || wire10 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 10]!);
-            x10 = GesWireRules.binary64(wire10);
+            const wire10 = reader.readBinary64(paths[at + 10]!);
+            if (Number.isNaN(wire10) || Object.is(wire10, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 10]!);
+            x10 = wire10;
             let y11: number;
-            const wire11 = reader.readBig(64, paths[at + 11]!);
-            const float11 = GesWireRules.binary64(wire11);
-            if (Number.isNaN(float11) || wire11 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 11]!);
-            y11 = GesWireRules.binary64(wire11);
+            const wire11 = reader.readBinary64(paths[at + 11]!);
+            if (Number.isNaN(wire11) || Object.is(wire11, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 11]!);
+            y11 = wire11;
             let z12: number;
-            const wire12 = reader.readBig(64, paths[at + 12]!);
-            const float12 = GesWireRules.binary64(wire12);
-            if (Number.isNaN(float12) || wire12 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 12]!);
-            z12 = GesWireRules.binary64(wire12);
+            const wire12 = reader.readBinary64(paths[at + 12]!);
+            if (Number.isNaN(wire12) || Object.is(wire12, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 12]!);
+            z12 = wire12;
             lower8 = new GesPoint(x10, y11, z12);
             let upper8: GesPoint;
             let x14: number;
-            const wire14 = reader.readBig(64, paths[at + 14]!);
-            const float14 = GesWireRules.binary64(wire14);
-            if (Number.isNaN(float14) || wire14 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 14]!);
-            x14 = GesWireRules.binary64(wire14);
+            const wire14 = reader.readBinary64(paths[at + 14]!);
+            if (Number.isNaN(wire14) || Object.is(wire14, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 14]!);
+            x14 = wire14;
             let y15: number;
-            const wire15 = reader.readBig(64, paths[at + 15]!);
-            const float15 = GesWireRules.binary64(wire15);
-            if (Number.isNaN(float15) || wire15 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 15]!);
-            y15 = GesWireRules.binary64(wire15);
+            const wire15 = reader.readBinary64(paths[at + 15]!);
+            if (Number.isNaN(wire15) || Object.is(wire15, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 15]!);
+            y15 = wire15;
             let z16: number;
-            const wire16 = reader.readBig(64, paths[at + 16]!);
-            const float16 = GesWireRules.binary64(wire16);
-            if (Number.isNaN(float16) || wire16 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 16]!);
-            z16 = GesWireRules.binary64(wire16);
+            const wire16 = reader.readBinary64(paths[at + 16]!);
+            if (Number.isNaN(wire16) || Object.is(wire16, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 16]!);
+            z16 = wire16;
             upper8 = new GesPoint(x14, y15, z16);
             value8 = new GesBox(lower8, upper8);
             this.bounds = value8;
@@ -1716,15 +1692,13 @@ export class Zone {
             for (let index21 = 0; index21 < count21; index21++) {
                 let item21: GesPoint;
                 let x23: number;
-                const wire23 = reader.readBig(64, paths[at + 23]!);
-                const float23 = GesWireRules.binary64(wire23);
-                if (Number.isNaN(float23) || wire23 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 23]!);
-                x23 = GesWireRules.binary64(wire23);
+                const wire23 = reader.readBinary64(paths[at + 23]!);
+                if (Number.isNaN(wire23) || Object.is(wire23, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 23]!);
+                x23 = wire23;
                 let y24: number;
-                const wire24 = reader.readBig(64, paths[at + 24]!);
-                const float24 = GesWireRules.binary64(wire24);
-                if (Number.isNaN(float24) || wire24 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 24]!);
-                y24 = GesWireRules.binary64(wire24);
+                const wire24 = reader.readBinary64(paths[at + 24]!);
+                if (Number.isNaN(wire24) || Object.is(wire24, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 24]!);
+                y24 = wire24;
                 item21 = new GesPoint(x23, y24);
                 list21.push(item21);
             }
@@ -1736,37 +1710,31 @@ export class Zone {
         case 0: {
             let lower26: GesPoint;
             let x28: number;
-            const wire28 = reader.readBig(64, paths[at + 28]!);
-            const float28 = GesWireRules.binary64(wire28);
-            if (Number.isNaN(float28) || wire28 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 28]!);
-            x28 = GesWireRules.binary64(wire28);
+            const wire28 = reader.readBinary64(paths[at + 28]!);
+            if (Number.isNaN(wire28) || Object.is(wire28, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 28]!);
+            x28 = wire28;
             let y29: number;
-            const wire29 = reader.readBig(64, paths[at + 29]!);
-            const float29 = GesWireRules.binary64(wire29);
-            if (Number.isNaN(float29) || wire29 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 29]!);
-            y29 = GesWireRules.binary64(wire29);
+            const wire29 = reader.readBinary64(paths[at + 29]!);
+            if (Number.isNaN(wire29) || Object.is(wire29, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 29]!);
+            y29 = wire29;
             let z30: number;
-            const wire30 = reader.readBig(64, paths[at + 30]!);
-            const float30 = GesWireRules.binary64(wire30);
-            if (Number.isNaN(float30) || wire30 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 30]!);
-            z30 = GesWireRules.binary64(wire30);
+            const wire30 = reader.readBinary64(paths[at + 30]!);
+            if (Number.isNaN(wire30) || Object.is(wire30, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 30]!);
+            z30 = wire30;
             lower26 = new GesPoint(x28, y29, z30);
             let upper26: GesPoint;
             let x32: number;
-            const wire32 = reader.readBig(64, paths[at + 32]!);
-            const float32 = GesWireRules.binary64(wire32);
-            if (Number.isNaN(float32) || wire32 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 32]!);
-            x32 = GesWireRules.binary64(wire32);
+            const wire32 = reader.readBinary64(paths[at + 32]!);
+            if (Number.isNaN(wire32) || Object.is(wire32, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 32]!);
+            x32 = wire32;
             let y33: number;
-            const wire33 = reader.readBig(64, paths[at + 33]!);
-            const float33 = GesWireRules.binary64(wire33);
-            if (Number.isNaN(float33) || wire33 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 33]!);
-            y33 = GesWireRules.binary64(wire33);
+            const wire33 = reader.readBinary64(paths[at + 33]!);
+            if (Number.isNaN(wire33) || Object.is(wire33, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 33]!);
+            y33 = wire33;
             let z34: number;
-            const wire34 = reader.readBig(64, paths[at + 34]!);
-            const float34 = GesWireRules.binary64(wire34);
-            if (Number.isNaN(float34) || wire34 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 34]!);
-            z34 = GesWireRules.binary64(wire34);
+            const wire34 = reader.readBinary64(paths[at + 34]!);
+            if (Number.isNaN(wire34) || Object.is(wire34, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 34]!);
+            z34 = wire34;
             upper26 = new GesPoint(x32, y33, z34);
             this.pickBox = new GesBox(lower26, upper26);
             break;
@@ -1860,106 +1828,100 @@ export class Zone {
     static __value7(wire: number): number { return GesWireRules.quantizedValue(wire, 0, 1, 1); }
 
     /** @internal */
-    static __wire10(value: number, paths: readonly string[], at: number): bigint {
+    static __wire10(value: number, paths: readonly string[], at: number): number {
         if (Number.isNaN(value)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 10]!);
-        return GesWireRules.binary64Bits(value === 0 ? 0 : value);
+        return value === 0 ? 0 : value;
     }
 
     /** @internal */
-    static __read10(reader: GesBitReader, paths: readonly string[], at: number): bigint {
-        const wire10 = reader.readBig(64, paths[at + 10]!);
-        const float10 = GesWireRules.binary64(wire10);
-        if (Number.isNaN(float10) || wire10 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 10]!);
+    static __read10(reader: GesBitReader, paths: readonly string[], at: number): number {
+        const wire10 = reader.readBinary64(paths[at + 10]!);
+        if (Number.isNaN(wire10) || Object.is(wire10, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 10]!);
         return wire10;
     }
 
     /** @internal */
-    static __value10(wire: bigint): number { return GesWireRules.binary64(wire); }
+    static __value10(wire: number): number { return wire; }
 
     /** @internal */
-    static __wire11(value: number, paths: readonly string[], at: number): bigint {
+    static __wire11(value: number, paths: readonly string[], at: number): number {
         if (Number.isNaN(value)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 11]!);
-        return GesWireRules.binary64Bits(value === 0 ? 0 : value);
+        return value === 0 ? 0 : value;
     }
 
     /** @internal */
-    static __read11(reader: GesBitReader, paths: readonly string[], at: number): bigint {
-        const wire11 = reader.readBig(64, paths[at + 11]!);
-        const float11 = GesWireRules.binary64(wire11);
-        if (Number.isNaN(float11) || wire11 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 11]!);
+    static __read11(reader: GesBitReader, paths: readonly string[], at: number): number {
+        const wire11 = reader.readBinary64(paths[at + 11]!);
+        if (Number.isNaN(wire11) || Object.is(wire11, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 11]!);
         return wire11;
     }
 
     /** @internal */
-    static __value11(wire: bigint): number { return GesWireRules.binary64(wire); }
+    static __value11(wire: number): number { return wire; }
 
     /** @internal */
-    static __wire12(value: number, paths: readonly string[], at: number): bigint {
+    static __wire12(value: number, paths: readonly string[], at: number): number {
         if (Number.isNaN(value)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 12]!);
-        return GesWireRules.binary64Bits(value === 0 ? 0 : value);
+        return value === 0 ? 0 : value;
     }
 
     /** @internal */
-    static __read12(reader: GesBitReader, paths: readonly string[], at: number): bigint {
-        const wire12 = reader.readBig(64, paths[at + 12]!);
-        const float12 = GesWireRules.binary64(wire12);
-        if (Number.isNaN(float12) || wire12 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 12]!);
+    static __read12(reader: GesBitReader, paths: readonly string[], at: number): number {
+        const wire12 = reader.readBinary64(paths[at + 12]!);
+        if (Number.isNaN(wire12) || Object.is(wire12, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 12]!);
         return wire12;
     }
 
     /** @internal */
-    static __value12(wire: bigint): number { return GesWireRules.binary64(wire); }
+    static __value12(wire: number): number { return wire; }
 
     /** @internal */
-    static __wire14(value: number, paths: readonly string[], at: number): bigint {
+    static __wire14(value: number, paths: readonly string[], at: number): number {
         if (Number.isNaN(value)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 14]!);
-        return GesWireRules.binary64Bits(value === 0 ? 0 : value);
+        return value === 0 ? 0 : value;
     }
 
     /** @internal */
-    static __read14(reader: GesBitReader, paths: readonly string[], at: number): bigint {
-        const wire14 = reader.readBig(64, paths[at + 14]!);
-        const float14 = GesWireRules.binary64(wire14);
-        if (Number.isNaN(float14) || wire14 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 14]!);
+    static __read14(reader: GesBitReader, paths: readonly string[], at: number): number {
+        const wire14 = reader.readBinary64(paths[at + 14]!);
+        if (Number.isNaN(wire14) || Object.is(wire14, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 14]!);
         return wire14;
     }
 
     /** @internal */
-    static __value14(wire: bigint): number { return GesWireRules.binary64(wire); }
+    static __value14(wire: number): number { return wire; }
 
     /** @internal */
-    static __wire15(value: number, paths: readonly string[], at: number): bigint {
+    static __wire15(value: number, paths: readonly string[], at: number): number {
         if (Number.isNaN(value)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 15]!);
-        return GesWireRules.binary64Bits(value === 0 ? 0 : value);
+        return value === 0 ? 0 : value;
     }
 
     /** @internal */
-    static __read15(reader: GesBitReader, paths: readonly string[], at: number): bigint {
-        const wire15 = reader.readBig(64, paths[at + 15]!);
-        const float15 = GesWireRules.binary64(wire15);
-        if (Number.isNaN(float15) || wire15 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 15]!);
+    static __read15(reader: GesBitReader, paths: readonly string[], at: number): number {
+        const wire15 = reader.readBinary64(paths[at + 15]!);
+        if (Number.isNaN(wire15) || Object.is(wire15, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 15]!);
         return wire15;
     }
 
     /** @internal */
-    static __value15(wire: bigint): number { return GesWireRules.binary64(wire); }
+    static __value15(wire: number): number { return wire; }
 
     /** @internal */
-    static __wire16(value: number, paths: readonly string[], at: number): bigint {
+    static __wire16(value: number, paths: readonly string[], at: number): number {
         if (Number.isNaN(value)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 16]!);
-        return GesWireRules.binary64Bits(value === 0 ? 0 : value);
+        return value === 0 ? 0 : value;
     }
 
     /** @internal */
-    static __read16(reader: GesBitReader, paths: readonly string[], at: number): bigint {
-        const wire16 = reader.readBig(64, paths[at + 16]!);
-        const float16 = GesWireRules.binary64(wire16);
-        if (Number.isNaN(float16) || wire16 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 16]!);
+    static __read16(reader: GesBitReader, paths: readonly string[], at: number): number {
+        const wire16 = reader.readBinary64(paths[at + 16]!);
+        if (Number.isNaN(wire16) || Object.is(wire16, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 16]!);
         return wire16;
     }
 
     /** @internal */
-    static __value16(wire: bigint): number { return GesWireRules.binary64(wire); }
+    static __value16(wire: number): number { return wire; }
 
     /** @internal */
     static __wire19(value: number, paths: readonly string[], at: number): number {
@@ -1991,140 +1953,132 @@ export class Zone {
     static __value20(wire: number): number { return GesWireRules.quantizedValue(wire, 0, 1, 1); }
 
     /** @internal */
-    static __wire23(value: number, paths: readonly string[], at: number): bigint {
+    static __wire23(value: number, paths: readonly string[], at: number): number {
         if (Number.isNaN(value)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 23]!);
-        return GesWireRules.binary64Bits(value === 0 ? 0 : value);
+        return value === 0 ? 0 : value;
     }
 
     /** @internal */
-    static __read23(reader: GesBitReader, paths: readonly string[], at: number): bigint {
-        const wire23 = reader.readBig(64, paths[at + 23]!);
-        const float23 = GesWireRules.binary64(wire23);
-        if (Number.isNaN(float23) || wire23 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 23]!);
+    static __read23(reader: GesBitReader, paths: readonly string[], at: number): number {
+        const wire23 = reader.readBinary64(paths[at + 23]!);
+        if (Number.isNaN(wire23) || Object.is(wire23, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 23]!);
         return wire23;
     }
 
     /** @internal */
-    static __value23(wire: bigint): number { return GesWireRules.binary64(wire); }
+    static __value23(wire: number): number { return wire; }
 
     /** @internal */
-    static __wire24(value: number, paths: readonly string[], at: number): bigint {
+    static __wire24(value: number, paths: readonly string[], at: number): number {
         if (Number.isNaN(value)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 24]!);
-        return GesWireRules.binary64Bits(value === 0 ? 0 : value);
+        return value === 0 ? 0 : value;
     }
 
     /** @internal */
-    static __read24(reader: GesBitReader, paths: readonly string[], at: number): bigint {
-        const wire24 = reader.readBig(64, paths[at + 24]!);
-        const float24 = GesWireRules.binary64(wire24);
-        if (Number.isNaN(float24) || wire24 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 24]!);
+    static __read24(reader: GesBitReader, paths: readonly string[], at: number): number {
+        const wire24 = reader.readBinary64(paths[at + 24]!);
+        if (Number.isNaN(wire24) || Object.is(wire24, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 24]!);
         return wire24;
     }
 
     /** @internal */
-    static __value24(wire: bigint): number { return GesWireRules.binary64(wire); }
+    static __value24(wire: number): number { return wire; }
 
     /** @internal */
-    static __wire28(value: number, paths: readonly string[], at: number): bigint {
+    static __wire28(value: number, paths: readonly string[], at: number): number {
         if (Number.isNaN(value)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 28]!);
-        return GesWireRules.binary64Bits(value === 0 ? 0 : value);
+        return value === 0 ? 0 : value;
     }
 
     /** @internal */
-    static __read28(reader: GesBitReader, paths: readonly string[], at: number): bigint {
-        const wire28 = reader.readBig(64, paths[at + 28]!);
-        const float28 = GesWireRules.binary64(wire28);
-        if (Number.isNaN(float28) || wire28 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 28]!);
+    static __read28(reader: GesBitReader, paths: readonly string[], at: number): number {
+        const wire28 = reader.readBinary64(paths[at + 28]!);
+        if (Number.isNaN(wire28) || Object.is(wire28, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 28]!);
         return wire28;
     }
 
     /** @internal */
-    static __value28(wire: bigint): number { return GesWireRules.binary64(wire); }
+    static __value28(wire: number): number { return wire; }
 
     /** @internal */
-    static __wire29(value: number, paths: readonly string[], at: number): bigint {
+    static __wire29(value: number, paths: readonly string[], at: number): number {
         if (Number.isNaN(value)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 29]!);
-        return GesWireRules.binary64Bits(value === 0 ? 0 : value);
+        return value === 0 ? 0 : value;
     }
 
     /** @internal */
-    static __read29(reader: GesBitReader, paths: readonly string[], at: number): bigint {
-        const wire29 = reader.readBig(64, paths[at + 29]!);
-        const float29 = GesWireRules.binary64(wire29);
-        if (Number.isNaN(float29) || wire29 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 29]!);
+    static __read29(reader: GesBitReader, paths: readonly string[], at: number): number {
+        const wire29 = reader.readBinary64(paths[at + 29]!);
+        if (Number.isNaN(wire29) || Object.is(wire29, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 29]!);
         return wire29;
     }
 
     /** @internal */
-    static __value29(wire: bigint): number { return GesWireRules.binary64(wire); }
+    static __value29(wire: number): number { return wire; }
 
     /** @internal */
-    static __wire30(value: number, paths: readonly string[], at: number): bigint {
+    static __wire30(value: number, paths: readonly string[], at: number): number {
         if (Number.isNaN(value)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 30]!);
-        return GesWireRules.binary64Bits(value === 0 ? 0 : value);
+        return value === 0 ? 0 : value;
     }
 
     /** @internal */
-    static __read30(reader: GesBitReader, paths: readonly string[], at: number): bigint {
-        const wire30 = reader.readBig(64, paths[at + 30]!);
-        const float30 = GesWireRules.binary64(wire30);
-        if (Number.isNaN(float30) || wire30 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 30]!);
+    static __read30(reader: GesBitReader, paths: readonly string[], at: number): number {
+        const wire30 = reader.readBinary64(paths[at + 30]!);
+        if (Number.isNaN(wire30) || Object.is(wire30, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 30]!);
         return wire30;
     }
 
     /** @internal */
-    static __value30(wire: bigint): number { return GesWireRules.binary64(wire); }
+    static __value30(wire: number): number { return wire; }
 
     /** @internal */
-    static __wire32(value: number, paths: readonly string[], at: number): bigint {
+    static __wire32(value: number, paths: readonly string[], at: number): number {
         if (Number.isNaN(value)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 32]!);
-        return GesWireRules.binary64Bits(value === 0 ? 0 : value);
+        return value === 0 ? 0 : value;
     }
 
     /** @internal */
-    static __read32(reader: GesBitReader, paths: readonly string[], at: number): bigint {
-        const wire32 = reader.readBig(64, paths[at + 32]!);
-        const float32 = GesWireRules.binary64(wire32);
-        if (Number.isNaN(float32) || wire32 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 32]!);
+    static __read32(reader: GesBitReader, paths: readonly string[], at: number): number {
+        const wire32 = reader.readBinary64(paths[at + 32]!);
+        if (Number.isNaN(wire32) || Object.is(wire32, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 32]!);
         return wire32;
     }
 
     /** @internal */
-    static __value32(wire: bigint): number { return GesWireRules.binary64(wire); }
+    static __value32(wire: number): number { return wire; }
 
     /** @internal */
-    static __wire33(value: number, paths: readonly string[], at: number): bigint {
+    static __wire33(value: number, paths: readonly string[], at: number): number {
         if (Number.isNaN(value)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 33]!);
-        return GesWireRules.binary64Bits(value === 0 ? 0 : value);
+        return value === 0 ? 0 : value;
     }
 
     /** @internal */
-    static __read33(reader: GesBitReader, paths: readonly string[], at: number): bigint {
-        const wire33 = reader.readBig(64, paths[at + 33]!);
-        const float33 = GesWireRules.binary64(wire33);
-        if (Number.isNaN(float33) || wire33 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 33]!);
+    static __read33(reader: GesBitReader, paths: readonly string[], at: number): number {
+        const wire33 = reader.readBinary64(paths[at + 33]!);
+        if (Number.isNaN(wire33) || Object.is(wire33, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 33]!);
         return wire33;
     }
 
     /** @internal */
-    static __value33(wire: bigint): number { return GesWireRules.binary64(wire); }
+    static __value33(wire: number): number { return wire; }
 
     /** @internal */
-    static __wire34(value: number, paths: readonly string[], at: number): bigint {
+    static __wire34(value: number, paths: readonly string[], at: number): number {
         if (Number.isNaN(value)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 34]!);
-        return GesWireRules.binary64Bits(value === 0 ? 0 : value);
+        return value === 0 ? 0 : value;
     }
 
     /** @internal */
-    static __read34(reader: GesBitReader, paths: readonly string[], at: number): bigint {
-        const wire34 = reader.readBig(64, paths[at + 34]!);
-        const float34 = GesWireRules.binary64(wire34);
-        if (Number.isNaN(float34) || wire34 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 34]!);
+    static __read34(reader: GesBitReader, paths: readonly string[], at: number): number {
+        const wire34 = reader.readBinary64(paths[at + 34]!);
+        if (Number.isNaN(wire34) || Object.is(wire34, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 34]!);
         return wire34;
     }
 
     /** @internal */
-    static __value34(wire: bigint): number { return GesWireRules.binary64(wire); }
+    static __value34(wire: number): number { return wire; }
 
     /** @internal */
     __same(other: Zone, paths: readonly string[], at: number): boolean {
@@ -2460,17 +2414,17 @@ export class Zone {
                 writer.write(a8 !== undefined ? 1 : 0, 1);
                 if (a8 !== undefined) {
                     if (Number.isNaN(a8.min.x)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 10]!);
-                    writer.write(GesWireRules.binary64Bits(a8.min.x === 0 ? 0 : a8.min.x), 64);
+                    writer.writeBinary64(a8.min.x === 0 ? 0 : a8.min.x);
                     if (Number.isNaN(a8.min.y)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 11]!);
-                    writer.write(GesWireRules.binary64Bits(a8.min.y === 0 ? 0 : a8.min.y), 64);
+                    writer.writeBinary64(a8.min.y === 0 ? 0 : a8.min.y);
                     if (Number.isNaN(a8.min.z)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 12]!);
-                    writer.write(GesWireRules.binary64Bits(a8.min.z === 0 ? 0 : a8.min.z), 64);
+                    writer.writeBinary64(a8.min.z === 0 ? 0 : a8.min.z);
                     if (Number.isNaN(a8.max.x)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 14]!);
-                    writer.write(GesWireRules.binary64Bits(a8.max.x === 0 ? 0 : a8.max.x), 64);
+                    writer.writeBinary64(a8.max.x === 0 ? 0 : a8.max.x);
                     if (Number.isNaN(a8.max.y)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 15]!);
-                    writer.write(GesWireRules.binary64Bits(a8.max.y === 0 ? 0 : a8.max.y), 64);
+                    writer.writeBinary64(a8.max.y === 0 ? 0 : a8.max.y);
                     if (Number.isNaN(a8.max.z)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 16]!);
-                    writer.write(GesWireRules.binary64Bits(a8.max.z === 0 ? 0 : a8.max.z), 64);
+                    writer.writeBinary64(a8.max.z === 0 ? 0 : a8.max.z);
                 }
                 set8 = true;
             } else if (a8 !== undefined && b8 !== undefined) {
@@ -2490,7 +2444,7 @@ export class Zone {
                                     const value10 = Zone.__wire10(a8.min.x, paths, at);
                                     const held10 = Zone.__wire10(b8.min.x, paths, at);
                                     if (value10 !== held10) {
-                                        writer.write(value10, 64);
+                                        writer.writeBinary64(value10);
                                         set10 = true;
                                     }
                                 }
@@ -2505,7 +2459,7 @@ export class Zone {
                                     const value11 = Zone.__wire11(a8.min.y, paths, at);
                                     const held11 = Zone.__wire11(b8.min.y, paths, at);
                                     if (value11 !== held11) {
-                                        writer.write(value11, 64);
+                                        writer.writeBinary64(value11);
                                         set11 = true;
                                     }
                                 }
@@ -2520,7 +2474,7 @@ export class Zone {
                                     const value12 = Zone.__wire12(a8.min.z, paths, at);
                                     const held12 = Zone.__wire12(b8.min.z, paths, at);
                                     if (value12 !== held12) {
-                                        writer.write(value12, 64);
+                                        writer.writeBinary64(value12);
                                         set12 = true;
                                     }
                                 }
@@ -2547,7 +2501,7 @@ export class Zone {
                                     const value14 = Zone.__wire14(a8.max.x, paths, at);
                                     const held14 = Zone.__wire14(b8.max.x, paths, at);
                                     if (value14 !== held14) {
-                                        writer.write(value14, 64);
+                                        writer.writeBinary64(value14);
                                         set14 = true;
                                     }
                                 }
@@ -2562,7 +2516,7 @@ export class Zone {
                                     const value15 = Zone.__wire15(a8.max.y, paths, at);
                                     const held15 = Zone.__wire15(b8.max.y, paths, at);
                                     if (value15 !== held15) {
-                                        writer.write(value15, 64);
+                                        writer.writeBinary64(value15);
                                         set15 = true;
                                     }
                                 }
@@ -2577,7 +2531,7 @@ export class Zone {
                                     const value16 = Zone.__wire16(a8.max.z, paths, at);
                                     const held16 = Zone.__wire16(b8.max.z, paths, at);
                                     if (value16 !== held16) {
-                                        writer.write(value16, 64);
+                                        writer.writeBinary64(value16);
                                         set16 = true;
                                     }
                                 }
@@ -2628,9 +2582,9 @@ export class Zone {
                 writer.write(this.free.length, 3);
                 for (const item21 of this.free) {
                     if (Number.isNaN(item21.x)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 23]!);
-                    writer.write(GesWireRules.binary64Bits(item21.x === 0 ? 0 : item21.x), 64);
+                    writer.writeBinary64(item21.x === 0 ? 0 : item21.x);
                     if (Number.isNaN(item21.y)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 24]!);
-                    writer.write(GesWireRules.binary64Bits(item21.y === 0 ? 0 : item21.y), 64);
+                    writer.writeBinary64(item21.y === 0 ? 0 : item21.y);
                     if (item21.z !== 0) throw new GesWireError(GesWireError.typeMismatch, paths[at + 22]!);
                 }
                 set21 = true;
@@ -2648,17 +2602,17 @@ export class Zone {
                 case "box":
                     writer.write(0, 1);
                     if (Number.isNaN(this.pickBox.min.x)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 28]!);
-                    writer.write(GesWireRules.binary64Bits(this.pickBox.min.x === 0 ? 0 : this.pickBox.min.x), 64);
+                    writer.writeBinary64(this.pickBox.min.x === 0 ? 0 : this.pickBox.min.x);
                     if (Number.isNaN(this.pickBox.min.y)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 29]!);
-                    writer.write(GesWireRules.binary64Bits(this.pickBox.min.y === 0 ? 0 : this.pickBox.min.y), 64);
+                    writer.writeBinary64(this.pickBox.min.y === 0 ? 0 : this.pickBox.min.y);
                     if (Number.isNaN(this.pickBox.min.z)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 30]!);
-                    writer.write(GesWireRules.binary64Bits(this.pickBox.min.z === 0 ? 0 : this.pickBox.min.z), 64);
+                    writer.writeBinary64(this.pickBox.min.z === 0 ? 0 : this.pickBox.min.z);
                     if (Number.isNaN(this.pickBox.max.x)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 32]!);
-                    writer.write(GesWireRules.binary64Bits(this.pickBox.max.x === 0 ? 0 : this.pickBox.max.x), 64);
+                    writer.writeBinary64(this.pickBox.max.x === 0 ? 0 : this.pickBox.max.x);
                     if (Number.isNaN(this.pickBox.max.y)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 33]!);
-                    writer.write(GesWireRules.binary64Bits(this.pickBox.max.y === 0 ? 0 : this.pickBox.max.y), 64);
+                    writer.writeBinary64(this.pickBox.max.y === 0 ? 0 : this.pickBox.max.y);
                     if (Number.isNaN(this.pickBox.max.z)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 34]!);
-                    writer.write(GesWireRules.binary64Bits(this.pickBox.max.z === 0 ? 0 : this.pickBox.max.z), 64);
+                    writer.writeBinary64(this.pickBox.max.z === 0 ? 0 : this.pickBox.max.z);
                     break;
                 case "nothing":
                     writer.write(1, 1);
@@ -2686,7 +2640,7 @@ export class Zone {
                                         const value28 = Zone.__wire28(this.pickBox.min.x, paths, at);
                                         const held28 = Zone.__wire28(baseline.pickBox.min.x, paths, at);
                                         if (value28 !== held28) {
-                                            writer.write(value28, 64);
+                                            writer.writeBinary64(value28);
                                             set28 = true;
                                         }
                                     }
@@ -2701,7 +2655,7 @@ export class Zone {
                                         const value29 = Zone.__wire29(this.pickBox.min.y, paths, at);
                                         const held29 = Zone.__wire29(baseline.pickBox.min.y, paths, at);
                                         if (value29 !== held29) {
-                                            writer.write(value29, 64);
+                                            writer.writeBinary64(value29);
                                             set29 = true;
                                         }
                                     }
@@ -2716,7 +2670,7 @@ export class Zone {
                                         const value30 = Zone.__wire30(this.pickBox.min.z, paths, at);
                                         const held30 = Zone.__wire30(baseline.pickBox.min.z, paths, at);
                                         if (value30 !== held30) {
-                                            writer.write(value30, 64);
+                                            writer.writeBinary64(value30);
                                             set30 = true;
                                         }
                                     }
@@ -2743,7 +2697,7 @@ export class Zone {
                                         const value32 = Zone.__wire32(this.pickBox.max.x, paths, at);
                                         const held32 = Zone.__wire32(baseline.pickBox.max.x, paths, at);
                                         if (value32 !== held32) {
-                                            writer.write(value32, 64);
+                                            writer.writeBinary64(value32);
                                             set32 = true;
                                         }
                                     }
@@ -2758,7 +2712,7 @@ export class Zone {
                                         const value33 = Zone.__wire33(this.pickBox.max.y, paths, at);
                                         const held33 = Zone.__wire33(baseline.pickBox.max.y, paths, at);
                                         if (value33 !== held33) {
-                                            writer.write(value33, 64);
+                                            writer.writeBinary64(value33);
                                             set33 = true;
                                         }
                                     }
@@ -2773,7 +2727,7 @@ export class Zone {
                                         const value34 = Zone.__wire34(this.pickBox.max.z, paths, at);
                                         const held34 = Zone.__wire34(baseline.pickBox.max.z, paths, at);
                                         if (value34 !== held34) {
-                                            writer.write(value34, 64);
+                                            writer.writeBinary64(value34);
                                             set34 = true;
                                         }
                                     }
@@ -3122,37 +3076,31 @@ export class Zone {
                     if (local8 === stored8) local8 = new GesBox();
                     let lower8: GesPoint;
                     let x10: number;
-                    const wire10 = reader.readBig(64, paths[at + 10]!);
-                    const float10 = GesWireRules.binary64(wire10);
-                    if (Number.isNaN(float10) || wire10 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 10]!);
-                    x10 = GesWireRules.binary64(wire10);
+                    const wire10 = reader.readBinary64(paths[at + 10]!);
+                    if (Number.isNaN(wire10) || Object.is(wire10, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 10]!);
+                    x10 = wire10;
                     let y11: number;
-                    const wire11 = reader.readBig(64, paths[at + 11]!);
-                    const float11 = GesWireRules.binary64(wire11);
-                    if (Number.isNaN(float11) || wire11 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 11]!);
-                    y11 = GesWireRules.binary64(wire11);
+                    const wire11 = reader.readBinary64(paths[at + 11]!);
+                    if (Number.isNaN(wire11) || Object.is(wire11, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 11]!);
+                    y11 = wire11;
                     let z12: number;
-                    const wire12 = reader.readBig(64, paths[at + 12]!);
-                    const float12 = GesWireRules.binary64(wire12);
-                    if (Number.isNaN(float12) || wire12 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 12]!);
-                    z12 = GesWireRules.binary64(wire12);
+                    const wire12 = reader.readBinary64(paths[at + 12]!);
+                    if (Number.isNaN(wire12) || Object.is(wire12, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 12]!);
+                    z12 = wire12;
                     lower8 = new GesPoint(x10, y11, z12);
                     let upper8: GesPoint;
                     let x14: number;
-                    const wire14 = reader.readBig(64, paths[at + 14]!);
-                    const float14 = GesWireRules.binary64(wire14);
-                    if (Number.isNaN(float14) || wire14 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 14]!);
-                    x14 = GesWireRules.binary64(wire14);
+                    const wire14 = reader.readBinary64(paths[at + 14]!);
+                    if (Number.isNaN(wire14) || Object.is(wire14, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 14]!);
+                    x14 = wire14;
                     let y15: number;
-                    const wire15 = reader.readBig(64, paths[at + 15]!);
-                    const float15 = GesWireRules.binary64(wire15);
-                    if (Number.isNaN(float15) || wire15 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 15]!);
-                    y15 = GesWireRules.binary64(wire15);
+                    const wire15 = reader.readBinary64(paths[at + 15]!);
+                    if (Number.isNaN(wire15) || Object.is(wire15, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 15]!);
+                    y15 = wire15;
                     let z16: number;
-                    const wire16 = reader.readBig(64, paths[at + 16]!);
-                    const float16 = GesWireRules.binary64(wire16);
-                    if (Number.isNaN(float16) || wire16 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 16]!);
-                    z16 = GesWireRules.binary64(wire16);
+                    const wire16 = reader.readBinary64(paths[at + 16]!);
+                    if (Number.isNaN(wire16) || Object.is(wire16, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 16]!);
+                    z16 = wire16;
                     upper8 = new GesPoint(x14, y15, z16);
                     local8 = new GesBox(lower8, upper8);
                     this.bounds = local8;
@@ -3216,15 +3164,13 @@ export class Zone {
                     for (let index21 = 0; index21 < count21; index21++) {
                         let item21: GesPoint;
                         let x23: number;
-                        const wire23 = reader.readBig(64, paths[at + 23]!);
-                        const float23 = GesWireRules.binary64(wire23);
-                        if (Number.isNaN(float23) || wire23 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 23]!);
-                        x23 = GesWireRules.binary64(wire23);
+                        const wire23 = reader.readBinary64(paths[at + 23]!);
+                        if (Number.isNaN(wire23) || Object.is(wire23, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 23]!);
+                        x23 = wire23;
                         let y24: number;
-                        const wire24 = reader.readBig(64, paths[at + 24]!);
-                        const float24 = GesWireRules.binary64(wire24);
-                        if (Number.isNaN(float24) || wire24 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 24]!);
-                        y24 = GesWireRules.binary64(wire24);
+                        const wire24 = reader.readBinary64(paths[at + 24]!);
+                        if (Number.isNaN(wire24) || Object.is(wire24, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 24]!);
+                        y24 = wire24;
                         item21 = new GesPoint(x23, y24);
                         list21.push(item21);
                     }
@@ -3394,37 +3340,31 @@ export class Zone {
                         } else {
                             let lower26: GesPoint;
                             let x28: number;
-                            const wire28 = reader.readBig(64, paths[at + 28]!);
-                            const float28 = GesWireRules.binary64(wire28);
-                            if (Number.isNaN(float28) || wire28 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 28]!);
-                            x28 = GesWireRules.binary64(wire28);
+                            const wire28 = reader.readBinary64(paths[at + 28]!);
+                            if (Number.isNaN(wire28) || Object.is(wire28, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 28]!);
+                            x28 = wire28;
                             let y29: number;
-                            const wire29 = reader.readBig(64, paths[at + 29]!);
-                            const float29 = GesWireRules.binary64(wire29);
-                            if (Number.isNaN(float29) || wire29 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 29]!);
-                            y29 = GesWireRules.binary64(wire29);
+                            const wire29 = reader.readBinary64(paths[at + 29]!);
+                            if (Number.isNaN(wire29) || Object.is(wire29, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 29]!);
+                            y29 = wire29;
                             let z30: number;
-                            const wire30 = reader.readBig(64, paths[at + 30]!);
-                            const float30 = GesWireRules.binary64(wire30);
-                            if (Number.isNaN(float30) || wire30 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 30]!);
-                            z30 = GesWireRules.binary64(wire30);
+                            const wire30 = reader.readBinary64(paths[at + 30]!);
+                            if (Number.isNaN(wire30) || Object.is(wire30, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 30]!);
+                            z30 = wire30;
                             lower26 = new GesPoint(x28, y29, z30);
                             let upper26: GesPoint;
                             let x32: number;
-                            const wire32 = reader.readBig(64, paths[at + 32]!);
-                            const float32 = GesWireRules.binary64(wire32);
-                            if (Number.isNaN(float32) || wire32 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 32]!);
-                            x32 = GesWireRules.binary64(wire32);
+                            const wire32 = reader.readBinary64(paths[at + 32]!);
+                            if (Number.isNaN(wire32) || Object.is(wire32, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 32]!);
+                            x32 = wire32;
                             let y33: number;
-                            const wire33 = reader.readBig(64, paths[at + 33]!);
-                            const float33 = GesWireRules.binary64(wire33);
-                            if (Number.isNaN(float33) || wire33 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 33]!);
-                            y33 = GesWireRules.binary64(wire33);
+                            const wire33 = reader.readBinary64(paths[at + 33]!);
+                            if (Number.isNaN(wire33) || Object.is(wire33, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 33]!);
+                            y33 = wire33;
                             let z34: number;
-                            const wire34 = reader.readBig(64, paths[at + 34]!);
-                            const float34 = GesWireRules.binary64(wire34);
-                            if (Number.isNaN(float34) || wire34 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 34]!);
-                            z34 = GesWireRules.binary64(wire34);
+                            const wire34 = reader.readBinary64(paths[at + 34]!);
+                            if (Number.isNaN(wire34) || Object.is(wire34, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 34]!);
+                            z34 = wire34;
                             upper26 = new GesPoint(x32, y33, z34);
                             this.pickBox = new GesBox(lower26, upper26);
                         }
@@ -3489,9 +3429,9 @@ export class Zone_RingsItem {
         writer.write(this.value.length, 2);
         for (const item0 of this.value) {
             if (Number.isNaN(item0.x)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 2]!);
-            writer.write(GesWireRules.binary64Bits(item0.x === 0 ? 0 : item0.x), 64);
+            writer.writeBinary64(item0.x === 0 ? 0 : item0.x);
             if (Number.isNaN(item0.y)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 3]!);
-            writer.write(GesWireRules.binary64Bits(item0.y === 0 ? 0 : item0.y), 64);
+            writer.writeBinary64(item0.y === 0 ? 0 : item0.y);
             if (item0.z !== 0) throw new GesWireError(GesWireError.typeMismatch, paths[at + 1]!);
         }
     }
@@ -3505,15 +3445,13 @@ export class Zone_RingsItem {
             for (let index0 = 0; index0 < count0; index0++) {
                 let item0: GesPoint;
                 let x2: number;
-                const wire2 = reader.readBig(64, paths[at + 2]!);
-                const float2 = GesWireRules.binary64(wire2);
-                if (Number.isNaN(float2) || wire2 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 2]!);
-                x2 = GesWireRules.binary64(wire2);
+                const wire2 = reader.readBinary64(paths[at + 2]!);
+                if (Number.isNaN(wire2) || Object.is(wire2, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 2]!);
+                x2 = wire2;
                 let y3: number;
-                const wire3 = reader.readBig(64, paths[at + 3]!);
-                const float3 = GesWireRules.binary64(wire3);
-                if (Number.isNaN(float3) || wire3 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 3]!);
-                y3 = GesWireRules.binary64(wire3);
+                const wire3 = reader.readBinary64(paths[at + 3]!);
+                if (Number.isNaN(wire3) || Object.is(wire3, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 3]!);
+                y3 = wire3;
                 item0 = new GesPoint(x2, y3);
                 list0.push(item0);
             }
@@ -3522,38 +3460,36 @@ export class Zone_RingsItem {
     }
 
     /** @internal */
-    static __wire2(value: number, paths: readonly string[], at: number): bigint {
+    static __wire2(value: number, paths: readonly string[], at: number): number {
         if (Number.isNaN(value)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 2]!);
-        return GesWireRules.binary64Bits(value === 0 ? 0 : value);
+        return value === 0 ? 0 : value;
     }
 
     /** @internal */
-    static __read2(reader: GesBitReader, paths: readonly string[], at: number): bigint {
-        const wire2 = reader.readBig(64, paths[at + 2]!);
-        const float2 = GesWireRules.binary64(wire2);
-        if (Number.isNaN(float2) || wire2 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 2]!);
+    static __read2(reader: GesBitReader, paths: readonly string[], at: number): number {
+        const wire2 = reader.readBinary64(paths[at + 2]!);
+        if (Number.isNaN(wire2) || Object.is(wire2, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 2]!);
         return wire2;
     }
 
     /** @internal */
-    static __value2(wire: bigint): number { return GesWireRules.binary64(wire); }
+    static __value2(wire: number): number { return wire; }
 
     /** @internal */
-    static __wire3(value: number, paths: readonly string[], at: number): bigint {
+    static __wire3(value: number, paths: readonly string[], at: number): number {
         if (Number.isNaN(value)) throw new GesWireError(GesWireError.notRepresentable, paths[at + 3]!);
-        return GesWireRules.binary64Bits(value === 0 ? 0 : value);
+        return value === 0 ? 0 : value;
     }
 
     /** @internal */
-    static __read3(reader: GesBitReader, paths: readonly string[], at: number): bigint {
-        const wire3 = reader.readBig(64, paths[at + 3]!);
-        const float3 = GesWireRules.binary64(wire3);
-        if (Number.isNaN(float3) || wire3 === 0x8000000000000000n) throw new GesWireError(GesWireError.invalidNumber, paths[at + 3]!);
+    static __read3(reader: GesBitReader, paths: readonly string[], at: number): number {
+        const wire3 = reader.readBinary64(paths[at + 3]!);
+        if (Number.isNaN(wire3) || Object.is(wire3, -0)) throw new GesWireError(GesWireError.invalidNumber, paths[at + 3]!);
         return wire3;
     }
 
     /** @internal */
-    static __value3(wire: bigint): number { return GesWireRules.binary64(wire); }
+    static __value3(wire: number): number { return wire; }
 
     /** @internal */
     __same(other: Zone_RingsItem, paths: readonly string[], at: number): boolean {

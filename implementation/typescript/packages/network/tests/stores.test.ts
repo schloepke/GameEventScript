@@ -280,3 +280,23 @@ test("a cache over its limit evicts the least recently used entry and forgets it
     // Forget: kind 4 with the evicted identity.
     assert.deepEqual(server.frames(), [[4, 1, ...identity("a")]]);
 });
+
+test("a store event taken without notifying reaches no listener", () => {
+    const server = connected();
+    const cache = server.client.store("Unit");
+    const heard: string[] = [];
+    const stop = cache.listen((event) => heard.push(event.kind));
+    cache.requestChange(4, [{ verb: "set", typeName: "Unit", entry: GesHandle.create("Unit", GesValue.text("a")), field: "hp", operand: GesValue.integer(9n) }]);
+    server.frames();
+    server.store([6, 4, ...text("refused"), ...text("busy"), 0]);
+    // A client end that skips the events after its handler closed the session takes them like this.
+    const skipped = (server.client as unknown as { takeEvent(notify: boolean): GesNetworkEvent }).takeEvent(false);
+    assert.equal(skipped.store?.kind, "changeAnswered");
+    assert.deepEqual(heard, []);
+    cache.compensate(4);
+    server.frames();
+    server.store([8, 4, 0]);
+    assert.equal(server.client.nextEvent().store?.kind, "compensationAnswered");
+    assert.deepEqual(heard, ["compensationAnswered"]);
+    stop();
+});

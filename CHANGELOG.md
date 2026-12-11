@@ -43,7 +43,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   and V1 value JSON conversion; tag sets as string literal unions with a constant object; named unions and message sets as
   discriminated unions with typed creators and `dispatch`; handle types with projections; and the typed client end of a
   network (`Game.Client`) with its stores. Integers are `number` when their range lies within ±(2^53−1), otherwise
-  `bigint`. Split output and the manifest work as for C# and Swift (specs/Schemas.md#typescript).
+  `bigint`. Split output and the manifest work as for C# and Swift (specs/Schemas.md#typescript). Binary64 fields
+  travel as `number` through `GesBitWriter.writeBinary64` and `GesBitReader.readBinary64`, without a `bigint`.
 - Static stores, phase C of the TypeScript client (development only): `ges store export <store files> --schema
   <schemas> [--store @Type] [--format json] [-o file]` in both CLIs reads store files as `document check` does and
   writes one store export, identical bytes in every port: per handle type its entries in id order with the handle and

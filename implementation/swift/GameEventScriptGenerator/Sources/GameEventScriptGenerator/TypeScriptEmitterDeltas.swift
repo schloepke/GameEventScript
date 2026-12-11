@@ -708,7 +708,7 @@ extension GesTypeScriptEmitter {
             code.line("const held\(node) = \(owner).__wire\(node)(\(b), paths, at);")
             code.open("if (value\(node) !== held\(node)) {")
             if encoding.deltaRange == 0 {
-                code.line("writer.write(value\(node), \(width));")
+                code.line(Self.writeWire(value, "value" + node))
             } else {
                 try checkDeltaRange(value)
                 code.line(

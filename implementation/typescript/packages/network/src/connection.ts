@@ -515,8 +515,13 @@ export class GesNetworkConnection {
         if (this._state !== "closed") this.closeLocal(GesNetworkCodes.transportClosed, "", false);
     }
 
-    /** Takes the next event; its kind is `none` when no event waits. */
+    /** Takes the next event; its kind is `none` when no event waits. A store event reaches its store's listeners first. */
     nextEvent(): GesNetworkEvent {
+        return this.takeEvent(true);
+    }
+
+    /** @internal Takes the next event; without notifying, a store event does not reach its store's listeners. */
+    takeEvent(notify: boolean): GesNetworkEvent {
         if (this.eventHead === this.events.length) {
             this.events = [];
             this.eventHead = 0;
@@ -531,7 +536,7 @@ export class GesNetworkConnection {
         if (entry.counter === "pending") this.pending -= entry.payload.length;
         else if (entry.counter === "bulk") this.pendingBulk -= entry.payload.length;
         const tick = entry.kind === "tick";
-        if (entry.store !== undefined) this.stores.notify(entry.route, entry.store);
+        if (notify && entry.store !== undefined) this.stores.notify(entry.route, entry.store);
         return {
             kind: entry.kind,
             route: entry.route,

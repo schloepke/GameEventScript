@@ -662,7 +662,7 @@ internal sealed partial class GesTypeScriptEmitter
                 code.Line($"writer.write({target} ? 1 : 0, 1);");
                 break;
             case GesLayoutKind.Integer or GesLayoutKind.Quantized or GesLayoutKind.Float or GesLayoutKind.Tag or GesLayoutKind.Flags:
-                code.Line($"writer.write({WireExpression(code, value, target)}, {width});");
+                code.Line(WriteWire(value, WireExpression(code, value, target)));
                 break;
             case GesLayoutKind.Text when encoding.TagName:
                 code.Line($"GesWireRules.writeTagName(writer, {target}, {width}, {max}, {Path(value)});");
@@ -728,7 +728,12 @@ internal sealed partial class GesTypeScriptEmitter
         }
     }
 
-    // The wire value of a scalar: its index, its bits or its mask, after the checks that writing it needs. Locals carry the node.
+    // Writes the wire value of a scalar: a binary64 as its two 32-bit halves, without a bigint.
+    private static string WriteWire(GesPlanValue value, string wire) =>
+        value.Encoding.Kind == GesLayoutKind.Float ? $"writer.writeBinary64({wire});" : $"writer.write({wire}, {N(value.Encoding.Width)});";
+
+    // The wire value of a scalar: its index, the binary64 with negative zero made zero, or its mask, after the checks that
+    // writing it needs. Locals carry the node.
     private string WireExpression(GesSchemaPlanner.Code code, GesPlanValue value, string target)
     {
         var encoding = value.Encoding;
@@ -769,7 +774,7 @@ internal sealed partial class GesTypeScriptEmitter
             case GesLayoutKind.Float:
                 code.Line($"if (Number.isNaN({target})) {Throw("notRepresentable", value)}");
                 if (encoding.Range) code.Line($"if ({target} < {Num(encoding.LowerValue)} || {target} > {Num(encoding.UpperValue)}) {Throw("outOfRange", value)}");
-                return $"GesWireRules.binary64Bits({target} === 0 ? 0 : {target})";
+                return $"{target} === 0 ? 0 : {target}";
             case GesLayoutKind.Tag:
                 code.Line($"const tag{node} = {TagsArray(value)}.indexOf({target});");
                 code.Line($"if (tag{node} < 0) {Throw("unknownTag", value)}");
@@ -944,10 +949,10 @@ internal sealed partial class GesTypeScriptEmitter
         var width = N(encoding.Width);
         if (encoding.Kind == GesLayoutKind.Float)
         {
-            code.Line($"const {local} = reader.readBig(64, {Path(value)});");
-            code.Line($"const float{node} = GesWireRules.binary64({local});");
-            code.Line($"if (Number.isNaN(float{node}) || {local} === 0x8000000000000000n{(encoding.Range ? $" || !Number.isFinite(float{node})" : "")}) {Throw("invalidNumber", value)}");
-            if (encoding.Range) code.Line($"if (float{node} < {Num(encoding.LowerValue)} || float{node} > {Num(encoding.UpperValue)}) {Throw("outOfRange", value)}");
+            // Without NaN and negative zero, two binary64 wire values are equal exactly when their bits are.
+            code.Line($"const {local} = reader.readBinary64({Path(value)});");
+            code.Line($"if ({(encoding.Range ? "!Number.isFinite" : "Number.isNaN")}({local}) || Object.is({local}, -0)) {Throw("invalidNumber", value)}");
+            if (encoding.Range) code.Line($"if ({local} < {Num(encoding.LowerValue)} || {local} > {Num(encoding.UpperValue)}) {Throw("outOfRange", value)}");
             return local;
         }
 
@@ -963,10 +968,9 @@ internal sealed partial class GesTypeScriptEmitter
         return local;
     }
 
-    // Whether the wire value of a scalar is a bigint: the bits of a binary64, an index beyond 2^53 − 1 or a wide mask.
+    // Whether the wire value of a scalar is a bigint: an index beyond 2^53 − 1 or a wide mask. A binary64 is a number.
     private bool WireIsBig(GesPlanValue value) => value.Encoding.Kind switch
     {
-        GesLayoutKind.Float => true,
         GesLayoutKind.Integer => BigIndex(value),
         GesLayoutKind.Flags => value.Encoding.Width > 31,
         _ => false
@@ -989,7 +993,7 @@ internal sealed partial class GesTypeScriptEmitter
             case GesLayoutKind.Quantized:
                 return $"GesWireRules.quantizedValue({wire}, {Long(encoding.Lower)}, {Number(encoding.Numerator)}, {Number(encoding.TenPower)})";
             case GesLayoutKind.Float:
-                return $"GesWireRules.binary64({wire})";
+                return wire;
             case GesLayoutKind.Tag:
                 return $"{TagsArray(value)}[{wire}]!";
             default:

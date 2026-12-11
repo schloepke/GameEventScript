@@ -24,7 +24,7 @@ Phase A, `@gameeventscript/runtime`:
 Phase B1, `@gameeventscript/network` ([specs/Network.md](../../specs/Network.md)), and its runtime parts:
 
 - `GesBitReader`, `GesBitWriter`, `GesWireRules` and `GesSchemaDelta` in the runtime, ported from C#, with 64-bit wire
-  values as `bigint`. `GesSchemaLayout` reads the generation layout JSON
+  values as `bigint`; binary64 fields move as `number` (`writeBinary64`, `readBinary64`). `GesSchemaLayout` reads the generation layout JSON
   ([specs/Schemas.md#generation-layout](../../specs/Schemas.md#generation-layout)) losslessly.
 - `GesBoundNetwork.fromLayout`/`fromLayoutText` binds a network from that layout; there is no schema parser in the
   client.

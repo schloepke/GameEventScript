@@ -3,11 +3,40 @@
 
 // UTF-8 without TextEncoder/TextDecoder, which ES2022 does not declare: the runtime needs no DOM or Node types.
 
+/** @internal The number of UTF-8 bytes of a string; a lone surrogate counts as U+FFFD. */
+export function utf8Length(text: string): number {
+    let length = text.length;
+    for (let index = 0; index < text.length; index++) {
+        const unit = text.charCodeAt(index);
+        if (unit < 0x80) continue;
+        if (unit < 0x800) {
+            length += 1;
+            continue;
+        }
+        if (unit >= 0xd800 && unit <= 0xdbff && index + 1 < text.length) {
+            const low = text.charCodeAt(index + 1);
+            if (low >= 0xdc00 && low <= 0xdfff) {
+                // Two units, four bytes.
+                length += 2;
+                index++;
+                continue;
+            }
+        }
+        length += 2;
+    }
+    return length;
+}
+
 /** @internal The UTF-8 bytes of a string; a lone surrogate becomes U+FFFD. */
 export function utf8Encode(text: string): Uint8Array {
-    const bytes: number[] = [];
+    const bytes = new Uint8Array(utf8Length(text));
+    let position = 0;
     for (let index = 0; index < text.length; index++) {
         let scalar = text.charCodeAt(index);
+        if (scalar < 0x80) {
+            bytes[position++] = scalar;
+            continue;
+        }
         if (scalar >= 0xd800 && scalar <= 0xdbff && index + 1 < text.length) {
             const low = text.charCodeAt(index + 1);
             if (low >= 0xdc00 && low <= 0xdfff) {
@@ -16,12 +45,21 @@ export function utf8Encode(text: string): Uint8Array {
             }
         }
         if (scalar >= 0xd800 && scalar <= 0xdfff) scalar = 0xfffd;
-        if (scalar < 0x80) bytes.push(scalar);
-        else if (scalar < 0x800) bytes.push(0xc0 | (scalar >> 6), 0x80 | (scalar & 0x3f));
-        else if (scalar < 0x10000) bytes.push(0xe0 | (scalar >> 12), 0x80 | ((scalar >> 6) & 0x3f), 0x80 | (scalar & 0x3f));
-        else bytes.push(0xf0 | (scalar >> 18), 0x80 | ((scalar >> 12) & 0x3f), 0x80 | ((scalar >> 6) & 0x3f), 0x80 | (scalar & 0x3f));
+        if (scalar < 0x800) {
+            bytes[position++] = 0xc0 | (scalar >> 6);
+            bytes[position++] = 0x80 | (scalar & 0x3f);
+        } else if (scalar < 0x10000) {
+            bytes[position++] = 0xe0 | (scalar >> 12);
+            bytes[position++] = 0x80 | ((scalar >> 6) & 0x3f);
+            bytes[position++] = 0x80 | (scalar & 0x3f);
+        } else {
+            bytes[position++] = 0xf0 | (scalar >> 18);
+            bytes[position++] = 0x80 | ((scalar >> 12) & 0x3f);
+            bytes[position++] = 0x80 | ((scalar >> 6) & 0x3f);
+            bytes[position++] = 0x80 | (scalar & 0x3f);
+        }
     }
-    return Uint8Array.from(bytes);
+    return bytes;
 }
 
 /** @internal The string of well-formed UTF-8 bytes; the caller validated them. */

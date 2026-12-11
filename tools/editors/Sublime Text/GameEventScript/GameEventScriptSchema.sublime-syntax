@@ -49,6 +49,9 @@
       "scope": "variable.other.constant.gameeventscript.schema"
   "numbers":
     -
+      "match": "-?\\b0x[0-9A-Fa-f](?:_?[0-9A-Fa-f])*\\b"
+      "scope": "constant.numeric.hex.gameeventscript.schema"
+    -
       "match": "-?\\b\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[eE][+-]?\\d+)?[^\\s,(){}\\[\\]|#]*"
       "scope": "constant.numeric.gameeventscript.schema"
   "keywords":

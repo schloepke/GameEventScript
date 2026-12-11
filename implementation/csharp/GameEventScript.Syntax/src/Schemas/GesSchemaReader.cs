@@ -16,6 +16,8 @@ internal sealed partial class GesSchemaSourceReader
 {
     internal const int MaximumInputScalars = 1048576;
     private const int MaximumTypeNesting = 32;
+    // A written `max` stays below 10^12, the value of 12 decimal digits.
+    private const long MaximumWholeNumber = 1_000_000_000_000;
     internal const int MaximumRoutes = 64;
 
     private sealed class SyntaxFailure(int offset, string message, string code = Code.Syntax) : Exception(message)
@@ -1102,9 +1104,9 @@ internal sealed partial class GesSchemaSourceReader
                     ReadWord();
                     SkipSpaces();
                     var start = _position;
-                    while (_position < _text.Length && _text[_position] is >= '0' and <= '9' && _position - start < 3) depth = depth * 10 + (_text[_position++] - '0');
-                    if (_position == start || _text[start] == '0' || (_position < _text.Length && _text[_position] is >= '0' and <= '9'))
-                        throw new SyntaxFailure(start, "Expected a depth from 1 to 999.");
+                    var written = ReadInteger();
+                    if (written is not (>= 1 and <= 999)) throw new SyntaxFailure(start, "Expected a depth from 1 to 999.");
+                    depth = (int)written.Value;
                     SkipSpaces();
                 }
 
@@ -1366,27 +1368,30 @@ internal sealed partial class GesSchemaSourceReader
             return (null, name, nameOffset);
         }
 
-        // Up to 12 decimal digits without a leading zero; a single `_` may separate two digits, as in number literals.
+        // A whole number below 10^12, decimal without a leading zero or hexadecimal, as in `max 10_000` or `max 0x400`.
         var start = _position;
-        var value = 0L;
-        var digits = 0;
-        while (_position < _text.Length)
-        {
-            var c = _text[_position];
-            if (c is >= '0' and <= '9')
-            {
-                value = value * 10 + (c - '0');
-                digits++;
-            }
-            else if (c != '_' || digits == 0 || _position + 1 >= _text.Length || _text[_position + 1] is not (>= '0' and <= '9')) break;
-            _position++;
-            if (digits > 12) break;
-        }
-
-        if (digits == 0 || digits > 12 || (_text[start] == '0' && digits > 1)) throw new SyntaxFailure(start, "Expected a whole number.");
+        var value = ReadInteger();
+        if (value is not (>= 0 and < MaximumWholeNumber)) throw new SyntaxFailure(start, "Expected a whole number.");
         SkipSpaces();
         return (value, "", start);
     }
+
+    // An unsigned integer token of the number grammar: decimal digits, or `0x` and hexadecimal digits, a single `_` between
+    // two digits. The number reader gives its value; a decimal integer has no leading zero. Null without such a token.
+    private long? ReadInteger()
+    {
+        var start = _position;
+        var hexadecimal = start + 1 < _text.Length && _text[start] == '0' && _text[start + 1] == 'x';
+        var end = hexadecimal ? start + 2 : start;
+        while (end < _text.Length && (IsIntegerDigit(_text[end], hexadecimal) || (_text[end] == '_' && end > start && end + 1 < _text.Length && IsIntegerDigit(_text[end + 1], hexadecimal)))) end++;
+        if (end == start) return null;
+        var number = GesNumberLiteral.Read(_text, start, end - start, allowGrouping: false);
+        if (number.Kind != GesNumberLiteralKind.Integer || (!hexadecimal && _text[start] == '0' && end - start > 1)) return null;
+        _position = end;
+        return number.IntegerValue;
+    }
+
+    private static bool IsIntegerDigit(char c, bool hexadecimal) => hexadecimal ? GesNumberLiteral.HexDigit(c) >= 0 : c is >= '0' and <= '9';
 
     private string[] ReadTagSet()
     {
@@ -1498,7 +1503,7 @@ internal sealed partial class GesSchemaSourceReader
                 continue;
             }
 
-            if (expression ? IsExpressionLiteralEnd(end) && !(c == '*' && end > start && _text[end - 1] is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z')) : IsLiteralEnd(end)) break;
+            if (expression ? IsExpressionLiteralEnd(start, end) && !(c == '*' && end > start && _text[end - 1] is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z')) : IsLiteralEnd(end)) break;
             end++;
         }
 
@@ -1612,6 +1617,8 @@ internal sealed partial class GesSchemaSourceReader
 /// <summary>Reads schema literals exactly, with the number grammar and spelling table of GES literals.</summary>
 internal static class GesSchemaLiterals
 {
+    private const long MaximumExponent = 9999;
+
     internal readonly struct Literal(GesSchemaDecimal value, GesQuantityUnit unit, bool isPercent)
     {
         internal GesSchemaDecimal Value { get; } = value;
@@ -1621,89 +1628,13 @@ internal static class GesSchemaLiterals
         internal bool IsPercent { get; } = isPercent;
     }
 
+    // A literal has no surrounding spaces and no digit grouping. NaN, Infinity, an exponent beyond four digits and digits
+    // too exact for Int64 are no exact schema value; a hexadecimal literal is an integer.
     internal static Literal? Read(string text, int start, int end)
     {
-        var unit = GesQuantityUnit.UnitNone;
-        var shift = 0;
-        var factor = 1L;
-        var percent = false;
-        var last = end;
-        if (last > start && text[last - 1] == '%')
-        {
-            percent = true;
-            shift = -2;
-            last--;
-        }
-        else if (GesQuantityUnits.TryMatchTrailingSuffix(text, start, end, out var suffix))
-        {
-            unit = suffix.Unit;
-            shift = suffix.Exponent;
-            factor = suffix.Factor;
-            last -= suffix.Text.Length;
-        }
-
-        var position = start;
-        var negative = false;
-        if (position < last && text[position] is '-' or '+') negative = text[position++] == '-';
-        ulong magnitude = 0;
-        var limit = negative ? 1UL << 63 : long.MaxValue;
-        var exponent = shift;
-        var digits = 0;
-        var afterPoint = false;
-        var previousDigit = false;
-        for (; position < last; position++)
-        {
-            var c = text[position];
-            if (c is >= '0' and <= '9')
-            {
-                if (magnitude > (limit - (ulong)(c - '0')) / 10)
-                {
-                    // Trailing zeros beyond the range keep the value; other digits are too exact for a schema.
-                    if (c != '0') return null;
-                    if (!afterPoint) exponent++;
-                }
-                else
-                {
-                    magnitude = (magnitude * 10) + (ulong)(c - '0');
-                    if (afterPoint) exponent--;
-                }
-
-                digits++;
-                previousDigit = true;
-            }
-            else if (c == '_' && previousDigit && position + 1 < last && text[position + 1] is >= '0' and <= '9') previousDigit = false;
-            else if (c == '.' && !afterPoint && previousDigit)
-            {
-                afterPoint = true;
-                previousDigit = false;
-            }
-            else if (c is 'e' or 'E' && previousDigit) break;
-            else return null;
-        }
-
-        if (digits == 0 || !previousDigit && position == last) return null;
-        if (position < last)
-        {
-            position++;
-            var exponentNegative = false;
-            if (position < last && text[position] is '-' or '+') exponentNegative = text[position++] == '-';
-            if (position == last || last - position > 4) return null;
-            var written = 0;
-            for (; position < last; position++)
-            {
-                if (text[position] is < '0' or > '9') return null;
-                written = (written * 10) + (text[position] - '0');
-            }
-
-            exponent += exponentNegative ? -written : written;
-        }
-
-        if (factor != 1)
-        {
-            if (magnitude > limit / (ulong)factor) return null;
-            magnitude *= (ulong)factor;
-        }
-
-        return new Literal(new GesSchemaDecimal(negative ? unchecked((long)(0UL - magnitude)) : (long)magnitude, exponent), unit, percent);
+        if (start == end || text[start] is ' ' or '\t' || text[end - 1] is ' ' or '\t') return null;
+        GesNumberLiteral.Scan(text, start, end - start, allowGrouping: false, out var token);
+        if (token.Exponent is > MaximumExponent or < -MaximumExponent || !GesNumberLiteral.TryExact(text, in token, out var significand, out var exponent)) return null;
+        return new Literal(new GesSchemaDecimal(significand, exponent), token.Unit, token.Percent);
     }
 }

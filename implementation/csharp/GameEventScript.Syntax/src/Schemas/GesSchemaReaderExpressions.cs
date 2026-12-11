@@ -509,10 +509,11 @@ internal sealed partial class GesSchemaSourceReader
         return tokens.Count > 0 && tokens[0].Kind == GesTokenKind.Identifier && tokens[0].Text == name;
     }
 
-    private bool IsExpressionLiteralEnd(int index)
+    // A minus continues only the exponent of a decimal literal; in a hexadecimal literal such as `0x1e - 1`, `e` is a digit.
+    private bool IsExpressionLiteralEnd(int start, int index)
     {
         var c = _text[index];
-        if (c == '-') return !(index > 1 && _text[index - 1] is 'e' or 'E' && _text[index - 2] is >= '0' and <= '9');
+        if (c == '-') return !(index > 1 && _text[index - 1] is 'e' or 'E' && _text[index - 2] is >= '0' and <= '9' && !(_text[start] == '0' && start + 1 < _text.Length && _text[start + 1] == 'x'));
         return IsLiteralEnd(index) || c is '[' or ']' or '+' or '*' or '<' or '>' or '=';
     }
 

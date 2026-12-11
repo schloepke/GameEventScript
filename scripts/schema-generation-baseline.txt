@@ -78,6 +78,11 @@
 0bb5fc4617dd6159 generate/typescript 1a25bc93215a4b1e
 0bb5fc4617dd6159 layout 1a25bc93215a4b1e
 0bb5fc4617dd6159 layout/--all-roots 1a25bc93215a4b1e
+0c0525d928459380 generate/csharp 078ee4d211768d96
+0c0525d928459380 generate/swift 09c443b8dda4006e
+0c0525d928459380 generate/typescript 4d1efac919ea9d96
+0c0525d928459380 layout 06f8e59f5cd970ef
+0c0525d928459380 layout/--all-roots 06f8e59f5cd970ef
 0c692d7d4fd74ca3 generate/csharp c5847f2f37c825e4
 0c692d7d4fd74ca3 generate/swift a4179eedfde929c4
 0c692d7d4fd74ca3 generate/typescript 020443e475e21941
@@ -768,6 +773,11 @@
 81945490f50d7191 generate/typescript 1a25bc93215a4b1e
 81945490f50d7191 layout 1a25bc93215a4b1e
 81945490f50d7191 layout/--all-roots 1a25bc93215a4b1e
+81f6f879d47df3c8 generate/csharp 6621f4d343ff5fde
+81f6f879d47df3c8 generate/swift c81314c32044089a
+81f6f879d47df3c8 generate/typescript a078e22971b58fc4
+81f6f879d47df3c8 layout 06f8e59f5cd970ef
+81f6f879d47df3c8 layout/--all-roots 06f8e59f5cd970ef
 824de4a1ab0bff94 generate/csharp 4c7e8fb0909d1d7c
 824de4a1ab0bff94 generate/swift 01dcd9203f4f124a
 824de4a1ab0bff94 generate/typescript da83cea45fa96150
@@ -918,6 +928,11 @@
 9bddfa468d204d19 generate/typescript f9550fd7826451c5
 9bddfa468d204d19 layout e8b830e7683dd220
 9bddfa468d204d19 layout/--all-roots e8b830e7683dd220
+9c4e6a0e6bcda817 generate/csharp 6c583b80e03ec625
+9c4e6a0e6bcda817 generate/swift 6c583b80e03ec625
+9c4e6a0e6bcda817 generate/typescript 6c583b80e03ec625
+9c4e6a0e6bcda817 layout 6c583b80e03ec625
+9c4e6a0e6bcda817 layout/--all-roots 6c583b80e03ec625
 9d321e717535c1bc generate/csharp 2318b6c116807217
 9d321e717535c1bc generate/swift 0262131b52d0c4e1
 9d321e717535c1bc generate/typescript 73edde36b37c7faa
@@ -1378,6 +1393,11 @@ e78152e8359304ef generate/swift 24c780692d8bbdb5
 e78152e8359304ef generate/typescript 70707d9c47cb8252
 e78152e8359304ef layout 651df717e2fbc5c1
 e78152e8359304ef layout/--all-roots 557269a61253716d
+e7f050dc210dea2b generate/csharp 0c1f3c6eb4bf4d34
+e7f050dc210dea2b generate/swift 497c2289384b7b61
+e7f050dc210dea2b generate/typescript 70707d9c47cb8252
+e7f050dc210dea2b layout 651df717e2fbc5c1
+e7f050dc210dea2b layout/--all-roots 557269a61253716d
 e84c402efd4c1310 generate/csharp f187fe7f0641ba85
 e84c402efd4c1310 generate/swift a3d56abed32a5591
 e84c402efd4c1310 generate/typescript 9bc383c8aec74462

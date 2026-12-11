@@ -1144,46 +1144,45 @@
             skipSpaces()
             return
         }
-        // Up to 12 decimal digits without a leading zero; a single `_` may separate two digits, as in number literals.
+        // A whole number below 10^12, decimal without a leading zero or hexadecimal, as in `max 10_000` or `max 0x400`.
         let start = position
-        var value: Int64 = 0
-        var digits = 0
-        while position < bytes.count {
-            let byte = bytes[position]
-            if GesNames.digit(byte) {
-                value = value * 10 + Int64(byte - 48)
-                digits += 1
-            } else if byte != 95 || digits == 0 || position + 1 >= bytes.count || !GesNames.digit(bytes[position + 1]) {
-                break
-            }
-            position += 1
-            if digits > 12 { break }
-        }
-        if digits == 0 || digits > 12 || (bytes[start] == 48 && digits > 1) {
-            throw Failure(offset: start, message: "Expected a whole number.")
-        }
+        guard let value = integer(), value < Self.maximumWholeNumber else { throw Failure(offset: start, message: "Expected a whole number.") }
         skipSpaces()
         type.max = value
         type.maxOffset = start
     }
 
-    /// The depth of a recursive List: 1 to 999 without a leading zero.
+    // A written `max` stays below 10^12, the value of 12 decimal digits.
+    private static let maximumWholeNumber: Int64 = 1_000_000_000_000
+
+    /// An unsigned integer token of the number grammar: decimal digits, or `0x` and hexadecimal digits, a single `_`
+    /// between two digits. The number reader gives its value; a decimal integer has no leading zero. Nil without such a
+    /// token.
+    private mutating func integer() -> Int64? {
+        let start = position
+        let hexadecimal = start + 1 < bytes.count && bytes[start] == 48 && bytes[start + 1] == 120
+
+        func integerDigit(_ byte: UInt8) -> Bool { hexadecimal ? GesNumberLiteral.hexDigit(byte) != nil : GesNames.digit(byte) }
+
+        var end = hexadecimal ? start + 2 : start
+        while end < bytes.count && (integerDigit(bytes[end]) || (bytes[end] == 95 && end > start && end + 1 < bytes.count && integerDigit(bytes[end + 1]))) { end += 1 }
+        if end == start { return nil }
+        let number = bytes.withUnsafeBufferPointer { GesNumberLiteral.read(UnsafeBufferPointer(rebasing: $0[start..<end]), allowGrouping: false) }
+        if number.kind != .integer || (!hexadecimal && bytes[start] == 48 && end - start > 1) { return nil }
+        position = end
+        return number.integerValue
+    }
+
+    /// The depth of a recursive List: a whole number from 1 to 999.
     private mutating func depth(_ type: inout GesSchemaTypeSyntax) throws {
         if !atWord("depth") { return }
         type.depthOffset = position
         _ = word()
         skipSpaces()
         let start = position
-        var value = 0
-        while position < bytes.count && GesNames.digit(bytes[position]) && position - start < 3 {
-            value = value * 10 + Int(bytes[position] - 48)
-            position += 1
-        }
-        if position == start || bytes[start] == 48 || (position < bytes.count && GesNames.digit(bytes[position])) {
-            throw Failure(offset: start, message: "Expected a depth from 1 to 999.")
-        }
+        guard let value = integer(), value >= 1, value <= 999 else { throw Failure(offset: start, message: "Expected a depth from 1 to 999.") }
         skipSpaces()
-        type.depth = value
+        type.depth = Int(value)
     }
 
     private mutating func tagSet() throws -> [String] {
@@ -1261,7 +1260,7 @@
         let offset = position
         let end = literalEnd(from: offset, expression: false)
         if end == offset { throw failure("Expected a number.") }
-        guard let read = GesSchemaLiterals.read(Array(bytes[offset..<end])) else {
+        guard let read = GesSchemaLiterals.read(bytes, offset, end) else {
             throw Failure(offset: offset, message: "Expected an exact finite number with a unit known to literals.")
         }
         position = end
@@ -1294,7 +1293,7 @@
             if expression {
                 let previous = end > start ? bytes[end - 1] : 0
                 let letter = (previous >= 65 && previous <= 90) || (previous >= 97 && previous <= 122)
-                if isExpressionLiteralEnd(end) && !(byte == 42 && letter) { break }
+                if isExpressionLiteralEnd(start, end) && !(byte == 42 && letter) { break }
             } else if isLiteralEnd(end) {
                 break
             }
@@ -1411,87 +1410,20 @@
         @_spi(Syntax) public let isPercent: Bool
     }
 
-    @_spi(Syntax) public static func read(_ text: String) -> Literal? { read(Array(text.utf8)) }
+    /// Reads a complete literal such as `5km`, `10%` or `0xff`.
+    @_spi(Syntax) public static func read(_ text: String) -> Literal? { read(Array(text.utf8), 0, text.utf8.count) }
 
-    static func read(_ bytes: [UInt8]) -> Literal? {
-        var unit = GesQuantityUnit.none
-        var exponent = 0
-        var factor: Int64 = 1
-        var percent = false
-        var last = bytes.count
-        if last > 0 && bytes[last - 1] == 37 {
-            percent = true
-            exponent = -2
-            last -= 1
-        } else {
-            for suffix in GesQuantityUnit.suffixes {
-                let spelling = Array(suffix.text.utf8)
-                if last > spelling.count && bytes[(last - spelling.count)..<last].elementsEqual(spelling) {
-                    unit = suffix.unit
-                    exponent = suffix.exponent
-                    factor = Int64(suffix.factor)
-                    last -= spelling.count
-                    break
-                }
-            }
+    // A literal has no surrounding spaces and no digit grouping. NaN, Infinity, an exponent beyond four digits and digits
+    // too exact for Int64 are no exact schema value; a hexadecimal literal is an integer.
+    static func read(_ bytes: [UInt8], _ start: Int, _ end: Int) -> Literal? {
+        if start == end || bytes[start] == 32 || bytes[start] == 9 || bytes[end - 1] == 32 || bytes[end - 1] == 9 { return nil }
+        return bytes.withUnsafeBufferPointer { buffer -> Literal? in
+            let text = UnsafeBufferPointer(rebasing: buffer[start..<end])
+            let token = GesNumberLiteral.scan(text, allowGrouping: false)
+            guard token.exponent <= maximumExponent, token.exponent >= -maximumExponent, let (significand, exponent) = GesNumberLiteral.exact(text, token) else { return nil }
+            return Literal(value: GesSchemaDecimal(significand, exponent), unit: token.unit, isPercent: token.percent)
         }
-        var position = 0
-        var negative = false
-        if position < last && (bytes[position] == 45 || bytes[position] == 43) {
-            negative = bytes[position] == 45
-            position += 1
-        }
-        var magnitude: UInt64 = 0
-        let limit: UInt64 = negative ? 1 << 63 : UInt64(Int64.max)
-        var digits = 0
-        var afterPoint = false
-        var previousDigit = false
-        while position < last {
-            let byte = bytes[position]
-            if GesNames.digit(byte) {
-                if magnitude > (limit - UInt64(byte - 48)) / 10 {
-                    // Trailing zeros beyond the range keep the value; other digits are too exact for a schema.
-                    if byte != 48 { return nil }
-                    if !afterPoint { exponent += 1 }
-                } else {
-                    magnitude = magnitude * 10 + UInt64(byte - 48)
-                    if afterPoint { exponent -= 1 }
-                }
-                digits += 1
-                previousDigit = true
-            } else if byte == 95 && previousDigit && position + 1 < last && GesNames.digit(bytes[position + 1]) {
-                previousDigit = false
-            } else if byte == 46 && !afterPoint && previousDigit {
-                afterPoint = true
-                previousDigit = false
-            } else if (byte == 101 || byte == 69) && previousDigit {
-                break
-            } else {
-                return nil
-            }
-            position += 1
-        }
-        if digits == 0 || (!previousDigit && position == last) { return nil }
-        if position < last {
-            position += 1
-            var exponentNegative = false
-            if position < last && (bytes[position] == 45 || bytes[position] == 43) {
-                exponentNegative = bytes[position] == 45
-                position += 1
-            }
-            if position == last || last - position > 4 { return nil }
-            var written = 0
-            while position < last {
-                guard GesNames.digit(bytes[position]) else { return nil }
-                written = written * 10 + Int(bytes[position] - 48)
-                position += 1
-            }
-            exponent += exponentNegative ? -written : written
-        }
-        if factor != 1 {
-            if magnitude > limit / UInt64(factor) { return nil }
-            magnitude *= UInt64(factor)
-        }
-        return Literal(value: GesSchemaDecimal(Int64(truncatingIfNeeded: negative ? 0 &- magnitude : magnitude), exponent), unit: unit, isPercent: percent)
     }
+
+    private static let maximumExponent: Int64 = 9999
 }

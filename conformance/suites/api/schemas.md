@@ -425,6 +425,274 @@ schema:
 
 ---
 
+## Test: hexadecimal literals and maximums
+
+A hexadecimal literal or maximum, signed and with `_` between digits as in GES source, has the canonical form and hash of the same values written in decimal.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: canonical-hexadecimal
+schemaApi:
+  sources:
+    - "schema :Hex as {\n  id: :Number integer between -0x80 and 0x7f\n  color: :Number integer between 0 and 0xff_ff_ff default 0xFF\n  name: :Text max 0x20\n  tags: :List(:Number integer between 0 and 9) max 0x10\n  scaled: :Number computed by color * 0x1e-0x1 + 0x10\n}\n"
+  root: "Hex"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema Hex\nfield id Number integer between -128e0 127e0\nfield color Number integer between 0e0 16777215e0 default 255e0\nfield name Text max 32\nfield tags List(Number integer between 0e0 9e0) max 16\ncomputed scaled Number (add (subtract (multiply (field color) (number 3e1)) (number 1e0)) (number 16e0))\n"
+  hash: "8df51fb01f541607"
+```
+
+---
+
+## Test: the decimal twin of the hexadecimal literals
+
+The values of `canonical-hexadecimal` written in decimal: the same canonical form and hash.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: canonical-hexadecimal-decimal
+schemaApi:
+  sources:
+    - "schema :Hex as {\n  id: :Number integer between -128 and 127\n  color: :Number integer between 0 and 16777215 default 255\n  name: :Text max 32\n  tags: :List(:Number integer between 0 and 9) max 16\n  scaled: :Number computed by color * 30-1 + 16\n}\n"
+  root: "Hex"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema Hex\nfield id Number integer between -128e0 127e0\nfield color Number integer between 0e0 16777215e0 default 255e0\nfield name Text max 32\nfield tags List(Number integer between 0e0 9e0) max 16\ncomputed scaled Number (add (subtract (multiply (field color) (number 3e1)) (number 1e0)) (number 16e0))\n"
+  hash: "8df51fb01f541607"
+```
+
+---
+
+## Test: a hexadecimal depth
+
+A recursive List may write its maximum and depth in hexadecimal; the hash is that of `canonical-recursive`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: canonical-hexadecimal-depth
+schemaApi:
+  sources:
+    - "schema :Loadout as { root: :Bind }\nschema :Bind as {\n  name: :Text max 0x8\n  units: :List(:Bind) max 0x4 depth 0x3\n}\n"
+  root: "Loadout"
+  bind: false
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema Loadout\nfield root Bind\nschema Bind\nfield name Text max 8\nfield units List(Bind) max 4 depth 3\n"
+  hash: "283ea52df2ff492f"
+```
+
+---
+
+## Test: the largest hexadecimal maximum
+
+A maximum is judged by its value: `0xe8d4a50fff` is 999999999999, the largest maximum. Such a Text is too large to bind, so the case only reads it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: canonical-max-hexadecimal-limit
+schemaApi:
+  sources:
+    - "schema :Log as { lines: :Text max 0xe8d4a50fff }\n"
+  root: "Log"
+  bind: false
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema Log\nfield lines Text max 999999999999\n"
+  hash: "0d3bc18fa3ed2b33"
+```
+
+---
+
+## Test: a hexadecimal maximum of 10^12
+
+`0xe8d4a51000` is 10^12, one more than the largest maximum.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-max-hexadecimal-limit
+schemaApi:
+  sources:
+    - "schema :Log as { lines: :Text max 0xe8d4a51000 }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.syntax"
+    line: 1
+    column: 35
+```
+
+---
+
+## Test: a hexadecimal depth of 1000
+
+A depth is at most 999 also in hexadecimal.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-depth-hexadecimal-limit
+schemaApi:
+  sources:
+    - "schema :T as { c: :List(:T) max 4 depth 0x3e8 }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.syntax"
+    line: 1
+    column: 41
+```
+
+---
+
+## Test: a hexadecimal literal with a unit
+
+A hexadecimal literal has no unit, as in GES source and documents, so `0x10m` is no literal.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-hexadecimal-unit
+schemaApi:
+  sources:
+    - "schema :A as { x: :Quantity(m) between 0m and 0x10m }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.syntax"
+    line: 1
+    column: 47
+```
+
+---
+
+## Test: a hexadecimal literal with a percent sign
+
+A hexadecimal literal is no percentage.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-hexadecimal-percentage
+schemaApi:
+  sources:
+    - "schema :A as { x: :Percentage between 0% and 0x10% }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.syntax"
+    line: 1
+    column: 46
+```
+
+---
+
+## Test: a hexadecimal literal beyond Int64
+
+A hexadecimal magnitude above `0x7fff_ffff_ffff_ffff` is no literal, as in GES source.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-hexadecimal-range
+schemaApi:
+  sources:
+    - "schema :A as { x: :Number integer between 0 and 0x8000_0000_0000_0000 }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.syntax"
+    line: 1
+    column: 49
+```
+
+---
+
+## Test: a negative hexadecimal literal beyond Int64
+
+The limit holds with a minus sign too.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-hexadecimal-negative-range
+schemaApi:
+  sources:
+    - "schema :A as { x: :Number integer between -0x8000_0000_0000_0000 and 0 }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.syntax"
+    line: 1
+    column: 43
+```
+
+---
+
 ## Test: a named tag set is its members
 
 A field of a named tag set has the canonical form and hash of the same `:Tag` written in place.

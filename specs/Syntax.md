@@ -174,7 +174,10 @@ builds a value tree of scalars, containers and explicit forms. Runtime builds
 the document value from that tree and constructs the explicit forms, which
 reports construction errors and the Range materialization total. The
 recognition of number text and the parameters of the explicit forms live in
-Syntax and are shared with Runtime's `parse`.
+Syntax and are shared with Runtime's `parse`. One number reader splits every
+number text of GES once, in source, documents, `parse`, casts and
+[schemas](Schemas.md#grammar), and converts it either to an exact Int64 or
+binary64 value or, for schemas, to an exact decimal.
 
 > **Since: Unreleased** — stores
 

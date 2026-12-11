@@ -8,6 +8,8 @@ extension GesQuantityUnit {
         @_spi(Syntax) public let text: String
         /// The spelling's Unicode scalars, kept so matching allocates nothing.
         @_spi(Syntax) public let scalars: [Unicode.Scalar]
+        /// The spelling's UTF-8 bytes, kept so number reading compares bytes without allocating.
+        @_spi(Syntax) public let utf8: [UInt8]
         @_spi(Syntax) public let unit: GesQuantityUnit
         @_spi(Syntax) public let exponent: Int
         @_spi(Syntax) public let factor: Int
@@ -15,6 +17,7 @@ extension GesQuantityUnit {
         @_spi(Syntax) public init(text: String, unit: GesQuantityUnit, exponent: Int = 0, factor: Int = 1) {
             self.text = text
             scalars = Array(text.unicodeScalars)
+            utf8 = Array(text.utf8)
             self.unit = unit
             self.exponent = exponent
             self.factor = factor

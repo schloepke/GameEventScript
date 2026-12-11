@@ -115,6 +115,12 @@
 			<array>
 				<dict>
 					<key>match</key>
+					<string>-?\b0x[0-9A-Fa-f](?:_?[0-9A-Fa-f])*\b</string>
+					<key>name</key>
+					<string>constant.numeric.hex.gameeventscript.schema</string>
+				</dict>
+				<dict>
+					<key>match</key>
 					<string>-?\b\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?[^\s,(){}\[\]|#]*</string>
 					<key>name</key>
 					<string>constant.numeric.gameeventscript.schema</string>

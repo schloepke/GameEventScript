@@ -14,7 +14,8 @@
 /// A recognized number text such as `1_000`, `2.5km` or `90%`: exact Int64 values, binary64 values rounded once from
 /// their decimal digits, and percentage ratios. GES grammar, exact Int64 conversion and decimal percentage scaling are
 /// GES rules; Swift's decimal conversion is used only after grammar validation for binary64 rounding. Runtime turns it
-/// into a value; documents only test it.
+/// into a value; documents only test it. `scan` is the one recognition step of all GES number text; `convert` and `exact`,
+/// the exact decimal of schemas, read the split token.
 @_spi(Syntax) public struct GesNumberLiteral: Sendable, Hashable {
     @_spi(Syntax) public let kind: GesNumberLiteralKind
     @_spi(Syntax) public let integerValue: Int64
@@ -33,58 +34,68 @@
 
     @_spi(Syntax) public static func percentage(_ ratio: Double) -> Self { Self(kind: .percentage, integerValue: 0, floatValue: ratio, unit: .none) }
 
-    private static func trim(_ input: String) -> String {
-        let scalars = input.unicodeScalars
-        var start = scalars.startIndex
-        var end = scalars.endIndex
-        while start < end && (scalars[start] == " " || scalars[start] == "\t") { scalars.formIndex(after: &start) }
-        while start < end {
-            let previous = scalars.index(before: end)
-            if scalars[previous] != " " && scalars[previous] != "\t" { break }
-            end = previous
-        }
-        return String(scalars[start..<end])
+    /// Reads one complete number text; invalid distinguishes failed recognition from a recognized NaN/nothing value.
+    @_spi(Syntax) public static func read(_ input: String, percentage: Bool = false, allowGrouping: Bool = true, percentageMagnitude: Bool = false) -> GesNumberLiteral {
+        var text = input
+        return text.withUTF8 { read($0, percentage: percentage, allowGrouping: allowGrouping, percentageMagnitude: percentageMagnitude) }
     }
 
-    @_spi(Syntax) public static func read(_ input: String, percentage: Bool = false, allowGrouping: Bool = true, percentageMagnitude: Bool = false) -> GesNumberLiteral {
-        var text = trim(input)
-        guard !text.isEmpty else { return .invalid }
-        if isHexadecimal(text) {
-            if percentageMagnitude { return .invalid }
-            let hex = readHexadecimal(text)
-            return percentage && hex.isValid ? Self.percentage(Double(hex.integerValue)) : hex
+    /// Reads one complete number text from its UTF-8 bytes.
+    @_spi(Syntax) public static func read(_ bytes: UnsafeBufferPointer<UInt8>, percentage: Bool = false, allowGrouping: Bool = true, percentageMagnitude: Bool = false) -> GesNumberLiteral {
+        convert(bytes, scan(bytes, allowGrouping: allowGrouping), percentage: percentage, percentageMagnitude: percentageMagnitude)
+    }
+
+    // Splits one number text, without surrounding spaces and tabs, into its parts: sign, digits, point, fraction, exponent,
+    // separators and suffix, or the hexadecimal form with its exact value. Both conversions start from this split; an
+    // invalid text has the form invalid.
+    static func scan(_ bytes: UnsafeBufferPointer<UInt8>, allowGrouping: Bool) -> GesNumberToken {
+        var token = GesNumberToken()
+        var start = 0
+        var end = bytes.count
+        while start < end && (bytes[start] == 32 || bytes[start] == 9) { start += 1 }
+        while end > start && (bytes[end - 1] == 32 || bytes[end - 1] == 9) { end -= 1 }
+        if start == end { return token }
+        if isHexadecimal(bytes, start, end) {
+            readHexadecimal(bytes, start, end, &token)
+            return token
         }
-        var unit: GesQuantityUnit = .none
-        // A unit suffix scales the decimal value by factor × 10^exponent; a percentage by 10^-2.
-        var shift = percentageMagnitude || text.hasSuffix("%") ? -2 : 0
-        var factor = 1
-        if text.hasSuffix("%") {
-            text.removeLast()
-        } else if let suffix = possibleSuffixEnd(text) ? trailingSuffix(text) : nil {
-            unit = suffix.unit
-            shift = suffix.exponent
-            factor = suffix.factor
-            text = String(String.UnicodeScalarView(text.unicodeScalars.dropLast(suffix.scalars.count)))
+        if bytes[end - 1] == 37 {
+            end -= 1
+            token.suffixed = true
+            token.percent = true
+            token.shift = -2
+        } else if possibleSuffixEnd(bytes, start, end), let suffix = trailingSuffix(bytes, start, end) {
+            token.suffixed = true
+            token.unit = suffix.unit
+            token.shift = suffix.exponent
+            token.factor = suffix.factor
+            end -= suffix.utf8.count
         }
-        if percentage && unit != .none || text.isEmpty { return .invalid }
-        if text == "NaN" { return .nothingValue }
-        let bytes = Array(text.utf8)
-        var position = 0
-        let negative = bytes[0] == 45
-        if bytes[0] == 43 || bytes[0] == 45 { position += 1 }
-        if position == bytes.count { return .invalid }
-        if bytes[position...].elementsEqual("Infinity".utf8) { return percentage ? .nothingValue : float(negative ? -.infinity : .infinity, unit: unit) }
+        if start == end { return token }
+        token.start = start
+        token.end = end
+        if matches(bytes, start, end, "NaN") {
+            token.form = .nan
+            return token
+        }
+        var position = start
+        let negative = bytes[position] == 45
+        if bytes[position] == 43 || bytes[position] == 45 { position += 1 }
+        if position == end { return token }
+        token.negative = negative
+        if matches(bytes, position, end, "Infinity") {
+            token.form = .infinity
+            return token
+        }
         let digitsStart = position
         var underscores = false
 
-        func digit(_ byte: UInt8) -> Bool { (48...57).contains(byte) }
-
         func readDigits() -> Int {
             var count = 0
-            while position < bytes.count && digit(bytes[position]) {
+            while position < end && digit(bytes[position]) {
                 count += 1
                 position += 1
-                if position + 1 < bytes.count && bytes[position] == 95 && digit(bytes[position + 1]) {
+                if position + 1 < end && bytes[position] == 95 && digit(bytes[position + 1]) {
                     underscores = true
                     position += 1
                 }
@@ -93,75 +104,213 @@
         }
 
         let integerDigits = readDigits()
-        if integerDigits == 0 { return .invalid }
-        let grouping = position < bytes.count && bytes[position] == 44
+        if integerDigits == 0 { return token }
+        let grouping = position < end && bytes[position] == 44
         if grouping {
-            if !allowGrouping || integerDigits > 3 { return .invalid }
-            while position < bytes.count && bytes[position] == 44 {
+            if !allowGrouping || integerDigits > 3 { return token }
+            while position < end && bytes[position] == 44 {
                 position += 1
-                if readDigits() != 3 { return .invalid }
+                if readDigits() != 3 { return token }
             }
         }
         var fractionalDigits = 0
-        if position < bytes.count && bytes[position] == 46 {
+        if position < end && bytes[position] == 46 {
             position += 1
             fractionalDigits = readDigits()
-            if fractionalDigits == 0 { return .invalid }
+            if fractionalDigits == 0 { return token }
         }
         let mantissaEnd = position
         var exponent: Int64 = 0
-        if position < bytes.count && (bytes[position] == 101 || bytes[position] == 69) {
+        if position < end && (bytes[position] == 101 || bytes[position] == 69) {
             position += 1
-            let exponentNegative = position < bytes.count && bytes[position] == 45
-            if position < bytes.count && (bytes[position] == 45 || bytes[position] == 43) { position += 1 }
-            let start = position
-            if readDigits() == 0 { return .invalid }
-            for byte in bytes[start..<position] where digit(byte) { exponent = min(1 << 50, exponent * 10 + Int64(byte - 48)) }
+            let exponentNegative = position < end && bytes[position] == 45
+            if position < end && (bytes[position] == 45 || bytes[position] == 43) { position += 1 }
+            let exponentStart = position
+            if readDigits() == 0 { return token }
+            for index in exponentStart..<position where digit(bytes[index]) { exponent = min(maximumExponent, exponent * 10 + Int64(bytes[index] - 48)) }
             if exponentNegative { exponent = -exponent }
         }
-        if position != bytes.count || grouping && underscores { return .invalid }
-        // Collect the mantissa digits; a non-decimal factor multiplies them exactly before any rounding.
-        var digits = bytes[digitsStart..<mantissaEnd].filter(digit)
-        if factor != 1 { multiplyDecimal(&digits, by: factor) }
-        guard let first = digits.firstIndex(where: { $0 != 48 }), let last = digits.lastIndex(where: { $0 != 48 }) else { return percentage ? Self.percentage(0) : integer(0, unit: unit) }
-        let power = exponent - Int64(fractionalDigits) + Int64(digits.count - last - 1) + Int64(shift)
+        if position != end || grouping && underscores { return token }
+        token.form = .decimal
+        token.digitsStart = digitsStart
+        token.mantissaEnd = mantissaEnd
+        token.fractionalDigits = fractionalDigits
+        token.exponent = exponent
+        token.separators = underscores || grouping
+        return token
+    }
+
+    // The Int64 or binary64 value of a scanned token: `percentage` reads a ratio, `percentageMagnitude` scales a token
+    // without suffix as if it ended with `%`.
+    static func convert(_ bytes: UnsafeBufferPointer<UInt8>, _ token: GesNumberToken, percentage: Bool, percentageMagnitude: Bool) -> GesNumberLiteral {
+        switch token.form {
+        case .invalid: return .invalid
+        case .hexadecimal:
+            if percentageMagnitude { return .invalid }
+            return percentage ? Self.percentage(Double(token.hexadecimalValue)) : integer(token.hexadecimalValue, unit: .none)
+        default: break
+        }
+        let unit = token.unit
+        if percentage && unit != .none { return .invalid }
+        if token.form == .nan { return .nothingValue }
+        if token.form == .infinity { return percentage ? .nothingValue : float(token.negative ? -.infinity : .infinity, unit: unit) }
+        let shift = Int64(token.suffixed ? token.shift : percentageMagnitude ? -2 : 0)
+        if token.factor != 1 { return readFactored(bytes, token, exponent: token.exponent + shift) }
+        var digits = 0
+        var first = -1
+        var last = -1
+        for index in token.digitsStart..<token.mantissaEnd where digit(bytes[index]) {
+            if bytes[index] != 48 {
+                if first < 0 { first = digits }
+                last = digits
+            }
+            digits += 1
+        }
+        if first < 0 { return percentage ? Self.percentage(0) : integer(0, unit: unit) }
+        let power = token.exponent - Int64(token.fractionalDigits) + Int64(digits - last - 1) + shift
         if !percentage && power >= 0 && Int64(last - first + 1) + power <= 19 {
             var magnitude: UInt64 = 0
-            for byte in digits[first...last] { magnitude = magnitude * 10 + UInt64(byte - 48) }
+            var digitIndex = 0
+            for index in token.digitsStart..<token.mantissaEnd where digit(bytes[index]) {
+                if digitIndex >= first && digitIndex <= last { magnitude = magnitude * 10 + UInt64(bytes[index] - 48) }
+                digitIndex += 1
+            }
             for _ in 0..<Int(power) { magnitude *= 10 }
-            if magnitude <= (negative ? UInt64(1) << 63 : UInt64(Int64.max)) { return integer(Int64(bitPattern: negative ? 0 &- magnitude : magnitude), unit: unit) }
+            if magnitude <= (token.negative ? UInt64(1) << 63 : UInt64(Int64.max)) { return integer(Int64(bitPattern: token.negative ? 0 &- magnitude : magnitude), unit: unit) }
         }
         // Scaling adjusts the decimal exponent before the single binary64 rounding.
-        let decimal: String
-        if !underscores && !grouping && shift == 0 && factor == 1 { decimal = text } else { decimal = (negative ? "-" : "") + String(decoding: digits, as: UTF8.self) + "e" + String(exponent - Int64(fractionalDigits) + Int64(shift)) }
-        guard let number = Double(decimal) else { return .invalid }
+        let number: Double?
+        if !token.separators && shift == 0 {
+            number = Double(String(decoding: UnsafeBufferPointer(rebasing: bytes[token.start..<token.end]), as: UTF8.self))
+        } else {
+            number = withUnsafeTemporaryAllocation(of: UInt8.self, capacity: token.mantissaEnd - token.start + 24) { buffer in
+                var count = 0
+                for index in token.start..<token.mantissaEnd where bytes[index] != 95 && bytes[index] != 44 {
+                    buffer[count] = bytes[index]
+                    count += 1
+                }
+                count = appendExponent(buffer, count, token.exponent + shift)
+                return Double(String(decoding: UnsafeBufferPointer(rebasing: buffer[0..<count]), as: UTF8.self))
+            }
+        }
+        guard let number else { return .invalid }
         return percentage ? number.isFinite ? Self.percentage(number) : .nothingValue : float(number, unit: unit)
+    }
+
+    // The exact value significand × 10^exponent of a finite decimal or hexadecimal token with its suffix scaling, for
+    // schemas, whose quantization and hash depend on the decimal as written. A hexadecimal token is an integer with
+    // exponent 0. Nil for NaN, Infinity, a written exponent beyond ±maximumExactExponent, and a value whose significant
+    // digits do not fit Int64; trailing zeros beyond that range only raise the exponent.
+    static func exact(_ bytes: UnsafeBufferPointer<UInt8>, _ token: GesNumberToken) -> (significand: Int64, exponent: Int)? {
+        if token.form == .hexadecimal { return (token.hexadecimalValue, 0) }
+        guard token.form == .decimal, token.exponent <= maximumExactExponent, token.exponent >= -maximumExactExponent else { return nil }
+        let limit: UInt64 = token.negative ? 1 << 63 : UInt64(Int64.max)
+        var magnitude: UInt64 = 0
+        var scale = token.exponent + Int64(token.shift)
+        var fraction = false
+        for index in token.digitsStart..<token.mantissaEnd {
+            let byte = bytes[index]
+            if byte == 46 { fraction = true }
+            guard digit(byte) else { continue }
+            if magnitude > (limit - UInt64(byte - 48)) / 10 {
+                // Trailing zeros beyond the range keep the value; other digits are too exact.
+                if byte != 48 { return nil }
+                if !fraction { scale += 1 }
+            } else {
+                magnitude = magnitude * 10 + UInt64(byte - 48)
+                if fraction { scale -= 1 }
+            }
+        }
+        if token.factor != 1 {
+            if magnitude > limit / UInt64(token.factor) { return nil }
+            magnitude *= UInt64(token.factor)
+        }
+        guard scale >= Int64(Int32.min), scale <= Int64(Int32.max) else { return nil }
+        return (Int64(truncatingIfNeeded: token.negative ? 0 &- magnitude : magnitude), Int(scale))
+    }
+
+    // A written exponent saturates here; no binary64 or exact value lies that far.
+    private static let maximumExponent: Int64 = 1 << 50
+
+    // The largest written exponent magnitude of an exact value, whose exponent stays an Int32.
+    private static let maximumExactExponent: Int64 = 1_000_000_000
+
+    private static func digit(_ byte: UInt8) -> Bool { byte >= 48 && byte <= 57 }
+
+    private static func matches(_ bytes: UnsafeBufferPointer<UInt8>, _ start: Int, _ end: Int, _ word: StaticString) -> Bool {
+        guard end - start == word.utf8CodeUnitCount else { return false }
+        return word.withUTF8Buffer { expected in
+            for index in 0..<expected.count where bytes[start + index] != expected[index] { return false }
+            return true
+        }
+    }
+
+    // Writes `e` and a decimal exponent after `count` bytes and returns the new count.
+    private static func appendExponent(_ buffer: UnsafeMutableBufferPointer<UInt8>, _ count: Int, _ exponent: Int64) -> Int {
+        var count = count
+        buffer[count] = 101
+        count += 1
+        if exponent < 0 {
+            buffer[count] = 45
+            count += 1
+        }
+        var magnitude = exponent.magnitude
+        let first = count
+        repeat {
+            buffer[count] = UInt8(48 + magnitude % 10)
+            count += 1
+            magnitude /= 10
+        } while magnitude > 0
+        var low = first
+        var high = count - 1
+        while low < high {
+            buffer.swapAt(low, high)
+            low += 1
+            high -= 1
+        }
+        return count
     }
 
     // A sign followed by `0x` starts the hexadecimal form, which is checked before unit suffixes because `B` and other
     // suffix letters are hexadecimal digits.
-    private static func isHexadecimal(_ text: String) -> Bool {
-        var bytes = text.utf8[...]
-        if bytes.first == 43 || bytes.first == 45 { bytes = bytes.dropFirst() }
-        return bytes.starts(with: "0x".utf8)
+    private static func isHexadecimal(_ bytes: UnsafeBufferPointer<UInt8>, _ start: Int, _ end: Int) -> Bool {
+        var start = start
+        if bytes[start] == 43 || bytes[start] == 45 { start += 1 }
+        return end - start >= 2 && bytes[start] == 48 && bytes[start + 1] == 120
     }
 
     // An exact Int64 from hexadecimal digits with `_` between digits; no unit, percentage or fraction, and a magnitude
     // above Int64.max is invalid also with a minus sign.
-    private static func readHexadecimal(_ text: String) -> GesNumberLiteral {
-        let bytes = Array(text.utf8)
-        let negative = bytes[0] == 45
-        var position = bytes[0] == 43 || bytes[0] == 45 ? 3 : 2
-        if position == bytes.count { return .invalid }
+    private static func readHexadecimal(_ bytes: UnsafeBufferPointer<UInt8>, _ start: Int, _ end: Int, _ token: inout GesNumberToken) {
+        let negative = bytes[start] == 45
+        let digitsStart = start + (bytes[start] == 43 || bytes[start] == 45 ? 3 : 2)
+        var position = digitsStart
+        if position == end { return }
         var magnitude: UInt64 = 0
-        while position < bytes.count {
-            guard let digit = hexDigit(UnicodeScalar(bytes[position])), magnitude <= UInt64(Int64.max) >> 4 else { return .invalid }
+        while position < end {
+            guard let digit = hexDigit(bytes[position]), magnitude <= UInt64(Int64.max) >> 4 else { return }
             magnitude = magnitude << 4 | UInt64(digit)
-            if magnitude > UInt64(Int64.max) { return .invalid }
+            if magnitude > UInt64(Int64.max) { return }
             position += 1
-            if position + 1 < bytes.count && bytes[position] == 95 && hexDigit(UnicodeScalar(bytes[position + 1])) != nil { position += 1 }
+            if position + 1 < end && bytes[position] == 95 && hexDigit(bytes[position + 1]) != nil { position += 1 }
         }
-        return integer(negative ? -Int64(magnitude) : Int64(magnitude), unit: .none)
+        token.form = .hexadecimal
+        token.negative = negative
+        token.start = start
+        token.end = end
+        token.digitsStart = digitsStart
+        token.mantissaEnd = end
+        token.hexadecimalValue = negative ? -Int64(magnitude) : Int64(magnitude)
+    }
+
+    /// The value of an ASCII hexadecimal digit byte, or nil for any other byte.
+    @_spi(Syntax) public static func hexDigit(_ byte: UInt8) -> Int? {
+        switch byte {
+        case 48...57: Int(byte - 48)
+        case 97...102: Int(byte - 87)
+        case 65...70: Int(byte - 55)
+        default: nil
+        }
     }
 
     /// The value of an ASCII hexadecimal digit, or nil for any other scalar.
@@ -174,15 +323,21 @@
         }
     }
 
-    // The longest unit suffix spelling ending the text; it belongs to the number only when it directly follows a digit
-    // or the special values, so `NaN` keeps its trailing N.
-    // Only these scalars end a unit spelling, so plain numbers and other text skip the suffix table. A native test keeps
-    // the switch in step with the suffix table.
+    /// Whether the text ends with a character that may end a unit spelling. Only these scalars end one, so plain numbers
+    /// and other text skip the suffix table; a native test keeps the set in step with the suffix table.
     @_spi(Syntax) public static func possibleSuffixEnd(_ text: String) -> Bool {
-        let scalars = text.unicodeScalars
-        switch scalars.last {
-        case "s", "m", "h", "z", "g", "t", "a", "B", "C", "N", "J", "W", "V", "A", "K", ")", "°", "²", "³", "\u{03A9}", "\u{2126}": return true
-        case "2", "3": return scalars.dropLast().last == "^"
+        var text = text
+        return text.withUTF8 { possibleSuffixEnd($0, 0, $0.count) }
+    }
+
+    // The byte form of `possibleSuffixEnd`: the last UTF-8 byte of `°`, `²`, `³`, `Ω` and `Ω` stands for its scalar.
+    private static func possibleSuffixEnd(_ bytes: UnsafeBufferPointer<UInt8>, _ start: Int, _ end: Int) -> Bool {
+        switch bytes[end - 1] {
+        case 115, 109, 104, 122, 103, 116, 97, 66, 67, 78, 74, 87, 86, 65, 75, 41: return true
+        case 0xB0, 0xB2, 0xB3: return end - start > 1 && bytes[end - 2] == 0xC2
+        case 0xA9: return end - start > 1 && bytes[end - 2] == 0xCE
+        case 0xA6: return end - start > 2 && bytes[end - 2] == 0x84 && bytes[end - 3] == 0xE2
+        case 50, 51: return end - start > 2 && bytes[end - 2] == 94
         default: return false
         }
     }
@@ -206,46 +361,110 @@
         return position
     }
 
-    // Compares backwards over the scalar view, so matching allocates nothing.
-    private static func trailingSuffix(_ text: String) -> GesQuantityUnit.Suffix? {
-        let scalars = text.unicodeScalars
+    // The longest unit suffix spelling ending the text; it belongs to the number only when it directly follows a digit
+    // or the special values, so `NaN` keeps its trailing N. Compares bytes, so matching allocates nothing.
+    private static func trailingSuffix(_ bytes: UnsafeBufferPointer<UInt8>, _ start: Int, _ end: Int) -> GesQuantityUnit.Suffix? {
         for suffix in GesQuantityUnit.suffixes {
-            var index = scalars.endIndex
+            let spelling = suffix.utf8
+            let suffixStart = end - spelling.count
+            guard suffixStart > start else { continue }
             var matched = true
-            for expected in suffix.scalars.reversed() {
-                guard index > scalars.startIndex else {
-                    matched = false
-                    break
-                }
-                index = scalars.index(before: index)
-                if scalars[index] != expected {
-                    matched = false
-                    break
-                }
+            for index in 0..<spelling.count where bytes[suffixStart + index] != spelling[index] {
+                matched = false
+                break
             }
-            guard matched, index > scalars.startIndex else { continue }
-            let remainder = scalars[..<index]
-            if let last = remainder.last, ("0"..."9").contains(last) { return suffix }
-            let unsigned = remainder.first == "+" || remainder.first == "-" ? remainder.dropFirst() : remainder[...]
-            if unsigned.elementsEqual("Infinity".unicodeScalars) || remainder.elementsEqual("NaN".unicodeScalars) { return suffix }
-            return nil
+            guard matched else { continue }
+            if digit(bytes[suffixStart - 1]) { return suffix }
+            let unsigned = bytes[start] == 43 || bytes[start] == 45 ? start + 1 : start
+            return matches(bytes, unsigned, suffixStart, "Infinity") || matches(bytes, start, suffixStart, "NaN") ? suffix : nil
         }
         return nil
     }
 
-    // Multiplies ASCII decimal digits in place by a small positive factor.
-    private static func multiplyDecimal(_ digits: inout [UInt8], by factor: Int) {
-        var carry = 0
-        for index in digits.indices.reversed() {
-            let product = Int(digits[index] - 48) * factor + carry
-            digits[index] = UInt8(48 + product % 10)
-            carry = product / 10
+    // The energy spellings Wh and kWh multiply the mantissa digits exactly by a non-decimal factor before rounding. They
+    // carry a unit, so the caller has already rejected percentage decoding.
+    private static func readFactored(_ bytes: UnsafeBufferPointer<UInt8>, _ token: GesNumberToken, exponent: Int64) -> GesNumberLiteral {
+        let capacity = token.mantissaEnd - token.digitsStart + 32
+        return withUnsafeTemporaryAllocation(of: UInt8.self, capacity: capacity) { buffer -> GesNumberLiteral in
+            // Digits start at 2, leaving room for a sign and a carry of up to two digits in front.
+            var count = 2
+            for index in token.digitsStart..<token.mantissaEnd where digit(bytes[index]) {
+                buffer[count] = bytes[index]
+                count += 1
+            }
+            var carry = 0
+            for index in stride(from: count - 1, through: 2, by: -1) {
+                let product = Int(buffer[index] - 48) * token.factor + carry
+                buffer[index] = UInt8(48 + product % 10)
+                carry = product / 10
+            }
+            var begin = 2
+            while carry > 0 {
+                begin -= 1
+                buffer[begin] = UInt8(48 + carry % 10)
+                carry /= 10
+            }
+            let digits = count - begin
+            var first = -1
+            var last = -1
+            for offset in 0..<digits where buffer[begin + offset] != 48 {
+                if first < 0 { first = offset }
+                last = offset
+            }
+            if first < 0 { return integer(0, unit: token.unit) }
+            let power = exponent - Int64(token.fractionalDigits) + Int64(digits - last - 1)
+            if power >= 0 && Int64(last - first + 1) + power <= 19 {
+                var magnitude: UInt64 = 0
+                for offset in first...last { magnitude = magnitude * 10 + UInt64(buffer[begin + offset] - 48) }
+                for _ in 0..<Int(power) { magnitude *= 10 }
+                if magnitude <= (token.negative ? UInt64(1) << 63 : UInt64(Int64.max)) { return integer(Int64(bitPattern: token.negative ? 0 &- magnitude : magnitude), unit: token.unit) }
+            }
+            if token.negative {
+                begin -= 1
+                buffer[begin] = 45
+            }
+            count = appendExponent(buffer, count, exponent - Int64(token.fractionalDigits))
+            guard let number = Double(String(decoding: UnsafeBufferPointer(rebasing: buffer[begin..<count]), as: UTF8.self)) else { return .invalid }
+            return float(number, unit: token.unit)
         }
-        var prefix: [UInt8] = []
-        while carry > 0 {
-            prefix.insert(UInt8(48 + carry % 10), at: 0)
-            carry /= 10
-        }
-        digits.insert(contentsOf: prefix, at: 0)
     }
+}
+
+/// The forms of a number text.
+enum GesNumberForm: UInt8 {
+    case invalid
+    case decimal
+    case hexadecimal
+    case nan
+    case infinity
+}
+
+/// One number text split by `GesNumberLiteral.scan`: positions index the scanned bytes, and the suffix is already
+/// separated, so both the binary64 conversion and the exact decimal conversion read the digits without scanning the
+/// grammar again.
+struct GesNumberToken {
+    var form = GesNumberForm.invalid
+    var negative = false
+    /// Whether `_` or `,` separates digits.
+    var separators = false
+    /// Whether a unit spelling or `%` ends the text.
+    var suffixed = false
+    var percent = false
+    var unit = GesQuantityUnit.none
+    /// The number from its sign up to its suffix.
+    var start = 0
+    var end = 0
+    /// The integer digits through the fraction, with separators and the point.
+    var digitsStart = 0
+    var mantissaEnd = 0
+    var fractionalDigits = 0
+    /// The decimal exponent of the suffix: its prefix, or -2 for `%`.
+    var shift = 0
+    /// The non-decimal factor of the energy spellings Wh and kWh, else 1.
+    var factor = 1
+    /// The written exponent, saturated far beyond any value.
+    var exponent: Int64 = 0
+    var hexadecimalValue: Int64 = 0
+
+    var isValid: Bool { form != .invalid }
 }

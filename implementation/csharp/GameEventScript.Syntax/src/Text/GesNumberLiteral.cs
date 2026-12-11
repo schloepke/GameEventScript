@@ -3,6 +3,7 @@
 
 using System;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using GameEventScript.Api;
 
 namespace GameEventScript.Syntax;
@@ -17,9 +18,67 @@ internal enum GesNumberLiteralKind : byte
     Percentage
 }
 
+internal enum GesNumberForm : byte
+{
+    Invalid,
+    Decimal,
+    Hexadecimal,
+    NaN,
+    Infinity
+}
+
+/// <summary>
+/// One number text split by <see cref="GesNumberLiteral.Scan"/>: positions index the scanned text, and the suffix is
+/// already separated, so both the binary64 conversion and the exact decimal conversion read the digits without scanning
+/// the grammar again. Only <see cref="GesNumberLiteral.Scan"/> writes the fields, directly into the caller's variable.
+/// </summary>
+internal struct GesNumberToken
+{
+    internal GesNumberForm Form;
+
+    internal bool Negative;
+
+    // Whether `_` or `,` separates digits.
+    internal bool Separators;
+
+    // Whether a unit spelling or `%` ends the text.
+    internal bool Suffixed;
+
+    internal bool Percent;
+
+    internal GesQuantityUnit Unit;
+
+    // The number from its sign up to its suffix.
+    internal int Start;
+
+    internal int End;
+
+    // The integer digits through the fraction, with separators and the point.
+    internal int DigitsStart;
+
+    internal int MantissaEnd;
+
+    internal int FractionalDigits;
+
+    // The decimal exponent of the suffix: its prefix, or -2 for `%`.
+    internal int Shift;
+
+    // The non-decimal factor of the energy spellings Wh and kWh, else 1.
+    internal int Factor;
+
+    // The written exponent, saturated far beyond any value.
+    internal long Exponent;
+
+    internal long HexadecimalValue;
+
+    internal readonly bool IsValid => Form != GesNumberForm.Invalid;
+}
+
 /// <summary>
 /// A recognized number text such as <c>1_000</c>, <c>2.5km</c> or <c>90%</c>: exact Int64 values, binary64 values
 /// rounded once from their decimal digits, and percentage ratios. Runtime turns it into a value; documents only test it.
+/// <see cref="Scan"/> is the one recognition step of all GES number text; <see cref="Convert"/> and <see cref="TryExact"/>,
+/// the exact decimal of schemas, read the split token.
 /// </summary>
 internal readonly struct GesNumberLiteral
 {
@@ -27,6 +86,12 @@ internal readonly struct GesNumberLiteral
     // The runtime converter is used only for the final invariant decimal-to-binary64 rounding.
     private const NumberStyles DecimalStyles = NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent;
     private static readonly GesNumberLiteral Nothing = new(GesNumberLiteralKind.Nothing, 0, 0, GesQuantityUnit.UnitNone);
+
+    // A written exponent saturates here; no binary64 or exact value lies that far.
+    private const long MaximumExponent = 1L << 50;
+
+    // The largest written exponent magnitude of an exact value, whose exponent stays an Int32.
+    private const long MaximumExactExponent = 1_000_000_000;
 
     private GesNumberLiteral(GesNumberLiteralKind kind, long integer, double number, GesQuantityUnit unit)
     {
@@ -57,56 +122,79 @@ internal readonly struct GesNumberLiteral
     internal static GesNumberLiteral Read(string text, bool percentage = false, bool allowGrouping = true, bool percentageMagnitude = false)
         => Read(text, 0, text.Length, percentage, allowGrouping, percentageMagnitude);
 
+    // Kept out of callers such as the `parse` scalar reader, whose frames would otherwise grow by the token: measured 3.5 ns
+    // faster per hexadecimal `parse`, 1 to 3 ns per decimal one.
+    [MethodImpl(MethodImplOptions.NoInlining)]
     internal static GesNumberLiteral Read(string text, int start, int length, bool percentage = false, bool allowGrouping = true, bool percentageMagnitude = false)
     {
+        Scan(text, start, length, allowGrouping, out var token);
+        return Convert(text, in token, percentage, percentageMagnitude);
+    }
+
+    // Splits one number text, without surrounding spaces and tabs, into its parts: sign, digits, point, fraction, exponent,
+    // separators and suffix, or the hexadecimal form with its exact value. Both conversions start from this split; an
+    // invalid text leaves the form Invalid.
+    internal static void Scan(string text, int start, int length, bool allowGrouping, out GesNumberToken token)
+    {
+        token = default;
         var end = start + length;
         while (start < end && text[start] is ' ' or '\t') start++;
         while (end > start && text[end - 1] is ' ' or '\t') end--;
-        if (start == end) return default;
+        if (start == end) return;
         if (IsHexadecimal(text, start, end))
         {
-            if (percentageMagnitude) return default;
-            var hex = ReadHexadecimal(text, start, end);
-            return percentage && hex.IsValid ? Percentage(hex.IntegerValue) : hex;
+            ReadHexadecimal(text, start, end, ref token);
+            return;
         }
 
-        var unit = GesQuantityUnit.UnitNone;
-        var percent = percentageMagnitude || text[end - 1] == '%';
-        // A unit suffix scales the decimal value by Factor × 10^Exponent; a percentage by 10^-2.
-        var shift = percent ? -2 : 0;
-        var factor = 1;
-        if (text[end - 1] == '%') end--;
+        token.Factor = 1;
+        if (text[end - 1] == '%')
+        {
+            end--;
+            token.Suffixed = token.Percent = true;
+            token.Shift = -2;
+        }
         else if (MayEndWithSuffix(text, start, end) &&
                  GesQuantityUnits.TryMatchTrailingSuffix(text, start, end, out var suffix) && IsSuffixAttached(text, start, end - suffix.Text.Length))
         {
-            unit = suffix.Unit;
-            shift = suffix.Exponent;
-            factor = suffix.Factor;
+            token.Suffixed = true;
+            token.Unit = suffix.Unit;
+            token.Shift = suffix.Exponent;
+            token.Factor = suffix.Factor;
             end -= suffix.Text.Length;
         }
-        if (percentage && unit != GesQuantityUnit.UnitNone) return default;
-        if (start == end) return default;
-        if (text.AsSpan(start, end - start).SequenceEqual("NaN".AsSpan())) return Nothing;
+        if (start == end) return;
+        token.Start = start;
+        token.End = end;
+        if (text.AsSpan(start, end - start).SequenceEqual("NaN".AsSpan()))
+        {
+            token.Form = GesNumberForm.NaN;
+            return;
+        }
 
         var position = start;
         var negative = text[position] == '-';
         if (text[position] is '+' or '-') position++;
-        if (position == end) return default;
+        if (position == end) return;
+        token.Negative = negative;
         if (text.AsSpan(position, end - position).SequenceEqual("Infinity".AsSpan()))
-            return percentage ? Nothing : Float(negative ? double.NegativeInfinity : double.PositiveInfinity, unit);
+        {
+            token.Form = GesNumberForm.Infinity;
+            return;
+        }
 
         var digitsStart = position;
         var underscores = false;
         var integerDigits = ReadDigits(text, ref position, end, ref underscores);
-        if (integerDigits == 0) return default;
+        if (integerDigits == 0) return;
         var grouping = position < end && text[position] == ',';
         if (grouping)
         {
-            if (!allowGrouping || integerDigits > 3) return default;
+            if (!allowGrouping || integerDigits > 3) return;
             while (position < end && text[position] == ',')
             {
                 position++;
-                if (ReadDigits(text, ref position, end, ref underscores) != 3) return default;
+                if (ReadDigits(text, ref position, end, ref underscores) != 3) return;
             }
         }
         var fractionalDigits = 0;
@@ -114,7 +202,7 @@ internal readonly struct GesNumberLiteral
         {
             position++;
             fractionalDigits = ReadDigits(text, ref position, end, ref underscores);
-            if (fractionalDigits == 0) return default;
+            if (fractionalDigits == 0) return;
         }
         var mantissaEnd = position;
         long exponent = 0;
@@ -124,14 +212,45 @@ internal readonly struct GesNumberLiteral
             var exponentNegative = position < end && text[position] == '-';
             if (position < end && text[position] is '+' or '-') position++;
             var exponentStart = position;
-            if (ReadDigits(text, ref position, end, ref underscores) == 0) return default;
+            if (ReadDigits(text, ref position, end, ref underscores) == 0) return;
             for (var i = exponentStart; i < position; i++)
-                if (IsDigit(text[i])) exponent = Math.Min(1L << 50, exponent * 10 + text[i] - '0');
+                if (IsDigit(text[i])) exponent = Math.Min(MaximumExponent, exponent * 10 + text[i] - '0');
             if (exponentNegative) exponent = -exponent;
         }
-        if (position != end || grouping && underscores) return default;
+        if (position != end || grouping && underscores) return;
+        token.Form = GesNumberForm.Decimal;
+        token.DigitsStart = digitsStart;
+        token.MantissaEnd = mantissaEnd;
+        token.FractionalDigits = fractionalDigits;
+        token.Exponent = exponent;
+        token.Separators = underscores || grouping;
+    }
 
-        if (factor != 1) return ReadFactored(text, digitsStart, mantissaEnd, negative, fractionalDigits, exponent + shift, factor, unit);
+    // The Int64 or binary64 value of a scanned token: `percentage` reads a ratio, `percentageMagnitude` scales a token
+    // without suffix as if it ended with `%`.
+    internal static GesNumberLiteral Convert(string text, in GesNumberToken token, bool percentage, bool percentageMagnitude)
+    {
+        switch (token.Form)
+        {
+            case GesNumberForm.Invalid:
+                return default;
+            case GesNumberForm.Hexadecimal:
+                if (percentageMagnitude) return default;
+                return percentage ? Percentage(token.HexadecimalValue) : Integer(token.HexadecimalValue, GesQuantityUnit.UnitNone);
+        }
+
+        var unit = token.Unit;
+        if (percentage && unit != GesQuantityUnit.UnitNone) return default;
+        if (token.Form == GesNumberForm.NaN) return Nothing;
+        if (token.Form == GesNumberForm.Infinity) return percentage ? Nothing : Float(token.Negative ? double.NegativeInfinity : double.PositiveInfinity, unit);
+
+        var shift = token.Suffixed ? token.Shift : percentageMagnitude ? -2 : 0;
+        var digitsStart = token.DigitsStart;
+        var mantissaEnd = token.MantissaEnd;
+        var negative = token.Negative;
+        var exponent = token.Exponent;
+        var fractionalDigits = token.FractionalDigits;
+        if (token.Factor != 1) return ReadFactored(text, digitsStart, mantissaEnd, negative, fractionalDigits, exponent + shift, token.Factor, unit);
 
         var digits = 0;
         var first = -1;
@@ -169,17 +288,17 @@ internal readonly struct GesNumberLiteral
         }
 
         double number;
-        if (!underscores && !grouping && shift == 0)
+        if (!token.Separators && shift == 0)
         {
-            if (!double.TryParse(text.AsSpan(start, end - start), DecimalStyles, CultureInfo.InvariantCulture, out number)) return default;
+            if (!double.TryParse(text.AsSpan(token.Start, token.End - token.Start), DecimalStyles, CultureInfo.InvariantCulture, out number)) return default;
         }
         else
         {
             // Percentage and prefix scaling adjust the decimal exponent before the single binary64 rounding.
-            var capacity = mantissaEnd - start + 24;
+            var capacity = mantissaEnd - token.Start + 24;
             Span<char> buffer = capacity <= 256 ? stackalloc char[256] : new char[capacity];
             var count = 0;
-            for (var i = start; i < mantissaEnd; i++)
+            for (var i = token.Start; i < mantissaEnd; i++)
                 if (text[i] is not ('_' or ',')) buffer[count++] = text[i];
             buffer[count++] = 'e';
             (exponent + shift).TryFormat(buffer.Slice(count), out var written, provider: CultureInfo.InvariantCulture);
@@ -189,6 +308,56 @@ internal readonly struct GesNumberLiteral
         return percentage
             ? double.IsFinite(number) ? Percentage(number) : Nothing
             : Float(number, unit);
+    }
+
+    // The exact value significand × 10^exponent of a finite decimal or hexadecimal token with its suffix scaling, for
+    // schemas, whose quantization and hash depend on the decimal as written. A hexadecimal token is an integer with
+    // exponent 0. False for NaN, Infinity, a written exponent beyond ±MaximumExactExponent, and a value whose significant
+    // digits do not fit Int64; trailing zeros beyond that range only raise the exponent.
+    internal static bool TryExact(string text, in GesNumberToken token, out long significand, out int exponent)
+    {
+        significand = 0;
+        exponent = 0;
+        if (token.Form == GesNumberForm.Hexadecimal)
+        {
+            significand = token.HexadecimalValue;
+            return true;
+        }
+        if (token.Form != GesNumberForm.Decimal || token.Exponent is > MaximumExactExponent or < -MaximumExactExponent) return false;
+
+        var negative = token.Negative;
+        var limit = negative ? 1UL << 63 : long.MaxValue;
+        ulong magnitude = 0;
+        var scale = token.Exponent + token.Shift;
+        var fraction = false;
+        for (var i = token.DigitsStart; i < token.MantissaEnd; i++)
+        {
+            var c = text[i];
+            if (c == '.') fraction = true;
+            if (!IsDigit(c)) continue;
+            if (magnitude > (limit - (ulong)(c - '0')) / 10)
+            {
+                // Trailing zeros beyond the range keep the value; other digits are too exact.
+                if (c != '0') return false;
+                if (!fraction) scale++;
+            }
+            else
+            {
+                magnitude = (magnitude * 10) + (ulong)(c - '0');
+                if (fraction) scale--;
+            }
+        }
+
+        if (token.Factor != 1)
+        {
+            if (magnitude > limit / (ulong)token.Factor) return false;
+            magnitude *= (ulong)token.Factor;
+        }
+
+        if (scale is > int.MaxValue or < int.MinValue) return false;
+        significand = negative ? unchecked((long)(0UL - magnitude)) : (long)magnitude;
+        exponent = (int)scale;
+        return true;
     }
 
     // A sign followed by `0x` starts the hexadecimal form, which is checked before unit suffixes because `B` and other
@@ -201,23 +370,31 @@ internal readonly struct GesNumberLiteral
 
     // An exact Int64 from hexadecimal digits with `_` between digits; no unit, percentage or fraction, and a magnitude
     // above Int64.MaxValue is invalid also with a minus sign.
-    private static GesNumberLiteral ReadHexadecimal(string text, int start, int end)
+    private static void ReadHexadecimal(string text, int start, int end, ref GesNumberToken token)
     {
+        var tokenStart = start;
         var negative = text[start] == '-';
         if (text[start] is '+' or '-') start++;
         var position = start + 2;
-        if (position == end) return default;
+        if (position == end) return;
         ulong magnitude = 0;
         while (position < end)
         {
             var digit = HexDigit(text[position]);
-            if (digit < 0 || magnitude > long.MaxValue >> 4) return default;
+            if (digit < 0 || magnitude > long.MaxValue >> 4) return;
             magnitude = magnitude << 4 | (uint)digit;
-            if (magnitude > long.MaxValue) return default;
+            if (magnitude > long.MaxValue) return;
             position++;
             if (position < end && text[position] == '_' && position + 1 < end && HexDigit(text[position + 1]) >= 0) position++;
         }
-        return Integer(negative ? -(long)magnitude : (long)magnitude, GesQuantityUnit.UnitNone);
+        token.Form = GesNumberForm.Hexadecimal;
+        token.Negative = negative;
+        token.Start = tokenStart;
+        token.End = end;
+        token.DigitsStart = start + 2;
+        token.MantissaEnd = end;
+        token.Factor = 1;
+        token.HexadecimalValue = negative ? -(long)magnitude : (long)magnitude;
     }
 
     internal static int HexDigit(char value) => value switch

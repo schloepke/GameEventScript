@@ -163,10 +163,15 @@ name        = LowerName | "`" LowerName "`"
 `LowerName`, `ConstantName`, `TypeName`, `MessageName` and `TagName` follow the
 [portable grammars](Semantics/Text.md#portable-name-grammars). `unit` accepts what
 [`:Quantity(unit)`](Language.md#records-and-custom-types) accepts. `literal` is one exact
-finite number of the [number grammar](Semantics/Numbers.md#text-and-number-conversion), with an
-optional `%` or unit suffix; a Text, a constant or a parameter is no literal. `integer` is
-at most 12 decimal digits without a leading zero; a single `_` may separate two digits, as in `max 10_000`. `depth` is
-1 to 3 decimal digits without a leading zero, and a [recursive List](#recursion) needs at least 2. A
+finite number of the [number grammar](Semantics/Numbers.md#text-and-number-conversion) without comma grouping, with an
+optional `%` or unit suffix; a Text, a constant or a parameter is no literal. Its significant digits fit Int64 and its
+written exponent has at most four digits. A [hexadecimal](Semantics/Numbers.md#accepted-numeric-text) literal, such as
+`0xff`, `-0x80` or `0xff_ff_ff`, is the exact integer of its digits and takes no suffix, so `0x10m` and `0x10%` are
+`schema.syntax`. `integer` is a decimal integer without a leading zero or a hexadecimal one, with a single `_` between
+two digits and no sign, and its value is below 10^12, the value of 12 decimal digits: `max 10_000` and `max 0x400`. `depth`
+is such an integer from 1 to 999, and a [recursive List](#recursion) needs at least 2. Every literal, `integer` and `depth`
+is read by the one number reader of GES; the canonical form, the hash and generated code write their values in decimal,
+so `0xffff` and `65535` give the same hash. *Since: Unreleased — hexadecimal literals, maximums and depths.* A
 `LowerName` in a `value` or `maximum` names a `let` of the schema or, only in a range, a parameter of the file; in a
 `fallback` it names a `let` or a sibling field. An [expression](#computed-fields) has its own names.
 
@@ -217,7 +222,7 @@ A source is a sequence of declarations in any order; a reference may come before
   gives it its kind and unit: `2s` is a `:Quantity(s)`, `50%` a Percentage, `16` a Number. A whole Number within Int64
   is an integer; any other value is a binary64 in base units and must stay finite and, unless zero, non-zero there, or it
   is `schema.tooWide`. The fields of its schema, and only they, may name it as a bound, step, delta range or `max`, where
-  it is replaced by its value; a `max` takes a positive whole Number of at most 12 digits, like a written one. A let is
+  it is replaced by its value; a `max` takes a positive whole Number below 10^12, like a written one. A let is
   never encoded and is no field of a value or document, but it belongs to the [canonical form](#canonical-form) and the
   hash, since both sides of a connection rely on it, and [generated code](#tools) declares it as a static member of the
   schema's types. Its name differs from the fields and lets of its schema and from the parameters of its file, since a
@@ -1371,7 +1376,7 @@ the other declaration.*
 | `schema.unitMismatch` | a bound, step, delta range or default has another unit than its field, a `max` names a let with a unit, or a computed expression combines units that have no result unit or gives another unit than its field, or a function, root or power reads a unit it does not take or a quantity's power has no literal exponent |
 | `schema.invalidRange` | a lower bound is not below its upper bound |
 | `schema.invalidStep` | a step is not positive, not exact, or a bound or delta range is no multiple of it |
-| `schema.invalidConstraint` | `integer` with `step` or on a Percentage, a Dice constraint other than a range, a `max` that is not positive, `step` or `delta within` without a range, `delta within` without a step or not narrower than the field, a `max` that names a let other than a positive whole Number of at most 12 digits, a `depth` other than on a field's List of its own schema, a second `depth` in a schema, or a depth of 1, or `exactly` with `depth` or on a [keyed list](#keyed-lists) |
+| `schema.invalidConstraint` | `integer` with `step` or on a Percentage, a Dice constraint other than a range, a `max` that is not positive, `step` or `delta within` without a range, `delta within` without a step or not narrower than the field, a `max` that names a let other than a positive whole Number below 10^12, a `depth` other than on a field's List of its own schema, a second `depth` in a schema, or a depth of 1, or `exactly` with `depth` or on a [keyed list](#keyed-lists) |
 | `schema.notEncodable` | encoding reaches a document-only type, also when the sources are read for a [wire root](#roles) |
 | `schema.invalidKey` | a `key` breaks the [key rules](#rules), which a handle field does too |
 | `schema.invalidAnchor` | the anchor of a [dependent field](#dependent-fields) has the wrong type, or a `covering` List has an element without an `argument of` field *Since: Unreleased.* |

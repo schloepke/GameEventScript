@@ -344,13 +344,13 @@ extension GesSchemaSourceReader {
     private mutating func readExpressionLiteral() throws -> GesSchemaValueSyntax {
         let offset = position
         var end = literalEnd(from: offset, expression: true)
-        var found = GesSchemaLiterals.read(Array(bytes[offset..<end]))
+        var found = GesSchemaLiterals.read(bytes, offset, end)
         var cut = end - 1
         while found == nil && cut > offset {
             // `^` is one byte; `²` and `³` are C2 B2 and C2 B3.
             let power = bytes[cut] == 94 || bytes[cut] == 0xC2 && cut + 1 < end && (bytes[cut + 1] == 0xB2 || bytes[cut + 1] == 0xB3)
             let unitPart = bytes[cut] == 42 || bytes[cut] == 47 && cut + 1 < end && bytes[cut + 1] == 40
-            if power || unitPart, let shorter = GesSchemaLiterals.read(Array(bytes[offset..<cut])) {
+            if power || unitPart, let shorter = GesSchemaLiterals.read(bytes, offset, cut) {
                 found = shorter
                 end = cut
             }
@@ -369,9 +369,13 @@ extension GesSchemaSourceReader {
         return result
     }
 
-    func isExpressionLiteralEnd(_ index: Int) -> Bool {
+    /// A minus continues only the exponent of a decimal literal; in a hexadecimal literal such as `0x1e - 1`, `e` is a digit.
+    func isExpressionLiteralEnd(_ start: Int, _ index: Int) -> Bool {
         let byte = bytes[index]
-        if byte == 45 { return !(index > 1 && (bytes[index - 1] == 101 || bytes[index - 1] == 69) && bytes[index - 2] >= 48 && bytes[index - 2] <= 57) }
+        if byte == 45 {
+            let hexadecimal = bytes[start] == 48 && start + 1 < bytes.count && bytes[start + 1] == 120
+            return !(index > 1 && (bytes[index - 1] == 101 || bytes[index - 1] == 69) && bytes[index - 2] >= 48 && bytes[index - 2] <= 57 && !hexadecimal)
+        }
         return isLiteralEnd(index) || byte == 91 || byte == 93 || byte == 43 || byte == 42 || byte == 60 || byte == 62 || byte == 61
     }
 

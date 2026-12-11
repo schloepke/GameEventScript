@@ -587,6 +587,13 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   (specs/Network.md#stores).
 
 ### Changed
+- Schemas read every number with the number reader of GES source, documents and `parse`: literals (bounds, defaults,
+  fallbacks, lets, `step`, `delta within`, literals in `computed by`), `max` and `depth` accept hexadecimal integers with
+  an optional sign on literals and `_` between digits, such as `between -0x80 and 0x7f` or `max 0x400`. A hexadecimal
+  literal takes no unit or `%` (`0x10m` stays `schema.syntax`), a magnitude above `0x7fff_ffff_ffff_ffff` is
+  `schema.syntax`, and a `max` is judged by its value, below 10^12. The canonical form, the hash and generated code stay
+  decimal, so `0xffff` and `65535` give the same hash. A literal's exponent may now separate digits with `_` like source
+  and is limited by value to four digits (specs/Schemas.md#grammar).
 - **Breaking:** the second instruction byte `UnitAndFlags` is now `Modifiers` (C# `GesBytecodeInstruction.Modifiers`,
   Swift `GesBytecodeInstruction.modifiers` and the initializer label `modifiers:`); encoded bytes are unchanged. Its
   meaning is defined per opcode, without global flags: only `LoadInteger`, `LoadFloat`, `StageInteger`, `StageFloat`,

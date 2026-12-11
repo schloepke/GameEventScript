@@ -206,6 +206,10 @@ and ANSI text preservation.
 ```
 
 ```highlight
+{"name":"schema hexadecimal numbers","language":"gess","source":"schema :Hex as {\n  id: :Number integer between -0x80 and 0x7f\n  color: :Number integer between 0 and 0xff_ff_ff default 0xFF\n  units: :List(:Hex) max 0x10 depth 0x3\n}\n","expect":[{"text":"-0x80","kind":"number"},{"text":"0x7f","kind":"number"},{"text":"0xff_ff_ff","kind":"number"},{"text":"0xFF","kind":"number"},{"text":"0x10","kind":"number"},{"text":"depth","kind":"keyword"},{"text":"0x3","kind":"number"}],"diagnostics":[]}
+```
+
+```highlight
 {"name":"schema record default","language":"gess","source":"schema :C as { a: :Percentage default 1%, m: :Tag(#x, #y) default #x }\nschema :S as { c: :C default [a: 90%, m: #y] }\n","expect":[{"text":"default","occurrence":2,"kind":"keyword"},{"text":"90%","kind":"number"},{"text":"#y","occurrence":1,"kind":"tag"}],"diagnostics":[]}
 ```
 

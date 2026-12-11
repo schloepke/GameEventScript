@@ -134,9 +134,18 @@ areas (`2m²`), volumes (`0.5m³`), intensities (`0.014W/m²`), levels (`6dB`),
 thermal conductance (`3kW/K`), heat capacity (`2kJ/K`), pressures (`101.3kPa`),
 densities (`1000kg/m³`), specific energies (`46MJ/kg`) and heat capacities
 (`4.18kJ/(kg·K)`), torques (`5N·m`), moments of inertia (`2kg·m²`), angular
-accelerations (`90°/s²`), mass flows (`3kg/s`), resistances (`4.7kΩ`) or
-charges (`2Ah`).
-Prefixed spellings like `250ms`, `2km` or `2t` are converted to the base unit.
+accelerations (`90°/s²`), mass flows (`3kg/s`), resistances (`4.7kΩ`),
+charges (`2Ah`), data sizes (`512KiB`) and rates (`8Mbit/s`), user-interface
+lengths (`12dp`, `1.5em`), impulses (`3N·s`), spring stiffness (`200N/m`),
+damping (`15N·s/m`), volume flows (`2L/s`), area densities (`40kg/m²`),
+attenuation (`3dB/km`), capacitance (`100µF`), illuminance (`500lx`), luminous
+flux (`800lm`), magnetic fields (`50µT`), thermal conductivity
+(`0.6W/(m·K)`), energy per area (`2J/cm²`), inductance (`10mH`) or radiation
+doses (`2mSv`).
+Prefixed spellings like `250ms`, `2km`, `2t`, `1KiB` or `3rpm` are converted to
+the base unit, here `0.25s`, `2000m`, `2000kg`, `1024B` and `18°/s`. Write the
+unit directly after the number and mind its case: `2T` is two tesla, `2t` two
+tonnes, and `5KB` is rejected because it could mean `kB` or `KiB`.
 Units follow physics where it is defined: `10m / 2s` is `5m/s`, `2kg * 3m/s²`
 is `6N`, `2m * 3m` is `6m²`, `(3m)²` is `9m²`, `1 / 2s` is `0.5Hz` and
 `12V / 2A` is `6Ω`; a force times a length stays energy (`2N * 3m` is `6J`),

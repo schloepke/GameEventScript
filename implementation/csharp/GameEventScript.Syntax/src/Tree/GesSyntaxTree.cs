@@ -250,6 +250,7 @@ internal sealed record GesSyntaxDiagnostic(string Code, string Message, int Line
 {
     internal const string Syntax = "parse.syntax";
     internal const string SourceNestingExceeded = "parse.sourceNestingExceeded";
+    internal const string AmbiguousUnit = "parse.ambiguousUnit";
 }
 
 /// <summary>

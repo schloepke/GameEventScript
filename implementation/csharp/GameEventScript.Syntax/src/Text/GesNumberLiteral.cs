@@ -63,8 +63,8 @@ internal struct GesNumberToken
     // The decimal exponent of the suffix: its prefix, or -2 for `%`.
     internal int Shift;
 
-    // The non-decimal factor of the energy spellings Wh and kWh, else 1.
-    internal int Factor;
+    // The integer factor of a spelling that is no power of ten, such as 36 for Wh or 1024 for KiB, else 1.
+    internal long Factor;
 
     // The written exponent, saturated far beyond any value.
     internal long Exponent;
@@ -405,14 +405,15 @@ internal readonly struct GesNumberLiteral
         _ => -1
     };
 
-    // The energy spellings Wh and kWh multiply the mantissa digits exactly by a non-decimal factor before rounding.
-    // They carry a unit, so the caller has already rejected percentage decoding.
-    private static GesNumberLiteral ReadFactored(string text, int digitsStart, int mantissaEnd, bool negative, int fractionalDigits, long exponent, int factor, GesQuantityUnit unit)
+    // Spellings such as Wh, KiB or rpm multiply the mantissa digits exactly by an integer factor that is no power of ten
+    // before rounding. They carry a unit, so the caller has already rejected percentage decoding.
+    private static GesNumberLiteral ReadFactored(string text, int digitsStart, int mantissaEnd, bool negative, int fractionalDigits, long exponent, long factor, GesQuantityUnit unit)
     {
         var mantissaDigits = 0;
         for (var i = digitsStart; i < mantissaEnd; i++)
             if (IsDigit(text[i])) mantissaDigits++;
-        Span<char> digitBuffer = mantissaDigits + 2 <= 128 ? stackalloc char[128] : new char[mantissaDigits + 2];
+        // A factor below 2^63 adds at most 19 digits.
+        Span<char> digitBuffer = mantissaDigits + 19 <= 128 ? stackalloc char[128] : new char[mantissaDigits + 19];
         var digits = 0;
         for (var i = digitsStart; i < mantissaEnd; i++)
             if (IsDigit(text[i])) digitBuffer[digits++] = text[i];
@@ -458,8 +459,8 @@ internal readonly struct GesNumberLiteral
     internal static bool MayEndWithSuffix(string text, int start, int end)
     {
         var last = text[end - 1];
-        return last is 's' or 'm' or 'h' or 'z' or 'g' or 't' or 'a' or 'B' or 'C' or 'N' or 'J' or 'W' or 'V' or 'A' or 'K' or ')'
-                or '\u00B0' or '\u00B2' or '\u00B3' or '\u03A9' or '\u2126'
+        return last is 's' or 'm' or 'h' or 'z' or 'g' or 't' or 'a' or 'p' or 'x' or 'v' or 'B' or 'C' or 'N' or 'J' or 'W' or 'V' or 'A' or 'K' or 'F'
+                or 'T' or 'H' or 'L' or ')' or '\u00B0' or '\u00B2' or '\u00B3' or '\u03A9' or '\u2126'
             || last is '2' or '3' && end - start > 2 && text[end - 2] == '^';
     }
 
@@ -491,10 +492,10 @@ internal readonly struct GesNumberLiteral
             || suffixStart - start == 3 && string.CompareOrdinal(text, start, "NaN", 0, 3) == 0;
     }
 
-    // Multiplies the decimal digits in place by a small positive factor and returns the new digit count.
-    private static int MultiplyDecimal(Span<char> digits, int count, int factor)
+    // Multiplies the decimal digits in place by a positive factor of at most 2^40 and returns the new digit count.
+    private static int MultiplyDecimal(Span<char> digits, int count, long factor)
     {
-        var carry = 0;
+        var carry = 0L;
         for (var i = count - 1; i >= 0; i--)
         {
             var product = (digits[i] - '0') * factor + carry;
@@ -502,7 +503,8 @@ internal readonly struct GesNumberLiteral
             carry = product / 10;
         }
         if (carry == 0) return count;
-        var extra = carry >= 10 ? 2 : 1;
+        var extra = 0;
+        for (var rest = carry; rest > 0; rest /= 10) extra++;
         for (var i = count - 1; i >= 0; i--) digits[i + extra] = digits[i];
         for (var i = extra - 1; i >= 0; i--)
         {

@@ -633,6 +633,11 @@
 650703f68c1b6357 generate/typescript 1cf786f08115ac91
 650703f68c1b6357 layout 811b60c923299856
 650703f68c1b6357 layout/--all-roots 811b60c923299856
+654175ce2b7eff5a generate/csharp 687239e8caf74605
+654175ce2b7eff5a generate/swift eb9faad6f96c8252
+654175ce2b7eff5a generate/typescript 83902028b291cd2e
+654175ce2b7eff5a layout 8d74de5dc583ec7f
+654175ce2b7eff5a layout/--all-roots 8d74de5dc583ec7f
 6670f9b248d0a1ca generate/csharp 3351b73b2479aa3c
 6670f9b248d0a1ca generate/swift d5bb6f298e68c050
 6670f9b248d0a1ca generate/typescript 419871c8adcd602e

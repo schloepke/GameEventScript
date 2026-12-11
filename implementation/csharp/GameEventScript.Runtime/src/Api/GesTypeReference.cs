@@ -34,7 +34,8 @@ public enum GesTypeReferenceKind : byte
 public sealed class GesTypeReference : IEquatable<GesTypeReference>
 {
     private static readonly Dictionary<string, GesTypeReference> BuiltIns = CreateBuiltIns();
-    private static readonly GesTypeReference?[] Quantities = new GesTypeReference?[32];
+    // One shared reference per UnitId; the six-bit unit field bounds the ids.
+    private static readonly GesTypeReference?[] Quantities = new GesTypeReference?[64];
 
     private GesTypeReference(GesTypeReferenceKind kind, string name, GesQuantityUnit unit, string? projection, string text)
     {

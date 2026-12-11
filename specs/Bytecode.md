@@ -487,10 +487,30 @@ room for likely game-domain units:
 | `28` | kilogram per second | `kilogramPerSecond` | Mass flow: fuel consumption, pumps, mining. |
 | `29` | ohm | `ohm` | Electrical resistance. |
 | `30` | coulomb | `coulomb` | Electrical charge, battery capacity. |
-| `31`–`63` | reserved | | Additional built-in or domain units. |
+| `31` | byte | `byte` | Amounts of data: downloads, save files, memory budgets. |
+| `32` | byte per second | `bytePerSecond` | Data rates: bandwidth, streaming, link capacity. |
+| `33` | display point | `displayPoint` | Logical user-interface lengths: layout, spacing, hit areas. |
+| `34` | em | `em` | User-interface lengths as multiples of the theme text size. |
+| `35` | newton second | `newtonSecond` | Impulse and momentum: hits, kicks, thruster bursts. |
+| `36` | newton per meter | `newtonPerMeter` | Spring stiffness: suspensions, joints, cloth. |
+| `37` | newton second per meter | `newtonSecondPerMeter` | Damping: shock absorbers, drag coefficients. |
+| `38` | cubic meter per second | `cubicMeterPerSecond` | Volume flow: pumps, pipes, ventilation. |
+| `39` | kilogram per square meter | `kilogramPerSquareMeter` | Area density: armor plating, sheets, snow load. |
+| `40` | decibel per meter | `decibelPerMeter` | Attenuation over distance: sound, radio, fog. |
+| `41` | farad | `farad` | Capacitance: capacitors, energy storage circuits. |
+| `42` | lux | `lux` | Illuminance: light levels on surfaces, sensors. |
+| `43` | lumen | `lumen` | Luminous flux: lamps, light sources. |
+| `44` | tesla | `tesla` | Magnetic flux density: magnets, fields, scanners. |
+| `45` | watt per meter kelvin | `wattPerMeterKelvin` | Thermal conductivity of materials. |
+| `46` | joule per square meter | `joulePerSquareMeter` | Energy per area: radiant exposure, fluence, armor energy. |
+| `47` | henry | `henry` | Inductance: coils, electrotechnical systems. |
+| `48` | sievert | `sievert` | Radiation dose. |
+| `49`–`63` | reserved | | Additional built-in or domain units. |
 
-The six-bit unit field holds UnitIds 0 to 63. Programs may encode only the defined UnitIds 0 to 30;
-validation rejects the reserved ids 31 to 63. Unit arithmetic, symbols and literal spellings are
+> **Since: Unreleased** — UnitIds 31 to 48
+
+The six-bit unit field holds UnitIds 0 to 63. Programs may encode only the defined UnitIds 0 to 48;
+validation rejects the reserved ids 49 to 63. Unit arithmetic, symbols and literal spellings are
 defined in [Language quantities](Language.md#quantities). The reserved ids keep additional units
 representable without reshaping the instruction word.
 

@@ -2043,6 +2043,7 @@ symbol {"access":"public","declaration":"static let notRepresentable: String","k
 symbol {"access":"public","declaration":"static let nothingValue: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesWireError.nothingValue"}
 symbol {"access":"public","declaration":"static let outOfRange: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesWireError.outOfRange"}
 symbol {"access":"public","declaration":"static let overlappingBuffers: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesWireError.overlappingBuffers"}
+symbol {"access":"public","declaration":"static let parseAmbiguousUnit: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesDiagnosticCodes.parseAmbiguousUnit"}
 symbol {"access":"public","declaration":"static let parseSourceNestingExceeded: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesDiagnosticCodes.parseSourceNestingExceeded"}
 symbol {"access":"public","declaration":"static let parseSyntax: String","kind":"swift.type.property","path":"GameEventScriptRuntime.GesDiagnosticCodes.parseSyntax"}
 symbol {"access":"public","declaration":"static let required: GesSectionFlags","kind":"swift.type.property","path":"GameEventScriptRuntime.GesSectionFlags.required"}

@@ -333,7 +333,7 @@
     // The byte form of `possibleSuffixEnd`: the last UTF-8 byte of `°`, `²`, `³`, `Ω` and `Ω` stands for its scalar.
     private static func possibleSuffixEnd(_ bytes: UnsafeBufferPointer<UInt8>, _ start: Int, _ end: Int) -> Bool {
         switch bytes[end - 1] {
-        case 115, 109, 104, 122, 103, 116, 97, 66, 67, 78, 74, 87, 86, 65, 75, 41: return true
+        case 115, 109, 104, 122, 103, 116, 97, 112, 120, 118, 66, 67, 78, 74, 87, 86, 65, 75, 70, 84, 72, 76, 41: return true
         case 0xB0, 0xB2, 0xB3: return end - start > 1 && bytes[end - 2] == 0xC2
         case 0xA9: return end - start > 1 && bytes[end - 2] == 0xCE
         case 0xA6: return end - start > 2 && bytes[end - 2] == 0x84 && bytes[end - 3] == 0xE2
@@ -381,24 +381,24 @@
         return nil
     }
 
-    // The energy spellings Wh and kWh multiply the mantissa digits exactly by a non-decimal factor before rounding. They
-    // carry a unit, so the caller has already rejected percentage decoding.
+    // Spellings such as Wh, KiB or rpm multiply the mantissa digits exactly by an integer factor that is no power of ten
+    // before rounding. They carry a unit, so the caller has already rejected percentage decoding.
     private static func readFactored(_ bytes: UnsafeBufferPointer<UInt8>, _ token: GesNumberToken, exponent: Int64) -> GesNumberLiteral {
-        let capacity = token.mantissaEnd - token.digitsStart + 32
+        let capacity = token.mantissaEnd - token.digitsStart + 52
         return withUnsafeTemporaryAllocation(of: UInt8.self, capacity: capacity) { buffer -> GesNumberLiteral in
-            // Digits start at 2, leaving room for a sign and a carry of up to two digits in front.
-            var count = 2
+            // Digits start at 20, leaving room for a sign and the carry of a factor of at most 2^40 in front.
+            var count = 20
             for index in token.digitsStart..<token.mantissaEnd where digit(bytes[index]) {
                 buffer[count] = bytes[index]
                 count += 1
             }
             var carry = 0
-            for index in stride(from: count - 1, through: 2, by: -1) {
+            for index in stride(from: count - 1, through: 20, by: -1) {
                 let product = Int(buffer[index] - 48) * token.factor + carry
                 buffer[index] = UInt8(48 + product % 10)
                 carry = product / 10
             }
-            var begin = 2
+            var begin = 20
             while carry > 0 {
                 begin -= 1
                 buffer[begin] = UInt8(48 + carry % 10)
@@ -460,7 +460,7 @@ struct GesNumberToken {
     var fractionalDigits = 0
     /// The decimal exponent of the suffix: its prefix, or -2 for `%`.
     var shift = 0
-    /// The non-decimal factor of the energy spellings Wh and kWh, else 1.
+    /// The integer factor of a spelling that is no power of ten, such as 36 for Wh or 1024 for KiB, else 1.
     var factor = 1
     /// The written exponent, saturated far beyond any value.
     var exponent: Int64 = 0

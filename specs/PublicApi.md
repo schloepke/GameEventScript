@@ -246,7 +246,10 @@ Malformed source fails with one or more structured diagnostics.
 The fixed source nesting limits in [Language](Language.md#source-nesting-limits)
 apply to every compilation. Exceeding them produces the Parse diagnostic
 `parse.sourceNestingExceeded` (`DiagnosticCodes.ParseSourceNestingExceeded` in
-C#), including source identity and location. CompileOptions cannot disable
+C#), including source identity and location.
+An ambiguous data unit after a number, such as `5KB`, produces the Parse
+diagnostic `parse.ambiguousUnit` (`DiagnosticCodes.ParseAmbiguousUnit` in C#,
+`parseAmbiguousUnit` in Swift) with the spelling as its symbol. CompileOptions cannot disable
 these limits.
 `CompileException` is the C# transport carrying an ordered,
 non-empty diagnostic list. A port may return a result union instead. Diagnostics
@@ -358,6 +361,8 @@ predicate operations never use locale; formatting returns canonical GES text.
 
 > **Since: 0.6.0** — `UnitPascal` through `UnitCoulomb`
 
+> **Since: Unreleased** — `UnitByte` through `UnitSievert`, `parse.ambiguousUnit`
+
 `QuantityUnit` has one member per defined UnitId: C# `UnitNone`, `UnitDegree`,
 `UnitMeter`, `UnitSecond`, `UnitMeterPerSecond`, `UnitMeterPerSecondSquared`,
 `UnitKilogram`, `UnitNewton`, `UnitJoule`, `UnitWatt`, `UnitVolt`, `UnitAmpere`,
@@ -366,7 +371,10 @@ predicate operations never use locale; formatting returns canonical GES text.
 `UnitJoulePerKelvin`, `UnitPascal`, `UnitKilogramPerCubicMeter`,
 `UnitJoulePerKilogram`, `UnitJoulePerKilogramKelvin`, `UnitNewtonMeter`,
 `UnitKilogramSquareMeter`, `UnitDegreePerSecondSquared`, `UnitKilogramPerSecond`,
-`UnitOhm` and `UnitCoulomb`, plus the invalid sentinel `UnitInvalid`; Swift uses the same cases in lower camel case (`.none`,
+`UnitOhm`, `UnitCoulomb`, `UnitByte`, `UnitBytePerSecond`, `UnitDisplayPoint`, `UnitEm`,
+`UnitNewtonSecond`, `UnitNewtonPerMeter`, `UnitNewtonSecondPerMeter`, `UnitCubicMeterPerSecond`,
+`UnitKilogramPerSquareMeter`, `UnitDecibelPerMeter`, `UnitFarad`, `UnitLux`, `UnitLumen`, `UnitTesla`,
+`UnitWattPerMeterKelvin`, `UnitJoulePerSquareMeter`, `UnitHenry` and `UnitSievert`, plus the invalid sentinel `UnitInvalid`; Swift uses the same cases in lower camel case (`.none`,
 `.meterPerSecond`, …), whose raw values are the portable unit names. C#
 `GesQuantityUnits.ToTypeName`/`ParseTypeName` convert portable names and
 `ToSuffix` returns the canonical symbol, which Swift exposes as `suffix`;

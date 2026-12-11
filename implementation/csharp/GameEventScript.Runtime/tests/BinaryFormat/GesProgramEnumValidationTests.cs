@@ -21,12 +21,12 @@ public sealed class GesProgramEnumValidationTests
         Verify<GesDebugSymbolKind>(byte.MaxValue, GesProgramEnumValidation.IsDefined);
     }
 
-    /// <summary>Verifies that the six UnitId bits accept the defined ids 0 to 30 and reject the reserved rest.</summary>
+    /// <summary>Verifies that the six UnitId bits accept the defined ids 0 to 48 and reject the reserved rest.</summary>
     [TestMethod]
-    public void UnitIdsZeroToThirtyAreDefinedAndTheRestReserved()
+    public void UnitIdsZeroToFortyEightAreDefinedAndTheRestReserved()
     {
         for (var raw = 0; raw < 64; raw++)
-            Assert.AreEqual(raw <= 30, GesProgramEnumValidation.IsDefined((GesQuantityUnit)raw), raw.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            Assert.AreEqual(raw <= 48, GesProgramEnumValidation.IsDefined((GesQuantityUnit)raw), raw.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 
     [TestMethod]

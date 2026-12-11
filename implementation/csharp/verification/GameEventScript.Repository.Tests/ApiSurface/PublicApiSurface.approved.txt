@@ -664,6 +664,7 @@ static class GameEventScript.Api.GesDiagnosticCodes
   field static System.String LinkMissingHandleResolver
   field static System.String LinkRequiredCallStackDepthExceeded
   field static System.String LinkRequiredRegisterCountExceeded
+  field static System.String ParseAmbiguousUnit
   field static System.String ParseSourceNestingExceeded
   field static System.String ParseSyntax
   field static System.String RuntimeCallStackOverflow
@@ -1341,6 +1342,24 @@ enum GameEventScript.Api.GesQuantityUnit
   enum-field UnitKilogramPerSecond = 28
   enum-field UnitOhm = 29
   enum-field UnitCoulomb = 30
+  enum-field UnitByte = 31
+  enum-field UnitBytePerSecond = 32
+  enum-field UnitDisplayPoint = 33
+  enum-field UnitEm = 34
+  enum-field UnitNewtonSecond = 35
+  enum-field UnitNewtonPerMeter = 36
+  enum-field UnitNewtonSecondPerMeter = 37
+  enum-field UnitCubicMeterPerSecond = 38
+  enum-field UnitKilogramPerSquareMeter = 39
+  enum-field UnitDecibelPerMeter = 40
+  enum-field UnitFarad = 41
+  enum-field UnitLux = 42
+  enum-field UnitLumen = 43
+  enum-field UnitTesla = 44
+  enum-field UnitWattPerMeterKelvin = 45
+  enum-field UnitJoulePerSquareMeter = 46
+  enum-field UnitHenry = 47
+  enum-field UnitSievert = 48
   enum-field UnitInvalid = 255
 static class GameEventScript.Api.GesQuantityUnits
   method static GameEventScript.Api.GesQuantityUnit? ParseQuantityTypeName(System.String typeName)

@@ -258,6 +258,34 @@ schema:
 
 ---
 
+## Test: new units bind with their portable names
+
+> **Since: Unreleased**
+
+A display point and a byte field use their portable unit names in the canonical form, and binary prefixes are exact base values.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: canonical-new-units
+schemaApi:
+  sources:
+    - "schema :Panel as {\n  width: :Quantity(dp) between 0dp and 4096dp step 1dp\n  upload: :Quantity(B) between 0B and 1MiB step 1KiB\n}\n"
+  root: "Panel"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema Panel\nfield width Quantity(displayPoint) between 0e0 4096e0 step 1e0\nfield upload Quantity(byte) between 0e0 1048576e0 step 1024e0\n"
+  hash: "14159b1d9d008f22"
+```
+
+---
+
 ## Test: names of platform types
 
 A schema and fields may take names that the platforms give their own types, such as `Math`,

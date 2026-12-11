@@ -23,7 +23,9 @@ RANDOM_COUNT = 4096
 UNITS = ("none", "m", "s", "degree", "meterPerSecond", "meterPerSecondSquared", "kilogram", "newton", "joule", "watt", "volt",
          "ampere", "hertz", "squareMeter", "cubicMeter", "wattPerSquareMeter", "kelvin", "degreePerSecond", "decibel", "wattPerKelvin",
          "joulePerKelvin", "pascal", "kilogramPerCubicMeter", "joulePerKilogram", "joulePerKilogramKelvin", "newtonMeter",
-         "kilogramSquareMeter", "degreePerSecondSquared", "kilogramPerSecond", "ohm", "coulomb")
+         "kilogramSquareMeter", "degreePerSecondSquared", "kilogramPerSecond", "ohm", "coulomb", "byte", "bytePerSecond",
+         "displayPoint", "em", "newtonSecond", "newtonPerMeter", "newtonSecondPerMeter", "cubicMeterPerSecond", "kilogramPerSquareMeter",
+         "decibelPerMeter", "farad", "lux", "lumen", "tesla", "wattPerMeterKelvin", "joulePerSquareMeter", "henry", "sievert")
 
 
 def bits(value):

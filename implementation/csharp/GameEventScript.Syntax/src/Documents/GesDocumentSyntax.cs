@@ -208,6 +208,7 @@ internal sealed record GesDocumentDiagnostic(string Code, int Start, int End, st
     internal const string DuplicateKey = "document.duplicateKey";
     internal const string UnquotedText = "document.unquotedText";
     internal const string UnknownUnit = "document.unknownUnit";
+    internal const string AmbiguousUnit = "document.ambiguousUnit";
     internal const string InvalidLiteral = "document.invalidLiteral";
     internal const string UnknownType = "document.unknownType";
     internal const string UnexpectedToken = "document.unexpectedToken";
@@ -227,6 +228,7 @@ internal sealed record GesDocumentDiagnostic(string Code, int Start, int End, st
         DuplicateKey => "This key is already used in its container.",
         UnquotedText => "Text values must be quoted.",
         UnknownUnit => "The number has an unknown unit.",
+        AmbiguousUnit => "The data unit is ambiguous; write kB or KiB, or kB/s or KiB/s for a rate.",
         InvalidLiteral => "This is not a valid literal.",
         UnknownType => "Documents know only the built-in types.",
         UnexpectedToken => "An entry, separator or closing bracket is expected here.",

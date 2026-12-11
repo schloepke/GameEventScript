@@ -13,6 +13,9 @@ public enum GesDiagnosticCodes {
     /// Source exceeds the portable expression or statement nesting limit.
     public static let parseSourceNestingExceeded = "parse.sourceNestingExceeded"
 
+    /// A number is followed by an ambiguous data spelling such as `KB`; the diagnostic's symbol is that spelling.
+    public static let parseAmbiguousUnit = "parse.ambiguousUnit"
+
     /// Defines the validate duplicate type value.
     public static let validateDuplicateType = "validate.duplicateType"
 

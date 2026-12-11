@@ -373,6 +373,13 @@
             } else if suffixLength > 0 {
                 for _ in 0..<suffixLength { advance() }
                 quantity = true
+            } else if current == "K" || current == "k", let ambiguous = GesQuantityUnit.ambiguousSpelling(scalars, at: index, end: scalars.count),
+                index + ambiguous.unicodeScalars.count == scalars.count || Self.space(scalars[index + ambiguous.unicodeScalars.count])
+                    || Self.boundaries.contains(scalars[index + ambiguous.unicodeScalars.count])
+            {
+                // An ambiguous data spelling such as `5KB` is one illegal word, which the parser reports with its hint.
+                for _ in 0..<ambiguous.unicodeScalars.count { advance() }
+                return token(.illegal, slice(start))
             } else if current == "°" {
                 // `°` not followed by a boundary is no degree suffix, and the whole word is illegal.
                 while index < scalars.count && !Self.space(current) { advance() }

@@ -70,6 +70,42 @@ private struct EveryUnit {
     var ohm: Double = 1
     @GesField(unit: .coulomb)
     var coulomb: Double = 1
+    @GesField(unit: .byte)
+    var byte: Double = 1
+    @GesField(unit: .bytePerSecond)
+    var bytePerSecond: Double = 1
+    @GesField(unit: .displayPoint)
+    var displayPoint: Double = 1
+    @GesField(unit: .em)
+    var em: Double = 1
+    @GesField(unit: .newtonSecond)
+    var newtonSecond: Double = 1
+    @GesField(unit: .newtonPerMeter)
+    var newtonPerMeter: Double = 1
+    @GesField(unit: .newtonSecondPerMeter)
+    var newtonSecondPerMeter: Double = 1
+    @GesField(unit: .cubicMeterPerSecond)
+    var cubicMeterPerSecond: Double = 1
+    @GesField(unit: .kilogramPerSquareMeter)
+    var kilogramPerSquareMeter: Double = 1
+    @GesField(unit: .decibelPerMeter)
+    var decibelPerMeter: Double = 1
+    @GesField(unit: .farad)
+    var farad: Double = 1
+    @GesField(unit: .lux)
+    var lux: Double = 1
+    @GesField(unit: .lumen)
+    var lumen: Double = 1
+    @GesField(unit: .tesla)
+    var tesla: Double = 1
+    @GesField(unit: .wattPerMeterKelvin)
+    var wattPerMeterKelvin: Double = 1
+    @GesField(unit: .joulePerSquareMeter)
+    var joulePerSquareMeter: Double = 1
+    @GesField(unit: .henry)
+    var henry: Double = 1
+    @GesField(unit: .sievert)
+    var sievert: Double = 1
 }
 
 final class MacroUnitTableTests: XCTestCase {

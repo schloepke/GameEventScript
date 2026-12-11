@@ -6,7 +6,7 @@ from checks.runtime_checks import value
 from checks.value_api_checks import input_value, literal_text
 from checks import numeric_checks
 
-CODES = {'invalidKey', 'missingColon', 'duplicateKey', 'unquotedText', 'unknownUnit', 'invalidLiteral', 'unknownType',
+CODES = {'invalidKey', 'missingColon', 'duplicateKey', 'unquotedText', 'unknownUnit', 'ambiguousUnit', 'invalidLiteral', 'unknownType',
          'unexpectedToken', 'unclosedBracket', 'unclosedText', 'invalidSchemaHeader', 'misplacedSchemaHeader',
          'limitExceeded', 'invalidHandle'}
 LIMITS = {'MaxLiteralInputScalars', 'MaxLiteralDepth', 'MaxLiteralItems', 'MaxRangeItems'}

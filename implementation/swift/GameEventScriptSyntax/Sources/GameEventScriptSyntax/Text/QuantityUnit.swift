@@ -65,6 +65,42 @@ public enum GesQuantityUnit: String, Hashable, Sendable {
     case ohm
     /// Electric charge measured in coulombs.
     case coulomb
+    /// An amount of data measured in bytes.
+    case byte
+    /// A data rate measured in bytes per second.
+    case bytePerSecond
+    /// A user-interface length measured in logical display points.
+    case displayPoint
+    /// A user-interface length measured in multiples of the theme text size.
+    case em
+    /// Impulse or momentum measured in newton seconds.
+    case newtonSecond
+    /// Spring stiffness measured in newtons per meter.
+    case newtonPerMeter
+    /// Damping measured in newton seconds per meter.
+    case newtonSecondPerMeter
+    /// Volume flow measured in cubic meters per second.
+    case cubicMeterPerSecond
+    /// Area density measured in kilograms per square meter.
+    case kilogramPerSquareMeter
+    /// Attenuation over distance measured in decibels per meter.
+    case decibelPerMeter
+    /// Capacitance measured in farads.
+    case farad
+    /// Illuminance measured in lux.
+    case lux
+    /// Luminous flux measured in lumens.
+    case lumen
+    /// Magnetic flux density measured in teslas.
+    case tesla
+    /// Thermal conductivity measured in watts per meter kelvin.
+    case wattPerMeterKelvin
+    /// Energy per area measured in joules per square meter.
+    case joulePerSquareMeter
+    /// Inductance measured in henries.
+    case henry
+    /// Radiation dose measured in sieverts.
+    case sievert
 
     /// Canonical text suffix that formatting appends, such as `m`, `m/s` or `°/s`; empty for unitless values.
     public var suffix: String {
@@ -100,6 +136,24 @@ public enum GesQuantityUnit: String, Hashable, Sendable {
         case .kilogramPerSecond: "kg/s"
         case .ohm: "Ω"
         case .coulomb: "C"
+        case .byte: "B"
+        case .bytePerSecond: "B/s"
+        case .displayPoint: "dp"
+        case .em: "em"
+        case .newtonSecond: "N·s"
+        case .newtonPerMeter: "N/m"
+        case .newtonSecondPerMeter: "N·s/m"
+        case .cubicMeterPerSecond: "m³/s"
+        case .kilogramPerSquareMeter: "kg/m²"
+        case .decibelPerMeter: "dB/m"
+        case .farad: "F"
+        case .lux: "lx"
+        case .lumen: "lm"
+        case .tesla: "T"
+        case .wattPerMeterKelvin: "W/(m·K)"
+        case .joulePerSquareMeter: "J/m²"
+        case .henry: "H"
+        case .sievert: "Sv"
         }
     }
 }

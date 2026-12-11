@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using GameEventScript.Api;
 using static GameEventScript.Syntax.GesTokenKind;
 
 namespace GameEventScript.Syntax;
@@ -60,20 +61,40 @@ internal sealed partial class GesSyntaxParser
         _tree = new GesSyntaxTreeBuilder(sourceLength);
     }
 
-    private sealed class ParseException(string message, int line, int column, int endLine, int endColumn) : Exception($"{message} (line {line}, col {column})")
+    private sealed class ParseException(string message, int line, int column, int endLine, int endColumn, string code = GesSyntaxDiagnostic.Syntax, string? symbol = null)
+        : Exception($"{message} (line {line}, col {column})")
     {
         public int Line { get; } = line;
         public int Column { get; } = column;
         public int EndLine { get; } = endLine;
         public int EndColumn { get; } = endColumn;
+        public string Code { get; } = code;
+        public string? Symbol { get; } = symbol;
 
         public ParseException(string message, int line, int column) : this(message, line, column, line, column)
         {
         }
 
-        public ParseException(string message, GesToken token) : this(message, token.Line, token.Column, token.EndLine, token.EndColumn)
+        // Every failure at an ambiguous data literal such as `5KB` reports it with its hint, whatever was expected there.
+        public ParseException(string message, GesToken token) : this(message, token, AmbiguousUnitSpelling(token))
         {
         }
+
+        private ParseException(string message, GesToken token, string? ambiguous)
+            : this(ambiguous is null ? message : $"The unit '{ambiguous}' is ambiguous; write {GesQuantityUnits.AmbiguousSpellingHint(ambiguous)}.",
+                token.Line, token.Column, token.EndLine, token.EndColumn, ambiguous is null ? GesSyntaxDiagnostic.Syntax : GesSyntaxDiagnostic.AmbiguousUnit, ambiguous)
+        {
+        }
+    }
+
+    // The ambiguous data spelling that ends an illegal number word such as `5KB`, or null.
+    private static string? AmbiguousUnitSpelling(GesToken token)
+    {
+        if (token.Kind != Illegal || token.Text.Length == 0 || !GesText.IsAsciiDigit(token.Text[0])) return null;
+        var text = token.Text;
+        var index = 0;
+        while (index < text.Length && (GesText.IsAsciiDigit(text[index]) || text[index] is '_' or '.')) index++;
+        return GesQuantityUnits.AmbiguousSpellingAt(text, index, text.Length) is { } spelling && index + spelling.Length == text.Length ? spelling : null;
     }
 
     private sealed class NestingLimitException : Exception;
@@ -1246,7 +1267,8 @@ internal sealed partial class GesSyntaxParser
                 depth--;
             }
             else if (kind == LeftParen) depth++;
-            else if (kind is not (Identifier or Message or OperatorDivide or OperatorMultiply or OperatorPower or SuperscriptInteger or GesTokenKind.Float)) return false;
+            // A unit number covers `3/s` in `m^3/s`.
+            else if (kind is not (Identifier or Message or OperatorDivide or OperatorMultiply or OperatorPower or SuperscriptInteger or GesTokenKind.Float or UnitNumber)) return false;
         }
 
         return false;
@@ -1501,7 +1523,8 @@ internal sealed partial class GesSyntaxParser
     private GesToken Previous => _reader.Previous;
 
     private void AddParseError(ParseException exception)
-        => _errors.Add(new GesSyntaxDiagnostic(GesSyntaxDiagnostic.Syntax, exception.Message, exception.Line, exception.Column, exception.EndLine, exception.EndColumn, _moduleName));
+        => _errors.Add(new GesSyntaxDiagnostic(exception.Code, exception.Message, exception.Line, exception.Column, exception.EndLine, exception.EndColumn, _moduleName,
+            exception.Symbol));
 
     private void SynchronizeTopLevel()
     {

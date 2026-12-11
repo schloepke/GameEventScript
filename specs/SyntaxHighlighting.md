@@ -114,7 +114,7 @@ store; a reference in a document that is read on its own as a `GesDocument` is n
 
 The diagnostics hold the document's first reading error, with the code and
 position [Documents](Documents.md#errors) defines. Its range covers the token
-of `document.unquotedText`, `document.unknownUnit` and a token's
+of `document.unquotedText`, `document.unknownUnit`, `document.ambiguousUnit` and a token's
 `document.invalidLiteral`, and the `:Name` of an error at a form; otherwise it
 covers the scalar at the position, or has length zero at a line break or the
 end of the document. Errors of the construction that follows a complete read,

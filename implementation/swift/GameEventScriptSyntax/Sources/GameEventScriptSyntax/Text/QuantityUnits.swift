@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 extension GesQuantityUnit {
-    /// One spelling of a unit suffix. Prefixed and energy spellings scale the decimal value exactly by
-    /// `factor × 10^exponent` before the single binary64 rounding; the value keeps the base unit.
+    /// One spelling of a unit suffix. Prefixed spellings scale the decimal value exactly by the integer
+    /// `factor × 10^exponent` before the single binary64 rounding, for example kWh by 36 × 10^5 and KiB by 1024; the value
+    /// keeps the base unit.
     @_spi(Syntax) public struct Suffix: Sendable {
         @_spi(Syntax) public let text: String
         /// The spelling's Unicode scalars, kept so matching allocates nothing.
@@ -28,23 +29,53 @@ extension GesQuantityUnit {
     // symbol precedes its ASCII spelling, which document formatting relies on.
     @_spi(Syntax) public static let suffixes: [Suffix] = [
         .init(text: "kJ/(kg·K)", unit: .joulePerKilogramKelvin, exponent: 3),
+        .init(text: "kJ/(kg⋅K)", unit: .joulePerKilogramKelvin, exponent: 3),
         .init(text: "kJ/(kg*K)", unit: .joulePerKilogramKelvin, exponent: 3),
         .init(text: "J/(kg·K)", unit: .joulePerKilogramKelvin),
+        .init(text: "J/(kg⋅K)", unit: .joulePerKilogramKelvin),
         .init(text: "J/(kg*K)", unit: .joulePerKilogramKelvin),
+        .init(text: "W/(m·K)", unit: .wattPerMeterKelvin),
+        .init(text: "W/(m⋅K)", unit: .wattPerMeterKelvin),
+        .init(text: "W/(m*K)", unit: .wattPerMeterKelvin),
+        .init(text: "kN·s/m", unit: .newtonSecondPerMeter, exponent: 3),
+        .init(text: "kN⋅s/m", unit: .newtonSecondPerMeter, exponent: 3),
+        .init(text: "kN*s/m", unit: .newtonSecondPerMeter, exponent: 3),
+        .init(text: "kNs/m", unit: .newtonSecondPerMeter, exponent: 3),
+        .init(text: "N·s/m", unit: .newtonSecondPerMeter),
+        .init(text: "N⋅s/m", unit: .newtonSecondPerMeter),
+        .init(text: "N*s/m", unit: .newtonSecondPerMeter),
+        .init(text: "Ns/m", unit: .newtonSecondPerMeter),
+        .init(text: "kN·s", unit: .newtonSecond, exponent: 3),
+        .init(text: "kN⋅s", unit: .newtonSecond, exponent: 3),
+        .init(text: "kN*s", unit: .newtonSecond, exponent: 3),
+        .init(text: "kNs", unit: .newtonSecond, exponent: 3),
+        .init(text: "N·s", unit: .newtonSecond),
+        .init(text: "N⋅s", unit: .newtonSecond),
+        .init(text: "N*s", unit: .newtonSecond),
+        .init(text: "Ns", unit: .newtonSecond),
+        .init(text: "kN/m", unit: .newtonPerMeter, exponent: 3),
+        .init(text: "N/mm", unit: .newtonPerMeter, exponent: 3),
+        .init(text: "N/m", unit: .newtonPerMeter),
         .init(text: "MJ/kg", unit: .joulePerKilogram, exponent: 6),
         .init(text: "kJ/kg", unit: .joulePerKilogram, exponent: 3),
         .init(text: "J/kg", unit: .joulePerKilogram),
         .init(text: "kg/m³", unit: .kilogramPerCubicMeter),
         .init(text: "kg/m^3", unit: .kilogramPerCubicMeter),
+        .init(text: "kg/m²", unit: .kilogramPerSquareMeter),
+        .init(text: "kg/m^2", unit: .kilogramPerSquareMeter),
         .init(text: "kg·m²", unit: .kilogramSquareMeter),
+        .init(text: "kg⋅m²", unit: .kilogramSquareMeter),
         .init(text: "kg*m²", unit: .kilogramSquareMeter),
         .init(text: "kg·m^2", unit: .kilogramSquareMeter),
+        .init(text: "kg⋅m^2", unit: .kilogramSquareMeter),
         .init(text: "kg*m^2", unit: .kilogramSquareMeter),
         .init(text: "kg/s", unit: .kilogramPerSecond),
         .init(text: "kN·m", unit: .newtonMeter, exponent: 3),
+        .init(text: "kN⋅m", unit: .newtonMeter, exponent: 3),
         .init(text: "kN*m", unit: .newtonMeter, exponent: 3),
         .init(text: "kNm", unit: .newtonMeter, exponent: 3),
         .init(text: "N·m", unit: .newtonMeter),
+        .init(text: "N⋅m", unit: .newtonMeter),
         .init(text: "N*m", unit: .newtonMeter),
         .init(text: "Nm", unit: .newtonMeter),
         .init(text: "deg/s²", unit: .degreePerSecondSquared),
@@ -57,6 +88,14 @@ extension GesQuantityUnit {
         .init(text: "kW/m^2", unit: .wattPerSquareMeter, exponent: 3),
         .init(text: "W/m²", unit: .wattPerSquareMeter),
         .init(text: "W/m^2", unit: .wattPerSquareMeter),
+        .init(text: "kJ/m²", unit: .joulePerSquareMeter, exponent: 3),
+        .init(text: "kJ/m^2", unit: .joulePerSquareMeter, exponent: 3),
+        .init(text: "MJ/m²", unit: .joulePerSquareMeter, exponent: 6),
+        .init(text: "MJ/m^2", unit: .joulePerSquareMeter, exponent: 6),
+        .init(text: "J/cm²", unit: .joulePerSquareMeter, exponent: 4),
+        .init(text: "J/cm^2", unit: .joulePerSquareMeter, exponent: 4),
+        .init(text: "J/m²", unit: .joulePerSquareMeter),
+        .init(text: "J/m^2", unit: .joulePerSquareMeter),
         .init(text: "mW/K", unit: .wattPerKelvin, exponent: -3),
         .init(text: "kW/K", unit: .wattPerKelvin, exponent: 3),
         .init(text: "MW/K", unit: .wattPerKelvin, exponent: 6),
@@ -66,11 +105,30 @@ extension GesQuantityUnit {
         .init(text: "J/K", unit: .joulePerKelvin),
         .init(text: "m/s²", unit: .meterPerSecondSquared),
         .init(text: "m/s^2", unit: .meterPerSecondSquared),
+        .init(text: "m³/s", unit: .cubicMeterPerSecond),
+        .init(text: "m^3/s", unit: .cubicMeterPerSecond),
+        .init(text: "mL/s", unit: .cubicMeterPerSecond, exponent: -6),
+        .init(text: "L/s", unit: .cubicMeterPerSecond, exponent: -3),
+        .init(text: "kbit/s", unit: .bytePerSecond, factor: 125),
+        .init(text: "Mbit/s", unit: .bytePerSecond, exponent: 3, factor: 125),
+        .init(text: "Gbit/s", unit: .bytePerSecond, exponent: 6, factor: 125),
+        .init(text: "bit/s", unit: .bytePerSecond, exponent: -3, factor: 125),
+        .init(text: "KiB/s", unit: .bytePerSecond, factor: 1024),
+        .init(text: "MiB/s", unit: .bytePerSecond, factor: 1_048_576),
+        .init(text: "GiB/s", unit: .bytePerSecond, factor: 1_073_741_824),
+        .init(text: "kB/s", unit: .bytePerSecond, exponent: 3),
+        .init(text: "MB/s", unit: .bytePerSecond, exponent: 6),
+        .init(text: "GB/s", unit: .bytePerSecond, exponent: 9),
+        .init(text: "B/s", unit: .bytePerSecond),
+        .init(text: "dB/km", unit: .decibelPerMeter, exponent: -3),
+        .init(text: "dB/m", unit: .decibelPerMeter),
         .init(text: "deg/s", unit: .degreePerSecond),
         .init(text: "cm²", unit: .squareMeter, exponent: -4),
         .init(text: "cm^2", unit: .squareMeter, exponent: -4),
         .init(text: "km²", unit: .squareMeter, exponent: 6),
         .init(text: "km^2", unit: .squareMeter, exponent: 6),
+        .init(text: "cm³", unit: .cubicMeter, exponent: -6),
+        .init(text: "cm^3", unit: .cubicMeter, exponent: -6),
         .init(text: "°/s", unit: .degreePerSecond),
         .init(text: "m/s", unit: .meterPerSecond),
         .init(text: "m²", unit: .squareMeter),
@@ -79,7 +137,10 @@ extension GesQuantityUnit {
         .init(text: "m^3", unit: .cubicMeter),
         .init(text: "kWh", unit: .joule, exponent: 5, factor: 36),
         .init(text: "kHz", unit: .hertz, exponent: 3),
+        .init(text: "MHz", unit: .hertz, exponent: 6),
+        .init(text: "GHz", unit: .hertz, exponent: 9),
         .init(text: "deg", unit: .degree),
+        .init(text: "rpm", unit: .degreePerSecond, factor: 6),
         .init(text: "Wh", unit: .joule, exponent: 2, factor: 36),
         .init(text: "Hz", unit: .hertz),
         .init(text: "/s", unit: .hertz),
@@ -90,6 +151,20 @@ extension GesQuantityUnit {
         .init(text: "mAh", unit: .coulomb, exponent: -1, factor: 36),
         .init(text: "Ah", unit: .coulomb, exponent: 2, factor: 36),
         .init(text: "ohm", unit: .ohm),
+        .init(text: "mSv", unit: .sievert, exponent: -3),
+        .init(text: "µSv", unit: .sievert, exponent: -6),
+        .init(text: "μSv", unit: .sievert, exponent: -6),
+        .init(text: "uSv", unit: .sievert, exponent: -6),
+        .init(text: "Sv", unit: .sievert),
+        .init(text: "KiB", unit: .byte, factor: 1024),
+        .init(text: "MiB", unit: .byte, factor: 1_048_576),
+        .init(text: "GiB", unit: .byte, factor: 1_073_741_824),
+        .init(text: "TiB", unit: .byte, factor: 1_099_511_627_776),
+        .init(text: "kB", unit: .byte, exponent: 3),
+        .init(text: "MB", unit: .byte, exponent: 6),
+        .init(text: "GB", unit: .byte, exponent: 9),
+        .init(text: "TB", unit: .byte, exponent: 12),
+        .init(text: "bit", unit: .byte, exponent: -3, factor: 125),
         .init(text: "dB", unit: .decibel),
         .init(text: "mΩ", unit: .ohm, exponent: -3),
         .init(text: "kΩ", unit: .ohm, exponent: 3),
@@ -99,9 +174,15 @@ extension GesQuantityUnit {
         .init(text: "MΩ", unit: .ohm, exponent: 6),
         .init(text: "km", unit: .meter, exponent: 3),
         .init(text: "ms", unit: .second, exponent: -3),
+        .init(text: "µs", unit: .second, exponent: -6),
+        .init(text: "μs", unit: .second, exponent: -6),
+        .init(text: "us", unit: .second, exponent: -6),
+        .init(text: "ns", unit: .second, exponent: -9),
         .init(text: "mm", unit: .meter, exponent: -3),
-        // After mm: document printing keeps the first of equally close spellings, so it never chooses cm.
         .init(text: "cm", unit: .meter, exponent: -2),
+        .init(text: "µm", unit: .meter, exponent: -6),
+        .init(text: "μm", unit: .meter, exponent: -6),
+        .init(text: "um", unit: .meter, exponent: -6),
         .init(text: "kg", unit: .kilogram),
         .init(text: "kN", unit: .newton, exponent: 3),
         .init(text: "kJ", unit: .joule, exponent: 3),
@@ -110,6 +191,30 @@ extension GesQuantityUnit {
         .init(text: "kW", unit: .watt, exponent: 3),
         .init(text: "MW", unit: .watt, exponent: 6),
         .init(text: "kV", unit: .volt, exponent: 3),
+        .init(text: "mV", unit: .volt, exponent: -3),
+        .init(text: "mA", unit: .ampere, exponent: -3),
+        .init(text: "mF", unit: .farad, exponent: -3),
+        .init(text: "µF", unit: .farad, exponent: -6),
+        .init(text: "μF", unit: .farad, exponent: -6),
+        .init(text: "uF", unit: .farad, exponent: -6),
+        .init(text: "nF", unit: .farad, exponent: -9),
+        .init(text: "pF", unit: .farad, exponent: -12),
+        .init(text: "mT", unit: .tesla, exponent: -3),
+        .init(text: "µT", unit: .tesla, exponent: -6),
+        .init(text: "μT", unit: .tesla, exponent: -6),
+        .init(text: "uT", unit: .tesla, exponent: -6),
+        .init(text: "nT", unit: .tesla, exponent: -9),
+        .init(text: "mH", unit: .henry, exponent: -3),
+        .init(text: "µH", unit: .henry, exponent: -6),
+        .init(text: "μH", unit: .henry, exponent: -6),
+        .init(text: "uH", unit: .henry, exponent: -6),
+        .init(text: "mL", unit: .cubicMeter, exponent: -6),
+        .init(text: "klx", unit: .lux, exponent: 3),
+        .init(text: "lx", unit: .lux),
+        .init(text: "klm", unit: .lumen, exponent: 3),
+        .init(text: "lm", unit: .lumen),
+        .init(text: "dp", unit: .displayPoint),
+        .init(text: "em", unit: .em),
         .init(text: "°", unit: .degree),
         .init(text: "Ω", unit: .ohm),
         .init(text: "Ω", unit: .ohm),
@@ -123,7 +228,30 @@ extension GesQuantityUnit {
         .init(text: "A", unit: .ampere),
         .init(text: "K", unit: .kelvin),
         .init(text: "C", unit: .coulomb),
+        .init(text: "B", unit: .byte),
+        .init(text: "F", unit: .farad),
+        .init(text: "T", unit: .tesla),
+        .init(text: "H", unit: .henry),
+        .init(text: "L", unit: .cubicMeter, exponent: -3),
     ]
+
+    // Data amounts written with a capital or a lowercase K and a capital or lowercase B are ambiguous between the decimal
+    // kB and the binary KiB, so readers reject them with that hint instead of reading a product or an unknown unit. Each
+    // spelling precedes the shorter one it starts with.
+    private static let ambiguousSpellings: [[Unicode.Scalar]] = ["KB/s", "Kb/s", "kb/s", "KB", "Kb", "kb"].map { Array($0.unicodeScalars) }
+
+    /// The longest ambiguous data spelling such as `KB` that starts at `start` and ends no later than `end`, or nil.
+    @_spi(Syntax) public static func ambiguousSpelling(_ scalars: [Unicode.Scalar], at start: Int, end: Int) -> String? {
+        for spelling in ambiguousSpellings where start + spelling.count <= end && scalars[start..<(start + spelling.count)].elementsEqual(spelling) {
+            return String(String.UnicodeScalarView(spelling))
+        }
+        return nil
+    }
+
+    /// The spellings a reader suggests for an ambiguous data spelling, for example `kB or KiB`.
+    @_spi(Syntax) public static func ambiguousSpellingHint(_ spelling: String) -> String {
+        spelling.hasSuffix("/s") ? "kB/s (1000 bytes per second) or KiB/s (1024 bytes per second)" : "kB (1000 bytes) or KiB (1024 bytes)"
+    }
 
     // The distinct units of the spelling table in table order, so the root search tests each unit once.
     private static let spelledUnits: [GesQuantityUnit] = suffixes.reduce(into: []) { units, suffix in
@@ -177,6 +305,24 @@ extension GesQuantityUnit {
         case .kilogramPerSecond: 28
         case .ohm: 29
         case .coulomb: 30
+        case .byte: 31
+        case .bytePerSecond: 32
+        case .displayPoint: 33
+        case .em: 34
+        case .newtonSecond: 35
+        case .newtonPerMeter: 36
+        case .newtonSecondPerMeter: 37
+        case .cubicMeterPerSecond: 38
+        case .kilogramPerSquareMeter: 39
+        case .decibelPerMeter: 40
+        case .farad: 41
+        case .lux: 42
+        case .lumen: 43
+        case .tesla: 44
+        case .wattPerMeterKelvin: 45
+        case .joulePerSquareMeter: 46
+        case .henry: 47
+        case .sievert: 48
         }
     }
 
@@ -214,6 +360,24 @@ extension GesQuantityUnit {
         case 28: self = .kilogramPerSecond
         case 29: self = .ohm
         case 30: self = .coulomb
+        case 31: self = .byte
+        case 32: self = .bytePerSecond
+        case 33: self = .displayPoint
+        case 34: self = .em
+        case 35: self = .newtonSecond
+        case 36: self = .newtonPerMeter
+        case 37: self = .newtonSecondPerMeter
+        case 38: self = .cubicMeterPerSecond
+        case 39: self = .kilogramPerSquareMeter
+        case 40: self = .decibelPerMeter
+        case 41: self = .farad
+        case 42: self = .lux
+        case 43: self = .lumen
+        case 44: self = .tesla
+        case 45: self = .wattPerMeterKelvin
+        case 46: self = .joulePerSquareMeter
+        case 47: self = .henry
+        case 48: self = .sievert
         default: return nil
         }
     }
@@ -230,8 +394,10 @@ extension GesQuantityUnit {
     }
 
     // `:Quantity(...)` accepts none, every unit symbol and its ASCII spelling, and the long names meter, second and
-    // degree. Prefixed spellings are literal sugar only. `degree` also stands for `°` because the lexer reads `°` so.
+    // degree. Prefixed spellings are literal sugar only. `degree` also stands for `°` because the lexer reads `°` so, and
+    // the dot operator U+22C5 reads as the middle dot of `N·m`.
     @_spi(Syntax) public init?(quantityName: String) {
+        let quantityName = quantityName.unicodeScalars.contains("\u{22C5}") ? String(String.UnicodeScalarView(quantityName.unicodeScalars.map { $0 == "\u{22C5}" ? "\u{00B7}" : $0 })) : quantityName
         switch quantityName {
         case "none": self = .none
         case "degree", "°", "deg": self = .degree
@@ -264,6 +430,24 @@ extension GesQuantityUnit {
         case "kg/s": self = .kilogramPerSecond
         case "Ω", "Ω", "ohm": self = .ohm
         case "C": self = .coulomb
+        case "B": self = .byte
+        case "B/s": self = .bytePerSecond
+        case "dp": self = .displayPoint
+        case "em": self = .em
+        case "N·s", "N*s", "Ns": self = .newtonSecond
+        case "N/m": self = .newtonPerMeter
+        case "N·s/m", "N*s/m", "Ns/m": self = .newtonSecondPerMeter
+        case "m³/s", "m^3/s": self = .cubicMeterPerSecond
+        case "kg/m²", "kg/m^2": self = .kilogramPerSquareMeter
+        case "dB/m": self = .decibelPerMeter
+        case "F": self = .farad
+        case "lx": self = .lux
+        case "lm": self = .lumen
+        case "T": self = .tesla
+        case "W/(m·K)", "W/(m*K)": self = .wattPerMeterKelvin
+        case "J/m²", "J/m^2": self = .joulePerSquareMeter
+        case "H": self = .henry
+        case "Sv": self = .sievert
         default: return nil
         }
     }
@@ -361,6 +545,18 @@ extension GesQuantityUnit {
         case (.ampere, .coulomb): return .hertz
         case (.joule, .volt): return .coulomb
         case (.joule, .coulomb): return .volt
+        case (.byte, .second): return .bytePerSecond
+        case (.byte, .bytePerSecond): return .second
+        case (.newtonSecond, .kilogram): return .meterPerSecond
+        case (.newtonSecond, .second): return .newton
+        case (.newton, .meter): return .newtonPerMeter
+        case (.cubicMeter, .second): return .cubicMeterPerSecond
+        case (.kilogram, .squareMeter): return .kilogramPerSquareMeter
+        case (.coulomb, .volt): return .farad
+        case (.lumen, .squareMeter): return .lux
+        case (.joule, .squareMeter): return .joulePerSquareMeter
+        case (.wattPerKelvin, .meter): return .wattPerMeterKelvin
+        case (.wattPerKelvin, .wattPerMeterKelvin): return .meter
         default: return nil
         }
     }
@@ -419,6 +615,18 @@ extension GesQuantityUnit {
         case (.ampere, .second): .coulomb
         case (.coulomb, .hertz): .ampere
         case (.volt, .coulomb): .joule
+        case (.bytePerSecond, .second): .byte
+        case (.newton, .second): .newtonSecond
+        case (.kilogram, .meterPerSecond): .newtonSecond
+        case (.newtonPerMeter, .meter): .newton
+        case (.newtonSecondPerMeter, .meterPerSecond): .newton
+        case (.cubicMeterPerSecond, .second): .cubicMeter
+        case (.kilogramPerSquareMeter, .squareMeter): .kilogram
+        case (.decibelPerMeter, .meter): .decibel
+        case (.farad, .volt): .coulomb
+        case (.lux, .squareMeter): .lumen
+        case (.joulePerSquareMeter, .squareMeter): .joule
+        case (.wattPerMeterKelvin, .meter): .wattPerKelvin
         default: nil
         }
     }

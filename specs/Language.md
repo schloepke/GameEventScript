@@ -1920,6 +1920,24 @@ portable name used by bytecode, assembler text and host APIs:
 | kilogram per second | `kg/s` | | `kilogramPerSecond` |
 | ohm | `Ω` | `ohm` | `ohm` |
 | coulomb | `C` | | `coulomb` |
+| byte | `B` | | `byte` |
+| byte per second | `B/s` | | `bytePerSecond` |
+| display point | `dp` | | `displayPoint` |
+| em | `em` | | `em` |
+| newton second | `N·s` | `N*s`, `Ns` | `newtonSecond` |
+| newton per meter | `N/m` | | `newtonPerMeter` |
+| newton second per meter | `N·s/m` | `N*s/m`, `Ns/m` | `newtonSecondPerMeter` |
+| cubic meter per second | `m³/s` | `m^3/s` | `cubicMeterPerSecond` |
+| kilogram per square meter | `kg/m²` | `kg/m^2` | `kilogramPerSquareMeter` |
+| decibel per meter | `dB/m` | | `decibelPerMeter` |
+| farad | `F` | | `farad` |
+| lux | `lx` | | `lux` |
+| lumen | `lm` | | `lumen` |
+| tesla | `T` | | `tesla` |
+| watt per meter kelvin | `W/(m·K)` | `W/(m*K)` | `wattPerMeterKelvin` |
+| joule per square meter | `J/m²` | `J/m^2` | `joulePerSquareMeter` |
+| henry | `H` | | `henry` |
+| sievert | `Sv` | | `sievert` |
 
 Each quantity has exactly one unit: temperature is kelvin only, mass kilogram
 only, and display scales such as Celsius are the host's business. The square
@@ -1939,6 +1957,32 @@ U+2126 reads as `Ω` (U+03A9), which formatting uses. A torque and an energy
 are different units even though both are a force times a distance: `N × m`
 derives `J`, and `N·m` arises only from a literal, a cast or a derivation of
 its own.
+
+> **Since: Unreleased** — byte through sievert
+
+The byte carries an amount of data and the byte per second a data rate, such as
+a download size or a bandwidth. `:Quantity(B)` is a number of bytes; the
+separate value kind `:Bytes` holds raw data itself. The display point carries a
+logical user-interface length and the em a multiple of the theme text size.
+The newton second carries impulse and momentum, the newton per meter spring
+stiffness and the newton second per meter damping. The cubic meter per second
+carries volume flow, the kilogram per square meter area density, the decibel
+per meter attenuation over distance, the farad capacitance, the lux
+illuminance, the lumen luminous flux, the tesla magnetic flux density, the watt
+per meter kelvin thermal conductivity, the joule per square meter energy per
+area, such as a fluence or a radiant exposure, the henry inductance and the
+sievert a radiation dose.
+
+The em and the display point do not convert into each other or into meters:
+turning an em into display points depends on the theme, and turning either into
+pixels or meters depends on the screen, so the host converts them, as it
+converts kelvin into Celsius. A sievert is a unit of its own although its
+dimension equals `J/kg`, as `N·m` stands beside `J`; likewise `N/m` and `J/m²`
+are different units. The tesla, the henry and the sievert are storage-only
+units: they keep their unit through the same-unit rules and multiplication or
+division by a unitless number, but have no derivations, because the products
+they would need, such as `T × m²` (weber) or `V·s/A` (henry), are outside the
+closed set.
 
 Literals additionally accept prefixed spellings as sugar. They scale the value
 exactly to the base unit at compile time; the value keeps the base unit and
@@ -1964,12 +2008,53 @@ formats with the base symbol:
 | `mΩ`, `kΩ`, `MΩ` | 0.001 Ω, 1000 Ω, 1 000 000 Ω |
 | `Ah`, `mAh` | 3600 C, 3.6 C |
 | `/s` | 1 Hz |
+| `µs`/`us`, `ns` | 0.000001 s, 0.000000001 s |
+| `µm`/`um` | 0.000001 m |
+| `rpm` | 6 °/s |
+| `MHz`, `GHz` | 1 000 000 Hz, 1 000 000 000 Hz |
+| `L`, `mL`, `cm³`/`cm^3` | 0.001 m³, 0.000001 m³, 0.000001 m³ |
+| `mV`, `mA` | 0.001 V, A |
+| `kB`, `MB`, `GB`, `TB` | 10³, 10⁶, 10⁹, 10¹² B |
+| `KiB`, `MiB`, `GiB`, `TiB` | 1024, 1024², 1024³, 1024⁴ B |
+| `bit` | 0.125 B |
+| `kB/s`, `MB/s`, `GB/s` | 10³, 10⁶, 10⁹ B/s |
+| `KiB/s`, `MiB/s`, `GiB/s` | 1024, 1024², 1024³ B/s |
+| `bit/s`, `kbit/s`, `Mbit/s`, `Gbit/s` | 0.125, 125, 125 000, 125 000 000 B/s |
+| `kN·s`/`kN*s`/`kNs` | 1000 N·s |
+| `kN/m`, `N/mm` | 1000 N/m |
+| `kN·s/m`/`kN*s/m`/`kNs/m` | 1000 N·s/m |
+| `L/s`, `mL/s` | 0.001 m³/s, 0.000001 m³/s |
+| `dB/km` | 0.001 dB/m |
+| `mF`, `µF`/`uF`, `nF`, `pF` | 10⁻³, 10⁻⁶, 10⁻⁹, 10⁻¹² F |
+| `klx` | 1000 lx |
+| `klm` | 1000 lm |
+| `mT`, `µT`/`uT`, `nT` | 10⁻³, 10⁻⁶, 10⁻⁹ T |
+| `kJ/m²`/`kJ/m^2`, `MJ/m²`/`MJ/m^2` | 1000 J/m², 1 000 000 J/m² |
+| `J/cm²`/`J/cm^2` | 10 000 J/m² |
+| `mH`, `µH`/`uH` | 0.001 H, 0.000001 H |
+| `mSv`, `µSv`/`uSv` | 0.001 Sv, 0.000001 Sv |
+
+> **Since: Unreleased** — the spellings from `µs` on
+
+Every prefixed spelling scales by an exact factor, an integer times a power of
+ten such as `36 × 10⁵` for `kWh`, `1024` for `KiB` or `125 × 10⁻³` for `bit`, so
+the literal is rounded to binary64 once, from the exact scaled decimal. A
+spelling that would need any other factor, such as a division by minutes or
+hours, is not added: there are no spellings `km/h`, `L/min` or `L/h`, and the
+hour appears only inside the whole spellings `Wh`, `kWh`, `Ah` and `mAh`.
+`rpm` reads revolutions per minute as an angular speed, one turn of 360° per 60
+seconds, not as a frequency. The prefix `µ` is written with the micro sign
+U+00B5 or the Greek letter mu U+03BC, which reads the same, or as the ASCII
+letter `u`; formatting uses the micro sign. Within a spelling the dot operator
+U+22C5 reads as the middle dot `·` (U+00B7), which formatting uses, as the ohm
+sign reads as `Ω`. The decimal prefixes of the byte use a lowercase `k`, the
+binary prefixes `Ki`, `Mi`, `Gi` and `Ti`; bytes take no prefix below one.
 
 For example `1.5kWh` is `5400000J`, `250ms` is `0.25s`, `14mW/m²` is
-`0.014W/m²` and `2t` is `2000kg`. `/s` directly after the number reads a rate
-that is not periodic, such as messages per second: `4/s` is `4Hz`. Gram,
-Celsius, Fahrenheit, bits, bytes and bit rates are not units; rates of
-information are frequencies.
+`0.014W/m²` and `2t` is `2000kg`; `1KiB` is `1024B`, `1bit` is `0.125B`,
+`3rpm` is `18°/s` and `1L` is `0.001m³`. `/s` directly after the number reads a
+rate that is not periodic, such as messages per second: `4/s` is `4Hz`; a data
+rate uses `B/s`. Gram, Celsius and Fahrenheit are not units.
 
 A literal's unit runs to the first character that cannot continue a unit
 spelling, and a `(` directly after `/` opens a parenthesized part whose `)`
@@ -1977,12 +2062,39 @@ belongs to the unit. So `5N*m`, `3kg*m^2`, `10kg/s` and `4J/(kg*K)` are single
 literals, not products or quotients; write `5N * 1m` or `10kg / 1s` with
 whitespace for the operation.
 
+The unit is written directly after the number; `2 em` is the number `2`
+followed by the name `em`. Spellings are case-sensitive: `2T` is two tesla and
+`2t` two tonnes, `5B` five bytes and `5dB` five decibels, and the decibel takes
+no byte prefix. The longest spelling wins, so `2dp`, `5dB`, `3mT`, `2mL`,
+`4Ns/m`, `4N/mm`, `1m³/s`, `2dB/m`, `8B/s`, `3kg/m²`, `5J/m²` and
+`2W/(m·K)` are single literals of the units in their spellings, never a shorter
+spelling followed by more text. A `d` with a digit after a number still starts a
+dice pattern, as in `2d6`, because no spelling starts with `d` and a digit; a
+hexadecimal literal reads its digits greedily and never takes a unit, so `0x1B`
+is 27, not bytes.
+
+Wherever number text has an exponent, as in `parse`, documents and schemas, an
+`e` or `E` directly after the digits starts the exponent only when digits,
+with an optional sign, follow; otherwise it starts the unit. So `2e3` is
+`2000`, `2em` is two em and `1e2em` is `100em`. Source literals have no
+exponent, so there `2em` is two em as well.
+
+The spellings `KB`, `Kb` and `kb` and their rates `KB/s`, `Kb/s` and `kb/s` are
+ambiguous between `kB` and `KiB`, so they are no units and readers reject them
+instead of reading something else: directly after a number in source they are
+the syntax error `parse.ambiguousUnit`, whose symbol is the spelling, and in a
+document `document.ambiguousUnit`. The fix is `kB` or `KiB` (`kB/s` or `KiB/s`).
+`parse` yields the original Text and `parse strict` `nothing`, as for every
+unrecognized text.
+
 `:Quantity(unit)` accepts `none`, every symbol and ASCII spelling, and the long
 names `meter`, `second` and `degree`; `degree/s` is accepted for `°/s` because
 `°` reads as `degree`. Whitespace between the parts of a unit name is ignored and
 `÷` reads as `/`, so `:Quantity(m / s)` and `:Quantity(m÷s)` are `:Quantity(m/s)`
 and `:Quantity(W / m ^ 2)` is `:Quantity(W/m²)`; likewise `:Quantity(J / (kg * K))`
-is `:Quantity(J/(kg·K))`.
+is `:Quantity(J/(kg·K))`. The new units follow the same rule, so `:Quantity(B/s)`,
+`:Quantity(N*s/m)`, `:Quantity(W/(m*K))` and `:Quantity(dp)` are type names, while
+`byte`, `KiB` or `bit` are not.
 Prefixed spellings are not type names. `:Percentage` is
 not a quantity unit; it is a separate value kind. The names `meter`, `second`,
 `degree`, and `seconds` are not quantity types of their own. `:Quantity(none)`
@@ -2108,6 +2220,32 @@ multiplication is commutative; every other combination, such as `2N + 3J`,
 | `V × C` | `J` |
 | `J / V` | `C` |
 | `J / C` | `V` |
+| `B / s` | `B/s` |
+| `B/s × s` | `B` |
+| `B / (B/s)` | `s` |
+| `N × s` | `N·s` |
+| `kg × m/s` | `N·s` |
+| `N·s / kg` | `m/s` |
+| `N·s / s` | `N` |
+| `N/m × m` | `N` |
+| `N / m` | `N/m` |
+| `N·s/m × m/s` | `N` |
+| `m³/s × s` | `m³` |
+| `m³ / s` | `m³/s` |
+| `kg/m² × m²` | `kg` |
+| `kg / m²` | `kg/m²` |
+| `dB/m × m` | `dB` |
+| `F × V` | `C` |
+| `C / V` | `F` |
+| `lm / m²` | `lx` |
+| `lx × m²` | `lm` |
+| `J / m²` | `J/m²` |
+| `J/m² × m²` | `J` |
+| `W/(m·K) × m` | `W/K` |
+| `W/K / m` | `W/(m·K)` |
+| `W/K / (W/(m·K))` | `m` |
+
+> **Since: Unreleased** — the derivations from `B / s` on
 
 So `1 / 2s` is `0.5Hz`; use `as :Quantity(none)` when a plain number is
 needed. The derivations apply to numbers and to a vector multiplied or divided
@@ -2119,7 +2257,14 @@ The table derives no radians: a torque over a moment of inertia,
 gives `nothing`, as does a torque times an angle. A squared speed is not a
 specific energy, so `3m/s * 3m/s` is `nothing` too.
 
-The decibel has no derivations: a level never converts to or from watts, so
+The new derivations list their quotients explicitly: `N·s / N`, `N / (N/m)`,
+`m³ / (m³/s)` or `J / (J/m²)`, for example, give `nothing`. `2T * 3m²`, a tesla
+times an area, is `nothing` as well, and so is every product or quotient with a
+henry, a sievert, an em or a display point other than by a unitless number or
+the same unit.
+
+The decibel has no derivations apart from an attenuation over a distance,
+`dB/m × m`: a level never converts to or from watts, so
 `3dB * 2W` is `nothing`. Same-unit rules apply as for every unit, so levels add
 (`3dB + 3dB` is `6dB`), compare and pass through `min`, `max`, `clamp` and
 `abs`; multiplying or dividing by a unitless number keeps `dB`, so `6dB * 0.5`
@@ -2127,7 +2272,9 @@ is `3dB`, and `6dB / 2dB` is `3`. A percentage scales and offsets a quantity by
 its own magnitude, which has no meaning for a logarithmic level: every
 arithmetic combination of a `dB` operand with a percentage, such as
 `6dB + 50%`, `6dB * 50%` or `50% * 6dB`, gives `nothing`. The mapping of a
-control position to a level belongs to the host or the script.
+control position to a level belongs to the host or the script. A decibel per
+meter is a rate of change of a level rather than a level, so it accepts
+percentages like every other unit: `2dB/m * 50%` is `1dB/m`.
 
 ### Percentages
 

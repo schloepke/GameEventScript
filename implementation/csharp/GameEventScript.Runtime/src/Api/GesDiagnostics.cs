@@ -34,6 +34,8 @@ public static class GesDiagnosticCodes
     public const string ParseSyntax = "parse.syntax";
     /// <summary>Source exceeds the portable expression or statement nesting limit.</summary>
     public const string ParseSourceNestingExceeded = "parse.sourceNestingExceeded";
+    /// <summary>A number is followed by an ambiguous data spelling such as <c>KB</c>; the symbol is that spelling.</summary>
+    public const string ParseAmbiguousUnit = "parse.ambiguousUnit";
     /// <summary>A record type is declared more than once, or also declared by an external type.</summary>
     public const string ValidateDuplicateType = "validate.duplicateType";
     /// <summary>Two predicates share the same signature (name plus ordered argument labels).</summary>

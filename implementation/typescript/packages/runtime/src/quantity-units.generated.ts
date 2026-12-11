@@ -71,6 +71,42 @@ export const GesQuantityUnit = {
     ohm: 29,
     /** The unit written `C`. */
     coulomb: 30,
+    /** The unit written `B`. */
+    byte: 31,
+    /** The unit written `B/s`. */
+    bytePerSecond: 32,
+    /** The unit written `dp`. */
+    displayPoint: 33,
+    /** The unit written `em`. */
+    em: 34,
+    /** The unit written `N·s`. */
+    newtonSecond: 35,
+    /** The unit written `N/m`. */
+    newtonPerMeter: 36,
+    /** The unit written `N·s/m`. */
+    newtonSecondPerMeter: 37,
+    /** The unit written `m³/s`. */
+    cubicMeterPerSecond: 38,
+    /** The unit written `kg/m²`. */
+    kilogramPerSquareMeter: 39,
+    /** The unit written `dB/m`. */
+    decibelPerMeter: 40,
+    /** The unit written `F`. */
+    farad: 41,
+    /** The unit written `lx`. */
+    lux: 42,
+    /** The unit written `lm`. */
+    lumen: 43,
+    /** The unit written `T`. */
+    tesla: 44,
+    /** The unit written `W/(m·K)`. */
+    wattPerMeterKelvin: 45,
+    /** The unit written `J/m²`. */
+    joulePerSquareMeter: 46,
+    /** The unit written `H`. */
+    henry: 47,
+    /** The unit written `Sv`. */
+    sievert: 48,
 } as const;
 
 /** A quantity unit: one of the UnitIds of {@link GesQuantityUnit}. */
@@ -80,7 +116,7 @@ export type GesQuantityUnit = (typeof GesQuantityUnit)[keyof typeof GesQuantityU
  * The canonical symbol of each UnitId, such as `m/s`; the empty string for `none`.
  * @internal
  */
-export const unitSymbols: readonly string[] = ["", "°", "m", "s", "m/s", "m/s²", "kg", "N", "J", "W", "V", "A", "Hz", "m²", "m³", "W/m²", "K", "°/s", "dB", "W/K", "J/K", "Pa", "kg/m³", "J/kg", "J/(kg·K)", "N·m", "kg·m²", "°/s²", "kg/s", "Ω", "C"];
+export const unitSymbols: readonly string[] = ["", "°", "m", "s", "m/s", "m/s²", "kg", "N", "J", "W", "V", "A", "Hz", "m²", "m³", "W/m²", "K", "°/s", "dB", "W/K", "J/K", "Pa", "kg/m³", "J/kg", "J/(kg·K)", "N·m", "kg·m²", "°/s²", "kg/s", "Ω", "C", "B", "B/s", "dp", "em", "N·s", "N/m", "N·s/m", "m³/s", "kg/m²", "dB/m", "F", "lx", "lm", "T", "W/(m·K)", "J/m²", "H", "Sv"];
 
 /**
  * The UnitId of every spelling that `:Quantity(...)` accepts: `none`, each symbol, its ASCII spellings and the
@@ -143,4 +179,30 @@ export const quantityNames: Readonly<Record<string, GesQuantityUnit>> = {
     "\u2126": 29,
     "ohm": 29,
     "C": 30,
+    "B": 31,
+    "B/s": 32,
+    "dp": 33,
+    "em": 34,
+    "N·s": 35,
+    "N*s": 35,
+    "Ns": 35,
+    "N/m": 36,
+    "N·s/m": 37,
+    "N*s/m": 37,
+    "Ns/m": 37,
+    "m³/s": 38,
+    "m^3/s": 38,
+    "kg/m²": 39,
+    "kg/m^2": 39,
+    "dB/m": 40,
+    "F": 41,
+    "lx": 42,
+    "lm": 43,
+    "T": 44,
+    "W/(m·K)": 45,
+    "W/(m*K)": 45,
+    "J/m²": 46,
+    "J/m^2": 46,
+    "H": 47,
+    "Sv": 48,
 };

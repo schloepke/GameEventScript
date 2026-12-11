@@ -282,6 +282,76 @@ message:
 
 ---
 
+## Test: byte-quantity
+
+> **Since: Unreleased**
+
+This case verifies that a data size uses the byte symbol `B`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: "byte-quantity"
+messageApi:
+  signature:
+    name: "Done"
+    parameters:
+      - "value"
+  message:
+    name: "Done"
+    args: []
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"type\":\"Number\",\"unit\":\"B\",\"value\":\"1048576\"}}],\"name\":\"Done\",\"tags\":[\"ready\"]},\"version\":1}"
+  roundTripJson: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+message:
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"type\":\"Number\",\"unit\":\"B\",\"value\":\"1048576\"}}],\"name\":\"Done\",\"tags\":[\"ready\"]},\"version\":1}"
+  messageSignatureId: "Done(value)"
+  argumentCount: 1
+```
+
+---
+
+## Test: conductivity-quantity
+
+> **Since: Unreleased**
+
+This case verifies that a new derived unit uses its canonical symbol with a middle dot.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: "conductivity-quantity"
+messageApi:
+  signature:
+    name: "Done"
+    parameters:
+      - "value"
+  message:
+    name: "Done"
+    args: []
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"type\":\"Number\",\"unit\":\"W/(m·K)\",\"value\":\"0.6\"}}],\"name\":\"Done\",\"tags\":[\"ready\"]},\"version\":1}"
+  roundTripJson: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+message:
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"type\":\"Number\",\"unit\":\"W/(m·K)\",\"value\":\"0.6\"}}],\"name\":\"Done\",\"tags\":[\"ready\"]},\"version\":1}"
+  messageSignatureId: "Done(value)"
+  argumentCount: 1
+```
+
+---
+
 ## Test: angular-speed-vector
 
 This case verifies a vector carrying a derived non-ASCII unit symbol.

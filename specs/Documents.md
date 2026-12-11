@@ -269,6 +269,7 @@ order, which evaluates arguments before their form and siblings left to right.
 | `document.duplicateKey` | a key or label repeats in the same container | start of the repeated key |
 | `document.unquotedText` | a value token that starts with an ASCII letter or `_` is not a literal | start of the token |
 | `document.unknownUnit` | a number is followed by a suffix that is not a unit spelling | start of the token |
+| `document.ambiguousUnit` | a number is followed by exactly one of the ambiguous data spellings `KB`, `Kb`, `kb`, `KB/s`, `Kb/s` or `kb/s`, which mean `kB` or `KiB` (*Since: Unreleased*) | start of the token |
 | `document.invalidLiteral` | any other value or explicit form is not a valid literal, or a number token or explicit form constructs `nothing` | start of the value; the `:` of a form |
 | `document.unknownType` | a typed form names an unknown or non-constructible type | the `:` of the form |
 | `document.unexpectedToken` | input appears where an entry, separator or closing bracket is expected | that input |
@@ -280,14 +281,15 @@ order, which evaluates arguments before their form and siblings left to right.
 | `document.unexpectedModule` | a `module` block appears outside a [store](#stores) file *Since: Unreleased.* | the word `module` |
 | `document.limitExceeded` | a literal parsing limit is exceeded | see below |
 
-The token of `document.unquotedText`, `document.unknownUnit` and
+The token of `document.unquotedText`, `document.unknownUnit`, `document.ambiguousUnit` and
 `document.invalidLiteral` extends to the next whitespace, comma, bracket,
 closing parenthesis or comment. A number token is a number with an unknown unit
 when it starts with an optional sign and a decimal digit, or a sign or `.`
 followed by a decimal digit, and its longest numeric prefix
 `[+-]? (Digits ["." [Digits]] | "." Digits) [("e" | "E") [+-]? Digits]`, where
 `Digits` is a decimal digit followed by digits or `_`, is followed by an ASCII
-letter, `°` or `/`. A token that starts with an optional sign and `0x` is never
+letter, `°` or `/`; it is a number with an ambiguous unit when the rest after
+that prefix is exactly one of the ambiguous data spellings. A token that starts with an optional sign and `0x` is never
 a number with a unit; an invalid one such as `0x10m` or `0x` is
 `document.invalidLiteral`. An explicit form whose arguments are themselves valid but do
 not form a valid constructor call, such as a Vector with mixed units, reports

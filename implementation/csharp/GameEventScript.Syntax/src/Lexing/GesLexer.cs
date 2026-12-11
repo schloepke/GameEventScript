@@ -673,6 +673,14 @@ internal sealed class GesLexer
                 return CreateToken(GesTokenKind.UnitNumber, _input[start.._index], line, column);
             }
 
+        // An ambiguous data spelling such as `5KB` is one illegal word, which the parser reports with its hint.
+        if (!IsAtEnd && Current is 'K' or 'k' && GesQuantityUnits.AmbiguousSpellingAt(_input, _index, _length) is { } ambiguous &&
+            (_index + ambiguous.Length == _length || IsValidUnitBoundary(_input[_index + ambiguous.Length])))
+        {
+            for (var i = 0; i < ambiguous.Length; i++) Advance();
+            return CreateToken(GesTokenKind.Illegal, _input[start.._index], line, column);
+        }
+
         if (!IsAtEnd && Current == '\u00B0')
         {
             while (!IsAtEnd && !GesText.IsTokenWhitespace(Current)) Advance();
@@ -839,8 +847,8 @@ internal sealed class GesLexer
     // Only these characters start a unit spelling, so unitless numbers skip the suffix table. A native test keeps the
     // set in step with GesQuantityUnits.Suffixes.
     internal static bool MayStartUnitSuffix(char ch) =>
-        ch is 'm' or 's' or 'd' or 'k' or 'c' or 't' or 'h' or 'o' or 'M' or 'W' or 'H' or 'N' or 'J' or 'V' or 'A' or 'K' or 'P' or 'C' or '/' or '\u00B0' or '\u03A9' or
-            '\u2126';
+        ch is 'm' or 's' or 'd' or 'k' or 'c' or 't' or 'h' or 'o' or 'b' or 'e' or 'l' or 'n' or 'p' or 'r' or 'u' or 'M' or 'W' or 'H' or 'N' or 'J' or 'V' or 'A' or
+            'K' or 'P' or 'C' or 'B' or 'F' or 'G' or 'L' or 'S' or 'T' or '/' or '\u00B0' or '\u00B5' or '\u03A9' or '\u03BC' or '\u2126';
 
     private static bool IsValidUnitBoundary(char ch) => ch == '\0' || GesText.IsTokenWhitespace(ch) || IsStructuralBoundary(ch);
 

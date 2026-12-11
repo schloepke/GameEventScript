@@ -11,6 +11,18 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- Quantity UnitIds 31..48: byte `B`, byte per second `B/s`, display point `dp`, `em`, newton second `N·s`, newton per
+  meter `N/m`, newton second per meter `N·s/m`, cubic meter per second `m³/s`, kilogram per square meter `kg/m²`,
+  decibel per meter `dB/m`, farad `F`, lux `lx`, lumen `lm`, tesla `T`, watt per meter kelvin `W/(m·K)`, joule per
+  square meter `J/m²`, henry `H` and sievert `Sv`, with ASCII spellings, portable names, `:Quantity(...)` types,
+  derivations (for example `N * s`, `kg * m/s`, `N/m * m`, `C / V`, `lm / m²`, `B / s`) and prefixed spellings such as
+  `kB`, `MiB`, `bit`, `Mbit/s`, `µF`, `mSv` and `J/cm²`. Every prefixed spelling is an exact integer times a power of
+  ten. Existing units gain `µs`/`us`/`ns`, `µm`/`um`, `rpm` (6 °/s), `MHz`, `GHz`, `L`, `mL`, `cm³`, `mV` and `mA`;
+  µ may be written as U+00B5, U+03BC or `u`, and U+22C5 reads as `·`. Spellings are case-sensitive (`2T` tesla, `2t`
+  tonnes), the longest spelling wins, and `e` starts an exponent only before digits (`2em`, `1e2em`, `2e3`). The
+  ambiguous `KB`, `Kb`, `kb` and their `/s` forms are rejected as `parse.ambiguousUnit` (source, symbol = spelling)
+  and `document.ambiguousUnit`, pointing to `kB` or `KiB`. Swift, the `@GesField` macro, TypeScript units, both
+  generators, GESA, highlighting and the editor grammars follow; specs/Language.md#quantities, specs/Bytecode.md.
 - TypeScript client runtime, phase A (development only, not published): `@gameeventscript/runtime` under
   `implementation/typescript` holds the value model, messages, signatures, handles, type references and message/value
   JSON V1 for browsers and Node.js without dependencies, verified by the shared `valueApi` and `messageApi` corpus. The

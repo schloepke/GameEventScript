@@ -33,6 +33,11 @@ runtime/link context. Symbol kinds are the numerically specified
 
 Parse uses `parse.syntax` for malformed syntax and `parse.sourceNestingExceeded`
 for the portable source limits defined in [Language](Language.md#source-nesting-limits).
+`parse.ambiguousUnit` replaces `parse.syntax` for every syntax error at a number
+directly followed by an [ambiguous data spelling](Language.md#quantities) such
+as `5KB`; its symbol is that spelling (`KB`, `Kb`, `kb`, `KB/s`, `Kb/s` or `kb/s`),
+from which the suggested `kB`/`KiB` follows. It is a syntax error in every other
+respect, so parsing resumes as after `parse.syntax`. **Since: Unreleased**
 Validation uses the following semantic codes:
 
 - `validate.duplicateType`, `validate.duplicatePredicate`,

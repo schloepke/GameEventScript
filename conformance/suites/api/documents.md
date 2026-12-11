@@ -573,6 +573,202 @@ document:
 
 ---
 
+## Test: the new units and their prefixed spellings read as base quantities
+
+> **Since: Unreleased**
+
+This case checks the following contract: Documents read every new unit with the spellings of source, including binary prefixes, `bit`, `rpm`, `L` and `µ`, an exponent before `em`, and print them back to equal values.
+
+### Case description
+
+```yaml
+gesBlock: "case"
+id: "new-units"
+kind: "documentApi"
+level: "atomic"
+documentApi:
+  text: "cache: 1.5MiB\nlink: 100Mbit/s\npadding: 12dp\nindent: 1.5em\nkick: 3kN·s\nspring: 200N/m\ndamper: 15Ns/m\npump: 2L/s\nplating: 40kg/m²\nfiber: 3dB/km\ncapacitor: 100µF\nlamp: 800lm\ndesk: 500lx\nfield: 50µT\nwall: 0.6W/(m·K)\ndose: 2mSv\ncoil: 10mH\nsunburn: 2J/cm²\nspin: 3rpm\nsample: 0.5L\nfine: 1e2em\n"
+  print: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+document:
+  value:
+    type: ":Map"
+    entries:
+      - key: "cache"
+        value:
+          type: ":Quantity.int64"
+          value: "1572864"
+          unit: ":byte"
+      - key: "capacitor"
+        value:
+          type: ":Quantity.binary64"
+          value: "0.0001"
+          unit: ":farad"
+      - key: "coil"
+        value:
+          type: ":Quantity.binary64"
+          value: "0.01"
+          unit: ":henry"
+      - key: "damper"
+        value:
+          type: ":Quantity.int64"
+          value: "15"
+          unit: ":newtonSecondPerMeter"
+      - key: "desk"
+        value:
+          type: ":Quantity.int64"
+          value: "500"
+          unit: ":lux"
+      - key: "dose"
+        value:
+          type: ":Quantity.binary64"
+          value: "0.002"
+          unit: ":sievert"
+      - key: "fiber"
+        value:
+          type: ":Quantity.binary64"
+          value: "0.003"
+          unit: ":decibelPerMeter"
+      - key: "field"
+        value:
+          type: ":Quantity.binary64"
+          value: "5e-5"
+          unit: ":tesla"
+      - key: "fine"
+        value:
+          type: ":Quantity.int64"
+          value: "100"
+          unit: ":em"
+      - key: "indent"
+        value:
+          type: ":Quantity.binary64"
+          value: "1.5"
+          unit: ":em"
+      - key: "kick"
+        value:
+          type: ":Quantity.int64"
+          value: "3000"
+          unit: ":newtonSecond"
+      - key: "lamp"
+        value:
+          type: ":Quantity.int64"
+          value: "800"
+          unit: ":lumen"
+      - key: "link"
+        value:
+          type: ":Quantity.int64"
+          value: "12500000"
+          unit: ":bytePerSecond"
+      - key: "padding"
+        value:
+          type: ":Quantity.int64"
+          value: "12"
+          unit: ":displayPoint"
+      - key: "plating"
+        value:
+          type: ":Quantity.int64"
+          value: "40"
+          unit: ":kilogramPerSquareMeter"
+      - key: "pump"
+        value:
+          type: ":Quantity.binary64"
+          value: "0.002"
+          unit: ":cubicMeterPerSecond"
+      - key: "sample"
+        value:
+          type: ":Quantity.binary64"
+          value: "0.0005"
+          unit: ":cubicMeter"
+      - key: "spin"
+        value:
+          type: ":Quantity.int64"
+          value: "18"
+          unit: ":degreePerSecond"
+      - key: "spring"
+        value:
+          type: ":Quantity.int64"
+          value: "200"
+          unit: ":newtonPerMeter"
+      - key: "sunburn"
+        value:
+          type: ":Quantity.int64"
+          value: "20000"
+          unit: ":joulePerSquareMeter"
+      - key: "wall"
+        value:
+          type: ":Quantity.binary64"
+          value: "0.6"
+          unit: ":wattPerMeterKelvin"
+```
+
+---
+
+## Test: `KB` is an ambiguous unit
+
+> **Since: Unreleased**
+
+This case checks the following contract: `KB` could mean `kB` or `KiB`, so it is `document.ambiguousUnit` at the start of the token, not an unknown unit.
+
+### Case description
+
+```yaml
+gesBlock: "case"
+id: "ambiguous-unit"
+kind: "documentApi"
+level: "atomic"
+documentApi:
+  text: "size: 5KB"
+```
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+document:
+  error:
+    code: "ambiguousUnit"
+    line: 1
+    column: 7
+```
+
+---
+
+## Test: `kb/s` is an ambiguous unit
+
+> **Since: Unreleased**
+
+This case checks the following contract: The rate spellings `KB/s`, `Kb/s` and `kb/s` are ambiguous like `KB`.
+
+### Case description
+
+```yaml
+gesBlock: "case"
+id: "ambiguous-unit-rate"
+kind: "documentApi"
+level: "atomic"
+documentApi:
+  text: "rate: [1kB/s, 2kb/s]"
+```
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+document:
+  error:
+    code: "ambiguousUnit"
+    line: 1
+    column: 15
+```
+
+---
+
+
 ## Test: printed quantities read back bit-identically
 
 This case checks the following contract: Quantities without prefixes, zero, infinities, large Int64 and tiny Binary64 values and values that a prefix cannot shorten all read back to the same storage, bits and unit after printing with prefixed units.

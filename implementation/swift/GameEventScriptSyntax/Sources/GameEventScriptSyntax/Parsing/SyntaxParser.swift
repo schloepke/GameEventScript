@@ -4,7 +4,7 @@
 /// A syntax error of one source, with the module name declared before it. Lines and columns are one-based; a range
 /// built from an expression without a range of its own has no start or end.
 @_spi(Syntax) public struct GesSyntaxDiagnostic: Sendable {
-    /// `parse.syntax` or `parse.sourceNestingExceeded`.
+    /// `parse.syntax`, `parse.ambiguousUnit` or `parse.sourceNestingExceeded`.
     @_spi(Syntax) public let code: String
     /// A message for people; its wording is not stable.
     @_spi(Syntax) public let message: String
@@ -37,6 +37,7 @@
 
     static let syntax = "parse.syntax"
     static let sourceNestingExceeded = "parse.sourceNestingExceeded"
+    static let ambiguousUnit = "parse.ambiguousUnit"
 }
 
 /// The kind of declaration a diagnostic's symbol names; the Compiler maps it to its diagnostic symbol kinds.
@@ -306,9 +307,34 @@
         return .init(code: code, message: message, line: first?.line, column: first?.column, endLine: last?.endLine, endColumn: last?.endColumn, moduleName: module)
     }
 
+    // Every syntax failure at an ambiguous data literal such as `5KB` reports it with its hint, whatever was expected there.
     func failure(_ message: String, _ token: GesToken? = nil, code: String = GesSyntaxDiagnostic.syntax) -> Failure {
         let token = token ?? current
+        if code == GesSyntaxDiagnostic.syntax, let ambiguous = Self.ambiguousUnitSpelling(token) {
+            return .init(
+                diagnostic: .init(
+                    code: GesSyntaxDiagnostic.ambiguousUnit,
+                    message: "The unit '\(ambiguous)' is ambiguous; write \(GesQuantityUnit.ambiguousSpellingHint(ambiguous)).",
+                    line: token.line,
+                    column: token.column,
+                    endLine: token.endLine,
+                    endColumn: token.endColumn,
+                    moduleName: module,
+                    symbol: ambiguous
+                )
+            )
+        }
         return .init(diagnostic: .init(code: code, message: message, line: token.line, column: token.column, endLine: token.endLine, endColumn: token.endColumn, moduleName: module))
+    }
+
+    // The ambiguous data spelling that ends an illegal number word such as `5KB`, or nil.
+    static func ambiguousUnitSpelling(_ token: GesToken) -> String? {
+        guard token.kind == .illegal, let first = token.text.unicodeScalars.first, ("0"..."9").contains(first) else { return nil }
+        let scalars = Array(token.text.unicodeScalars)
+        var index = 0
+        while index < scalars.count && (("0"..."9").contains(scalars[index]) || scalars[index] == "_" || scalars[index] == ".") { index += 1 }
+        guard let spelling = GesQuantityUnit.ambiguousSpelling(scalars, at: index, end: scalars.count), index + spelling.unicodeScalars.count == scalars.count else { return nil }
+        return spelling
     }
 
     // An expression that exceeds the depth limit reports at its own range.
@@ -327,7 +353,8 @@
 
     static let builtinTypeNames: Set<String> = ["Nothing", "Number", "Boolean", "Percentage", "Vector", "Point", "Series", "Tag", "Text", "List", "Range", "Message", "Handler", "HandlerSet", "Type", "Map", "Dice", "Bytes", "Record"]
 
-    static let quantityUnitKinds: Set<GesTokenKind> = [.identifier, .message, .operatorDivide, .operatorMultiply, .operatorPower, .superscriptInteger, .float]
+    // A unit number covers `3/s` in `m^3/s`.
+    static let quantityUnitKinds: Set<GesTokenKind> = [.identifier, .message, .operatorDivide, .operatorMultiply, .operatorPower, .superscriptInteger, .float, .unitNumber]
 
     // A handle type keeps its `@` and `~`, and a union of parameter and field types joins further alternatives with `|`; a
     // union without any handle alternative is no type.
@@ -476,9 +503,9 @@
         leaveRecoveryPoint()
     }
 
-    // Keeps a syntax error and continues; the nesting limit ends parsing.
+    // Keeps a syntax error, an ambiguous unit included, and continues; the nesting limit ends parsing.
     func record(_ error: Failure) throws {
-        guard error.diagnostic.code == GesSyntaxDiagnostic.syntax else { throw error }
+        guard error.diagnostic.code != GesSyntaxDiagnostic.sourceNestingExceeded else { throw error }
         diagnostics.append(error.diagnostic)
     }
 

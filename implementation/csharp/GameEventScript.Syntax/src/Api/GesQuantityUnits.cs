@@ -12,11 +12,11 @@ namespace GameEventScript.Api;
 /// </summary>
 public static class GesQuantityUnits
 {
-    // One spelling of a unit suffix. Prefixed and energy spellings scale the decimal value exactly by
-    // Factor × 10^Exponent before the single binary64 rounding; the value keeps the base unit.
+    // One spelling of a unit suffix. Prefixed spellings scale the decimal value exactly by the integer Factor × 10^Exponent
+    // before the single binary64 rounding, for example kWh by 36 × 10^5 and KiB by 1024; the value keeps the base unit.
     internal readonly struct Suffix
     {
-        internal Suffix(string text, GesQuantityUnit unit, int exponent = 0, int factor = 1)
+        internal Suffix(string text, GesQuantityUnit unit, int exponent = 0, long factor = 1)
         {
             Text = text;
             Unit = unit;
@@ -27,7 +27,7 @@ public static class GesQuantityUnits
         internal string Text { get; }
         internal GesQuantityUnit Unit { get; }
         internal int Exponent { get; }
-        internal int Factor { get; }
+        internal long Factor { get; }
     }
 
     // Each spelling precedes every shorter one it starts or ends with, so a match is always the longest one; the
@@ -35,23 +35,53 @@ public static class GesQuantityUnits
     internal static readonly Suffix[] Suffixes =
     [
         new("kJ/(kg·K)", UnitJoulePerKilogramKelvin, 3),
+        new("kJ/(kg⋅K)", UnitJoulePerKilogramKelvin, 3),
         new("kJ/(kg*K)", UnitJoulePerKilogramKelvin, 3),
         new("J/(kg·K)", UnitJoulePerKilogramKelvin),
+        new("J/(kg⋅K)", UnitJoulePerKilogramKelvin),
         new("J/(kg*K)", UnitJoulePerKilogramKelvin),
+        new("W/(m·K)", UnitWattPerMeterKelvin),
+        new("W/(m⋅K)", UnitWattPerMeterKelvin),
+        new("W/(m*K)", UnitWattPerMeterKelvin),
+        new("kN·s/m", UnitNewtonSecondPerMeter, 3),
+        new("kN⋅s/m", UnitNewtonSecondPerMeter, 3),
+        new("kN*s/m", UnitNewtonSecondPerMeter, 3),
+        new("kNs/m", UnitNewtonSecondPerMeter, 3),
+        new("N·s/m", UnitNewtonSecondPerMeter),
+        new("N⋅s/m", UnitNewtonSecondPerMeter),
+        new("N*s/m", UnitNewtonSecondPerMeter),
+        new("Ns/m", UnitNewtonSecondPerMeter),
+        new("kN·s", UnitNewtonSecond, 3),
+        new("kN⋅s", UnitNewtonSecond, 3),
+        new("kN*s", UnitNewtonSecond, 3),
+        new("kNs", UnitNewtonSecond, 3),
+        new("N·s", UnitNewtonSecond),
+        new("N⋅s", UnitNewtonSecond),
+        new("N*s", UnitNewtonSecond),
+        new("Ns", UnitNewtonSecond),
+        new("kN/m", UnitNewtonPerMeter, 3),
+        new("N/mm", UnitNewtonPerMeter, 3),
+        new("N/m", UnitNewtonPerMeter),
         new("MJ/kg", UnitJoulePerKilogram, 6),
         new("kJ/kg", UnitJoulePerKilogram, 3),
         new("J/kg", UnitJoulePerKilogram),
         new("kg/m³", UnitKilogramPerCubicMeter),
         new("kg/m^3", UnitKilogramPerCubicMeter),
+        new("kg/m²", UnitKilogramPerSquareMeter),
+        new("kg/m^2", UnitKilogramPerSquareMeter),
         new("kg·m²", UnitKilogramSquareMeter),
+        new("kg⋅m²", UnitKilogramSquareMeter),
         new("kg*m²", UnitKilogramSquareMeter),
         new("kg·m^2", UnitKilogramSquareMeter),
+        new("kg⋅m^2", UnitKilogramSquareMeter),
         new("kg*m^2", UnitKilogramSquareMeter),
         new("kg/s", UnitKilogramPerSecond),
         new("kN·m", UnitNewtonMeter, 3),
+        new("kN⋅m", UnitNewtonMeter, 3),
         new("kN*m", UnitNewtonMeter, 3),
         new("kNm", UnitNewtonMeter, 3),
         new("N·m", UnitNewtonMeter),
+        new("N⋅m", UnitNewtonMeter),
         new("N*m", UnitNewtonMeter),
         new("Nm", UnitNewtonMeter),
         new("deg/s²", UnitDegreePerSecondSquared),
@@ -64,6 +94,14 @@ public static class GesQuantityUnits
         new("kW/m^2", UnitWattPerSquareMeter, 3),
         new("W/m²", UnitWattPerSquareMeter),
         new("W/m^2", UnitWattPerSquareMeter),
+        new("kJ/m²", UnitJoulePerSquareMeter, 3),
+        new("kJ/m^2", UnitJoulePerSquareMeter, 3),
+        new("MJ/m²", UnitJoulePerSquareMeter, 6),
+        new("MJ/m^2", UnitJoulePerSquareMeter, 6),
+        new("J/cm²", UnitJoulePerSquareMeter, 4),
+        new("J/cm^2", UnitJoulePerSquareMeter, 4),
+        new("J/m²", UnitJoulePerSquareMeter),
+        new("J/m^2", UnitJoulePerSquareMeter),
         new("mW/K", UnitWattPerKelvin, -3),
         new("kW/K", UnitWattPerKelvin, 3),
         new("MW/K", UnitWattPerKelvin, 6),
@@ -73,11 +111,30 @@ public static class GesQuantityUnits
         new("J/K", UnitJoulePerKelvin),
         new("m/s²", UnitMeterPerSecondSquared),
         new("m/s^2", UnitMeterPerSecondSquared),
+        new("m³/s", UnitCubicMeterPerSecond),
+        new("m^3/s", UnitCubicMeterPerSecond),
+        new("mL/s", UnitCubicMeterPerSecond, -6),
+        new("L/s", UnitCubicMeterPerSecond, -3),
+        new("kbit/s", UnitBytePerSecond, 0, 125),
+        new("Mbit/s", UnitBytePerSecond, 3, 125),
+        new("Gbit/s", UnitBytePerSecond, 6, 125),
+        new("bit/s", UnitBytePerSecond, -3, 125),
+        new("KiB/s", UnitBytePerSecond, 0, 1024),
+        new("MiB/s", UnitBytePerSecond, 0, 1048576),
+        new("GiB/s", UnitBytePerSecond, 0, 1073741824),
+        new("kB/s", UnitBytePerSecond, 3),
+        new("MB/s", UnitBytePerSecond, 6),
+        new("GB/s", UnitBytePerSecond, 9),
+        new("B/s", UnitBytePerSecond),
+        new("dB/km", UnitDecibelPerMeter, -3),
+        new("dB/m", UnitDecibelPerMeter),
         new("deg/s", UnitDegreePerSecond),
         new("cm²", UnitSquareMeter, -4),
         new("cm^2", UnitSquareMeter, -4),
         new("km²", UnitSquareMeter, 6),
         new("km^2", UnitSquareMeter, 6),
+        new("cm³", UnitCubicMeter, -6),
+        new("cm^3", UnitCubicMeter, -6),
         new("°/s", UnitDegreePerSecond),
         new("m/s", UnitMeterPerSecond),
         new("m²", UnitSquareMeter),
@@ -86,7 +143,10 @@ public static class GesQuantityUnits
         new("m^3", UnitCubicMeter),
         new("kWh", UnitJoule, 5, 36),
         new("kHz", UnitHertz, 3),
+        new("MHz", UnitHertz, 6),
+        new("GHz", UnitHertz, 9),
         new("deg", UnitDegree),
+        new("rpm", UnitDegreePerSecond, 0, 6),
         new("Wh", UnitJoule, 2, 36),
         new("Hz", UnitHertz),
         new("/s", UnitHertz),
@@ -97,6 +157,20 @@ public static class GesQuantityUnits
         new("mAh", UnitCoulomb, -1, 36),
         new("Ah", UnitCoulomb, 2, 36),
         new("ohm", UnitOhm),
+        new("mSv", UnitSievert, -3),
+        new("µSv", UnitSievert, -6),
+        new("μSv", UnitSievert, -6),
+        new("uSv", UnitSievert, -6),
+        new("Sv", UnitSievert),
+        new("KiB", UnitByte, 0, 1024),
+        new("MiB", UnitByte, 0, 1048576),
+        new("GiB", UnitByte, 0, 1073741824),
+        new("TiB", UnitByte, 0, 1099511627776L),
+        new("kB", UnitByte, 3),
+        new("MB", UnitByte, 6),
+        new("GB", UnitByte, 9),
+        new("TB", UnitByte, 12),
+        new("bit", UnitByte, -3, 125),
         new("dB", UnitDecibel),
         new("mΩ", UnitOhm, -3),
         new("kΩ", UnitOhm, 3),
@@ -106,9 +180,15 @@ public static class GesQuantityUnits
         new("MΩ", UnitOhm, 6),
         new("km", UnitMeter, 3),
         new("ms", UnitSecond, -3),
+        new("µs", UnitSecond, -6),
+        new("μs", UnitSecond, -6),
+        new("us", UnitSecond, -6),
+        new("ns", UnitSecond, -9),
         new("mm", UnitMeter, -3),
-        // After mm: document printing keeps the first of equally close spellings, so it never chooses cm.
         new("cm", UnitMeter, -2),
+        new("µm", UnitMeter, -6),
+        new("μm", UnitMeter, -6),
+        new("um", UnitMeter, -6),
         new("kg", UnitKilogram),
         new("kN", UnitNewton, 3),
         new("kJ", UnitJoule, 3),
@@ -117,6 +197,30 @@ public static class GesQuantityUnits
         new("kW", UnitWatt, 3),
         new("MW", UnitWatt, 6),
         new("kV", UnitVolt, 3),
+        new("mV", UnitVolt, -3),
+        new("mA", UnitAmpere, -3),
+        new("mF", UnitFarad, -3),
+        new("µF", UnitFarad, -6),
+        new("μF", UnitFarad, -6),
+        new("uF", UnitFarad, -6),
+        new("nF", UnitFarad, -9),
+        new("pF", UnitFarad, -12),
+        new("mT", UnitTesla, -3),
+        new("µT", UnitTesla, -6),
+        new("μT", UnitTesla, -6),
+        new("uT", UnitTesla, -6),
+        new("nT", UnitTesla, -9),
+        new("mH", UnitHenry, -3),
+        new("µH", UnitHenry, -6),
+        new("μH", UnitHenry, -6),
+        new("uH", UnitHenry, -6),
+        new("mL", UnitCubicMeter, -6),
+        new("klx", UnitLux, 3),
+        new("lx", UnitLux),
+        new("klm", UnitLumen, 3),
+        new("lm", UnitLumen),
+        new("dp", UnitDisplayPoint),
+        new("em", UnitEm),
         new("°", UnitDegree),
         new("Ω", UnitOhm),
         new("Ω", UnitOhm),
@@ -130,7 +234,29 @@ public static class GesQuantityUnits
         new("A", UnitAmpere),
         new("K", UnitKelvin),
         new("C", UnitCoulomb),
+        new("B", UnitByte),
+        new("F", UnitFarad),
+        new("T", UnitTesla),
+        new("H", UnitHenry),
+        new("L", UnitCubicMeter, -3),
     ];
+
+    // Data amounts written with a capital or a lowercase K and a capital or lowercase B are ambiguous between the decimal
+    // kB and the binary KiB, so readers reject them with that hint instead of reading a product or an unknown unit. Each
+    // spelling precedes the shorter one it starts with.
+    private static readonly string[] AmbiguousSpellings = ["KB/s", "Kb/s", "kb/s", "KB", "Kb", "kb"];
+
+    // The longest ambiguous data spelling that starts at `start` and ends no later than `end`, or null.
+    internal static string? AmbiguousSpellingAt(string text, int start, int end)
+    {
+        foreach (var spelling in AmbiguousSpellings)
+            if (start + spelling.Length <= end && string.CompareOrdinal(text, start, spelling, 0, spelling.Length) == 0) return spelling;
+        return null;
+    }
+
+    // The spellings a reader suggests for an ambiguous data spelling, for example `kB or KiB`.
+    internal static string AmbiguousSpellingHint(string spelling)
+        => spelling.EndsWith("/s", StringComparison.Ordinal) ? "kB/s (1000 bytes per second) or KiB/s (1024 bytes per second)" : "kB (1000 bytes) or KiB (1024 bytes)";
 
     // The distinct units of the spelling table in table order, so the root search tests each unit once.
     private static readonly GesQuantityUnit[] SpelledUnits = DistinctSpelledUnits();
@@ -149,7 +275,7 @@ public static class GesQuantityUnits
     /// <param name="unit">The unit value.</param>
     /// <returns><see langword="true"/> for a defined unit other than <see cref="GesQuantityUnit.UnitNone"/>.</returns>
     public static bool IsNumericUnit(this GesQuantityUnit unit)
-        => (uint)unit - 1 <= (uint)UnitCoulomb - 1; // UnitIds 1 to 30
+        => (uint)unit - 1 <= (uint)UnitSievert - 1; // UnitIds 1 to 48
 
     internal static GesQuantityUnit ToStoredUnit(this GesQuantityUnit? unit)
         => unit is { } value && value.IsNumericUnit() ? value : UnitNone;
@@ -203,6 +329,24 @@ public static class GesQuantityUnits
             UnitKilogramPerSecond => "kilogramPerSecond",
             UnitOhm => "ohm",
             UnitCoulomb => "coulomb",
+            UnitByte => "byte",
+            UnitBytePerSecond => "bytePerSecond",
+            UnitDisplayPoint => "displayPoint",
+            UnitEm => "em",
+            UnitNewtonSecond => "newtonSecond",
+            UnitNewtonPerMeter => "newtonPerMeter",
+            UnitNewtonSecondPerMeter => "newtonSecondPerMeter",
+            UnitCubicMeterPerSecond => "cubicMeterPerSecond",
+            UnitKilogramPerSquareMeter => "kilogramPerSquareMeter",
+            UnitDecibelPerMeter => "decibelPerMeter",
+            UnitFarad => "farad",
+            UnitLux => "lux",
+            UnitLumen => "lumen",
+            UnitTesla => "tesla",
+            UnitWattPerMeterKelvin => "wattPerMeterKelvin",
+            UnitJoulePerSquareMeter => "joulePerSquareMeter",
+            UnitHenry => "henry",
+            UnitSievert => "sievert",
             _ => throw new ArgumentOutOfRangeException(nameof(unit), unit, "Unknown GameEventScript numeric unit.")
         };
 
@@ -244,6 +388,24 @@ public static class GesQuantityUnits
             UnitKilogramPerSecond => "kg/s",
             UnitOhm => "Ω",
             UnitCoulomb => "C",
+            UnitByte => "B",
+            UnitBytePerSecond => "B/s",
+            UnitDisplayPoint => "dp",
+            UnitEm => "em",
+            UnitNewtonSecond => "N·s",
+            UnitNewtonPerMeter => "N/m",
+            UnitNewtonSecondPerMeter => "N·s/m",
+            UnitCubicMeterPerSecond => "m³/s",
+            UnitKilogramPerSquareMeter => "kg/m²",
+            UnitDecibelPerMeter => "dB/m",
+            UnitFarad => "F",
+            UnitLux => "lx",
+            UnitLumen => "lm",
+            UnitTesla => "T",
+            UnitWattPerMeterKelvin => "W/(m·K)",
+            UnitJoulePerSquareMeter => "J/m²",
+            UnitHenry => "H",
+            UnitSievert => "Sv",
             _ => throw new ArgumentOutOfRangeException(nameof(unit), unit, "Unknown GameEventScript numeric unit.")
         };
 
@@ -285,6 +447,24 @@ public static class GesQuantityUnits
             "kilogramPerSecond" => UnitKilogramPerSecond,
             "ohm" => UnitOhm,
             "coulomb" => UnitCoulomb,
+            "byte" => UnitByte,
+            "bytePerSecond" => UnitBytePerSecond,
+            "displayPoint" => UnitDisplayPoint,
+            "em" => UnitEm,
+            "newtonSecond" => UnitNewtonSecond,
+            "newtonPerMeter" => UnitNewtonPerMeter,
+            "newtonSecondPerMeter" => UnitNewtonSecondPerMeter,
+            "cubicMeterPerSecond" => UnitCubicMeterPerSecond,
+            "kilogramPerSquareMeter" => UnitKilogramPerSquareMeter,
+            "decibelPerMeter" => UnitDecibelPerMeter,
+            "farad" => UnitFarad,
+            "lux" => UnitLux,
+            "lumen" => UnitLumen,
+            "tesla" => UnitTesla,
+            "wattPerMeterKelvin" => UnitWattPerMeterKelvin,
+            "joulePerSquareMeter" => UnitJoulePerSquareMeter,
+            "henry" => UnitHenry,
+            "sievert" => UnitSievert,
             _ => null
         };
 
@@ -304,9 +484,10 @@ public static class GesQuantityUnits
             : null;
 
     // `:Quantity(...)` accepts none, every unit symbol and its ASCII spelling, and the long names meter, second and
-    // degree. Prefixed spellings are literal sugar only. `degree` also stands for `°` because the lexer reads `°` so.
+    // degree. Prefixed spellings are literal sugar only. `degree` also stands for `°` because the lexer reads `°` so, and
+    // the dot operator U+22C5 reads as the middle dot of `N·m`.
     internal static GesQuantityUnit? ParseQuantityName(string? quantityName)
-        => quantityName switch
+        => (quantityName is not null && quantityName.IndexOf('\u22C5') >= 0 ? quantityName.Replace('\u22C5', '\u00B7') : quantityName) switch
         {
             "none" => UnitNone,
             "degree" or "°" or "deg" => UnitDegree,
@@ -339,6 +520,24 @@ public static class GesQuantityUnits
             "kg/s" => UnitKilogramPerSecond,
             "Ω" or "Ω" or "ohm" => UnitOhm,
             "C" => UnitCoulomb,
+            "B" => UnitByte,
+            "B/s" => UnitBytePerSecond,
+            "dp" => UnitDisplayPoint,
+            "em" => UnitEm,
+            "N·s" or "N*s" or "Ns" => UnitNewtonSecond,
+            "N/m" => UnitNewtonPerMeter,
+            "N·s/m" or "N*s/m" or "Ns/m" => UnitNewtonSecondPerMeter,
+            "m³/s" or "m^3/s" => UnitCubicMeterPerSecond,
+            "kg/m²" or "kg/m^2" => UnitKilogramPerSquareMeter,
+            "dB/m" => UnitDecibelPerMeter,
+            "F" => UnitFarad,
+            "lx" => UnitLux,
+            "lm" => UnitLumen,
+            "T" => UnitTesla,
+            "W/(m·K)" or "W/(m*K)" => UnitWattPerMeterKelvin,
+            "J/m²" or "J/m^2" => UnitJoulePerSquareMeter,
+            "H" => UnitHenry,
+            "Sv" => UnitSievert,
             _ => null
         };
 
@@ -454,6 +653,18 @@ public static class GesQuantityUnits
             (UnitAmpere, UnitCoulomb) => UnitHertz,
             (UnitJoule, UnitVolt) => UnitCoulomb,
             (UnitJoule, UnitCoulomb) => UnitVolt,
+            (UnitByte, UnitSecond) => UnitBytePerSecond,
+            (UnitByte, UnitBytePerSecond) => UnitSecond,
+            (UnitNewtonSecond, UnitKilogram) => UnitMeterPerSecond,
+            (UnitNewtonSecond, UnitSecond) => UnitNewton,
+            (UnitNewton, UnitMeter) => UnitNewtonPerMeter,
+            (UnitCubicMeter, UnitSecond) => UnitCubicMeterPerSecond,
+            (UnitKilogram, UnitSquareMeter) => UnitKilogramPerSquareMeter,
+            (UnitCoulomb, UnitVolt) => UnitFarad,
+            (UnitLumen, UnitSquareMeter) => UnitLux,
+            (UnitJoule, UnitSquareMeter) => UnitJoulePerSquareMeter,
+            (UnitWattPerKelvin, UnitMeter) => UnitWattPerMeterKelvin,
+            (UnitWattPerKelvin, UnitWattPerMeterKelvin) => UnitMeter,
             _ => null
         };
     }
@@ -516,6 +727,18 @@ public static class GesQuantityUnits
             (UnitAmpere, UnitSecond) => UnitCoulomb,
             (UnitCoulomb, UnitHertz) => UnitAmpere,
             (UnitVolt, UnitCoulomb) => UnitJoule,
+            (UnitBytePerSecond, UnitSecond) => UnitByte,
+            (UnitNewton, UnitSecond) => UnitNewtonSecond,
+            (UnitKilogram, UnitMeterPerSecond) => UnitNewtonSecond,
+            (UnitNewtonPerMeter, UnitMeter) => UnitNewton,
+            (UnitNewtonSecondPerMeter, UnitMeterPerSecond) => UnitNewton,
+            (UnitCubicMeterPerSecond, UnitSecond) => UnitCubicMeter,
+            (UnitKilogramPerSquareMeter, UnitSquareMeter) => UnitKilogram,
+            (UnitDecibelPerMeter, UnitMeter) => UnitDecibel,
+            (UnitFarad, UnitVolt) => UnitCoulomb,
+            (UnitLux, UnitSquareMeter) => UnitLumen,
+            (UnitJoulePerSquareMeter, UnitSquareMeter) => UnitJoule,
+            (UnitWattPerMeterKelvin, UnitMeter) => UnitWattPerKelvin,
             _ => null
         };
 }

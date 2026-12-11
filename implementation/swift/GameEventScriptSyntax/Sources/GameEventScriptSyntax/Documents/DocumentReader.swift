@@ -1106,30 +1106,35 @@
     private mutating func tokenFailure(_ start: Int, _ end: Int) -> GesDocumentNode? {
         let first = bytes[start]
         if (65...90).contains(first) || GesNames.lower(first) || first == 95 { return fail(Code.unquotedText, start, end: end) }
-        return fail(hasUnknownUnit(start, end) ? Code.unknownUnit : Code.invalidLiteral, start, end: end)
+        guard let suffix = unitSuffixStart(start, end) else { return fail(Code.invalidLiteral, start, end: end) }
+        let ambiguous = Self.ambiguousSpellings.contains { $0.count == end - suffix && $0.elementsEqual(bytes[suffix..<end]) }
+        return fail(ambiguous ? Code.ambiguousUnit : Code.unknownUnit, start, end: end)
     }
 
-    // A numeric prefix followed by an ASCII letter, `°` or `/` is a number with an unknown unit suffix.
-    private func hasUnknownUnit(_ start: Int, _ end: Int) -> Bool {
+    // The ambiguous data spellings of `GesQuantityUnit.ambiguousSpelling` as UTF-8, matched as a whole suffix.
+    private static let ambiguousSpellings: [[UInt8]] = ["KB/s", "Kb/s", "kb/s", "KB", "Kb", "kb"].map { Array($0.utf8) }
+
+    // The start of the unit suffix when a numeric prefix is followed by an ASCII letter, `°` or `/`, else nil.
+    private func unitSuffixStart(_ start: Int, _ end: Int) -> Int? {
         var index = start
         if index < end && (bytes[index] == 43 || bytes[index] == 45) { index += 1 }
         // An invalid hexadecimal number has no unit suffix.
-        if end - index >= 2 && bytes[index] == 48 && bytes[index + 1] == 120 { return false }
+        if end - index >= 2 && bytes[index] == 48 && bytes[index + 1] == 120 { return nil }
         var digits = skipDigits(&index, end)
         if index < end && bytes[index] == 46 {
             index += 1
             if skipDigits(&index, end) { digits = true }
         }
-        if !digits { return false }
+        if !digits { return nil }
         if index < end && (bytes[index] == 101 || bytes[index] == 69) {
             var exponent = index + 1
             if exponent < end && (bytes[exponent] == 43 || bytes[exponent] == 45) { exponent += 1 }
             if skipDigits(&exponent, end) { index = exponent }
         }
-        guard index < end else { return false }
+        guard index < end else { return nil }
         let byte = bytes[index]
         // `°` is U+00B0, encoded as C2 B0.
-        return (65...90).contains(byte) || GesNames.lower(byte) || byte == 47 || (byte == 0xC2 && index + 1 < end && bytes[index + 1] == 0xB0)
+        return (65...90).contains(byte) || GesNames.lower(byte) || byte == 47 || (byte == 0xC2 && index + 1 < end && bytes[index + 1] == 0xB0) ? index : nil
     }
 
     private func skipDigits(_ index: inout Int, _ end: Int) -> Bool {

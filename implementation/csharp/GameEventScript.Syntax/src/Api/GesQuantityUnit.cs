@@ -132,6 +132,78 @@ public enum GesQuantityUnit : byte
     /// Identifies the coulomb (C), for electric charge.
     /// </summary>
     UnitCoulomb = 30,
+    /// <summary>
+    /// Identifies the byte (B), for amounts of data.
+    /// </summary>
+    UnitByte = 31,
+    /// <summary>
+    /// Identifies the byte per second (B/s), for data rates.
+    /// </summary>
+    UnitBytePerSecond = 32,
+    /// <summary>
+    /// Identifies the display point (dp), a logical user-interface point.
+    /// </summary>
+    UnitDisplayPoint = 33,
+    /// <summary>
+    /// Identifies the em (em), a multiple of the theme text size.
+    /// </summary>
+    UnitEm = 34,
+    /// <summary>
+    /// Identifies the newton second (N·s), for impulse and momentum.
+    /// </summary>
+    UnitNewtonSecond = 35,
+    /// <summary>
+    /// Identifies the newton per meter (N/m), for spring stiffness.
+    /// </summary>
+    UnitNewtonPerMeter = 36,
+    /// <summary>
+    /// Identifies the newton second per meter (N·s/m), for damping.
+    /// </summary>
+    UnitNewtonSecondPerMeter = 37,
+    /// <summary>
+    /// Identifies the cubic meter per second (m³/s), for volume flow.
+    /// </summary>
+    UnitCubicMeterPerSecond = 38,
+    /// <summary>
+    /// Identifies the kilogram per square meter (kg/m²), for area density.
+    /// </summary>
+    UnitKilogramPerSquareMeter = 39,
+    /// <summary>
+    /// Identifies the decibel per meter (dB/m), for attenuation over distance.
+    /// </summary>
+    UnitDecibelPerMeter = 40,
+    /// <summary>
+    /// Identifies the farad (F), for capacitance.
+    /// </summary>
+    UnitFarad = 41,
+    /// <summary>
+    /// Identifies the lux (lx), for illuminance.
+    /// </summary>
+    UnitLux = 42,
+    /// <summary>
+    /// Identifies the lumen (lm), for luminous flux.
+    /// </summary>
+    UnitLumen = 43,
+    /// <summary>
+    /// Identifies the tesla (T), for magnetic flux density.
+    /// </summary>
+    UnitTesla = 44,
+    /// <summary>
+    /// Identifies the watt per meter kelvin (W/(m·K)), for thermal conductivity.
+    /// </summary>
+    UnitWattPerMeterKelvin = 45,
+    /// <summary>
+    /// Identifies the joule per square meter (J/m²), for energy per area.
+    /// </summary>
+    UnitJoulePerSquareMeter = 46,
+    /// <summary>
+    /// Identifies the henry (H), for inductance.
+    /// </summary>
+    UnitHenry = 47,
+    /// <summary>
+    /// Identifies the sievert (Sv), for radiation dose.
+    /// </summary>
+    UnitSievert = 48,
 
     /// <summary>
     /// Identifies the unit invalid value.

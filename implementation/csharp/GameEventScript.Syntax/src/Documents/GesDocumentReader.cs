@@ -1054,30 +1054,33 @@ internal sealed class GesDocumentReader
     {
         var first = _text[start];
         if (first is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or '_') return Fail(Code.UnquotedText, start, end);
-        return Fail(HasUnknownUnit(start, end) ? Code.UnknownUnit : Code.InvalidLiteral, start, end);
+        var suffix = UnitSuffixStart(start, end);
+        if (suffix < 0) return Fail(Code.InvalidLiteral, start, end);
+        var ambiguous = GesQuantityUnits.AmbiguousSpellingAt(_text, suffix, end);
+        return Fail(ambiguous is not null && suffix + ambiguous.Length == end ? Code.AmbiguousUnit : Code.UnknownUnit, start, end);
     }
 
-    // A numeric prefix followed by an ASCII letter, `°` or `/` is a number with an unknown unit suffix.
-    private bool HasUnknownUnit(int start, int end)
+    // The start of the unit suffix when a numeric prefix is followed by an ASCII letter, `°` or `/`, else -1.
+    private int UnitSuffixStart(int start, int end)
     {
         var index = start;
         if (index < end && _text[index] is '+' or '-') index++;
         // An invalid hexadecimal number has no unit suffix.
-        if (end - index >= 2 && _text[index] == '0' && _text[index + 1] == 'x') return false;
+        if (end - index >= 2 && _text[index] == '0' && _text[index + 1] == 'x') return -1;
         var digits = SkipDigits(ref index, end);
         if (index < end && _text[index] == '.')
         {
             index++;
             digits |= SkipDigits(ref index, end);
         }
-        if (!digits) return false;
+        if (!digits) return -1;
         if (index < end && _text[index] is 'e' or 'E')
         {
             var exponent = index + 1;
             if (exponent < end && _text[exponent] is '+' or '-') exponent++;
             if (SkipDigits(ref exponent, end)) index = exponent;
         }
-        return index < end && _text[index] is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or '°' or '/';
+        return index < end && _text[index] is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or '°' or '/' ? index : -1;
     }
 
     private bool SkipDigits(ref int index, int end)

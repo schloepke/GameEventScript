@@ -56,6 +56,7 @@ internal sealed partial class GesSyntaxBinder
         {
             GesSyntaxDiagnostic.SourceNestingExceeded => GesDiagnosticCodes.ParseSourceNestingExceeded,
             GesSyntaxDiagnostic.Syntax => GesDiagnosticCodes.ParseSyntax,
+            GesSyntaxDiagnostic.AmbiguousUnit => GesDiagnosticCodes.ParseAmbiguousUnit,
             _ => diagnostic.Code
         };
         var kind = diagnostic.SymbolKind switch

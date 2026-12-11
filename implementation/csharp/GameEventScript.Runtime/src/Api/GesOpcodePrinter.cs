@@ -13,7 +13,7 @@ internal static class GesOpcodePrinter
     internal static bool IsLazyStoreRead(GesBytecodeInstruction instruction)
         => instruction.OpCode is GesBytecodeOpCode.KeysOfStore or GesBytecodeOpCode.ValuesOfStore or GesBytecodeOpCode.EntriesOfStore
                or GesBytecodeOpCode.KeysOfParts or GesBytecodeOpCode.ValuesOfParts or GesBytecodeOpCode.EntriesOfParts &&
-           (instruction.UnitAndFlags & (byte)GesInstructionFlag.Iterate) != 0;
+           (instruction.Modifiers & (byte)GesInstructionFlag.Iterate) != 0;
 
     internal static bool IsResultSend(GesBytecodeOpCode opcode)
         => opcode is >= GesBytecodeOpCode.EmitInstant and <= GesBytecodeOpCode.PublishAfter or GesBytecodeOpCode.EmitNamed or GesBytecodeOpCode.PublishNamed
@@ -389,9 +389,9 @@ internal static class GesOpcodePrinter
             GesBytecodeOpCode.Last => [TargetRegister, OperandRegister],
             GesBytecodeOpCode.Single => [TargetRegister, OperandRegister],
             GesBytecodeOpCode.Cartesian => [TargetRegister, LeftRegister, RightRegister],
-            GesBytecodeOpCode.IteratorCreate => (instruction.UnitAndFlags >> 5) is 0 or 6 ? [TargetRegister, CollectionRegister] : [TargetRegister, SourceRegisterList],
-            GesBytecodeOpCode.IteratorCreateOrJump => (instruction.UnitAndFlags >> 5) is 0 or 6 ? [TargetRegister, CollectionRegister, JumpTarget] : [TargetRegister, SourceRegisterList, JumpTarget],
-            GesBytecodeOpCode.IteratorNext => instruction.UnitAndFlags == 0 ? [TargetRegister, IteratorRegister, JumpTarget] : [TargetRegisterList, IteratorRegister, JumpTarget],
+            GesBytecodeOpCode.IteratorCreate => (instruction.Modifiers >> 5) is 0 or 6 ? [TargetRegister, CollectionRegister] : [TargetRegister, SourceRegisterList],
+            GesBytecodeOpCode.IteratorCreateOrJump => (instruction.Modifiers >> 5) is 0 or 6 ? [TargetRegister, CollectionRegister, JumpTarget] : [TargetRegister, SourceRegisterList, JumpTarget],
+            GesBytecodeOpCode.IteratorNext => instruction.Modifiers == 0 ? [TargetRegister, IteratorRegister, JumpTarget] : [TargetRegisterList, IteratorRegister, JumpTarget],
             GesBytecodeOpCode.IteratorClose => [IteratorRegister],
 
             GesBytecodeOpCode.HasAny => [TargetRegister, SourceRegister],

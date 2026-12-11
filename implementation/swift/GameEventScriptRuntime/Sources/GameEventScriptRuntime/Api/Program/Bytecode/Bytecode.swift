@@ -111,7 +111,7 @@ public enum GesBytecodeOpCode: UInt8, Sendable, CaseIterable {
     case `cast` = 0x14
     /// Converts `X` to a custom/record type identified by `Y`.
     case `castCustom` = 0x15
-    /// Converts `X` to the numeric unit carried in `UnitAndFlags`. Units are not represented as declared type kinds.
+    /// Converts `X` to the numeric unit carried in `Modifiers`. Units are not represented as declared type kinds.
     case `castUnit` = 0x16
     /// Coerces `X` through the source-level `:Number` type, including explicit numeric text parsing; invalid text
     /// writes `nothing`. Integral values stay integer; otherwise the result is float.
@@ -120,7 +120,7 @@ public enum GesBytecodeOpCode: UInt8, Sendable, CaseIterable {
     case `checkType` = 0x18
     /// Writes whether `X` has the custom/record type identified by `Y`.
     case `checkCustomType` = 0x19
-    /// Writes whether `X` has the numeric unit carried in `UnitAndFlags`. Units are not represented as declared type
+    /// Writes whether `X` has the numeric unit carried in `Modifiers`. Units are not represented as declared type
     /// kinds.
     case `checkUnit` = 0x1A
     /// Writes whether `X` has a runtime numeric view. Numbers, percentages, booleans (`false` = `0`, `true` = `1`), and

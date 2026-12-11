@@ -481,7 +481,7 @@ internal sealed partial class GesBinaryBuilder
             foreach (var instruction in _instructions)
             {
                 hash.MixByte((byte)instruction.OpCode);
-                hash.MixByte(instruction.UnitAndFlags);
+                hash.MixByte(instruction.Modifiers);
                 hash.MixUShort(instruction.DestinationRegister);
                 hash.MixUShort((ushort)instruction.ImmediateX);
                 hash.MixUShort((ushort)instruction.ImmediateY);
@@ -645,7 +645,7 @@ internal sealed partial class GesBinaryBuilder
     private GesBytecodeInstruction EncodeInstruction(InstructionPlan plan, OperandResolver resolver)
     {
         // Every named operand field aliases one of the three words or a payload part; slots accept only their operand kinds.
-        var instruction = new GesBytecodeInstruction { OpCode = plan.OpCode, UnitAndFlags = GesBytecodeInstruction.EncodeUnitAndFlags(plan.Unit, plan.Flags) };
+        var instruction = new GesBytecodeInstruction { OpCode = plan.OpCode, Modifiers = GesBytecodeInstruction.EncodeModifiers(plan.Unit, plan.Flags) };
         if (plan.Destination.Kind != GesOperandKind.None) instruction.DestinationRegister = resolver.Resolve(plan.Destination, DestinationOperands, "Destination");
         if (plan.X.Kind != GesOperandKind.None) instruction.XRegister = resolver.Resolve(plan.X, XOperands, "X");
         if (plan.Y.Kind != GesOperandKind.None) instruction.YRegister = resolver.Resolve(plan.Y, YOperands, "Y");

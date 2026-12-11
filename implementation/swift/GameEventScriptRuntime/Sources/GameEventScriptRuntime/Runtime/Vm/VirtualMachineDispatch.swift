@@ -75,7 +75,7 @@ extension GesVirtualMachine {
                 case .castNumeric: GesCasts.number(value(x), sink: output(d))
                 case .checkType: setBoolean(d, GesCasts.check(value(x), GesBytecodeTypeKind(rawValue: instruction.word2)!))
                 case .move:
-                    if instruction.unitAndFlags & 0x40 != 0 { numericCopy(d, x) } else { move(d, x) }
+                    if instruction.modifiers & 0x40 != 0 { numericCopy(d, x) } else { move(d, x) }
                 case .memberAccess:
                     let key = text(instruction.word1)
                     // Map and Record fields are read in place; only the found entry is copied.
@@ -109,7 +109,7 @@ extension GesVirtualMachine {
                 case .default:
                     let value = self.value(x)
                     setValue(d, value.hasValue ? value : self.value(y))
-                case .iteratorNext where instruction.unitAndFlags & 32 != 0:
+                case .iteratorNext where instruction.modifiers & 32 != 0:
                     if executeIteratorNextComponents(instruction) { _ = runtimeBudget.loop() }
                 case .iteratorNext:
                     if let iterator = registers[frameStart + x].unretainedIntegerRangeIterator {
@@ -141,51 +141,51 @@ extension GesVirtualMachine {
                 case .lessOrEqual: executeLessOrEqual(frameStart + d, frameStart + x, frameStart + y)
                 case .greaterOrEqual: executeGreaterOrEqual(frameStart + d, frameStart + x, frameStart + y)
                 case .add:
-                    if instruction.unitAndFlags & 0x40 != 0 { executeAddNumeric(frameStart + d, frameStart + x, frameStart + y) } else { executeAdd(frameStart + d, frameStart + x, frameStart + y) }
+                    if instruction.modifiers & 0x40 != 0 { executeAddNumeric(frameStart + d, frameStart + x, frameStart + y) } else { executeAdd(frameStart + d, frameStart + x, frameStart + y) }
                 case .subtract:
-                    if instruction.unitAndFlags & 0x40 != 0 {
+                    if instruction.modifiers & 0x40 != 0 {
                         executeSubtractNumeric(frameStart + d, frameStart + x, frameStart + y)
                     } else {
                         executeSubtract(frameStart + d, frameStart + x, frameStart + y)
                     }
                 case .multiply:
-                    if instruction.unitAndFlags & 0x40 != 0 {
+                    if instruction.modifiers & 0x40 != 0 {
                         executeMultiplyNumeric(frameStart + d, frameStart + x, frameStart + y)
                     } else {
                         executeMultiply(frameStart + d, frameStart + x, frameStart + y)
                     }
                 case .divide:
-                    if instruction.unitAndFlags & 0x40 != 0 {
+                    if instruction.modifiers & 0x40 != 0 {
                         executeDivideNumeric(frameStart + d, frameStart + x, frameStart + y)
                     } else {
                         executeDivide(frameStart + d, frameStart + x, frameStart + y)
                     }
                 case .power:
-                    if instruction.unitAndFlags & 0x40 != 0 { executePowerNumeric(frameStart + d, frameStart + x, frameStart + y) } else { executePower(frameStart + d, frameStart + x, frameStart + y) }
+                    if instruction.modifiers & 0x40 != 0 { executePowerNumeric(frameStart + d, frameStart + x, frameStart + y) } else { executePower(frameStart + d, frameStart + x, frameStart + y) }
                 case .integerDivide:
-                    if instruction.unitAndFlags & 0x40 != 0 {
+                    if instruction.modifiers & 0x40 != 0 {
                         executeIntegerDivideNumeric(frameStart + d, frameStart + x, frameStart + y)
                     } else {
                         executeIntegerDivide(frameStart + d, frameStart + x, frameStart + y)
                     }
                 case .modulo:
-                    if instruction.unitAndFlags & 0x40 != 0 {
+                    if instruction.modifiers & 0x40 != 0 {
                         executeModuloNumeric(frameStart + d, frameStart + x, frameStart + y)
                     } else {
                         executeModulo(frameStart + d, frameStart + x, frameStart + y)
                     }
                 case .remainder:
-                    if instruction.unitAndFlags & 0x40 != 0 {
+                    if instruction.modifiers & 0x40 != 0 {
                         executeRemainderNumeric(frameStart + d, frameStart + x, frameStart + y)
                     } else {
                         executeRemainder(frameStart + d, frameStart + x, frameStart + y)
                     }
-                case .min: if instruction.unitAndFlags & 0x40 != 0 { executeMinNumeric(d, x, y) } else { executeMin(d, x, y) }
-                case .max: if instruction.unitAndFlags & 0x40 != 0 { executeMaxNumeric(d, x, y) } else { executeMax(d, x, y) }
-                case .negate: if instruction.unitAndFlags & 0x40 != 0 { executeNegateNumeric(frameStart + d, frameStart + x) } else { executeNegate(frameStart + d, frameStart + x) }
-                case .abs: if instruction.unitAndFlags & 0x40 != 0 { executeAbsNumeric(frameStart + d, frameStart + x) } else { executeAbs(frameStart + d, frameStart + x) }
+                case .min: if instruction.modifiers & 0x40 != 0 { executeMinNumeric(d, x, y) } else { executeMin(d, x, y) }
+                case .max: if instruction.modifiers & 0x40 != 0 { executeMaxNumeric(d, x, y) } else { executeMax(d, x, y) }
+                case .negate: if instruction.modifiers & 0x40 != 0 { executeNegateNumeric(frameStart + d, frameStart + x) } else { executeNegate(frameStart + d, frameStart + x) }
+                case .abs: if instruction.modifiers & 0x40 != 0 { executeAbsNumeric(frameStart + d, frameStart + x) } else { executeAbs(frameStart + d, frameStart + x) }
                 case .clamp:
-                    if instruction.unitAndFlags & 0x40 != 0 {
+                    if instruction.modifiers & 0x40 != 0 {
                         executeClampNumeric(frameStart + d, frameStart + x, frameStart + y, frameStart + Int(instruction.a))
                     } else {
                         executeClamp(frameStart + d, frameStart + x, frameStart + y, frameStart + Int(instruction.a))
@@ -259,7 +259,7 @@ extension GesVirtualMachine {
                 setNothing(d)
             }
         case .splitText: GesTextSplit.split(value(x), value(y), whitespace: instruction.a == 1, sink: output(d))
-        case .parseLiteral: try GesLiteralParser.evaluate(value(x), strict: instruction.unitAndFlags & 64 != 0, context: context, state: self, destination: d)
+        case .parseLiteral: try GesLiteralParser.evaluate(value(x), strict: instruction.modifiers & 64 != 0, context: context, state: self, destination: d)
         case .checkCustomType:
             let type = text(instruction.word2)
             setBoolean(d, type.utf8.count > 1 && type.utf8.first == UInt8(ascii: "@") ? isHandleType(value(x), type) : value(x).customTypeName == type)
@@ -274,13 +274,13 @@ extension GesVirtualMachine {
         case .storeBytes: executeStoreBytes(instruction)
         case .transactionDefaults: executeTransactionDefaults(instruction)
         case .countStore: try executeCountStore(d, text(instruction.word2))
-        case .keysOfStore: try executeKeysOfStore(d, text(instruction.word2), instruction.unitAndFlags)
-        case .valuesOfStore: try executeValuesOfStore(d, text(instruction.word2), instruction.unitAndFlags)
-        case .entriesOfStore: try executeEntriesOfStore(d, text(instruction.word2), instruction.unitAndFlags)
+        case .keysOfStore: try executeKeysOfStore(d, text(instruction.word2), instruction.modifiers)
+        case .valuesOfStore: try executeValuesOfStore(d, text(instruction.word2), instruction.modifiers)
+        case .entriesOfStore: try executeEntriesOfStore(d, text(instruction.word2), instruction.modifiers)
         case .countParts: try executeCountParts(d, text(instruction.word2), value(x))
-        case .keysOfParts: try executeKeysOfParts(d, text(instruction.word2), value(x), instruction.unitAndFlags)
-        case .valuesOfParts: try executeValuesOfParts(d, text(instruction.word2), value(x), instruction.unitAndFlags)
-        case .entriesOfParts: try executeEntriesOfParts(d, text(instruction.word2), value(x), instruction.unitAndFlags)
+        case .keysOfParts: try executeKeysOfParts(d, text(instruction.word2), value(x), instruction.modifiers)
+        case .valuesOfParts: try executeValuesOfParts(d, text(instruction.word2), value(x), instruction.modifiers)
+        case .entriesOfParts: try executeEntriesOfParts(d, text(instruction.word2), value(x), instruction.modifiers)
         case .checkUnit:
             let value = self.value(x)
             setBoolean(d, ((value.kind == .integer || value.kind == .float) || value.spatialValue != nil) && value.unit == instruction.decodedUnit)

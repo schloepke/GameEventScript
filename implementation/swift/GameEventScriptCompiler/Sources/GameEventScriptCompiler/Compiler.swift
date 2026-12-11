@@ -83,7 +83,7 @@ final class GesRoutine {
     @discardableResult func emit(_ op: GesBytecodeOpCode, _ d: Int = 0, _ x: Int = 0, _ y: Int = 0, payload: UInt64 = 0, flags: UInt8 = 0) -> Int {
         let instruction = GesBytecodeInstruction(
             opcode: op,
-            unitAndFlags: flags,
+            modifiers: flags,
             word0: UInt16(truncatingIfNeeded: d),
             word1: UInt16(truncatingIfNeeded: x),
             word2: UInt16(truncatingIfNeeded: y),
@@ -115,7 +115,7 @@ final class GesRoutine {
     func patch(_ item: Int, label: Int) {
         guard case .instruction(let old, let location) = items[item] else { preconditionFailure("Only instructions jump.") }
         items[item] = .instruction(
-            .init(opcode: old.opcode, unitAndFlags: old.unitAndFlags, word0: old.word0, word1: old.word1, word2: UInt16(truncatingIfNeeded: label), payload: old.payload),
+            .init(opcode: old.opcode, modifiers: old.modifiers, word0: old.word0, word1: old.word1, word2: UInt16(truncatingIfNeeded: label), payload: old.payload),
             location: location
         )
     }

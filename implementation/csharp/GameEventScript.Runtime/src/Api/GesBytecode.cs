@@ -64,8 +64,8 @@ public enum GesBinaryBindKind : byte
 }
 
 /// <summary>
-/// Instruction flags stored in bits 5 to 7 of <see cref="GesBytecodeInstruction.UnitAndFlags"/>. Their meaning is
-/// opcode-specific, so several flags share a bit.
+/// Instruction flags stored in <see cref="GesBytecodeInstruction.Modifiers"/>. Each opcode defines its own flags, so
+/// several flags share a bit.
 /// </summary>
 [Flags]
 internal enum GesInstructionFlag : byte
@@ -397,17 +397,18 @@ public enum GesBytecodeSeriesKind : ushort
 [StructLayout(LayoutKind.Sequential, Size = 16)]
 public struct GesBytecodeInstruction
 {
-    private const byte UnitMask = 0x1F;
-    private const byte InstructionFlagMask = 0xE0;
+    /// <summary>The unit field of the opcodes that carry a unit: bits 0 to 4 of <see cref="Modifiers"/>.</summary>
+    internal const byte UnitFieldMask = 0x1F;
 
     /// <summary>
     /// The operation, which determines how the operands are interpreted.
     /// </summary>
     public GesBytecodeOpCode OpCode;
     /// <summary>
-    /// The quantity unit ID in bits 0 to 4 and opcode-specific instruction flags in bits 5 to 7.
+    /// The opcode-defined modifiers: each opcode defines which flags, mode fields or unit field this byte holds, and
+    /// every bit it does not define is zero (specs/Bytecode.md#modifiers).
     /// </summary>
-    public byte UnitAndFlags;
+    public byte Modifiers;
     private ushort _word0;
     private ushort _word1;
     private ushort _word2;
@@ -537,36 +538,22 @@ public struct GesBytecodeInstruction
         set => Payload = unchecked((ulong)BitConverter.DoubleToInt64Bits(value));
     }
 
-    internal GesQuantityUnit Unit => DecodeUnit(UnitAndFlags);
+    internal GesQuantityUnit Unit => DecodeUnit(Modifiers);
 
-    internal GesInstructionFlag InstructionFlags => DecodeInstructionFlags(UnitAndFlags);
+    internal GesInstructionFlag InstructionFlags => (GesInstructionFlag)Modifiers;
 
     internal bool HasInstructionFlag(GesInstructionFlag flag)
-        => HasInstructionFlag(UnitAndFlags, flag);
+        => (Modifiers & (byte)flag) != 0;
 
-    internal void AddInstructionFlag(GesInstructionFlag flag)
-        => UnitAndFlags = WithInstructionFlag(UnitAndFlags, flag);
+    internal static byte EncodeModifiers(GesQuantityUnit? unit, GesInstructionFlag flags = GesInstructionFlag.None)
+        => EncodeModifiers(unit.ToStoredUnit(), flags);
 
-    internal static byte EncodeUnitAndFlags(GesQuantityUnit? unit, GesInstructionFlag flags = GesInstructionFlag.None)
-        => EncodeUnitAndFlags(unit.ToStoredUnit(), flags);
+    // Only the unit opcodes carry a unit and none of them a flag, so the two never share bits (specs/Bytecode.md#modifiers).
+    internal static byte EncodeModifiers(GesQuantityUnit unit, GesInstructionFlag flags = GesInstructionFlag.None)
+        => (byte)(((byte)unit.ToStoredUnit() & UnitFieldMask) | (byte)flags);
 
-    internal static byte EncodeUnitAndFlags(GesQuantityUnit unit, GesInstructionFlag flags = GesInstructionFlag.None)
-        => (byte)(((byte)unit.ToStoredUnit() & UnitMask) | ((byte)flags & InstructionFlagMask));
-
-    internal static GesQuantityUnit DecodeUnit(byte unitAndFlags)
-        => ((GesQuantityUnit)(unitAndFlags & UnitMask)).ToStoredUnit();
-
-    internal static GesInstructionFlag DecodeInstructionFlags(byte unitAndFlags)
-        => (GesInstructionFlag)(unitAndFlags & InstructionFlagMask);
-
-    internal static bool HasInstructionFlag(byte unitAndFlags, GesInstructionFlag flag)
-        => (unitAndFlags & (byte)flag) != 0;
-
-    internal static byte WithInstructionFlag(byte unitAndFlags, GesInstructionFlag flag)
-        => (byte)(unitAndFlags | ((byte)flag & InstructionFlagMask));
-
-    internal static byte WithoutInstructionFlags(byte unitAndFlags)
-        => (byte)(unitAndFlags & UnitMask);
+    internal static GesQuantityUnit DecodeUnit(byte modifiers)
+        => ((GesQuantityUnit)(modifiers & UnitFieldMask)).ToStoredUnit();
 }
 
 /// <summary>
@@ -677,7 +664,7 @@ public enum GesBytecodeOpCode : byte
     /// </summary>
     CastCustom = 0x15,
     /// <summary>
-    /// Converts <c>X</c> to the numeric unit carried in <c>UnitAndFlags</c>. Units are not represented as declared type
+    /// Converts <c>X</c> to the numeric unit carried in <c>Modifiers</c>. Units are not represented as declared type
     /// kinds.
     /// </summary>
     CastUnit = 0x16,
@@ -696,7 +683,7 @@ public enum GesBytecodeOpCode : byte
     /// </summary>
     CheckCustomType = 0x19,
     /// <summary>
-    /// Writes whether <c>X</c> has the numeric unit carried in <c>UnitAndFlags</c>. Units are not represented as
+    /// Writes whether <c>X</c> has the numeric unit carried in <c>Modifiers</c>. Units are not represented as
     /// declared type kinds.
     /// </summary>
     CheckUnit = 0x1A,

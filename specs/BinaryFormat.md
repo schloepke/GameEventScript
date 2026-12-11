@@ -270,7 +270,7 @@ CodeSegment:
 InstructionCount u32
 repeat InstructionCount:
     OpCode       u8
-    UnitAndFlags u8
+    Modifiers    u8
     Word0        u16
     Word1        u16
     Word2        u16

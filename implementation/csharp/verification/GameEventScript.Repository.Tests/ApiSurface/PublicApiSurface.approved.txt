@@ -192,7 +192,7 @@ sealed class GameEventScript.Api.GesBuildMetadataSegment
   property System.String CompilerVersion { get }
 struct GameEventScript.Api.GesBytecodeInstruction
   field GameEventScript.Api.GesBytecodeOpCode OpCode
-  field System.Byte UnitAndFlags
+  field System.Byte Modifiers
   field System.UInt64 Payload
   property GameEventScript.Api.GesBytecodeTypeKind TypeKind { get set }
   property System.Double F64 { get set }

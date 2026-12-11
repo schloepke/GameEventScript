@@ -217,10 +217,10 @@ enum GesProgramValidator {
         let entryEvent = condition <= GesWatchCondition.removal.rawValue
         let bound = Int(word >> GesWatchWord.boundShift)
         if condition > GesWatchCondition.result.rawValue || word & 0x00c0 != 0 || !named && i.c != 0 { return false }
-        if i.unitAndFlags & 0x20 != 0 && (!entryEvent || !named) { return false }
+        if i.modifiers & 0x20 != 0 && (!entryEvent || !named) { return false }
         if word & GesWatchWord.store != 0 && !entryEvent { return false }
         if bound == 0 { return true }
-        return entryEvent && i.unitAndFlags & 0x80 == 0 && Int(i.word2) < p.uint16IndexLists.count && bound <= p.uint16IndexLists[Int(i.word2)].count
+        return entryEvent && i.modifiers & 0x80 == 0 && Int(i.word2) < p.uint16IndexLists.count && bound <= p.uint16IndexLists[Int(i.word2)].count
     }
 
     static func failure(_ code: GesProgramFormatErrorCode, _ section: UInt16? = nil, _ entry: Int? = nil) -> GesProgramFormatError { .init(code, sectionType: section, entryIndex: entry) }
@@ -235,39 +235,38 @@ enum GesProgramValidator {
         _ validatedLists: inout [Int: Set<UInt16>?],
         _ validatedNames: inout Set<Int>
     ) throws {
+        if !validModifiers(i) { throw failure(.invalidOperand, 16, index) }
         if i.opcode.isResultSend {
             let watch = i.opcode.isWatchSend
-            if i.unitAndFlags & (i.opcode.isNamedSend || watch ? 0x1f : 0x3f) != 0 || !i.opcode.isNamedSend && !watch && i.c != 0 || !watch && i.d != 0 || i.unitAndFlags & 0x40 == 0 && i.a != 0
-                || i.unitAndFlags & 0x80 != 0 && i.word2 != 0 || (i.opcode == .emitInstant || i.opcode == .publishInstant) && i.b != 0 || watch && !validWatchOperands(p, i)
+            if !i.opcode.isNamedSend && !watch && i.c != 0 || !watch && i.d != 0 || i.modifiers & 0x40 == 0 && i.a != 0
+                || i.modifiers & 0x80 != 0 && i.word2 != 0 || (i.opcode == .emitInstant || i.opcode == .publishInstant) && i.b != 0 || watch && !validWatchOperands(p, i)
             {
                 throw failure(.invalidOperand, 16, index)
             }
         } else if [.iteratorCreate, .iteratorCreateOrJump].contains(i.opcode) {
-            if i.unitAndFlags & 31 != 0 || i.unitAndFlags >> 5 > 6 || i.payload != 0 || i.opcode == .iteratorCreate && i.word2 != 0 { throw failure(.invalidOperand, 16, index) }
+            if i.payload != 0 || i.opcode == .iteratorCreate && i.word2 != 0 { throw failure(.invalidOperand, 16, index) }
         } else if i.opcode == .iteratorNext {
-            if i.unitAndFlags & ~UInt8(32) != 0 || i.payload != 0 { throw failure(.invalidOperand, 16, index) }
+            if i.payload != 0 { throw failure(.invalidOperand, 16, index) }
         } else if [.move, .add, .subtract, .multiply, .divide, .power, .integerDivide, .modulo, .remainder, .min, .max, .negate, .abs, .clamp].contains(i.opcode) {
-            if i.unitAndFlags & ~UInt8(64) != 0 || (i.opcode == .clamp ? i.payload & ~UInt64(0xffff) != 0 : i.payload != 0) { throw failure(.invalidOperand, 16, index) }
+            if i.opcode == .clamp ? i.payload & ~UInt64(0xffff) != 0 : i.payload != 0 { throw failure(.invalidOperand, 16, index) }
         } else if i.opcode.isTransaction {
-            if i.unitAndFlags & ~transactionFlags(i.opcode) != 0 || !validTransactionOperands(i) { throw failure(.invalidOperand, 16, index) }
+            if !validTransactionOperands(i) { throw failure(.invalidOperand, 16, index) }
         } else if i.opcode == .parseLiteral {
-            if i.unitAndFlags & ~UInt8(64) != 0 || i.word2 != 0 || i.payload != 0 { throw failure(.invalidOperand, 16, index) }
-        } else if GesQuantityUnit(unitID: i.unitAndFlags & 0x1f) == nil || i.unitAndFlags & (i.opcode == .countStore || i.opcode == .countParts ? 0xe0 : 0xc0) != 0 {
+            if i.word2 != 0 || i.payload != 0 { throw failure(.invalidOperand, 16, index) }
+        }
+        if i.opcode == .cartesian && i.payload != 0 { throw failure(.invalidOperand, 16, index) }
+        if (i.opcode == .subscribe || i.opcode == .unsubscribe) && (i.a != 2 && i.word2 != 0 || i.b != 0 || i.c != 0 || i.d != 0 || i.a > 2) {
             throw failure(.invalidOperand, 16, index)
         }
-        if i.opcode == .cartesian && (i.unitAndFlags != 0 || i.payload != 0) { throw failure(.invalidOperand, 16, index) }
-        if (i.opcode == .subscribe || i.opcode == .unsubscribe) && (i.unitAndFlags != 0 || i.a != 2 && i.word2 != 0 || i.b != 0 || i.c != 0 || i.d != 0 || i.a > 2) {
-            throw failure(.invalidOperand, 16, index)
-        }
-        if i.opcode == .cancelTimers && (i.unitAndFlags != 0 || i.word2 != 0 || i.b != 0 || i.c != 0 || i.d != 0 || i.a > 2 || i.a != 0 && i.word1 != 0) { throw failure(.invalidOperand, 16, index) }
+        if i.opcode == .cancelTimers && (i.word2 != 0 || i.b != 0 || i.c != 0 || i.d != 0 || i.a > 2 || i.a != 0 && i.word1 != 0) { throw failure(.invalidOperand, 16, index) }
         // A repeated keyed block continues at its own commit, which lies after the begin.
-        if i.opcode == .transactionBegin && i.unitAndFlags & 0x40 != 0
+        if i.opcode == .transactionBegin && i.modifiers & 0x40 != 0
             && (Int(i.word2) <= index || Int(i.word2) >= p.code.count || p.code[Int(i.word2)].opcode != .transactionCommit)
         {
             throw failure(.invalidOperand, 16, index)
         }
         if [.createVector, .createPoint].contains(i.opcode) && !(0...3).contains(i.signedWord1) { throw failure(.invalidOperand, 16, index) }
-        if [.constructData, .splitText].contains(i.opcode) && (i.unitAndFlags != 0 || i.b != 0 || i.c != 0 || i.d != 0 || i.opcode == .splitText && (i.a > 1 || i.a == 1 && i.word2 != 0)) { throw failure(.invalidOperand, 16, index) }
+        if [.constructData, .splitText].contains(i.opcode) && (i.b != 0 || i.c != 0 || i.d != 0 || i.opcode == .splitText && (i.a > 1 || i.a == 1 && i.word2 != 0)) { throw failure(.invalidOperand, 16, index) }
         for (position, operand) in i.operands.enumerated() {
             if operand.isRegister {
                 if i.register(operand, position) == .max { throw failure(.invalidOperand, 16, index) }
@@ -372,26 +371,52 @@ enum GesProgramValidator {
         }
     }
 
-    // The flags each transaction opcode accepts.
-    private static func transactionFlags(_ opcode: GesBytecodeOpCode) -> UInt8 {
-        switch opcode {
-        case .transactionArithmetic, .transactionCommit, .makeHandle: 0x20
-        case .transactionBegin, .transactionStore: 0x60
-        default: 0
+    // The bits each opcode defines in its Modifiers byte (specs/Bytecode.md#modifiers); every other bit must be zero.
+    private static let modifierMasks: [UInt8] = {
+        var masks = [UInt8](repeating: 0, count: 256)
+
+        func set(_ mask: UInt8, _ opcodes: [GesBytecodeOpCode]) {
+            for opcode in opcodes { masks[Int(opcode.rawValue)] = mask }
         }
+
+        set(GesBytecodeInstruction.unitFieldMask, [.loadInteger, .loadFloat, .stageInteger, .stageFloat, .castUnit, .checkUnit])
+        set(0x20, [.call, .callExternal])  // NormalizeResultAsPredicate
+        set(0x40, [.move, .add, .subtract, .multiply, .divide, .power, .integerDivide, .modulo, .remainder, .min, .max, .negate, .abs, .clamp])  // Numeric
+        set(0x40, [.parseLiteral])  // Strict
+        set(0x20, [.keysOfStore, .valuesOfStore, .entriesOfStore, .keysOfParts, .valuesOfParts, .entriesOfParts])  // Iterate
+        set(iteratorModeMask, [.iteratorCreate, .iteratorCreateOrJump])
+        set(0x20, [.iteratorNext])  // Components
+        set(0xc0, [.emitInstant, .emitAfter, .publishInstant, .publishAfter])  // WithTags, Indirect
+        set(0xe0, [.emitNamed, .publishNamed, .emitOn, .publishOn])  // Repeat, WithTags, Indirect
+        set(0x60, [.transactionBegin])  // Overwrite, Keyed
+        set(0x60, [.transactionStore])  // Element, CheckedCast
+        set(0x20, [.transactionArithmetic, .makeHandle])  // Element
+        set(0x20, [.transactionCommit])  // WithHandle
+        return masks
+    }()
+
+    // The iterator creation mode field (bits 5...7, modes 0...6).
+    private static let iteratorModeMask: UInt8 = 0xe0
+
+    // Only defined bits are set, a unit field holds a defined UnitId and an iterator mode field one of the modes 0...6.
+    private static func validModifiers(_ i: GesBytecodeInstruction) -> Bool {
+        let mask = modifierMasks[Int(i.opcode.rawValue)]
+        if i.modifiers & ~mask != 0 { return false }
+        if mask == GesBytecodeInstruction.unitFieldMask { return GesQuantityUnit(unitID: i.modifiers) != nil }
+        return mask != iteratorModeMask || i.modifiers != iteratorModeMask
     }
 
     // The words a transaction instruction leaves unused are zero, its verb and reason are known and an element names a field.
     private static func validTransactionOperands(_ i: GesBytecodeInstruction) -> Bool {
-        let element = i.unitAndFlags & 0x20 != 0
+        let element = i.modifiers & 0x20 != 0
         switch i.opcode {
         case .transactionBegin:
             // A keyed begin reads its key from X and jumps to its commit at Y on a repeat.
-            return i.word0 == 0 && i.payload == 0 && (i.unitAndFlags & 0x40 != 0 || i.word1 == 0 && i.word2 == 0)
+            return i.word0 == 0 && i.payload == 0 && (i.modifiers & 0x40 != 0 || i.word1 == 0 && i.word2 == 0)
         case .transactionArithmetic:
             return i.word0 == 0 && i.c != .max && (element || i.b == 0) && i.d <= GesTransactionOperator.lower.rawValue
         case .transactionStore:
-            let checkedCast = i.unitAndFlags & 0x40 != 0
+            let checkedCast = i.modifiers & 0x40 != 0
             return i.word0 == 0 && (element ? i.c != .max : i.b == 0) && (checkedCast || i.d == 0)
         case .transactionVerb:
             if i.word0 != 0 || i.b != 0 && i.d != GesTransactionVerbKind.append.rawValue { return false }
@@ -436,17 +461,17 @@ extension GesOperand {
 extension GesBytecodeInstruction {
     var operands: [GesOperand] {
         // Normal iterators reuse the fixed operand table instead of allocating a dynamic list.
-        if (opcode == .iteratorCreate || opcode == .iteratorCreateOrJump) && unitAndFlags == 0 { return opcode.operands }
+        if (opcode == .iteratorCreate || opcode == .iteratorCreateOrJump) && modifiers == 0 { return opcode.operands }
         if [.iteratorCreate, .iteratorCreateOrJump].contains(opcode) {
-            let mode = unitAndFlags >> 5
+            let mode = modifiers >> 5
             let source: GesOperand = mode == 0 || mode == 6 ? .collectionRegister : .sourceRegisterList
             return opcode == .iteratorCreate ? [.targetRegister, source] : [.targetRegister, source, .jumpTarget]
         }
-        if opcode == .iteratorNext && unitAndFlags & 32 != 0 { return [.targetRegisterList, .iteratorRegister, .jumpTarget] }
+        if opcode == .iteratorNext && modifiers & 32 != 0 { return [.targetRegisterList, .iteratorRegister, .jumpTarget] }
         if opcode.isResultSend {
             var result: [GesOperand] = [.targetRegister]
-            result += unitAndFlags & 0x80 != 0 ? [.messageRegister] : [.outboundMessage, .argumentRegisterList]
-            if unitAndFlags & 0x40 != 0 { result.append(.tagRegisterList) }
+            result += modifiers & 0x80 != 0 ? [.messageRegister] : [.outboundMessage, .argumentRegisterList]
+            if modifiers & 0x40 != 0 { result.append(.tagRegisterList) }
             if opcode == .emitAfter || opcode == .publishAfter { result.append(.auxBRegister) }
             if opcode.isNamedSend { result += [.auxBRegister, .auxCRegister] }
             if opcode.isWatchSend {
@@ -468,13 +493,13 @@ extension GesBytecodeInstruction {
 
     // The flag- and verb-dependent transaction layouts (C# `GesOpcodePrinter`).
     private var transactionOperands: [GesOperand] {
-        let element = unitAndFlags & 0x20 != 0
+        let element = modifiers & 0x20 != 0
         switch opcode {
         case .transactionArithmetic: return element ? opcode.operands + [.auxBRegister] : opcode.operands
         case .transactionStore:
             var result = opcode.operands
             if element { result.append(.auxBRegister) }
-            if unitAndFlags & 0x40 != 0 { result.append(.auxDRegister) }
+            if modifiers & 0x40 != 0 { result.append(.auxDRegister) }
             return result
         case .transactionVerb:
             switch GesTransactionVerbKind(rawValue: d) {
@@ -484,7 +509,7 @@ extension GesBytecodeInstruction {
             case .removeStore: return [.verbKind, .storeName]
             default: return opcode.operands
             }
-        case .transactionBegin: return unitAndFlags & 0x40 != 0 ? [.sourceRegister, .jumpTarget] : []
+        case .transactionBegin: return modifiers & 0x40 != 0 ? [.sourceRegister, .jumpTarget] : []
         case .transactionCommit: return element ? [.targetRegister] : []
         case .makeHandle: return element ? opcode.operands + [.auxARegister] : opcode.operands
         default: return opcode.operands

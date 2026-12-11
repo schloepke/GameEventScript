@@ -84,7 +84,7 @@ def main():
     validator = (SWIFT / "Api/Program/Validation/ProgramValidator.swift").read_text()
     if re.sub(r"\s+", "", "if opcode == .cancelTimers && a == 0 { return [.targetRegister, .sourceRegister, .countImmediate] }") not in re.sub(r"\s+", "", validator):
         raise RuntimeError("Swift dynamic CancelTimers operands changed")
-    if re.sub(r"\s+", "", "case .transactionBegin: return unitAndFlags & 0x40 != 0 ? [.sourceRegister, .jumpTarget] : []") not in re.sub(r"\s+", "", validator):
+    if re.sub(r"\s+", "", "case .transactionBegin: return modifiers & 0x40 != 0 ? [.sourceRegister, .jumpTarget] : []") not in re.sub(r"\s+", "", validator):
         raise RuntimeError("Swift dynamic TransactionBegin operands changed")
     for required in ("case .hasPattern, .takePattern: [.targetRegister, .iteratorRegister, .patternKind]",):
         if re.sub(r"\s+", "", required) not in re.sub(r"\s+", "", operands):
@@ -116,8 +116,8 @@ def main():
             raise RuntimeError("Changed named-send operands")
     for required in (
         "var result: [GesOperand] = [.targetRegister]",
-        "result += unitAndFlags & 0x80 != 0 ? [.messageRegister] : [.outboundMessage, .argumentRegisterList]",
-        "if unitAndFlags & 0x40 != 0 { result.append(.tagRegisterList) }",
+        "result += modifiers & 0x80 != 0 ? [.messageRegister] : [.outboundMessage, .argumentRegisterList]",
+        "if modifiers & 0x40 != 0 { result.append(.tagRegisterList) }",
         "if opcode == .emitAfter || opcode == .publishAfter { result.append(.auxBRegister) }",
         "if opcode.isNamedSend { result += [.auxBRegister, .auxCRegister] }",
     ):

@@ -105,7 +105,7 @@ enum GesProgramWriter {
         try out.length(p.code.count)
         for instruction in p.code {
             try out.u8(instruction.opcode.rawValue)
-            try out.u8(instruction.unitAndFlags)
+            try out.u8(instruction.modifiers)
             try out.u16(instruction.word0)
             try out.u16(instruction.word1)
             try out.u16(instruction.word2)

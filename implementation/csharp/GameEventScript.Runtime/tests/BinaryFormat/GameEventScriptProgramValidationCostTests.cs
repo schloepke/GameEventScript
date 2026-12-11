@@ -22,7 +22,7 @@ public sealed class GameEventScriptProgramValidationCostTests
             .WithDebugInfo(GesDebugInfoOptions.None)
             .Compile();
         var code = new List<GesBytecodeInstruction>(program.Code.Instructions);
-        var next = code.First(instruction => instruction.OpCode == GesBytecodeOpCode.IteratorNext && (instruction.UnitAndFlags & 0x20) != 0);
+        var next = code.First(instruction => instruction.OpCode == GesBytecodeOpCode.IteratorNext && (instruction.Modifiers & 0x20) != 0);
         var slices = new List<GesUInt16IndexListSegment.SliceEntry>(program.UInt16IndexLists.Slices);
         var data = new List<ushort>(program.UInt16IndexLists.Data);
         var start = data.Count;

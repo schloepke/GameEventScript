@@ -343,7 +343,7 @@ extension GesBinaryBuilder {
             let instruction = code[address]
             if (instruction.opcode == .memberAccess || instruction.opcode == .castCustom || instruction.opcode.isStoreReadOpcode) && instruction.payload != 0 {
                 for name in handleStateReads[Int(instruction.payload) - 1] where firstReads[name] == nil { firstReads[name] = UInt16(address) }
-                code[address] = .init(opcode: instruction.opcode, unitAndFlags: instruction.unitAndFlags, word0: instruction.word0, word1: instruction.word1, word2: instruction.word2, payload: 0)
+                code[address] = .init(opcode: instruction.opcode, modifiers: instruction.modifiers, word0: instruction.word0, word1: instruction.word1, word2: instruction.word2, payload: 0)
             }
         }
         return handleTypes.keys.sorted(by: GesBinaryBuilder.ordinal).map { name in

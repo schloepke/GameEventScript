@@ -173,30 +173,30 @@ private final class GesProgramDump {
             let parts = i.operands
             let operands = parts.enumerated().map { operand(i, $0.element, $0.offset, address) }.filter { !$0.isEmpty }
             if !operands.isEmpty { output += " " + operands.joined(separator: ", ") }
-            if [.iteratorCreate, .iteratorCreateOrJump].contains(i.opcode), i.unitAndFlags >> 5 != 0 {
-                output += " mode=" + ["Normal", "Union", "Intersect", "Difference", "Lockstep", "Cartesian", "Entries"][Int(i.unitAndFlags >> 5)]
-            } else if [.move, .add, .subtract, .multiply, .divide, .power, .integerDivide, .modulo, .remainder, .min, .max, .negate, .abs, .clamp].contains(i.opcode), i.unitAndFlags & 64 != 0 {
+            if [.iteratorCreate, .iteratorCreateOrJump].contains(i.opcode), i.modifiers >> 5 != 0 {
+                output += " mode=" + ["Normal", "Union", "Intersect", "Difference", "Lockstep", "Cartesian", "Entries"][Int(i.modifiers >> 5)]
+            } else if [.move, .add, .subtract, .multiply, .divide, .power, .integerDivide, .modulo, .remainder, .min, .max, .negate, .abs, .clamp].contains(i.opcode), i.modifiers & 64 != 0 {
                 output += " mode=Numeric"
             } else if i.opcode == .parseLiteral {
-                if i.unitAndFlags & 64 != 0 { output += " mode=Strict" }
-            } else if i.opcode == .iteratorNext && i.unitAndFlags & 32 != 0 {
+                if i.modifiers & 64 != 0 { output += " mode=Strict" }
+            } else if i.opcode == .iteratorNext && i.modifiers & 32 != 0 {
                 output += " output=Components"
             } else if i.isLazyStoreRead {
                 output += " flags=Iterate"
             } else if i.opcode.isTransaction {
                 var flags: [String] = []
-                if i.unitAndFlags & 0x20 != 0 { flags.append(i.opcode == .transactionBegin ? "Overwrite" : i.opcode == .transactionCommit ? "WithHandle" : "Element") }
-                if i.unitAndFlags & 0x40 != 0 { flags.append(i.opcode == .transactionBegin ? "Keyed" : "CheckedCast") }
+                if i.modifiers & 0x20 != 0 { flags.append(i.opcode == .transactionBegin ? "Overwrite" : i.opcode == .transactionCommit ? "WithHandle" : "Element") }
+                if i.modifiers & 0x40 != 0 { flags.append(i.opcode == .transactionBegin ? "Keyed" : "CheckedCast") }
                 if !flags.isEmpty { output += " flags=" + flags.joined(separator: ", ") }
             } else {
                 var flags: [String] = []
                 if i.opcode.isResultSend {
-                    if i.unitAndFlags & 0x20 != 0 { flags.append("Repeat") }
+                    if i.modifiers & 0x20 != 0 { flags.append("Repeat") }
                 } else if i.normalizeResultAsPredicate {
                     flags.append("NormalizeResultAsPredicate")
                 }
-                if i.unitAndFlags & 0x40 != 0 { flags.append("WithTags") }
-                if i.unitAndFlags & 0x80 != 0 { flags.append("Indirect") }
+                if i.modifiers & 0x40 != 0 { flags.append("WithTags") }
+                if i.modifiers & 0x80 != 0 { flags.append("Indirect") }
                 if !flags.isEmpty { output += " flags=" + flags.joined(separator: ", ") }
             }
             let comments = parts.compactMap { comment(i, $0) }

@@ -125,7 +125,7 @@ extension GesBinaryBuilder {
             if let slots = fixed[Int(opcode.rawValue)] { return slots }
             // The remaining shapes also depend on the flags (iterator, send and transaction modes), on payload word a (split and
             // pattern modes) or on payload word d (transaction verbs and the Named bit of watch sends).
-            let key = Int(opcode.rawValue) << 32 | Int(instruction.unitAndFlags) << 16 | Int(opcode == .transactionVerb || opcode == .emitOn || opcode == .publishOn ? instruction.d : instruction.a)
+            let key = Int(opcode.rawValue) << 32 | Int(instruction.modifiers) << 16 | Int(opcode == .transactionVerb || opcode == .emitOn || opcode == .publishOn ? instruction.d : instruction.a)
             if let slots = cache[key] { return slots }
             let slots = OperandSlots(instruction)
             cache[key] = slots
@@ -141,7 +141,7 @@ extension GesBinaryBuilder {
         private static let fixed: [OperandSlots?] = {
             var table = [OperandSlots?](repeating: nil, count: 256)
             for opcode in GesBytecodeOpCode.allCases where !hasVariableShape(opcode) {
-                table[Int(opcode.rawValue)] = OperandSlots(.init(opcode: opcode, unitAndFlags: 0, word0: 0, word1: 0, word2: 0, payload: 0))
+                table[Int(opcode.rawValue)] = OperandSlots(.init(opcode: opcode, modifiers: 0, word0: 0, word1: 0, word2: 0, payload: 0))
             }
             return table
         }()
@@ -228,7 +228,7 @@ extension GesBinaryBuilder {
 extension GesBinaryBuilder {
     // Whether the instruction's word2 names a label: a branch, or a keyed TransactionBegin, which skips to its commit.
     static func isBranch(_ instruction: GesBytecodeInstruction) -> Bool {
-        isBranch(instruction.opcode) || instruction.opcode == .transactionBegin && instruction.unitAndFlags & GesCompiler.keyedFlag != 0
+        isBranch(instruction.opcode) || instruction.opcode == .transactionBegin && instruction.modifiers & GesCompiler.keyedFlag != 0
     }
 
     static func isBranch(_ opcode: GesBytecodeOpCode) -> Bool {

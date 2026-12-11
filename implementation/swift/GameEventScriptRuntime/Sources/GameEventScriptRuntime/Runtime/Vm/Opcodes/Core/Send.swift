@@ -20,7 +20,7 @@ extension GesVirtualMachine {
             setBoolean(Int(i.word0), false)
             return
         }
-        let repeats = i.unitAndFlags & 0x20 != 0
+        let repeats = i.modifiers & 0x20 != 0
         if repeats && micros == 0 {
             setBoolean(Int(i.word0), false)
             return
@@ -68,7 +68,7 @@ extension GesVirtualMachine {
         }
         let request = WatchRequest(
             condition: GesWatchCondition(rawValue: word & GesWatchWord.conditionMask)!,
-            every: i.unitAndFlags & 0x20 != 0,
+            every: i.modifiers & 0x20 != 0,
             name: name,
             key: key,
             typeName: typeName,
@@ -155,9 +155,9 @@ extension GesVirtualMachine {
 
     private func sendResolved(_ i: GesBytecodeInstruction, publish: Bool, _ c: GesContext, delay: Int64?, name: GesValue?, repeats: Bool, watch: WatchRequest? = nil) throws -> Bool {
         let message: GameEventScriptMessage?
-        if i.unitAndFlags & 0x80 != 0 { message = value(Int(i.word1)).messageValue } else { message = linked!.outbound[i.word1]?.makeMessage(values(i.word2)) }
+        if i.modifiers & 0x80 != 0 { message = value(Int(i.word1)).messageValue } else { message = linked!.outbound[i.word1]?.makeMessage(values(i.word2)) }
         guard var message else { return false }
-        if i.unitAndFlags & 0x40 != 0 {
+        if i.modifiers & 0x40 != 0 {
             guard let taggedMessage = try? Self.tagged(message, values(i.a)) else { return false }
             message = taggedMessage
         }

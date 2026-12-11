@@ -10,7 +10,7 @@ internal partial class GesVirtualMachine
 {
     private void ExecuteIteratorCreate(GesBytecodeInstruction instruction, GesRuntimeBudget budget)
     {
-        var mode = instruction.UnitAndFlags >> 5;
+        var mode = instruction.Modifiers >> 5;
         if (mode == 0)
         {
             CreateIterator(instruction.DestinationRegister, Register(instruction.XRegister));

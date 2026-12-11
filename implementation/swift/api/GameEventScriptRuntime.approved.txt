@@ -1380,7 +1380,7 @@ symbol {"access":"public","declaration":"init(name: String, typeName: String) th
 symbol {"access":"public","declaration":"init(name: String, typeName: String) throws","kind":"swift.init","path":"GameEventScriptRuntime.GesExternalTypeParameterDefinition.init(name:typeName:)"}
 symbol {"access":"public","declaration":"init(name: String? = nil, value: GesValue) throws","kind":"swift.init","path":"GameEventScriptRuntime.GesMessageArgument.init(name:value:)"}
 symbol {"access":"public","declaration":"init(name: String?, parameters: [String?] = []) throws","kind":"swift.init","path":"GameEventScriptRuntime.GesMessageSignature.init(name:parameters:)"}
-symbol {"access":"public","declaration":"init(opcode: GesBytecodeOpCode, unitAndFlags: UInt8 = 0, word0: UInt16 = 0, word1: UInt16 = 0, word2: UInt16 = 0, payload: UInt64 = 0)","kind":"swift.init","path":"GameEventScriptRuntime.GesBytecodeInstruction.init(opcode:unitAndFlags:word0:word1:word2:payload:)"}
+symbol {"access":"public","declaration":"init(opcode: GesBytecodeOpCode, modifiers: UInt8 = 0, word0: UInt16 = 0, word1: UInt16 = 0, word2: UInt16 = 0, payload: UInt64 = 0)","kind":"swift.init","path":"GameEventScriptRuntime.GesBytecodeInstruction.init(opcode:modifiers:word0:word1:word2:payload:)"}
 symbol {"access":"public","declaration":"init(parsing text: String) throws","kind":"swift.init","path":"GameEventScriptRuntime.GesDocument.init(parsing:)"}
 symbol {"access":"public","declaration":"init(parsing text: String) throws(GesApiError)","kind":"swift.init","path":"GameEventScriptRuntime.GesTypeReference.init(parsing:)"}
 symbol {"access":"public","declaration":"init(phase: GesDiagnosticPhase, code: String, message: String = \"\", symbol: String? = nil, symbolKind: GesDiagnosticSymbolKind = .unknown, sourceLocation: GesSourceLocation? = nil, programName: String? = nil, handlerName: String? = nil, technicalDetails: String? = nil)","kind":"swift.init","path":"GameEventScriptRuntime.GesDiagnostic.init(phase:code:message:symbol:symbolKind:sourceLocation:programName:handlerName:technicalDetails:)"}
@@ -1609,6 +1609,7 @@ symbol {"access":"public","declaration":"let metadata: GesProgramMetadataSegment
 symbol {"access":"public","declaration":"let min: GesPoint","kind":"swift.property","path":"GameEventScriptRuntime.GesBox.min"}
 symbol {"access":"public","declaration":"let minimum: Int64","kind":"swift.property","path":"GameEventScriptRuntime.GesHandleKey.minimum"}
 symbol {"access":"public","declaration":"let modelGroup: String?","kind":"swift.property","path":"GameEventScriptRuntime.GesSchema.modelGroup"}
+symbol {"access":"public","declaration":"let modifiers: UInt8","kind":"swift.property","path":"GameEventScriptRuntime.GesBytecodeInstruction.modifiers"}
 symbol {"access":"public","declaration":"let moduleName: String","kind":"swift.property","path":"GameEventScriptRuntime.GesProgramMetadataSegment.moduleName"}
 symbol {"access":"public","declaration":"let moduleName: String","kind":"swift.property","path":"GameEventScriptRuntime.GesSourceLocation.moduleName"}
 symbol {"access":"public","declaration":"let name: GesValue","kind":"swift.property","path":"GameEventScriptRuntime.GesTimerInfo.name"}
@@ -1791,7 +1792,6 @@ symbol {"access":"public","declaration":"let unit: GesQuantityUnit","kind":"swif
 symbol {"access":"public","declaration":"let unit: GesQuantityUnit","kind":"swift.property","path":"GameEventScriptRuntime.GesSchemaParameterInfo.unit"}
 symbol {"access":"public","declaration":"let unit: GesQuantityUnit","kind":"swift.property","path":"GameEventScriptRuntime.GesSchemaType.unit"}
 symbol {"access":"public","declaration":"let unit: GesQuantityUnit","kind":"swift.property","path":"GameEventScriptRuntime.GesTypeReference.unit"}
-symbol {"access":"public","declaration":"let unitAndFlags: UInt8","kind":"swift.property","path":"GameEventScriptRuntime.GesBytecodeInstruction.unitAndFlags"}
 symbol {"access":"public","declaration":"let upper: GesSchemaBound?","kind":"swift.property","path":"GameEventScriptRuntime.GesSchemaAxisInfo.upper"}
 symbol {"access":"public","declaration":"let upper: GesSchemaBound?","kind":"swift.property","path":"GameEventScriptRuntime.GesSchemaType.upper"}
 symbol {"access":"public","declaration":"let utf8Content: [UInt8]","kind":"swift.property","path":"GameEventScriptRuntime.GesSourceArchiveEntry.utf8Content"}

@@ -193,7 +193,7 @@ enum GesProgramReader {
         for index in 0..<instructionCount {
             let raw = try codeReader.u8()
             guard let opcode = GesBytecodeOpCode(rawValue: raw) else { throw codeReader.error(.invalidOpcode, entry: index) }
-            code.append(try .init(opcode: opcode, unitAndFlags: codeReader.u8(), word0: codeReader.u16(), word1: codeReader.u16(), word2: codeReader.u16(), payload: codeReader.u64()))
+            code.append(try .init(opcode: opcode, modifiers: codeReader.u8(), word0: codeReader.u16(), word1: codeReader.u16(), word2: codeReader.u16(), payload: codeReader.u64()))
         }
         var debug: [GesDebugSymbol]?
         var sourceMap: GesSourceMapSegment?

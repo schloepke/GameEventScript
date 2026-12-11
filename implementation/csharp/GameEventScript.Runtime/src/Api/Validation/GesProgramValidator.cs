@@ -295,7 +295,7 @@ internal static class GesProgramValidator
                 Throw(GesProgramFormatErrorCode.InvalidOpcode, $"Unknown opcode 0x{(byte)instruction.OpCode:X2}.", (ushort)GesSectionType.Code, index);
             ValidateInstructionOperands(program, indexedBindingIds, handleTypeNames, storeTypeNames, instruction, index, lists, checkedNames);
             // A repeated keyed block continues at its own commit, which lies after the begin.
-            if (instruction.OpCode == GesBytecodeOpCode.TransactionBegin && (instruction.UnitAndFlags & 0x40) != 0
+            if (instruction.OpCode == GesBytecodeOpCode.TransactionBegin && instruction.HasInstructionFlag(GesInstructionFlag.Keyed)
                 && (instruction.TargetAddress <= index || instruction.TargetAddress >= program.Code.Count
                     || program.Code[instruction.TargetAddress].OpCode != GesBytecodeOpCode.TransactionCommit))
                 InvalidOperand("A keyed transaction begin must target a later transaction commit.", index);
@@ -312,8 +312,7 @@ internal static class GesProgramValidator
         Dictionary<int, HashSet<ushort>?> lists,
         HashSet<int> checkedNames)
     {
-        var encodedUnit = instruction.UnitAndFlags & 0x1F;
-        var encodedFlags = instruction.UnitAndFlags & 0xE0;
+        if (!ValidModifiers(instruction)) InvalidOperand("Instruction contains an unknown unit, mode or instruction flag.", instructionIndex);
         var resultSend = GesOpcodePrinter.IsResultSend(instruction.OpCode);
         var namedSend = GesOpcodePrinter.IsNamedSend(instruction.OpCode);
         var watchSend = GesOpcodePrinter.IsWatchSend(instruction.OpCode);
@@ -333,45 +332,37 @@ internal static class GesProgramValidator
             or GesBytecodeOpCode.Negate
             or GesBytecodeOpCode.Abs
             or GesBytecodeOpCode.Clamp;
-        if (numericArithmetic && (encodedUnit != 0 || (instruction.OpCode == GesBytecodeOpCode.Clamp ? (instruction.Payload & ~0xFFFFUL) != 0 : instruction.Payload != 0)))
-            InvalidOperand("Arithmetic instruction contains reserved unit or payload bits.", instructionIndex);
+        if (numericArithmetic && (instruction.OpCode == GesBytecodeOpCode.Clamp ? (instruction.Payload & ~0xFFFFUL) != 0 : instruction.Payload != 0))
+            InvalidOperand("Arithmetic instruction contains reserved payload bits.", instructionIndex);
         var transaction = instruction.OpCode is >= GesBytecodeOpCode.TransactionBegin and <= GesBytecodeOpCode.TransactionDefaults;
-        var allowedFlags = numericArithmetic || instruction.OpCode == GesBytecodeOpCode.ParseLiteral ? 0x40 : iteratorCreate ? 0xE0 : namedSend || watchSend ? 0xE0 : resultSend ? 0xC0
-            : transaction ? TransactionFlags(instruction.OpCode) : instruction.OpCode is GesBytecodeOpCode.CountStore or GesBytecodeOpCode.CountParts ? 0
-            : (byte)GesInstructionFlag.NormalizeResultAsPredicate;
-        if (transaction && (encodedUnit != 0 || !ValidTransactionOperands(instruction)))
+        if (transaction && !ValidTransactionOperands(instruction))
             InvalidOperand("Transaction instruction contains an invalid kind, field or nonzero reserved operands.", instructionIndex);
-        if ((iteratorCreate || iteratorNext) && (encodedUnit != 0 || instruction.Payload != 0 ||
-            iteratorCreate && (encodedFlags == 0xE0 || instruction.OpCode == GesBytecodeOpCode.IteratorCreate && instruction.YRegister != 0)))
-            InvalidOperand("Iterator instruction contains an invalid mode or reserved operands.", instructionIndex);
-        if (resultSend && (encodedUnit != 0 || !namedSend && !watchSend && instruction.CU != 0 || !watchSend && instruction.DU != 0 ||
-            (encodedFlags & 0x40) == 0 && instruction.AU != 0 ||
-            (encodedFlags & 0x80) != 0 && instruction.YRegister != 0 ||
+        if ((iteratorCreate || iteratorNext) && (instruction.Payload != 0 || instruction.OpCode == GesBytecodeOpCode.IteratorCreate && instruction.YRegister != 0))
+            InvalidOperand("Iterator instruction contains nonzero reserved operands.", instructionIndex);
+        if (resultSend && (!namedSend && !watchSend && instruction.CU != 0 || !watchSend && instruction.DU != 0 ||
+            !instruction.HasInstructionFlag(GesInstructionFlag.WithTags) && instruction.AU != 0 ||
+            instruction.HasInstructionFlag(GesInstructionFlag.Indirect) && instruction.YRegister != 0 ||
             instruction.OpCode is GesBytecodeOpCode.EmitInstant or GesBytecodeOpCode.PublishInstant && instruction.BU != 0))
             InvalidOperand("Send instruction contains nonzero reserved operands.", instructionIndex);
-        if (!GesProgramEnumValidation.IsDefined((GesQuantityUnit)encodedUnit) || encodedUnit == (byte)GesQuantityUnit.UnitInvalid ||
-            (encodedFlags & ~allowedFlags) != 0)
-            InvalidOperand("Instruction contains an unknown unit or instruction flag.", instructionIndex);
 
         if (instruction.OpCode is GesBytecodeOpCode.ConstructData or GesBytecodeOpCode.SplitText &&
-            (instruction.UnitAndFlags != 0 || instruction.BU != 0 || instruction.CU != 0 || instruction.DU != 0
+            (instruction.BU != 0 || instruction.CU != 0 || instruction.DU != 0
                 || instruction.OpCode == GesBytecodeOpCode.SplitText && (instruction.AU > 1 || instruction.AU == 1 && instruction.YRegister != 0)))
             InvalidOperand("Data instruction contains nonzero reserved operands.", instructionIndex);
         if (instruction.OpCode is GesBytecodeOpCode.CreateVector or GesBytecodeOpCode.CreatePoint && instruction.ImmediateX is < 0 or > 3)
             InvalidOperand("Spatial creation needs the positional form 0, a first component 1 or 2, or the labeled x form 3.", instructionIndex);
-        if (watchSend && !ValidWatchOperands(program, instruction, encodedFlags))
+        if (watchSend && !ValidWatchOperands(program, instruction))
             InvalidOperand("A watching send needs a known condition, Repeat and the store mode only for change, creation and removal, Repeat only when named, and a bound argument only within a bound message's arguments.", instructionIndex);
-        if (instruction.OpCode == GesBytecodeOpCode.CancelTimers && (instruction.UnitAndFlags != 0 || instruction.YRegister != 0 || instruction.BU != 0
+        if (instruction.OpCode == GesBytecodeOpCode.CancelTimers && (instruction.YRegister != 0 || instruction.BU != 0
                 || instruction.CU != 0 || instruction.DU != 0 || instruction.AU > 2 || instruction.AU != 0 && instruction.XRegister != 0))
             InvalidOperand("CancelTimers needs mode 0 with a key register, or mode 1 or 2 without one, and zero reserved operands.", instructionIndex);
-        if (instruction.OpCode is GesBytecodeOpCode.Subscribe or GesBytecodeOpCode.Unsubscribe && (instruction.UnitAndFlags != 0 || instruction.AU != 2 && instruction.YRegister != 0
+        if (instruction.OpCode is GesBytecodeOpCode.Subscribe or GesBytecodeOpCode.Unsubscribe && (instruction.AU != 2 && instruction.YRegister != 0
                 || instruction.BU != 0 || instruction.CU != 0 || instruction.DU != 0 || instruction.AU > 2))
             InvalidOperand("A subscription needs the mode 0, 1 or 2, a root register only in mode 2 and zero reserved operands.", instructionIndex);
-        if (instruction.OpCode == GesBytecodeOpCode.Cartesian && (instruction.UnitAndFlags != 0 || instruction.Payload != 0))
-            InvalidOperand("Cartesian reserves the unit/flag byte and payload.", instructionIndex);
-        if (instruction.OpCode == GesBytecodeOpCode.ParseLiteral &&
-            ((instruction.UnitAndFlags & ~0x40) != 0 || instruction.YRegister != 0 || instruction.Payload != 0))
-            InvalidOperand("ParseLiteral reserves the unit, flags other than Strict, Y word, and payload.", instructionIndex);
+        if (instruction.OpCode == GesBytecodeOpCode.Cartesian && instruction.Payload != 0)
+            InvalidOperand("Cartesian reserves the payload.", instructionIndex);
+        if (instruction.OpCode == GesBytecodeOpCode.ParseLiteral && (instruction.YRegister != 0 || instruction.Payload != 0))
+            InvalidOperand("ParseLiteral reserves the Y word and payload.", instructionIndex);
 
         var operands = GesOpcodePrinter.PrintInstruction(instruction);
         for (var operandIndex = 0; operandIndex < operands.Length; operandIndex++)
@@ -485,7 +476,7 @@ internal static class GesProgramValidator
     }
 
     // The DU word of a watching send (specs/Bytecode.md#deferred-sends): the CU register only when named, reserved bits zero.
-    private static bool ValidWatchOperands(GameEventScriptProgram program, GesBytecodeInstruction instruction, int encodedFlags)
+    private static bool ValidWatchOperands(GameEventScriptProgram program, GesBytecodeInstruction instruction)
     {
         var word = instruction.DU;
         var condition = word & GesWatchWord.ConditionMask;
@@ -493,37 +484,76 @@ internal static class GesProgramValidator
         var entryEvent = condition <= (int)GesWatchCondition.Removal;
         var bound = word >> GesWatchWord.BoundShift;
         if (condition > (int)GesWatchCondition.Result || (word & 0x00C0) != 0 || !named && instruction.CU != 0) return false;
-        if ((encodedFlags & (int)GesInstructionFlag.Repeat) != 0 && (!entryEvent || !named)) return false;
+        if (instruction.HasInstructionFlag(GesInstructionFlag.Repeat) && (!entryEvent || !named)) return false;
         if ((word & GesWatchWord.Store) != 0 && !entryEvent) return false;
         if (bound == 0) return true;
-        return entryEvent && (encodedFlags & (int)GesInstructionFlag.Indirect) == 0
+        return entryEvent && !instruction.HasInstructionFlag(GesInstructionFlag.Indirect)
             && instruction.ListIndex < program.UInt16IndexLists.Slices.Count && bound <= program.UInt16IndexLists.Resolve(instruction.ListIndex).Length;
     }
 
-    // The flags each transaction opcode accepts.
-    private static int TransactionFlags(GesBytecodeOpCode opcode)
-        => opcode switch
+    // The bits each opcode defines in its Modifiers byte (specs/Bytecode.md#modifiers); every other bit must be zero.
+    private static readonly byte[] ModifierMasks = BuildModifierMasks();
+
+    private static byte[] BuildModifierMasks()
+    {
+        var masks = new byte[256];
+        void Set(byte mask, params GesBytecodeOpCode[] opcodes)
         {
-            GesBytecodeOpCode.TransactionArithmetic or GesBytecodeOpCode.TransactionCommit or GesBytecodeOpCode.MakeHandle => 0x20,
-            GesBytecodeOpCode.TransactionBegin or GesBytecodeOpCode.TransactionStore => 0x60,
-            _ => 0,
-        };
+            foreach (var opcode in opcodes) masks[(byte)opcode] = mask;
+        }
+
+        Set(GesBytecodeInstruction.UnitFieldMask, GesBytecodeOpCode.LoadInteger, GesBytecodeOpCode.LoadFloat, GesBytecodeOpCode.StageInteger,
+            GesBytecodeOpCode.StageFloat, GesBytecodeOpCode.CastUnit, GesBytecodeOpCode.CheckUnit);
+        Set((byte)GesInstructionFlag.NormalizeResultAsPredicate, GesBytecodeOpCode.Call, GesBytecodeOpCode.CallExternal);
+        Set((byte)GesInstructionFlag.Numeric, GesBytecodeOpCode.Move, GesBytecodeOpCode.Add, GesBytecodeOpCode.Subtract, GesBytecodeOpCode.Multiply,
+            GesBytecodeOpCode.Divide, GesBytecodeOpCode.Power, GesBytecodeOpCode.IntegerDivide, GesBytecodeOpCode.Modulo, GesBytecodeOpCode.Remainder,
+            GesBytecodeOpCode.Min, GesBytecodeOpCode.Max, GesBytecodeOpCode.Negate, GesBytecodeOpCode.Abs, GesBytecodeOpCode.Clamp);
+        Set((byte)GesInstructionFlag.Strict, GesBytecodeOpCode.ParseLiteral);
+        Set((byte)GesInstructionFlag.Iterate, GesBytecodeOpCode.KeysOfStore, GesBytecodeOpCode.ValuesOfStore, GesBytecodeOpCode.EntriesOfStore,
+            GesBytecodeOpCode.KeysOfParts, GesBytecodeOpCode.ValuesOfParts, GesBytecodeOpCode.EntriesOfParts);
+        Set(IteratorModeMask, GesBytecodeOpCode.IteratorCreate, GesBytecodeOpCode.IteratorCreateOrJump);
+        Set(IteratorComponents, GesBytecodeOpCode.IteratorNext);
+        Set((byte)(GesInstructionFlag.WithTags | GesInstructionFlag.Indirect), GesBytecodeOpCode.EmitInstant, GesBytecodeOpCode.EmitAfter,
+            GesBytecodeOpCode.PublishInstant, GesBytecodeOpCode.PublishAfter);
+        Set((byte)(GesInstructionFlag.Repeat | GesInstructionFlag.WithTags | GesInstructionFlag.Indirect), GesBytecodeOpCode.EmitNamed,
+            GesBytecodeOpCode.PublishNamed, GesBytecodeOpCode.EmitOn, GesBytecodeOpCode.PublishOn);
+        Set((byte)(GesInstructionFlag.Overwrite | GesInstructionFlag.Keyed), GesBytecodeOpCode.TransactionBegin);
+        Set((byte)(GesInstructionFlag.Element | GesInstructionFlag.CheckedCast), GesBytecodeOpCode.TransactionStore);
+        Set((byte)GesInstructionFlag.Element, GesBytecodeOpCode.TransactionArithmetic, GesBytecodeOpCode.MakeHandle);
+        Set((byte)GesInstructionFlag.WithHandle, GesBytecodeOpCode.TransactionCommit);
+        return masks;
+    }
+
+    // The iterator creation mode field (bits 5 to 7, modes 0 to 6) and the IteratorNext component output flag.
+    private const byte IteratorModeMask = 0xE0;
+    private const byte IteratorComponents = 0x20;
+
+    // Only defined bits are set, a unit field holds a defined UnitId and an iterator mode field one of the modes 0 to 6.
+    private static bool ValidModifiers(GesBytecodeInstruction instruction)
+    {
+        var modifiers = instruction.Modifiers;
+        var mask = ModifierMasks[(byte)instruction.OpCode];
+        if ((modifiers & ~mask) != 0) return false;
+        if (mask == GesBytecodeInstruction.UnitFieldMask)
+            return GesProgramEnumValidation.IsDefined((GesQuantityUnit)modifiers) && modifiers != (byte)GesQuantityUnit.UnitInvalid;
+        return mask != IteratorModeMask || modifiers != IteratorModeMask;
+    }
 
     // The words a transaction instruction leaves unused are zero, its verb and reason are known and an element names a field.
     private static bool ValidTransactionOperands(GesBytecodeInstruction instruction)
     {
-        var element = (instruction.UnitAndFlags & 0x20) != 0;
+        var element = instruction.HasInstructionFlag(GesInstructionFlag.Element);
         switch (instruction.OpCode)
         {
             case GesBytecodeOpCode.TransactionBegin:
                 // A keyed begin reads its key from X and jumps to its commit at Y on a repeat.
                 return instruction.DestinationRegister == 0 && instruction.Payload == 0
-                    && ((instruction.UnitAndFlags & 0x40) != 0 || instruction.XRegister == 0 && instruction.YRegister == 0);
+                    && (instruction.HasInstructionFlag(GesInstructionFlag.Keyed) || instruction.XRegister == 0 && instruction.YRegister == 0);
             case GesBytecodeOpCode.TransactionArithmetic:
                 return instruction.DestinationRegister == 0 && instruction.CU != ushort.MaxValue && (element || instruction.BU == 0)
                     && instruction.DU <= (ushort)GesTransactionOperator.Lower;
             case GesBytecodeOpCode.TransactionStore:
-                var checkedCast = (instruction.UnitAndFlags & 0x40) != 0;
+                var checkedCast = instruction.HasInstructionFlag(GesInstructionFlag.CheckedCast);
                 return instruction.DestinationRegister == 0 && (element ? instruction.CU != ushort.MaxValue : instruction.BU == 0) && (checkedCast || instruction.DU == 0);
             case GesBytecodeOpCode.TransactionVerb:
                 if (instruction.DestinationRegister != 0 || instruction.BU != 0 && instruction.DU != (ushort)GesTransactionVerbKind.Append) return false;

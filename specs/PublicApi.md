@@ -341,8 +341,8 @@ The following enum-like types expose the fixed numeric IDs from the bytecode and
 binary specifications and must reject undefined values at validation boundaries:
 
 - `BytecodeOpCode`, `BytecodeTypeKind`, `QuantityUnit`, `BytecodePatternKind`,
-  and `BytecodeSeriesKind`; instruction flags are exposed only as the raw
-  `UnitAndFlags` byte;
+  and `BytecodeSeriesKind`; instruction flags, mode fields and units are exposed
+  only as the raw opcode-defined `Modifiers` byte;
 - `BinaryBindKind`, `SectionType`, `SectionFlags`, and
   `DebugSymbolKind`.
 
@@ -2202,5 +2202,6 @@ The public bytecode opcode enumeration assigns `Cartesian` the stable value
 Iterator modes and component output reuse existing instruction words and the
 UInt16 list pool; no mutable iterator is added to the portable Program API.
 
-The meaning of instruction flag bits, such as the numeric flag of `UnitAndFlags`, depends on the opcode and is owned by
-[Bytecode](Bytecode.md); interpret flags by opcode.
+Every bit of `Modifiers` is defined per opcode, such as the Numeric flag of `Add` or the unit field of `LoadInteger`;
+bits an opcode does not define are zero. The layouts are owned by [Bytecode](Bytecode.md#modifiers); interpret the byte
+by opcode.

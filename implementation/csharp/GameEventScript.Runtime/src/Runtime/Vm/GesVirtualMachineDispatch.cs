@@ -86,7 +86,7 @@ internal partial class GesVirtualMachine
                         ExecuteCheckType(instruction.DestinationRegister, Register(instruction.XRegister), instruction.TypeKind);
                         break;
                     case Move:
-                        if ((instruction.UnitAndFlags & 0x40) != 0) ExecuteMoveNumeric(instruction.DestinationRegister, instruction.XRegister);
+                        if ((instruction.Modifiers & 0x40) != 0) ExecuteMoveNumeric(instruction.DestinationRegister, instruction.XRegister);
                         else SetValue(instruction.DestinationRegister, in Register(instruction.XRegister));
                         break;
                     case MemberAccess:
@@ -202,56 +202,56 @@ internal partial class GesVirtualMachine
                         ExecuteGreaterOrEqual(instruction.DestinationRegister, in Register(instruction.XRegister), in Register(instruction.YRegister));
                         break;
                     case Add:
-                        if ((instruction.UnitAndFlags & 0x40) != 0)
+                        if ((instruction.Modifiers & 0x40) != 0)
                             ExecuteAddNumeric(instruction.DestinationRegister, instruction.XRegister, instruction.YRegister);
                         else ExecuteAdd(instruction.DestinationRegister, instruction.XRegister, instruction.YRegister);
                         break;
                     case Subtract:
-                        if ((instruction.UnitAndFlags & 0x40) != 0) ExecuteSubtractNumeric(instruction.DestinationRegister, instruction.XRegister, instruction.YRegister);
+                        if ((instruction.Modifiers & 0x40) != 0) ExecuteSubtractNumeric(instruction.DestinationRegister, instruction.XRegister, instruction.YRegister);
                         else ExecuteSubtract(instruction.DestinationRegister, Register(instruction.XRegister), Register(instruction.YRegister));
                         break;
                     case Multiply:
-                        if ((instruction.UnitAndFlags & 0x40) != 0) ExecuteMultiplyNumeric(instruction.DestinationRegister, instruction.XRegister, instruction.YRegister);
+                        if ((instruction.Modifiers & 0x40) != 0) ExecuteMultiplyNumeric(instruction.DestinationRegister, instruction.XRegister, instruction.YRegister);
                         else ExecuteMultiply(instruction.DestinationRegister, instruction.XRegister, instruction.YRegister);
                         break;
                     case Divide:
-                        if ((instruction.UnitAndFlags & 0x40) != 0) ExecuteDivideNumeric(instruction.DestinationRegister, instruction.XRegister, instruction.YRegister);
+                        if ((instruction.Modifiers & 0x40) != 0) ExecuteDivideNumeric(instruction.DestinationRegister, instruction.XRegister, instruction.YRegister);
                         else ExecuteDivide(instruction.DestinationRegister, Register(instruction.XRegister), Register(instruction.YRegister));
                         break;
                     case Power:
-                        if ((instruction.UnitAndFlags & 0x40) != 0) ExecutePowerNumeric(instruction.DestinationRegister, instruction.XRegister, instruction.YRegister);
+                        if ((instruction.Modifiers & 0x40) != 0) ExecutePowerNumeric(instruction.DestinationRegister, instruction.XRegister, instruction.YRegister);
                         else ExecutePower(instruction.DestinationRegister, Register(instruction.XRegister), Register(instruction.YRegister));
                         break;
                     case IntegerDivide:
-                        if ((instruction.UnitAndFlags & 0x40) != 0) ExecuteIntegerDivideNumeric(instruction.DestinationRegister, instruction.XRegister, instruction.YRegister);
+                        if ((instruction.Modifiers & 0x40) != 0) ExecuteIntegerDivideNumeric(instruction.DestinationRegister, instruction.XRegister, instruction.YRegister);
                         else ExecuteIntegerDivide(instruction.DestinationRegister, Register(instruction.XRegister), Register(instruction.YRegister));
                         break;
                     case Modulo:
-                        if ((instruction.UnitAndFlags & 0x40) != 0) ExecuteModuloNumeric(instruction.DestinationRegister, instruction.XRegister, instruction.YRegister);
+                        if ((instruction.Modifiers & 0x40) != 0) ExecuteModuloNumeric(instruction.DestinationRegister, instruction.XRegister, instruction.YRegister);
                         else ExecuteModulo(instruction.DestinationRegister, instruction.XRegister, instruction.YRegister);
                         break;
                     case Remainder:
-                        if ((instruction.UnitAndFlags & 0x40) != 0) ExecuteRemainderNumeric(instruction.DestinationRegister, instruction.XRegister, instruction.YRegister);
+                        if ((instruction.Modifiers & 0x40) != 0) ExecuteRemainderNumeric(instruction.DestinationRegister, instruction.XRegister, instruction.YRegister);
                         else ExecuteRemainder(instruction.DestinationRegister, Register(instruction.XRegister), Register(instruction.YRegister));
                         break;
                     case Min:
-                        if ((instruction.UnitAndFlags & 0x40) != 0) ExecuteMinNumeric(instruction.DestinationRegister, instruction.XRegister, instruction.YRegister);
+                        if ((instruction.Modifiers & 0x40) != 0) ExecuteMinNumeric(instruction.DestinationRegister, instruction.XRegister, instruction.YRegister);
                         else ExecuteMin(instruction.DestinationRegister, Register(instruction.XRegister), Register(instruction.YRegister));
                         break;
                     case Max:
-                        if ((instruction.UnitAndFlags & 0x40) != 0) ExecuteMaxNumeric(instruction.DestinationRegister, instruction.XRegister, instruction.YRegister);
+                        if ((instruction.Modifiers & 0x40) != 0) ExecuteMaxNumeric(instruction.DestinationRegister, instruction.XRegister, instruction.YRegister);
                         else ExecuteMax(instruction.DestinationRegister, Register(instruction.XRegister), Register(instruction.YRegister));
                         break;
                     case Negate:
-                        if ((instruction.UnitAndFlags & 0x40) != 0) ExecuteNegateNumeric(instruction.DestinationRegister, instruction.XRegister);
+                        if ((instruction.Modifiers & 0x40) != 0) ExecuteNegateNumeric(instruction.DestinationRegister, instruction.XRegister);
                         else ExecuteNegate(instruction.DestinationRegister, Register(instruction.XRegister));
                         break;
                     case Abs:
-                        if ((instruction.UnitAndFlags & 0x40) != 0) ExecuteAbsNumeric(instruction.DestinationRegister, instruction.XRegister);
+                        if ((instruction.Modifiers & 0x40) != 0) ExecuteAbsNumeric(instruction.DestinationRegister, instruction.XRegister);
                         else ExecuteAbs(instruction.DestinationRegister, Register(instruction.XRegister));
                         break;
                     case Clamp:
-                        if ((instruction.UnitAndFlags & 0x40) != 0) ExecuteClampNumeric(instruction.DestinationRegister, instruction.XRegister, instruction.YRegister, instruction.AU);
+                        if ((instruction.Modifiers & 0x40) != 0) ExecuteClampNumeric(instruction.DestinationRegister, instruction.XRegister, instruction.YRegister, instruction.AU);
                         else ExecuteClamp(instruction.DestinationRegister, Register(instruction.XRegister), Register(instruction.YRegister), Register(instruction.AU));
                         break;
                     case Floor:
@@ -268,7 +268,7 @@ internal partial class GesVirtualMachine
                         break;
                     case IteratorNext:
                     {
-                        if (instruction.UnitAndFlags != 0 ? ExecuteIteratorNextComponents(instruction) : ExecuteIteratorNext(instruction.DestinationRegister, Register(instruction.XRegister), instruction.TargetAddress))
+                        if (instruction.Modifiers != 0 ? ExecuteIteratorNextComponents(instruction) : ExecuteIteratorNext(instruction.DestinationRegister, Register(instruction.XRegister), instruction.TargetAddress))
                         {
                             context.RuntimeBudget.ConsumeLoopIterationIfAvailable("For loop iteration exceeds the configured limit.");
                         }
@@ -403,7 +403,7 @@ internal partial class GesVirtualMachine
             }
             case ParseLiteral:
             {
-                var parsed = GesLiteralParser.Parse(in Register(instruction.XRegister), (instruction.UnitAndFlags & 0x40) != 0, context, this);
+                var parsed = GesLiteralParser.Parse(in Register(instruction.XRegister), (instruction.Modifiers & 0x40) != 0, context, this);
                 GesLiteralEvaluation.Start(parsed, this, context, instruction.DestinationRegister);
                 break;
             }
@@ -450,25 +450,25 @@ internal partial class GesVirtualMachine
                 ExecuteCountStore(instruction.DestinationRegister, instruction.SecondaryStringIndex);
                 break;
             case KeysOfStore:
-                ExecuteKeysOfStore(instruction.DestinationRegister, instruction.SecondaryStringIndex, instruction.UnitAndFlags);
+                ExecuteKeysOfStore(instruction.DestinationRegister, instruction.SecondaryStringIndex, instruction.Modifiers);
                 break;
             case ValuesOfStore:
-                ExecuteValuesOfStore(instruction.DestinationRegister, instruction.SecondaryStringIndex, instruction.UnitAndFlags);
+                ExecuteValuesOfStore(instruction.DestinationRegister, instruction.SecondaryStringIndex, instruction.Modifiers);
                 break;
             case EntriesOfStore:
-                ExecuteEntriesOfStore(instruction.DestinationRegister, instruction.SecondaryStringIndex, instruction.UnitAndFlags);
+                ExecuteEntriesOfStore(instruction.DestinationRegister, instruction.SecondaryStringIndex, instruction.Modifiers);
                 break;
             case CountParts:
                 ExecuteCountParts(instruction.DestinationRegister, instruction.SecondaryStringIndex, Register(instruction.XRegister));
                 break;
             case KeysOfParts:
-                ExecuteKeysOfParts(instruction.DestinationRegister, instruction.SecondaryStringIndex, Register(instruction.XRegister), instruction.UnitAndFlags);
+                ExecuteKeysOfParts(instruction.DestinationRegister, instruction.SecondaryStringIndex, Register(instruction.XRegister), instruction.Modifiers);
                 break;
             case ValuesOfParts:
-                ExecuteValuesOfParts(instruction.DestinationRegister, instruction.SecondaryStringIndex, Register(instruction.XRegister), instruction.UnitAndFlags);
+                ExecuteValuesOfParts(instruction.DestinationRegister, instruction.SecondaryStringIndex, Register(instruction.XRegister), instruction.Modifiers);
                 break;
             case EntriesOfParts:
-                ExecuteEntriesOfParts(instruction.DestinationRegister, instruction.SecondaryStringIndex, Register(instruction.XRegister), instruction.UnitAndFlags);
+                ExecuteEntriesOfParts(instruction.DestinationRegister, instruction.SecondaryStringIndex, Register(instruction.XRegister), instruction.Modifiers);
                 break;
             case CheckCustomType:
                 ExecuteCheckCustomType(instruction.DestinationRegister, Register(instruction.XRegister), instruction.SecondaryStringIndex);

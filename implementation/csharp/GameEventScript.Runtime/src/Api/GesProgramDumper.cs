@@ -461,7 +461,7 @@ internal static class GesProgramDumper
             StepImmediate => Immediate(instruction.AS),
             IntegerImmediate => Immediate(instruction.I64),
             FloatImmediate => Immediate(instruction.F64),
-            Unit => FormatUnit(instruction.UnitAndFlags),
+            Unit => FormatUnit(instruction.Modifiers),
             FieldImmediate => instruction.CU == ushort.MaxValue ? "entry" : instruction.OpCode == GesBytecodeOpCode.TransactionVerb && instruction.DU == (ushort)GesTransactionVerbKind.Reject
                 ? ((GesTransactionReason)instruction.CU).ToString()
                 : Immediate(instruction.CU),
@@ -517,13 +517,13 @@ internal static class GesProgramDumper
     {
         if (instruction.OpCode is GesBytecodeOpCode.IteratorCreate or GesBytecodeOpCode.IteratorCreateOrJump)
         {
-            var mode = instruction.UnitAndFlags >> 5;
+            var mode = instruction.Modifiers >> 5;
             if (mode != 0) builder.Append(" mode=").Append(mode switch { 1 => "Union", 2 => "Intersect", 3 => "Difference", 4 => "Lockstep", 5 => "Cartesian", 6 => "Entries", _ => "Invalid" });
             return;
         }
         if (instruction.OpCode == GesBytecodeOpCode.IteratorNext)
         {
-            if (instruction.UnitAndFlags != 0) builder.Append(" output=Components");
+            if (instruction.Modifiers != 0) builder.Append(" output=Components");
             return;
         }
         if (instruction.OpCode is GesBytecodeOpCode.Move
@@ -541,17 +541,17 @@ internal static class GesProgramDumper
             or GesBytecodeOpCode.Abs
             or GesBytecodeOpCode.Clamp)
         {
-            if ((instruction.UnitAndFlags & 0x40) != 0) builder.Append(" mode=Numeric");
+            if ((instruction.Modifiers & 0x40) != 0) builder.Append(" mode=Numeric");
             return;
         }
         if (instruction.OpCode == GesBytecodeOpCode.ParseLiteral)
         {
-            if ((instruction.UnitAndFlags & 0x40) != 0) builder.Append(" mode=Strict");
+            if ((instruction.Modifiers & 0x40) != 0) builder.Append(" mode=Strict");
             return;
         }
         if (GesOpcodePrinter.IsResultSend(instruction.OpCode))
         {
-            var sendFlags = instruction.UnitAndFlags & 0xE0;
+            var sendFlags = instruction.Modifiers & 0xE0;
             if (sendFlags == 0) return;
             var separator = " flags=";
             if ((sendFlags & 0x20) != 0) { builder.Append(separator).Append("Repeat"); separator = ", "; }
@@ -561,7 +561,7 @@ internal static class GesProgramDumper
         }
         if (instruction.OpCode is >= GesBytecodeOpCode.TransactionBegin and <= GesBytecodeOpCode.TransactionDefaults)
         {
-            var transactionFlags = instruction.UnitAndFlags & 0xE0;
+            var transactionFlags = instruction.Modifiers & 0xE0;
             if (transactionFlags == 0) return;
             var separator = " flags=";
             if ((transactionFlags & 0x20) != 0)
@@ -585,7 +585,7 @@ internal static class GesProgramDumper
             return;
         }
 
-        var flags = GesBytecodeInstruction.DecodeInstructionFlags(instruction.UnitAndFlags);
+        var flags = (GesInstructionFlag)(instruction.Modifiers & 0xE0);
         if (flags != GesInstructionFlag.None)
         {
             builder.Append(" flags=").Append(flags == GesInstructionFlag.NormalizeResultAsPredicate ? "NormalizeResultAsPredicate" : flags.ToString());
@@ -949,9 +949,9 @@ internal static class GesProgramDumper
         return text;
     }
 
-    private static string FormatUnit(byte unitAndFlags)
+    private static string FormatUnit(byte modifiers)
     {
-        var unit = GesBytecodeInstruction.DecodeUnit(unitAndFlags);
+        var unit = GesBytecodeInstruction.DecodeUnit(modifiers);
         return unit == GesQuantityUnit.UnitNone ? string.Empty : "unit:" + unit.ToTypeName();
     }
 

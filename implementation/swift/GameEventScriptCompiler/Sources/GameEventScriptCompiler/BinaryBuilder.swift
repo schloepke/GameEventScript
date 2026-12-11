@@ -275,7 +275,7 @@ final class GesBinaryBuilder {
                 let target: Int? =
                     Self.isBranch(instruction) ? offset + labels[Int(instruction.word2)] : instruction.opcode == .call ? addresses[r.calls[Int(instruction.word2)]]! : nil
                 if let target {
-                    instruction = .init(opcode: instruction.opcode, unitAndFlags: instruction.unitAndFlags, word0: instruction.word0, word1: instruction.word1, word2: UInt16(target), payload: instruction.payload)
+                    instruction = .init(opcode: instruction.opcode, modifiers: instruction.modifiers, word0: instruction.word0, word1: instruction.word1, word2: UInt16(target), payload: instruction.payload)
                 }
                 let address = code.count
                 code.append(instruction)
@@ -409,7 +409,7 @@ final class GesBinaryBuilder {
         }
         for i in code {
             mix(UInt64(i.opcode.rawValue), 1)
-            mix(UInt64(i.unitAndFlags), 1)
+            mix(UInt64(i.modifiers), 1)
             for value in [i.word0, i.word1, i.word2] { mix(UInt64(value), 2) }
             mix(i.payload, 8)
         }

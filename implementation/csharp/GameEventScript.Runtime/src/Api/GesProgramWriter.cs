@@ -240,7 +240,7 @@ internal static class GesProgramWriter
         {
             var instruction = segment[index];
             writer.WriteByte((byte)instruction.OpCode);
-            writer.WriteByte(instruction.UnitAndFlags);
+            writer.WriteByte(instruction.Modifiers);
             writer.WriteUInt16(instruction.DestinationRegister);
             writer.WriteUInt16(instruction.XRegister);
             writer.WriteUInt16(instruction.YRegister);

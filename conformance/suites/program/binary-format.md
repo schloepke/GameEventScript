@@ -4392,3 +4392,254 @@ binary:
   outcome: validationError
   errorCode: InvalidProgram
 ```
+
+---
+
+## Test: A unit in the Modifiers of `Add` is invalid
+
+> **Since: Unreleased**
+
+Only the unit opcodes define a unit field; `Add` defines only Numeric (`0x40`). Every bit an opcode does not define in its Modifiers must be zero.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: modifiers-add-unit
+binaryFixture:
+  id: gesb-v1-modifiers-add-unit
+  resourceId: gesb-v1.modifiers-add-unit
+  relativePath: GesbV1/modifiers-add-unit.gesb
+  sha256: BED40AAC24BBE1AD6CAABA395C9903AF9F7E803F281E598A6A802A6857A87900
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 42
+  compareCompiledRuntime: false
+  derivation: "Replace the Modifiers of instruction 2 (Add) of valid-runtime.gesb with 2 (meter); all remaining bytes are unchanged."
+```
+
+### Source code under test
+
+```ges
+module binaryfixture
+on Start(value) { emit Done(value: value) }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: A flag in the Modifiers of `LoadInteger` is invalid
+
+> **Since: Unreleased**
+
+`LoadInteger` defines only its unit field (bits 0..4); bit `0x20` is undefined for it. Every bit an opcode does not define in its Modifiers must be zero.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: modifiers-load-integer-flag
+binaryFixture:
+  id: gesb-v1-modifiers-load-integer-flag
+  resourceId: gesb-v1.modifiers-load-integer-flag
+  relativePath: GesbV1/modifiers-load-integer-flag.gesb
+  sha256: D42B152C3CD1762E2022A4D771FD6DBA49FD8FE178D6E960897C394A7C897303
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 42
+  compareCompiledRuntime: false
+  derivation: "Replace the Modifiers of instruction 1 (LoadInteger) of valid-runtime.gesb with 0x20; all remaining bytes are unchanged."
+```
+
+### Source code under test
+
+```ges
+module binaryfixture
+on Start(value) { emit Done(value: value) }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: A bit above the unit field of `LoadInteger` is invalid
+
+> **Since: Unreleased**
+
+`LoadInteger` defines only its unit field (bits 0..4); a defined unit with bit `0x80` is still invalid. Every bit an opcode does not define in its Modifiers must be zero.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: modifiers-load-integer-high-bit
+binaryFixture:
+  id: gesb-v1-modifiers-load-integer-high-bit
+  resourceId: gesb-v1.modifiers-load-integer-high-bit
+  relativePath: GesbV1/modifiers-load-integer-high-bit.gesb
+  sha256: 52EBFC7278E12F2793F68B7C3676D4D47410B6F2BC5EA574D35F58E237C7356E
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 42
+  compareCompiledRuntime: false
+  derivation: "Replace the Modifiers of instruction 1 (LoadInteger) of valid-runtime.gesb with 0x82; all remaining bytes are unchanged."
+```
+
+### Source code under test
+
+```ges
+module binaryfixture
+on Start(value) { emit Done(value: value) }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: A flag in the Modifiers of `EmitMessage` is invalid
+
+> **Since: Unreleased**
+
+`EmitMessage` defines no Modifiers field, so its byte is zero; bit `0x20` is no predicate flag for it. Every bit an opcode does not define in its Modifiers must be zero.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: modifiers-emit-flag
+binaryFixture:
+  id: gesb-v1-modifiers-emit-flag
+  resourceId: gesb-v1.modifiers-emit-flag
+  relativePath: GesbV1/modifiers-emit-flag.gesb
+  sha256: EB1C42827784EB6F3F787CD9E76E414A123C09F9E23EACA5F9A9DB4A7D70AB3B
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 42
+  compareCompiledRuntime: false
+  derivation: "Replace the Modifiers of instruction 3 (EmitMessage) of valid-runtime.gesb with 0x20; all remaining bytes are unchanged."
+```
+
+### Source code under test
+
+```ges
+module binaryfixture
+on Start(value) { emit Done(value: value) }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: A unit in the Modifiers of `ReturnVoid` is invalid
+
+> **Since: Unreleased**
+
+`ReturnVoid` defines no Modifiers field, so its byte is zero. Every bit an opcode does not define in its Modifiers must be zero.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: modifiers-return-unit
+binaryFixture:
+  id: gesb-v1-modifiers-return-unit
+  resourceId: gesb-v1.modifiers-return-unit
+  relativePath: GesbV1/modifiers-return-unit.gesb
+  sha256: BEF349DFFD7496DCB70FABEE82D6C91EF6471800F9A2FFD2DB3CB78C573ACA25
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 42
+  compareCompiledRuntime: false
+  derivation: "Replace the Modifiers of instruction 4 (ReturnVoid) of valid-runtime.gesb with 1 (degree); all remaining bytes are unchanged."
+```
+
+### Source code under test
+
+```ges
+module binaryfixture
+on Start(value) { emit Done(value: value) }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: A unit in the Modifiers of `Call` is invalid
+
+> **Since: Unreleased**
+
+`Call` defines only NormalizeResultAsPredicate (`0x20`); a unit is undefined for it. Every bit an opcode does not define in its Modifiers must be zero.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: modifiers-call-unit
+binaryFixture:
+  id: gesb-v1-modifiers-call-unit
+  resourceId: gesb-v1.modifiers-call-unit
+  relativePath: GesbV1/modifiers-call-unit.gesb
+  sha256: 255522A87F3C1FD4E92B70FCB613B9780A86A8587F315ADFC50E35812EE9FFE6
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  compareCompiledRuntime: false
+  derivation: "Replace the Modifiers of instruction 2 (Call) of gesa-float-staging.gesb with 2 (meter); all remaining bytes are unchanged."
+```
+
+### Source code under test
+
+```ges
+module gesadump.floatstaging
+
+function identity(_ value) be value
+
+on Start {
+  emit Done(small: identity(0.00001), large: identity(100000000000000000000.0), percentage: identity(1000000000000000000%))
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```

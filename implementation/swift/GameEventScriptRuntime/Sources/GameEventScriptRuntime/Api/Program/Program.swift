@@ -245,8 +245,9 @@ public struct GesUInt16IndexListSegment: Sendable, RandomAccessCollection {
 public struct GesBytecodeInstruction: Sendable, Equatable {
     /// Operation identifier determining operand interpretation.
     public let opcode: GesBytecodeOpCode
-    /// Low five bits encode the unit; upper bits encode instruction flags.
-    public let unitAndFlags: UInt8
+    /// Opcode-defined modifiers: each opcode defines which flags, mode fields or unit field this byte holds, and every bit
+    /// it does not define is zero.
+    public let modifiers: UInt8
     /// First UInt16 operand word, commonly the destination register.
     public let word0: UInt16
     /// Second UInt16 operand word; interpretation depends on the opcode.
@@ -257,9 +258,9 @@ public struct GesBytecodeInstruction: Sendable, Equatable {
     public let payload: UInt64
 
     /// Creates logical instruction data without validation; the Program validator checks operands and references.
-    public init(opcode: GesBytecodeOpCode, unitAndFlags: UInt8 = 0, word0: UInt16 = 0, word1: UInt16 = 0, word2: UInt16 = 0, payload: UInt64 = 0) {
+    public init(opcode: GesBytecodeOpCode, modifiers: UInt8 = 0, word0: UInt16 = 0, word1: UInt16 = 0, word2: UInt16 = 0, payload: UInt64 = 0) {
         self.opcode = opcode
-        self.unitAndFlags = unitAndFlags
+        self.modifiers = modifiers
         self.word0 = word0
         self.word1 = word1
         self.word2 = word2
@@ -282,15 +283,18 @@ public struct GesBytecodeInstruction: Sendable, Equatable {
     public var c: UInt16 { UInt16(truncatingIfNeeded: payload >> 32) }
     /// Payload bits 48...63 interpreted as UInt16.
     public var d: UInt16 { UInt16(truncatingIfNeeded: payload >> 48) }
-    /// Decoded quantity unit; unassigned codes yield none. Validation rejects invalid encodings.
+    /// The quantity unit of the unit field (bits 0...4) that only the unit opcodes carry; unassigned codes yield none.
+    /// Validation rejects invalid encodings.
     public var unit: GesQuantityUnit { decodedUnit }
     // Inlined into VM dispatch; the public accessor shares this single mapping.
-    var decodedUnit: GesQuantityUnit { GesQuantityUnit(unitID: unitAndFlags & 0x1f) ?? .none }
-    /// Whether the instruction requests Boolean predicate normalization (flag 0x20).
-    public var normalizeResultAsPredicate: Bool { unitAndFlags & 0x20 != 0 }
+    var decodedUnit: GesQuantityUnit { GesQuantityUnit(unitID: modifiers & GesBytecodeInstruction.unitFieldMask) ?? .none }
+    // The unit field of the opcodes that carry a unit (specs/Bytecode.md#modifiers).
+    static var unitFieldMask: UInt8 { 0x1f }
+    /// Whether a `call` or `callExternal` instruction requests Boolean predicate normalization (flag 0x20).
+    public var normalizeResultAsPredicate: Bool { modifiers & 0x20 != 0 }
     // Whether the instruction is a store read of keys, values or entries with the Iterate flag, which writes an iterator.
     var isLazyStoreRead: Bool {
-        [.keysOfStore, .valuesOfStore, .entriesOfStore, .keysOfParts, .valuesOfParts, .entriesOfParts].contains(opcode) && unitAndFlags & 0x20 != 0
+        [.keysOfStore, .valuesOfStore, .entriesOfStore, .keysOfParts, .valuesOfParts, .entriesOfParts].contains(opcode) && modifiers & 0x20 != 0
     }
 }
 

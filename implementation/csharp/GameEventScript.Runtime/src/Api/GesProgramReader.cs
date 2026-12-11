@@ -245,7 +245,7 @@ internal static class GesProgramReader
             instructions[index] = new GesBytecodeInstruction
             {
                 OpCode = (GesBytecodeOpCode)reader.ReadByte(),
-                UnitAndFlags = reader.ReadByte(),
+                Modifiers = reader.ReadByte(),
                 DestinationRegister = reader.ReadUInt16(),
                 XRegister = reader.ReadUInt16(),
                 YRegister = reader.ReadUInt16(),

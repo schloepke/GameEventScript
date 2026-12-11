@@ -26,8 +26,8 @@ and predicate calls use public callable entry addresses in VM-owned frames.
 Helper expressions run through linear entry addresses and isolate their
 temporary registers from handler locals with temporary frame extensions. Predicate
 calls use `Call` or `CallExternal` with
-the NormalizeResultAsPredicate flag (bit `0x20`) set in
-`UnitAndFlags`. Local calls use direct `Call` instructions with target entry
+the NormalizeResultAsPredicate flag (`0x20`) set in their
+[Modifiers](#modifiers). Local calls use direct `Call` instructions with target entry
 addresses and contiguous staged argument sequences. Extension calls use direct
 `CallExternal` instructions with argument register lists.
 Extrema reduce operators, type constructors, local builders, message literals,
@@ -189,15 +189,15 @@ instruction word are encoded by typed load opcodes:
 
 - `LoadNothing`, `LoadTrue`, and `LoadFalse` have no payload.
 - `LoadInteger` stores a signed 64-bit integer in the numeric `I64` payload view,
-  plus optional numeric unit in `UnitAndFlags`.
+  plus an optional numeric unit in the unit field of its [Modifiers](#modifiers).
 - `LoadFloat` stores IEEE 754 double bits in the numeric `F64` payload view, plus
-  optional numeric unit in `UnitAndFlags`. `NaN`, `Infinity`, and `-Infinity`
+  optional numeric unit in the unit field of its Modifiers. `NaN`, `Infinity`, and `-Infinity`
   are represented by their IEEE bit patterns. `NaN` may still exist internally
   as a failed mathematical result, but the DSL surface normalizes it to
   `nothing`: presence checks treat it as empty and type checks treat it as
   DSL `nothing`.
-- `LoadPercentage` stores a percentage ratio in `F64` and must not carry unit
-  flags. Percentage is a dedicated value kind, not a bytecode unit.
+- `LoadPercentage` stores a percentage ratio in `F64` and has no unit field.
+  Percentage is a dedicated value kind, not a bytecode unit.
 - `LoadText` and `LoadTag` store a `StringPool` index in the primary `X`
   operand.
 - `LoadHandler` stores a `UShortListPool` message-shape index in `A`. The shape
@@ -219,29 +219,38 @@ offsets. Names and tags referenced by bindings or typed operands must satisfy
 the ASCII grammars in [Text semantics](Semantics/Text.md); the
 shared program validator enforces this for compiler output and loaded binaries.
 
-### Numeric Unit Encoding Target
+### Modifiers
 
-`UnitAndFlags` is a byte. Its target portable layout is:
+> **Since: Unreleased** — per-opcode Modifiers
 
-```text
-bits 0..4  UnitId        0..31
-bits 5     NormalizeResultAsPredicate; Repeat on named sends; Iterate on store reads of keys, values and entries
-bits 6     WithTags on result-bearing sends; Numeric on Move and the arithmetic opcodes; Strict on ParseLiteral
-bits 7     Indirect (result-bearing sends only)
-```
+`Modifiers` is the second byte of every instruction. Its meaning is defined per opcode: each opcode lists the fields of
+its byte in the Modifiers column of the [canonical opcode field map](#canonical-opcode-field-map), and every bit an
+opcode does not define must be `0`. There are no global flags. `-` in that column means the opcode defines no field, so
+its byte is `0`. An opcode defines its byte from these fields:
 
-Flag meanings are opcode-specific. Result-bearing sends reject bit 5, except that the named sends `EmitNamed` and
-`PublishNamed` and the deferred sends `EmitOn` and `PublishOn` use it as Repeat (0x20). The store reads `KeysOfStore`,
-`ValuesOfStore`, `EntriesOfStore`, `KeysOfParts`, `ValuesOfParts` and `EntriesOfParts` use it as Iterate (0x20): the
-result register then holds an internal iterator over the read, or `nothing` where the List would be `nothing`, which only
-`IteratorNext`, `IteratorClose`, `JumpIfNothing` and the iterator-consuming selector operands may read; `CountStore` and
-`CountParts` reject every flag. Bit 6 is defined only for result-bearing sends,
-Move, the arithmetic opcodes that the opcode table marks Numeric (0x40) and ParseLiteral (Strict, 0x40); bit 7 only for
-result-bearing sends; other instructions except iterator creation reject both. Iterator creation
-uses bits 5..7 as the mode field defined below; IteratorNext uses bit 5 for
-component output. Iterator instructions require zero UnitId. Undefined flag combinations are invalid.
+| Field | Bits | Opcodes | Valid values |
+| --- | --- | --- | --- |
+| unit | 0..4 | `LoadInteger`, `LoadFloat`, `StageInteger`, `StageFloat`, `CastUnit`, `CheckUnit` | a defined UnitId of the table below; `0` is no unit |
+| NormalizeResultAsPredicate | `0x20` | `Call`, `CallExternal` | normalizes the result to a Boolean or `nothing`, as a predicate result |
+| Numeric | `0x40` | `Move`, `Add`, `Subtract`, `Multiply`, `Divide`, `Power`, `IntegerDivide`, `Modulo`, `Remainder`, `Min`, `Max`, `Negate`, `Abs`, `Clamp` | the strict numeric view, see [Numeric arithmetic mode](#numeric-arithmetic-mode) |
+| Strict | `0x40` | `ParseLiteral` | `parse strict` |
+| Iterate | `0x20` | `KeysOfStore`, `ValuesOfStore`, `EntriesOfStore`, `KeysOfParts`, `ValuesOfParts`, `EntriesOfParts` | writes an iterator over the read |
+| mode | 5..7 | `IteratorCreate`, `IteratorCreateOrJump` | the modes `0` to `6` of [Compound iterator operand encoding](#compound-iterator-operand-encoding); `7` is invalid |
+| Components | `0x20` | `IteratorNext` | component output |
+| Repeat | `0x20` | `EmitNamed`, `PublishNamed`, `EmitOn`, `PublishOn` | a repeating named or watching send |
+| WithTags, Indirect | `0x40`, `0x80` | the [result-bearing sends](#result-bearing-send-instructions), named and watching sends | a tag register list; a Message register instead of a binding |
+| Overwrite, Keyed | `0x20`, `0x40` | `TransactionBegin` | see [Transactions](#transactions) |
+| Element | `0x20` | `TransactionArithmetic`, `TransactionStore`, `MakeHandle` | see [Transactions](#transactions) |
+| CheckedCast | `0x40` | `TransactionStore` | see [Transactions](#transactions) |
+| WithHandle | `0x20` | `TransactionCommit` | see [Transactions](#transactions) |
 
-The UnitId map keeps the defined ids stable and reserves
+A set bit outside an opcode's fields, a unit field with a reserved UnitId and an iterator mode `7` are
+`InvalidOperand`. Several opcodes may give the same bit different names; a name has meaning only for the opcodes that
+define it. The Iterate flag makes the result register hold an internal iterator over the read, or `nothing` where the
+List would be `nothing`, which only `IteratorNext`, `IteratorClose`, `JumpIfNothing` and the iterator-consuming selector
+operands may read. Opcode-specific rules for combinations of a field with other operands stay with each opcode.
+
+The unit field holds a UnitId. The UnitId map keeps the defined ids stable and reserves
 room for likely game-domain units:
 
 > **Since: 0.5.0** — UnitIds 4 to 18
@@ -369,12 +378,12 @@ Predicates:
 
 ## Instruction Shape
 
-The portable instruction is compact and allocation-free to execute. Its encoded form is exactly 16 bytes: an opcode byte, a UnitAndFlags byte, three `u16` words, and one `u64` payload. In-memory representations need not mirror this byte layout.
+The portable instruction is compact and allocation-free to execute. Its encoded form is exactly 16 bytes: an opcode byte, a Modifiers byte, three `u16` words, and one `u64` payload. In-memory representations need not mirror this byte layout.
 
 ```text
 Instruction
   OpCode
-  UnitAndFlags
+  Modifiers
   DestinationRegister
   XRegister, YRegister
   ConditionRegister, TargetAddress, EntryAddress
@@ -637,8 +646,8 @@ for `pc`-based execution.
 - `LoadNothing dst`
 - `LoadTrue dst`
 - `LoadFalse dst`
-- `LoadInteger dst i64 unitAndFlags`
-- `LoadFloat dst f64 unitAndFlags`
+- `LoadInteger dst i64 unit`
+- `LoadFloat dst f64 unit`
 - `LoadPercentage dst f64`
 - `LoadText dst stringIndex`
 - `LoadTag dst stringIndex`
@@ -647,18 +656,18 @@ for `pc`-based execution.
 - `Move dst src`
 - `StageRegister src`
 - `StageNothing`/`StageTrue`/`StageFalse`
-- `StageInteger i64 unitAndFlags`
-- `StageFloat f64 unitAndFlags`
+- `StageInteger i64 unit`
+- `StageFloat f64 unit`
 - `StagePercentage f64`
 - `StageText stringIndex`
 - `StageTag stringIndex`
 - `Cast dst src typeKind`
 - `CastCustom dst src typeNameIndex`
-- `CastUnit dst src unitAndFlags`
+- `CastUnit dst src unit`
 - `CastNumeric dst src`
 - `CheckType dst src typeKind`
 - `CheckCustomType dst src typeNameIndex`
-- `CheckUnit dst src unitAndFlags`
+- `CheckUnit dst src unit`
 - `CheckNumeric dst src`
 - `CheckInteger dst src`
 - `CheckFractional dst src`
@@ -683,7 +692,7 @@ message shape, with `_` for an unlabeled position.
 Built-in types are direct kind operands. Custom/external record types use
 `CastCustom`/`CheckCustomType` with `TypeOperand` as the type-name `StringPool` index.
 Units are not declared type kinds: unit casts and checks use
-`CastUnit`/`CheckUnit` with the target unit in `UnitAndFlags`.
+`CastUnit`/`CheckUnit` with the target unit in the unit field of their Modifiers.
 `:Number` lowers to `CastNumeric`; numeric casts keep integral values as
 integers and use floats only when the value does not fit the integer
 representation. `CastNumeric` parses numeric text; invalid text writes
@@ -1286,7 +1295,7 @@ or `EmitMessageValue`. Tagged dynamic values use
 - `CreateSeries dst seriesKind`
 
 Predicate extension calls use the same opcode with
-`NormalizeResultAsPredicate` set in `UnitAndFlags`.
+`NormalizeResultAsPredicate` set in its Modifiers.
 
 External references are collected at compile time and dynamically bound by the
 host when loading the compiled artifact. Runtime extension binding is not
@@ -1497,7 +1506,7 @@ nibble is a format convention, not a second runtime dispatch step.
 
 ### Group 1 - Control, Calls, Messages, Types, Values
 
-| Hex | Opcode | UnitAndFlags | DestinationRegister | X | Y | Payload | Notes |
+| Hex | Opcode | Modifiers | DestinationRegister | X | Y | Payload | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 0x00 | `Nop` | - | - | - | - | - | No operation. |
 | 0x01 | `RegisterLocals` | - | - | `Count` | - | - | Adds `Count > 0` active local registers or releases `-Count` registers when `Count < 0`. Entry prologs reserve only locals beyond preloaded arguments. |
@@ -1506,9 +1515,9 @@ nibble is a format convention, not a second runtime dispatch step.
 | 0x04 | `JumpIfFalse` | - | - | `ConditionRegister` | `TargetAddress` | - | Branches when `X.IsFalse()`. |
 | 0x05 | `JumpIfNotTrue` | - | - | `ConditionRegister` | `TargetAddress` | - | Branches when `!X.IsTrue()`, including `nothing`. |
 | 0x06 | `JumpIfNothing` | - | - | `ConditionRegister` | `TargetAddress` | - | Branches when `X.Kind` is `Nothing`. |
-| 0x07 | `Call` | optional `NormalizeResultAsPredicate` | result register | - | `EntryAddress`=callable/predicate | - | Enters a VM-owned local call frame at a known code address. Arguments are the contiguous staged sequence immediately before the call. With `NormalizeResultAsPredicate`, the returned value is normalized to boolean or `nothing`. |
+| 0x07 | `Call` | NormalizeResultAsPredicate 0x20 | result register | - | `EntryAddress`=callable/predicate | - | Enters a VM-owned local call frame at a known code address. Arguments are the contiguous staged sequence immediately before the call. With `NormalizeResultAsPredicate`, the returned value is normalized to boolean or `nothing`. |
 | 0x08 | `CreateSeries` | - | result register | - | `TypeOperand`=series kind | - | Creates a built-in mathematical series. Supported kinds are `Fibonacci` and `Factorial`. |
-| 0x09 | `CallExternal` | optional `NormalizeResultAsPredicate` | result register | `BindId` | `ListIndex`=argument register-list index | - | Calls a dynamically bound host extension. With `NormalizeResultAsPredicate`, the result is normalized to boolean or `nothing`. |
+| 0x09 | `CallExternal` | NormalizeResultAsPredicate 0x20 | result register | `BindId` | `ListIndex`=argument register-list index | - | Calls a dynamically bound host extension. With `NormalizeResultAsPredicate`, the result is normalized to boolean or `nothing`. |
 | 0x0A | `ReturnVoid` | - | - | - | - | - | Returns no value from the current frame; normal calls map this to DSL `nothing`. |
 | 0x0B | `ReturnValue` | - | - | `XRegister`=return | - | - | Returns the value in `X` from the current frame. |
 | 0x0C | `EmitMessage` | - | `MessageDestination`=outbound message bind id | - | `ListIndex`=argument register-list index | - | Emits a statically shaped message without tags. |
@@ -1521,15 +1530,15 @@ nibble is a format convention, not a second runtime dispatch step.
 | 0x13 | `PublishMessageValueWithTags` | - | - | `XRegister`=message | `ListIndex`=tag register-list index | - | Publishes a dynamic message value with tags. |
 | 0x14 | `Cast` | - | result register | `XRegister`=source | `TypeOperand`=type kind | - | Converts `X` to the declared built-in type. Custom/record types use `CastCustom`. `Cast :Tag` validates tag syntax; invalid tag text writes `nothing`. `Cast :Vector`/`:Point` structurally convert between vectors and points by copying components and unit. |
 | 0x15 | `CastCustom` | - | result register | `XRegister`=source | `TypeOperand`=custom type string | - | Converts `X` to a custom/record type identified by `Y`. |
-| 0x16 | `CastUnit` | target numeric unit | result register | `XRegister`=source | - | - | Converts `X` to the numeric unit carried in `UnitAndFlags`. Units are not represented as declared type kinds. |
+| 0x16 | `CastUnit` | unit | result register | `XRegister`=source | - | - | Converts `X` to the numeric unit carried in `Modifiers`. Units are not represented as declared type kinds. |
 | 0x17 | `CastNumeric` | - | result register | `XRegister`=source | - | - | Coerces `X` through the source-level `:Number` type, including explicit numeric text parsing; invalid text writes `nothing`. Integral values stay integer; otherwise the result is float. |
 | 0x18 | `CheckType` | - | result register | `XRegister`=source | `TypeOperand`=type kind | - | Writes whether `X` has the declared built-in type. Custom/record types use `CheckCustomType`. |
 | 0x19 | `CheckCustomType` | - | result register | `XRegister`=source | `TypeOperand`=custom type string | - | Writes whether `X` has the custom/record type identified by `Y`. |
-| 0x1A | `CheckUnit` | target numeric unit | result register | `XRegister`=source | - | - | Writes whether `X` has the numeric unit carried in `UnitAndFlags`. Units are not represented as declared type kinds. |
+| 0x1A | `CheckUnit` | unit | result register | `XRegister`=source | - | - | Writes whether `X` has the numeric unit carried in `Modifiers`. Units are not represented as declared type kinds. |
 | 0x1B | `CheckNumeric` | - | result register | `XRegister`=source | - | - | Writes whether `X` has a runtime numeric view. Numbers, percentages, booleans (`false` = `0`, `true` = `1`), and dice sums are numeric. Text and tags are not parsed here. |
 | 0x1C | `CheckInteger` | - | result register | `XRegister`=source | - | - | Writes whether `X` has a finite integral numeric view. Booleans and dice are integer. Text is not parsed here. |
 | 0x1D | `CheckFractional` | - | result register | `XRegister`=source | - | - | Writes whether `X` has a finite non-integral numeric view. Text is not parsed here. |
-| 0x1E | `Move` | Numeric (0x40) | result register | `XRegister`=source | - | - | Copies a register value/reference; the source register remains unchanged. |
+| 0x1E | `Move` | Numeric 0x40 | result register | `XRegister`=source | - | - | Copies a register value/reference; the source register remains unchanged. |
 | 0x1F | `MemberAccess` | - | result register | `StringIndex`=member name | `YRegister`=object | - | Reads a named member. |
 | 0x20 | `IndexAccess` | - | result register | `Index`=1-based index | `YRegister`=object | - | Reads a statically known positional element. |
 | 0x21 | `PropertyAccess` | - | result register | `XRegister`=property/index selector | `YRegister`=object | - | Reads a dynamic property: integer selectors use index semantics; text/tag selectors use member semantics. |
@@ -1537,8 +1546,8 @@ nibble is a format convention, not a second runtime dispatch step.
 | 0x23 | `LoadNothing` | - | result register | - | - | - | Loads `nothing`. |
 | 0x24 | `LoadTrue` | - | result register | - | - | - | Loads boolean `true`. |
 | 0x25 | `LoadFalse` | - | result register | - | - | - | Loads boolean `false`. |
-| 0x26 | `LoadInteger` | numeric unit | result register | - | - | `I64`=signed integer | Loads an inline signed `Int64`. |
-| 0x27 | `LoadFloat` | numeric unit | result register | - | - | `F64`=float | Loads an inline IEEE-754 `Float64`. |
+| 0x26 | `LoadInteger` | unit | result register | - | - | `I64`=signed integer | Loads an inline signed `Int64`. |
+| 0x27 | `LoadFloat` | unit | result register | - | - | `F64`=float | Loads an inline IEEE-754 `Float64`. |
 | 0x28 | `LoadPercentage` | - | result register | - | - | `F64`=ratio | Loads an inline percentage ratio as the dedicated percentage value kind. |
 | 0x29 | `LoadText` | - | result register | `StringIndex` | - | - | Loads a text literal. |
 | 0x2A | `LoadTag` | - | result register | `StringIndex` | - | - | Loads a tag literal. |
@@ -1548,8 +1557,8 @@ nibble is a format convention, not a second runtime dispatch step.
 | 0x2E | `StageNothing` | - | - | - | - | - | Stages DSL `nothing` for the next stage-consuming instruction. |
 | 0x2F | `StageTrue` | - | - | - | - | - | Stages `true` for the next stage-consuming instruction. |
 | 0x30 | `StageFalse` | - | - | - | - | - | Stages `false` for the next stage-consuming instruction. |
-| 0x31 | `StageInteger` | numeric unit | - | - | - | `I64`=integer payload | Stages an inline integer value. |
-| 0x32 | `StageFloat` | numeric unit | - | - | - | `F64`=float payload | Stages an inline float value. |
+| 0x31 | `StageInteger` | unit | - | - | - | `I64`=integer payload | Stages an inline integer value. |
+| 0x32 | `StageFloat` | unit | - | - | - | `F64`=float payload | Stages an inline float value. |
 | 0x33 | `StageText` | - | - | `StringIndex` | - | - | Stages a text literal from `StringPool`. |
 | 0x34 | `StageTag` | - | - | `StringIndex` | - | - | Stages a tag literal from `StringPool`. |
 | 0x35 | `StagePercentage` | - | - | - | - | `F64`=ratio | Stages an inline percentage ratio value. |
@@ -1570,13 +1579,13 @@ nibble is a format convention, not a second runtime dispatch step.
 | 0x44 | `IsEmpty` | - | result register | `XRegister`=operand | - | - | Semantic emptiness check; true for `nothing`, `NaN`, and empty text/collections. |
 | 0x45 | `Default` | - | result register | `XRegister`=left | `YRegister`=right | - | Presence/default operator. |
 | 0x46 | `CountStore` | - | result register | `TypeOperand`=handle type string `@X` or `@X(:P)` | - | - | Store read `@X[:count]`: the number of objects of the type, `nothing` if its resolver does not enumerate ([Host runtime](HostRuntime.md#stores)). |
-| 0x47 | `KeysOfStore` | - | result register | `TypeOperand`=handle type string `@X` or `@X(:P)` | - | - | Store read `@X[:keys]`: the List of handles of every object of the type in key order, `nothing` if its resolver does not enumerate ([Host runtime](HostRuntime.md#stores)). |
-| 0x48 | `ValuesOfStore` | - | result register | `TypeOperand`=handle type string `@X` or `@X(:P)` | - | - | Store read `@X[:values]`: the List of states of every object of the type in key order, `nothing` if its resolver does not enumerate ([Host runtime](HostRuntime.md#stores)). |
-| 0x49 | `EntriesOfStore` | - | result register | `TypeOperand`=handle type string `@X` or `@X(:P)` | - | - | Store read `@X[:entries]`: the List of `{key, value}` Maps of every object of the type in key order, `nothing` if its resolver does not enumerate ([Host runtime](HostRuntime.md#stores)). |
+| 0x47 | `KeysOfStore` | Iterate 0x20 | result register | `TypeOperand`=handle type string `@X` or `@X(:P)` | - | - | Store read `@X[:keys]`: the List of handles of every object of the type in key order, `nothing` if its resolver does not enumerate ([Host runtime](HostRuntime.md#stores)). |
+| 0x48 | `ValuesOfStore` | Iterate 0x20 | result register | `TypeOperand`=handle type string `@X` or `@X(:P)` | - | - | Store read `@X[:values]`: the List of states of every object of the type in key order, `nothing` if its resolver does not enumerate ([Host runtime](HostRuntime.md#stores)). |
+| 0x49 | `EntriesOfStore` | Iterate 0x20 | result register | `TypeOperand`=handle type string `@X` or `@X(:P)` | - | - | Store read `@X[:entries]`: the List of `{key, value}` Maps of every object of the type in key order, `nothing` if its resolver does not enumerate ([Host runtime](HostRuntime.md#stores)). |
 | 0x4A | `CountParts` | - | result register | `XRegister`=root | `TypeOperand`=handle type string with a root and a part | - | Store read `@X(root)[:count]`: the number of parts of one root, `nothing` if the root is no handle of the root type or the resolver does not enumerate. |
-| 0x4B | `KeysOfParts` | - | result register | `XRegister`=root | `TypeOperand`=handle type string with a root and a part | - | Store read `@X(root)[:keys]`: the List of part handles of one root in key order, `nothing` if the root is no handle of the root type or the resolver does not enumerate. |
-| 0x4C | `ValuesOfParts` | - | result register | `XRegister`=root | `TypeOperand`=handle type string with a root and a part | - | Store read `@X(root)[:values]`: the List of part states of one root in key order, `nothing` if the root is no handle of the root type or the resolver does not enumerate. |
-| 0x4D | `EntriesOfParts` | - | result register | `XRegister`=root | `TypeOperand`=handle type string with a root and a part | - | Store read `@X(root)[:entries]`: the List of `{key, value}` Maps of one root in key order, `nothing` if the root is no handle of the root type or the resolver does not enumerate. |
+| 0x4B | `KeysOfParts` | Iterate 0x20 | result register | `XRegister`=root | `TypeOperand`=handle type string with a root and a part | - | Store read `@X(root)[:keys]`: the List of part handles of one root in key order, `nothing` if the root is no handle of the root type or the resolver does not enumerate. |
+| 0x4C | `ValuesOfParts` | Iterate 0x20 | result register | `XRegister`=root | `TypeOperand`=handle type string with a root and a part | - | Store read `@X(root)[:values]`: the List of part states of one root in key order, `nothing` if the root is no handle of the root type or the resolver does not enumerate. |
+| 0x4D | `EntriesOfParts` | Iterate 0x20 | result register | `XRegister`=root | `TypeOperand`=handle type string with a root and a part | - | Store read `@X(root)[:entries]`: the List of `{key, value}` Maps of one root in key order, `nothing` if the root is no handle of the root type or the resolver does not enumerate. |
 | 0x4E | `LoadType` | - | result register | `StringIndex`=canonical type reference | - | - | Loads a type value, such as `:Type(:Quantity(m))`. *Since: Unreleased.* |
 | 0x4F | `TypeOf` | - | result register | `XRegister`=source | - | - | Writes the runtime type of `X`: a type value, a Message's signature as a Handler, `nothing` for `nothing`. *Since: Unreleased.* |
 
@@ -1615,7 +1624,7 @@ When either numeric side is represented as double precision, finite values
 compare equal when their IEEE 754 values are within two ULPs. There is no
 separate approximate-equality opcode.
 
-| Hex | Opcode | UnitAndFlags | DestinationRegister | X | Y | Payload | Notes |
+| Hex | Opcode | Modifiers | DestinationRegister | X | Y | Payload | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 0x50 | `Or` | - | result register | `XRegister`=left | `YRegister`=right | - | Tri-state boolean combine. |
 | 0x51 | `And` | - | result register | `XRegister`=left | `YRegister`=right | - | Tri-state boolean combine. |
@@ -1628,21 +1637,21 @@ separate approximate-equality opcode.
 | 0x58 | `Greater` | - | result register | `XRegister`=left | `YRegister`=right | - | Binary comparison. |
 | 0x59 | `LessOrEqual` | - | result register | `XRegister`=left | `YRegister`=right | - | Binary comparison. |
 | 0x5A | `GreaterOrEqual` | - | result register | `XRegister`=left | `YRegister`=right | - | Binary comparison. |
-| 0x5B | `Add` | Numeric (0x40) | result register | `XRegister`=left | `YRegister`=right | - | Binary numeric operation. |
-| 0x5C | `Subtract` | Numeric (0x40) | result register | `XRegister`=left | `YRegister`=right | - | Binary numeric operation. |
-| 0x5D | `Multiply` | Numeric (0x40) | result register | `XRegister`=left | `YRegister`=right | - | Binary numeric operation. |
-| 0x5E | `Divide` | Numeric (0x40) | result register | `XRegister`=left | `YRegister`=right | - | Binary numeric operation. |
-| 0x5F | `Power` | Numeric (0x40) | result register | `XRegister`=left | `YRegister`=right | - | Binary numeric operation. |
-| 0x60 | `IntegerDivide` | Numeric (0x40) | result register | `XRegister`=left | `YRegister`=right | - | Floor-like integer division operation. |
-| 0x61 | `Modulo` | Numeric (0x40) | result register | `XRegister`=left | `YRegister`=right | - | Numeric modulo operation. |
-| 0x62 | `Remainder` | Numeric (0x40) | result register | `XRegister`=left | `YRegister`=right | - | Numeric remainder operation. |
-| 0x63 | `Min` | Numeric (0x40) | result register | `XRegister`=left | `YRegister`=right | - | Binary extrema reduce step. |
-| 0x64 | `Max` | Numeric (0x40) | result register | `XRegister`=left | `YRegister`=right | - | Binary extrema reduce step. |
-| 0x65 | `Negate` | Numeric (0x40) | result register | `XRegister`=operand | - | - | Numeric negation. |
-| 0x66 | `Abs` | Numeric (0x40) | result register | `XRegister`=operand | - | - | Absolute value. |
+| 0x5B | `Add` | Numeric 0x40 | result register | `XRegister`=left | `YRegister`=right | - | Binary numeric operation. |
+| 0x5C | `Subtract` | Numeric 0x40 | result register | `XRegister`=left | `YRegister`=right | - | Binary numeric operation. |
+| 0x5D | `Multiply` | Numeric 0x40 | result register | `XRegister`=left | `YRegister`=right | - | Binary numeric operation. |
+| 0x5E | `Divide` | Numeric 0x40 | result register | `XRegister`=left | `YRegister`=right | - | Binary numeric operation. |
+| 0x5F | `Power` | Numeric 0x40 | result register | `XRegister`=left | `YRegister`=right | - | Binary numeric operation. |
+| 0x60 | `IntegerDivide` | Numeric 0x40 | result register | `XRegister`=left | `YRegister`=right | - | Floor-like integer division operation. |
+| 0x61 | `Modulo` | Numeric 0x40 | result register | `XRegister`=left | `YRegister`=right | - | Numeric modulo operation. |
+| 0x62 | `Remainder` | Numeric 0x40 | result register | `XRegister`=left | `YRegister`=right | - | Numeric remainder operation. |
+| 0x63 | `Min` | Numeric 0x40 | result register | `XRegister`=left | `YRegister`=right | - | Binary extrema reduce step. |
+| 0x64 | `Max` | Numeric 0x40 | result register | `XRegister`=left | `YRegister`=right | - | Binary extrema reduce step. |
+| 0x65 | `Negate` | Numeric 0x40 | result register | `XRegister`=operand | - | - | Numeric negation. |
+| 0x66 | `Abs` | Numeric 0x40 | result register | `XRegister`=operand | - | - | Absolute value. |
 | 0x67 | `LogN` | - | result register | `XRegister`=operand | - | - | Natural logarithm. |
 | 0x68 | `Chance` | - | result register | `XRegister`=operand | - | - | Chance evaluation. |
-| 0x69 | `Clamp` | Numeric (0x40) | result register | `XRegister`=value | `YRegister`=minimum | `AU`=maximum register | The only opcode with three direct source registers. |
+| 0x69 | `Clamp` | Numeric 0x40 | result register | `XRegister`=value | `YRegister`=minimum | `AU`=maximum register | The only opcode with three direct source registers. |
 | 0x6A | `RandomTake` | - | result register | `XRegister`=from | `YRegister`=to | - | Takes an integer random value from integer bounds using the current random scope. |
 | 0x6B | `RandomTakeFloat` | - | result register | `XRegister`=from | `YRegister`=to | - | Takes a float random value from numeric bounds using the current random scope. |
 | 0x6C | `RandomPush` | - | - | `XRegister`=seed | - | - | Saves the active random state and resets it from a valid dynamic unitless integer seed; an invalid seed retains the copied state. |
@@ -1696,13 +1705,12 @@ separate approximate-equality opcode.
 `ParseLiteral dst src` implements the `parse` expression described by
 [Text semantics](Semantics/Text.md#literal-recognition-from-text). Non-Text input
 writes `nothing`. It reads `XRegister` before writing the destination; source
-and destination may alias. `YRegister`, payload words, and the unit bits are zero.
+and destination may alias. `YRegister` and the payload words are zero.
 
 > **Since: 0.5.0** — strict literal parsing
 
-The only permitted flag is Strict (`0x40`), which implements `parse strict`:
-recognition failure writes `nothing` instead of the original Text. Every other
-unit or flag bit is invalid.
+Its only Modifiers field is Strict (`0x40`), which implements `parse strict`:
+recognition failure writes `nothing` instead of the original Text.
 
 > **Since: 0.2.0 — Record construction through ParseLiteral**
 
@@ -1710,7 +1718,7 @@ Recognition may start known Record constructors on the ordinary VM call stack.
 Their side effects must be preserved when the result is unused. Parsing limits
 remain protection limits, not additional optimizer-observable effects.
 
-| Hex | Opcode | UnitAndFlags | DestinationRegister | X | Y | Payload | Notes |
+| Hex | Opcode | Modifiers | DestinationRegister | X | Y | Payload | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 0xA0 | `TakeFirst` | - | result register | `XRegister`=source | `ImmediateY`=count | - | Takes the first `Y` values from a series, list, dice, range, or iterator source. |
 | 0xA1 | `DropFirst` | - | result register | `XRegister`=source | `ImmediateY`=count | - | Drops the first `Y` values from a series, list, dice, range, or iterator source. |
@@ -1742,9 +1750,9 @@ remain protection limits, not additional optimizer-observable effects.
 | 0xBB | `First` | - | result register | `XRegister`=source | - | - | Returns the first element from list, dice, range, map/custom values, text/tag, or iterator; invalid/empty sources -> `nothing`. |
 | 0xBC | `Last` | - | result register | `XRegister`=source | - | - | Returns the last element from list, dice, range, map/custom values, text/tag, or iterator; invalid/empty sources -> `nothing`. |
 | 0xBD | `Single` | - | result register | `XRegister`=source | - | - | Returns the only element from list, dice, range, map/custom values, text/tag, or iterator; invalid/empty/multiple-element sources -> `nothing`. |
-| 0xBE | `IteratorCreate` | mode in bits 5..7 | iterator register | source register (modes 0, 6), source-register-list index otherwise | zero | zero | Creates an internal iterator, or Nothing for invalid input. |
-| 0xBF | `IteratorCreateOrJump` | mode in bits 5..7 | iterator register | source register (modes 0, 6), source-register-list index otherwise | not-iterable target | zero | Same as IteratorCreate; jumps on invalid input. |
-| 0xC0 | `IteratorNext` | bit 5: component output | item register or target-register-list index | iterator register | exhausted target | zero | Writes the next item/components; exhaustion clears destinations and jumps. |
+| 0xBE | `IteratorCreate` | mode (bits 5..7) | iterator register | source register (modes 0, 6), source-register-list index otherwise | zero | zero | Creates an internal iterator, or Nothing for invalid input. |
+| 0xBF | `IteratorCreateOrJump` | mode (bits 5..7) | iterator register | source register (modes 0, 6), source-register-list index otherwise | not-iterable target | zero | Same as IteratorCreate; jumps on invalid input. |
+| 0xC0 | `IteratorNext` | Components 0x20 | item register or target-register-list index | iterator register | exhausted target | zero | Writes the next item/components; exhaustion clears destinations and jumps. |
 | 0xC1 | `IteratorClose` | - | - | `XRegister`=iterator | - | - | Disposes/closes a VM-internal iterator. |
 | 0xC2 | `Distinct` | - | result register | `XRegister`=source | - | - | Materializes distinct source items in source order. Supports direct collection fast paths and iterators. |
 | 0xC3 | `SortAscending` | - | result register | `XRegister`=source | - | - | Sorts source items ascending. Supports direct list, dice, range, and iterator sources. |
@@ -1769,29 +1777,29 @@ remain protection limits, not additional optimizer-observable effects.
 | 0xD6 | `OrderBuilderFinishDescending` | - | result register | `XRegister`=builder | - | - | Sorts by stored keys descending and materializes the ordered values as a list. |
 | 0xD7 | `HasPattern` | - | result register | `XRegister`=source/iterator | `ImmediateY`=count for count patterns | `AU`=pattern kind, `BU`=face register for `CountFace` | Tests a dice/card pattern and returns boolean. |
 | 0xD8 | `TakePattern` | - | result register | `XRegister`=source/iterator | `ImmediateY`=count for count patterns | `AU`=pattern kind, `BU`=face register for `CountFace` | Takes items matching a dice/card pattern. Dice sources produce dice; list sources produce lists. |
-| 0xD9 | `ParseLiteral` | Strict | result register | `XRegister`=Text input | - | - | Recognizes one complete data literal, preserving original Text on recognition failure or writing `nothing` when Strict. |
-| 0xDA | `EmitInstant` | WithTags / Indirect | Boolean result | binding ID or Message register | argument-register list, or zero if indirect | `AU`=tags if flagged | Accepts immediate dispatch; see result-bearing sends below. |
-| 0xDB | `EmitAfter` | WithTags / Indirect | Boolean result | binding ID or Message register | argument-register list, or zero if indirect | `AU`=tags if flagged, `BU`=duration register | Accepts delayed dispatch; see result-bearing sends below. |
-| 0xDC | `PublishInstant` | WithTags / Indirect | Boolean result | binding ID or Message register | argument-register list, or zero if indirect | `AU`=tags if flagged | Accepts immediate dispatch; see result-bearing sends below. |
-| 0xDD | `PublishAfter` | WithTags / Indirect | Boolean result | binding ID or Message register | argument-register list, or zero if indirect | `AU`=tags if flagged, `BU`=duration register | Accepts delayed dispatch; see result-bearing sends below. |
+| 0xD9 | `ParseLiteral` | Strict 0x40 | result register | `XRegister`=Text input | - | - | Recognizes one complete data literal, preserving original Text on recognition failure or writing `nothing` when Strict. |
+| 0xDA | `EmitInstant` | WithTags 0x40, Indirect 0x80 | Boolean result | binding ID or Message register | argument-register list, or zero if indirect | `AU`=tags if flagged | Accepts immediate dispatch; see result-bearing sends below. |
+| 0xDB | `EmitAfter` | WithTags 0x40, Indirect 0x80 | Boolean result | binding ID or Message register | argument-register list, or zero if indirect | `AU`=tags if flagged, `BU`=duration register | Accepts delayed dispatch; see result-bearing sends below. |
+| 0xDC | `PublishInstant` | WithTags 0x40, Indirect 0x80 | Boolean result | binding ID or Message register | argument-register list, or zero if indirect | `AU`=tags if flagged | Accepts immediate dispatch; see result-bearing sends below. |
+| 0xDD | `PublishAfter` | WithTags 0x40, Indirect 0x80 | Boolean result | binding ID or Message register | argument-register list, or zero if indirect | `AU`=tags if flagged, `BU`=duration register | Accepts delayed dispatch; see result-bearing sends below. |
 | 0xDE | `ConstructData` | - | result register | type-name Text index | argument-register list | `AU`=argument-label Text list | Constructs explicit built-in data. |
 | 0xDF | `SplitText` | - | result register | input register | delimiter register, zero in whitespace mode | `AU`=mode: 0 explicit separator, 1 whitespace | Produces a Text/Nothing List. |
-| 0xE0 | `Cartesian` | zero | result register | left List register | right List register | zero | Binary materialized Cartesian product; non-List operands produce Nothing. |
-| 0xE1 | `EmitNamed` | Repeat / WithTags / Indirect | Boolean result | binding ID or Message register | argument-register list, or zero if indirect | `AU`=tags if flagged, `BU`=duration register, `CU`=timer-name register | Schedules or replaces a named timer; see named-timer instructions below. |
-| 0xE2 | `PublishNamed` | Repeat / WithTags / Indirect | Boolean result | binding ID or Message register | argument-register list, or zero if indirect | `AU`=tags if flagged, `BU`=duration register, `CU`=timer-name register | Schedules or replaces a named timer; see named-timer instructions below. |
-| 0xE3 | `CancelTimers` | zero | Boolean result | timer-name register in mode 0, else zero | zero | `AU`=mode: 0 name, 1 all named, 2 all | Cancels timers of the executing instance; see named-timer instructions below. |
-| 0xE4 | `TransactionBegin` | Overwrite, Keyed | zero | key or zero | commit or zero | zero | Begins a transaction block; see transaction instructions below. |
-| 0xE5 | `TransactionArithmetic` | Element | zero | store type name | handle register | `AU`=value register, `BU`=element index register with Element, `CU`=field, `DU`=operator | Stages an arithmetic verb on a field or list element. |
-| 0xE6 | `TransactionStore` | Element / CheckedCast | zero | store type name | handle register | `AU`=value register, `BU`=element index register with Element, `CU`=field or `0xFFFF` for the entry, `DU`=uncast value register with CheckedCast | Stages a value for an entry, field or list element. |
-| 0xE7 | `TransactionVerb` | zero | zero | store type name, or zero for Reject | handle register, or zero | `AU`=value register, `BU`=List bound, `CU`=field or reason, `DU`=verb kind | Stages a list verb, a removal, the store's defaults or a rejection. |
-| 0xE8 | `TransactionNext` | zero | record register | store type name | exhausted target | zero | Reads the pending record of the next changed entry of the store, or jumps when none is left. |
-| 0xE9 | `TransactionReplace` | zero | zero | store type name | normalized record register | zero | Replaces the pending record `TransactionNext` read. |
-| 0xEA | `TransactionCommit` | WithHandle | `@Transaction` register with WithHandle, else zero | zero | zero | zero | Commits or rejects the running block. |
-| 0xEB | `MakeHandle` | Element | result register | store type name | id or root register | `AU`=part register with Element | Makes the handle of an internal store's entry; a key out of range gives `nothing`. |
-| 0xEC | `StoreBytes` | zero | result register | store type name | zero | zero | Reads the logical bytes an internal store uses. |
-| 0xED | `TransactionDefaults` | zero | zero | store type name | skip target | zero | Jumps when the running block already holds the store's default record. |
-| 0xEE | `EmitOn` | Repeat / WithTags / Indirect | Boolean result | binding ID or Message register | argument-register list, or zero if indirect | `AU`=tags if flagged, `BU`=watched register, `CU`=name register if named, `DU`=watch word | Sets up a deferred emit; see deferred-send instructions below. |
-| 0xEF | `PublishOn` | Repeat / WithTags / Indirect | Boolean result | binding ID or Message register | argument-register list, or zero if indirect | `AU`=tags if flagged, `BU`=watched register, `CU`=name register if named, `DU`=watch word | Sets up a deferred publish; see deferred-send instructions below. |
+| 0xE0 | `Cartesian` | - | result register | left List register | right List register | zero | Binary materialized Cartesian product; non-List operands produce Nothing. |
+| 0xE1 | `EmitNamed` | Repeat 0x20, WithTags 0x40, Indirect 0x80 | Boolean result | binding ID or Message register | argument-register list, or zero if indirect | `AU`=tags if flagged, `BU`=duration register, `CU`=timer-name register | Schedules or replaces a named timer; see named-timer instructions below. |
+| 0xE2 | `PublishNamed` | Repeat 0x20, WithTags 0x40, Indirect 0x80 | Boolean result | binding ID or Message register | argument-register list, or zero if indirect | `AU`=tags if flagged, `BU`=duration register, `CU`=timer-name register | Schedules or replaces a named timer; see named-timer instructions below. |
+| 0xE3 | `CancelTimers` | - | Boolean result | timer-name register in mode 0, else zero | zero | `AU`=mode: 0 name, 1 all named, 2 all | Cancels timers of the executing instance; see named-timer instructions below. |
+| 0xE4 | `TransactionBegin` | Overwrite 0x20, Keyed 0x40 | zero | key or zero | commit or zero | zero | Begins a transaction block; see transaction instructions below. |
+| 0xE5 | `TransactionArithmetic` | Element 0x20 | zero | store type name | handle register | `AU`=value register, `BU`=element index register with Element, `CU`=field, `DU`=operator | Stages an arithmetic verb on a field or list element. |
+| 0xE6 | `TransactionStore` | Element 0x20, CheckedCast 0x40 | zero | store type name | handle register | `AU`=value register, `BU`=element index register with Element, `CU`=field or `0xFFFF` for the entry, `DU`=uncast value register with CheckedCast | Stages a value for an entry, field or list element. |
+| 0xE7 | `TransactionVerb` | - | zero | store type name, or zero for Reject | handle register, or zero | `AU`=value register, `BU`=List bound, `CU`=field or reason, `DU`=verb kind | Stages a list verb, a removal, the store's defaults or a rejection. |
+| 0xE8 | `TransactionNext` | - | record register | store type name | exhausted target | zero | Reads the pending record of the next changed entry of the store, or jumps when none is left. |
+| 0xE9 | `TransactionReplace` | - | zero | store type name | normalized record register | zero | Replaces the pending record `TransactionNext` read. |
+| 0xEA | `TransactionCommit` | WithHandle 0x20 | `@Transaction` register with WithHandle, else zero | zero | zero | zero | Commits or rejects the running block. |
+| 0xEB | `MakeHandle` | Element 0x20 | result register | store type name | id or root register | `AU`=part register with Element | Makes the handle of an internal store's entry; a key out of range gives `nothing`. |
+| 0xEC | `StoreBytes` | - | result register | store type name | zero | zero | Reads the logical bytes an internal store uses. |
+| 0xED | `TransactionDefaults` | - | zero | store type name | skip target | zero | Jumps when the running block already holds the store's default record. |
+| 0xEE | `EmitOn` | Repeat 0x20, WithTags 0x40, Indirect 0x80 | Boolean result | binding ID or Message register | argument-register list, or zero if indirect | `AU`=tags if flagged, `BU`=watched register, `CU`=name register if named, `DU`=watch word | Sets up a deferred emit; see deferred-send instructions below. |
+| 0xEF | `PublishOn` | Repeat 0x20, WithTags 0x40, Indirect 0x80 | Boolean result | binding ID or Message register | argument-register list, or zero if indirect | `AU`=tags if flagged, `BU`=watched register, `CU`=name register if named, `DU`=watch word | Sets up a deferred publish; see deferred-send instructions below. |
 | 0xF0 | `Subscribe` | - | Boolean result | target register | root register in mode 2, else zero | `AU`=mode | Subscribes the running instance; see subscription instructions below. |
 | 0xF1 | `Unsubscribe` | - | Boolean result | target register | root register in mode 2, else zero | `AU`=mode | Ends a subscription of the running instance; see subscription instructions below. |
 | 0xF2 | `CheckSignature` | - | Boolean result | `XRegister`=source | `ListIndex`=message shape | - | Writes whether `X` is a Message or Handler of exactly the signature `[messageNameStringIndex, argumentNameStringIndex...]`. *Since: Unreleased.* |
@@ -1820,8 +1828,8 @@ V1 adds `EmitInstant` (0xDA), `EmitAfter` (0xDB), `PublishInstant` (0xDC), and
 `PublishAfter` (0xDD). The existing eight send instructions retain their encoding
 and behavior. Unsupported opcode values must be rejected before execution.
 
-Only these four instructions and the [named sends](#named-timer-instructions) accept `WithTags` (0x40) and `Indirect` (0x80).
-They reject the predicate-normalization flag and nonzero unit bits. Destination
+Only these four instructions, the [named sends](#named-timer-instructions) and the
+[deferred sends](#deferred-send-instructions) define `WithTags` (0x40) and `Indirect` (0x80). Destination
 is the Boolean result register. X is an outbound binding ID or, with Indirect,
 a Message register. Y is the argument-register list for static sends and zero
 for indirect sends. AU is the additional tag-register list with WithTags and
@@ -1845,7 +1853,7 @@ No fold/reduce opcode or implicit per-element budget surcharge is introduced.
 `EmitNamed` (0xE1) and `PublishNamed` (0xE2) are result-bearing sends with the
 operand layout of `EmitAfter`/`PublishAfter`, plus `CU` as the timer-name
 register. They accept `Repeat` (0x20), `WithTags` (0x40) and `Indirect` (0x80);
-Repeat selects `every`, its absence a named `after`. Unit bits and `DU` must be
+Repeat selects `every`, its absence a named `after`. `DU` must be
 zero. The VM reads the duration register, then the name register; a name that
 is neither Text, Tag nor handle, an invalid duration, or a zero period with Repeat
 yields `false` without sending.
@@ -1854,7 +1862,7 @@ yields `false` without sending.
 selects the mode: 0 cancels the timer named by the Text or Tag in `XRegister`,
 1 cancels all named timers of the executing instance, and 2 additionally
 cancels its unnamed delayed sends. Modes 1 and 2 require a zero `XRegister`;
-`AU` above 2, unit/flag bits and nonzero `YRegister`, `BU`, `CU` or `DU` are
+`AU` above 2 and nonzero `YRegister`, `BU`, `CU` or `DU` are
 invalid. A mode 0 key that is neither Text, Tag nor handle yields `false`. Timer
 semantics are owned by [HostRuntime](HostRuntime.md#named-timers).
 
@@ -1874,8 +1882,7 @@ semantics are owned by [HostRuntime](HostRuntime.md#named-timers).
 | 8..15 | bound argument: zero for none, else the index of the message argument plus one |
 
 Conditions above 6 are invalid. Repeat requires Named and a condition up to Removal; Store requires such a condition. A
-bound argument requires such a condition, a message literal (no Indirect) and an index inside its argument list. Unit
-bits must be zero. The VM reads the watched register, then the name register; a name that is neither Text, Tag nor
+bound argument requires such a condition, a message literal (no Indirect) and an index inside its argument list. The VM reads the watched register, then the name register; a name that is neither Text, Tag nor
 handle, or a watched value that does not fit the condition, yields `false` without effect. Without Store the watched
 value is a handle: an `@Transaction` for conditions from Success, an entry or a partless root handle otherwise. The
 argument register at the bound index is evaluated like the others (the compiler fills it with `nothing`) and is
@@ -1895,7 +1902,7 @@ to the destination register. `AU` selects the mode:
 | 1 | `X` holds the Text type name of a whole store, without `@` |
 | 2 | `X` holds the Text type name of a type with a part and `Y` the handle of one of its roots: the parts of that root |
 
-Modes above 2, a nonzero `Y` outside mode 2, unit or flag bits, `BU`, `CU` and `DU` are `InvalidOperand`. A register
+Modes above 2, a nonzero `Y` outside mode 2, `BU`, `CU` and `DU` are `InvalidOperand`. A register
 that does not hold the value its mode needs, an empty type name or a root handle with a part yields `false` without
 effect. The result and its effect on the host are owned by [HostRuntime](HostRuntime.md#subscriptions). No routine
 reachable from a change request handler may contain either opcode.
@@ -1911,10 +1918,9 @@ types ([ownership](Language.md#ownership)). Every instruction except
 in `XRegister` as a string index of the type name without `@`; that name must have a
 `StoreType` or, for an external type, a `HandleType` binding
 ([BinaryFormat](BinaryFormat.md#bindings)), otherwise the instruction is
-`InvalidOperand`. Unit bits must be zero. The accepted flags are
-`0x20` and `0x40` for `TransactionBegin` (Overwrite and Keyed), `0x20` for `TransactionArithmetic` and `MakeHandle`
-(Element) and `TransactionCommit` (WithHandle), `0x20` and `0x40` for
-`TransactionStore` (Element and CheckedCast), and none for the others. A field operand
+`InvalidOperand`. Their [Modifiers](#modifiers) fields are Overwrite (`0x20`) and Keyed (`0x40`) for
+`TransactionBegin`, Element (`0x20`) for `TransactionArithmetic` and `MakeHandle`, WithHandle (`0x20`) for
+`TransactionCommit`, Element (`0x20`) and CheckedCast (`0x40`) for `TransactionStore`, and none for the others. A field operand
 `CU` is the field's position in the state record's canonical (sorted) field order;
 `0xFFFF` names the whole entry. A handle register holds a handle of the named store.
 
@@ -1951,12 +1957,12 @@ A projection the linked type does not declare reads `nothing`.
 `ConstructData` uses a lowercase built-in type name, ordered argument registers,
 and a same-length label list (`_` for positional arguments). Type/arity/label
 validation follows the explicit constructor contract; unknown names, `vector`,
-`point` (see `CreateVector` and `CreatePoint`) or invalid shapes are InvalidOperand. Label lists may not duplicate named labels. Flags,
-unit, BU, CU and DU must be zero. Arguments are copied before assigning the
+`point` (see `CreateVector` and `CreatePoint`) or invalid shapes are InvalidOperand. Label lists may not duplicate named labels. BU, CU
+and DU must be zero. Arguments are copied before assigning the
 result, so destination/source aliasing is valid. It never invokes a user Record
 constructor; `ParseLiteral` manages those calls after full recognition.
 
-`SplitText` reserves all flags/units and BU/CU/DU. AU is 0 or 1; mode 1 requires
+`SplitText` reserves BU/CU/DU. AU is 0 or 1; mode 1 requires
 Y=0 and ignores that register. Its GESA final immediate displays AU. Mode 0
 requires a nonempty Text delimiter; Nothing is not a whitespace request.
 Neither instruction charges synthetic opcode work per item.
@@ -1967,11 +1973,11 @@ Neither instruction charges synthetic opcode work per item.
 
 Iterator creation modes are Normal=0, Union=1, Intersect=2, Difference=3,
 Lockstep=4, Cartesian=5, Entries=6. Mode 7 is invalid. The mode is encoded as
-`mode << 5`; low bits 0..4 and the payload are zero. IteratorCreate also
+`mode << 5` in the [Modifiers](#modifiers); the payload is zero. IteratorCreate also
 requires zero Y. Modes 0 and 6 read X as one register; modes 1..5 read X
 as a UInt16IndexLists index containing at least two source registers.
 
-IteratorNext allows only flag 0x20. Without it destination is a register;
+IteratorNext defines only the Components flag (0x20). Without it destination is a register;
 with it destination indexes a nonempty UInt16IndexLists list of distinct
 output registers. No output may alias the iterator in X. Every output is a
 write operand, not a read, including on exhaustion (Nothing is written).
@@ -1979,7 +1985,7 @@ All source and output register indices must fit the active frame. Mutable
 internal resources cannot be passed through source lists as ordinary values.
 
 The Cartesian instruction uses 0xE0, writes destination, reads X and Y, and
-requires zero UnitAndFlags and payload. The instruction size and section
+requires a zero payload. The instruction size and section
 encoding are unchanged. Source/target lists use the existing immutable pool.
 
 Compound iterator execution advances the last Cartesian source fastest and
@@ -1996,7 +2002,7 @@ from left to right; Map results iterate values, and Dice order is preserved.
 ### Numeric arithmetic mode
 
 `Move`, `Add`, `Subtract`, `Multiply`, `Divide`, `Power`, `IntegerDivide`, `Modulo`,
-`Remainder`, `Min`, `Max`, `Negate`, `Abs` and `Clamp` interpret flag bit `0x40` as
+`Remainder`, `Min`, `Max`, `Negate`, `Abs` and `Clamp` define the Modifiers flag `0x40` as
 `Numeric`. With the bit clear their existing
 overloaded behavior is unchanged. With the bit set every source operand must satisfy
 `CheckNumeric`: Integer, Float (including quantities), Percentage, Boolean or Dice.
@@ -2006,7 +2012,7 @@ These numeric views bypass collection overloads. Integer/Float and Percentage
 retain their existing exact-integer, binary64, unit, percentage, overflow and
 nonfinite-result rules. Text, tags, lists, maps, vectors and points are rejected.
 Nothing propagates.
-The unit bits and other flag bits are reserved zero. The payload is reserved zero
+The payload is reserved zero
 except for Clamp, whose low 16 bits hold its third source register; its upper
 48 bits remain zero.
 Destination/source aliasing is supported. This does not add a zero-unit exception.

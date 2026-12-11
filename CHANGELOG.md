@@ -587,6 +587,13 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   (specs/Network.md#stores).
 
 ### Changed
+- **Breaking:** the second instruction byte `UnitAndFlags` is now `Modifiers` (C# `GesBytecodeInstruction.Modifiers`,
+  Swift `GesBytecodeInstruction.modifiers` and the initializer label `modifiers:`); encoded bytes are unchanged. Its
+  meaning is defined per opcode, without global flags: only `LoadInteger`, `LoadFloat`, `StageInteger`, `StageFloat`,
+  `CastUnit` and `CheckUnit` carry a unit field, NormalizeResultAsPredicate (`0x20`) belongs to `Call` and
+  `CallExternal` only, and every bit an opcode does not define must be zero (specs/Bytecode.md#modifiers). Both
+  validators check the byte from one per-opcode table and now reject `InvalidOperand` for a unit or the `0x20` bit on
+  any other opcode, which they used to accept; programs from both compilers are unaffected.
 - The WebSocket listeners of both ports accept an upgrade request head of up to 16384 bytes instead of 8192, so
   browsers with large cookies upgrade; a longer head is still answered 400 (specs/Network.md#api).
 - Reading a store checks ids, references and state schemas in one pass after the files are read: a repeated or

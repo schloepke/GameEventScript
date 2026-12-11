@@ -17,11 +17,11 @@ extension GesVirtualMachine {
     private var storage: GesStorage { handleContext!.storage }
 
     func executeTransactionBegin(_ instruction: GesBytecodeInstruction) {
-        let overwrite = instruction.unitAndFlags & Self.overwriteFlag != 0
+        let overwrite = instruction.modifiers & Self.overwriteFlag != 0
         transactionCursor = 0
         transactionRow = -1
         transactionReplay = 0
-        if instruction.unitAndFlags & Self.keyedFlag == 0 {
+        if instruction.modifiers & Self.keyedFlag == 0 {
             storage.begin(overwrite: overwrite)
             return
         }
@@ -61,8 +61,8 @@ extension GesVirtualMachine {
 
         let slot = storage.field(row, Int(field))
         // A nothing written as such stays nothing even where the cast to the field's type turns it into a value, such as Text.
-        let written = instruction.unitAndFlags & Self.checkedCastFlag != 0 && self.value(Int(instruction.d)).isNothing
-        if instruction.unitAndFlags & Self.elementFlag != 0 {
+        let written = instruction.modifiers & Self.checkedCastFlag != 0 && self.value(Int(instruction.d)).isNothing
+        if instruction.modifiers & Self.elementFlag != 0 {
             if value.isNothing || written {
                 storage.reject(.typeMismatch)
                 return
@@ -77,7 +77,7 @@ extension GesVirtualMachine {
 
         if value.isNothing || written {
             // A cast that turned a value into nothing is a type mismatch; a nothing written as such clears to the default.
-            if !written && instruction.unitAndFlags & Self.checkedCastFlag != 0 {
+            if !written && instruction.modifiers & Self.checkedCastFlag != 0 {
                 storage.reject(.typeMismatch)
             } else {
                 storage.setField(row, Int(field), store.defaults[Int(field)])
@@ -106,7 +106,7 @@ extension GesVirtualMachine {
         let op = GesTransactionOperator(rawValue: instruction.d) ?? .add
         let operand = value(Int(instruction.a))
         let slot = storage.field(row, field)
-        if instruction.unitAndFlags & Self.elementFlag != 0 {
+        if instruction.modifiers & Self.elementFlag != 0 {
             guard let index = Self.elementIndex(storage, slot, value(Int(instruction.b))) else { return }
             var copy = slot.listValue!
             switch Self.combine(op, &copy[index], operand) {
@@ -271,7 +271,7 @@ extension GesVirtualMachine {
         }
         transactionCursor = 0
         transactionRow = -1
-        if instruction.unitAndFlags & Self.withHandleFlag == 0 { return }
+        if instruction.modifiers & Self.withHandleFlag == 0 { return }
         let handle = GesHandle.fromWire(typeName: GesHandleType.transactionTypeName, id: .integer(id), version: .nothing, part: .nothing, isKeyed: false)
         setValue(Int(instruction.word0), .handle(handle))
     }
@@ -281,7 +281,7 @@ extension GesVirtualMachine {
         // The log @Transaction is no store, but its entries have handles too.
         let name = text(instruction.word1)
         guard let type = name == GesHandleType.transactionTypeName ? GesHandleType.transaction : storage.store(name)?.type,
-            let handle = Self.makeStoreHandle(type, value(Int(instruction.word2)), instruction.unitAndFlags & Self.elementFlag != 0, value(Int(instruction.a)))
+            let handle = Self.makeStoreHandle(type, value(Int(instruction.word2)), instruction.modifiers & Self.elementFlag != 0, value(Int(instruction.a)))
         else {
             setNothing(destination)
             return
@@ -400,10 +400,10 @@ extension GesVirtualMachine {
             return
         }
 
-        let cast = instruction.unitAndFlags & Self.checkedCastFlag != 0
+        let cast = instruction.modifiers & Self.checkedCastFlag != 0
         let written = cast && self.value(Int(instruction.d)).isNothing
         var index = 0
-        if instruction.unitAndFlags & Self.elementFlag != 0 {
+        if instruction.modifiers & Self.elementFlag != 0 {
             if value.isNothing || written {
                 storage.reject(.typeMismatch)
                 return
@@ -428,7 +428,7 @@ extension GesVirtualMachine {
         }
 
         var index = 0
-        if instruction.unitAndFlags & Self.elementFlag != 0 {
+        if instruction.modifiers & Self.elementFlag != 0 {
             guard let element = Self.routedIndex(storage, value(Int(instruction.b))) else { return }
             index = element
         }

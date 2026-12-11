@@ -1238,6 +1238,14 @@ reason; they trace `<side> compensationRequested <route> <author> <transaction> 
 compensationAnswered <route> <transaction> compensated|<reason>`. A payload is lowercase hexadecimal or a mapping of `length`
 and `seed` whose byte *i* is (*i* + `seed`) mod 251.
 
+*Since: Unreleased:* `serverEnd: {subscribeAll: true|false}` hands the server connection to a
+[server end](../Network.md#ends) created with that `subscribeAll`, in a case with `link: none`. The end accepts the client
+after its `connecting` event and serves the server's `send` and `publish` (to every client), `subscribe` and `unsubscribe`
+(of that client), `unpublish` (`side` and `route`, only in such a case), `beginTick`, `include`, `endTick` and `close`
+steps; `transmit`, `receive`, `transportClosed` and `advance` keep moving the connection's packets and time. Such a case
+uses no other steps. The end's events are traced as the server connection's: `connecting`, `connected` for
+`clientConnected`, `closed` for `clientDisconnected`, `message`, `tick`, `progress` and `cancelled`; `received` adds no line.
+
 The adapter records a trace: `<side> send <status>` and `<side> publish <status>` for each send,
 `<side> cancel true|false` for each cancel, `<side> endTick <status>` for each closed tick, `<side> packet <bytes>` for each transmitted packet,
 `cookie accept|retry <hex>|drop` for each cookie step, `<side> fetch <status>` and `<side> resolve <status>` for each
@@ -1257,7 +1265,8 @@ or `invalidArgument` for options the connection rejects.
 needs beyond a client over a stream or message transport that receives stores, otherwise the document is invalid:
 `network-datagram` when either side's `transport` is `datagram` or a step is `cookie`, `network-encryption` when a side
 sets a `clientSecurity` other than `none`, `serverSecurity: key` or a `testKeySeed`, and `network-client-stores` when a
-client step is `own`, `storeChanged`, `answer` or `compensationAnswer`, which need a client that owns stores with objects.
+client step is `own`, `storeChanged`, `answer` or `compensationAnswer`, which need a client that owns stores with objects,
+and `network-server-end` when the case has `serverEnd`.
 A store the client owns without an `own` step answers as an owner without objects. A client port without these
 features, such as the TypeScript client, skips exactly those cases.
 

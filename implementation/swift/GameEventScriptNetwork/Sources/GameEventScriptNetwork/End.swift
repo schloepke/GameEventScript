@@ -273,6 +273,9 @@ extension GesNetworkConnection {
     }
 
     func isSubscribed(_ route: Int) -> Bool { topics[route]?.subscribed == true }
+
+    // Closes the connection with a code of this side, as an error found in its own sending does.
+    func closeWith(_ code: String) { closeLocal(code, "", true) }
 }
 
 // Keeps a copy of a payload in a reusable buffer, which grows at least to double its size.

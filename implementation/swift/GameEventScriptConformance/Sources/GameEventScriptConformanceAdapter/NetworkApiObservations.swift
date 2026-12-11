@@ -9,12 +9,16 @@ enum NetworkApiObservations {
     private static let steps: Set<String> = [
         "advance", "accept", "refuse", "close", "send", "publish", "subscribe", "unsubscribe", "receive", "transmit", "transportClosed", "budget", "deliver", "cookie", "cancel", "beginTick", "include", "endTick", "own", "fetch", "resolve", "read",
         "list", "change", "answer", "compensate", "compensationAnswer", "storeSubscribe",
-        "storeUnsubscribe", "storeChanged",
+        "storeUnsubscribe", "storeChanged", "unpublish",
     ]
     private static let verbs: [GesChangeVerb] = [.set, .add, .subtract, .scale, .raise, .lower, .append, .removeFirst, .remove, .removeAll]
 
     static func validate(_ input: Input) throws {
-        try Validation.fields(input, ["sources", "clientSources", "network", "options", "clientOptions", "token", "link", "steps"])
+        try Validation.fields(input, ["sources", "clientSources", "network", "options", "clientOptions", "token", "link", "steps"], optional: ["serverEnd"])
+        if let serverEnd = input["serverEnd"] {
+            try Validation.fields(serverEnd, ["subscribeAll"])
+            _ = try boolean(serverEnd.required("subscribeAll"))
+        }
         _ = try options(input.required("options"))
         _ = try options(input.required("clientOptions"))
         _ = try bytes(input.text("token"))
@@ -29,11 +33,12 @@ enum NetworkApiObservations {
         // The sets stay alive for the whole run: a bound network and its handle types refer to them weakly.
         let serverSet: GesSchemaSet
         let clientSet: GesSchemaSet
+        let serverNetwork: GesBoundNetwork
         do {
             let name = try input.text("network")
             serverSet = try schemaSet(input.values("sources"))
             clientSet = try schemaSet(input.values("clientSources"))
-            let serverNetwork = try serverSet.network(name).bind()
+            serverNetwork = try serverSet.network(name).bind()
             let clientNetwork = try clientSet.network(name).bind()
             client = try GesNetworkConnection.makeClient(network: clientNetwork, token: bytes(input.text("token")), now: 0, options: options(input.required("clientOptions")))
             server = try GesNetworkConnection.makeServer(network: serverNetwork, now: 0, options: options(input.required("options")))
@@ -66,157 +71,149 @@ enum NetworkApiObservations {
         var owners: [String: Objects] = [:]
         // The unchanged answers of owners that answer unchanged, traced after their step.
         let unchanged = Log()
+        // With serverEnd the server connection belongs to a server end, which takes its events and serves the server's
+        // topic steps; the packets still move only by the transmit and receive steps.
+        let clock = StepClock()
+        let end = try input["serverEnd"].map {
+            try GesNetworkServerEnd(network: serverNetwork, acceptor: StepAcceptor(server), clock: clock, subscribeAll: boolean($0.required("subscribeAll")))
+        }
+        defer { end?.release() }
         for step in input.values("steps") {
             let action = try step.text("action")
             let connection = step["side"]?.stringValue == "client" ? client : server
             let name = action == "cookie" ? "cookie" : connection === client ? "client" : "server"
             let set = connection === client ? clientSet : serverSet
             do {
-                switch action {
-                case "advance":
-                    now = try integer(step.required("now"))
-                    if let simulator {
-                        try simulator.advance(now)
-                    } else {
-                        try client.advance(now)
-                        try server.advance(now)
-                    }
-                case "accept": try server.accept()
-                case "refuse": try server.refuse(step.text("detail"))
-                case "close": connection.close(try step.text("detail"))
-                case "send", "publish":
-                    // count repeats the call; each run of equal results is traced once as "status xN".
-                    let route = Int(try integer(step.required("route")))
-                    let bytes = try payload(step.required("payload"))
-                    let call = { action == "send" ? connection.send(route: route, payload: bytes) : connection.publish(route: route, payload: bytes) }
-                    guard let count = step["count"] else {
-                        trace.append("\(name) \(action) \(call())")
-                        break
-                    }
-                    var last = GesNetworkSendStatus.queued
-                    var run = 0
-                    for _ in 0..<Int(try integer(count)) {
-                        let status = call()
-                        if run > 0 && status != last {
-                            trace.append("\(name) \(action) \(last) x\(run)")
-                            run = 0
+                let served = try end.map { connection === server ? try endStep($0, action, step, &trace) : false } ?? false
+                if !served {
+                    switch action {
+                    case "advance":
+                        now = try integer(step.required("now"))
+                        clock.elapsedMicroseconds = now
+                        if let simulator {
+                            try simulator.advance(now)
+                        } else {
+                            try client.advance(now)
+                            try server.advance(now)
                         }
-                        last = status
-                        run += 1
+                    case "accept": try server.accept()
+                    case "refuse": try server.refuse(step.text("detail"))
+                    case "close": connection.close(try step.text("detail"))
+                    case "send", "publish":
+                        try send(&trace, name, action, step) { route, bytes in action == "send" ? connection.send(route: route, payload: bytes) : connection.publish(route: route, payload: bytes) }
+                    case "cancel":
+                        let cancelled = try connection.cancel(route: Int(try integer(step.required("route"))), transferId: Int(try integer(step.required("id"))), code: step["code"]?.stringValue)
+                        trace.append("\(name) cancel \(cancelled)")
+                    case "subscribe": try connection.subscribe(route: Int(try integer(step.required("route"))))
+                    case "unsubscribe": try connection.unsubscribe(route: Int(try integer(step.required("route"))))
+                    case "beginTick": try connection.beginTick()
+                    case "include": try connection.include(route: Int(try integer(step.required("route"))))
+                    case "endTick": trace.append("\(name) endTick \(try connection.endTick())")
+                    case "receive": try connection.receive(bytes(step.text("bytes")), now: now)
+                    case "transmit":
+                        var buffer = [UInt8](repeating: 0, count: connection.maxPacketBytes + 5)
+                        if connection === client { clientSent.removeAll() } else { serverSent.removeAll() }
+                        while true {
+                            let length = try connection.transmit(into: &buffer)
+                            if length == 0 { break }
+                            let sent = Array(buffer[0..<length])
+                            if connection === client { clientSent.append(sent) } else { serverSent.append(sent) }
+                            trace.append("\(name) packet \(packet(sent))")
+                        }
+                    case "deliver":
+                        let from = connection === client ? serverSent : clientSent
+                        for index in step.values("packets") {
+                            let position = Int(try integer(index))
+                            guard position < from.count else { throw GesApiError.invalidArgument("No such packet.") }
+                            try connection.receive(from[position], now: now)
+                        }
+                    case "cookie": trace.append("cookie \(try cookie(step, clientSent))")
+                    case "transportClosed": connection.transportClosed()
+                    case "own":
+                        let owned = try handleType(set, step.text("type"))
+                        let answersUnchanged = try step["unchanged"].map(boolean) ?? false
+                        let objects = try Objects(owned, step.values("objects"), enumerable: try step["enumerable"].map(boolean) ?? true, log: answersUnchanged ? (unchanged, name) : nil)
+                        owners[name + " " + owned.name] = objects
+                        try connection.own(owned, resolver: objects, party: Int(try step["party"].map(integer) ?? 0))
+                    case "storeSubscribe": trace.append("\(name) storeSubscribe \(try connection.changeRoute.subscribe(target(set, step)))")
+                    case "storeUnsubscribe":
+                        try connection.changeRoute.unsubscribe(target(set, step))
+                        trace.append("\(name) storeUnsubscribe")
+                    case "storeChanged":
+                        let changedType = try handleType(set, step.text("type"))
+                        guard let changedObjects = owners[name + " " + changedType.name] else { throw GesApiError.invalidArgument("The side owns no objects of the type.") }
+                        var created: [GesHandle] = []
+                        var changed: [GesHandle] = []
+                        var removed: [GesHandle] = []
+                        for raw in step.values("set") {
+                            let handle = try handle(changedType, raw)
+                            if try changedObjects.set(changedType, raw) { created.append(handle) } else { changed.append(handle) }
+                        }
+                        for raw in step.values("remove") {
+                            let handle = try handle(changedType, raw)
+                            changedObjects.remove(handle)
+                            removed.append(handle)
+                        }
+                        try connection.storeListener.storeChanged(changedType.name, created: created, changed: changed, removed: removed)
+                        trace.append("\(name) storeChanged")
+                    case "fetch": trace.append("\(name) fetch \(try connection.fetch(handleType(set, step.text("type")), module: step.text("module")))")
+                    case "resolve":
+                        let handles = try step.values("handles").map { try handle(handleType(set, $0.text("type")), $0) }
+                        trace.append("\(name) resolve \(try connection.resolve(handles))")
+                    case "read":
+                        let cache = try connection.store(handleType(set, step.text("type")))
+                        trace.append("\(name) cache \(cache.type.name) \(cache.entries.count)")
+                        for entry in cache.entries {
+                            let part = entry.handle.hasPart ? " " + key(entry.handle.part) : ""
+                            trace.append("\(name) entry \(key(entry.handle.id))\(part) \(version(entry.handle.version)) \(try entry.value.json())")
+                        }
+                    case "list":
+                        let root = try step["root"].map { try handle(handleType(set, $0.text("type")), $0) }
+                        let listed = try connection.store(handleType(set, step.text("type"))).handles(root: root) ?? []
+                        trace.append("\(name) list \(listed.count)")
+                        for handle in listed {
+                            let part = handle.hasPart ? " " + key(handle.part) : ""
+                            trace.append("\(name) listed \(key(handle.id))\(part)")
+                        }
+                    case "change":
+                        let operations = try step.values("operations").map { try operation(set, $0) }
+                        var changeKey: GesValue?
+                        if step["key"] != nil {
+                            guard let parsed = try GesValue(strictLiteral: step.text("key")) else { throw GesApiError.invalidArgument("The change key is no data literal.") }
+                            changeKey = parsed
+                        }
+                        try connection.changeRoute.send(try integer(step.required("transaction")), key: changeKey, operations: operations, overwrite: step["overwrite"]?.boolValue == true)
+                        trace.append("\(name) change sent")
+                    case "answer":
+                        guard let kept = requests[name] else { throw GesApiError.invalidArgument("No change request arrived.") }
+                        let answer = try step.text("reason")
+                        let reason: GesTransactionReason
+                        if answer == "applied" {
+                            reason = .none
+                        } else if let found = GesTransactionReason.allCases.first(where: { "\($0)".lowercased() == answer.lowercased() }) {
+                            reason = found
+                        } else {
+                            throw GesApiError.invalidArgument("No such reason.")
+                        }
+                        trace.append("\(name) answer \(try connection.answerChange(kept, reason: reason, detail: step["detail"]?.stringValue, conflicts: step["conflicts"]?.integerValue.map { Int($0) } ?? 0))")
+                    case "compensate":
+                        try connection.changeRoute.compensate(try integer(step.required("transaction")), typeName: step.text("type"))
+                        trace.append("\(name) compensation sent")
+                    case "compensationAnswer":
+                        guard let compensation = compensations[name] else { throw GesApiError.invalidArgument("No compensation arrived.") }
+                        let answer = try step.text("reason")
+                        let reason: GesTransactionReason
+                        if answer == "compensated" {
+                            reason = .none
+                        } else if let found = GesTransactionReason.allCases.first(where: { "\($0)".lowercased() == answer.lowercased() }) {
+                            reason = found
+                        } else {
+                            throw GesApiError.invalidArgument("No such reason.")
+                        }
+                        connection.compensationAnswers.compensationAnswered(compensation, reason: reason)
+                        trace.append("\(name) compensation answered")
+                    default: try connection.setSendBudgetBytesPerSecond(integer(step.required("bytesPerSecond")))
                     }
-                    trace.append("\(name) \(action) \(last) x\(run)")
-                case "cancel":
-                    let cancelled = try connection.cancel(route: Int(try integer(step.required("route"))), transferId: Int(try integer(step.required("id"))), code: step["code"]?.stringValue)
-                    trace.append("\(name) cancel \(cancelled)")
-                case "subscribe": try connection.subscribe(route: Int(try integer(step.required("route"))))
-                case "unsubscribe": try connection.unsubscribe(route: Int(try integer(step.required("route"))))
-                case "beginTick": try connection.beginTick()
-                case "include": try connection.include(route: Int(try integer(step.required("route"))))
-                case "endTick": trace.append("\(name) endTick \(try connection.endTick())")
-                case "receive": try connection.receive(bytes(step.text("bytes")), now: now)
-                case "transmit":
-                    var buffer = [UInt8](repeating: 0, count: connection.maxPacketBytes + 5)
-                    if connection === client { clientSent.removeAll() } else { serverSent.removeAll() }
-                    while true {
-                        let length = try connection.transmit(into: &buffer)
-                        if length == 0 { break }
-                        let sent = Array(buffer[0..<length])
-                        if connection === client { clientSent.append(sent) } else { serverSent.append(sent) }
-                        trace.append("\(name) packet \(packet(sent))")
-                    }
-                case "deliver":
-                    let from = connection === client ? serverSent : clientSent
-                    for index in step.values("packets") {
-                        let position = Int(try integer(index))
-                        guard position < from.count else { throw GesApiError.invalidArgument("No such packet.") }
-                        try connection.receive(from[position], now: now)
-                    }
-                case "cookie": trace.append("cookie \(try cookie(step, clientSent))")
-                case "transportClosed": connection.transportClosed()
-                case "own":
-                    let owned = try handleType(set, step.text("type"))
-                    let answersUnchanged = try step["unchanged"].map(boolean) ?? false
-                    let objects = try Objects(owned, step.values("objects"), enumerable: try step["enumerable"].map(boolean) ?? true, log: answersUnchanged ? (unchanged, name) : nil)
-                    owners[name + " " + owned.name] = objects
-                    try connection.own(owned, resolver: objects, party: Int(try step["party"].map(integer) ?? 0))
-                case "storeSubscribe": trace.append("\(name) storeSubscribe \(try connection.changeRoute.subscribe(target(set, step)))")
-                case "storeUnsubscribe":
-                    try connection.changeRoute.unsubscribe(target(set, step))
-                    trace.append("\(name) storeUnsubscribe")
-                case "storeChanged":
-                    let changedType = try handleType(set, step.text("type"))
-                    guard let changedObjects = owners[name + " " + changedType.name] else { throw GesApiError.invalidArgument("The side owns no objects of the type.") }
-                    var created: [GesHandle] = []
-                    var changed: [GesHandle] = []
-                    var removed: [GesHandle] = []
-                    for raw in step.values("set") {
-                        let handle = try handle(changedType, raw)
-                        if try changedObjects.set(changedType, raw) { created.append(handle) } else { changed.append(handle) }
-                    }
-                    for raw in step.values("remove") {
-                        let handle = try handle(changedType, raw)
-                        changedObjects.remove(handle)
-                        removed.append(handle)
-                    }
-                    try connection.storeListener.storeChanged(changedType.name, created: created, changed: changed, removed: removed)
-                    trace.append("\(name) storeChanged")
-                case "fetch": trace.append("\(name) fetch \(try connection.fetch(handleType(set, step.text("type")), module: step.text("module")))")
-                case "resolve":
-                    let handles = try step.values("handles").map { try handle(handleType(set, $0.text("type")), $0) }
-                    trace.append("\(name) resolve \(try connection.resolve(handles))")
-                case "read":
-                    let cache = try connection.store(handleType(set, step.text("type")))
-                    trace.append("\(name) cache \(cache.type.name) \(cache.entries.count)")
-                    for entry in cache.entries {
-                        let part = entry.handle.hasPart ? " " + key(entry.handle.part) : ""
-                        trace.append("\(name) entry \(key(entry.handle.id))\(part) \(version(entry.handle.version)) \(try entry.value.json())")
-                    }
-                case "list":
-                    let root = try step["root"].map { try handle(handleType(set, $0.text("type")), $0) }
-                    let listed = try connection.store(handleType(set, step.text("type"))).handles(root: root) ?? []
-                    trace.append("\(name) list \(listed.count)")
-                    for handle in listed {
-                        let part = handle.hasPart ? " " + key(handle.part) : ""
-                        trace.append("\(name) listed \(key(handle.id))\(part)")
-                    }
-                case "change":
-                    let operations = try step.values("operations").map { try operation(set, $0) }
-                    var changeKey: GesValue?
-                    if step["key"] != nil {
-                        guard let parsed = try GesValue(strictLiteral: step.text("key")) else { throw GesApiError.invalidArgument("The change key is no data literal.") }
-                        changeKey = parsed
-                    }
-                    try connection.changeRoute.send(try integer(step.required("transaction")), key: changeKey, operations: operations, overwrite: step["overwrite"]?.boolValue == true)
-                    trace.append("\(name) change sent")
-                case "answer":
-                    guard let kept = requests[name] else { throw GesApiError.invalidArgument("No change request arrived.") }
-                    let answer = try step.text("reason")
-                    let reason: GesTransactionReason
-                    if answer == "applied" {
-                        reason = .none
-                    } else if let found = GesTransactionReason.allCases.first(where: { "\($0)".lowercased() == answer.lowercased() }) {
-                        reason = found
-                    } else {
-                        throw GesApiError.invalidArgument("No such reason.")
-                    }
-                    trace.append("\(name) answer \(try connection.answerChange(kept, reason: reason, detail: step["detail"]?.stringValue, conflicts: step["conflicts"]?.integerValue.map { Int($0) } ?? 0))")
-                case "compensate":
-                    try connection.changeRoute.compensate(try integer(step.required("transaction")), typeName: step.text("type"))
-                    trace.append("\(name) compensation sent")
-                case "compensationAnswer":
-                    guard let compensation = compensations[name] else { throw GesApiError.invalidArgument("No compensation arrived.") }
-                    let answer = try step.text("reason")
-                    let reason: GesTransactionReason
-                    if answer == "compensated" {
-                        reason = .none
-                    } else if let found = GesTransactionReason.allCases.first(where: { "\($0)".lowercased() == answer.lowercased() }) {
-                        reason = found
-                    } else {
-                        throw GesApiError.invalidArgument("No such reason.")
-                    }
-                    connection.compensationAnswers.compensationAnswered(compensation, reason: reason)
-                    trace.append("\(name) compensation answered")
-                default: try connection.setSendBudgetBytesPerSecond(integer(step.required("bytesPerSecond")))
                 }
             } catch GesApiError.invalidOperation {
                 trace.append("\(name) error invalidOperation")
@@ -226,10 +223,99 @@ enum NetworkApiObservations {
             trace.append(contentsOf: unchanged.lines)
             unchanged.lines.removeAll()
             drain(client, "client", &trace, &requests, &compensations)
-            drain(server, "server", &trace, &requests, &compensations)
+            if let end {
+                try end.poll { trace.append(contentsOf: endLines($0)) }
+            } else {
+                drain(server, "server", &trace, &requests, &compensations)
+            }
         }
 
         return ["status": "ok", "network": ["trace": trace, "client": describe(client), "server": describe(server)]]
+    }
+
+    // Records a send or publish step; count repeats the call, and each run of equal results is traced once as "status xN".
+    private static func send(_ trace: inout [String], _ name: String, _ action: String, _ step: Input, _ call: (Int, [UInt8]) -> GesNetworkSendStatus) throws {
+        let route = Int(try integer(step.required("route")))
+        let bytes = try payload(step.required("payload"))
+        guard let count = step["count"] else {
+            trace.append("\(name) \(action) \(call(route, bytes))")
+            return
+        }
+        var last = GesNetworkSendStatus.queued
+        var run = 0
+        for _ in 0..<Int(try integer(count)) {
+            let status = call(route, bytes)
+            if run > 0 && status != last {
+                trace.append("\(name) \(action) \(last) x\(run)")
+                run = 0
+            }
+            last = status
+            run += 1
+        }
+        trace.append("\(name) \(action) \(last) x\(run)")
+    }
+
+    // Serves a server step of a case with serverEnd through the end; false for the steps the connection serves.
+    private static func endStep(_ end: GesNetworkServerEnd, _ action: String, _ step: Input, _ trace: inout [String]) throws -> Bool {
+        switch action {
+        case "send", "publish":
+            try send(&trace, "server", action, step) { route, bytes in action == "send" ? end.send(route: route, payload: bytes) : end.publish(route: route, payload: bytes) }
+        case "subscribe": try end.subscribe(client: 0, route: Int(try integer(step.required("route"))))
+        case "unsubscribe": try end.unsubscribe(client: 0, route: Int(try integer(step.required("route"))))
+        case "unpublish": try end.unpublish(route: Int(try integer(step.required("route"))))
+        case "beginTick": try end.beginTick()
+        case "include": try end.include(route: Int(try integer(step.required("route"))))
+        case "endTick": trace.append("server endTick \(try end.endTick())")
+        case "close": end.close(try step.text("detail"))
+        default: return false
+        }
+        return true
+    }
+
+    // The trace lines of a server end's event, as the server connection's events; received adds none.
+    private static func endLines(_ next: GesNetworkEndEvent) -> [String] {
+        switch next.kind {
+        case .connecting: ["server connecting \(text(next.payload))"]
+        case .clientConnected: ["server connected"]
+        case .message: ["server message \(next.route) \(text(next.payload))"]
+        case .clientDisconnected: ["server closed \(next.code) \(next.byPeer ? "peer" : "local") \"\(next.detail)\"\(next.cause.isEmpty ? "" : " cause")"]
+        case .transferProgress: ["server progress \(next.route) \(next.transferId) \(next.bytes)/\(next.total)"]
+        case .transferCancelled: ["server cancelled \(next.route) \(next.transferId) \(next.code) \(next.byPeer ? "peer" : "local")"]
+        case .tick: ["server tick \(next.tickNumber)"]
+        default: []
+        }
+    }
+
+    // The clock of a server end: the time of the last advance step.
+    private final class StepClock: GesClock {
+        var elapsedMicroseconds: Int64 = 0
+    }
+
+    // Hands the case's server connection to a server end once; its link moves no packets, which the steps move.
+    private final class StepAcceptor: GesNetworkAcceptor {
+        private var waiting: GesNetworkConnection?
+
+        init(_ server: GesNetworkConnection) { waiting = server }
+
+        func accept(now: Int64) throws -> StepLink? {
+            guard let connection = waiting else { return nil }
+            waiting = nil
+            return StepLink(connection)
+        }
+
+        func close() {}
+    }
+
+    private final class StepLink: GesNetworkLink {
+        let connection: GesNetworkConnection
+
+        init(_ connection: GesNetworkConnection) { self.connection = connection }
+
+        func receive(now: Int64) throws {}
+
+        func transmit() throws {}
+
+        func close() {}
     }
 
     private static func makeSimulator(_ client: GesNetworkConnection, _ server: GesNetworkConnection, _ link: Input) throws -> GesNetworkSimulator {

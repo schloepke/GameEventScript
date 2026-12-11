@@ -31,7 +31,8 @@ public sealed class GesNetworkServerEnd : IDisposable
 
     internal bool Polling => _polling;
     private bool _tickOpen;
-    // The last published state of each latest topic, which a client connected during a tick and Include receive.
+    // The last published state of each topic: a latest one's for a client connected during a tick and Include, a reliable
+    // one's for each client whose subscription starts (specs/Network.md#ends). One copy per topic, reused.
     private readonly byte[]?[] _kept;
     private readonly int[] _keptLengths;
     private readonly bool[] _hasKept;
@@ -117,7 +118,8 @@ public sealed class GesNetworkServerEnd : IDisposable
 
     /// <summary>
     /// Publishes a state on a topic the server publishes to every subscribed client. In an open tick a latest state is
-    /// a member of it.
+    /// a member of it. The end keeps the state as the topic's last one; for a reliable topic each client whose
+    /// subscription starts later receives it (<see cref="Subscribe"/>), until <see cref="Unpublish"/>.
     /// </summary>
     /// <param name="route">The route index of a <c>publishes</c> route of the server.</param>
     /// <param name="payload">The full record of the topic's schema; it is copied.</param>
@@ -131,13 +133,10 @@ public sealed class GesNetworkServerEnd : IDisposable
     {
         var status = _check.Check(route, payload.Length, publish: true);
         if (status != GesNetworkSendStatus.Queued) return status;
-        if (_check.IsLatest(route))
-        {
-            GesNetworkConnection.Keep(ref _kept[route], payload);
-            _keptLengths[route] = payload.Length;
-            _hasKept[route] = true;
-            if (_tickOpen) _members[route] = true;
-        }
+        GesNetworkConnection.Keep(ref _kept[route], payload);
+        _keptLengths[route] = payload.Length;
+        _hasKept[route] = true;
+        if (_tickOpen && _check.IsLatest(route)) _members[route] = true;
 
         foreach (var client in _clients)
         {
@@ -227,11 +226,40 @@ public sealed class GesNetworkServerEnd : IDisposable
         return After(GesNetworkSendStatus.Queued);
     }
 
-    /// <summary>Subscribes a client to a topic the server publishes.</summary>
+    /// <summary>
+    /// Subscribes a client to a topic the server publishes. When the subscription of a connected client starts, a
+    /// reliable topic's last published state is published to it at once, after the reliable messages queued to it
+    /// before; a client subscribed before it connects receives it when it connects. A latest topic sends nothing.
+    /// Does nothing when the client is subscribed.
+    /// </summary>
     /// <param name="client">The end-local client id.</param>
     /// <param name="route">The route index of a topic the server publishes.</param>
     /// <exception cref="ArgumentException">No client has the id, or the route is no topic the server publishes.</exception>
-    public void Subscribe(int client, int route) => Find(client).Link.Connection.Subscribe(route);
+    public void Subscribe(int client, int route)
+    {
+        var found = Find(client);
+        var connection = found.Link.Connection;
+        var subscribed = connection.IsSubscribed(route);
+        connection.Subscribe(route);
+        if (!subscribed && found.Joined) Replay(connection, route);
+        After(GesNetworkSendStatus.Queued);
+    }
+
+    /// <summary>
+    /// Forgets the last published state of a reliable topic, so that a subscription that starts later receives nothing
+    /// until the next <see cref="Publish"/>. Sends nothing: clients that received the state keep it. Does nothing when
+    /// the topic has no published state.
+    /// </summary>
+    /// <param name="route">The route index of a reliable topic the server publishes.</param>
+    /// <exception cref="ArgumentException">The route is no reliable topic the server publishes.</exception>
+    public void Unpublish(int route)
+    {
+        if (_check.Check(route, 0, publish: true) == GesNetworkSendStatus.InvalidRoute || _check.IsLatest(route))
+            throw new ArgumentException("The route is no reliable topic this side publishes.", nameof(route));
+        _hasKept[route] = false;
+        _kept[route] = null;
+        _keptLengths[route] = 0;
+    }
 
     /// <summary>Unsubscribes a client from a topic the server publishes, as <see cref="GesNetworkConnection.Unsubscribe"/>.</summary>
     /// <param name="client">The end-local client id.</param>
@@ -327,7 +355,7 @@ public sealed class GesNetworkServerEnd : IDisposable
                 {
                     if (skipping && next.Kind != GesNetworkEventKind.Closed) continue;
                     var kind = GesNetworkEnds.Kind(next.Kind, client: false);
-                    if (kind == GesNetworkEndEventKind.ClientConnected) Join(connection);
+                    if (kind == GesNetworkEndEventKind.ClientConnected) Join(client);
                     else if (kind == GesNetworkEndEventKind.ClientDisconnected) client.Left = true;
                     if (!report)
                     {
@@ -395,13 +423,17 @@ public sealed class GesNetworkServerEnd : IDisposable
         _acceptor.Dispose();
     }
 
-    // Prepares a client that just connected: its subscriptions and the open tick with the members so far.
-    private void Join(GesNetworkConnection connection)
+    // Prepares a client that just connected: its subscriptions, the last states of its reliable topics and the open tick
+    // with the members so far.
+    private void Join(Client client)
     {
-        if (_subscribeAll)
+        var connection = client.Link.Connection;
+        client.Joined = true;
+        for (var route = 0; route < _check.RouteCount; route++)
         {
-            for (var route = 0; route < _check.RouteCount; route++)
-                if (_check.Check(route, 0, publish: true) != GesNetworkSendStatus.InvalidRoute) connection.Subscribe(route);
+            if (_check.Check(route, 0, publish: true) == GesNetworkSendStatus.InvalidRoute) continue;
+            if (_subscribeAll) connection.Subscribe(route);
+            if (connection.IsSubscribed(route)) Replay(connection, route);
         }
 
         if (!_tickOpen || connection.TickOpen) return;
@@ -417,6 +449,14 @@ public sealed class GesNetworkServerEnd : IDisposable
         var kept = _kept[route].AsSpan(0, _keptLengths[route]);
         if (connection.LastIs(route, kept)) connection.Include(route);
         else if (connection.IsSubscribed(route)) connection.Publish(route, kept);
+    }
+
+    // Publishes a reliable topic's last state to a client whose subscription starts; a replay that does not fit the
+    // client's send queue closes its connection, so that the client never misses the state silently.
+    private void Replay(GesNetworkConnection connection, int route)
+    {
+        if (!_hasKept[route] || _check.IsLatest(route) || connection.State != GesNetworkState.Connected) return;
+        if (connection.Publish(route, _kept[route].AsSpan(0, _keptLengths[route])) == GesNetworkSendStatus.QueueFull) connection.CloseWith(GesNetworkCodes.QueueFull);
     }
 
     private Client Find(int client) =>
@@ -437,6 +477,9 @@ public sealed class GesNetworkServerEnd : IDisposable
         internal readonly int Id = id;
         internal readonly IGesNetworkLink Link = link;
         internal bool Left;
+
+        // The end took the client's connected event: a subscription that starts from now on replays at once.
+        internal bool Joined;
 
         // The handler closed the connection while it handled the late ClientConnected event.
         internal bool Skipping;

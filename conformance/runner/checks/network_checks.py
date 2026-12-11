@@ -19,15 +19,18 @@ SERVER_SECURITY = ('none', 'key')
 STEPS = {'advance', 'accept', 'refuse', 'close', 'send', 'receive', 'transmit', 'transportClosed', 'budget',
          'publish', 'subscribe', 'unsubscribe', 'deliver', 'cookie', 'cancel', 'beginTick', 'include', 'endTick',
          'own', 'fetch', 'resolve', 'read', 'list', 'change', 'answer', 'compensate', 'compensationAnswer',
-         'storeSubscribe', 'storeUnsubscribe', 'storeChanged'}
+         'storeSubscribe', 'storeUnsubscribe', 'storeChanged', 'unpublish'}
 TRANSPORTS = ('message', 'stream', 'datagram')
 LINK_FIELDS = {'seed', 'latencyMicroseconds', 'jitterMicroseconds', 'lossPerMille', 'duplicatePerMille', 'reorder'}
 SIDE_FIELDS = {'state', 'security', 'roundTripMicroseconds', 'queuedSendBytes', 'pendingReceiveBytes'}
 TEXT_SIDE_FIELDS = {'state', 'security'}
 MAX_TIME = 2**62
-NETWORK_CAPABILITIES = ('network-datagram', 'network-encryption', 'network-client-stores')
+NETWORK_CAPABILITIES = ('network-datagram', 'network-encryption', 'network-client-stores', 'network-server-end')
 # The store steps of an owner: on the client side they need a client that owns stores with objects.
 OWNER_STEPS = {'own', 'storeChanged', 'answer', 'compensationAnswer'}
+# The steps of a case whose server connection belongs to a server end: the end accepts and serves the topic steps.
+SERVER_END_STEPS = {'advance', 'close', 'send', 'publish', 'subscribe', 'unsubscribe', 'unpublish', 'receive', 'transmit',
+                    'transportClosed', 'beginTick', 'include', 'endTick'}
 
 
 def integer(raw, label, low=0, high=MAX_TIME):
@@ -299,7 +302,7 @@ def step(raw):
         result['payload'] = payload(value.get('payload'))
         if 'count' in value:
             result['count'] = integer(value['count'], name + ' count', 1, 1 << 20)
-    elif name in ('subscribe', 'unsubscribe', 'include'):
+    elif name in ('subscribe', 'unsubscribe', 'include', 'unpublish'):
         closed(value, {'side', 'route'}, name + ' step')
         result['route'] = integer(value.get('route'), 'route', -1, 1 << 20)
     elif name == 'receive':
@@ -315,7 +318,7 @@ def prepare(case):
     if case.steps or case.assembler is not None or case.sources:
         raise InvalidDocument('A network case holds its schema sources in networkApi')
     raw = case.metadata.get('networkApi')
-    closed(raw, {'sources', 'clientSources', 'network', 'options', 'clientOptions', 'token', 'link', 'steps'}, 'network input')
+    closed(raw, {'sources', 'clientSources', 'network', 'options', 'clientOptions', 'token', 'link', 'steps', 'serverEnd'}, 'network input')
     link = raw.get('link', 'loopback')
     if link not in ('loopback', 'none'):
         closed(link, LINK_FIELDS, 'simulated link')
@@ -342,6 +345,18 @@ def prepare(case):
         'steps': [step(item) for item in steps],
     }
     request['clientOptions'] = options(raw['clientOptions']) if 'clientOptions' in raw else request['options']
+    if 'serverEnd' in raw:
+        # The server connection belongs to a server end, which accepts the client and serves the server's topic steps.
+        closed(raw['serverEnd'], {'subscribeAll'}, 'server end')
+        if type(raw['serverEnd'].get('subscribeAll')) is not bool:
+            raise InvalidDocument('subscribeAll is true or false')
+        if link != 'none':
+            raise InvalidDocument('A server end case moves its packets by steps: link none')
+        if any(item['action'] not in SERVER_END_STEPS or item['action'] in ('unpublish',) and item['side'] != 'server' for item in request['steps']):
+            raise InvalidDocument('A server end case uses only the session and topic steps')
+        request['serverEnd'] = {'subscribeAll': raw['serverEnd']['subscribeAll']}
+    elif any(item['action'] == 'unpublish' for item in request['steps']):
+        raise InvalidDocument('An unpublish step needs a server end')
     require_capabilities(case, request)
     closed(case.expected, {'gesBlock', 'network'}, 'network expectation')
     expected = case.expected.get('network')
@@ -362,7 +377,8 @@ def prepare(case):
 
 
 def needed_capabilities(request):
-    """The optional capabilities a session needs beyond a client over a stream or message transport that only receives stores."""
+    """The optional capabilities a session needs beyond a client over a stream or message transport that only receives stores
+    and a single server connection."""
     sides = (request['options'], request['clientOptions'])
     needed = set()
     if any(side.get('transport') == 'datagram' for side in sides) or any(item['action'] == 'cookie' for item in request['steps']):
@@ -371,6 +387,8 @@ def needed_capabilities(request):
         needed.add('network-encryption')
     if any(item['action'] in OWNER_STEPS and item.get('side') == 'client' for item in request['steps']):
         needed.add('network-client-stores')
+    if 'serverEnd' in request:
+        needed.add('network-server-end')
     return needed
 
 

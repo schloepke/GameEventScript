@@ -184,6 +184,7 @@ symbol {"access":"public","declaration":"func transmit() throws","kind":"swift.m
 symbol {"access":"public","declaration":"func transmit(into buffer: UnsafeMutableRawBufferPointer) throws -> Int","kind":"swift.method","path":"GameEventScriptNetwork.GesNetworkConnection.transmit(into:)","swiftExtension":{"extendedModule":"GameEventScriptNetwork","typeKind":"swift.class"}}
 symbol {"access":"public","declaration":"func transmit(into buffer: inout [UInt8]) throws -> Int","kind":"swift.method","path":"GameEventScriptNetwork.GesNetworkConnection.transmit(into:)","swiftExtension":{"extendedModule":"GameEventScriptNetwork","typeKind":"swift.class"}}
 symbol {"access":"public","declaration":"func transportClosed()","kind":"swift.method","path":"GameEventScriptNetwork.GesNetworkConnection.transportClosed()"}
+symbol {"access":"public","declaration":"func unpublish(route: Int) throws","kind":"swift.method","path":"GameEventScriptNetwork.GesNetworkServerEnd.unpublish(route:)"}
 symbol {"access":"public","declaration":"func unsubscribe(client: Int, route: Int) throws","kind":"swift.method","path":"GameEventScriptNetwork.GesNetworkServerEnd.unsubscribe(client:route:)"}
 symbol {"access":"public","declaration":"func unsubscribe(route: Int) throws","kind":"swift.method","path":"GameEventScriptNetwork.GesNetworkConnection.unsubscribe(route:)"}
 symbol {"access":"public","declaration":"init()","kind":"swift.init","path":"GameEventScriptNetwork.GesNetworkOptions.init()"}

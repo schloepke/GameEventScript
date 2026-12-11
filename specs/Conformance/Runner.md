@@ -93,9 +93,10 @@ V1 defines these optional IDs:
 - `network-encryption`: GES encryption of network sessions
 - `network-client-stores`: a client that owns network stores with objects: answers their requests, pushes their
   changes and decides change requests and compensations
+- `network-server-end`: a server end that owns the server connection of a network session (`serverEnd` cases)
 
 A client runtime without a compiler or host, such as the TypeScript port, omits `literal-parsing` and
-`external-values`; its network client without datagrams, GES encryption and stores of its own omits the three
+`external-values`; its network client without datagrams, GES encryption, stores of its own and a server omits the four
 `network-*` IDs.
 
 Kinds add their required capabilities as specified by

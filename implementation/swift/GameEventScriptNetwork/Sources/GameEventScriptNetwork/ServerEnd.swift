@@ -12,6 +12,8 @@ public final class GesNetworkServerEnd {
         let id: Int
         let link: any GesNetworkLink
         var left = false
+        // The end took the client's connected event: a subscription that starts from now on replays at once.
+        var joined = false
         // The handler closed the connection while it handled the late ClientConnected event.
         var skipping = false
 
@@ -39,7 +41,8 @@ public final class GesNetworkServerEnd {
     // Whether a send, publish, tick or close outside a poll left packets that only the next poll transmits.
     private var transmitDue = false
     private var tickOpen = false
-    // The last published state of each latest topic, which a client connected during a tick and include receive.
+    // The last published state of each topic: a latest one's for a client connected during a tick and include, a reliable
+    // one's for each client whose subscription starts (specs/Network.md#ends). One copy per topic, reused.
     private var kept: [[UInt8]]
     private var keptLengths: [Int]
     private var hasKept: [Bool]
@@ -90,7 +93,8 @@ public final class GesNetworkServerEnd {
     public func connection(client: Int) throws -> GesNetworkConnection { try find(client).link.connection }
 
     /// Publishes a state on a topic the server publishes to every subscribed client. In an open tick a latest state is
-    /// a member of it.
+    /// a member of it. The end keeps the state as the topic's last one; for a reliable topic each client whose
+    /// subscription starts later receives it (`subscribe(client:route:)`), until `unpublish(route:)`.
     /// - Parameters:
     ///   - route: The route index of a `publishes` route of the server.
     ///   - payload: The full record of the topic's schema; the bytes are copied.
@@ -99,12 +103,10 @@ public final class GesNetworkServerEnd {
     public func publish(route: Int, payload: UnsafeRawBufferPointer) -> GesNetworkSendStatus {
         var status = checker.check(route, payload.count, publish: true)
         if status != .queued { return status }
-        if checker.isLatest(route) {
-            gesNetworkKeep(&kept[route], payload)
-            keptLengths[route] = payload.count
-            hasKept[route] = true
-            if tickOpen { members[route] = true }
-        }
+        gesNetworkKeep(&kept[route], payload)
+        keptLengths[route] = payload.count
+        hasKept[route] = true
+        if tickOpen && checker.isLatest(route) { members[route] = true }
         for client in clients { status = Self.merge(status, client.link.connection.publish(route: route, payload: payload)) }
         return after(status)
     }
@@ -233,11 +235,36 @@ public final class GesNetworkServerEnd {
     }
 
     /// Subscribes a client to a topic the server publishes.
+    ///
+    /// When the subscription of a connected client starts, a reliable topic's last published state is published to it
+    /// at once, after the reliable messages queued to it before; a client subscribed before it connects receives it
+    /// when it connects. A latest topic sends nothing. Does nothing when the client is subscribed.
     /// - Parameters:
     ///   - client: The end-local client id.
     ///   - route: The route index of a topic the server publishes.
     /// - Throws: `GesApiError.invalidArgument` when no client has the id or the route is no topic the server publishes.
-    public func subscribe(client: Int, route: Int) throws { try find(client).link.connection.subscribe(route: route) }
+    public func subscribe(client: Int, route: Int) throws {
+        let found = try find(client)
+        let connection = found.link.connection
+        let subscribed = connection.isSubscribed(route)
+        try connection.subscribe(route: route)
+        if !subscribed && found.joined { replay(connection, route) }
+        _ = after(.queued)
+    }
+
+    /// Forgets the last published state of a reliable topic, so that a subscription that starts later receives nothing
+    /// until the next `publish(route:payload:)`. Sends nothing: clients that received the state keep it. Does nothing
+    /// when the topic has no published state.
+    /// - Parameter route: The route index of a reliable topic the server publishes.
+    /// - Throws: `GesApiError.invalidArgument` when the route is no reliable topic the server publishes.
+    public func unpublish(route: Int) throws {
+        if checker.check(route, 0, publish: true) == .invalidRoute || checker.isLatest(route) {
+            throw GesApiError.invalidArgument("The route is no reliable topic this side publishes.")
+        }
+        hasKept[route] = false
+        kept[route] = []
+        keptLengths[route] = 0
+    }
 
     /// Unsubscribes a client from a topic the server publishes, as `GesNetworkConnection.unsubscribe(route:)`.
     /// - Parameters:
@@ -327,7 +354,7 @@ public final class GesNetworkServerEnd {
                     if skipping && next.kind != .closed { continue }
                     let kind = GesNetworkEndEvent.kind(next.kind, client: false)
                     if kind == .clientConnected {
-                        try join(connection)
+                        try join(client)
                     } else if kind == .clientDisconnected {
                         client.left = true
                     }
@@ -378,10 +405,14 @@ public final class GesNetworkServerEnd {
         acceptor.close()
     }
 
-    // Prepares a client that just connected: its subscriptions and the open tick with the members so far.
-    private func join(_ connection: GesNetworkConnection) throws {
-        if subscribeAll {
-            for route in 0..<checker.routeCount where checker.check(route, 0, publish: true) != .invalidRoute { try connection.subscribe(route: route) }
+    // Prepares a client that just connected: its subscriptions, the last states of its reliable topics and the open tick
+    // with the members so far.
+    private func join(_ client: Client) throws {
+        let connection = client.link.connection
+        client.joined = true
+        for route in 0..<checker.routeCount where checker.check(route, 0, publish: true) != .invalidRoute {
+            if subscribeAll { try connection.subscribe(route: route) }
+            if connection.isSubscribed(route) { replay(connection, route) }
         }
         if !tickOpen || connection.tickOpen { return }
         try connection.beginTick()
@@ -396,6 +427,14 @@ public final class GesNetworkServerEnd {
         } else if connection.isSubscribed(route) {
             _ = gesNetworkWith(kept[route], keptLengths[route]) { connection.publish(route: route, payload: $0) }
         }
+    }
+
+    // Publishes a reliable topic's last state to a client whose subscription starts; a replay that does not fit the
+    // client's send queue closes its connection, so that the client never misses the state silently.
+    private func replay(_ connection: GesNetworkConnection, _ route: Int) {
+        if !hasKept[route] || checker.isLatest(route) || connection.state != .connected { return }
+        let status = gesNetworkWith(kept[route], keptLengths[route]) { connection.publish(route: route, payload: $0) }
+        if status == .queueFull { connection.closeWith(GesNetworkCodes.queueFull) }
     }
 
     private func find(_ client: Int) throws -> Client {

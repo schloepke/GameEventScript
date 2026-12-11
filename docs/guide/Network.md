@@ -169,6 +169,16 @@ baselines. A server end subscribes every client to every topic; create its end w
 `subscribe(client:topic:)`, `unsubscribe(client:topic:)`) to decide who receives what.
 [Topics](../../specs/Network.md#topics) defines when a state counts as confirmed.
 
+A topic is a state, not a stream of events: a receiver may skip states, start with the last one or
+receive the last one again. The server end keeps the last state of every topic. A client whose
+subscription to a `reliable` topic starts, when it connects or later, receives that state at once,
+so a lobby published as `server publishes :Lobby reliable` reaches a client that connects after the
+last login. When the state no longer holds, `server.End.Unpublish((int)Game.Server.Topic.Lobby)` (Swift
+`try server.end.unpublish(route: Game.Server.Topic.lobby.rawValue)`) forgets it, so later clients
+receive nothing until the next publish; clients that hold it keep it. Send events that every client
+must see exactly once, such as a chat line, as messages of a `sends` route instead. `latest` topics
+reach a later client with the next tick that includes them (below). *Since: Unreleased.*
+
 **Ticks.** A server that publishes several topics opens a tick, so a client receives them as one
 consistent state. A client that joins later gets the last state of every included topic with its
 first tick:

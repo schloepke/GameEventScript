@@ -71,7 +71,7 @@ allowed. Each route stays on one line.
   own](Schemas.md#declarations). A set with [parameters](Schemas.md#set-parameters) carries
   them with every message. *Since: Unreleased — message and set routes without `:`.*
 - **`publishes`** names a schema with a `wire` role, a topic. Its class is `latest` or
-  `reliable`.
+  `reliable`. A topic carries states, not events ([topics](#topics)).
 - **`at most every`** stands only on `publishes` and states the shortest interval
   between two updates of the topic. Its value is a time quantity, written as a literal
   or a constant, greater than zero and at most `3600s`. It is rounded up to whole
@@ -255,13 +255,20 @@ topic's schema, and the receiver gets the full record. On the wire a state trave
 full record or as a [delta](Schemas.md#deltas) against an earlier state the receiver has
 confirmed, whichever is shorter.
 
+*Since: Unreleased —* **States, not events.** A topic is a state, not a sequence of events: each
+state replaces the one before, and a receiver may miss states in between, start with the
+last one only or receive the last one again, as a client of a [server end](#ends) does when
+its subscription starts. A `reliable` topic delivers every state it sends, in order, but is
+no event stream either. Events that each receiver must see exactly once, such as a chat line
+or a hit, go to individual receivers as messages of a `sends` route.
+
 **Subscriptions.** The server decides which client receives which of its topics. A server
 connection starts with none of them subscribed; the host subscribes and unsubscribes a
 topic per connection, and publishing on a topic that is not subscribed reports
 `notSubscribed`. Both are usage errors on a client connection and for a route that is no
-topic the server publishes, and do nothing when the state does not change. Subscribing
-sends nothing by itself; the host publishes the current state when it wants the client to
-start with it. Unsubscribing drops the waiting latest state of the topic and the
+topic the server publishes, and do nothing when the state does not change. Subscribing a
+connection sends nothing by itself; the host publishes the current state when it wants the
+client to start with it, which a [server end](#ends) does for reliable topics. Unsubscribing drops the waiting latest state of the topic and the
 sender's ring; a latest state already started is completed and reliable states already
 queued are sent. The topics a client publishes are always subscribed.
 
@@ -1667,10 +1674,33 @@ subscribes every connected client to every topic it publishes; the host can turn
 off when it creates the end and subscribes and unsubscribes topics per client at any
 time. `publish` and ticks reach every connected, subscribed client; `send` without a
 client reaches every connected client. Both report `messageTooLarge` when the payload
-exceeds the limits of some client, and then no client receives it, else `queueFull` when the queue of some client is full, and then the others received it. The server end keeps the last published state of each latest topic: a
-tick that includes a topic gives a client that has not received that state the state
-itself, so a client that joined later holds the complete world after its first tick. A
-client that connects while a tick is open joins it. A closed client leaves the end after
+exceeds the limits of some client, and then no client receives it, else `queueFull` when the queue of some client is full, and then the others received it.
+
+The server end keeps the last published state of each topic, also while no client is
+connected or subscribed: one copy of the full record per topic, which the next publish
+replaces. A newly arriving client receives the current state of either class:
+
+- **latest:** a tick that includes a topic gives a client that has not received that state
+  the state itself, so a client that joined later holds the complete world after its first
+  tick. A client that connects while a tick is open joins it. Subscribing sends nothing.
+- **reliable** *(Since: Unreleased)*: whenever the subscription of a connected client to a
+  reliable topic starts, the end publishes the kept state to that client at once, as the
+  topic's next reliable state on its connection. A subscription starts when the end
+  subscribes the client as it connects, or later by `Subscribe` (Swift `subscribe`) of a
+  client that was not subscribed; a client subscribed before it connects receives the state
+  when it connects. It is queued at that moment: after every reliable message queued to the
+  client before, before every later one. At connection that is before every message the host
+  sends to the client after `clientConnected`, after the initial states of the
+  [static subscriptions](#static-subscriptions). A state that does not fit the client's send
+  queue closes its connection with `network.queueFull`, so the client never misses it
+  silently. `Unpublish(route)` (Swift `unpublish(route:)`) forgets the kept state of a
+  reliable topic, for a topic whose state no longer holds: a subscription that starts later
+  receives nothing until the next publish. It sends nothing, and a client that holds the
+  state keeps it. A route that is no reliable topic the server publishes is an argument
+  error.
+
+Since a topic is a [state](#topics), receiving the last one again is never wrong; a host
+that needs every client to see an event once sends it as a message. A closed client leaves the end after
 its `clientDisconnected` event. The server end's `StoreListener` (Swift `storeListener`) hands each commit of a store
 the server owns to every client's connection, which pushes what that client's [subscriptions](#store-subscriptions)
 cover *(Since: Unreleased)*.

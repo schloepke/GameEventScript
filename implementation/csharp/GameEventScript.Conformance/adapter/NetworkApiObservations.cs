@@ -42,12 +42,19 @@ internal static class NetworkApiObservations
         "compensationAnswer",
         "storeSubscribe",
         "storeUnsubscribe",
-        "storeChanged"
+        "storeChanged",
+        "unpublish"
     ];
 
     internal static void Validate(JsonElement input)
     {
-        RuntimeValues.Fields(input, "sources", "clientSources", "network", "options", "clientOptions", "token", "link", "steps");
+        if (input.TryGetProperty("serverEnd", out var serverEnd))
+        {
+            RuntimeValues.Fields(input, "sources", "clientSources", "network", "options", "clientOptions", "token", "link", "steps", "serverEnd");
+            RuntimeValues.Fields(serverEnd, "subscribeAll");
+            _ = serverEnd.GetProperty("subscribeAll").GetBoolean();
+        }
+        else RuntimeValues.Fields(input, "sources", "clientSources", "network", "options", "clientOptions", "token", "link", "steps");
         _ = Options(input.GetProperty("options"));
         _ = Options(input.GetProperty("clientOptions"));
         _ = Convert.FromHexString(input.GetProperty("token").GetString()!);
@@ -61,9 +68,10 @@ internal static class NetworkApiObservations
         GesNetworkConnection server;
         GesSchemaSet serverSet;
         GesSchemaSet clientSet;
+        GesBoundNetwork serverNetwork;
         try
         {
-            var serverNetwork = Bind(input.GetProperty("sources"), input.GetProperty("network").GetString()!, out serverSet);
+            serverNetwork = Bind(input.GetProperty("sources"), input.GetProperty("network").GetString()!, out serverSet);
             var clientNetwork = Bind(input.GetProperty("clientSources"), input.GetProperty("network").GetString()!, out clientSet);
             client = GesNetworkConnection.CreateClient(clientNetwork, Convert.FromHexString(input.GetProperty("token").GetString()!), 0, Options(input.GetProperty("clientOptions")));
             server = GesNetworkConnection.CreateServer(serverNetwork, 0, Options(input.GetProperty("options")));
@@ -88,6 +96,13 @@ internal static class NetworkApiObservations
         var trace = new List<string>();
         var sent = new Dictionary<GesNetworkConnection, List<byte[]>> { [client] = [], [server] = [] };
         var now = 0L;
+        // With serverEnd the server connection belongs to a server end, which takes its events and serves the server's
+        // topic steps; the packets still move only by the transmit and receive steps.
+        var clock = new StepClock();
+        using var end = input.TryGetProperty("serverEnd", out var endInput)
+            ? new GesNetworkServerEnd(serverNetwork, new StepAcceptor(server), clock, endInput.GetProperty("subscribeAll").GetBoolean())
+            : null;
+        var endTrace = new EndTrace(trace);
         var requests = new Dictionary<string, GesChangeRequest>(StringComparer.Ordinal);
         var compensations = new Dictionary<string, GesCompensationRequest>(StringComparer.Ordinal);
         var owners = new Dictionary<string, Objects>(StringComparer.Ordinal);
@@ -100,168 +115,172 @@ internal static class NetworkApiObservations
             var name = action == "cookie" ? "cookie" : connection == client ? "client" : "server";
             try
             {
-                switch (action)
+                if (end is null || connection != server || !EndStep(end, action, step, trace))
                 {
-                    case "advance":
-                        now = step.GetProperty("now").GetInt64();
-                        if (simulator is not null) simulator.Advance(now);
-                        else
-                        {
-                            client.Advance(now);
-                            server.Advance(now);
-                        }
-                        break;
-                    case "accept":
-                        server.Accept();
-                        break;
-                    case "refuse":
-                        server.Refuse(step.GetProperty("detail").GetString()!);
-                        break;
-                    case "close":
-                        connection.Close(step.GetProperty("detail").GetString()!);
-                        break;
-                    case "send":
-                    case "publish":
-                        Send(trace, name, action, connection, step);
-                        break;
-                    case "cancel":
-                        var cancelled = connection.Cancel(
-                            step.GetProperty("route").GetInt32(),
-                            step.GetProperty("id").GetInt32(),
-                            step.TryGetProperty("code", out var code) ? code.GetString() : null);
-                        trace.Add($"{name} cancel {(cancelled ? "true" : "false")}");
-                        break;
-                    case "subscribe":
-                        connection.Subscribe(step.GetProperty("route").GetInt32());
-                        break;
-                    case "unsubscribe":
-                        connection.Unsubscribe(step.GetProperty("route").GetInt32());
-                        break;
-                    case "beginTick":
-                        connection.BeginTick();
-                        break;
-                    case "include":
-                        connection.Include(step.GetProperty("route").GetInt32());
-                        break;
-                    case "endTick":
-                        trace.Add($"{name} endTick {SendStatus(connection.EndTick())}");
-                        break;
-                    case "receive":
-                        connection.Receive(Convert.FromHexString(step.GetProperty("bytes").GetString()!), now);
-                        break;
-                    case "transmit":
-                        var buffer = new byte[connection.MaxPacketBytes + 5];
-                        int length;
-                        sent[connection].Clear();
-                        while ((length = connection.Transmit(buffer)) > 0)
-                        {
-                            sent[connection].Add(buffer[..length]);
-                            trace.Add($"{name} packet {Packet(buffer.AsSpan(0, length))}");
-                        }
-
-                        break;
-                    case "deliver":
-                        var from = sent[connection == client ? server : client];
-                        foreach (var index in step.GetProperty("packets").EnumerateArray())
-                        {
-                            var position = index.GetInt32();
-                            if (position >= from.Count) throw new ArgumentException("No such packet.");
-                            connection.Receive(from[position], now);
-                        }
-
-                        break;
-                    case "cookie":
-                        trace.Add($"cookie {Cookie(step, sent[client])}");
-                        break;
-                    case "transportClosed":
-                        connection.TransportClosed();
-                        break;
-                    case "budget":
-                        connection.SendBudgetBytesPerSecond = step.GetProperty("bytesPerSecond").GetInt64();
-                        break;
-                    case "own":
-                        var owned = HandleType(connection == client ? clientSet : serverSet, step.GetProperty("type").GetString()!);
-                        var objects = new Objects(owned, step.GetProperty("objects"), !step.TryGetProperty("enumerable", out var enumerable) || enumerable.GetBoolean(),
-                            step.TryGetProperty("unchanged", out var answersUnchanged) && answersUnchanged.GetBoolean() ? (unchanged, name) : null);
-                        owners[name + " " + owned.Name] = objects;
-                        connection.Own(owned, objects, step.TryGetProperty("party", out var party) ? party.GetInt32() : 0);
-                        break;
-                    case "storeSubscribe":
-                        trace.Add($"{name} storeSubscribe {(connection.ChangeRoute.Subscribe(Target(connection == client ? clientSet : serverSet, step)) ? "true" : "false")}");
-                        break;
-                    case "storeUnsubscribe":
-                        connection.ChangeRoute.Unsubscribe(Target(connection == client ? clientSet : serverSet, step));
-                        trace.Add($"{name} storeUnsubscribe");
-                        break;
-                    case "storeChanged":
-                        var changedType = HandleType(connection == client ? clientSet : serverSet, step.GetProperty("type").GetString()!);
-                        if (!owners.TryGetValue(name + " " + changedType.Name, out var changedObjects)) throw new ArgumentException("The side owns no objects of the type.");
-                        var created = new List<GesHandle>();
-                        var changedHandles = new List<GesHandle>();
-                        var removed = new List<GesHandle>();
-                        if (step.TryGetProperty("set", out var setObjects))
-                            foreach (var raw in setObjects.EnumerateArray()) (changedObjects.Set(changedType, raw) ? created : changedHandles).Add(Handle(changedType, raw));
-                        if (step.TryGetProperty("remove", out var removeObjects))
-                            foreach (var raw in removeObjects.EnumerateArray())
+                    switch (action)
+                    {
+                        case "advance":
+                            now = step.GetProperty("now").GetInt64();
+                            clock.ElapsedMicroseconds = now;
+                            if (simulator is not null) simulator.Advance(now);
+                            else
                             {
-                                var handle = Handle(changedType, raw);
-                                changedObjects.Remove(handle);
-                                removed.Add(handle);
+                                client.Advance(now);
+                                server.Advance(now);
+                            }
+                            break;
+                        case "accept":
+                            server.Accept();
+                            break;
+                        case "refuse":
+                            server.Refuse(step.GetProperty("detail").GetString()!);
+                            break;
+                        case "close":
+                            connection.Close(step.GetProperty("detail").GetString()!);
+                            break;
+                        case "send":
+                        case "publish":
+                            Send(trace, name, action, step, (route, payload) => action == "send" ? connection.Send(route, payload) : connection.Publish(route, payload));
+                            break;
+                        case "cancel":
+                            var cancelled = connection.Cancel(
+                                step.GetProperty("route").GetInt32(),
+                                step.GetProperty("id").GetInt32(),
+                                step.TryGetProperty("code", out var code) ? code.GetString() : null);
+                            trace.Add($"{name} cancel {(cancelled ? "true" : "false")}");
+                            break;
+                        case "subscribe":
+                            connection.Subscribe(step.GetProperty("route").GetInt32());
+                            break;
+                        case "unsubscribe":
+                            connection.Unsubscribe(step.GetProperty("route").GetInt32());
+                            break;
+                        case "beginTick":
+                            connection.BeginTick();
+                            break;
+                        case "include":
+                            connection.Include(step.GetProperty("route").GetInt32());
+                            break;
+                        case "endTick":
+                            trace.Add($"{name} endTick {SendStatus(connection.EndTick())}");
+                            break;
+                        case "receive":
+                            connection.Receive(Convert.FromHexString(step.GetProperty("bytes").GetString()!), now);
+                            break;
+                        case "transmit":
+                            var buffer = new byte[connection.MaxPacketBytes + 5];
+                            int length;
+                            sent[connection].Clear();
+                            while ((length = connection.Transmit(buffer)) > 0)
+                            {
+                                sent[connection].Add(buffer[..length]);
+                                trace.Add($"{name} packet {Packet(buffer.AsSpan(0, length))}");
                             }
 
-                        connection.StoreListener.StoreChanged(changedType.Name, created, changedHandles, removed);
-                        trace.Add($"{name} storeChanged");
-                        break;
-                    case "fetch":
-                        var fetched = HandleType(connection == client ? clientSet : serverSet, step.GetProperty("type").GetString()!);
-                        trace.Add($"{name} fetch {SendStatus(connection.Fetch(fetched, step.GetProperty("module").GetString()!))}");
-                        break;
-                    case "resolve":
-                        var set = connection == client ? clientSet : serverSet;
-                        var handles = step.GetProperty("handles").EnumerateArray().Select(raw => Handle(set, raw)).ToArray();
-                        trace.Add($"{name} resolve {SendStatus(connection.Resolve(handles))}");
-                        break;
-                    case "read":
-                        var cache = connection.Store(HandleType(connection == client ? clientSet : serverSet, step.GetProperty("type").GetString()!));
-                        trace.Add($"{name} cache {cache.Type.Name} {cache.Entries.Count}");
-                        foreach (var entry in cache.Entries)
-                            trace.Add($"{name} entry {Key(entry.Handle.Id)}{(entry.Handle.HasPart ? " " + Key(entry.Handle.Part) : "")} {Version(entry.Handle.Version)} {entry.Value.ToJson()}");
-                        break;
-                    case "list":
-                        var listSet = connection == client ? clientSet : serverSet;
-                        var listed = connection.Store(HandleType(listSet, step.GetProperty("type").GetString()!))
-                            .Handles(step.TryGetProperty("root", out var root) ? Handle(listSet, root) : null) ?? [];
-                        trace.Add($"{name} list {listed.Count}");
-                        foreach (var handle in listed) trace.Add($"{name} listed {Key(handle.Id)}{(handle.HasPart ? " " + Key(handle.Part) : "")}");
-                        break;
-                    case "change":
-                        var changeSet = connection == client ? clientSet : serverSet;
-                        var operations = step.GetProperty("operations").EnumerateArray().Select(raw => Operation(changeSet, raw)).ToArray();
-                        var changeKey = step.TryGetProperty("key", out var keyText)
-                            ? GesValue.ParseLiteralStrict(keyText.GetString()!) ?? throw new ArgumentException("The change key is no data literal.")
-                            : default;
-                        connection.ChangeRoute.Send(step.GetProperty("transaction").GetInt64(), changeKey, operations, step.TryGetProperty("overwrite", out var overwrite) && overwrite.GetBoolean());
-                        trace.Add($"{name} change sent");
-                        break;
-                    case "answer":
-                        if (!requests.TryGetValue(name, out var kept)) throw new ArgumentException("No change request arrived.");
-                        var answer = step.GetProperty("reason").GetString()!;
-                        var reason = answer == "applied" ? GesTransactionReason.None : Enum.Parse<GesTransactionReason>(answer, true);
-                        var detail = step.TryGetProperty("detail", out var detailText) ? detailText.GetString() : null;
-                        var conflicts = step.TryGetProperty("conflicts", out var parked) ? parked.GetInt32() : 0;
-                        trace.Add($"{name} answer {SendStatus(connection.AnswerChange(kept, reason, detail, conflicts))}");
-                        break;
-                    case "compensate":
-                        connection.ChangeRoute.Compensate(step.GetProperty("transaction").GetInt64(), step.GetProperty("type").GetString()!);
-                        trace.Add($"{name} compensation sent");
-                        break;
-                    case "compensationAnswer":
-                        if (!compensations.TryGetValue(name, out var compensation)) throw new ArgumentException("No compensation arrived.");
-                        var compensationText = step.GetProperty("reason").GetString()!;
-                        connection.CompensationAnswers.CompensationAnswered(compensation,
-                            compensationText == "compensated" ? GesTransactionReason.None : Enum.Parse<GesTransactionReason>(compensationText, true));
-                        trace.Add($"{name} compensation answered");
-                        break;
+                            break;
+                        case "deliver":
+                            var from = sent[connection == client ? server : client];
+                            foreach (var index in step.GetProperty("packets").EnumerateArray())
+                            {
+                                var position = index.GetInt32();
+                                if (position >= from.Count) throw new ArgumentException("No such packet.");
+                                connection.Receive(from[position], now);
+                            }
+
+                            break;
+                        case "cookie":
+                            trace.Add($"cookie {Cookie(step, sent[client])}");
+                            break;
+                        case "transportClosed":
+                            connection.TransportClosed();
+                            break;
+                        case "budget":
+                            connection.SendBudgetBytesPerSecond = step.GetProperty("bytesPerSecond").GetInt64();
+                            break;
+                        case "own":
+                            var owned = HandleType(connection == client ? clientSet : serverSet, step.GetProperty("type").GetString()!);
+                            var objects = new Objects(owned, step.GetProperty("objects"), !step.TryGetProperty("enumerable", out var enumerable) || enumerable.GetBoolean(),
+                                step.TryGetProperty("unchanged", out var answersUnchanged) && answersUnchanged.GetBoolean() ? (unchanged, name) : null);
+                            owners[name + " " + owned.Name] = objects;
+                            connection.Own(owned, objects, step.TryGetProperty("party", out var party) ? party.GetInt32() : 0);
+                            break;
+                        case "storeSubscribe":
+                            trace.Add($"{name} storeSubscribe {(connection.ChangeRoute.Subscribe(Target(connection == client ? clientSet : serverSet, step)) ? "true" : "false")}");
+                            break;
+                        case "storeUnsubscribe":
+                            connection.ChangeRoute.Unsubscribe(Target(connection == client ? clientSet : serverSet, step));
+                            trace.Add($"{name} storeUnsubscribe");
+                            break;
+                        case "storeChanged":
+                            var changedType = HandleType(connection == client ? clientSet : serverSet, step.GetProperty("type").GetString()!);
+                            if (!owners.TryGetValue(name + " " + changedType.Name, out var changedObjects)) throw new ArgumentException("The side owns no objects of the type.");
+                            var created = new List<GesHandle>();
+                            var changedHandles = new List<GesHandle>();
+                            var removed = new List<GesHandle>();
+                            if (step.TryGetProperty("set", out var setObjects))
+                                foreach (var raw in setObjects.EnumerateArray()) (changedObjects.Set(changedType, raw) ? created : changedHandles).Add(Handle(changedType, raw));
+                            if (step.TryGetProperty("remove", out var removeObjects))
+                                foreach (var raw in removeObjects.EnumerateArray())
+                                {
+                                    var handle = Handle(changedType, raw);
+                                    changedObjects.Remove(handle);
+                                    removed.Add(handle);
+                                }
+
+                            connection.StoreListener.StoreChanged(changedType.Name, created, changedHandles, removed);
+                            trace.Add($"{name} storeChanged");
+                            break;
+                        case "fetch":
+                            var fetched = HandleType(connection == client ? clientSet : serverSet, step.GetProperty("type").GetString()!);
+                            trace.Add($"{name} fetch {SendStatus(connection.Fetch(fetched, step.GetProperty("module").GetString()!))}");
+                            break;
+                        case "resolve":
+                            var set = connection == client ? clientSet : serverSet;
+                            var handles = step.GetProperty("handles").EnumerateArray().Select(raw => Handle(set, raw)).ToArray();
+                            trace.Add($"{name} resolve {SendStatus(connection.Resolve(handles))}");
+                            break;
+                        case "read":
+                            var cache = connection.Store(HandleType(connection == client ? clientSet : serverSet, step.GetProperty("type").GetString()!));
+                            trace.Add($"{name} cache {cache.Type.Name} {cache.Entries.Count}");
+                            foreach (var entry in cache.Entries)
+                                trace.Add($"{name} entry {Key(entry.Handle.Id)}{(entry.Handle.HasPart ? " " + Key(entry.Handle.Part) : "")} {Version(entry.Handle.Version)} {entry.Value.ToJson()}");
+                            break;
+                        case "list":
+                            var listSet = connection == client ? clientSet : serverSet;
+                            var listed = connection.Store(HandleType(listSet, step.GetProperty("type").GetString()!))
+                                .Handles(step.TryGetProperty("root", out var root) ? Handle(listSet, root) : null) ?? [];
+                            trace.Add($"{name} list {listed.Count}");
+                            foreach (var handle in listed) trace.Add($"{name} listed {Key(handle.Id)}{(handle.HasPart ? " " + Key(handle.Part) : "")}");
+                            break;
+                        case "change":
+                            var changeSet = connection == client ? clientSet : serverSet;
+                            var operations = step.GetProperty("operations").EnumerateArray().Select(raw => Operation(changeSet, raw)).ToArray();
+                            var changeKey = step.TryGetProperty("key", out var keyText)
+                                ? GesValue.ParseLiteralStrict(keyText.GetString()!) ?? throw new ArgumentException("The change key is no data literal.")
+                                : default;
+                            connection.ChangeRoute.Send(step.GetProperty("transaction").GetInt64(), changeKey, operations, step.TryGetProperty("overwrite", out var overwrite) && overwrite.GetBoolean());
+                            trace.Add($"{name} change sent");
+                            break;
+                        case "answer":
+                            if (!requests.TryGetValue(name, out var kept)) throw new ArgumentException("No change request arrived.");
+                            var answer = step.GetProperty("reason").GetString()!;
+                            var reason = answer == "applied" ? GesTransactionReason.None : Enum.Parse<GesTransactionReason>(answer, true);
+                            var detail = step.TryGetProperty("detail", out var detailText) ? detailText.GetString() : null;
+                            var conflicts = step.TryGetProperty("conflicts", out var parked) ? parked.GetInt32() : 0;
+                            trace.Add($"{name} answer {SendStatus(connection.AnswerChange(kept, reason, detail, conflicts))}");
+                            break;
+                        case "compensate":
+                            connection.ChangeRoute.Compensate(step.GetProperty("transaction").GetInt64(), step.GetProperty("type").GetString()!);
+                            trace.Add($"{name} compensation sent");
+                            break;
+                        case "compensationAnswer":
+                            if (!compensations.TryGetValue(name, out var compensation)) throw new ArgumentException("No compensation arrived.");
+                            var compensationText = step.GetProperty("reason").GetString()!;
+                            connection.CompensationAnswers.CompensationAnswered(compensation,
+                                compensationText == "compensated" ? GesTransactionReason.None : Enum.Parse<GesTransactionReason>(compensationText, true));
+                            trace.Add($"{name} compensation answered");
+                            break;
+                    }
                 }
             }
             catch (InvalidOperationException)
@@ -276,10 +295,118 @@ internal static class NetworkApiObservations
             trace.AddRange(unchanged);
             unchanged.Clear();
             Drain(client, "client", trace, requests, compensations);
-            Drain(server, "server", trace, requests, compensations);
+            if (end is null) Drain(server, "server", trace, requests, compensations);
+            else end.Poll(ref endTrace);
         }
 
         return new { status = "ok", network = new { trace, client = Describe(client), server = Describe(server) } };
+    }
+
+    // Serves a server step of a case with serverEnd through the end; false for the steps the connection serves.
+    private static bool EndStep(GesNetworkServerEnd end, string action, JsonElement step, List<string> trace)
+    {
+        switch (action)
+        {
+            case "send":
+            case "publish":
+                Send(trace, "server", action, step, (route, payload) => action == "send" ? end.Send(route, payload) : end.Publish(route, payload));
+                return true;
+            case "subscribe":
+                end.Subscribe(0, step.GetProperty("route").GetInt32());
+                return true;
+            case "unsubscribe":
+                end.Unsubscribe(0, step.GetProperty("route").GetInt32());
+                return true;
+            case "unpublish":
+                end.Unpublish(step.GetProperty("route").GetInt32());
+                return true;
+            case "beginTick":
+                end.BeginTick();
+                return true;
+            case "include":
+                end.Include(step.GetProperty("route").GetInt32());
+                return true;
+            case "endTick":
+                trace.Add($"server endTick {SendStatus(end.EndTick())}");
+                return true;
+            case "close":
+                end.Close(step.GetProperty("detail").GetString()!);
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    // The clock of a server end: the time of the last advance step.
+    private sealed class StepClock : IGesClock
+    {
+        public long ElapsedMicroseconds { get; set; }
+    }
+
+    // Hands the case's server connection to a server end once; its link moves no packets, which the steps move.
+    private sealed class StepAcceptor(GesNetworkConnection server) : IGesNetworkAcceptor
+    {
+        private GesNetworkConnection? _waiting = server;
+
+        public IGesNetworkLink? Accept(long now)
+        {
+            if (_waiting is not { } connection) return null;
+            _waiting = null;
+            return new StepLink(connection);
+        }
+
+        public void Dispose()
+        {
+        }
+    }
+
+    private sealed class StepLink(GesNetworkConnection connection) : IGesNetworkLink
+    {
+        public GesNetworkConnection Connection { get; } = connection;
+
+        public void Receive(long now)
+        {
+        }
+
+        public void Transmit()
+        {
+        }
+
+        public void Dispose()
+        {
+        }
+    }
+
+    // Traces the events of a server end as the server connection's events; received adds no line.
+    private struct EndTrace(List<string> trace) : IGesNetworkEndHandler
+    {
+        public readonly void Handle(GesNetworkEndEvent next)
+        {
+            switch (next.Kind)
+            {
+                case GesNetworkEndEventKind.Connecting:
+                    trace.Add($"server connecting {Bytes(next.Payload)}");
+                    break;
+                case GesNetworkEndEventKind.ClientConnected:
+                    trace.Add("server connected");
+                    break;
+                case GesNetworkEndEventKind.Message:
+                    trace.Add($"server message {next.Route} {Bytes(next.Payload)}");
+                    break;
+                case GesNetworkEndEventKind.ClientDisconnected:
+                    trace.Add($"server closed {next.Code} {(next.ByPeer ? "peer" : "local")} \"{next.Detail}\"{(next.Cause.Length > 0 ? " cause" : "")}");
+                    break;
+                case GesNetworkEndEventKind.TransferProgress:
+                    trace.Add($"server progress {next.Route} {next.TransferId} {next.Bytes}/{next.Total}");
+                    break;
+                case GesNetworkEndEventKind.TransferCancelled:
+                    trace.Add($"server cancelled {next.Route} {next.TransferId} {next.Code} {(next.ByPeer ? "peer" : "local")}");
+                    break;
+                case GesNetworkEndEventKind.Tick:
+                    trace.Add($"server tick {next.TickNumber}");
+                    break;
+            }
+        }
     }
 
     private static GesNetworkSimulator? Simulator(GesNetworkConnection client, GesNetworkConnection server, JsonElement link)
@@ -475,7 +602,7 @@ internal static class NetworkApiObservations
     }
 
     // Sends or publishes once, or count times with each run of equal results traced once as "status xN".
-    private static void Send(List<string> trace, string name, string action, GesNetworkConnection connection, JsonElement step)
+    private static void Send(List<string> trace, string name, string action, JsonElement step, Func<int, byte[], GesNetworkSendStatus> send)
     {
         var route = step.GetProperty("route").GetInt32();
         var payload = Payload(step.GetProperty("payload"));
@@ -502,7 +629,7 @@ internal static class NetworkApiObservations
 
         trace.Add($"{name} {action} {SendStatus(last)} x{run}");
 
-        GesNetworkSendStatus Call() => action == "send" ? connection.Send(route, payload) : connection.Publish(route, payload);
+        GesNetworkSendStatus Call() => send(route, payload);
     }
 
     private static byte[] Payload(JsonElement raw)

@@ -32,6 +32,7 @@ Runtime checks also verify interoperability with C# compiler output.
 | Optional | `network-datagram` | ✅ | ↪ | ✅ | — | ○ | ○ | ○ | ○ |
 | Optional | `network-encryption` | ✅ | ↪ | ✅ | — | ○ | ○ | ○ | ○ |
 | Optional | `network-client-stores` | ✅ | ↪ | ✅ | — | ○ | ○ | ○ | ○ |
+| Optional | `network-server-end` | ✅ | ↪ | ✅ | — | ○ | ○ | ○ | ○ |
 
 The TypeScript column is the client subset in `implementation/typescript`: a dash
 marks a capability outside it, which its adapter does not advertise, so the runner
@@ -39,9 +40,9 @@ selects none of its cases. It advertises `value-api`, `message-api` and `network
 and omits the optional capabilities its client deliberately lacks. Verified on
 2026-12-11 (Node.js 26, macOS arm64) with `scripts/test-typescript.sh`: `valueApi` 78
 cases, 30 passed and 48 skipped for `literal-parsing` (34) and `external-values` (14);
-`messageApi` 154 passed; `networkApi` 157 cases against a server recorded from C#, 133
-passed and 24 skipped for `network-datagram` (13), `network-encryption` (13) and
-`network-client-stores` (2). No case failed or ended with an error.
+`messageApi` 156 passed; `networkApi` 165 cases against a server recorded from C#, 136
+passed and 29 skipped for `network-datagram` (13), `network-encryption` (13),
+`network-server-end` (5) and `network-client-stores` (2). No case failed or ended with an error.
 
 Required Core support may never be represented by a skipped case. A port may
 omit an optional capability during development, but it must then advertise that

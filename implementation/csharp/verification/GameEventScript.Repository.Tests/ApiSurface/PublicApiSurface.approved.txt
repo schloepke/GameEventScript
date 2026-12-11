@@ -2439,6 +2439,7 @@ sealed class GameEventScript.Network.GesNetworkServerEnd
   method System.Void Poll<THandler>(THandler& handler)
   method System.Void Refuse(System.Int32 client, System.String detail)
   method System.Void Subscribe(System.Int32 client, System.Int32 route)
+  method System.Void Unpublish(System.Int32 route)
   method System.Void Unsubscribe(System.Int32 client, System.Int32 route)
   property GameEventScript.Api.GesBoundNetwork Network { get }
   property GameEventScript.Api.IGesClock Clock { get }

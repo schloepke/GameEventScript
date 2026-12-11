@@ -179,7 +179,7 @@ models, stages the npm packages and measures the min+gzip sizes of the runtime b
 together (without the static store, which such a client tree-shakes away) and of runtime and the static store, failing
 above the size budgets. The adapter advertises `value-api`, `message-api` and
 `network-api`; cases that require the optional capabilities `literal-parsing`, `external-values`,
-`network-datagram`, `network-encryption` or `network-client-stores` are reported as skipped, with their count per
+`network-datagram`, `network-encryption`, `network-client-stores` or `network-server-end` are reported as skipped, with their count per
 capability, and every other case must pass.
 
 The network replay needs .NET 10. A networkApi case has two sides, and the client has no server. So

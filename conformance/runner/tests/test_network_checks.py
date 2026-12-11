@@ -57,6 +57,27 @@ class NetworkInputTests(unittest.TestCase):
                           {'action': 'publish', 'side': 'server', 'route': 2, 'payload': {'hex': '0500'}},
                           {'action': 'unsubscribe', 'side': 'server', 'route': 2}], steps)
 
+    def test_server_end_cases_reach_the_adapter(self):
+        request = prepare(self.cases['server-end-subscribe-replays'])
+        self.assertEqual({'subscribeAll': False}, request['serverEnd'])
+        self.assertNotIn('serverEnd', prepare(self.cases['handshake-loopback']))
+        steps = prepare(self.case('server-end-unpublished', steps=[{'unpublish': {'side': 'server', 'route': 0}}]))['steps']
+        self.assertEqual([{'action': 'unpublish', 'side': 'server', 'route': 0}], steps)
+        end = {'subscribeAll': True}
+        for changes in ({'serverEnd': {}}, {'serverEnd': {'subscribeAll': 1}}, {'serverEnd': {'subscribeAll': True, 'clients': 2}},
+                        {'serverEnd': end, 'link': 'loopback'}, {'serverEnd': end, 'steps': [{'accept': True}]},
+                        {'serverEnd': end, 'steps': [{'fetch': {'side': 'client', 'type': 'Unit'}}]},
+                        {'serverEnd': end, 'steps': [{'unpublish': {'side': 'client', 'route': 0}}]}):
+            with self.subTest(changes=changes), self.assertRaises(InvalidDocument):
+                prepare(self.case('server-end-unpublished', **changes))
+        # Without a server end, an unpublish step and the capability are document errors.
+        with self.assertRaises(InvalidDocument):
+            prepare(self.case('handshake-loopback', steps=[{'unpublish': {'side': 'server', 'route': 0}}]))
+        with self.assertRaises(InvalidDocument):
+            prepare(self.case('server-end-unpublished', optional=[]))
+        with self.assertRaises(InvalidDocument):
+            prepare(self.case('handshake-loopback', optional=['network-server-end']))
+
     def test_tick_steps_reach_the_adapter(self):
         steps = prepare(self.case('handshake-loopback', steps=[
             {'beginTick': 'server'}, {'include': {'side': 'server', 'route': 1}}, {'endTick': 'server'}]))['steps']

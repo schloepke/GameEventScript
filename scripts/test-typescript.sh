@@ -9,7 +9,7 @@
 # The networkApi replay needs .NET 10: the C# fixture exporter records the server side of each case below
 # artifacts/typescript/network-fixtures (scripts/prepare-network-fixtures.py selects the cases). A runner exit of 3
 # passes only when every case that did not pass is a skip for an optional capability the client deliberately lacks
-# (literal-parsing, external-values, network-datagram, network-encryption, network-client-stores). A static store test
+# (literal-parsing, external-values, network-datagram, network-encryption, network-client-stores, network-server-end). A static store test
 # reads the checked-in store export with generated models, and a model test pins optional and required Lists. Finally it measures the min+gzip sizes of the runtime bundle, of
 # runtime and network client bundled together, and of runtime and the static store, and fails when the runtime exceeds
 # 28,672 bytes (28 KiB) or runtime and network client exceed 51,200 bytes (50 KiB).
@@ -77,7 +77,7 @@ for kind in valueApi messageApi networkApi; do
 import json
 import sys
 
-ALLOWED = {'literal-parsing', 'external-values', 'network-datagram', 'network-encryption', 'network-client-stores'}
+ALLOWED = {'literal-parsing', 'external-values', 'network-datagram', 'network-encryption', 'network-client-stores', 'network-server-end'}
 report = json.load(open(sys.argv[1], encoding='utf-8'))
 unexpected = [case for case in report['cases'] if case['status'] != 'passed'
               and not (case['status'] == 'skipped' and case.get('missingCapabilities') and set(case['missingCapabilities']) <= ALLOWED)]

@@ -11,6 +11,17 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- A reliable topic reaches a client that connects later: the server end keeps the last published state of every topic,
+  and whenever a client's subscription to a reliable topic starts, as it connects or by a later `Subscribe` (Swift
+  `subscribe(client:route:)`), it publishes that state to the client at once, after the reliable messages queued to it
+  before. A lobby published as `server publishes :Lobby reliable` thus no longer stays unseen until the next change.
+  `GesNetworkServerEnd.Unpublish(route)` (Swift `unpublish(route:)`) forgets a reliable topic's kept state, so later
+  clients receive nothing until the next publish; clients that hold it keep it and nothing is sent. Behavior change: a
+  server end now sends this state where it sent nothing before. A topic is a state, not a sequence of events; send
+  events every client must see once as messages. Latest topics are unchanged: a later client receives them with the
+  next tick that includes them. A replay that does not fit the client's send queue closes its connection with
+  `network.queueFull`. The conformance network input gains `serverEnd` and the `unpublish` step, under the optional
+  capability `network-server-end`. specs/Network.md#ends, specs/Network.md#topics.
 - `scripts/stage-typescript-packages.py --build --pack` compiles the TypeScript workspace, stages
   `@gameeventscript/runtime` and `@gameeventscript/network` and writes their npm tarballs to `artifacts/typescript/npm`,
   so a project can install both from a checkout before they are published (docs/guide/distribution/Packages.md).

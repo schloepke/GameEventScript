@@ -51,6 +51,9 @@ public sealed partial class GesNetworkConnection
 
     internal bool IsSubscribed(int route) => _topics[route]?.Subscribed == true;
 
+    // Closes the connection with a code of this side, as an error found in its own sending does.
+    internal void CloseWith(string code) => CloseLocal(code, string.Empty, true);
+
     internal int RouteCount => _routeCount;
 
     internal bool TickOpen => _tickOpen;

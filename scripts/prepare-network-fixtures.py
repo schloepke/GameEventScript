@@ -4,7 +4,7 @@
 """Prepare the networkApi requests whose server side the C# fixture exporter records for a client-only port.
 
 The independent corpus parser prepares each case as the runner sends it. Only cases without an optional network
-capability (network-datagram, network-encryption, network-stores) are recorded; a client port skips the others.
+capability (network-datagram, network-encryption, network-client-stores) are recorded; a client port skips the others.
 With --check, it instead verifies that an exported fixture directory records exactly these cases and their current
 Markdown documents (manifest SHA-256), so that a stale export fails before the replay.
 """

@@ -159,9 +159,9 @@ test("an invalid retry stays malformed", () => {
     }
 });
 
-test("networks with stores are rejected", () => {
+test("an owner of a handle type the layout lacks is rejected", () => {
     const parsed = JSON.parse(layout) as { networks: { owners?: unknown[] }[] };
-    parsed.networks[0]!.owners = [{ index: 0, side: "server", type: "Pack" }];
+    parsed.networks[0]!.owners = [{ side: "server", handle: "Pack" }];
     assert.throws(() => GesBoundNetwork.fromLayout(parsed, "Files"), (error) => error instanceof GesApiError);
 });
 

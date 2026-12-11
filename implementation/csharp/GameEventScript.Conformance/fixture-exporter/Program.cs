@@ -3,8 +3,8 @@
 
 using System.Security.Cryptography;
 using System.Text;
-using GameEventScript.Api;
 using System.Text.Json;
+using GameEventScript.Api;
 using GameEventScript.Tests.Conformance;
 
 if (args.Length == 3 && args[0] == "--message-json")

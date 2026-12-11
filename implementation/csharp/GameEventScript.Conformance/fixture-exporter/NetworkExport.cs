@@ -42,6 +42,8 @@ internal static class NetworkExport
                 ["documentSha256"] = request.GetProperty("documentSha256").GetString(),
                 ["input"] = JsonNode.Parse(input.GetRawText()),
                 ["layout"] = Layout(input),
+                ["literals"] = NetworkStoreSteps.Literals(input.GetProperty("steps"), false),
+                ["keys"] = NetworkStoreSteps.Literals(input.GetProperty("steps"), true),
                 ["script"] = script,
             };
             File.WriteAllText(Path.Combine(output, name), fixture.ToJsonString(), new UTF8Encoding(false));
@@ -53,13 +55,18 @@ internal static class NetworkExport
         return 0;
     }
 
-    // The generation layout of the client's network, which a layout-bound client binds; null when the sources do not bind.
+    // The generation layout of the client's network, which a layout-bound client binds, with the view of each store as a
+    // further root; null when the sources do not bind.
     private static string? Layout(JsonElement input)
     {
         try
         {
             var set = Set(input.GetProperty("clientSources"));
-            return GesSchemaGenerator.Layout(set, [input.GetProperty("network").GetString()!], new GesSchemaParameters());
+            var network = input.GetProperty("network").GetString()!;
+            var roots = new List<string> { network };
+            foreach (var store in set.Network(network).Bind().Stores)
+                if (!roots.Contains(store.View.Name)) roots.Add(store.View.Name);
+            return GesSchemaGenerator.Layout(set, roots, new GesSchemaParameters());
         }
         catch (GesSchemaException)
         {
@@ -81,9 +88,11 @@ internal static class NetworkExport
             // learns from the recording whether and when the server failed.
             var network = input.GetProperty("network").GetString()!;
             GesBoundNetwork serverNetwork;
+            GesSchemaSet serverSet;
             try
             {
-                serverNetwork = Set(input.GetProperty("sources")).Network(network).Bind();
+                serverSet = Set(input.GetProperty("sources"));
+                serverNetwork = serverSet.Network(network).Bind();
             }
             catch (GesSchemaException exception)
             {
@@ -91,9 +100,11 @@ internal static class NetworkExport
             }
 
             GesNetworkConnection client;
+            GesSchemaSet clientSet;
             try
             {
-                var clientNetwork = Set(input.GetProperty("clientSources")).Network(network).Bind();
+                clientSet = Set(input.GetProperty("clientSources"));
+                var clientNetwork = clientSet.Network(network).Bind();
                 client = GesNetworkConnection.CreateClient(clientNetwork, Convert.FromHexString(input.GetProperty("token").GetString()!), 0, Options(input.GetProperty("clientOptions")));
             }
             catch (GesSchemaException exception)
@@ -116,8 +127,8 @@ internal static class NetworkExport
             }
 
             script?.Add(new JsonObject { ["op"] = "server" });
-            var clientEnd = new Direct(client);
-            IEndpoint serverEnd = script is null ? new Direct(server) : new Recorder(new Direct(server), script);
+            var clientEnd = new Direct(client, clientSet, "client");
+            IEndpoint serverEnd = script is null ? new Direct(server, serverSet, "server") : new Recorder(new Direct(server, serverSet, "server"), script);
             var link = input.GetProperty("link");
             ISimulator? simulator;
             try
@@ -236,6 +247,9 @@ internal static class NetworkExport
                         case "budget":
                             connection.SetBudget(step.GetProperty("bytesPerSecond").GetInt64());
                             break;
+                        case var store when NetworkStoreSteps.Actions.Contains(store):
+                            _trace.AddRange(connection.Store(name, step));
+                            break;
                         default:
                             throw new NotSupportedException($"The step {action} needs a capability a client-only port does not have.");
                     }
@@ -249,6 +263,9 @@ internal static class NetworkExport
                     _trace.Add($"{name} error invalidArgument");
                 }
 
+                // What an owner logged while answering, as the C# adapter traces it after the step.
+                _trace.AddRange(client.TakeLogged());
+                _trace.AddRange(server.TakeLogged());
                 Drain(client, "client");
                 Drain(server, "server");
             }
@@ -321,7 +338,9 @@ internal static class NetworkExport
                         _trace.Add($"{name} tick {next["tickNumber"]!.GetValue<int>()}");
                         break;
                     default:
-                        throw new NotSupportedException("A store event needs a capability a client-only port does not have.");
+                        if (next["lines"] is not JsonArray lines) throw new NotSupportedException("An event the exporter does not know.");
+                        foreach (var line in lines) _trace.Add(line!.GetValue<string>());
+                        break;
                 }
             }
         }
@@ -433,10 +452,14 @@ internal static class NetworkExport
         void SetBudget(long bytesPerSecond);
         JsonObject NextEvent();
         JsonObject Describe();
+        List<string> Store(string name, JsonElement step);
+        List<string> TakeLogged();
     }
 
-    private sealed class Direct(GesNetworkConnection connection) : IEndpoint
+    private sealed class Direct(GesNetworkConnection connection, GesSchemaSet set, string name) : IEndpoint
     {
+        private readonly NetworkStoreSteps _stores = new(connection, set);
+
         // FrameRefill is internal to the Network assembly; only this development exporter reads it.
         private static readonly PropertyInfo Refill = typeof(GesNetworkConnection).GetProperty("FrameRefill", BindingFlags.Instance | BindingFlags.NonPublic)!;
 
@@ -462,11 +485,15 @@ internal static class NetworkExport
         public GesNetworkSendStatus EndTick() => connection.EndTick();
         public void TransportClosed() => connection.TransportClosed();
         public void SetBudget(long bytesPerSecond) => connection.SendBudgetBytesPerSecond = bytesPerSecond;
+        public List<string> Store(string name, JsonElement step) => _stores.Run(name, step);
+        public List<string> TakeLogged() => _stores.TakeLogged();
 
+        // A store event carries the trace lines of the C# adapter.
         public JsonObject NextEvent()
         {
             var next = connection.NextEvent();
-            return new JsonObject
+            var lines = _stores.EventLines(name, next);
+            var result = new JsonObject
             {
                 ["kind"] = Lower(next.Kind.ToString()),
                 ["route"] = next.Route,
@@ -479,6 +506,8 @@ internal static class NetworkExport
                 ["total"] = next.Total,
                 ["tickNumber"] = next.TickNumber,
             };
+            if (lines is not null) result["lines"] = new JsonArray([.. lines.Select(line => JsonValue.Create(line))]);
+            return result;
         }
 
         public JsonObject Describe() => new()
@@ -566,6 +595,20 @@ internal static class NetworkExport
             var next = server.NextEvent();
             script.Add(new JsonObject { ["op"] = "nextEvent", ["result"] = next.DeepClone() });
             return next;
+        }
+
+        public List<string> Store(string name, JsonElement step) => Call(
+            "store",
+            () => server.Store(name, step),
+            lines => new JsonArray([.. lines.Select(line => JsonValue.Create(line))]),
+            new JsonObject { ["action"] = step.GetProperty("action").GetString() });
+
+        // Recorded only when the owner logged lines, which a replay finds as the next call after the step.
+        public List<string> TakeLogged()
+        {
+            var lines = server.TakeLogged();
+            if (lines.Count > 0) script.Add(new JsonObject { ["op"] = "logged", ["result"] = new JsonArray([.. lines.Select(line => JsonValue.Create(line))]) });
+            return lines;
         }
 
         public JsonObject Describe()

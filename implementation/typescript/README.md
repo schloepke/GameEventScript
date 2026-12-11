@@ -27,7 +27,7 @@ Phase B1, `@gameeventscript/network` ([specs/Network.md](../../specs/Network.md)
   values as `bigint`. `GesSchemaLayout` reads the generation layout JSON
   ([specs/Schemas.md#generation-layout](../../specs/Schemas.md#generation-layout)) losslessly.
 - `GesBoundNetwork.fromLayout`/`fromLayoutText` binds a network from that layout; there is no schema parser in the
-  client. Networks with stores are rejected until phase B2.
+  client.
 - `GesNetworkConnection` (client only): handshake, acknowledgements, keepalive, timeout and close; reliable, latest and
   bulk delivery; ticks; topics with deltas; transfers with Deflate (an exact port of the C# encoder and decoder, not
   `CompressionStream`, so compressed bytes are identical and the API stays synchronous). Security is always `none`:
@@ -40,9 +40,38 @@ Phase B1, `@gameeventscript/network` ([specs/Network.md](../../specs/Network.md)
   `GesSystemClock` reads `performance.now()`, `GesVirtualClock` moves only when advanced. A deadline of
   `Number.MAX_SAFE_INTEGER` means none.
 
+Phase B2, stores the server owns ([specs/Network.md#stores](../../specs/Network.md#stores)):
+
+- `GesBoundNetwork.stores` lists each store with its channel, side, view schema and whether it sends state and accepts
+  changes; the layout must hold each store's view (`ges schema layout --root <view>`).
+- `GesNetworkConnection.store(type)` returns the store's `GesNetworkCache`: `fetch(module)` asks for an index and
+  requests what the cache lacks, `resolve(handles)` (also on the connection, across stores), `subscribe`/
+  `unsubscribe`/`subscription` for a `GesSubscriptionTarget` (store, root or entry), `requestChange` and `compensate`.
+  Answers arrive as connection events whose `store` field holds a `GesStoreEvent` (`updated`, `changeAnswered`,
+  `compensationAnswered`, `subscriptionRefused`); the cache's listeners hear them when the embedding takes the event.
+  Entries over `maxStoreBytes` are evicted least recently used and forgotten towards the owner; `maxSubscriptions`
+  and `maxSubscribedBytes` bound the subscriptions.
+- A view reads a cache through the `GesStoreSource` interface (`entries`, `entry`, `module`, `handles`, `listen`), whose
+  `GesStoreEntry` holds the handle with its version, the view state as a Record, its full record, content hash and
+  native version. A later static store source implements the same interface.
+- A store the client owns is answered as an owner without objects: an empty index, missing entries, subscriptions
+  that wait, change requests `noRight` or `notOwned`, compensations `notFound`. Owning objects on the client is not
+  supported.
+
+```ts
+const cache = connection.store("Unit");
+const stop = cache.listen((event) => {
+    if (event.kind === "updated") for (const handle of [...event.added, ...event.changed]) render(cache.entry(handle)!.value);
+});
+cache.fetch("fleet");                                  // index of module fleet, then the missing entries
+cache.subscribe(GesSubscriptionTarget.store("Unit"));  // pushed changes from now on
+cache.requestChange(1, [{ verb: "set", typeName: "Unit", entry: GesHandle.parse("@Unit:fleet.alpha"), field: "hp", operand: GesValue.integer(5n) }]);
+// later: connection.nextEvent() (or the client end's poll) delivers storeUpdated / changeAnswered to the listener
+```
+
 Outside the client: compiling, executing, `parse` and other GES literal parsing, reading `.gesd` documents, external
-values and types, server roles, GES encryption, the datagram transport and, until phase B2, stores. Later phases add
-static stores and generated schema code.
+values and types, server roles, GES encryption, the datagram transport and stores the client owns with objects. Later
+phases add static stores and generated schema code.
 
 Names follow the C# and Swift ports in TypeScript spelling (Swift's lowercase members are the model): types keep their
 names, members are camelCase, factories are static (`GesValue.integer(5n)`), and every error derives from `GesError`;
@@ -55,7 +84,7 @@ names, members are camelCase, factories are static (`GesValue.integer(5n)`), and
 | `packages/runtime/src` | `@gameeventscript/runtime`; `index.ts` is the entry point |
 | `packages/runtime/tests` | `node:test` unit tests for what the shared corpus does not cover |
 | `packages/network/src` | `@gameeventscript/network`; `index.ts` is the entry point |
-| `packages/network/tests` | `node:test` unit tests: varints, Deflate, SHA-256, retries, polls, WebSocket connector |
+| `packages/network/tests` | `node:test` unit tests: varints, Deflate, SHA-256, retries, polls, WebSocket connector, stores |
 | `conformance-adapter/src` | private Node adapter for the Python Conformance runner (`valueApi`, `messageApi`, `networkApi`) |
 | `types/node.d.ts` | the few Node.js declarations the tests and the adapter use |
 
@@ -78,13 +107,16 @@ npm run build    # tsc -b into artifacts/typescript
 shared `valueApi`, `messageApi` and `networkApi` corpus with the Node adapter and reports the min+gzip sizes of the
 runtime bundle and of runtime and network together. The adapter advertises `value-api`, `message-api` and
 `network-api`; cases that require the optional capabilities `literal-parsing`, `external-values`,
-`network-datagram`, `network-encryption` or `network-stores` are reported as skipped, and every other case must pass.
+`network-datagram`, `network-encryption` or `network-client-stores` are reported as skipped, with their count per
+capability, and every other case must pass.
 
 The network replay needs .NET 10. A networkApi case has two sides, and the client has no server. So
 `scripts/prepare-network-fixtures.py` selects the cases without an optional network capability, and the C# fixture
 exporter (`--network`) runs each twice: once as the C# adapter does, and once over a recording proxy of the server and
 a copy of the network simulator that records its drawn delays. Both traces must be equal. It writes the unchanged
-case input, the client's generation layout and the server recording below `artifacts/typescript/network-fixtures`,
+case input, the client's generation layout (with each store's view as a further root), the value JSON of the GES
+literals in the client's change steps and the server recording, whose store steps and store events carry the C#
+adapter's trace lines, below `artifacts/typescript/network-fixtures`,
 with a manifest bound to each Markdown document's SHA-256 (`--check` fails on a stale export). The adapter replays the
 server: each call, argument and received packet of the TypeScript run must match the recording, and every recorded
 call must be made, else the case ends with status `error` and a detail. The recording holds no client result; the

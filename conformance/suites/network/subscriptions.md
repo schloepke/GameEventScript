@@ -36,8 +36,6 @@ The receiver holds `fleet.alpha` from a resolve and subscribes to the whole stor
 ```yaml
 gesBlock: case
 id: subscribe-store
-requires:
-  optional: [network-stores]
 networkApi:
   sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Ping as { value: :Number integer between 0 and 9 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Crew of :Contact with id :Text max 32\nhandle @Slot of :Contact keyed by @Crew with part :Number integer between 0 and 15\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Game as {\n  server sends :Note reliable\n  server owns @Unit sending state\n  server owns @Slot\n}\n"]
   network: "Game"
@@ -100,8 +98,6 @@ After the store subscription a commit sets `fleet.beta` anew, creates `fleet.gam
 ```yaml
 gesBlock: case
 id: subscribe-push
-requires:
-  optional: [network-stores]
 networkApi:
   sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Ping as { value: :Number integer between 0 and 9 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Crew of :Contact with id :Text max 32\nhandle @Slot of :Contact keyed by @Crew with part :Number integer between 0 and 15\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Game as {\n  server sends :Note reliable\n  server owns @Unit sending state\n  server owns @Slot\n}\n"]
   network: "Game"
@@ -167,8 +163,6 @@ A commit pushed right before a reliable message reaches the receiver's store bef
 ```yaml
 gesBlock: case
 id: subscribe-push-order
-requires:
-  optional: [network-stores]
 networkApi:
   sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Ping as { value: :Number integer between 0 and 9 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Crew of :Contact with id :Text max 32\nhandle @Slot of :Contact keyed by @Crew with part :Number integer between 0 and 15\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Game as {\n  server sends :Note reliable\n  server owns @Unit sending state\n  server owns @Slot\n}\n"]
   network: "Game"
@@ -220,8 +214,6 @@ A subscription to an invisible entry is refused with `notVisible`; a commit of t
 ```yaml
 gesBlock: case
 id: subscribe-entry-visibility
-requires:
-  optional: [network-stores]
 networkApi:
   sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Ping as { value: :Number integer between 0 and 9 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Crew of :Contact with id :Text max 32\nhandle @Slot of :Contact keyed by @Crew with part :Number integer between 0 and 15\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Game as {\n  server sends :Note reliable\n  server owns @Unit sending state\n  server owns @Slot\n}\n"]
   network: "Game"
@@ -275,8 +267,6 @@ An owner whose resolver lists no handles refuses a store subscription and a root
 ```yaml
 gesBlock: case
 id: subscribe-not-enumerable
-requires:
-  optional: [network-stores]
 networkApi:
   sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Ping as { value: :Number integer between 0 and 9 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Crew of :Contact with id :Text max 32\nhandle @Slot of :Contact keyed by @Crew with part :Number integer between 0 and 15\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Game as {\n  server sends :Note reliable\n  server owns @Unit sending state\n  server owns @Slot\n}\n"]
   network: "Game"
@@ -326,8 +316,6 @@ A root subscription sends the parts of `fleet.alpha` and not those of `fleet.bet
 ```yaml
 gesBlock: case
 id: subscribe-root
-requires:
-  optional: [network-stores]
 networkApi:
   sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Ping as { value: :Number integer between 0 and 9 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Crew of :Contact with id :Text max 32\nhandle @Slot of :Contact keyed by @Crew with part :Number integer between 0 and 15\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Game as {\n  server sends :Note reliable\n  server owns @Unit sending state\n  server owns @Slot\n}\n"]
   network: "Game"
@@ -382,8 +370,6 @@ With `maxSubscriptions` 1 on the owner the second subscription is refused with `
 ```yaml
 gesBlock: case
 id: subscribe-owner-count-limit
-requires:
-  optional: [network-stores]
 networkApi:
   sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Ping as { value: :Number integer between 0 and 9 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Crew of :Contact with id :Text max 32\nhandle @Slot of :Contact keyed by @Crew with part :Number integer between 0 and 15\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Game as {\n  server sends :Note reliable\n  server owns @Unit sending state\n  server owns @Slot\n}\n"]
   network: "Game"
@@ -437,8 +423,6 @@ With `maxSubscribedBytes` 12 on the owner a store subscription of two entries is
 ```yaml
 gesBlock: case
 id: subscribe-owner-bytes-limit
-requires:
-  optional: [network-stores]
 networkApi:
   sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Ping as { value: :Number integer between 0 and 9 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Crew of :Contact with id :Text max 32\nhandle @Slot of :Contact keyed by @Crew with part :Number integer between 0 and 15\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Game as {\n  server sends :Note reliable\n  server owns @Unit sending state\n  server owns @Slot\n}\n"]
   network: "Game"
@@ -494,8 +478,6 @@ With `maxStoreBytes` 10 the receiver's cache holds one entry. It subscribes to `
 ```yaml
 gesBlock: case
 id: subscribe-receiver-limit
-requires:
-  optional: [network-stores]
 networkApi:
   sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Ping as { value: :Number integer between 0 and 9 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Crew of :Contact with id :Text max 32\nhandle @Slot of :Contact keyed by @Crew with part :Number integer between 0 and 15\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Game as {\n  server sends :Note reliable\n  server owns @Unit sending state\n  server owns @Slot\n}\n"]
   network: "Game"
@@ -549,8 +531,6 @@ With `maxStoreBytes` 62 the receiver's cache holds the subscribed `fleet.alpha` 
 ```yaml
 gesBlock: case
 id: subscribe-receiver-pushed-limit
-requires:
-  optional: [network-stores]
 networkApi:
   sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Ping as { value: :Number integer between 0 and 9 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Crew of :Contact with id :Text max 32\nhandle @Slot of :Contact keyed by @Crew with part :Number integer between 0 and 15\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Game as {\n  server sends :Note reliable\n  server owns @Unit sending state\n  server owns @Slot\n}\n"]
   network: "Game"
@@ -606,8 +586,6 @@ With `maxStoreBytes` 20 the receiver's cache holds two entries. The subscribed `
 ```yaml
 gesBlock: case
 id: subscribe-eviction-exempt
-requires:
-  optional: [network-stores]
 networkApi:
   sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Ping as { value: :Number integer between 0 and 9 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Crew of :Contact with id :Text max 32\nhandle @Slot of :Contact keyed by @Crew with part :Number integer between 0 and 15\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Game as {\n  server sends :Note reliable\n  server owns @Unit sending state\n  server owns @Slot\n}\n"]
   network: "Game"
@@ -668,8 +646,6 @@ Without a subscription a resolve fill reports no change of a new entry; a second
 ```yaml
 gesBlock: case
 id: subscribe-fill-changes
-requires:
-  optional: [network-stores]
 networkApi:
   sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Ping as { value: :Number integer between 0 and 9 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Crew of :Contact with id :Text max 32\nhandle @Slot of :Contact keyed by @Crew with part :Number integer between 0 and 15\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Game as {\n  server sends :Note reliable\n  server owns @Unit sending state\n  server owns @Slot\n}\n"]
   network: "Game"
@@ -725,8 +701,6 @@ The receiver holds `fleet.alpha` from a resolve when the owner changes it, then 
 ```yaml
 gesBlock: case
 id: subscribe-initial-state-no-change
-requires:
-  optional: [network-stores]
 networkApi:
   sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Ping as { value: :Number integer between 0 and 9 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Crew of :Contact with id :Text max 32\nhandle @Slot of :Contact keyed by @Crew with part :Number integer between 0 and 15\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Game as {\n  server sends :Note reliable\n  server owns @Unit sending state\n  server owns @Slot\n}\n"]
   network: "Game"
@@ -775,8 +749,6 @@ A subscribe call on the side that owns the store returns false and sends nothing
 ```yaml
 gesBlock: case
 id: subscribe-wrong-side
-requires:
-  optional: [network-stores]
 networkApi:
   sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Ping as { value: :Number integer between 0 and 9 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Crew of :Contact with id :Text max 32\nhandle @Slot of :Contact keyed by @Crew with part :Number integer between 0 and 15\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Game as {\n  server sends :Note reliable\n  server owns @Unit sending state\n  server owns @Slot\n}\n"]
   network: "Game"
@@ -813,8 +785,6 @@ With `client subscribes @Unit` the owner serves the whole store at the handshake
 ```yaml
 gesBlock: case
 id: static-initial-state
-requires:
-  optional: [network-stores]
 networkApi:
   sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Ping as { value: :Number integer between 0 and 9 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Crew of :Contact with id :Text max 32\nhandle @Slot of :Contact keyed by @Crew with part :Number integer between 0 and 15\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Game as {\n  server sends :Note reliable\n  server owns @Unit sending state\n  server owns @Slot\n  client subscribes @Unit\n}\n"]
   network: "Game"
@@ -860,8 +830,6 @@ The owner names its resolver only after the handshake. The static subscription w
 ```yaml
 gesBlock: case
 id: static-own-later
-requires:
-  optional: [network-stores]
 networkApi:
   sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Ping as { value: :Number integer between 0 and 9 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Crew of :Contact with id :Text max 32\nhandle @Slot of :Contact keyed by @Crew with part :Number integer between 0 and 15\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Game as {\n  server sends :Note reliable\n  server owns @Unit sending state\n  server owns @Slot\n  client subscribes @Unit\n}\n"]
   network: "Game"
@@ -911,8 +879,6 @@ The receiver subscribes to the whole store before the owner names its resolver. 
 ```yaml
 gesBlock: case
 id: subscribe-own-later
-requires:
-  optional: [network-stores]
 networkApi:
   sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Ping as { value: :Number integer between 0 and 9 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Crew of :Contact with id :Text max 32\nhandle @Slot of :Contact keyed by @Crew with part :Number integer between 0 and 15\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Game as {\n  server sends :Note reliable\n  server owns @Unit sending state\n  server owns @Slot\n}\n"]
   network: "Game"
@@ -963,8 +929,6 @@ With `maxSubscribedBytes` 12 on the owner the static subscription of two entries
 ```yaml
 gesBlock: case
 id: static-owner-limit
-requires:
-  optional: [network-stores]
 networkApi:
   sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Ping as { value: :Number integer between 0 and 9 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Crew of :Contact with id :Text max 32\nhandle @Slot of :Contact keyed by @Crew with part :Number integer between 0 and 15\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Game as {\n  server sends :Note reliable\n  server owns @Unit sending state\n  server owns @Slot\n  client subscribes @Unit\n}\n"]
   network: "Game"
@@ -1007,8 +971,6 @@ With `maxStoreBytes` 10 the receiver's cache holds one entry, `fleet.alpha` from
 ```yaml
 gesBlock: case
 id: static-receiver-limit
-requires:
-  optional: [network-stores]
 networkApi:
   sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Ping as { value: :Number integer between 0 and 9 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Crew of :Contact with id :Text max 32\nhandle @Slot of :Contact keyed by @Crew with part :Number integer between 0 and 15\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Game as {\n  server sends :Note reliable\n  server owns @Unit sending state\n  server owns @Slot\n  client subscribes @Unit\n}\n"]
   network: "Game"
@@ -1061,7 +1023,7 @@ With `server subscribes @Crew` the client serves its store to the server after t
 gesBlock: case
 id: static-server-side
 requires:
-  optional: [network-stores]
+  optional: [network-client-stores]
 networkApi:
   sources: ["schema :Contact as { label: :Text max 16 }\nhandle @Crew of :Contact with id :Text max 32\nwire schema :Note as { value: :Number integer between 0 and 9 }\nnetwork :Game as {\n  client sends :Note reliable\n  client owns @Crew\n  server subscribes @Crew\n}\n"]
   network: "Game"

@@ -1,0 +1,227 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+
+// The public vocabulary of stores on the client (specs/Network.md#stores): entries, updates, subscription targets,
+// change operations and the store source a view reads, as the C# and Swift types of the same concepts.
+
+import { GesApiError, GesHandle, type GesValue } from "../../runtime/src/index.js";
+
+/**
+ * One object of a store as the client holds it: its handle, its view state as a Record and as its full record, its
+ * content hash and its native version. Immutable; a change replaces the entry.
+ */
+export class GesStoreEntry {
+    /** The entry id: the handle's text form after `@Type:`, such as `fleet.alpha` or `crew/3`. */
+    readonly id: string;
+    /**
+     * The handle without projection, carrying the version a resolve answers: the content hash for a type versioned by
+     * `hash(#ges)`, the native version for a revision or SHA type, none otherwise.
+     */
+    readonly handle: GesHandle;
+    /** The view state, a Record of the view's name without computed fields. */
+    readonly value: GesValue;
+    /** The SHA-256 content hash of the view state (specs/Schemas.md#content-hash), 32 bytes. */
+    readonly contentHash: Uint8Array;
+    /** The native version: an integer revision or SHA bytes for such a type, else Nothing. */
+    readonly nativeVersion: GesValue;
+    /** The view state's full record (specs/Schemas.md#records). */
+    readonly encoded: Uint8Array;
+
+    /** @internal */
+    constructor(id: string, handle: GesHandle, value: GesValue, contentHash: Uint8Array, nativeVersion: GesValue, encoded: Uint8Array) {
+        this.id = id;
+        this.handle = handle;
+        this.value = value;
+        this.contentHash = contentHash;
+        this.nativeVersion = nativeVersion;
+        this.encoded = encoded;
+    }
+}
+
+/** How an entry changed for the watchers of a store: a pushed state creates, changes and removes entries. */
+export interface GesStoreChange {
+    /** What happened to the entry. */
+    readonly kind: "created" | "changed" | "removed";
+    /** The entry's identity. */
+    readonly handle: GesHandle;
+}
+
+/**
+ * The target of a store subscription (specs/Network.md#store-subscriptions): a whole store, the parts of one root of a
+ * type with a part, or one entry. Create it with {@link GesSubscriptionTarget.store}, {@link GesSubscriptionTarget.root}
+ * or {@link GesSubscriptionTarget.entry}.
+ */
+export class GesSubscriptionTarget {
+    /** What the target covers. */
+    readonly kind: "store" | "root" | "entry";
+    /** The handle type's name, without `@`. */
+    readonly typeName: string;
+    /** The root of a root target, as a handle of the type without part, or the entry's identity; undefined for a store. */
+    readonly handle: GesHandle | undefined;
+
+    private constructor(kind: "store" | "root" | "entry", typeName: string, handle: GesHandle | undefined) {
+        this.kind = kind;
+        this.typeName = typeName;
+        this.handle = handle;
+    }
+
+    /** Every entry of a store. */
+    static store(typeName: string): GesSubscriptionTarget {
+        return new GesSubscriptionTarget("store", typeName, undefined);
+    }
+
+    /**
+     * The parts of one root of a type with a part: pass a handle of the type without part, such as
+     * `GesHandle.createKeyed("Slot", GesHandle.create("Crew", GesValue.text("alpha")))`.
+     * @throws {@link GesApiError} for a handle with a part.
+     */
+    static root(handle: GesHandle): GesSubscriptionTarget {
+        if (handle.hasPart) throw new GesApiError("A root target names its root without part.");
+        return new GesSubscriptionTarget("root", handle.typeName, handle.identity);
+    }
+
+    /** One entry; the version and projection of the handle are ignored. */
+    static entry(handle: GesHandle): GesSubscriptionTarget {
+        return new GesSubscriptionTarget("entry", handle.typeName, handle.identity);
+    }
+
+    /** Targets are equal with the same kind, type and handle identity. */
+    equals(other: GesSubscriptionTarget): boolean {
+        return this.kind === other.kind && this.typeName === other.typeName && (this.handle === undefined ? other.handle === undefined : other.handle !== undefined && this.handle.equals(other.handle));
+    }
+
+    /** @internal Whether the target covers an entry: a store target every entry, a root target its parts, an entry target itself. */
+    covers(identity: GesHandle): boolean {
+        if (this.kind === "store") return true;
+        if (this.kind === "entry") return this.handle!.equals(identity);
+        const id = this.handle!.id;
+        return id.integerValue !== undefined ? id.integerValue === identity.id.integerValue : id.textValue !== undefined && id.textValue === identity.id.textValue;
+    }
+}
+
+/** Why the owner, or this side's cache limit, refused a store subscription. */
+export type GesSubscriptionRefusal = "limit" | "notVisible" | "notEnumerable";
+
+/** The verb of a change operation, as the transaction verbs of specs/Language.md#transactions. */
+export type GesChangeVerb = "set" | "add" | "subtract" | "scale" | "raise" | "lower" | "append" | "removeFirst" | "remove" | "removeAll";
+
+/** @internal The verbs in wire order. */
+export const changeVerbs: readonly GesChangeVerb[] = ["set", "add", "subtract", "scale", "raise", "lower", "append", "removeFirst", "remove", "removeAll"];
+
+/**
+ * The base of an operation (specs/HostRuntime.md#change-bases): the value the writer read was absent, up to 8 encoded
+ * bytes, or the FNV-1a 64 hash of a longer encoding.
+ */
+export type GesChangeBase = { readonly kind: "absent" } | { readonly kind: "bytes"; readonly bytes: Uint8Array } | { readonly kind: "hash"; readonly hash: bigint };
+
+/** One operation of a change request (specs/Network.md#change-requests), as C# GesChangeOperation. */
+export interface GesChangeOperation {
+    /** The verb. */
+    readonly verb: GesChangeVerb;
+    /** The handle type of the store the operation changes, without `@`. */
+    readonly typeName: string;
+    /** The entry; for `removeAll` optionally a root of the type, else required. Its version and projection are ignored. */
+    readonly entry?: GesHandle;
+    /** The field path, such as `mass`; absent for the whole entry. */
+    readonly field?: string;
+    /** The one-based List element index, 0 or absent for the field itself. */
+    readonly index?: number;
+    /** The operand; Nothing or absent for none. */
+    readonly operand?: GesValue;
+    /** The base of a `set`, `removeFirst` or `remove`. */
+    readonly base?: GesChangeBase;
+}
+
+/** The reason of a rejected change request or compensation, as C# GesTransactionReason; `none` when it applied. */
+export type GesTransactionReason =
+    | "none"
+    | "storageLimit"
+    | "indexOutOfBounds"
+    | "typeMismatch"
+    | "fieldRule"
+    | "notOwned"
+    | "readOnly"
+    | "sourceFailed"
+    | "severalSources"
+    | "noRight"
+    | "refused"
+    | "undecided"
+    | "ownerLimit"
+    | "unreachable"
+    | "pendingLimit"
+    | "conflict"
+    | "overwriteForbidden"
+    | "expired"
+    | "notFound"
+    | "notCompensable";
+
+/** @internal The reasons in their numeric order, `none` first. */
+export const transactionReasons: readonly GesTransactionReason[] = [
+    "none",
+    "storageLimit",
+    "indexOutOfBounds",
+    "typeMismatch",
+    "fieldRule",
+    "notOwned",
+    "readOnly",
+    "sourceFailed",
+    "severalSources",
+    "noRight",
+    "refused",
+    "undecided",
+    "ownerLimit",
+    "unreachable",
+    "pendingLimit",
+    "conflict",
+    "overwriteForbidden",
+    "expired",
+    "notFound",
+    "notCompensable",
+];
+
+/**
+ * An event of one store, which its listeners receive and a connection reports as an event of the same kind
+ * (specs/Network.md#events):
+ * - `updated`: entries arrived, changed or left the cache. `changes` are what the watchers of the store hear: a pushed
+ *   state creates, changes and removes entries, other arrivals only change entries held at another content hash that
+ *   no unanswered subscription covers. `added`, `changed`, `removed` and `evicted` are the cache view, each sorted by
+ *   handle.
+ * - `changeAnswered`: the owner's answer to a change request, `none` when it applied.
+ * - `compensationAnswered`: the owner's answer to a compensation, `none` when it compensated.
+ * - `subscriptionRefused`: the owner, or this side's cache limit, ended a subscription.
+ */
+export type GesStoreEvent =
+    | {
+          readonly kind: "updated";
+          readonly typeName: string;
+          readonly changes: readonly GesStoreChange[];
+          readonly added: readonly GesHandle[];
+          readonly changed: readonly GesHandle[];
+          readonly removed: readonly GesHandle[];
+          readonly evicted: readonly GesHandle[];
+      }
+    | { readonly kind: "changeAnswered"; readonly typeName: string; readonly transaction: bigint; readonly reason: GesTransactionReason; readonly detail: string; readonly conflicts: number }
+    | { readonly kind: "compensationAnswered"; readonly typeName: string; readonly transaction: bigint; readonly reason: GesTransactionReason }
+    | { readonly kind: "subscriptionRefused"; readonly typeName: string; readonly target: GesSubscriptionTarget; readonly refusal: GesSubscriptionRefusal };
+
+/** Receives the events of a store. An error it throws propagates to the caller that took the event. */
+export type GesStoreListener = (event: GesStoreEvent) => void;
+
+/**
+ * What a view reads: the entries of one store and their changes. A connection's {@link GesNetworkCache} implements it;
+ * so does a store loaded from a document export. Entries are sorted by id in UTF-16 code unit order.
+ */
+export interface GesStoreSource {
+    /** The handle type's name, without `@`. */
+    readonly typeName: string;
+    /** Every entry, sorted by id. */
+    readonly entries: readonly GesStoreEntry[];
+    /** The entry of a handle or an entry id, or undefined. */
+    entry(key: GesHandle | string): GesStoreEntry | undefined;
+    /** The entries of a module: those whose id starts with the module name and `.`, sorted by id. */
+    module(name: string): readonly GesStoreEntry[];
+    /** The identities of every entry, or of the keyed entries of one root of a keyed type, sorted by id. */
+    handles(root?: GesHandle): readonly GesHandle[];
+    /** Adds a listener of the store's events; the returned function removes it. */
+    listen(listener: GesStoreListener): () => void;
+}

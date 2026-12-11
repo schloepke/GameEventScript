@@ -32,7 +32,7 @@ def supported(case):
 CORE = {'compiler', 'program-binary', 'host', 'vm', 'message-api', 'value-api', 'document-api', 'schema-api', 'network-api',
         'external-types', 'native-handlers', 'publish-sink', 'observer'}
 OPTIONAL = {'performance', 'bytecode-snapshot', 'literal-parsing', 'external-values', 'network-datagram', 'network-encryption',
-            'network-stores'}
+            'network-client-stores'}
 
 
 def encode(value):

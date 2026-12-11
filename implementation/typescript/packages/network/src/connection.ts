@@ -2,14 +2,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // The client end of one network session over a stream or message transport (specs/Network.md), a port of C#
-// GesNetworkConnection without its server, datagram, encryption and store parts. The connection is a synchronous state
+// GesNetworkConnection without its server, datagram and encryption parts; its stores live in stores.ts. The connection is a synchronous state
 // machine: received packets go in with `receive`, packets to send come out of `transmit`, and events wait in its queue.
 
-import { GesApiError, GesSchemaDelta, GesWireError, type GesBoundSchema } from "../../runtime/src/index.js";
+import { GesApiError, GesSchemaDelta, GesWireError, type GesBoundSchema, type GesHandle } from "../../runtime/src/index.js";
 import type { GesBoundNetwork } from "./bound-network.js";
 import { sha256 } from "./sha256.js";
 import { GesNetworkDeflater, GesNetworkInflater } from "./deflate.js";
 import { LatestSlot, Reassembly, SendQueue, Topic, maximumReliable, maximumStarted } from "./buffers.js";
+import type { GesStoreEvent } from "./store-types.js";
+import { GesNetworkCache, StoreLinks } from "./stores.js";
 import {
     GesNetworkCodes,
     GesNetworkOptions,
@@ -52,6 +54,7 @@ interface EventEntry {
     readonly transferId: number;
     bytes: number;
     total: number;
+    readonly store: GesStoreEvent | undefined;
 }
 
 interface Written {
@@ -206,6 +209,11 @@ export class GesNetworkConnection {
     private hasReportedTick = false;
     private reportedTick = 0;
 
+    // Stores: the reliable serial behind the last queued store frame, which a latest message set now waits for.
+    private readonly channelCount: number;
+    private readonly stores: StoreLinks;
+    private storeBarrier = 0;
+
     private constructor(network: GesBoundNetwork, token: Uint8Array, now: number, options: GesNetworkOptions) {
         options.validate();
         if (!Number.isSafeInteger(now) || now < 0) throw new GesApiError("The time is a non-negative safe integer.");
@@ -220,9 +228,10 @@ export class GesNetworkConnection {
         this.budget = options.sendBudgetBytesPerSecond;
         this.deflate = options.deflateTransfers;
         const routes = network.routes;
-        // Unset limits grow to the largest message of the network they bound.
-        let received = 0;
-        let sent = 0;
+        // Both sides send and receive store frames. Unset limits grow to the largest message of the network they bound.
+        const storeFrames = network.storeFrameLimit;
+        let received = storeFrames;
+        let sent = storeFrames;
         let baseline = 0;
         let transfer = 0;
         for (let index = 0; index < routes.length; index++) {
@@ -233,7 +242,11 @@ export class GesNetworkConnection {
             if (publishes) baseline = Math.max(baseline, bytes);
             if (route.deliveryClass === "bulk") transfer = Math.max(transfer, bytes);
             else if (!local) received = Math.max(received, publishes ? bytes + 1 : bytes);
-            else sent = Math.max(sent, route.deliveryClass === "reliable" ? (publishes ? bytes + 1 : bytes) : 0);
+            else {
+                // A send that carries state queues its message after the store frames, so both must fit together.
+                const reliable = route.deliveryClass === "reliable" ? (publishes ? bytes + 1 : bytes) : 0;
+                sent = Math.max(sent, network.carriesState[index] === true ? reliable + storeFrames : reliable);
+            }
         }
         this.maxPending = derived(options.maxPendingReceiveBytes, defaultPendingReceiveBytes, received, maximumBytes);
         this.maxSendQueue = derived(options.maxSendQueueBytes, defaultSendQueueBytes, sent, maximumBytes);
@@ -270,6 +283,33 @@ export class GesNetworkConnection {
             this.reportedNumbers.push(0);
             this.reported.push(false);
         }
+        // A store channel is reliable, and both sides send on it.
+        this.channelCount = this.routeCount + network.stores.length;
+        for (let index = 0; index < network.stores.length; index++) {
+            this.classes.push("reliable");
+            this.localSends.push(false);
+            this.maxBytes.push(storeFrames);
+            this.topics.push(undefined);
+        }
+        this.stores = new StoreLinks(
+            network.stores,
+            storeFrames,
+            {
+                connected: () => this._state === "connected",
+                maxSendQueue: this.maxSendQueue,
+                maxPending: this.maxPending,
+                sendQueueCount: () => this.sendReliable.count,
+                sendQueueBytes: () => this.sendReliable.bytes,
+                enqueue: (index, frame) => {
+                    this.sendReliable.enqueue(this.routeCount + index, frame);
+                    this.storeBarrier = this.sendReliable.nextSerial;
+                },
+                fail: (code, detail) => this.fail(code, detail),
+                reserve: (kind, index, event) => this.reserveEvent(kind, index, emptyBytes, "none", "", "", false, -1, 0, 0, event),
+            },
+            options.maxStoreBytes,
+            options.maxSubscriptions,
+        );
         this.token = token.slice();
         this._now = this.lastReceive = this.lastSend = now;
         this.frameUnits = this.framesPerSecond * microsecondsPerSecond;
@@ -322,6 +362,24 @@ export class GesNetworkConnection {
     /** The id the last queued transfer got, or -1 before the first. */
     get lastTransferId(): number {
         return this._lastTransferId;
+    }
+
+    /**
+     * The cache of a store the server owns, which a view reads and whose requests go to the owner
+     * (specs/Network.md#stores). Each call returns the same object for the life of the connection.
+     * @throws {@link GesApiError} when the network has no store of the type that the client receives.
+     */
+    store(typeName: string): GesNetworkCache {
+        return this.stores.caches[this.stores.receiver(typeName).store.index]!;
+    }
+
+    /**
+     * Requests the entries of handles of the stores the server owns in one batch per store; the owner answers with
+     * their states or tells that they are missing or not visible. Handles requested already are not asked again.
+     * @throws {@link GesApiError} for a handle of a type without such a store.
+     */
+    resolve(handles: readonly GesHandle[]): GesNetworkSendStatus {
+        return this.stores.resolve(handles);
     }
 
     /** Whether the connection takes received bytes now: its frame bucket holds a frame, or it is closed. */
@@ -385,7 +443,7 @@ export class GesNetworkConnection {
         if (payload.length > this.maxBytes[route]!) return "messageTooLarge";
         const slot = this.sendLatest[route];
         if (slot !== undefined) {
-            slot.set(payload);
+            slot.set(payload, false, this.storeBarrier);
             return "queued";
         }
         if (this.sendReliable.count >= maximumReliable || this.sendReliable.bytes + payload.length > this.maxSendQueue) return "queueFull";
@@ -403,7 +461,7 @@ export class GesNetworkConnection {
         if (slot !== undefined) {
             this.lastRecords[route] = payload.slice();
             if (this.tickOpen) this.stageState(route, payload);
-            else slot.set(payload);
+            else slot.set(payload, false, this.storeBarrier);
             return "queued";
         }
         const length = this.encodeState(topic, payload, topic.next);
@@ -462,7 +520,7 @@ export class GesNetworkConnection {
         if (this.eventHead === this.events.length) {
             this.events = [];
             this.eventHead = 0;
-            return { kind: "none", route: -1, payload: emptyBytes, code: "", detail: "", byPeer: false, transferId: -1, bytes: 0, total: 0, tickNumber: -1 };
+            return { kind: "none", route: -1, payload: emptyBytes, code: "", detail: "", byPeer: false, transferId: -1, bytes: 0, total: 0, tickNumber: -1, store: undefined };
         }
         const entry = this.events[this.eventHead]!;
         this.events[this.eventHead++] = undefined as unknown as EventEntry;
@@ -473,6 +531,7 @@ export class GesNetworkConnection {
         if (entry.counter === "pending") this.pending -= entry.payload.length;
         else if (entry.counter === "bulk") this.pendingBulk -= entry.payload.length;
         const tick = entry.kind === "tick";
+        if (entry.store !== undefined) this.stores.notify(entry.route, entry.store);
         return {
             kind: entry.kind,
             route: entry.route,
@@ -484,12 +543,14 @@ export class GesNetworkConnection {
             bytes: entry.bytes,
             total: entry.total,
             tickNumber: tick ? entry.transferId : -1,
+            store: entry.store,
         };
     }
 
     private closeLocal(code: string, detail: string, sendPacket: boolean): void {
         this._state = "closed";
         this.dropSending();
+        this.stores.close();
         let reported = "";
         if (sendPacket) {
             this.closePending = true;
@@ -513,8 +574,13 @@ export class GesNetworkConnection {
 
     private hasPendingFrames(): boolean {
         if (this.sendReliable.count > 0 || this.sendBulk.count > 0 || this.cancels.length > 0 || this.tickFrameDue) return true;
-        for (const slot of this.sendLatest) if (slot?.hasCurrent) return true;
+        for (const slot of this.sendLatest) if (slot?.hasCurrent && !this.barred(slot)) return true;
         return false;
+    }
+
+    // Whether a latest slot's message waits for store frames queued before it (specs/Network.md#store-frames).
+    private barred(slot: LatestSlot): boolean {
+        return !slot.started && slot.barrier > this.sendReliable.firstSerial;
     }
 
     // Adds an event; a counted payload adds to its pending received bytes. Returns false when they exceed their limit or
@@ -530,6 +596,7 @@ export class GesNetworkConnection {
         transferId = -1,
         bytes = 0,
         total = 0,
+        store: GesStoreEvent | undefined = undefined,
     ): boolean {
         if (this.events.length - this.eventHead >= maxPendingEvents && kind !== "closed") return false;
         if (counter === "pending") {
@@ -539,7 +606,7 @@ export class GesNetworkConnection {
             this.pendingBulk += payload.length;
             if (this.pendingBulk > this.maxPendingBulk) return false;
         }
-        this.events.push({ kind, route, payload, counter, code, detail, byPeer, transferId, bytes, total });
+        this.events.push({ kind, route, payload, counter, code, detail, byPeer, transferId, bytes, total, store });
         return true;
     }
 
@@ -696,6 +763,7 @@ export class GesNetworkConnection {
         this.baselineLimit = Math.min(this.maxBaseline, baseline);
         this._state = "connected";
         this.addEvent("connected", -1, emptyBytes, "none", "", "", false);
+        this.stores.startStaticSubscriptions();
     }
 
     private readVersion(packet: Uint8Array, cursor: { position: number; value: number }): boolean {
@@ -818,7 +886,7 @@ export class GesNetworkConnection {
         if (this.packetFrames >= this.framesPerSecond) return this.fail(GesNetworkCodes.rateExceeded);
         this.packetFrames++;
         this.frameUnits -= microsecondsPerSecond;
-        if (Wire.readVarint(packet, cursor) !== 1 || cursor.value > this.routeCount) return this.fail(GesNetworkCodes.malformed);
+        if (Wire.readVarint(packet, cursor) !== 1 || cursor.value > this.channelCount) return this.fail(GesNetworkCodes.malformed);
         const channel = cursor.value;
         if (channel === 0) {
             // Control frames: a stream or message transport carries only cancels and ticks.
@@ -875,6 +943,7 @@ export class GesNetworkConnection {
 
     // Reports a complete message; a topic message becomes its state's full record. False when it closed the connection.
     private deliver(route: number, id: number, message: Uint8Array): boolean {
+        if (route >= this.routeCount) return this.stores.receive(route - this.routeCount, message);
         if (this.classes[route] === "bulk") return this.deliverTransfer(route, id, message);
         const topic = this.topics[route];
         if (topic !== undefined) {
@@ -944,6 +1013,8 @@ export class GesNetworkConnection {
             length = this.writeHello(packet);
             this.helloSent = true;
         } else if (this._state === "connected") {
+            this.stores.serveDeferred();
+            if (this._state !== "connected") return this.transmit(buffer);
             const limit = Math.min(this.sendPacketLimit, packet.length);
             length = this.writeData(packet, limit);
             if (length === 0) return 0;
@@ -1074,7 +1145,7 @@ export class GesNetworkConnection {
     // state is encoded when its first fragment is written and numbered only when that fragment fits.
     private writeLatest(route: number, slot: LatestSlot, packet: Uint8Array, position: number, limit: number): number {
         const topic = this.topics[route];
-        while (slot.hasCurrent) {
+        while (slot.hasCurrent && !this.barred(slot)) {
             let message = slot.current;
             if (topic !== undefined) {
                 if (!slot.started) topic.message = topic.scratch.slice(0, this.encodeState(topic, message, slot.nextId, slot.currentMember));
@@ -1341,7 +1412,7 @@ export class GesNetworkConnection {
 
     private releaseStage(): void {
         for (let route = 0; route < this.routeCount; route++) {
-            if (this.stageKinds[route] === stagePublished) this.sendLatest[route]!.set(this.stageRecords[route]!);
+            if (this.stageKinds[route] === stagePublished) this.sendLatest[route]!.set(this.stageRecords[route]!, false, this.storeBarrier);
         }
         this.clearStage();
     }
@@ -1372,7 +1443,7 @@ export class GesNetworkConnection {
                 this.tickNames[route] = slot.id;
                 continue;
             }
-            slot.set(kind === stagePublished ? this.stageRecords[route]! : this.lastRecords[route]!, true);
+            slot.set(kind === stagePublished ? this.stageRecords[route]! : this.lastRecords[route]!, true, this.storeBarrier);
             this.tickUnsent[route] = true;
             this.tickPending++;
         }

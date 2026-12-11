@@ -6,6 +6,8 @@
 // form that the delta conversion walks, the same nodes C# GesSchemaBinder and Swift SchemaBinder build from sources.
 
 import { GesApiError } from "./errors.js";
+import { GesQuantityUnit } from "./quantity-units.generated.js";
+import { GesQuantityUnits } from "./units.js";
 
 /** @internal The node kinds of a bound schema, as C# GesSchemaNodeKind. */
 export const enum NodeKind {
@@ -45,6 +47,29 @@ export interface SchemaNode {
     lowerValue: number;
     upperValue: number;
     maxCount: number;
+    // What the value decoding needs besides the bits: the field name, the value form and its unit, tag names, the
+    // schema or handle type of a group, and the lower bound and step of a number.
+    name: string;
+    shape: NodeShape;
+    unit: GesQuantityUnit;
+    percentage: boolean;
+    tags: readonly string[] | undefined;
+    schemaName: string;
+    keyedHandle: boolean;
+    lower: bigint;
+    numerator: number;
+    tenPower: number;
+}
+
+/** @internal The value form of a node beyond its kind, as C# GesSchemaTypeKind for the forms the value decoding tells apart. */
+export const enum NodeShape {
+    Plain,
+    Handle,
+    HandleMap,
+    Point,
+    Vector,
+    Dice,
+    Geometry,
 }
 
 /** The kind of a bound type: a schema, a message or a message set. */
@@ -120,10 +145,62 @@ export interface GesLayoutNetwork {
     readonly hash: bigint;
     /** The routes in route order. */
     readonly routes: readonly GesLayoutRoute[];
-    /** The number of `owns` routes; stores need a later phase of the TypeScript client. */
-    readonly ownerCount: number;
-    /** The number of `subscribes` routes. */
-    readonly subscriptionCount: number;
+    /** The `owns` routes in ascending scalar order of the handle type's name. */
+    readonly owners: readonly GesLayoutOwner[];
+    /** The `subscribes` routes in ascending scalar order of the handle type's name. */
+    readonly subscriptions: readonly GesLayoutSubscription[];
+}
+
+/** An `owns` route of a layout's network. */
+export interface GesLayoutOwner {
+    /** The side that owns the objects. */
+    readonly side: "client" | "server";
+    /** The handle type's name, without `@`. */
+    readonly handle: string;
+    /** The projection the other side reads, without `:`; empty for the state schema. */
+    readonly projection: string;
+    /** Whether the owner sends state with the handles its routes carry (`sending state`). */
+    readonly sendingState: boolean;
+    /** Whether the owner takes change requests from the other side (`accepting changes from`). */
+    readonly acceptingChanges: boolean;
+}
+
+/** A `subscribes` route of a layout's network. */
+export interface GesLayoutSubscription {
+    /** The subscribing side. */
+    readonly side: "client" | "server";
+    /** The handle type's name, without `@`. */
+    readonly handle: string;
+}
+
+/** The form of a handle key: a Text of at most `maxLength` UTF-8 bytes, or an integer from `minimum` to `maximum`. */
+export interface GesLayoutHandleKey {
+    /** Whether the key is a Text. */
+    readonly isText: boolean;
+    /** The longest Text in UTF-8 bytes; 0 for an integer key. */
+    readonly maxLength: number;
+    /** The smallest integer. */
+    readonly minimum: bigint;
+    /** The largest integer. */
+    readonly maximum: bigint;
+}
+
+/** A handle type of a generation layout (specs/Schemas.md#generation-layout). */
+export interface GesLayoutHandleType {
+    /** The type's name, without `@`. */
+    readonly name: string;
+    /** The state schema's name; empty for a stateless type. */
+    readonly state: string;
+    /** `attached` or `keyed` for a type with a root, else `plain`. */
+    readonly form: "plain" | "attached" | "keyed";
+    /** The root's name for a type with a root, else empty. */
+    readonly root: string;
+    /** The form of the id; a type with a root has its root's. */
+    readonly id: GesLayoutHandleKey;
+    /** The form of the part, or undefined for a type without one. */
+    readonly part: GesLayoutHandleKey | undefined;
+    /** The version kind; an attached type with a part carries its root's. */
+    readonly version: "none" | "revision" | "sha1" | "sha256" | "ges";
 }
 
 type LayoutValue = null | boolean | number | bigint | string | LayoutValue[] | { [key: string]: LayoutValue };
@@ -180,9 +257,85 @@ export class GesSchemaLayout {
             name: text(found["name"], "name"),
             hash: hex(found["hash"]),
             routes,
-            ownerCount: found["owners"] === undefined ? 0 : array(found["owners"], "owners").length,
-            subscriptionCount: found["subscriptions"] === undefined ? 0 : array(found["subscriptions"], "subscriptions").length,
+            owners: (found["owners"] === undefined ? [] : array(found["owners"], "owners")).map((raw) => {
+                const owner = object(raw, "owner");
+                return {
+                    side: choice(owner["side"], ["client", "server"] as const),
+                    handle: text(owner["handle"], "handle"),
+                    projection: owner["projection"] === undefined ? "" : text(owner["projection"], "projection"),
+                    sendingState: owner["sendingState"] === true,
+                    acceptingChanges: owner["acceptingChanges"] === true,
+                };
+            }),
+            subscriptions: (found["subscriptions"] === undefined ? [] : array(found["subscriptions"], "subscriptions")).map((raw) => {
+                const subscription = object(raw, "subscription");
+                return { side: choice(subscription["side"], ["client", "server"] as const), handle: text(subscription["handle"], "handle") };
+            }),
         };
+    }
+
+    /** Whether the layout holds a type of the name. */
+    hasType(name: string): boolean {
+        return this.types.has(name);
+    }
+
+    /** The handle type of the name; a GesApiError when the layout does not hold it. */
+    handleType(name: string): GesLayoutHandleType {
+        const handle = this.handle(name);
+        const form = handle["form"] === undefined ? "plain" : choice(handle["form"], ["attached", "keyed"] as const);
+        const hasPart = handle["part"] !== undefined;
+        const root = form === "plain" ? undefined : this.handle(text(handle["root"], "root"));
+        const version = handle["version"] ?? root?.["version"] ?? { kind: "none" };
+        return {
+            name,
+            state: handle["state"] === undefined ? "" : text(handle["state"], "state"),
+            form,
+            root: root === undefined ? "" : text(handle["root"], "root"),
+            id: handleKey(object(handle["id"] ?? root?.["id"], "id")),
+            part: hasPart ? handleKey(object(handle["part"], "part")) : undefined,
+            version: choice(object(version, "version")["kind"], ["none", "revision", "sha1", "sha256", "ges"] as const),
+        };
+    }
+
+    /**
+     * The handle types a type reaches at any depth, through fields, union alternatives, List and Map elements,
+     * schema references and the members of a message set, without repetition.
+     */
+    reachedHandles(name: string, visited: Set<string> = new Set()): string[] {
+        const result: string[] = [];
+        const pending: string[] = [];
+        if (!visited.has(name)) {
+            visited.add(name);
+            pending.push(name);
+        }
+        const encodings: LayoutObject[] = [];
+        while (pending.length > 0) {
+            const type = this.type(pending.pop()!);
+            for (const member of type["members"] === undefined ? [] : array(type["members"], "members")) {
+                const memberName = typeof member === "string" ? member : text(object(member, "member")["name"], "name");
+                if (!visited.has(memberName)) {
+                    visited.add(memberName);
+                    pending.push(memberName);
+                }
+            }
+            for (const field of type["fields"] === undefined ? [] : array(type["fields"], "fields")) encodings.push(object(object(field, "field")["encoding"], "encoding"));
+            while (encodings.length > 0) {
+                const encoding = encodings.pop()!;
+                const handle = encoding["kind"] === "handle" ? encoding["name"] : encoding["kind"] === "handleMap" ? encoding["key"] : undefined;
+                if (typeof handle === "string" && !result.includes(handle)) result.push(handle);
+                if (encoding["kind"] === "schema") {
+                    const reference = text(encoding["name"], "name");
+                    if (!visited.has(reference)) {
+                        visited.add(reference);
+                        pending.push(reference);
+                    }
+                }
+                for (const key of ["element", "value"]) if (encoding[key] !== undefined) encodings.push(object(object(encoding[key], key)["encoding"], "encoding"));
+                if (encoding["alternatives"] !== undefined)
+                    for (const alternative of array(encoding["alternatives"], "alternatives")) encodings.push(object(object(alternative, "alternative")["encoding"], "encoding"));
+            }
+        }
+        return result;
     }
 
     /** The bound type of the name; a GesApiError when the layout does not hold it. */
@@ -272,6 +425,16 @@ class Builder {
             lowerValue: 0,
             upperValue: 0,
             maxCount: 0,
+            name: path.slice(Math.max(path.lastIndexOf("."), path.lastIndexOf(":")) + 1),
+            shape: NodeShape.Plain,
+            unit: GesQuantityUnit.none,
+            percentage: false,
+            tags: undefined,
+            schemaName: "",
+            keyedHandle: false,
+            lower: 0n,
+            numerator: 1,
+            tenPower: 1,
         };
     }
 
@@ -293,11 +456,13 @@ class Builder {
                 break;
             case "tag":
                 node.kind = NodeKind.Tag;
-                node.maxIndex = BigInt(array(encoding["tags"], "tags").length - 1);
+                node.tags = array(encoding["tags"], "tags").map((tag) => text(tag, "tag"));
+                node.maxIndex = BigInt(node.tags.length - 1);
                 node.width = integer(encoding["width"], "width");
                 break;
             case "flags":
                 node.kind = NodeKind.Flags;
+                node.tags = array(encoding["tags"], "tags").map((tag) => text(tag, "tag"));
                 node.width = integer(encoding["width"], "width");
                 node.maxIndex = (1n << BigInt(node.width)) - 1n;
                 break;
@@ -326,6 +491,7 @@ class Builder {
                 const element = object(object(encoding["element"], "element")["encoding"], "encoding");
                 const depth = encoding["depth"] === undefined ? 0 : integer(encoding["depth"], "depth");
                 node.kind = NodeKind.List;
+                if (encoding["dice"] === true) node.shape = NodeShape.Dice;
                 // The deepest level of a recursive List holds no element: it is empty and takes no bits.
                 if (depth > 0 && element["kind"] === "schema" && (this.levels.get(text(element["name"], "name")) ?? 0) >= depth) break;
                 node.maxCount = integer(encoding["maxCount"], "maxCount");
@@ -339,19 +505,24 @@ class Builder {
             case "point":
             case "vector":
                 node.kind = NodeKind.Group;
+                node.shape = kind === "point" ? NodeShape.Point : NodeShape.Vector;
+                node.unit = unit(encoding["unit"]);
                 this.axes(encoding["axes"], path);
                 break;
             case "box":
                 node.kind = NodeKind.Group;
+                node.shape = NodeShape.Geometry;
                 for (const corner of array(encoding["corners"], "corners")) this.corner(object(corner, "corner"), path);
                 break;
             case "disc":
                 node.kind = NodeKind.Group;
+                node.shape = NodeShape.Geometry;
                 this.corner(object(encoding["center"], "center"), path);
                 if (encoding["radius"] !== undefined) this.encoding(object(object(encoding["radius"], "radius")["encoding"], "encoding"), path + ".radius", false, false);
                 break;
             case "poly":
                 node.kind = NodeKind.List;
+                node.shape = NodeShape.Geometry;
                 node.maxCount = integer(encoding["maxCount"], "maxCount");
                 node.width = integer(encoding["width"], "width");
                 node.positionWidth = bitLength(node.maxCount - 1);
@@ -361,6 +532,7 @@ class Builder {
                 const name = text(encoding["name"], "name");
                 const type = this.layout.type(name);
                 node.kind = NodeKind.Group;
+                node.schemaName = name;
                 node.packed = type["packedWidth"] !== undefined && integer(type["packedWidth"], "packedWidth") > 0;
                 const level = this.levels.get(name) ?? 0;
                 this.levels.set(name, level + 1);
@@ -371,10 +543,12 @@ class Builder {
             }
             case "handle":
                 node.kind = NodeKind.Group;
+                this.handleNode(node, text(encoding["name"], "name"));
                 this.handle(text(encoding["name"], "name"), encoding["versioned"] === true, path);
                 break;
             case "handleMap": {
                 node.kind = NodeKind.List;
+                node.shape = NodeShape.HandleMap;
                 node.maxCount = integer(encoding["maxCount"], "maxCount");
                 node.width = integer(encoding["width"], "width");
                 node.positionWidth = bitLength(node.maxCount - 1);
@@ -383,6 +557,7 @@ class Builder {
                 this.nodes.push(entry);
                 const keyNode = this.node(path + "[].key");
                 keyNode.kind = NodeKind.Group;
+                this.handleNode(keyNode, text(encoding["key"], "key"));
                 this.nodes.push(keyNode);
                 this.handle(text(encoding["key"], "key"), false, path + "[].key");
                 keyNode.next = this.nodes.length;
@@ -394,6 +569,12 @@ class Builder {
                 fail("Unknown encoding kind '" + kind + "'.");
         }
         node.next = this.nodes.length;
+    }
+
+    private handleNode(node: SchemaNode, name: string): void {
+        node.shape = NodeShape.Handle;
+        node.schemaName = name;
+        node.keyedHandle = this.layout.handle(name)["form"] === "keyed";
     }
 
     // The children of a handle group: the id or the root's id, the version for `~`, and the part of a type with one.
@@ -441,6 +622,13 @@ class Builder {
 
 function number(node: SchemaNode, kind: string, encoding: LayoutObject): void {
     node.hasRange = encoding["range"] === true;
+    node.unit = unit(encoding["unit"]);
+    node.percentage = encoding["type"] === "Percentage";
+    if (encoding["lower"] !== undefined) node.lower = big(encoding["lower"], "lower");
+    if (kind === "quantized") {
+        node.numerator = integer(encoding["numerator"], "numerator");
+        node.tenPower = integer(encoding["tenPower"], "tenPower");
+    }
     node.width = integer(encoding["width"], "width");
     if (kind === "float") {
         node.kind = NodeKind.Float;
@@ -456,6 +644,19 @@ function number(node: SchemaNode, kind: string, encoding: LayoutObject): void {
     }
     node.deltaRange = big(encoding["deltaRange"], "deltaRange");
     node.deltaWidth = integer(encoding["deltaWidth"], "deltaWidth");
+}
+
+function unit(value: LayoutValue | undefined): GesQuantityUnit {
+    const name = value === undefined ? "none" : text(value, "unit");
+    return name === "none" ? GesQuantityUnit.none : (GesQuantityUnits.parseTypeName(name) ?? fail("The layout holds an unknown unit '" + name + "'."));
+}
+
+function handleKey(encoding: LayoutObject): GesLayoutHandleKey {
+    if (encoding["kind"] === "text") return { isText: true, maxLength: integer(encoding["maxCount"], "maxCount"), minimum: 0n, maximum: 0n };
+    if (encoding["kind"] !== "integer") fail("A handle key is an integer or a Text.");
+    if (encoding["range"] !== true) return { isText: false, maxLength: 0, minimum: -(1n << 63n), maximum: (1n << 63n) - 1n };
+    const lower = big(encoding["lower"], "lower");
+    return { isText: false, maxLength: 0, minimum: lower, maximum: lower + big(encoding["maxIndex"], "maxIndex") };
 }
 
 /** @internal The bits a value needs, 0 for 0. */

@@ -19,7 +19,18 @@ export { GesQuantityUnit } from "./quantity-units.generated.js";
 export { GesFloatRange, GesIntegerRange, GesSeries, type GesSeriesKind } from "./ranges.js";
 export { GesTypeReference, type GesTypeReferenceKind } from "./type-reference.js";
 export { GesSchemaDelta, type GesSchemaDeltaDecoded } from "./schema-delta.js";
-export { GesBoundSchema, GesSchemaLayout, type GesLayoutNetwork, type GesLayoutRoute, type GesSchemaKind } from "./schema-layout.js";
+export {
+    GesBoundSchema,
+    GesSchemaLayout,
+    type GesLayoutHandleKey,
+    type GesLayoutHandleType,
+    type GesLayoutNetwork,
+    type GesLayoutOwner,
+    type GesLayoutRoute,
+    type GesLayoutSubscription,
+    type GesSchemaKind,
+} from "./schema-layout.js";
+export { GesSchemaValues } from "./schema-values.js";
 export { GesQuantityUnits } from "./units.js";
 export { GesValue } from "./value.js";
 export { GesWireRules } from "./wire-rules.js";

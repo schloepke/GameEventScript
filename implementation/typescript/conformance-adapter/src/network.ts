@@ -7,18 +7,26 @@
 // the server's answers; it holds no client result. The replayed server checks each call the client run makes: a call,
 // argument or packet the recording does not hold, or a recorded call the run does not make, ends the case with status
 // error and a detail. The trace and the client's state come from the TypeScript client alone, so the runner compares
-// them with the corpus expectations like those of any other adapter.
+// them with the corpus expectations like those of any other adapter. Store steps of the server replay its recorded trace
+// lines; those of the client run on the client's store caches. A client that owns stores with objects needs the optional
+// capability network-client-stores, which this client lacks.
 
 import { readFileSync } from "node:fs";
 import process from "node:process";
-import { GesApiError } from "../../packages/runtime/src/index.js";
+import { GesApiError, GesHandle, GesSchemaLayout, GesValue } from "../../packages/runtime/src/index.js";
 import {
     GesBoundNetwork,
     GesNetworkConnection,
     GesNetworkOptions,
+    GesSubscriptionTarget,
+    type GesChangeBase,
+    type GesChangeOperation,
+    type GesChangeVerb,
+    type GesNetworkCache,
     type GesNetworkEvent,
     type GesNetworkSendStatus,
     type GesNetworkState,
+    type GesStoreEvent,
 } from "../../packages/network/src/index.js";
 import { array, fields, text, type Json, type JsonObject } from "./transport.js";
 
@@ -27,11 +35,16 @@ const never = Number.MAX_SAFE_INTEGER;
 /** The recording does not match the client run; the case ends with status error. */
 class Divergence extends Error {}
 
-/** A fixture: the recorded case input, the client's generation layout and the server recording. */
+/**
+ * A fixture: the recorded case input, the client's generation layout, the server recording and the value JSON of the GES
+ * literals of the client's change steps (operands as `parse` reads them, keys as `parse strict`, null for no data).
+ */
 interface Fixture {
     readonly input: Json;
     readonly layout: string | null;
     readonly script: JsonObject[];
+    readonly literals: JsonObject;
+    readonly keys: JsonObject;
 }
 
 let fixtures: Map<string, Fixture> | undefined;
@@ -60,7 +73,13 @@ function fixture(id: string): Fixture {
             const [caseId, file] = row.split("\t");
             const parsed = JSON.parse(readFileSync(root + "/" + file, "utf8")) as JsonObject;
             if (parsed["id"] !== caseId) throw new Divergence("The network fixture " + file + " belongs to another case.");
-            fixtures.set(caseId!, { input: parsed["input"]!, layout: parsed["layout"] as string | null, script: parsed["script"] as JsonObject[] });
+            fixtures.set(caseId!, {
+                input: parsed["input"]!,
+                layout: parsed["layout"] as string | null,
+                script: parsed["script"] as JsonObject[],
+                literals: (parsed["literals"] ?? {}) as JsonObject,
+                keys: (parsed["keys"] ?? {}) as JsonObject,
+            });
         }
     }
     const found = fixtures.get(id);
@@ -127,14 +146,9 @@ function options(raw: Json | undefined): GesNetworkOptions {
             case "sendBudgetBytesPerSecond": result.sendBudgetBytesPerSecond = integer(value); break;
             case "maxTransferBytes": result.maxTransferBytes = integer(value); break;
             case "deflateTransfers": result.deflateTransfers = value === true; break;
-            // Store limits: the client has no stores, so their values change nothing; out of range they still fail.
-            case "maxStoreBytes":
-            case "maxSubscribedBytes":
-                if (integer(value) < 0 || integer(value) > 2 ** 40) throw new GesApiError("The option " + name + " is out of its range.");
-                break;
-            case "maxSubscriptions":
-                if (integer(value) < 0 || integer(value) > 1_048_576) throw new GesApiError("The option " + name + " is out of its range.");
-                break;
+            case "maxStoreBytes": result.maxStoreBytes = integer(value); break;
+            case "maxSubscriptions": result.maxSubscriptions = integer(value); break;
+            case "maxSubscribedBytes": result.maxSubscribedBytes = integer(value); break;
             case "clientSecurity":
             case "serverSecurity":
                 if (value !== "none") throw new Divergence("The client has no GES encryption.");
@@ -228,6 +242,14 @@ class ReplayedServer implements Endpoint {
 
     status(op: string): GesNetworkSendStatus {
         return this.act(op)["result"] as GesNetworkSendStatus;
+    }
+
+    /** The lines an owner of the server logged while answering during the last step, if the recording holds any. */
+    logged(): string[] {
+        const entry = this.script[this.position];
+        if (entry?.["op"] !== "logged") return [];
+        this.position++;
+        return array(entry["result"]).map(text);
     }
 
     /** Ends the replay: every recorded call must have been made. */
@@ -415,8 +437,10 @@ function run(input: JsonObject, recorded: Fixture): Json {
     if (start?.["stage"] === "bind") return setupError(text(start["error"]));
     if (recorded.layout === null) throw new Divergence("The recording holds no client layout.");
     let connection: GesNetworkConnection;
+    let layout: GesSchemaLayout;
     try {
-        const network = GesBoundNetwork.fromLayoutText(recorded.layout, text(input["network"]));
+        layout = GesSchemaLayout.parse(recorded.layout);
+        const network = GesBoundNetwork.fromLayout(layout, text(input["network"]));
         connection = GesNetworkConnection.createClient(network, fromHex(text(input["token"])), 0, options(input["clientOptions"]));
     } catch (error) {
         if (error instanceof GesApiError) return setupError("invalidArgument");
@@ -533,6 +557,21 @@ function run(input: JsonObject, recorded: Fixture): Json {
                     if (isClient) connection.sendBudgetBytesPerSecond = integer(step["bytesPerSecond"]);
                     else server.act("budget");
                     break;
+                case "own":
+                case "storeChanged":
+                case "answer":
+                case "compensationAnswer":
+                case "storeSubscribe":
+                case "storeUnsubscribe":
+                case "fetch":
+                case "resolve":
+                case "read":
+                case "list":
+                case "change":
+                case "compensate":
+                    if (isClient) trace.push(...new ClientStores(connection, layout, recorded).run(action, step));
+                    else trace.push(...array(server.act("store", (entry) => entry["action"] === action)["result"]).map(text));
+                    break;
                 default:
                     throw new Divergence("The step " + action + " needs a capability the TypeScript client does not have.");
             }
@@ -540,6 +579,7 @@ function run(input: JsonObject, recorded: Fixture): Json {
             if (!(error instanceof GesApiError)) throw error;
             trace.push(name + " error " + error.reason);
         }
+        trace.push(...server.logged());
         drainClient(connection, trace);
         drainServer(server, trace);
     }
@@ -610,13 +650,189 @@ function line(name: string, next: EventFields): string | undefined {
         case "transferProgress": return name + " progress " + next.route + " " + next.transferId + " " + next.bytes + "/" + next.total;
         case "transferCancelled": return name + " cancelled " + next.route + " " + next.transferId + " " + next.code + " " + by;
         case "tick": return name + " tick " + next.tickNumber;
-        default: throw new Divergence("A store event needs a capability the TypeScript client does not have.");
+        default: throw new Divergence("A store event without its store.");
     }
+}
+
+// The trace lines of a store event of the client, as the C# adapter writes them.
+function storeLines(name: string, route: number, event: GesStoreEvent): string[] {
+    switch (event.kind) {
+        case "updated":
+            return [
+                name + " store " + route,
+                ...event.changes.map((change) => name + " storeChange " + change.kind + " " + identity(change.handle)),
+                ...event.added.map((handle) => name + " cacheAdded " + identity(handle)),
+                ...event.changed.map((handle) => name + " cacheChanged " + identity(handle)),
+                ...event.removed.map((handle) => name + " cacheRemoved " + identity(handle)),
+                ...event.evicted.map((handle) => name + " cacheEvicted " + identity(handle)),
+            ];
+        case "subscriptionRefused": {
+            const target = event.target;
+            const shownTarget =
+                target.kind === "store" ? "store " + target.typeName : target.kind === "root" ? "root " + target.typeName + " " + key(target.handle!.id) : "entry " + target.typeName + " " + identity(target.handle!);
+            return [name + " subscriptionRefused " + route + " " + shownTarget + " " + event.refusal];
+        }
+        case "changeAnswered":
+            return [
+                name + " changeAnswered " + route + " " + event.transaction + " " + (event.reason === "none" ? "applied" : event.reason) + " " + (event.detail === "" ? "-" : event.detail) +
+                    (event.conflicts > 0 ? " " + event.conflicts : ""),
+            ];
+        case "compensationAnswered":
+            return [name + " compensationAnswered " + route + " " + event.transaction + " " + (event.reason === "none" ? "compensated" : event.reason)];
+    }
+}
+
+function key(value: GesValue): string {
+    return value.integerValue !== undefined ? value.integerValue.toString() : value.textValue!;
+}
+
+function identity(handle: GesHandle): string {
+    return key(handle.id) + (handle.hasPart ? " " + key(handle.part) : "");
+}
+
+function version(value: GesValue): string {
+    if (value.isNothing) return "-";
+    if (value.integerValue !== undefined) return value.integerValue.toString();
+    return toHex(value.bytesValue!);
+}
+
+const verbs: readonly GesChangeVerb[] = ["set", "add", "subtract", "scale", "raise", "lower", "append", "removeFirst", "remove", "removeAll"];
+
+/** The store steps of the client, which runs them on its caches like the C# adapter on its connection. */
+class ClientStores {
+    constructor(
+        private readonly connection: GesNetworkConnection,
+        private readonly layout: GesSchemaLayout,
+        private readonly recorded: Fixture,
+    ) {}
+
+    run(action: string, step: JsonObject): string[] {
+        const name = "client";
+        switch (action) {
+            case "storeSubscribe": {
+                const target = this.target(step);
+                return [name + " storeSubscribe " + (this.cache(target.typeName)?.subscribe(target) === true ? "true" : "false")];
+            }
+            case "storeUnsubscribe": {
+                const target = this.target(step);
+                this.cache(target.typeName)?.unsubscribe(target);
+                return [name + " storeUnsubscribe"];
+            }
+            case "fetch":
+                return [name + " fetch " + this.connection.store(this.type(step["type"]).name).fetch(text(step["module"]))];
+            case "resolve":
+                return [name + " resolve " + this.connection.resolve(array(step["handles"]).map((raw) => this.handle(raw as JsonObject)))];
+            case "read": {
+                const cache = this.connection.store(this.type(step["type"]).name);
+                return [
+                    name + " cache " + cache.typeName + " " + cache.entries.length,
+                    ...cache.entries.map((entry) => name + " entry " + identity(entry.handle) + " " + version(entry.handle.version) + " " + entry.value.toJson()),
+                ];
+            }
+            case "list": {
+                const cache = this.connection.store(this.type(step["type"]).name);
+                const listed = cache.handles("root" in step ? this.handle(step["root"] as JsonObject) : undefined);
+                return [name + " list " + listed.length, ...listed.map((handle) => name + " listed " + identity(handle))];
+            }
+            case "change": {
+                const operations = array(step["operations"]).map((raw) => this.operation(raw as JsonObject));
+                let changeKey: GesValue | undefined;
+                if ("key" in step) {
+                    const found = this.recorded.keys[text(step["key"])];
+                    if (found === undefined) throw new Divergence("The fixture holds no value of the change key " + text(step["key"]) + ".");
+                    if (found === null) throw new GesApiError("The change key is no data literal.");
+                    changeKey = GesValue.fromJson(text(found));
+                }
+                if (operations.length === 0) throw new GesApiError("A change request has at least one operation.");
+                this.connection.store(operations[0]!.typeName).requestChange(BigInt(integer(step["transaction"])), operations, { key: changeKey, overwrite: step["overwrite"] === true });
+                return [name + " change sent"];
+            }
+            case "compensate":
+                this.connection.store(text(step["type"])).compensate(BigInt(integer(step["transaction"])));
+                return [name + " compensation sent"];
+            default:
+                // own, storeChanged, answer and compensationAnswer on the client need network-client-stores.
+                throw new Divergence("The client step " + action + " needs a client that owns stores.");
+        }
+    }
+
+    // The cache of a type the client receives; a subscription of another type is refused without a request, as in C#.
+    private cache(typeName: string): GesNetworkCache | undefined {
+        try {
+            return this.connection.store(typeName);
+        } catch (error) {
+            if (error instanceof GesApiError) return undefined;
+            throw error;
+        }
+    }
+
+    private type(raw: Json | undefined) {
+        return this.layout.handleType(text(raw));
+    }
+
+    // A handle of {"type", "id", "part"}: the id belongs to the root of an attached or keyed type.
+    private handle(raw: JsonObject, typeName?: string): GesHandle {
+        const type = this.type(typeName ?? raw["type"]);
+        const id = keyValue(raw["id"]);
+        const part = "part" in raw ? keyValue(raw["part"]) : GesValue.nothing;
+        if (type.form === "plain") return GesHandle.create(type.name, id);
+        const root = GesHandle.create(type.root, id);
+        return type.form === "keyed" ? GesHandle.createKeyed(type.name, root, part) : GesHandle.createAttached(type.name, root, part);
+    }
+
+    // The target of {"type"} for the store, with "root" for the parts of a root or "handle" for one entry.
+    private target(step: JsonObject): GesSubscriptionTarget {
+        const type = this.type(step["type"]);
+        if ("handle" in step) return GesSubscriptionTarget.entry(this.handle(step["handle"] as JsonObject, type.name));
+        if ("root" in step && type.form !== "plain") {
+            const root = GesHandle.create(type.root, keyValue(step["root"]));
+            return GesSubscriptionTarget.root(type.form === "keyed" ? GesHandle.createKeyed(type.name, root) : GesHandle.createAttached(type.name, root));
+        }
+        return GesSubscriptionTarget.store(type.name);
+    }
+
+    // An operation of {"verb", "type", "entry", "field", "index", "operand", "base"}; the operand's value comes from the fixture.
+    private operation(raw: JsonObject): GesChangeOperation {
+        const verbText = text(raw["verb"]).toLowerCase();
+        const verb = verbs.find((candidate) => candidate.toLowerCase() === verbText);
+        if (verb === undefined) throw new GesApiError("Unknown verb.");
+        let operand: GesValue | undefined;
+        if ("operand" in raw) {
+            const found = this.recorded.literals[text(raw["operand"])];
+            if (typeof found !== "string") throw new Divergence("The fixture holds no value of the operand " + text(raw["operand"]) + ".");
+            operand = GesValue.fromJson(found);
+        }
+        return {
+            verb,
+            typeName: text(raw["type"]),
+            ...("entry" in raw ? { entry: this.handle(raw["entry"] as JsonObject) } : {}),
+            ...("field" in raw ? { field: text(raw["field"]) } : {}),
+            ...("index" in raw ? { index: integer(raw["index"]) } : {}),
+            ...(operand !== undefined ? { operand } : {}),
+            ...("base" in raw ? { base: changeBase(text(raw["base"])) } : {}),
+        };
+    }
+}
+
+function keyValue(raw: Json | undefined): GesValue {
+    return typeof raw === "number" ? GesValue.integer(BigInt(integer(raw))) : GesValue.text(text(raw));
+}
+
+// A base in its text form: `absent`, `bytes:` with lowercase hex or `hash:` with 16 lowercase hex digits.
+function changeBase(value: string): GesChangeBase {
+    if (value === "absent") return { kind: "absent" };
+    if (value.startsWith("bytes:")) return { kind: "bytes", bytes: fromHex(value.slice(6)) };
+    if (value.startsWith("hash:") && value.length === 21 && /^[0-9a-fA-F]+$/.test(value.slice(5))) return { kind: "hash", hash: BigInt("0x" + value.slice(5)) };
+    throw new GesApiError("Invalid change base.");
 }
 
 function drainClient(connection: GesNetworkConnection, trace: string[]): void {
     for (;;) {
         const next: GesNetworkEvent = connection.nextEvent();
+        if (next.store !== undefined) {
+            trace.push(...storeLines("client", next.route, next.store));
+            continue;
+        }
         const shownLine = line("client", next);
         if (shownLine === undefined) return;
         trace.push(shownLine);
@@ -626,6 +842,10 @@ function drainClient(connection: GesNetworkConnection, trace: string[]): void {
 function drainServer(server: ReplayedServer, trace: string[]): void {
     for (;;) {
         const raw = server.next("nextEvent")["result"] as JsonObject;
+        if (Array.isArray(raw["lines"])) {
+            trace.push(...raw["lines"].map(text));
+            continue;
+        }
         const next: EventFields = {
             kind: text(raw["kind"]),
             route: raw["route"] as number,

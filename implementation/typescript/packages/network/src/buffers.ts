@@ -24,6 +24,8 @@ export class SendQueue {
     private entries: QueueEntry[] = [];
     private first = 0;
     private total = 0;
+    /** The serial of the head message: every enqueued message takes the next serial. */
+    firstSerial = 0;
     started = false;
     offset = 0;
     id = 0;
@@ -45,6 +47,11 @@ export class SendQueue {
 
     get current(): Uint8Array {
         return this.entries[this.first]!.bytes;
+    }
+
+    /** The serial the next enqueued message takes. */
+    get nextSerial(): number {
+        return this.firstSerial + this.count;
     }
 
     entryId(index: number): number {
@@ -90,6 +97,7 @@ export class SendQueue {
     pop(): void {
         this.total -= this.entries[this.first]!.bytes.length;
         this.entries[this.first++] = undefined as unknown as QueueEntry;
+        this.firstSerial++;
         this.started = false;
         this.offset = 0;
         if (this.first === this.entries.length) {
@@ -102,6 +110,7 @@ export class SendQueue {
     }
 
     clear(): void {
+        this.firstSerial += this.count;
         this.entries = [];
         this.first = 0;
         this.total = 0;
@@ -124,9 +133,16 @@ export class LatestSlot {
     private waitingMember = false;
     /** Whether a message was ever completely sent: id then names the newest one. */
     hasSent = false;
+    /**
+     * The reliable serial below which every message must be written before the current message starts: the store
+     * frames queued before it (specs/Network.md#store-frames).
+     */
+    barrier = 0;
+    private waitingBarrier = 0;
 
-    set(payload: Uint8Array, member = false): void {
+    set(payload: Uint8Array, member = false, barrier = 0): void {
         if (this.hasCurrent && this.started) {
+            this.waitingBarrier = barrier;
             this.waiting = payload.slice();
             this.waitingMember = member || (this.hasWaiting && this.waitingMember);
             this.hasWaiting = true;
@@ -134,6 +150,7 @@ export class LatestSlot {
         }
         this.current = payload.slice();
         this.currentMember = member || (this.hasCurrent && !this.started && this.currentMember);
+        this.barrier = barrier;
         this.hasCurrent = true;
         this.started = false;
         this.offset = 0;
@@ -146,6 +163,7 @@ export class LatestSlot {
         if (this.hasWaiting) {
             [this.current, this.waiting] = [this.waiting, this.current];
             this.currentMember = this.waitingMember;
+            this.barrier = this.waitingBarrier;
             this.hasWaiting = false;
             return;
         }

@@ -25,11 +25,9 @@ LINK_FIELDS = {'seed', 'latencyMicroseconds', 'jitterMicroseconds', 'lossPerMill
 SIDE_FIELDS = {'state', 'security', 'roundTripMicroseconds', 'queuedSendBytes', 'pendingReceiveBytes'}
 TEXT_SIDE_FIELDS = {'state', 'security'}
 MAX_TIME = 2**62
-STORE_STEPS = {'own', 'fetch', 'resolve', 'read', 'list', 'change', 'answer', 'compensate', 'compensationAnswer',
-               'storeSubscribe', 'storeUnsubscribe', 'storeChanged'}
-# A network line that declares a store: an owner or a store subscription of one side.
-STORE_LINE = re.compile(r'^[ \t]*(?:client|server)[ \t]+(?:owns|subscribes)\b', re.MULTILINE)
-NETWORK_CAPABILITIES = ('network-datagram', 'network-encryption', 'network-stores')
+NETWORK_CAPABILITIES = ('network-datagram', 'network-encryption', 'network-client-stores')
+# The store steps of an owner: on the client side they need a client that owns stores with objects.
+OWNER_STEPS = {'own', 'storeChanged', 'answer', 'compensationAnswer'}
 
 
 def integer(raw, label, low=0, high=MAX_TIME):
@@ -364,16 +362,15 @@ def prepare(case):
 
 
 def needed_capabilities(request):
-    """The optional capabilities a session needs beyond a client over a stream or message transport without stores."""
+    """The optional capabilities a session needs beyond a client over a stream or message transport that only receives stores."""
     sides = (request['options'], request['clientOptions'])
     needed = set()
     if any(side.get('transport') == 'datagram' for side in sides) or any(item['action'] == 'cookie' for item in request['steps']):
         needed.add('network-datagram')
     if any(side['clientSecurity'] != 'none' or side['serverSecurity'] == 'key' or 'testKeySeed' in side for side in sides):
         needed.add('network-encryption')
-    if (any(item['action'] in STORE_STEPS for item in request['steps'])
-            or any(STORE_LINE.search(source) for source in request['sources'] + request['clientSources'])):
-        needed.add('network-stores')
+    if any(item['action'] in OWNER_STEPS and item.get('side') == 'client' for item in request['steps']):
+        needed.add('network-client-stores')
     return needed
 
 

@@ -93,6 +93,8 @@ export class GesWireError extends GesError {
     static readonly invalidPadding = "wire.invalidPadding";
     /** The keys of a keyed list do not ascend. */
     static readonly invalidKeyOrder = "wire.invalidKeyOrder";
+    /** A store entry lacks the native version its type requires, or carries one its type has not. */
+    static readonly missingVersion = "wire.missingVersion";
     /** The data reaches the reader's byte limit. */
     static readonly limitExceeded = "wire.limitExceeded";
     /** A value lies outside its field's range. */

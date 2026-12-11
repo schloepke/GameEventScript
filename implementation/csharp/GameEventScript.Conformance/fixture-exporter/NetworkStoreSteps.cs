@@ -1,0 +1,336 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using GameEventScript.Api;
+using GameEventScript.Network;
+using GameEventScript.Runtime.Values;
+
+// The store steps and store events of the networkApi kind on one connection, as the C# adapter runs and traces them
+// (NetworkApiObservations). The exporter runs them on both sides of its simulator run and records those of the server,
+// with their trace lines, for a client-only port that replays the server.
+internal sealed class NetworkStoreSteps(GesNetworkConnection connection, GesSchemaSet set)
+{
+    private readonly Dictionary<string, Objects> _owners = [];
+    private readonly List<string> _unchanged = [];
+    private GesChangeRequest? _request;
+    private GesCompensationRequest? _compensation;
+
+    internal static readonly HashSet<string> Actions = new(StringComparer.Ordinal)
+    {
+        "own", "storeSubscribe", "storeUnsubscribe", "storeChanged", "fetch", "resolve", "read", "list", "change", "answer", "compensate",
+        "compensationAnswer",
+    };
+
+    // The lines an owner logged while answering since the last call: `<side> unchanged <id>`.
+    internal List<string> TakeLogged()
+    {
+        var lines = new List<string>(_unchanged);
+        _unchanged.Clear();
+        return lines;
+    }
+
+    // Runs a store step and returns its trace lines; InvalidOperationException and ArgumentException propagate.
+    internal List<string> Run(string name, JsonElement step)
+    {
+        var trace = new List<string>();
+        switch (step.GetProperty("action").GetString())
+        {
+            case "own":
+                var owned = HandleType(set, step.GetProperty("type").GetString()!);
+                var objects = new Objects(owned, step.GetProperty("objects"), !step.TryGetProperty("enumerable", out var enumerable) || enumerable.GetBoolean(),
+                    step.TryGetProperty("unchanged", out var answersUnchanged) && answersUnchanged.GetBoolean() ? (_unchanged, name) : null);
+                _owners[owned.Name] = objects;
+                connection.Own(owned, objects, step.TryGetProperty("party", out var party) ? party.GetInt32() : 0);
+                break;
+            case "storeSubscribe":
+                trace.Add($"{name} storeSubscribe {(connection.ChangeRoute.Subscribe(Target(set, step)) ? "true" : "false")}");
+                break;
+            case "storeUnsubscribe":
+                connection.ChangeRoute.Unsubscribe(Target(set, step));
+                trace.Add($"{name} storeUnsubscribe");
+                break;
+            case "storeChanged":
+                var changedType = HandleType(set, step.GetProperty("type").GetString()!);
+                if (!_owners.TryGetValue(changedType.Name, out var changedObjects)) throw new ArgumentException("The side owns no objects of the type.");
+                var created = new List<GesHandle>();
+                var changed = new List<GesHandle>();
+                var removed = new List<GesHandle>();
+                if (step.TryGetProperty("set", out var setObjects))
+                    foreach (var raw in setObjects.EnumerateArray()) (changedObjects.Set(changedType, raw) ? created : changed).Add(Handle(changedType, raw));
+                if (step.TryGetProperty("remove", out var removeObjects))
+                    foreach (var raw in removeObjects.EnumerateArray())
+                    {
+                        var handle = Handle(changedType, raw);
+                        changedObjects.Remove(handle);
+                        removed.Add(handle);
+                    }
+
+                connection.StoreListener.StoreChanged(changedType.Name, created, changed, removed);
+                trace.Add($"{name} storeChanged");
+                break;
+            case "fetch":
+                var fetched = HandleType(set, step.GetProperty("type").GetString()!);
+                trace.Add($"{name} fetch {Status(connection.Fetch(fetched, step.GetProperty("module").GetString()!))}");
+                break;
+            case "resolve":
+                var handles = step.GetProperty("handles").EnumerateArray().Select(raw => Handle(set, raw)).ToArray();
+                trace.Add($"{name} resolve {Status(connection.Resolve(handles))}");
+                break;
+            case "read":
+                var cache = connection.Store(HandleType(set, step.GetProperty("type").GetString()!));
+                trace.Add($"{name} cache {cache.Type.Name} {cache.Entries.Count}");
+                foreach (var entry in cache.Entries)
+                    trace.Add($"{name} entry {Identity(entry.Handle)} {Version(entry.Handle.Version)} {entry.Value.ToJson()}");
+                break;
+            case "list":
+                var listed = connection.Store(HandleType(set, step.GetProperty("type").GetString()!))
+                    .Handles(step.TryGetProperty("root", out var root) ? Handle(set, root) : null) ?? [];
+                trace.Add($"{name} list {listed.Count}");
+                foreach (var handle in listed) trace.Add($"{name} listed {Identity(handle)}");
+                break;
+            case "change":
+                var operations = step.GetProperty("operations").EnumerateArray().Select(Operation).ToArray();
+                var key = step.TryGetProperty("key", out var keyText)
+                    ? GesValue.ParseLiteralStrict(keyText.GetString()!) ?? throw new ArgumentException("The change key is no data literal.")
+                    : default;
+                connection.ChangeRoute.Send(step.GetProperty("transaction").GetInt64(), key, operations, step.TryGetProperty("overwrite", out var overwrite) && overwrite.GetBoolean());
+                trace.Add($"{name} change sent");
+                break;
+            case "answer":
+                if (_request is not { } kept) throw new ArgumentException("No change request arrived.");
+                var answer = step.GetProperty("reason").GetString()!;
+                var reason = answer == "applied" ? GesTransactionReason.None : Enum.Parse<GesTransactionReason>(answer, true);
+                var detail = step.TryGetProperty("detail", out var detailText) ? detailText.GetString() : null;
+                var conflicts = step.TryGetProperty("conflicts", out var parked) ? parked.GetInt32() : 0;
+                trace.Add($"{name} answer {Status(connection.AnswerChange(kept, reason, detail, conflicts))}");
+                break;
+            case "compensate":
+                connection.ChangeRoute.Compensate(step.GetProperty("transaction").GetInt64(), step.GetProperty("type").GetString()!);
+                trace.Add($"{name} compensation sent");
+                break;
+            case "compensationAnswer":
+                if (_compensation is not { } compensation) throw new ArgumentException("No compensation arrived.");
+                var compensationText = step.GetProperty("reason").GetString()!;
+                connection.CompensationAnswers.CompensationAnswered(compensation,
+                    compensationText == "compensated" ? GesTransactionReason.None : Enum.Parse<GesTransactionReason>(compensationText, true));
+                trace.Add($"{name} compensation answered");
+                break;
+            default:
+                throw new NotSupportedException("No store step.");
+        }
+
+        return trace;
+    }
+
+    // The trace lines of a store event, as the C# adapter writes them; null for another event.
+    internal List<string>? EventLines(string name, GesNetworkEvent next)
+    {
+        var trace = new List<string>();
+        switch (next.Kind)
+        {
+            case GesNetworkEventKind.StoreUpdated:
+                trace.Add($"{name} store {next.Route}");
+                foreach (var change in next.Changes) trace.Add($"{name} storeChange {Camel(change.Kind.ToString())} {Identity(change.Handle)}");
+                foreach (var (label, handles) in new[] { ("cacheAdded", next.Added), ("cacheChanged", next.Changed), ("cacheRemoved", next.Removed), ("cacheEvicted", next.Evicted) })
+                    foreach (var handle in handles) trace.Add($"{name} {label} {Identity(handle)}");
+                break;
+            case GesNetworkEventKind.SubscriptionRefused:
+                trace.Add($"{name} subscriptionRefused {next.Route} {TargetText(next.Subscription!)} {Camel(next.Refusal.ToString())}");
+                break;
+            case GesNetworkEventKind.ChangeRequested:
+                var request = _request = next.ChangeRequest!;
+                var keyText = request.Key.ValueKind == GesBytecodeTypeKind.Nothing ? "" : " key " + Key(request.Key);
+                trace.Add($"{name} changeRequested {next.Route} {request.Author} {request.Transaction} {request.Operations.Count}{(request.Overwrite ? " overwrite" : "")}{keyText}");
+                foreach (var operation in request.Operations)
+                {
+                    var entry = operation.Entry is { } handle ? Identity(handle) : "-";
+                    var baseText = operation.Base is { } @base ? " " + BaseText(@base) : "";
+                    trace.Add($"{name} operation {Camel(operation.Verb.ToString())} {operation.TypeName} {entry} {operation.Field ?? "-"} {operation.Index} {operation.Operand.ToJson()}{baseText}");
+                }
+
+                break;
+            case GesNetworkEventKind.ChangeAnswered:
+                var detail = next.Detail.Length == 0 ? "-" : next.Detail;
+                trace.Add($"{name} changeAnswered {next.Route} {next.Transaction} {(next.Reason == GesTransactionReason.None ? "applied" : Camel(next.Reason.ToString()))} {detail}{(next.Conflicts > 0 ? " " + next.Conflicts : "")}");
+                break;
+            case GesNetworkEventKind.CompensationRequested:
+                var compensation = _compensation = next.CompensationRequest!;
+                trace.Add($"{name} compensationRequested {next.Route} {compensation.Author} {compensation.Transaction} {compensation.TypeName}");
+                break;
+            case GesNetworkEventKind.CompensationAnswered:
+                trace.Add($"{name} compensationAnswered {next.Route} {next.Transaction} {(next.Reason == GesTransactionReason.None ? "compensated" : Camel(next.Reason.ToString()))}");
+                break;
+            default:
+                return null;
+        }
+
+        return trace;
+    }
+
+    // The value JSON of the GES literals of a client's change steps, which a port without literal parsing reads: operands
+    // as `parse` reads them, keys as `parse strict` does, or null for a key that is no data literal.
+    internal static JsonObject Literals(JsonElement steps, bool strict)
+    {
+        var literals = new JsonObject();
+        foreach (var step in steps.EnumerateArray())
+        {
+            if (step.GetProperty("action").GetString() != "change" || !step.TryGetProperty("side", out var side) || side.GetString() != "client") continue;
+            if (strict)
+            {
+                if (step.TryGetProperty("key", out var key) && !literals.ContainsKey(key.GetString()!))
+                    literals[key.GetString()!] = GesValue.ParseLiteralStrict(key.GetString()!) is { } value ? value.ToJson() : null;
+                continue;
+            }
+
+            foreach (var operation in step.GetProperty("operations").EnumerateArray())
+                if (operation.TryGetProperty("operand", out var operand) && !literals.ContainsKey(operand.GetString()!))
+                    literals[operand.GetString()!] = GesValue.ParseLiteral(operand.GetString()!).ToJson();
+        }
+
+        return literals;
+    }
+
+    private static string Camel(string name) => char.ToLowerInvariant(name[0]) + name[1..];
+
+    private static string Status(GesNetworkSendStatus status) => status switch
+    {
+        GesNetworkSendStatus.Queued => "queued",
+        GesNetworkSendStatus.NotConnected => "notConnected",
+        GesNetworkSendStatus.QueueFull => "queueFull",
+        GesNetworkSendStatus.MessageTooLarge => "messageTooLarge",
+        GesNetworkSendStatus.NotSubscribed => "notSubscribed",
+        _ => "invalidRoute"
+    };
+
+    private static GesHandleType HandleType(GesSchemaSet set, string name)
+        => set.HandleTypes.FirstOrDefault(type => type.Name == name) ?? throw new ArgumentException("No such handle type.");
+
+    private static GesHandle Handle(GesSchemaSet set, JsonElement raw) => Handle(HandleType(set, raw.GetProperty("type").GetString()!), raw);
+
+    // A handle of {"id", "part"}: the id belongs to the root of an attached or keyed type.
+    private static GesHandle Handle(GesHandleType type, JsonElement raw)
+    {
+        var id = KeyValue(raw.GetProperty("id"));
+        var part = raw.TryGetProperty("part", out var rawPart) ? KeyValue(rawPart) : default;
+        if (type.Root is not { } root) return GesHandle.Create(type.Name, id);
+        var rootHandle = GesHandle.Create(root.Name, id);
+        return type.IsKeyed ? GesHandle.CreateKeyed(type.Name, rootHandle, part) : GesHandle.CreateAttached(type.Name, rootHandle, part);
+    }
+
+    private static GesValue KeyValue(JsonElement raw) => raw.ValueKind == JsonValueKind.Number ? GesValue.GesInteger(raw.GetInt64()) : GesValue.GesText(raw.GetString()!);
+
+    private static string Key(GesValue key) => key.ValueKind == GesBytecodeTypeKind.Integer ? key.AsInteger().ToString(CultureInfo.InvariantCulture) : key.AsText();
+
+    private static string Identity(GesHandle handle) => Key(handle.Id) + (handle.HasPart ? " " + Key(handle.Part) : "");
+
+    private static string Version(GesValue version) => version.IsNothing
+        ? "-"
+        : version.ValueKind == GesBytecodeTypeKind.Integer
+            ? version.AsInteger().ToString(CultureInfo.InvariantCulture)
+            : Convert.ToHexString(version.AsBytes()).ToLowerInvariant();
+
+    // The target of a store subscription step: {"type"} for the store, with "root" for a root's parts or "handle" for one entry.
+    private static GesSubscriptionTarget Target(GesSchemaSet set, JsonElement step)
+    {
+        var type = HandleType(set, step.GetProperty("type").GetString()!);
+        if (step.TryGetProperty("handle", out var handle)) return GesSubscriptionTarget.ForHandle(Handle(type, handle), false);
+        if (step.TryGetProperty("root", out var root) && type.Root is { } rootType)
+        {
+            var rootHandle = GesHandle.Create(rootType.Name, KeyValue(root));
+            return GesSubscriptionTarget.ForHandle(type.IsKeyed ? GesHandle.CreateKeyed(type.Name, rootHandle) : GesHandle.CreateAttached(type.Name, rootHandle), true);
+        }
+
+        return GesSubscriptionTarget.ForStore(type.Name);
+    }
+
+    private static string TargetText(GesSubscriptionTarget target) => target.Kind switch
+    {
+        GesSubscriptionKind.Store => "store " + target.TypeName,
+        GesSubscriptionKind.Root => $"root {target.TypeName} {Key(target.Handle!.Id)}",
+        _ => $"entry {target.TypeName} {Identity(target.Handle!)}"
+    };
+
+    // An operation of {"verb", "type", "entry", "field", "index", "operand", "base"}: the operand is a GES literal.
+    private GesChangeOperation Operation(JsonElement raw)
+    {
+        var verb = Enum.Parse<GesChangeVerb>(raw.GetProperty("verb").GetString()!, true);
+        var entry = raw.TryGetProperty("entry", out var rawEntry) ? Handle(set, rawEntry) : (GesHandle?)null;
+        return new GesChangeOperation(
+            verb,
+            raw.GetProperty("type").GetString()!,
+            entry,
+            raw.TryGetProperty("field", out var field) ? field.GetString() : null,
+            raw.TryGetProperty("index", out var index) ? index.GetInt32() : 0,
+            raw.TryGetProperty("operand", out var operand) ? GesValue.ParseLiteral(operand.GetString()!) : GesValue.GesNothing(),
+            raw.TryGetProperty("base", out var @base) ? ParseBase(@base.GetString()!) : null);
+    }
+
+    private static GesChangeBase ParseBase(string text)
+    {
+        if (text == "absent") return GesChangeBase.Absent;
+        if (text.StartsWith("bytes:", StringComparison.Ordinal)) return GesChangeBase.FromBytes(Convert.FromHexString(text["bytes:".Length..]));
+        if (text.StartsWith("hash:", StringComparison.Ordinal) && text.Length == "hash:".Length + 16)
+            return GesChangeBase.FromHash(ulong.Parse(text["hash:".Length..], NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture));
+        throw new ArgumentException("Invalid change base.");
+    }
+
+    private static string BaseText(GesChangeBase @base) => @base.Kind switch
+    {
+        GesChangeBaseKind.Absent => "absent",
+        GesChangeBaseKind.Bytes => "bytes:" + Convert.ToHexString(@base.Bytes).ToLowerInvariant(),
+        _ => "hash:" + @base.Hash.ToString("x16", CultureInfo.InvariantCulture),
+    };
+
+    // The objects of an owner, as the C# adapter's: states parsed from GES literals, an optional revision, and objects the
+    // receiver may not read. One that is not enumerable cannot list them; one with a log answers unchanged while the held
+    // version is the object's revision and logs "side unchanged id".
+    private sealed class Objects : IGesHandleResolver
+    {
+        private readonly List<GesHandle> _handles = [];
+        private readonly Dictionary<GesHandle, (GesValue State, long? Revision, bool Visible)> _objects = [];
+        private readonly bool _enumerable;
+        private readonly (List<string> Lines, string Side)? _log;
+
+        internal Objects(GesHandleType type, JsonElement objects, bool enumerable, (List<string> Lines, string Side)? log)
+        {
+            _enumerable = enumerable;
+            _log = log;
+            foreach (var raw in objects.EnumerateArray()) Set(type, raw);
+        }
+
+        internal bool Set(GesHandleType type, JsonElement raw)
+        {
+            var handle = Handle(type, raw);
+            var created = !_objects.ContainsKey(handle);
+            if (created) _handles.Add(handle);
+            _objects[handle] = (
+                GesValue.ParseLiteral(raw.GetProperty("state").GetString()!),
+                raw.TryGetProperty("revision", out var revision) ? revision.GetInt64() : null,
+                !raw.TryGetProperty("visible", out var visible) || visible.GetBoolean());
+            return created;
+        }
+
+        internal void Remove(GesHandle handle)
+        {
+            if (_objects.Remove(handle)) _handles.Remove(handle);
+        }
+
+        public void Resolve(GesHandleResolveCall call)
+        {
+            if (!_objects.TryGetValue(call.Handle, out var entry)) call.SetMissing();
+            else if (!entry.Visible) call.SetNotVisible();
+            else if (_log is { } log && entry.Revision is { } held && call.HeldVersion.ValueKind == GesBytecodeTypeKind.Integer && call.HeldVersion.AsInteger() == held)
+            {
+                log.Lines.Add($"{log.Side} unchanged {Key(call.Handle.Id)}");
+                call.SetUnchanged();
+            }
+            else if (entry.Revision is { } revision) call.SetState(entry.State, GesValue.GesInteger(revision));
+            else call.SetState(entry.State);
+        }
+
+        public IReadOnlyList<GesHandle>? Handles(GesHandle? root) => _enumerable ? _handles : null;
+    }
+}

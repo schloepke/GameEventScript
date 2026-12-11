@@ -8,7 +8,7 @@
 # The networkApi replay needs .NET 10: the C# fixture exporter records the server side of each case below
 # artifacts/typescript/network-fixtures (scripts/prepare-network-fixtures.py selects the cases). A runner exit of 3
 # passes only when every case that did not pass is a skip for an optional capability the client deliberately lacks
-# (literal-parsing, external-values, network-datagram, network-encryption, network-stores). Finally it reports the
+# (literal-parsing, external-values, network-datagram, network-encryption, network-client-stores). Finally it reports the
 # min+gzip sizes of the runtime bundle and of runtime and network bundled together.
 set -eu
 
@@ -56,14 +56,19 @@ for kind in valueApi messageApi networkApi; do
 import json
 import sys
 
-ALLOWED = {'literal-parsing', 'external-values', 'network-datagram', 'network-encryption', 'network-stores'}
+ALLOWED = {'literal-parsing', 'external-values', 'network-datagram', 'network-encryption', 'network-client-stores'}
 report = json.load(open(sys.argv[1], encoding='utf-8'))
 unexpected = [case for case in report['cases'] if case['status'] != 'passed'
               and not (case['status'] == 'skipped' and case.get('missingCapabilities') and set(case['missingCapabilities']) <= ALLOWED)]
 for case in unexpected:
     print(f"{case['id']}: {case['status']} {case.get('code')}", file=sys.stderr)
-skipped = sum(case['status'] == 'skipped' for case in report['cases'])
-print(f"{report['summary']['passed']} passed, {skipped} skipped for capabilities the client lacks")
+skipped = [case for case in report['cases'] if case['status'] == 'skipped']
+counts = {}
+for case in skipped:
+    for capability in case.get('missingCapabilities') or []:
+        counts[capability] = counts.get(capability, 0) + 1
+detail = ', '.join(f'{capability} {count}' for capability, count in sorted(counts.items()))
+print(f"{report['summary']['passed']} passed, {len(skipped)} skipped for capabilities the client lacks" + (f" ({detail})" if detail else ""))
 sys.exit(1 if unexpected else 0)
 EOF
             ;;

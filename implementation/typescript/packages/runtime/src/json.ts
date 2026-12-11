@@ -627,6 +627,11 @@ export function encodeValue(value: GesValue): string {
     return writeJson(object(["version", 1n], ["value", new Codec().encode(value, 0)]));
 }
 
+/** @internal Writes the compact product JSON value object of a value, without the envelope: the content hash input. */
+export function encodeValueObject(value: GesValue): string {
+    return writeJson(new Codec().encode(value, 0));
+}
+
 /** @internal Reads value JSON V1. */
 export function decodeValue(json: string): GesValue {
     return new Codec().decode(envelope(readJson(json), "value"), 0);

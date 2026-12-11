@@ -1254,11 +1254,12 @@ optional `client` and `server` mappings with any of `state`, `security` (`none`,
 or `invalidArgument` for options the connection rejects.
 
 *Since: Unreleased:* A case declares in `requires: { optional: [...] }` exactly the optional capabilities its session
-needs beyond a client over a stream or message transport without stores, otherwise the document is invalid:
+needs beyond a client over a stream or message transport that receives stores, otherwise the document is invalid:
 `network-datagram` when either side's `transport` is `datagram` or a step is `cookie`, `network-encryption` when a side
-sets a `clientSecurity` other than `none`, `serverSecurity: key` or a `testKeySeed`, and `network-stores` when a step is a
-store step or a network of `sources` or `clientSources` declares a store with `owns` or `subscribes`. A client port
-without these features, such as the TypeScript client, skips exactly those cases.
+sets a `clientSecurity` other than `none`, `serverSecurity: key` or a `testKeySeed`, and `network-client-stores` when a
+client step is `own`, `storeChanged`, `answer` or `compensationAnswer`, which need a client that owns stores with objects.
+A store the client owns without an `own` step answers as an owner without objects. A client port without these
+features, such as the TypeScript client, skips exactly those cases.
 
 ```yaml
 networkApi:

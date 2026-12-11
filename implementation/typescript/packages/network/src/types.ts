@@ -5,6 +5,7 @@
 // GesNetworkTypes and Swift Types.swift. Enumerations are string unions, spelled as Swift's cases.
 
 import { GesApiError } from "../../runtime/src/index.js";
+import type { GesStoreEvent } from "./store-types.js";
 import { maximumBaselineBytes, maximumPacketBytes, maximumTransferBytes, minimumPacketBytes } from "./wire.js";
 
 /** The stable close and cancel codes of a session (specs/Network.md#codes). */
@@ -60,7 +61,19 @@ export type GesNetworkTransport = "message" | "stream";
 export type GesNetworkSecurity = "none" | "encrypted" | "verified";
 
 /** What a {@link GesNetworkEvent} reports. */
-export type GesNetworkEventKind = "none" | "connecting" | "connected" | "message" | "closed" | "transferProgress" | "transferCancelled" | "tick";
+export type GesNetworkEventKind =
+    | "none"
+    | "connecting"
+    | "connected"
+    | "message"
+    | "closed"
+    | "transferProgress"
+    | "transferCancelled"
+    | "tick"
+    | "storeUpdated"
+    | "changeAnswered"
+    | "compensationAnswered"
+    | "subscriptionRefused";
 
 /**
  * An event of a connection. Its payload belongs to the event and stays valid; a message's payload is the full record
@@ -69,7 +82,7 @@ export type GesNetworkEventKind = "none" | "connecting" | "connected" | "message
 export interface GesNetworkEvent {
     /** What happened; `none` when no event waits. */
     readonly kind: GesNetworkEventKind;
-    /** The route of a message or transfer event, else -1. */
+    /** The route of a message or transfer event, the store index of a store event, else -1. */
     readonly route: number;
     /** The message's bytes; empty for other events. */
     readonly payload: Uint8Array;
@@ -87,6 +100,11 @@ export interface GesNetworkEvent {
     readonly total: number;
     /** The number of a tick event, else -1. */
     readonly tickNumber: number;
+    /**
+     * What a store event reports, the same object the store's listeners received when the event was taken; undefined
+     * for other events.
+     */
+    readonly store: GesStoreEvent | undefined;
 }
 
 /** @internal */
@@ -99,6 +117,12 @@ export const defaultSendQueueBytes = 1048576;
 export const defaultBaselineBytes = 65536;
 /** @internal */
 export const defaultTransferBytes = 67108864;
+/** @internal The default limit of the cache bytes and of the subscribed bytes. */
+export const defaultStoreBytes = 67108864;
+/** @internal */
+export const defaultSubscriptions = 256;
+/** @internal */
+export const maximumSubscriptions = 1_048_576;
 /** @internal The largest byte limits and send budget. */
 export const maximumBytes = 1 << 30;
 /** @internal */
@@ -136,6 +160,18 @@ export class GesNetworkOptions {
     maxTransferBytes: number | undefined = undefined;
     /** Whether transfers may travel compressed with Deflate. */
     deflateTransfers = true;
+    /** The limit of the encoded entry bytes all store caches of a connection hold together, 1 to 2^30. */
+    maxStoreBytes = defaultStoreBytes;
+    /**
+     * How many store subscriptions the other side may hold at once on the stores this side owns, 0 to 1048576. A
+     * client owns no store in this port, so its subscriptions only wait.
+     */
+    maxSubscriptions = defaultSubscriptions;
+    /**
+     * The encoded entry bytes the initial states of the other side's store subscriptions may hold together, 0 to 2^30;
+     * checked by an owner, which a client in this port never is.
+     */
+    maxSubscribedBytes = defaultStoreBytes;
 
     /** The options of a client over a message transport such as WebSocket, with the defaults of every limit. */
     static message(): GesNetworkOptions {
@@ -186,6 +222,9 @@ export class GesNetworkOptions {
         check(whole(this.sendBudgetBytesPerSecond, 0, maximumBytes), "sendBudgetBytesPerSecond");
         check(optional(this.maxBaselineBytes, 0, maximumBaselineBytes), "maxBaselineBytes");
         check(optional(this.maxTransferBytes, 0, maximumTransferBytes), "maxTransferBytes");
+        check(whole(this.maxStoreBytes, 1, maximumBytes), "maxStoreBytes");
+        check(whole(this.maxSubscriptions, 0, maximumSubscriptions), "maxSubscriptions");
+        check(whole(this.maxSubscribedBytes, 0, maximumBytes), "maxSubscribedBytes");
         check(this.transport === "message" || this.transport === "stream", "transport");
     }
 }

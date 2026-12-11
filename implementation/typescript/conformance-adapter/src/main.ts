@@ -5,7 +5,7 @@
 // `valueApi`, `messageApi` and `networkApi` kinds; networkApi runs the client against a recorded server (network.ts).
 // It returns observations only; expectations and verdicts stay in Python. Cases that require an optional capability the
 // client does not have (`literal-parsing`, `external-values`, `network-datagram`, `network-encryption`,
-// `network-stores`) get no observation, so that the runner reports them as skipped.
+// `network-client-stores`) get no observation, so that the runner reports them as skipped.
 
 import { readFileSync, writeFileSync } from "node:fs";
 import process from "node:process";

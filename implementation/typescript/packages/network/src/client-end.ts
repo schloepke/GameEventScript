@@ -230,7 +230,8 @@ export class GesNetworkClientEnd {
             let received = false;
             let skipping = false;
             for (let next = this.connection.nextEvent(); next.kind !== "none"; next = this.connection.nextEvent()) {
-                if (skipping && next.kind !== "closed") continue;
+                // A store event went to the listeners of its store as the connection reported it.
+                if ((skipping && next.kind !== "closed") || next.store !== undefined) continue;
                 if (next.kind === "connected") this.passQueue();
                 else if (next.kind === "closed") this.dropQueue();
                 const kind = endKind(next.kind);

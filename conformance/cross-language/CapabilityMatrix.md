@@ -28,7 +28,7 @@ Runtime checks also verify interoperability with C# compiler output.
 | Optional | `external-values` | ✅ | ↪ | ✅ | ○ | ○ | ○ | ○ |
 | Optional | `network-datagram` | ✅ | ↪ | ✅ | ○ | ○ | ○ | ○ |
 | Optional | `network-encryption` | ✅ | ↪ | ✅ | ○ | ○ | ○ | ○ |
-| Optional | `network-stores` | ✅ | ↪ | ✅ | ○ | ○ | ○ | ○ |
+| Optional | `network-client-stores` | ✅ | ↪ | ✅ | ○ | ○ | ○ | ○ |
 
 Required Core support may never be represented by a skipped case. A port may
 omit an optional capability during development, but it must then advertise that

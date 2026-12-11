@@ -102,7 +102,7 @@ class NetworkInputTests(unittest.TestCase):
                 prepare(self.case('handshake-loopback', options=options))
 
     def test_store_steps_reach_the_adapter(self):
-        request = prepare(self.case('handshake-loopback', optional=['network-stores'], options={'maxStoreBytes': 64}, steps=[
+        request = prepare(self.case('handshake-loopback', options={'maxStoreBytes': 64}, steps=[
             {'own': {'side': 'server', 'type': 'Unit', 'objects': [{'id': 'a.b', 'state': ':Unit(hp: 1)', 'revision': 3},
                                                                     {'id': 4, 'part': 'x', 'state': 'nothing', 'visible': False}]}},
             {'fetch': {'side': 'client', 'type': 'Unit'}},
@@ -128,12 +128,12 @@ class NetworkInputTests(unittest.TestCase):
 
     def test_change_steps_reach_the_adapter(self):
         operation = {'verb': 'set', 'type': 'Unit', 'entry': {'type': 'Unit', 'id': 1}, 'field': 'hp', 'index': 0, 'operand': '2'}
-        steps = prepare(self.case('handshake-loopback', optional=['network-stores'], steps=[
+        steps = prepare(self.case('handshake-loopback', steps=[
             {'change': {'side': 'client', 'transaction': 1, 'operations': [operation]}},
             {'answer': {'side': 'server', 'reason': 'refused', 'detail': 'busy'}}]))['steps']
         self.assertEqual({'action': 'change', 'side': 'client', 'transaction': 1, 'operations': [operation]}, steps[0])
         self.assertEqual({'action': 'answer', 'side': 'server', 'reason': 'refused', 'detail': 'busy'}, steps[1])
-        steps = prepare(self.case('handshake-loopback', optional=['network-stores'], steps=[
+        steps = prepare(self.case('handshake-loopback', steps=[
             {'compensate': {'side': 'client', 'transaction': 1, 'type': 'Unit'}},
             {'compensationAnswer': {'side': 'server', 'reason': 'conflict'}}]))['steps']
         self.assertEqual({'action': 'compensate', 'side': 'client', 'transaction': 1, 'type': 'Unit'}, steps[0])
@@ -151,7 +151,7 @@ class NetworkInputTests(unittest.TestCase):
                 prepare(self.case('handshake-loopback', steps=[step]))
 
     def test_subscription_steps_reach_the_adapter(self):
-        request = prepare(self.case('handshake-loopback', optional=['network-stores'], options={'maxSubscriptions': 2, 'maxSubscribedBytes': 64}, steps=[
+        request = prepare(self.case('handshake-loopback', options={'maxSubscriptions': 2, 'maxSubscribedBytes': 64}, steps=[
             {'own': {'side': 'server', 'type': 'Unit', 'objects': [], 'enumerable': False, 'unchanged': True}},
             {'storeSubscribe': {'side': 'client', 'type': 'Unit'}},
             {'storeSubscribe': {'side': 'client', 'type': 'Slot', 'root': 'a'}},
@@ -181,15 +181,21 @@ class NetworkInputTests(unittest.TestCase):
                 prepare(self.case('handshake-loopback', options=options))
 
     def test_cases_declare_exactly_the_optional_capabilities_they_need(self):
-        # A client adapter skips only cases that need datagrams, GES encryption or stores, so each declares them.
+        # A client adapter skips only cases that need datagrams, GES encryption or a client that owns stores with
+        # objects, so each declares them; a client that receives stores, or owns them without objects, needs nothing.
         self.assertIn('network-datagram', self.cases['datagram-probe'].metadata['requires']['optional'])
-        prepare(self.case('handshake-loopback', optional=['network-stores'], steps=[{'own': {'side': 'server', 'type': 'Unit', 'objects': []}}]))
+        prepare(self.case('handshake-loopback', steps=[{'own': {'side': 'server', 'type': 'Unit', 'objects': []}},
+                                                       {'read': {'side': 'client', 'type': 'Unit'}}],
+                          sources=['network :N as {\n  server owns @Unit\n  client owns @Target\n}\n']))
+        for action in ({'own': {'side': 'client', 'type': 'Unit', 'objects': []}}, {'answer': {'side': 'client', 'reason': 'applied'}},
+                       {'compensationAnswer': {'side': 'client', 'reason': 'compensated'}}, {'storeChanged': {'side': 'client', 'type': 'Unit'}}):
+            prepare(self.case('handshake-loopback', optional=['network-client-stores'], steps=[action]))
         cases = [
             self.case('handshake-loopback', options={'transport': 'datagram'}),
             self.case('handshake-loopback', clientOptions={'clientSecurity': 'development'}),
             self.case('handshake-loopback', options={'testKeySeed': 1}),
-            self.case('handshake-loopback', steps=[{'read': {'side': 'client', 'type': 'Unit'}}]),
-            self.case('handshake-loopback', sources=['network :N as {\n  server owns @Unit\n}\n']),
+            self.case('handshake-loopback', steps=[{'own': {'side': 'client', 'type': 'Unit', 'objects': []}}]),
+            self.case('handshake-loopback', optional=['network-client-stores'], steps=[{'own': {'side': 'server', 'type': 'Unit', 'objects': []}}]),
             self.case('handshake-loopback', optional=['network-datagram']),
             self.case('datagram-probe', optional=[]),
         ]

@@ -23,8 +23,19 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   connector (binary messages, no subprotocol; a text message closes with `network.malformed`) and an in-memory
   transport come with it; the runtime gains the bit reader and writer, wire rules and schema deltas. A client without
   GES encryption closes a `retry` with a key with `network.insecure`. The networkApi corpus runs the TypeScript client
-  against a server recorded from C#; the Conformance runner gains the optional capabilities `network-datagram`,
-  `network-encryption` and `network-stores`, which every network case that needs them declares.
+  against a server recorded from C#; the Conformance runner gains the optional capabilities `network-datagram` and
+  `network-encryption`, which every network case that needs them declares.
+- TypeScript network client, phase B2 (development only, not published): the client receives the stores the server
+  owns. `GesNetworkConnection.store(type)` returns a `GesNetworkCache` that a view reads as a `GesStoreSource`
+  (entries with handle, view Record, full record, content hash and native version; modules, handles of a root,
+  listeners) and that fetches indexes, resolves handles, subscribes to a store, a root or an entry, sends change
+  requests and compensations and evicts least recently used entries over `maxStoreBytes` with a forget frame; answers
+  arrive as the store events `storeUpdated`, `changeAnswered`, `compensationAnswered` and `subscriptionRefused`. A
+  store the client owns answers as an owner without objects: empty indexes, missing entries, waiting subscriptions
+  and `noRight`/`notOwned`/`notFound` answers. The runtime gains `GesSchemaValues` (full records to Records and the
+  content hash input). The fixture exporter records the server's store steps and events, so every networkApi store
+  case runs against the TypeScript client; the optional capability `network-client-stores` replaces `network-stores`
+  and marks only the cases whose client owns stores with objects (C# and Swift adapters advertise it).
 - Type-directed names in documents: checked against a schema, a document writes a `:Type` field's value as `@Generator`,
   `@Generator(:Display)` or `:Navigation`, a `:HandlerSet` field's as a message set name, a `:Handler` field's as
   `SetLevel(level)` and an anchored Text as `fault.text`; models read them as their explicit forms. Every other place,

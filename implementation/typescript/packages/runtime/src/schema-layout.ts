@@ -483,7 +483,9 @@ class Builder {
                 node.width = integer(encoding["width"], "width");
                 for (const raw of alternatives) {
                     const alternative = object(raw, "alternative");
-                    this.encoding(object(alternative["encoding"], "encoding"), path + ":" + text(alternative["name"], "name"), false, false);
+                    // The path names the alternative's type, as `facing:Tag`, never its label.
+                    const own = text(alternative["path"], "path");
+                    this.encoding(object(alternative["encoding"], "encoding"), path + own.slice(own.lastIndexOf(":")), false, false);
                 }
                 break;
             }

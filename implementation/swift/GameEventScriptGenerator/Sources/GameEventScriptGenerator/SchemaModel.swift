@@ -603,15 +603,17 @@ enum GesModelLayoutBuilder {
         }
         field.value.kind = .union
         field.value.union = alternatives[0].union
+        let byUnit = alternatives.count(where: { $0.kind == .quantity }) > 1
         for alternative in alternatives {
-            let type =
-                switch alternative.kind {
-                case .reference: alternative.schema!.name
-                case .handle: "@" + alternative.handleType!.name
-                default: alternative.kind.rawValue
-                }
+            let type = GesSchemaType.alternativeTypeName(
+                alternative.kind,
+                alternative.kind == .handle ? alternative.handleType!.name : alternative.schema?.name ?? "",
+                alternative.unit,
+                byUnit: byUnit
+            )
+            let given = GesSchemaType.alternativeLabel(alternative.label, alternative.kind, alternative.unit, byUnit: byUnit)
             let item = GesModelField()
-            item.name = alternative.label.isEmpty ? String(type.drop { $0 == "@" }) : alternative.label
+            item.name = given.isEmpty ? String(type.drop { $0 == "@" }) : given
             item.path = path + ":" + type
             item.value = try value(alternative, item.path)
             field.value.alternatives.append(item)

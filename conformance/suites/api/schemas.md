@@ -13086,9 +13086,87 @@ schema:
 
 ---
 
-## Test: a union that a unit would have to distinguish
+## Test: a union whose alternatives differ by unit
 
-The error has its stable code and position.
+A unit distinguishes Quantity alternatives: `:Quantity(dp) | :Quantity(em)` is valid, and its name belongs to no hash.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: canonical-union-units
+schemaApi:
+  sources:
+    - "type :UI_Size as :Quantity(dp) | :Quantity(em)\nschema :Panel as { size: :UI_Size }\n"
+  root: "Panel"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema Panel\nfield size Quantity(displayPoint) | Quantity(em)\n"
+  hash: "90aa60c3c9b4bbcc"
+```
+
+---
+
+## Test: a union of units written in place
+
+The union of `canonical-union-units` written in place: the same canonical form and hash.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: canonical-union-units-in-place
+schemaApi:
+  sources:
+    - "schema :Panel as { size: :Quantity(dp) | :Quantity(em) }\n"
+  root: "Panel"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema Panel\nfield size Quantity(displayPoint) | Quantity(em)\n"
+  hash: "90aa60c3c9b4bbcc"
+```
+
+---
+
+## Test: a union of a Number and a Quantity
+
+A Number without unit counts as the unit none, so it stands beside a Quantity.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: canonical-union-number-quantity
+schemaApi:
+  sources:
+    - "schema :Panel as { gap: :Number | :Quantity(dp) }\n"
+  root: "Panel"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema Panel\nfield gap Number | Quantity(displayPoint)\n"
+  hash: "427c8368a763a950"
+```
+
+---
+
+## Test: a union that repeats a unit
+
+Two Quantity alternatives of the same unit stay indistinguishable, also with different constraints.
 
 ### Case description
 
@@ -13097,7 +13175,7 @@ gesBlock: case
 id: error-union-units
 schemaApi:
   sources:
-    - "schema :A as {\n  a: :Quantity(m) | :Quantity(s)\n}\n"
+    - "schema :A as {\n  a: :Quantity(m) | :Quantity(m) between 0m and 9m\n}\n"
 ```
 
 ### Expectation
@@ -13109,6 +13187,408 @@ schema:
     code: "schema.invalidUnion"
     line: 2
     column: 21
+```
+
+---
+
+## Test: a union of Points that a unit would have to distinguish
+
+Only a Quantity's unit distinguishes alternatives; Points of two units repeat the type name `:Point`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-union-point-units
+schemaApi:
+  sources:
+    - "schema :A as {\n  a: :Point(m) | :Point(s)\n}\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidUnion"
+    line: 2
+    column: 18
+```
+
+---
+
+## Test: a union of units names each alternative after its unit
+
+Generated code names an unlabeled Quantity beside another after its unit, `displayPoint`, which a label may not repeat.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-union-unit-name
+schemaApi:
+  sources:
+    - "schema :A as {\n  a: displayPoint: :Text | :Quantity(dp) | :Quantity(em)\n}\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.duplicateName"
+    line: 2
+    column: 28
+```
+
+---
+
+## Test: a value with the first unit selects the first alternative
+
+The unit of a value selects the alternative: a dp value writes index 0.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: union-unit-first
+schemaApi:
+  sources:
+    - "type :UI_Size as :Quantity(dp) | :Quantity(em)\nschema :Panel as { size: :UI_Size }\n"
+  root: "Panel"
+  encode:
+    type: ":Panel"
+    entries:
+      - key: "size"
+        value:
+          type: ":Quantity.binary64"
+          value: "1.5"
+          unit: "displayPoint"
+  decode: "000000000000f07f00"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  encoded:
+    bytes: "000000000000f07f00"
+  decoded:
+    value:
+      type: ":Panel"
+      entries:
+        - key: "size"
+          value:
+            type: ":Quantity.binary64"
+            value: "1.5"
+            unit: "displayPoint"
+    byteCount: 9
+```
+
+---
+
+## Test: a value with the second unit selects the second alternative
+
+An em value writes index 1, and decoding gives the em value back.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: union-unit-second
+schemaApi:
+  sources:
+    - "type :UI_Size as :Quantity(dp) | :Quantity(em)\nschema :Panel as { size: :UI_Size }\n"
+  root: "Panel"
+  encode:
+    type: ":Panel"
+    entries:
+      - key: "size"
+        value:
+          type: ":Quantity.binary64"
+          value: "2"
+          unit: "em"
+  decode: "010000000000008000"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  encoded:
+    bytes: "010000000000008000"
+  decoded:
+    value:
+      type: ":Panel"
+      entries:
+        - key: "size"
+          value:
+            type: ":Quantity.int64"
+            value: "2"
+            unit: "em"
+    byteCount: 9
+```
+
+---
+
+## Test: a value of another unit selects no alternative
+
+No unit converts: a value in meters fits neither alternative.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: union-unit-mismatch
+schemaApi:
+  sources:
+    - "type :UI_Size as :Quantity(dp) | :Quantity(em)\nschema :Panel as { size: :UI_Size }\n"
+  root: "Panel"
+  encode:
+    type: ":Panel"
+    entries:
+      - key: "size"
+        value:
+          type: ":Quantity.binary64"
+          value: "2"
+          unit: "meter"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  encoded:
+    error:
+      code: "wire.typeMismatch"
+      path: "size"
+```
+
+---
+
+## Test: a Number without unit selects the Number alternative
+
+A Number without unit selects `:Number`, a dp value `:Quantity(dp)`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: union-number-unit-none
+schemaApi:
+  sources:
+    - "schema :Panel as { gap: :Number | :Quantity(dp) }\n"
+  root: "Panel"
+  encode:
+    type: ":Panel"
+    entries:
+      - key: "gap"
+        value:
+          type: ":Number.binary64"
+          value: "3"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  encoded:
+    bytes: "000000000000108000"
+```
+
+---
+
+## Test: a dp value beside a Number selects the Quantity
+
+The dp value of `union-number-unit-none` writes index 1.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: union-number-unit-dp
+schemaApi:
+  sources:
+    - "schema :Panel as { gap: :Number | :Quantity(dp) }\n"
+  root: "Panel"
+  encode:
+    type: ":Panel"
+    entries:
+      - key: "gap"
+        value:
+          type: ":Quantity.binary64"
+          value: "3"
+          unit: "displayPoint"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  encoded:
+    bytes: "010000000000108000"
+```
+
+---
+
+## Test: a value outside the alternative its unit selects
+
+The error names the alternative with its unit.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: union-unit-out-of-range
+schemaApi:
+  sources:
+    - "schema :Panel as { size: :Quantity(dp) between 0dp and 8dp | :Quantity(em) between 0em and 4em }\n"
+  root: "Panel"
+  encode:
+    type: ":Panel"
+    entries:
+      - key: "size"
+        value:
+          type: ":Quantity.binary64"
+          value: "5"
+          unit: "em"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  encoded:
+    error:
+      code: "wire.outOfRange"
+      path: "size:Quantity(em)"
+```
+
+---
+
+## Test: a dump names the unit of the alternative
+
+Each Quantity alternative beside another carries its unit in its path and in the dump.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: dump-union-units
+schemaApi:
+  sources:
+    - "type :UI_Size as :Quantity(dp) | :Quantity(em)\nschema :Panel as { size: :UI_Size }\n"
+  root: "Panel"
+  dump: "010000000000008000"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  dump:
+    text: "size bit=0 width=1 value=Quantity(em) index=1\nsize:Quantity(em) bit=1 width=64 value=2\nbytes 9\n"
+    valid: true
+```
+
+---
+
+## Test: a document selects the alternative by unit
+
+A document value takes the alternative of its unit.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-union-units
+schemaApi:
+  sources:
+    - "type :UI_Size as :Quantity(dp) | :Quantity(em)\nschema :Panel as { size: :UI_Size }\n"
+  document: ":Schema(:Panel)\nsize: 1.5em\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a document value of another unit fits no alternative
+
+Units are not cast implicitly, so a value in meters is the type error of the union.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-union-units-mismatch
+schemaApi:
+  sources:
+    - "type :UI_Size as :Quantity(dp) | :Quantity(em)\nschema :Panel as { size: :UI_Size }\n"
+  document: ":Schema(:Panel)\nsize: 2m\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 2
+      column: 7
+```
+
+---
+
+## Test: reading a document keeps the unit's alternative
+
+Reading takes the em alternative of the value that the check accepted.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: read-document-union-units
+schemaApi:
+  sources:
+    - "type :UI_Size as :Quantity(dp) | :Quantity(em)\nschema :Panel as { size: :UI_Size }\n"
+  readDocument:
+    text: ":Schema(:Panel)\nsize: 12em\n"
+    expected: ["Panel"]
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  readDocument:
+    schema: "Panel"
+    value:
+      type: ":Panel"
+      entries:
+        - key: "size"
+          value:
+            type: ":Quantity.int64"
+            value: "12"
+            unit: "em"
 ```
 
 ---

@@ -1449,13 +1449,13 @@ internal sealed partial class GesFileScope
             for (var index = start; index < result.Count; index++)
             {
                 var type = result[index];
-                // The type name decides: a unit does not distinguish alternatives, and a named tag set is a Tag.
+                // The type name decides, for a Quantity with its unit, and a named tag set is a Tag.
                 // `@Name` and `@Name~` share their name, so one union never holds both.
                 var name = type.Kind switch
                 {
                     GesSchemaTypeKind.Reference => ":" + type.ReferenceName,
                     GesSchemaTypeKind.Handle => "@" + type.ReferenceName,
-                    _ => type.Kind.ToString()
+                    _ => GesSchemaType.AlternativeTypeName(type.Kind, "", type.Unit, true)
                 };
                 if (!seen.Add(name))
                     throw type.Kind == GesSchemaTypeKind.Handle
@@ -1463,13 +1463,27 @@ internal sealed partial class GesFileScope
                         ? Error(Code.InvalidProjection, type.Offset, $"A union holds '@{type.ReferenceName}' with two projections or with and without one.")
                         : result.Exists(other => other.Anchor != GesSchemaAnchorKind.None && other.Kind == type.Kind)
                         ? Error(Code.InvalidUnion, type.Offset, $"A union repeats the type name {type.Kind}; to tell its values apart, give each its own schema with one field, such as [text: \"Pressure\"] and [path: fault.text].")
-                        : Error(Code.InvalidUnion, type.Offset, "A union repeats a type name; a unit does not distinguish alternatives.");
+                        : type.Kind == GesSchemaTypeKind.Quantity
+                        ? Error(Code.InvalidUnion, type.Offset, "A union repeats a Quantity of the same unit; only a unit distinguishes Quantity alternatives.")
+                        : Error(Code.InvalidUnion, type.Offset, "A union repeats a type name; only a Quantity's unit distinguishes alternatives of one type.");
                 if (type.Constraints.Delta is not null) throw Error(Code.InvalidUnion, type.Offset, "A union alternative has no delta within.");
-                // Generated code names an alternative after its label or its type, so both must stay apart.
-                var label = type.Label.Length > 0 ? char.ToUpperInvariant(type.Label[0]) + type.Label.Substring(1)
-                    : type.Kind is GesSchemaTypeKind.Reference or GesSchemaTypeKind.Handle ? type.ReferenceName : type.Kind.ToString();
-                if (!labels.Add(label)) throw Error(Code.DuplicateName, type.Label.Length > 0 ? labelOffsets[index] : type.Offset, $"Two alternatives are both named '{label}'.");
             }
+        }
+
+        if (!union) return result.ToArray();
+        // Generated code names an alternative after its label or its type, a Quantity beside another after its unit, so all
+        // must stay apart.
+        var quantities = 0;
+        foreach (var alternative in result)
+            if (alternative.Kind == GesSchemaTypeKind.Quantity) quantities++;
+        var byUnit = quantities > 1;
+        for (var index = 0; index < result.Count; index++)
+        {
+            var type = result[index];
+            var given = GesSchemaType.AlternativeLabel(type.Label, type.Kind, type.Unit, byUnit);
+            var label = given.Length > 0 ? char.ToUpperInvariant(given[0]) + given.Substring(1)
+                : type.Kind is GesSchemaTypeKind.Reference or GesSchemaTypeKind.Handle ? type.ReferenceName : type.Kind.ToString();
+            if (!labels.Add(label)) throw Error(Code.DuplicateName, type.Label.Length > 0 ? labelOffsets[index] : type.Offset, $"Two alternatives are both named '{label}'.");
         }
 
         return result.ToArray();

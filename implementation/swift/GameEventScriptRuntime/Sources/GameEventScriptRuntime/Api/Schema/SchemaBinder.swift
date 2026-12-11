@@ -732,14 +732,9 @@ enum GesSchemaBinder {
         info.name = name
         info.path = path
         build.infos.append(info)
+        let byUnit = alternatives.count(where: { $0.kind == .quantity }) > 1
         for alternative in alternatives {
-            let alternativeName =
-                switch alternative.kind {
-                case .reference: alternative.referenceName
-                case .handle: "@" + alternative.referenceName
-                default: alternative.kind.rawValue
-                }
-            let alternativePath = path + ":" + alternativeName
+            let alternativePath = path + ":" + GesSchemaType.alternativeTypeName(alternative.kind, alternative.referenceName, alternative.unit, byUnit: byUnit)
             if alternative.kind == .nothing {
                 try checkNodeCount(build, scope, alternative.offset)
                 var nothing = GesSchemaNode()

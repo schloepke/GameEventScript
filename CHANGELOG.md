@@ -11,6 +11,13 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- Schema unions of Quantities that differ by unit, such as `type :UI_Size as :Quantity(dp) | :Quantity(em)`, are valid
+  instead of `schema.invalidUnion`; a Number, whose unit is none, already stood beside a Quantity. A value selects the
+  alternative of exactly its unit when it is encoded, checked in a document or converted to a model, and no unit
+  converts. Two Quantities of one unit stay `schema.invalidUnion`, and only a Quantity's unit distinguishes alternatives
+  (`:Point(m) | :Point(s)` stays invalid). Each Quantity beside another names its unit in its path
+  (`size:Quantity(displayPoint)`) and, without a label, its alternative in generated C#, Swift and TypeScript code after
+  the unit's portable name (`displayPoint`, `em`); other unions keep their paths and generated code. specs/Schemas.md#rules.
 - Quantity UnitIds 31..48: byte `B`, byte per second `B/s`, display point `dp`, `em`, newton second `N·s`, newton per
   meter `N/m`, newton second per meter `N·s/m`, cubic meter per second `m³/s`, kilogram per square meter `kg/m²`,
   decibel per meter `dB/m`, farad `F`, lux `lx`, lumen `lm`, tesla `T`, watt per meter kelvin `W/(m·K)`, joule per

@@ -742,19 +742,25 @@ internal static class GesModelLayoutBuilder
         }
 
         field.Value = new GesModelValue { Kind = GesModelKind.Union, Union = alternatives[0].Union };
+        var byUnit = CountsQuantities(alternatives);
         foreach (var alternative in alternatives)
         {
-            var type = alternative.Kind switch
-            {
-                GesSchemaTypeKind.Reference => alternative.Schema!.Name,
-                GesSchemaTypeKind.Handle => "@" + alternative.HandleType!.Name,
-                _ => alternative.Kind.ToString()
-            };
-            var label = alternative.Label.Length > 0 ? alternative.Label : type.TrimStart('@');
+            var type = GesSchemaType.AlternativeTypeName(alternative.Kind, alternative.Kind == GesSchemaTypeKind.Handle ? alternative.HandleType!.Name : alternative.Schema?.Name ?? "", alternative.Unit, byUnit);
+            var given = GesSchemaType.AlternativeLabel(alternative.Label, alternative.Kind, alternative.Unit, byUnit);
+            var label = given.Length > 0 ? given : type.TrimStart('@');
             field.Value.Alternatives.Add(new GesModelField { Name = label, Path = path + ":" + type, Value = Value(alternative, path + ":" + type) });
         }
 
         return field;
+    }
+
+    // Whether a union holds several Quantity alternatives, which its unit then names (specs/Schemas.md#rules).
+    internal static bool CountsQuantities(GesReadOnlyArray<GesSchemaType> alternatives)
+    {
+        var quantities = 0;
+        foreach (var alternative in alternatives)
+            if (alternative.Kind == GesSchemaTypeKind.Quantity) quantities++;
+        return quantities > 1;
     }
 
     private static GesModelValue Value(GesSchemaType type, string path)

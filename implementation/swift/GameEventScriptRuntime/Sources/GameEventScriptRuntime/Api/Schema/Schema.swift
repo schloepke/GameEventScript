@@ -164,6 +164,23 @@ public struct GesSchemaType: Sendable {
         relativeTo = type.relativeTo
         relativeToEnclosing = type.enclosing
     }
+
+    /// The type name of a union alternative in its path, such as `facing:Tag`. Several Quantity alternatives differ by unit,
+    /// so each then names its unit as the canonical form does: `size:Quantity(displayPoint)` (specs/Schemas.md#rules).
+    @_spi(Generator) public static func alternativeTypeName(_ kind: GesSchemaTypeKind, _ referenceName: String, _ unit: GesQuantityUnit, byUnit: Bool) -> String {
+        switch kind {
+        case .reference: referenceName
+        case .handle: "@" + referenceName
+        case .quantity where byUnit: "Quantity(\(unit.rawValue))"
+        default: kind.rawValue
+        }
+    }
+
+    /// The label that names a union alternative in generated code: its own, or for a Quantity beside another its unit's
+    /// type name, such as `displayPoint`; empty when the alternative is named after its type.
+    @_spi(Generator) public static func alternativeLabel(_ label: String, _ kind: GesSchemaTypeKind, _ unit: GesQuantityUnit, byUnit: Bool) -> String {
+        label.isEmpty && byUnit && kind == .quantity ? unit.rawValue : label
+    }
 }
 
 /// A field of a schema or an argument of a message.

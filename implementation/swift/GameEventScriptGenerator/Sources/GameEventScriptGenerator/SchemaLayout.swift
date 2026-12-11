@@ -584,9 +584,11 @@ enum GesSchemaLayoutBuilder {
         union.kind = .union
         union.width = node.width
         index += 1
+        let byUnit = alternatives.count(where: { $0.kind == .quantity }) > 1
         for alternative in alternatives {
             let path = bound.infos[index].path
-            let label = alternative.label.isEmpty ? String(path[path.index(after: path.lastIndex(of: ":")!)...].drop { $0 == "@" }) : alternative.label
+            let given = GesSchemaType.alternativeLabel(alternative.label, alternative.kind, alternative.unit, byUnit: byUnit)
+            let label = given.isEmpty ? String(path[path.index(after: path.lastIndex(of: ":")!)...].drop { $0 == "@" }) : given
             let encoding: GesLayoutEncoding
             if alternative.kind == .nothing {
                 index += 1

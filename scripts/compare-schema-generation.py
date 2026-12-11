@@ -211,6 +211,7 @@ COMPONENTS_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/components.ge
 SHARED_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/sharedmodels.gess"
 # Named unions, whose models declare one type per union that every field of it takes, and wire code converting to them.
 UNIONS_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/unions.gess"
+UNIT_UNIONS_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/unitunions.gess"
 ROLE_FILES = ["World.gess", "Panels.gess", "View.gess"]
 CSHARP_GENERATED = ROOT / "implementation/csharp/GameEventScript.Generator/tests/Generated"
 SWIFT_GENERATED = ROOT / "implementation/swift/GameEventScriptConformance/Tests/GameEventScriptConformanceTests/Generated"
@@ -275,6 +276,12 @@ GOLDENS = (
     (UNIONS_FIXTURE.parent, [UNIONS_FIXTURE.name], ["--wire", "commands", "--values", "--models", "GameEventScript.Tests.Generator.Unions.Model"], "csharp",
      "GameEventScript.Tests.Generator.Unions.Wire", CSHARP_GENERATED / "UnionsWire.g.cs"),
     (UNIONS_FIXTURE.parent, [UNIONS_FIXTURE.name], ["--wire", "commands", "--values", "--models", "UnionsModel"], "swift", "UnionsWire", SWIFT_GENERATED / "UnionsWire.swift"),
+    # Quantities that differ by unit, each named after its unit.
+    (UNIT_UNIONS_FIXTURE.parent, [UNIT_UNIONS_FIXTURE.name], ["--model", "ui", "--values"], "csharp", "GameEventScript.Tests.Generator.UnitUnions.Model", CSHARP_GENERATED / "UnitUnionsModel.g.cs"),
+    (UNIT_UNIONS_FIXTURE.parent, [UNIT_UNIONS_FIXTURE.name], ["--model", "ui", "--values"], "swift", "UnitUnionsModel", SWIFT_GENERATED / "UnitUnionsModel.swift"),
+    (UNIT_UNIONS_FIXTURE.parent, [UNIT_UNIONS_FIXTURE.name], ["--wire", "ui", "--values", "--models", "GameEventScript.Tests.Generator.UnitUnions.Model"], "csharp",
+     "GameEventScript.Tests.Generator.UnitUnions.Wire", CSHARP_GENERATED / "UnitUnionsWire.g.cs"),
+    (UNIT_UNIONS_FIXTURE.parent, [UNIT_UNIONS_FIXTURE.name], ["--wire", "ui", "--values", "--models", "UnitUnionsModel"], "swift", "UnitUnionsWire", SWIFT_GENERATED / "UnitUnionsWire.swift"),
 )
 TYPESCRIPT_GENERATED = ROOT / "implementation/typescript/Generated"
 # The checked-in TypeScript code, which both CLIs must find current: (directory, files, selection, file).
@@ -291,6 +298,9 @@ TYPESCRIPT_GOLDENS = (
     (STORE_FIXTURE.parent, [STORE_FIXTURE.name], ["--model", "store"], TYPESCRIPT_GENERATED / "StoreModel.ts"),
     # Optional Lists that the model test keeps absent unless given.
     (VIEWS_FIXTURE.parent, [VIEWS_FIXTURE.name], ["--model", "views"], TYPESCRIPT_GENERATED / "ViewsModel.ts"),
+    # Quantities that differ by unit, each named after its unit.
+    (UNIT_UNIONS_FIXTURE.parent, [UNIT_UNIONS_FIXTURE.name], ["--wire", "ui"], TYPESCRIPT_GENERATED / "UnitUnionsWire.ts"),
+    (UNIT_UNIONS_FIXTURE.parent, [UNIT_UNIONS_FIXTURE.name], ["--model", "ui"], TYPESCRIPT_GENERATED / "UnitUnionsModel.ts"),
 )
 # The layouts of the role fixture, which both CLIs must print identically.
 ROLE_LAYOUTS = (["--wire", "world", "--param", "worldWidth=2000m"], ["--wire", "panels"], ["--model", "view"])

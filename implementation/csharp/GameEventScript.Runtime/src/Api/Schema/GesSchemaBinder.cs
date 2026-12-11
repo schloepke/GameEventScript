@@ -775,14 +775,12 @@ internal static class GesSchemaBinder
         var index = build.Nodes.Count;
         var maxIndex = (ulong)alternatives.Length - 1;
         build.Nodes.Add(new GesSchemaNode { Kind = GesSchemaNodeKind.Union, Name = name, Path = path, Optional = optional, MaxIndex = maxIndex, Width = BitLength(maxIndex), SchemaName = "" });
+        var quantities = 0;
+        foreach (var alternative in alternatives)
+            if (alternative.Kind == GesSchemaTypeKind.Quantity) quantities++;
         foreach (var alternative in alternatives)
         {
-            var alternativePath = path + ":" + (alternative.Kind switch
-            {
-                GesSchemaTypeKind.Reference => alternative.ReferenceName,
-                GesSchemaTypeKind.Handle => "@" + alternative.ReferenceName,
-                _ => alternative.Kind.ToString()
-            });
+            var alternativePath = path + ":" + GesSchemaType.AlternativeTypeName(alternative.Kind, alternative.ReferenceName, alternative.Unit, quantities > 1);
             if (alternative.Kind == GesSchemaTypeKind.Nothing)
             {
                 CheckNodeCount(build, scope, alternative.Offset);

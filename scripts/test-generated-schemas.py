@@ -95,7 +95,10 @@ SETS = ((ROLES, ROLE_FILES, ["--wire", "world", "--param", "worldWidth=2000m", "
         (ROOT / "conformance/fixtures/SchemaGeneration", ["sharedmodels.gess"], ["--model", "data", "--documents", "--use-models", "view=SharedView"], "SharedData", "SharedData", "schema"),
         # Named unions as one model type beside the records, split by schema, and wire code that converts to them.
         (ROOT / "conformance/fixtures/SchemaGeneration", ["unions.gess"], ["--model", "commands", "--values", "--documents"], "UnionsModel", "UnionsModel", "schema"),
-        (ROOT / "conformance/fixtures/SchemaGeneration", ["unions.gess"], ["--wire", "commands", "--values", "--models", "UnionsModel"], "UnionsWire", "UnionsWire", None))
+        (ROOT / "conformance/fixtures/SchemaGeneration", ["unions.gess"], ["--wire", "commands", "--values", "--models", "UnionsModel"], "UnionsWire", "UnionsWire", None),
+        # Quantities that differ by unit, named after their units, and wire code that converts to their models.
+        (ROOT / "conformance/fixtures/SchemaGeneration", ["unitunions.gess"], ["--model", "ui", "--values", "--documents"], "UnitUnionsModel", "UnitUnionsModel", None),
+        (ROOT / "conformance/fixtures/SchemaGeneration", ["unitunions.gess"], ["--wire", "ui", "--values", "--models", "UnitUnionsModel"], "UnitUnionsWire", "UnitUnionsWire", None))
 GENERATED_SWIFT = ROOT / "implementation/swift/GameEventScriptConformance/Tests/GameEventScriptConformanceTests/Generated"
 # A schema and a message of one name, told apart in generated code by a message suffix: two generations with different
 # suffixes are the same code apart from the message type names, and each reads the other's bytes.

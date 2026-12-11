@@ -282,7 +282,8 @@ A source is a sequence of declarations in any order; a reference may come before
   flattened into it under the rules of a union written there; an error they cause stands at the use. `optional`, `key`
   and `default` follow the type written in place, so a named union is no key and takes a default only from another
   field. The use of a named union takes no label (`schema.invalidUnion`), since its alternatives keep their own. A union never holds
-  two alternatives of the same type name, also not a Text beside a constrained Text (`schema.invalidUnion`); single-field
+  two alternatives of the same type name, also not a Text beside a constrained Text (`schema.invalidUnion`), except Quantities
+  of different units, as in `type :UI_Size as :Quantity(dp) | :Quantity(em)` ([rules](#rules)); single-field
   records such as `[text: "Pressure"]` and `[path: fault.text]` keep such values apart. A named type is resolved once
   in its file, without the lets of a schema, so its bounds, steps and maxima are literals or constants, never lets or
   [parameters](#set-parameters) (`schema.invalidUnion` at the name), and it holds no List with `depth`
@@ -314,7 +315,11 @@ Unreleased — message namespace.*
 
 A union alternative may carry a label, as in `units: :List(:Text max 64 | bind: :Loadout_UnitBind)`. Generated code
 names the alternative after its label instead of its type (`.bind`, C# `Bind`); the label changes no bytes, values,
-paths, canonical form or hash, as alternatives are told apart by the kind of their value. A label stands only in a union
+paths, canonical form or hash, as alternatives are told apart by the kind of their value, a Quantity by its unit. An
+unlabeled Quantity in a union of several Quantity alternatives is named after the portable name of its unit instead, as if
+it carried that label: `:Quantity(dp) | :Quantity(em)` has the alternatives `displayPoint` and `em` (C# `DisplayPoint`,
+`Em`), and `:Quantity(dp) | wide: :Quantity(em)` the alternatives `displayPoint` and `wide`. *Since: Unreleased — names
+by unit.* A label stands only in a union
 of two or more alternatives and not on `:Nothing`, which has no value, or it is `schema.invalidUnion`; labels and the
 type names of unlabeled alternatives, with a label's first letter capitalized, differ within a union, or it is
 `schema.duplicateName`. *Since: 0.5.0.*
@@ -1201,8 +1206,13 @@ Together, the type and the constraints decide a field's [encoding](#field-encodi
   `units: :List(:Text max 8 | :Unit | :Nothing) max 4`. Each alternative has its own constraints;
   `optional` applies to the whole union. An alternative that repeats a type name, or that has
   `delta within`, is `schema.invalidUnion`, and so is `optional` on a union with `:Nothing`, which
-  would give `nothing` two encodings. `:Quantity(m) | :Quantity(s)` repeats
-  the type name `:Quantity`: a unit does not distinguish alternatives.
+  would give `nothing` two encodings. A Quantity's type name includes its unit, so `:Quantity(dp) | :Quantity(em)` is a
+  union of two alternatives, and a Number, whose unit is none, stands beside any Quantity, as in `:Number | :Quantity(dp)`;
+  `:Quantity(m) | :Quantity(m) between 0m and 9m` repeats `:Quantity(m)` whatever their constraints. Only a Quantity's unit
+  distinguishes alternatives: `:Point(m) | :Point(s)` repeats `:Point`. A value selects the alternative of its own unit
+  exactly, and no unit converts (see [Record values](#record-values)). Each Quantity of such a union names its unit in its
+  [path](#writer-and-reader), as in `size:Quantity(displayPoint)`, and its alternative in generated code after the unit
+  unless it has a label. *Since: Unreleased — Quantities of different units.*
 - A Dice has no constraint other than a range, whose bounds lie within `1` to `2^31 - 1`, as a roll is a
   positive Int32. Anything else is `schema.invalidConstraint` or `schema.invalidBound`.
 - A field with a [default](#defaults) may be left out, in a value and in a document, which gives it its default.
@@ -1381,7 +1391,7 @@ the other declaration.*
 | `schema.invalidKey` | a `key` breaks the [key rules](#rules), which a handle field does too |
 | `schema.invalidAnchor` | the anchor of a [dependent field](#dependent-fields) has the wrong type, or a `covering` List has an element without an `argument of` field *Since: Unreleased.* |
 | `schema.invalidRoot` | a field that `name in` names is no List of one schema with one `:Text` or open `:Tag` key, or one that `with roots` names also has no `:Type` field *Since: Unreleased.* |
-| `schema.invalidUnion` | a union alternative repeats a type name, also `@Name` beside `@Name~` or two dependent values, or has `delta within`, or a union with `:Nothing` is `optional` |
+| `schema.invalidUnion` | a union alternative repeats a type name, for a Quantity with its unit, also `@Name` beside `@Name~` or two dependent values, or has `delta within`, or a union with `:Nothing` is `optional` |
 | `schema.invalidBound` | an `integer` bound is fractional or outside Int64, or a Dice bound is outside `1` to `2^31 - 1` |
 | `schema.tooWide` | a quantized field exceeds the [limits](#quantization), a bound or default of a fractional field or a fractional let becomes infinite or zero in binary64, or Flags have more than 64 members |
 | `schema.tooLarge` | the [largest encoding](#largest-encoding) exceeds its limit or overflows, or a [network](Network.md#declaration) has too many routes |
@@ -2145,7 +2155,10 @@ The convenient path converts between `GesValue` and the wire.
 - A `:Box`, `:Poly` or `:Disc` field takes the library's external value of its unit, and decoding gives one; a Box orders
   its corners, and a Disc takes its radius's magnitude.
 - A value selects a union alternative by its kind, with unit, or for a Record by its type name, and for a Box, Poly or Disc by
-  being one; no other kind converts. Since alternatives repeat no type name, a union value has exactly one encoding. A Map
+  being one; no other kind converts. A Number or Quantity selects the alternative of exactly its unit, a Number without
+  unit `:Number`, so `1.5dp` selects `:Quantity(dp)` and `2em` `:Quantity(em)` in `:Quantity(dp) | :Quantity(em)`, while
+  `2m` selects none (`wire.typeMismatch`); a Percentage selects only `:Percentage`. Since alternatives repeat no type name,
+  a union value has exactly one encoding. A Map
   has no type name: the first schema or Flags alternative that holds it decides. A schema holds a Map
   when all its fields fit and every key is one of its fields, also in the Maps nested in it, as in
   a [document check](#document-checking); Flags hold it when every key is a member with a Boolean.
@@ -2263,7 +2276,9 @@ var positionX = reader.ReadNumber(x);                             // double, wit
   at a time. No port requires locks or threads.
 - Field handles are resolved once by path, such as `x`, `position.x`, `units[]`,
   `units[].name`, `#critical` for a message tag, `facing:Tag` for a union alternative or
-  `units[]:Unit.name` inside one. Reusing a handle costs no lookup.
+  `units[]:Unit.name` inside one. A Quantity beside another Quantity in its union names its unit by its portable name,
+  `size:Quantity(displayPoint)`, as the [canonical form](#canonical-form) writes it; any other Quantity alternative stays
+  `facing:Quantity`. *Since: Unreleased — paths by unit.* Reusing a handle costs no lookup.
 - Typed operations: `Boolean`, `Integer` (Int64), `Number` (binary64), `Index` (the raw
   wire index, for game code that stores quantized values and skips the conversion), `Tag`
   (index), `Flags` (a 64-bit mask whose bit `i` is the member at index `i`; a writer rejects a bit
@@ -2975,6 +2990,11 @@ needs no ranges, steps or parameters, and every reached schema becomes one type,
 | `:HandlerSet` | `GesHandlerSet` | `GesHandlerSet` |
 | `type at f`, `value of f` | `GesDataValue`, any value | `GesDataValue` |
 | union | an enum `<Field>Alternative` with one case and value per alternative | an abstract class `<Field>Alternative` with one sealed subclass per alternative, named after it, holding `Value` |
+
+Each alternative is named by its label, else by its type; a Quantity beside another Quantity is named after its unit, so
+`:Quantity(dp) | :Quantity(em)` has the Swift cases `.displayPoint(Double)` and `.em(Double)`, the C# subclasses
+`DisplayPoint` and `Em` and the TypeScript kinds `displayPoint` and `em`, each holding the number in its unit. Converting
+a value selects the alternative of the value's unit, as [encoding](#record-values) does. *Since: Unreleased — names by unit.*
 | `:Name` of a [named union](#declarations) | one enum `Name` beside the records, as above, for every field of it | one abstract class `Name` beside the records, as above |
 | `optional`, `:Nothing` alternative | `Optional`; `nil` is absent or `nothing` | nullable; `null` is absent or `nothing` |
 
@@ -3499,7 +3519,8 @@ any, then `members` and `memberWidth`; a schema
   (`number`, `boolean`, `tag`, `field`, `record` or `empty`) and `value` (an exact decimal in base units, a Boolean, a tag without
   `#` or the sibling's name; none for `empty`), or for a record `entries`, each with `name` and its own `default`, and `encoding`. List elements,
   axes and union alternatives are written with `name`, `path` and `encoding` only; an element is
-  named `[]` and an alternative by its label or else by its type, as in its path.
+  named `[]` and an alternative by its label, else for a Quantity beside another Quantity by its unit's portable name
+  (`displayPoint`), else by its type, as in its path.
 - Networks are ordered as roots. A network has `name`, `hash` (its [network hash](Network.md#network-hash) with the
   given parameters) and `routes` in route order; a route has `index`, `side` (`client` or `server`), `verb` (`sends` or
   `publishes`), `root`, `class` (`reliable`, `latest` or `bulk`) and `rateMicroseconds`, the rounded `at most every`
@@ -3699,7 +3720,7 @@ Parity is verified like every GES feature.
     [canonical form](#canonical-delta-form) and more change bits than fit one word;
   - [keyed lists](#keyed-lists): each section, positions and key order, whole-list fallback, nested,
     optional and union places, and the largest encoding of each form;
-  - unions: first-match order, `:Quantity(m) | :Quantity(s)` rejected, the index, `:Nothing`,
+  - unions: first-match order, Quantities of different units selected by unit and of one unit rejected, the index, `:Nothing`,
     lists of unions, a field after a union, and rejection of a document-only alternative with
     `schema.notEncodable`;
   - the document errors `document.missingField`, `document.unknownField`,

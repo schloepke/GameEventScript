@@ -261,6 +261,21 @@ public sealed class GesSchemaType
     /// names the alternative after it, and it belongs to no hash.</summary>
     public string Label { get; }
 
+    // The type name of a union alternative in its path, such as `facing:Tag`. Several Quantity alternatives differ by unit,
+    // so each then names its unit as the canonical form does: `size:Quantity(displayPoint)` (specs/Schemas.md#rules).
+    internal static string AlternativeTypeName(GesSchemaTypeKind kind, string referenceName, GesQuantityUnit unit, bool byUnit) => kind switch
+    {
+        GesSchemaTypeKind.Reference => referenceName,
+        GesSchemaTypeKind.Handle => "@" + referenceName,
+        GesSchemaTypeKind.Quantity when byUnit => "Quantity(" + unit.ToTypeName() + ")",
+        _ => kind.ToString()
+    };
+
+    // The label that names a union alternative in generated code: its own, or for a Quantity beside another its unit's
+    // type name, such as `displayPoint`; empty when the alternative is named after its type.
+    internal static string AlternativeLabel(string label, GesSchemaTypeKind kind, GesQuantityUnit unit, bool byUnit)
+        => label.Length == 0 && byUnit && kind == GesSchemaTypeKind.Quantity ? unit.ToTypeName() : label;
+
     /// <summary>Gets the maximum of a Text in UTF-8 bytes, of a List in elements or of a Poly in points, if there is one.</summary>
     public long? Max { get; }
 

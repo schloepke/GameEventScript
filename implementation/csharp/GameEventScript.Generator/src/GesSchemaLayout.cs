@@ -688,10 +688,12 @@ internal static class GesSchemaLayoutBuilder
 
         var union = new GesLayoutEncoding { Kind = GesLayoutKind.Union, Width = node.Width };
         index++;
+        var byUnit = GesModelLayoutBuilder.CountsQuantities(alternatives);
         foreach (var alternative in alternatives)
         {
             var path = nodes[index].Path;
-            var label = alternative.Label.Length > 0 ? alternative.Label : path.Substring(path.LastIndexOf(':') + 1).TrimStart('@');
+            var given = GesSchemaType.AlternativeLabel(alternative.Label, alternative.Kind, alternative.Unit, byUnit);
+            var label = given.Length > 0 ? given : path.Substring(path.LastIndexOf(':') + 1).TrimStart('@');
             var encoding = alternative.Kind == GesSchemaTypeKind.Nothing ? Nothing(ref index) : Encoding(nodes, ref index, alternative);
             union.Alternatives.Add(new GesLayoutField { Name = label, Path = path, Encoding = encoding });
         }

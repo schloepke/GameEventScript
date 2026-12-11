@@ -1265,9 +1265,11 @@ final class GesFileScope {
             if !union { continue }
             for index in start..<result.count {
                 let type = result[index]
-                // The type name decides: a unit does not distinguish alternatives, and a named tag set is a Tag.
+                // The type name decides, for a Quantity with its unit, and a named tag set is a Tag.
                 // `@Name` and `@Name~` share their name, so one union never holds both.
-                let name = type.kind == .reference ? ":" + type.referenceName : type.kind == .handle ? "@" + type.referenceName : type.kind.rawValue
+                let name =
+                    type.kind == .reference
+                    ? ":" + type.referenceName : type.kind == .handle ? "@" + type.referenceName : GesSchemaType.alternativeTypeName(type.kind, "", type.unit, byUnit: true)
                 if !seen.insert(name).inserted {
                     let projected =
                         type.kind == .handle
@@ -1281,15 +1283,23 @@ final class GesFileScope {
                                 type.offset,
                                 "A union repeats the type name \(type.kind.rawValue); to tell its values apart, give each its own schema with one field, such as [text: \"Pressure\"] and [path: fault.text]."
                             )
-                            : error(Code.invalidUnion, type.offset, "A union repeats a type name; a unit does not distinguish alternatives.")
+                            : type.kind == .quantity
+                                ? error(Code.invalidUnion, type.offset, "A union repeats a Quantity of the same unit; only a unit distinguishes Quantity alternatives.")
+                                : error(Code.invalidUnion, type.offset, "A union repeats a type name; only a Quantity's unit distinguishes alternatives of one type.")
                 }
                 if type.constraints.delta != nil { throw error(Code.invalidUnion, type.offset, "A union alternative has no delta within.") }
-                // Generated code names an alternative after its label or its type, so both must stay apart.
-                var label = type.kind == .reference || type.kind == .handle ? type.referenceName : type.kind.rawValue
-                if !type.label.isEmpty { label = type.label.prefix(1).uppercased() + type.label.dropFirst() }
-                if !labels.insert(label).inserted {
-                    throw error(Code.duplicateName, type.label.isEmpty ? type.offset : labelOffsets[index], "Two alternatives are both named '\(label)'.")
-                }
+            }
+        }
+        if !union { return result }
+        // Generated code names an alternative after its label or its type, a Quantity beside another after its unit, so all
+        // must stay apart.
+        let byUnit = result.count(where: { $0.kind == .quantity }) > 1
+        for (index, type) in result.enumerated() {
+            let given = GesSchemaType.alternativeLabel(type.label, type.kind, type.unit, byUnit: byUnit)
+            var label = type.kind == .reference || type.kind == .handle ? type.referenceName : type.kind.rawValue
+            if !given.isEmpty { label = given.prefix(1).uppercased() + given.dropFirst() }
+            if !labels.insert(label).inserted {
+                throw error(Code.duplicateName, type.label.isEmpty ? type.offset : labelOffsets[index], "Two alternatives are both named '\(label)'.")
             }
         }
         return result

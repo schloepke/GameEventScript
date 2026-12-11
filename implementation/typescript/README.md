@@ -118,6 +118,31 @@ const scout = Unit.fromGesValue(units.entry("scout")!.value);       // generated
 for (const entry of units.module("drone")) render(Unit.fromGesValue(entry.value));
 ```
 
+Schema values (Doctrine finding 2), in the runtime rather than in generated code:
+
+- `GesSchemaValues.decode(schema, bytes)` turns the full record of a bound schema into a Record, a message into a
+  `GameEventScriptMessage` value (arguments in signature order under their labels, `_` for an unlabeled one, Nothing
+  for an absent optional one; set tags in declared order) and a message set into the Message of the member it carries;
+  a set with parameters gives a Message of the set's name with the parameters and the argument `message`. An absent
+  optional record field holds Nothing, as in C# and Swift; computed fields are not derived.
+- `GesSchemaEncoder` in the entry point `@gameeventscript/runtime/encode` writes a Record, Map or Message as the full
+  record, byte-identical to C# `GesSchemaValues.Encode`: defaults, optional fields, unions (also by unit), Lists, Maps,
+  handles, tags, flags, quantities and message sets with their parameters, and the same `wire.*` codes and paths for a
+  value that does not fit. It is an entry point of its own so that a client that only receives does not bundle it
+  (about 2.5 KB min+gzip on top of the runtime). Box, Disc and Poly fields encode with `wire.typeMismatch`.
+- The corpus is the oracle: the adapter advertises the optional capability `schema-values` and answers the 186 codec
+  cases of `schemaApi` against generation layouts that the C# fixture exporter computes for their sources.
+
+```ts
+import { GesSchemaValues, GesValue } from "@gameeventscript/runtime";
+import { GesSchemaEncoder } from "@gameeventscript/runtime/encode";
+
+// A received message of a route, as a GES Message.
+const message = GesSchemaValues.decode(network.roots[event.route]!, event.payload).messageValue!;
+// UpdateProfile(card) as the bytes of the route's message.
+const bytes = GesSchemaEncoder.encode(network.roots["UpdateProfile"]!, GesValue.message(updateProfile));
+```
+
 Phase E, packages and gates:
 
 - Both packages carry their npm metadata ([specs/PublicApi.md#typescript](../../specs/PublicApi.md#typescript)): the
@@ -132,7 +157,8 @@ Phase E, packages and gates:
   install the packages from a checkout before they are published
   ([Packages](../../docs/guide/distribution/Packages.md)).
 - Size budgets in min+gzip bytes: the runtime at most 28,672 (28 KiB), runtime and network client at most 51,200
-  (50 KiB); `test-typescript.sh` fails above them and prints the headroom.
+  (50 KiB); `test-typescript.sh` fails above them and prints the headroom. It also prints the runtime with the encoder
+  entry point, which has no budget of its own.
 - The TypeScript CI workflow (`.github/workflows/typescript-ci.yml`) runs `test-typescript.sh --ci` on Node.js 20 and
   22 when the port, its scripts, the corpus or the C# pieces of the network replay change.
 - `scripts/verify-port-names.py` checks every name the two entry points export against the C# types
@@ -149,11 +175,11 @@ names, members are camelCase, factories are static (`GesValue.integer(5n)`), and
 
 | Path | Content |
 | --- | --- |
-| `packages/runtime/src` | `@gameeventscript/runtime`; `index.ts` is the entry point |
+| `packages/runtime/src` | `@gameeventscript/runtime`; `index.ts` is the entry point, `encode.ts` the entry point `@gameeventscript/runtime/encode` |
 | `packages/runtime/tests` | `node:test` unit tests for what the shared corpus does not cover |
 | `packages/network/src` | `@gameeventscript/network`; `index.ts` is the entry point |
 | `packages/network/tests` | `node:test` unit tests: varints, Deflate, SHA-256, retries, polls, WebSocket connector, stores, static stores; `model` reads the store export with generated models |
-| `conformance-adapter/src` | private Node adapter for the Python Conformance runner (`valueApi`, `messageApi`, `networkApi`) |
+| `conformance-adapter/src` | private Node adapter for the Python Conformance runner (`valueApi`, `messageApi`, `networkApi`, the codec cases of `schemaApi`) |
 | `Generated` | checked-in `ges schema generate --language typescript` output of the SchemaGeneration fixtures |
 | `types/node.d.ts` | the few Node.js declarations the tests and the adapter use |
 | `scripts/link-output.mjs` | marks the compiled output as ES modules and resolves the package names in it |
@@ -173,14 +199,21 @@ npm run build    # tsc -b into artifacts/typescript
 ```
 
 `scripts/test-typescript.sh` (from the repository root) installs the dev dependencies when needed (`--ci` always runs
-`npm ci`), checks the generated unit table, compiles, runs the unit tests, exports the network fixtures, runs the
-shared `valueApi`, `messageApi` and `networkApi` corpus with the Node adapter, runs the static store test with generated
-models, stages the npm packages and measures the min+gzip sizes of the runtime bundle, of runtime and network client
-together (without the static store, which such a client tree-shakes away) and of runtime and the static store, failing
-above the size budgets. The adapter advertises `value-api`, `message-api` and
-`network-api`; cases that require the optional capabilities `literal-parsing`, `external-values`,
-`network-datagram`, `network-encryption`, `network-client-stores` or `network-server-end` are reported as skipped, with their count per
-capability, and every other case must pass.
+`npm ci`), checks the generated unit table, compiles, runs the unit tests, exports the network and schema fixtures,
+runs the shared `valueApi`, `messageApi`, `networkApi` and `schemaApi` corpus with the Node adapter, runs the static
+store test with generated models, stages the npm packages and measures the min+gzip sizes of the runtime bundle, of
+runtime and network client together (without the static store, which such a client tree-shakes away), of runtime and
+the static store and of runtime with the encoder, failing above the size budgets. The adapter advertises `value-api`,
+`message-api`, `network-api` and `schema-values`; cases that require the optional capabilities `literal-parsing`,
+`external-values`, `network-datagram`, `network-encryption`, `network-client-stores` or `network-server-end`, and the
+`schemaApi` cases outside the codec (missing `schema-api`), are reported as skipped, with their count per capability,
+and every other case must pass.
+
+The `schemaApi` codec cases need .NET 10 too: `scripts/prepare-schema-fixtures.py` selects them and the C# fixture
+exporter (`--schema`) writes the generation layout of each case's root for its sources and parameters below
+`artifacts/typescript/schema-fixtures`, with a manifest bound to each Markdown document's SHA-256 (`--check` fails on
+a stale export). The adapter binds the root from that layout and encodes or decodes; the expected bytes and values come
+only from the corpus.
 
 The network replay needs .NET 10. A networkApi case has two sides, and the client has no server. So
 `scripts/prepare-network-fixtures.py` selects the cases without an optional network capability, and the C# fixture

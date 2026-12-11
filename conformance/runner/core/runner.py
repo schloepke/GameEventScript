@@ -9,6 +9,7 @@ from checks.compiler_checks import SUPPORTED as COMPILER_KINDS, expectation, com
 from checks import binary_checks
 from checks import script_checks
 from checks import api_checks
+from checks import schema_api_checks
 from checks import handle_setup
 from checks.numeric_checks import validate_authored
 
@@ -32,7 +33,7 @@ def supported(case):
 CORE = {'compiler', 'program-binary', 'host', 'vm', 'message-api', 'value-api', 'document-api', 'schema-api', 'network-api',
         'external-types', 'native-handlers', 'publish-sink', 'observer'}
 OPTIONAL = {'performance', 'bytecode-snapshot', 'literal-parsing', 'external-values', 'network-datagram', 'network-encryption',
-            'network-client-stores', 'network-server-end'}
+            'network-client-stores', 'network-server-end', 'schema-values'}
 
 
 def encode(value):
@@ -172,17 +173,25 @@ def verify(cases, observed, fixtures=binary_checks.FIXTURES):
         result = {'id': case.id, 'status': 'passed', 'code': 'conformance.passed'}
         missing_core = set(input_case['requires']['core']) - set(capabilities)
         missing_optional = set(input_case['requires']['optional']) - set(capabilities)
+        # An environment with the value codec of layout-bound schemas instead of schema sources answers the codec cases
+        # of schemaApi and is compared on their encoding and decoding only; it skips every other schemaApi case.
+        codec = case.kind == 'schemaApi' and 'schema-api' not in capabilities and 'schema-values' in capabilities
+        if codec:
+            missing_core.discard('schema-api')
         observation = observations.get(case.id)
         if missing_core:
             result.update(status='error', code='conformance.runner.missingCoreCapability', missing=sorted(missing_core))
         elif missing_optional:
             result.update(status='skipped', code='conformance.runner.missingOptionalCapability', missing=sorted(missing_optional))
+        elif codec and not schema_api_checks.codec_case(case):
+            result.update(status='skipped', code='conformance.runner.missingOptionalCapability', missing=['schema-api'])
         elif observation is None:
             result.update(status='error', code='python.observation.missing')
         else:
             status, differences = (binary_checks.compare(case, observation, input_case['binary'])
                                    if case.kind == 'programBinary' else script_checks.compare(case, observation)
-                                   if case.kind == 'scriptApi' else api_checks.compare(case, observation)
+                                   if case.kind == 'scriptApi' else schema_api_checks.compare(case, observation, codec=True)
+                                   if codec else api_checks.compare(case, observation)
                                    if case.kind in api_checks.KINDS else compare(case, observation))
             if status == 'error':
                 result.update(status='error', code='python.observation.executionError', detail=observation.get('detail'))

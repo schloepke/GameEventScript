@@ -18,7 +18,8 @@ handler names and handler call sites:
 - handler-missing: every opcode has an `Execute<OpCode>` handler in each port,
   except the opcodes DISPATCH_INLINE keeps in dispatch in both ports.
 - TypeScript: the client port is a subset. Every name the two packages export
-  from their `src/index.ts` follows the prefix and abbreviation rules and names
+  from their `src/index.ts`, and the runtime from its entry point
+  `src/encode.ts`, follows the prefix and abbreviation rules and names
   a C# library type (after the idiomatic mappings), unless TYPESCRIPT_ONLY lists
   it with a rationale (`only`). An entry there that is no longer exported, or
   that now matches a C# type, is reported (`allowlist`), and so is an
@@ -55,6 +56,7 @@ MODULES = (
 # The TypeScript client packages: (package, public entry point), relative to the repository root.
 TYPESCRIPT_PACKAGES = (
     ("runtime", "implementation/typescript/packages/runtime/src/index.ts"),
+    ("runtime/encode", "implementation/typescript/packages/runtime/src/encode.ts"),
     ("network", "implementation/typescript/packages/network/src/index.ts"),
 )
 
@@ -72,6 +74,7 @@ TYPESCRIPT_ONLY = {
     ("runtime", "GesJsonNode"): "type of a parsed JSON node; C# and Swift parse JSON text internally",
     ("runtime", "GesLayoutHandleKey"): "public reading of the generation layout at run time; the C# Generator's internal GesLayoutHandle holds it as GesLayoutEncoding",
     ("runtime", "GesLayoutHandleType"): "public reading of the generation layout at run time; the C# Generator's internal GesLayoutHandle carries generation-only data",
+    ("runtime/encode", "GesSchemaEncoder"): "tree-shakable home of C# GesSchemaValues.Encode in its own entry point, so a client that only receives does not bundle it",
     ("network", "GesNetworkCache"): "client cache of a server-owned store; C# and Swift keep store caches inside the host's store link",
     ("network", "GesStoreChange"): "how a store event changed entries for a GesStoreSource's listeners; hosts report changes through storeUpdated messages",
     ("network", "GesStaticStore"): "client reading of a `ges store export`; servers hold stores in the host",

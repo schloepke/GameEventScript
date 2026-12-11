@@ -5,14 +5,17 @@
 # Builds and verifies the TypeScript port: installs the pinned dev dependencies (`npm ci`, or the existing
 # node_modules unless --ci), checks the generated unit table, compiles with `tsc -b` below artifacts/typescript, runs
 # the node:test unit tests, stages the npm packages without publishing (scripts/stage-typescript-packages.py) and runs the
-# shared valueApi, messageApi and networkApi corpus with the Node adapter.
-# The networkApi replay needs .NET 10: the C# fixture exporter records the server side of each case below
-# artifacts/typescript/network-fixtures (scripts/prepare-network-fixtures.py selects the cases). A runner exit of 3
-# passes only when every case that did not pass is a skip for an optional capability the client deliberately lacks
-# (literal-parsing, external-values, network-datagram, network-encryption, network-client-stores, network-server-end). A static store test
-# reads the checked-in store export with generated models, and a model test pins optional and required Lists. Finally it measures the min+gzip sizes of the runtime bundle, of
-# runtime and network client bundled together, and of runtime and the static store, and fails when the runtime exceeds
-# 28,672 bytes (28 KiB) or runtime and network client exceed 51,200 bytes (50 KiB).
+# shared valueApi, messageApi, networkApi and schemaApi corpus with the Node adapter.
+# The networkApi replay and the schemaApi codec cases need .NET 10: the C# fixture exporter records the server side of
+# each networkApi case below artifacts/typescript/network-fixtures (scripts/prepare-network-fixtures.py selects the
+# cases) and writes the generation layout of each schemaApi codec case below artifacts/typescript/schema-fixtures
+# (scripts/prepare-schema-fixtures.py). A runner exit of 3 passes only when every case that did not pass is a skip for a
+# capability the client deliberately lacks (literal-parsing, external-values, network-datagram, network-encryption,
+# network-client-stores, network-server-end, and schema-api for the schemaApi cases outside the codec of schema-values).
+# A static store test reads the checked-in store export with generated models, and a model test pins optional and
+# required Lists. Finally it measures the min+gzip sizes of the runtime bundle, of runtime and network client bundled
+# together, of runtime and the static store and of runtime with the encoder entry point, and fails when the runtime
+# exceeds 28,672 bytes (28 KiB) or runtime and network client exceed 51,200 bytes (50 KiB).
 set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
@@ -63,9 +66,15 @@ dotnet run --project implementation/csharp/GameEventScript.Conformance/fixture-e
     --configuration Release --artifacts-path "$root/artifacts/typescript/csharp-exporter" -- \
     --network "$output/network-requests.json" "$output/network-fixtures"
 python3 scripts/prepare-network-fixtures.py --check conformance/suites "$output/network-fixtures"
+# Write the generation layout of every schemaApi codec case, which the client binds in place of the schema sources.
+python3 scripts/prepare-schema-fixtures.py conformance/suites "$output/schema-requests.json"
+dotnet run --project implementation/csharp/GameEventScript.Conformance/fixture-exporter \
+    --configuration Release --artifacts-path "$root/artifacts/typescript/csharp-exporter" --no-build -- \
+    --schema "$output/schema-requests.json" "$output/schema-fixtures"
+python3 scripts/prepare-schema-fixtures.py --check conformance/suites "$output/schema-fixtures"
 
 mkdir -p "$output/conformance"
-for kind in valueApi messageApi networkApi; do
+for kind in valueApi messageApi networkApi schemaApi; do
     report="$output/conformance/$kind.json"
     status=0
     python3 conformance/runner/main.py run --kind "$kind" --output "$report" \
@@ -77,7 +86,7 @@ for kind in valueApi messageApi networkApi; do
 import json
 import sys
 
-ALLOWED = {'literal-parsing', 'external-values', 'network-datagram', 'network-encryption', 'network-client-stores', 'network-server-end'}
+ALLOWED = {'literal-parsing', 'external-values', 'network-datagram', 'network-encryption', 'network-client-stores', 'network-server-end', 'schema-api'}
 report = json.load(open(sys.argv[1], encoding='utf-8'))
 unexpected = [case for case in report['cases'] if case['status'] != 'passed'
               and not (case['status'] == 'skipped' and case.get('missingCapabilities') and set(case['missingCapabilities']) <= ALLOWED)]
@@ -136,3 +145,11 @@ bundle="$output/bundle/runtime-static-store.min.js"
 "$workspace/node_modules/.bin/esbuild" "$static" --bundle --minify --format=esm \
     --target=es2022 --log-level=warning --outfile="$bundle"
 measure "Runtime and static store bundle" "$bundle"
+# The encoder is an entry point of its own (@gameeventscript/runtime/encode), which a client that only receives does not
+# bundle; it is measured with the runtime it builds on.
+encoder="$output/bundle/runtime-encode.ts"
+printf 'export * from "%s";\nexport * from "%s";\n' "$workspace/packages/runtime/src/index.js" "$workspace/packages/runtime/src/encode.js" > "$encoder"
+bundle="$output/bundle/runtime-encode.min.js"
+"$workspace/node_modules/.bin/esbuild" "$encoder" --bundle --minify --format=esm \
+    --target=es2022 --log-level=warning --outfile="$bundle"
+measure "Runtime and encoder bundle" "$bundle"

@@ -33,16 +33,20 @@ Runtime checks also verify interoperability with C# compiler output.
 | Optional | `network-encryption` | ✅ | ↪ | ✅ | — | ○ | ○ | ○ | ○ |
 | Optional | `network-client-stores` | ✅ | ↪ | ✅ | — | ○ | ○ | ○ | ○ |
 | Optional | `network-server-end` | ✅ | ↪ | ✅ | — | ○ | ○ | ○ | ○ |
+| Optional | `schema-values` | ✅ | ↪ | ✅ | ✅ | ○ | ○ | ○ | ○ |
 
 The TypeScript column is the client subset in `implementation/typescript`: a dash
 marks a capability outside it, which its adapter does not advertise, so the runner
-selects none of its cases. It advertises `value-api`, `message-api` and `network-api`
-and omits the optional capabilities its client deliberately lacks. Verified on
-2026-12-11 (Node.js 26, macOS arm64) with `scripts/test-typescript.sh`: `valueApi` 78
+selects none of its cases. It advertises `value-api`, `message-api`, `network-api` and
+`schema-values` and omits the optional capabilities its client deliberately lacks. Verified on
+2026-12-12 (Node.js 26, macOS arm64) with `scripts/test-typescript.sh`: `valueApi` 78
 cases, 30 passed and 48 skipped for `literal-parsing` (34) and `external-values` (14);
 `messageApi` 156 passed; `networkApi` 167 cases against a server recorded from C#, 138
 passed and 29 skipped for `network-datagram` (13), `network-encryption` (13),
-`network-server-end` (5) and `network-client-stores` (2). No case failed or ended with an error.
+`network-server-end` (5) and `network-client-stores` (2); `schemaApi` 1,142 cases, the
+186 codec cases passed against generation layouts exported from C# and 956 skipped for
+`schema-api`. No case failed or ended with an error. C# and Swift answer the codec
+cases through `schema-api`, which contains them.
 
 Required Core support may never be represented by a skipped case. A port may
 omit an optional capability during development, but it must then advertise that

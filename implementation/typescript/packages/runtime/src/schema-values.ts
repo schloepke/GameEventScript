@@ -1,14 +1,16 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-// The value decoding of a full record (specs/Schemas.md#record-values), as C# GesSchemaValues.Decode without computed
-// fields: a store entry's view state becomes the Record a view reads and whose content hash the receiver checks.
+// The value decoding of a full record or message (specs/Schemas.md#record-values), as C# GesSchemaValues.Decode without
+// computed fields: a store entry's view state becomes the Record a view reads and whose content hash the receiver checks,
+// and a received message the GameEventScriptMessage a client handles. Encoding lives in ./encode.ts, its own entry point.
 
 import { GesBitReader } from "./bits.js";
 import { GesApiError, GesWireError } from "./errors.js";
 import { GesHandle } from "./handle.js";
 import { utf8Decode, utf8Encode } from "./utf8.js";
 import { encodeValueObject } from "./json.js";
+import { trustedMessage, type GameEventScriptMessage } from "./message.js";
 import { NodeKind, NodeShape, type GesBoundSchema, type SchemaNode } from "./schema-layout.js";
 import { GesValue } from "./value.js";
 import { GesWireRules } from "./wire-rules.js";
@@ -19,16 +21,27 @@ const signBit = 1n << 63n;
 /** The values of bound schemas (specs/Schemas.md#record-values), as C# `GesSchemaValues` and Swift `SchemaValues`. */
 export const GesSchemaValues = {
     /**
-     * Decodes the full record of a schema, which must fill the bytes exactly, into a Record of the schema's name.
-     * Absent optional fields are left out and computed fields are not derived. Box, Disc and Poly fields have no value
-     * in the TypeScript client and fail with a GesApiError.
-     * @throws {@link GesWireError} for bytes that are no valid record of the schema.
+     * Decodes an encoding, which must fill the bytes exactly: the full record of a schema into a Record of the schema's
+     * name, a message into a Message with its name, its arguments in signature order under their labels (`_` for an
+     * unlabeled one, Nothing for an absent optional one) and its set tags in declared order, and a message set into the
+     * Message of the member it carries; a set with parameters gives a Message of the set's name with the parameters and
+     * the carried Message as the argument `message`. An absent optional record field holds Nothing, as in C# and Swift,
+     * and computed fields are not derived. Box, Disc and Poly fields have no value in the TypeScript client and fail
+     * with a GesApiError.
+     * @throws {@link GesWireError} for bytes that are no valid encoding of the type.
      */
     decode(schema: GesBoundSchema, data: Uint8Array): GesValue {
-        const reader = new GesBitReader(data);
-        const value = record(reader, schema.nodes, schema.name, 0, schema.nodes.length);
-        if (reader.finish() !== data.length) throw new GesWireError(GesWireError.invalidPadding, "");
-        return value;
+        leaveOut = false;
+        return decode(schema, data);
+    },
+
+    /**
+     * @internal The view state of a store entry: {@link GesSchemaValues.decode} with absent optional record fields left
+     * out, as the content hash normalizes them (specs/Schemas.md#content-hash).
+     */
+    decodeState(schema: GesBoundSchema, data: Uint8Array): GesValue {
+        leaveOut = true;
+        return decode(schema, data);
     },
 
     /**
@@ -40,11 +53,47 @@ export const GesSchemaValues = {
     },
 };
 
+// Whether the current decoding leaves absent optional record fields out instead of holding Nothing.
+let leaveOut = false;
+
+function decode(schema: GesBoundSchema, data: Uint8Array): GesValue {
+    const reader = new GesBitReader(data);
+    let current = schema;
+    let envelope: GesValue[] | undefined;
+    if (schema.kind === "messages") {
+        if (schema.nodes.length > 0) envelope = message(reader, schema).arguments.values.slice();
+        current = schema.members[reader.read(schema.memberWidth, "")] ?? fail(GesWireError.invalidIndex);
+    }
+    let value = current.kind === "schema" ? record(reader, current.nodes, current.name, 0, current.nodes.length) : GesValue.message(message(reader, current));
+    if (envelope !== undefined) {
+        envelope.push(value);
+        value = GesValue.message(trustedMessage(schema.name, [...schema.labels, "message"], envelope, []));
+    }
+    if (reader.finish() !== data.length) fail(GesWireError.invalidPadding);
+    return value;
+}
+
+function fail(code: string): never {
+    throw new GesWireError(code, "");
+}
+
+// The arguments of a message in signature order, then the bits of its tags; or the parameters of a message set.
+function message(reader: GesBitReader, schema: GesBoundSchema): GameEventScriptMessage {
+    const nodes = schema.nodes;
+    const values: GesValue[] = [];
+    const tags: string[] = [];
+    for (let index = 0; index < nodes.length; index = nodes[index]!.next) {
+        if (!nodes[index]!.isTagBit) values.push(field(reader, nodes, index) ?? GesValue.nothing);
+        else if (reader.read(1, nodes[index]!.path) === 1) tags.push(nodes[index]!.name);
+    }
+    return trustedMessage(schema.name, schema.labels, values, tags);
+}
+
 function record(reader: GesBitReader, nodes: readonly SchemaNode[], name: string, start: number, end: number): GesValue {
     const entries: [string, GesValue][] = [];
     for (let index = start; index < end; index = nodes[index]!.next) {
         const value = field(reader, nodes, index);
-        if (value !== undefined) entries.push([nodes[index]!.name, value]);
+        if (value !== undefined || !leaveOut) entries.push([nodes[index]!.name, value ?? GesValue.nothing]);
     }
     return GesValue.record(name, entries);
 }

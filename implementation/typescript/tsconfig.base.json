@@ -20,6 +20,7 @@
     "types": [],
     "paths": {
       "@gameeventscript/runtime": ["./packages/runtime/src/index.ts"],
+      "@gameeventscript/runtime/encode": ["./packages/runtime/src/encode.ts"],
       "@gameeventscript/network": ["./packages/network/src/index.ts"]
     }
   }

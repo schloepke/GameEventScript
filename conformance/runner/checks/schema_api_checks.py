@@ -527,7 +527,32 @@ def contains(expected, actual):
     return isinstance(actual, dict) and all(actual.get(k) == v for k, v in expected.items())
 
 
-def compare(case, observed):
+# Inputs that a value codec over a layout-bound type does not answer: external values, a buffer or byte limit, a baseline.
+CODEC_EXCLUDED = {'encodeExternal', 'baselineExternal', 'externalFields', 'failingField', 'baselineFailingField', 'failingCode',
+                  'encodeBuffer', 'baseline', 'decodeLimit'}
+GEOMETRY = re.compile(r':(?:Box|Disc|Poly)\b')
+
+
+def codec_case(case):
+    """Whether the value codec of a type bound from a generation layout answers a schemaApi case (capability schema-values):
+    its sources bind and its root encodes or decodes without the excluded inputs, Box, Disc or Poly types, whose values only
+    a host holds, or a decoded value with computed fields, which only the schema derives. Only `encoded` and `decoded` are
+    compared."""
+    raw = case.metadata.get('schemaApi')
+    expected = case.expected.get('schema')
+    if not isinstance(raw, dict) or not isinstance(expected, dict) or 'error' in expected or 'root' not in raw:
+        return False
+    if not {'encoded', 'decoded'} & set(expected) or CODEC_EXCLUDED & set(raw):
+        return False
+    if not raw.get('bind', 'document' not in raw and 'readDocument' not in raw):
+        return False
+    sources = [source for source in raw.get('sources', []) if isinstance(source, str)]
+    if any(GEOMETRY.search(source) for source in sources):
+        return False
+    return 'decoded' not in expected or not any('computed by' in source for source in sources)
+
+
+def compare(case, observed, codec=False):
     closed(observed, {'status', 'detail', 'schema'}, 'schema API observation')
     if observed.get('status') == 'error':
         if set(observed) - {'status', 'detail'} or not isinstance(observed.get('detail', ''), str):
@@ -538,6 +563,8 @@ def compare(case, observed):
     actual = observed['schema']
     closed(actual, {'error', 'canonical', 'hash', 'bindingHash', 'maxByteCount', 'encoded', 'decoded', 'deltaEncoded', 'deltaDecoded', 'key', 'completed', 'dump', 'description', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'store'}, 'schema observation')
     expected = case.expected['schema']
+    if codec:
+        expected = {key: expected[key] for key in ('encoded', 'decoded') if key in expected}
     differences = []
     def differ(path, wanted, seen):
         differences.append({'path': '/schema/' + path, 'expected': wanted, 'actual': seen})

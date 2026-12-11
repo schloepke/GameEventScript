@@ -4,7 +4,8 @@ import copy
 import unittest
 from pathlib import Path
 from core.corpus import InvalidDocument, read_corpus
-from checks.schema_api_checks import SCHEMA_CODE, DOCUMENT_CODE, compare, positioned, prepare
+from checks.schema_api_checks import SCHEMA_CODE, DOCUMENT_CODE, codec_case, compare, positioned, prepare
+from core.runner import requests, verify
 
 
 class SchemaApiExternalInputTests(unittest.TestCase):
@@ -212,3 +213,50 @@ class SchemaApiExternalInputTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class SchemaValuesCodecTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cases = read_corpus(sorted((Path(__file__).resolve().parents[3] / 'conformance/suites').rglob('*.md')))
+        cls.cases = [c for c in cases if c.kind == 'schemaApi']
+        cls.named = {c.id.rsplit('/', 1)[-1]: c for c in cls.cases}
+
+    def observations(self, cases, capabilities, observe):
+        return {'formatVersion': 1, 'requestDigest': requests(cases)['requestDigest'],
+                'implementation': {'id': 'test-fixture', 'version': '1'}, 'capabilities': capabilities,
+                'observations': {case.id: observe(case) for case in cases}}
+
+    def test_codec_cases_are_root_encodings_and_decodings_without_host_inputs(self):
+        selected = [case for case in self.cases if codec_case(case)]
+        self.assertGreater(len(selected), 150)
+        self.assertTrue(codec_case(self.named['encode-recursive-union']))
+        for name in ('external-value', 'external-baseline-delta', 'error-shared-constant-twice'):
+            self.assertFalse(codec_case(self.named[name]), name)
+        for case in selected:
+            raw = case.metadata['schemaApi']
+            self.assertNotIn('error', case.expected['schema'], case.id)
+            self.assertFalse(any(':Box' in source or ':Disc' in source or ':Poly' in source for source in raw.get('sources', [])), case.id)
+
+    def test_a_codec_environment_is_compared_on_encoding_and_decoding_and_skips_the_rest(self):
+        # Encodings echo exactly; an expected decoding may hold only part of a Record, so it is no observation.
+        codec = [case for case in self.cases if codec_case(case) and 'decoded' not in case.expected['schema']][:20]
+        other = [case for case in self.cases if not codec_case(case)][:20]
+        cases = codec + other
+        def observe(case):
+            schema = {key: case.expected['schema'][key] for key in ('encoded', 'decoded') if key in case.expected['schema']}
+            return {'status': 'ok', 'schema': schema}
+        result = verify(cases, self.observations(cases, ['schema-values'], observe))
+        self.assertEqual({'passed': 20, 'failed': 0, 'error': 0, 'skipped': 20}, result['summary'])
+        skipped = [r for r in result['results'] if r['status'] == 'skipped']
+        self.assertTrue(all(r['missing'] == ['schema-api'] for r in skipped))
+        # A wrong encoding fails; without either capability every schemaApi case is a missing core capability.
+        encoded = next(case for case in codec if 'encoded' in case.expected['schema'])
+        def wrong(case):
+            observation = observe(case)
+            if case is encoded:
+                observation['schema']['encoded'] = {**observation['schema']['encoded'], 'bytes': 'ff'}
+            return observation
+        self.assertEqual(1, verify(codec, self.observations(codec, ['schema-values'], wrong))['summary']['failed'])
+        self.assertEqual(len(codec), verify(codec, self.observations(codec, [], observe))['summary']['error'])
+

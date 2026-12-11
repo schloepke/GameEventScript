@@ -13,7 +13,8 @@ README.md, the repository LICENSE and the compiled `.js` and `.d.ts` files as `d
 - `npm pack --dry-run` to list exactly package.json, README.md, LICENSE and the dist files: no sources, tests, source
   maps or build information;
 - every import in dist to stay inside its package or name a declared dependency;
-- a disposable consumer to import both packages by name through their `exports` maps.
+- a disposable consumer to import both packages by name through their `exports` maps, and the encoder of the runtime
+  through its own entry point `@gameeventscript/runtime/encode`.
 
 `--build` first installs the pinned dev dependencies when they are missing and compiles the workspace, so a checkout
 needs no other step. `--pack` also writes the two tarballs `npm pack` would publish to artifacts/typescript/npm, for a
@@ -109,9 +110,11 @@ def consume(targets, problems):
     (consumer / "check.js").write_text(
         'import { createRequire } from "node:module";\n'
         'import { GesValue } from "@gameeventscript/runtime";\n'
+        'import { GesSchemaEncoder } from "@gameeventscript/runtime/encode";\n'
         'import { GesNetworkClientEnd, GesStaticStore } from "@gameeventscript/network";\n'
         'const manifest = createRequire(import.meta.url)("@gameeventscript/network/package.json");\n'
         'if (!GesValue.integer(5n).equals(GesValue.integer(5n)) || typeof GesStaticStore.read !== "function"'
+        ' || typeof GesSchemaEncoder.encode !== "function"'
         ' || typeof GesNetworkClientEnd !== "function" || manifest.name !== "@gameeventscript/network") process.exit(1);\n',
         encoding="utf-8")
     result = subprocess.run(["node", "check.js"], cwd=consumer, capture_output=True, text=True)

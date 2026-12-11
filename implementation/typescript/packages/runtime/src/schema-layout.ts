@@ -59,6 +59,11 @@ export interface SchemaNode {
     lower: bigint;
     numerator: number;
     tenPower: number;
+    // What only the value encoding reads: whether the node is a message tag's bit, the field's default as the layout
+    // writes it, and the depth of a recursive List at its deepest level, which holds no element.
+    isTagBit: boolean;
+    fallback: LayoutObject | undefined;
+    depthLimit: number;
 }
 
 /** @internal The value form of a node beyond its kind, as C# GesSchemaTypeKind for the forms the value decoding tells apart. */
@@ -77,7 +82,8 @@ export type GesSchemaKind = "schema" | "message" | "messages";
 
 /**
  * One type of a generation layout bound with the layout's parameters: its name, kind, hashes and largest encoding.
- * Only a schema has deltas ({@link GesSchemaDelta}).
+ * Only a schema has deltas ({@link GesSchemaDelta}); schemas, messages and message sets have values
+ * ({@link GesSchemaValues}).
  */
 export class GesBoundSchema {
     /** The type's name, without `:`. */
@@ -96,6 +102,12 @@ export class GesBoundSchema {
     readonly fieldCount: number;
     /** @internal Whether the schema is packed: its delta is a change bit and its whole record. */
     readonly packed: boolean;
+    /** @internal The argument labels of a message or of a message set's parameters, `_` for an unlabeled one. */
+    labels: readonly string[] = [];
+    /** @internal The members of a message set in declared order. */
+    members: readonly GesBoundSchema[] = [];
+    /** @internal The bits of a message set's member index. */
+    memberWidth = 0;
 
     private constructor(name: string, kind: GesSchemaKind, maxByteCount: number, hash: bigint, bindingHash: bigint, nodes: SchemaNode[], packed: boolean) {
         this.name = name;
@@ -203,8 +215,10 @@ export interface GesLayoutHandleType {
     readonly version: "none" | "revision" | "sha1" | "sha256" | "ges";
 }
 
-type LayoutValue = null | boolean | number | bigint | string | LayoutValue[] | { [key: string]: LayoutValue };
-type LayoutObject = { [key: string]: LayoutValue };
+/** @internal A value of the layout JSON. */
+export type LayoutValue = null | boolean | number | bigint | string | LayoutValue[] | { [key: string]: LayoutValue };
+/** @internal An object of the layout JSON. */
+export type LayoutObject = { [key: string]: LayoutValue };
 
 /**
  * A generation layout: the JSON that `ges schema layout` prints, with types bound on demand. Read the JSON text with
@@ -345,10 +359,16 @@ export class GesSchemaLayout {
         const type = this.type(name);
         const kind = choice(type["kind"], ["schema", "message", "messages"] as const);
         const packed = type["packedWidth"] !== undefined && integer(type["packedWidth"], "packedWidth") > 0;
-        // Only a schema has deltas, so only its nodes are needed.
-        const nodes = kind === "schema" ? new Builder(this).bind(name, type) : [];
+        // A message set binds its parameters, if any, as a message binds its arguments; its members are types of their own.
+        const fields = type["fields"] === undefined ? [] : array(type["fields"], "fields");
+        const nodes = new Builder(this).bind(name, fields, type["tags"] === undefined ? [] : array(type["tags"], "tags"));
         const schema = GesBoundSchema.create(name, kind, integer(type["maxByteCount"], "maxByteCount"), hex(type["hash"]), hex(type["bindingHash"]), nodes, packed);
         this.bound.set(name, schema);
+        schema.labels = fields.map((field) => (object(field, "field")["unlabeled"] === true ? "_" : text(object(field, "field")["name"], "name")));
+        if (kind === "messages") {
+            schema.members = array(type["members"], "members").map((member) => this.schema(text(member, "member")));
+            schema.memberWidth = integer(type["memberWidth"], "memberWidth");
+        }
         return schema;
     }
 
@@ -374,17 +394,18 @@ class Builder {
 
     constructor(private readonly layout: GesSchemaLayout) {}
 
-    bind(name: string, type: LayoutObject): SchemaNode[] {
+    bind(name: string, fields: LayoutValue[], tags: LayoutValue[]): SchemaNode[] {
         this.levels.set(name, 1);
-        for (const field of array(type["fields"], "fields")) this.field(object(field, "field"), "", true);
-        if (type["tags"] !== undefined) {
-            for (const tag of array(type["tags"], "tags")) {
-                const node = this.node("#" + text(tag, "tag"));
-                node.kind = NodeKind.Boolean;
-                node.width = 1;
-                node.next = this.nodes.length + 1;
-                this.nodes.push(node);
-            }
+        for (const field of fields) this.field(object(field, "field"), "", true);
+        // A message's tags follow its arguments, one bit each.
+        for (const tag of tags) {
+            const node = this.node("#" + text(tag, "tag"));
+            node.kind = NodeKind.Boolean;
+            node.width = 1;
+            node.name = text(tag, "tag");
+            node.isTagBit = true;
+            node.next = this.nodes.length + 1;
+            this.nodes.push(node);
         }
         for (let index = 0; index < this.nodes.length; index++) {
             const node = this.nodes[index]!;
@@ -399,7 +420,9 @@ class Builder {
     private field(field: LayoutObject, prefix: string, top: boolean): void {
         const name = text(field["name"], "name");
         const path = prefix.length === 0 ? name : prefix + "." + name;
+        const index = this.nodes.length;
         this.encoding(object(field["encoding"], "encoding"), path, field["optional"] === true, top && field["key"] === true);
+        if (field["default"] !== undefined) this.nodes[index]!.fallback = object(field["default"], "default");
     }
 
     private node(path: string): SchemaNode {
@@ -435,6 +458,9 @@ class Builder {
             lower: 0n,
             numerator: 1,
             tenPower: 1,
+            isTagBit: false,
+            fallback: undefined,
+            depthLimit: 0,
         };
     }
 
@@ -494,8 +520,15 @@ class Builder {
                 const depth = encoding["depth"] === undefined ? 0 : integer(encoding["depth"], "depth");
                 node.kind = NodeKind.List;
                 if (encoding["dice"] === true) node.shape = NodeShape.Dice;
-                // The deepest level of a recursive List holds no element: it is empty and takes no bits.
-                if (depth > 0 && element["kind"] === "schema" && (this.levels.get(text(element["name"], "name")) ?? 0) >= depth) break;
+                // The deepest level of a recursive List holds no element: it is empty and takes no bits. The List recurses
+                // into the enclosing schema that its element is, or that is an alternative of its element.
+                const reached = (element["kind"] === "union" ? array(element["alternatives"], "alternatives").map((alternative) => object(object(alternative, "alternative")["encoding"], "encoding")) : [element])
+                    .filter((candidate) => candidate["kind"] === "schema")
+                    .map((candidate) => this.levels.get(text(candidate["name"], "name")) ?? 0);
+                if (depth > 0 && reached.some((level) => level >= depth)) {
+                    node.depthLimit = depth;
+                    break;
+                }
                 node.maxCount = integer(encoding["maxCount"], "maxCount");
                 node.fixed = encoding["fixed"] === true;
                 node.width = integer(encoding["width"], "width");

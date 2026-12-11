@@ -11,6 +11,16 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- The TypeScript client turns wire records into GES values and back: `GesSchemaValues.decode` now also decodes a
+  message into a `GameEventScriptMessage` value (arguments in signature order under their labels, set tags) and a
+  message set into the Message of its member (with parameters, a Message of the set's name with the argument
+  `message`), and keeps an absent optional record field as Nothing, as C# and Swift do. The new entry point
+  `@gameeventscript/runtime/encode` exports `GesSchemaEncoder.encode(schema, value)` and `encodeInto`, which write the
+  full record of a schema, message or message set byte-identical to C# `GesSchemaValues.Encode` (defaults, optional
+  fields, unions also by unit, Lists, Maps, handles, tags, flags, quantities) with the same `wire.*` codes and paths;
+  a client that only receives does not bundle it. The TypeScript adapter answers the `schemaApi` codec cases of the
+  corpus under the new optional capability `schema-values`, against generation layouts that the C# fixture exporter
+  writes (`--schema`, `scripts/prepare-schema-fixtures.py`).
 - A subscription to an entry the owner does not show learns when it becomes visible: it is accepted with a `notVisible`
   marker as its initial state instead of being refused, counts toward the subscription limits like any other, and holds
   the entry as an accepted subscription holds one that leaves the view, so the full state follows when the entry becomes

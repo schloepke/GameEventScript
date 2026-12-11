@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // The TypeScript Conformance adapter: answers the Python runner's protocol V1 (specs/Conformance/Runner.md) for the
-// `valueApi`, `messageApi` and `networkApi` kinds; networkApi runs the client against a recorded server (network.ts).
-// It returns observations only; expectations and verdicts stay in Python. Cases that require an optional capability the
-// client does not have (`literal-parsing`, `external-values`, `network-datagram`, `network-encryption`,
-// `network-client-stores`, `network-server-end`) get no observation, so that the runner reports them as skipped.
+// `valueApi`, `messageApi`, `networkApi` and `schemaApi` kinds; networkApi runs the client against a recorded server
+// (network.ts), and schemaApi runs the value codec of the `schema-values` capability over exported layouts (schema.ts)
+// instead of `schema-api`, whose schema sources the client cannot read. It returns observations only; expectations and
+// verdicts stay in Python. Cases that require an optional capability the client does not have (`literal-parsing`,
+// `external-values`, `network-datagram`, `network-encryption`, `network-client-stores`, `network-server-end`) and the
+// schemaApi cases outside the codec get no observation, so that the runner reports them as skipped.
 
 import { readFileSync, writeFileSync } from "node:fs";
 import process from "node:process";
@@ -19,10 +21,11 @@ import {
     GesValue,
 } from "../../packages/runtime/src/index.js";
 import { networkApi } from "./network.js";
+import { schemaApi } from "./schema.js";
 import { array, construct, encode, encodeMessage, fields, fromEntries, text, type Json, type JsonObject } from "./transport.js";
 
-const capabilities = ["value-api", "message-api", "network-api"];
-const supportedKinds = ["valueApi", "messageApi", "networkApi"];
+const capabilities = ["value-api", "message-api", "network-api", "schema-values"];
+const supportedKinds = ["valueApi", "messageApi", "networkApi", "schemaApi"];
 const implementation = { id: "typescript", version: "0.0.0" };
 const maxBytes = 32 * 1024 * 1024;
 
@@ -60,7 +63,9 @@ function main(argv: readonly string[]): number {
         if (!supportedKinds.includes(text(item["kind"]))) failure("Unsupported test kind.");
         if (array(item["sources"]).length !== 0) failure("API cases contain no source.");
         const requires = fields(item["requires"], "core", "optional");
-        for (const capability of array(requires["core"])) if (!capabilities.includes(text(capability))) failure("Missing core capability " + capability + ".");
+        // schema-values answers the codec cases of schemaApi in place of schema-api.
+        for (const capability of array(requires["core"]))
+            if (!capabilities.includes(text(capability)) && !(capability === "schema-api" && item["kind"] === "schemaApi")) failure("Missing core capability " + capability + ".");
         array(requires["optional"]).forEach(text);
     }
     const observations: JsonObject = {};
@@ -70,8 +75,15 @@ function main(argv: readonly string[]): number {
         if (optional.some((capability) => !capabilities.includes(capability))) continue;
         try {
             const api = test["api"] as JsonObject;
-            observations[test["id"] as string] =
-                test["kind"] === "valueApi" ? valueApi(api) : test["kind"] === "networkApi" ? networkApi(test["id"] as string, api) : messageApi(api);
+            const observed =
+                test["kind"] === "valueApi"
+                    ? valueApi(api)
+                    : test["kind"] === "networkApi"
+                      ? networkApi(test["id"] as string, api)
+                      : test["kind"] === "schemaApi"
+                        ? schemaApi(test["id"] as string, api)
+                        : messageApi(api);
+            if (observed !== undefined) observations[test["id"] as string] = observed;
         } catch (error) {
             observations[test["id"] as string] = { status: "error", detail: error instanceof Error ? error.name + ": " + error.message : String(error) };
         }

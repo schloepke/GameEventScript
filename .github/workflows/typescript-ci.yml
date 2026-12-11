@@ -19,6 +19,7 @@ on:
       - scripts/test-typescript.sh
       - scripts/stage-typescript-packages.py
       - scripts/prepare-network-fixtures.py
+      - scripts/prepare-schema-fixtures.py
       - scripts/generate-typescript-units.py
       - Directory.Build.props
       - global.json

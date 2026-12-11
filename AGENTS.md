@@ -731,8 +731,9 @@ or callback state must not be accessed outside the transferred ownership domain.
 ## TypeScript client
 
 `implementation/typescript` is a client-only port (no Compiler, VM or host): the value
-model and V1 value/message JSON, bit reader/writer, wire rules and schema deltas
-(`@gameeventscript/runtime`), and the client end of a network session over the message
+model and V1 value/message JSON, bit reader/writer, wire rules, schema deltas and the schema value
+codec (`GesSchemaValues.decode` of records, messages and message sets; the encoder `GesSchemaEncoder`
+in the entry point `@gameeventscript/runtime/encode`, byte-identical to C#) (`@gameeventscript/runtime`), and the client end of a network session over the message
 transport/WebSocket with security none, client stores (`GesNetworkCache`) and the
 read-only `GesStaticStore` over `ges store export` output (`@gameeventscript/network`).
 ESM, strict, ES2022, no runtime dependencies; dev dependencies are pinned in the lockfile.
@@ -740,10 +741,12 @@ Int64 is `bigint`, binary64 `number`. Deflate is a port of the C# codec for byte
 Both generators write TypeScript (`ges schema generate --language typescript`) byte-identical,
 compared by `compare-schema-generation.py`; goldens live in `implementation/typescript/Generated`.
 Network conformance replays server recordings from the C# fixture exporter
-(`scripts/prepare-network-fixtures.py`) against the real client; Markdown stays the oracle.
+(`scripts/prepare-network-fixtures.py`) against the real client; the `schemaApi` codec cases
+(optional capability `schema-values`) bind generation layouts the exporter writes
+(`scripts/prepare-schema-fixtures.py`); Markdown stays the oracle.
 `bash scripts/test-typescript.sh` builds, tests, runs the corpus, stages the npm packages
 (`scripts/stage-typescript-packages.py`, never publishes; manifests stay `private`) and gates
-bundle sizes (runtime ≤ 28 KiB, runtime + network client ≤ 50 KiB min+gzip). TypeScript CI runs it
+bundle sizes (runtime ≤ 28 KiB, runtime + network client ≤ 50 KiB min+gzip; runtime + encoder is printed). TypeScript CI runs it
 on Node 20 and 22. Public API: `specs/PublicApi.md#typescript`.
 
 ## CLI

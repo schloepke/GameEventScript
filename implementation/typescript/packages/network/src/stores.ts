@@ -807,7 +807,7 @@ export class StoreLinks {
                 if (decoded.deltaByteCount !== payload.length) throw new GesWireError(GesWireError.invalidDelta, "");
                 encoded = this.scratch.slice(0, decoded.byteCount);
             }
-            const value = GesSchemaValues.decode(view, encoded);
+            const value = GesSchemaValues.decodeState(view, encoded);
             sha256(GesSchemaValues.contentHashInput(value), this.hash);
             if (!equalBytes(this.hash, version)) return this.fail(GesNetworkCodes.malformed, "An entry's content hash differs.");
             const answer = link.type.version === "ges" ? GesValue.bytes(version) : native;

@@ -46,3 +46,12 @@ must be equal. Each fixture holds the unchanged case input, the client's generat
 and the recorded server calls with their client-side arguments and results; `manifest.tsv`
 (header `GES-NETWORK-FIXTURES-V1`) lists case ID, file and Markdown-document SHA-256. No
 client result is exported. `scripts/test-typescript.sh` runs it.
+
+`--schema <requests.json> <output-directory>` writes the generation layout of the schemaApi
+cases that `scripts/prepare-schema-fixtures.py` selects for the TypeScript client, which has no
+schema compiler: the codec cases of the `schema-values` capability
+([runner](../../../../specs/Conformance/Runner.md#capabilities)). Each fixture holds the unchanged
+case input and the layout of its root, bound with the case's parameters, or `null` when the sources
+do not bind; `manifest.tsv` (header `GES-SCHEMA-FIXTURES-V1`) lists case ID, file and
+Markdown-document SHA-256. No encoding or decoded value is exported. `scripts/test-typescript.sh`
+runs it.

@@ -18,6 +18,15 @@ const json = message.toJson();
 const same = GameEventScriptMessage.fromJson(json);
 ```
 
+`GesSchemaValues.decode` turns the bytes of a bound schema, message or message set into a Record or Message; the
+encoder lives in its own entry point, so a client that only receives does not bundle it:
+
+```ts
+import { GesSchemaEncoder } from "@gameeventscript/runtime/encode";
+
+const bytes = GesSchemaEncoder.encode(schema, GesValue.message(updateProfile)); // byte-identical to C#
+```
+
 The package is an ES module with type declarations and `"sideEffects": false`, so bundlers keep only what a client
 imports. Exact Int64 numbers are `bigint`, binary64 numbers `number`.
 

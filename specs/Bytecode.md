@@ -219,84 +219,6 @@ offsets. Names and tags referenced by bindings or typed operands must satisfy
 the ASCII grammars in [Text semantics](Semantics/Text.md); the
 shared program validator enforces this for compiler output and loaded binaries.
 
-### Modifiers
-
-> **Since: Unreleased** — per-opcode Modifiers
-
-`Modifiers` is the second byte of every instruction. Its meaning is defined per opcode: each opcode lists the fields of
-its byte in the Modifiers column of the [canonical opcode field map](#canonical-opcode-field-map), and every bit an
-opcode does not define must be `0`. There are no global flags. `-` in that column means the opcode defines no field, so
-its byte is `0`. An opcode defines its byte from these fields:
-
-| Field | Bits | Opcodes | Valid values |
-| --- | --- | --- | --- |
-| unit | 0..4 | `LoadInteger`, `LoadFloat`, `StageInteger`, `StageFloat`, `CastUnit`, `CheckUnit` | a defined UnitId of the table below; `0` is no unit |
-| NormalizeResultAsPredicate | `0x20` | `Call`, `CallExternal` | normalizes the result to a Boolean or `nothing`, as a predicate result |
-| Numeric | `0x40` | `Move`, `Add`, `Subtract`, `Multiply`, `Divide`, `Power`, `IntegerDivide`, `Modulo`, `Remainder`, `Min`, `Max`, `Negate`, `Abs`, `Clamp` | the strict numeric view, see [Numeric arithmetic mode](#numeric-arithmetic-mode) |
-| Strict | `0x40` | `ParseLiteral` | `parse strict` |
-| Iterate | `0x20` | `KeysOfStore`, `ValuesOfStore`, `EntriesOfStore`, `KeysOfParts`, `ValuesOfParts`, `EntriesOfParts` | writes an iterator over the read |
-| mode | 5..7 | `IteratorCreate`, `IteratorCreateOrJump` | the modes `0` to `6` of [Compound iterator operand encoding](#compound-iterator-operand-encoding); `7` is invalid |
-| Components | `0x20` | `IteratorNext` | component output |
-| Repeat | `0x20` | `EmitNamed`, `PublishNamed`, `EmitOn`, `PublishOn` | a repeating named or watching send |
-| WithTags, Indirect | `0x40`, `0x80` | the [result-bearing sends](#result-bearing-send-instructions), named and watching sends | a tag register list; a Message register instead of a binding |
-| Overwrite, Keyed | `0x20`, `0x40` | `TransactionBegin` | see [Transactions](#transactions) |
-| Element | `0x20` | `TransactionArithmetic`, `TransactionStore`, `MakeHandle` | see [Transactions](#transactions) |
-| CheckedCast | `0x40` | `TransactionStore` | see [Transactions](#transactions) |
-| WithHandle | `0x20` | `TransactionCommit` | see [Transactions](#transactions) |
-
-A set bit outside an opcode's fields, a unit field with a reserved UnitId and an iterator mode `7` are
-`InvalidOperand`. Several opcodes may give the same bit different names; a name has meaning only for the opcodes that
-define it. The Iterate flag makes the result register hold an internal iterator over the read, or `nothing` where the
-List would be `nothing`, which only `IteratorNext`, `IteratorClose`, `JumpIfNothing` and the iterator-consuming selector
-operands may read. Opcode-specific rules for combinations of a field with other operands stay with each opcode.
-
-The unit field holds a UnitId. The UnitId map keeps the defined ids stable and reserves
-room for likely game-domain units:
-
-> **Since: 0.5.0** — UnitIds 4 to 18
-
-> **Since: 0.6.0** — UnitIds 21 to 30
-
-| UnitId | Unit | Portable name | Intended use |
-| --- | --- | --- | --- |
-| `0` | none | | Unitless scalar. |
-| `1` | degree | `degree` | Angles, headings, rotations. |
-| `2` | meter | `meter` | Positions, distances, ranges, radii. |
-| `3` | second | `second` | Durations, cooldowns, tick time. |
-| `4` | meter per second | `meterPerSecond` | Speed and velocity magnitude. |
-| `5` | meter per second squared | `meterPerSecondSquared` | Acceleration. |
-| `6` | kilogram | `kilogram` | Mass, load, inertia. |
-| `7` | newton | `newton` | Force, thrust, recoil. |
-| `8` | joule | `joule` | Energy, battery charge, heat energy. |
-| `9` | watt | `watt` | Power, generator output, energy consumption over time. |
-| `10` | volt | `volt` | Voltage for electrotechnical systems. |
-| `11` | ampere | `ampere` | Current, charge flow, overload/thermal balancing. |
-| `12` | hertz | `hertz` | Frequency, fire rate, polling, radio cadence. |
-| `13` | square meter | `squareMeter` | Areas: hull surfaces, apertures, cross sections. |
-| `14` | cubic meter | `cubicMeter` | Volumes: tanks, hulls, cargo. |
-| `15` | watt per square meter | `wattPerSquareMeter` | Flux or intensity at a sensor, sensor sensitivity, background noise. |
-| `16` | kelvin | `kelvin` | Temperature. |
-| `17` | degree per second | `degreePerSecond` | Angular speed, turn rate. |
-| `18` | decibel | `decibel` | Levels on a logarithmic scale: gains, attenuation, signal-to-noise. |
-| `19` | watt per kelvin | `wattPerKelvin` | Thermal conductance: radiators, hull coupling, cooling. |
-| `20` | joule per kelvin | `joulePerKelvin` | Heat capacity: hulls, tanks, heat sinks. |
-| `21` | pascal | `pascal` | Pressure: tanks, atmospheres, hull stress. |
-| `22` | kilogram per cubic meter | `kilogramPerCubicMeter` | Density: materials, fluids, atmospheres. |
-| `23` | joule per kilogram | `joulePerKilogram` | Specific energy: fuels, latent heat. |
-| `24` | joule per kilogram kelvin | `joulePerKilogramKelvin` | Specific heat capacity of materials. |
-| `25` | newton meter | `newtonMeter` | Torque: motors, joints, reaction wheels. |
-| `26` | kilogram square meter | `kilogramSquareMeter` | Moment of inertia. |
-| `27` | degree per second squared | `degreePerSecondSquared` | Angular acceleration. |
-| `28` | kilogram per second | `kilogramPerSecond` | Mass flow: fuel consumption, pumps, mining. |
-| `29` | ohm | `ohm` | Electrical resistance. |
-| `30` | coulomb | `coulomb` | Electrical charge, battery capacity. |
-| `31` | reserved | | Additional built-in or domain units. |
-
-Programs may encode only the defined UnitIds 0 to 30; validation rejects
-reserved ids. Unit arithmetic, symbols and literal spellings are
-defined in [Language quantities](Language.md#quantities). The extended map keeps
-additional unit IDs representable without reshaping the instruction word.
-
 ## Parameter Type Hints
 
 Handlers, predicates, and functions may declare optional parameter type hints
@@ -397,6 +319,7 @@ Instruction
 
 Operands are interpreted by opcode:
 
+- `Modifiers`: the opcode-defined flags, mode or unit field of the second byte, see [Modifiers](#modifiers).
 - `DestinationRegister`: destination register for value-producing instructions.
 - `XRegister`, `YRegister`: primary-word register operands.
 - `ConditionRegister`, `TargetAddress`, `EntryAddress`: primary-word control-flow aliases.
@@ -422,7 +345,9 @@ Operands are interpreted by opcode:
   only valid for normal scope exits. The bind/export tables do not carry this
   internal execution value.
 
-Unused instruction fields are undefined and ignored. The instruction word does
+Word and payload fields an opcode does not use are ignored unless its operand rules
+require them to be zero. The Modifiers byte is never ignored: every bit an opcode does
+not define must be zero, see [Modifiers](#modifiers). The instruction word does
 not use sentinel operands for optional operands. Optional forms are represented
 by distinct opcodes such as `ReturnVoid` and
 `EmitMessageWithTags`, or by concrete empty pool entries. Side-table metadata may
@@ -490,6 +415,84 @@ An instruction that produces a `nothing` value writes it to `DestinationRegister
 without a value uses `ReturnVoid`; returning a register value uses
 `ReturnValue XRegister`. There is no implicit push. There are no operand-stack `Pop` or
 `Duplicate` instructions in the portable target model.
+
+### Modifiers
+
+> **Since: Unreleased** — per-opcode Modifiers
+
+`Modifiers` is the second byte of every instruction. Its meaning is defined per opcode: each opcode lists the fields of
+its byte in the Modifiers column of the [canonical opcode field map](#canonical-opcode-field-map), and every bit an
+opcode does not define must be `0`. There are no global flags. `-` in that column means the opcode defines no field, so
+its byte is `0`. An opcode defines its byte from these fields:
+
+| Field | Bits | Opcodes | Valid values |
+| --- | --- | --- | --- |
+| unit | 0..4 | `LoadInteger`, `LoadFloat`, `StageInteger`, `StageFloat`, `CastUnit`, `CheckUnit` | a defined UnitId of the table below; `0` is no unit |
+| NormalizeResultAsPredicate | `0x20` | `Call`, `CallExternal` | normalizes the result to a Boolean or `nothing`, as a predicate result |
+| Numeric | `0x40` | `Move`, `Add`, `Subtract`, `Multiply`, `Divide`, `Power`, `IntegerDivide`, `Modulo`, `Remainder`, `Min`, `Max`, `Negate`, `Abs`, `Clamp` | the strict numeric view, see [Numeric arithmetic mode](#numeric-arithmetic-mode) |
+| Strict | `0x40` | `ParseLiteral` | `parse strict` |
+| Iterate | `0x20` | `KeysOfStore`, `ValuesOfStore`, `EntriesOfStore`, `KeysOfParts`, `ValuesOfParts`, `EntriesOfParts` | writes an iterator over the read |
+| mode | 5..7 | `IteratorCreate`, `IteratorCreateOrJump` | the modes `0` to `6` of [Compound iterator operand encoding](#compound-iterator-operand-encoding); `7` is invalid |
+| Components | `0x20` | `IteratorNext` | component output |
+| Repeat | `0x20` | `EmitNamed`, `PublishNamed`, `EmitOn`, `PublishOn` | a repeating named or watching send |
+| WithTags, Indirect | `0x40`, `0x80` | the [result-bearing sends](#result-bearing-send-instructions), named and watching sends | a tag register list; a Message register instead of a binding |
+| Overwrite, Keyed | `0x20`, `0x40` | `TransactionBegin` | see [Transactions](#transactions) |
+| Element | `0x20` | `TransactionArithmetic`, `TransactionStore`, `MakeHandle` | see [Transactions](#transactions) |
+| CheckedCast | `0x40` | `TransactionStore` | see [Transactions](#transactions) |
+| WithHandle | `0x20` | `TransactionCommit` | see [Transactions](#transactions) |
+
+A set bit outside an opcode's fields, a unit field with a reserved UnitId and an iterator mode `7` are
+`InvalidOperand`. Several opcodes may give the same bit different names; a name has meaning only for the opcodes that
+define it. The Iterate flag makes the result register hold an internal iterator over the read, or `nothing` where the
+List would be `nothing`, which only `IteratorNext`, `IteratorClose`, `JumpIfNothing` and the iterator-consuming selector
+operands may read. Opcode-specific rules for combinations of a field with other operands stay with each opcode.
+
+The unit field holds a UnitId. The UnitId map keeps the defined ids stable and reserves
+room for likely game-domain units:
+
+> **Since: 0.5.0** — UnitIds 4 to 18
+
+> **Since: 0.6.0** — UnitIds 21 to 30
+
+| UnitId | Unit | Portable name | Intended use |
+| --- | --- | --- | --- |
+| `0` | none | | Unitless scalar. |
+| `1` | degree | `degree` | Angles, headings, rotations. |
+| `2` | meter | `meter` | Positions, distances, ranges, radii. |
+| `3` | second | `second` | Durations, cooldowns, tick time. |
+| `4` | meter per second | `meterPerSecond` | Speed and velocity magnitude. |
+| `5` | meter per second squared | `meterPerSecondSquared` | Acceleration. |
+| `6` | kilogram | `kilogram` | Mass, load, inertia. |
+| `7` | newton | `newton` | Force, thrust, recoil. |
+| `8` | joule | `joule` | Energy, battery charge, heat energy. |
+| `9` | watt | `watt` | Power, generator output, energy consumption over time. |
+| `10` | volt | `volt` | Voltage for electrotechnical systems. |
+| `11` | ampere | `ampere` | Current, charge flow, overload/thermal balancing. |
+| `12` | hertz | `hertz` | Frequency, fire rate, polling, radio cadence. |
+| `13` | square meter | `squareMeter` | Areas: hull surfaces, apertures, cross sections. |
+| `14` | cubic meter | `cubicMeter` | Volumes: tanks, hulls, cargo. |
+| `15` | watt per square meter | `wattPerSquareMeter` | Flux or intensity at a sensor, sensor sensitivity, background noise. |
+| `16` | kelvin | `kelvin` | Temperature. |
+| `17` | degree per second | `degreePerSecond` | Angular speed, turn rate. |
+| `18` | decibel | `decibel` | Levels on a logarithmic scale: gains, attenuation, signal-to-noise. |
+| `19` | watt per kelvin | `wattPerKelvin` | Thermal conductance: radiators, hull coupling, cooling. |
+| `20` | joule per kelvin | `joulePerKelvin` | Heat capacity: hulls, tanks, heat sinks. |
+| `21` | pascal | `pascal` | Pressure: tanks, atmospheres, hull stress. |
+| `22` | kilogram per cubic meter | `kilogramPerCubicMeter` | Density: materials, fluids, atmospheres. |
+| `23` | joule per kilogram | `joulePerKilogram` | Specific energy: fuels, latent heat. |
+| `24` | joule per kilogram kelvin | `joulePerKilogramKelvin` | Specific heat capacity of materials. |
+| `25` | newton meter | `newtonMeter` | Torque: motors, joints, reaction wheels. |
+| `26` | kilogram square meter | `kilogramSquareMeter` | Moment of inertia. |
+| `27` | degree per second squared | `degreePerSecondSquared` | Angular acceleration. |
+| `28` | kilogram per second | `kilogramPerSecond` | Mass flow: fuel consumption, pumps, mining. |
+| `29` | ohm | `ohm` | Electrical resistance. |
+| `30` | coulomb | `coulomb` | Electrical charge, battery capacity. |
+| `31` | reserved | | Additional built-in or domain units. |
+
+Programs may encode only the defined UnitIds 0 to 30; validation rejects
+reserved ids. Unit arithmetic, symbols and literal spellings are
+defined in [Language quantities](Language.md#quantities). The extended map keeps
+additional unit IDs representable without reshaping the instruction word.
 
 ## Execution Model
 

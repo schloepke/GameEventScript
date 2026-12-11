@@ -3,6 +3,8 @@
   "references": [
     { "path": "packages/runtime" },
     { "path": "packages/runtime/tests" },
+    { "path": "packages/network" },
+    { "path": "packages/network/tests" },
     { "path": "conformance-adapter" }
   ]
 }

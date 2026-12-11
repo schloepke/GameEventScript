@@ -38,6 +38,8 @@ The client pads `hello` to 1200 bytes and repeats it after 1 s, then after 2 s m
 ```yaml
 gesBlock: case
 id: datagram-hello-repeats
+requires:
+  optional: [network-datagram]
 networkApi:
   sources: ["wire schema :World as { tick: :Number integer between 0 and 65535 }\nwire schema :Blob as { data: :List(:Number integer between 0 and 255) max 6000 }\nwire schema :Pack as { data: :List(:Number integer between 0 and 255) max 6000 }\nwire messages Commands as (Move)\nmessage Move(x: :Number integer between 0 and 255)\n\nnetwork :Game as {\n  client sends Commands reliable\n  server sends :Blob reliable\n  server publishes :World latest at most every 50ms\n  server sends :Pack bulk\n}\n"]
   network: "Game"
@@ -77,6 +79,8 @@ A `hello` without a cookie gets a `retry`; the client sends `hello` again with i
 ```yaml
 gesBlock: case
 id: datagram-retry
+requires:
+  optional: [network-datagram]
 networkApi:
   sources: ["wire schema :World as { tick: :Number integer between 0 and 65535 }\nwire schema :Blob as { data: :List(:Number integer between 0 and 255) max 6000 }\nwire schema :Pack as { data: :List(:Number integer between 0 and 255) max 6000 }\nwire messages Commands as (Move)\nmessage Move(x: :Number integer between 0 and 255)\n\nnetwork :Game as {\n  client sends Commands reliable\n  server sends :Blob reliable\n  server publishes :World latest at most every 50ms\n  server sends :Pack bulk\n}\n"]
   network: "Game"
@@ -127,6 +131,8 @@ The client sends five commands in five packets; the second is lost and the fourt
 ```yaml
 gesBlock: case
 id: datagram-selective-resend
+requires:
+  optional: [network-datagram]
 networkApi:
   sources: ["wire schema :World as { tick: :Number integer between 0 and 65535 }\nwire schema :Blob as { data: :List(:Number integer between 0 and 255) max 6000 }\nwire schema :Pack as { data: :List(:Number integer between 0 and 255) max 6000 }\nwire messages Commands as (Move)\nmessage Move(x: :Number integer between 0 and 255)\n\nnetwork :Game as {\n  client sends Commands reliable\n  server sends :Blob reliable\n  server publishes :World latest at most every 50ms\n  server sends :Pack bulk\n}\n"]
   network: "Game"
@@ -200,6 +206,8 @@ When no acknowledgement arrives, the probe timeout sends a packet that asks for 
 ```yaml
 gesBlock: case
 id: datagram-probe
+requires:
+  optional: [network-datagram]
 networkApi:
   sources: ["wire schema :World as { tick: :Number integer between 0 and 65535 }\nwire schema :Blob as { data: :List(:Number integer between 0 and 255) max 6000 }\nwire schema :Pack as { data: :List(:Number integer between 0 and 255) max 6000 }\nwire messages Commands as (Move)\nmessage Move(x: :Number integer between 0 and 255)\n\nnetwork :Game as {\n  client sends Commands reliable\n  server sends :Blob reliable\n  server publishes :World latest at most every 50ms\n  server sends :Pack bulk\n}\n"]
   network: "Game"
@@ -251,6 +259,8 @@ On datagrams the client confirms each state of a latest topic it receives with a
 ```yaml
 gesBlock: case
 id: datagram-confirmation
+requires:
+  optional: [network-datagram]
 networkApi:
   sources: ["wire schema :World as { a: :Number integer between 0 and 255, b: :Number integer between 0 and 255, c: :Number integer between 0 and 255, d: :Number integer between 0 and 255, e: :Number integer between 0 and 255, f: :Number integer between 0 and 255, g: :Number integer between 0 and 255, h: :Number integer between 0 and 255 }\nwire schema :Blob as { data: :List(:Number integer between 0 and 255) max 6000 }\nwire schema :Pack as { data: :List(:Number integer between 0 and 255) max 6000 }\nwire messages Commands as (Move)\nmessage Move(x: :Number integer between 0 and 255)\n\nnetwork :Game as {\n  client sends Commands reliable\n  server sends :Blob reliable\n  server publishes :World latest at most every 50ms\n  server sends :Pack bulk\n}\n"]
   network: "Game"
@@ -306,6 +316,8 @@ Reliable and bulk messages arrive complete and in order and the latest topic end
 ```yaml
 gesBlock: case
 id: datagram-simulated-loss
+requires:
+  optional: [network-datagram]
 networkApi:
   sources: ["wire schema :World as { tick: :Number integer between 0 and 65535 }\nwire schema :Blob as { data: :List(:Number integer between 0 and 255) max 6000 }\nwire schema :Pack as { data: :List(:Number integer between 0 and 255) max 6000 }\nwire messages Commands as (Move)\nmessage Move(x: :Number integer between 0 and 255)\n\nnetwork :Game as {\n  client sends Commands reliable\n  server sends :Blob reliable\n  server publishes :World latest at most every 50ms\n  server sends :Pack bulk\n}\n"]
   network: "Game"
@@ -464,6 +476,8 @@ lost; both transfers arrive complete.
 ```yaml
 gesBlock: case
 id: datagram-send-window
+requires:
+  optional: [network-datagram]
 networkApi:
   sources: ["wire schema :Arena as { data: :List(:Number integer between 0 and 255) max 1000000 }\nnetwork :Game as { server sends :Arena bulk }\n"]
   network: "Game"
@@ -511,6 +525,8 @@ A datagram without bytes closes the connection with `network.malformed`.
 ```yaml
 gesBlock: case
 id: datagram-empty
+requires:
+  optional: [network-datagram]
 networkApi:
   sources: ["wire schema :World as { tick: :Number integer between 0 and 65535 }\nwire schema :Blob as { data: :List(:Number integer between 0 and 255) max 6000 }\nwire schema :Pack as { data: :List(:Number integer between 0 and 255) max 6000 }\nwire messages Commands as (Move)\nmessage Move(x: :Number integer between 0 and 255)\n\nnetwork :Game as {\n  client sends Commands reliable\n  server sends :Blob reliable\n  server publishes :World latest at most every 50ms\n  server sends :Pack bulk\n}\n"]
   network: "Game"

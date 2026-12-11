@@ -37,3 +37,12 @@ probe used by `scripts/test-binary-reader-fuzz.py`. Each input line is base64
 binary data; each output line records controlled rejection or canonical accepted
 bytes. Unexpected errors fail the process. See
 `conformance/cross-language/BinaryReaderFuzz.md` for limits and reproduction.
+
+`--network <requests.json> <output-directory>` records the server side of the networkApi
+cases that `scripts/prepare-network-fixtures.py` selects for the TypeScript client, which
+has no server. Each case runs as the C# adapter runs it and again over a recording proxy of
+the server and a copy of the network simulator that records its drawn delays; both traces
+must be equal. Each fixture holds the unchanged case input, the client's generation layout
+and the recorded server calls with their client-side arguments and results; `manifest.tsv`
+(header `GES-NETWORK-FIXTURES-V1`) lists case ID, file and Markdown-document SHA-256. No
+client result is exported. `scripts/test-typescript.sh` runs it.

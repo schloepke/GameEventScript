@@ -1,0 +1,753 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+
+using System.Reflection;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using GameEventScript.Api;
+using GameEventScript.Generator;
+using GameEventScript.Network;
+
+// Records the server side of the networkApi cases for a client-only port (the TypeScript client). Each case runs twice:
+// once as the C# adapter runs it, with GesNetworkSimulator, and once with a copy of that simulator over endpoints whose
+// server records every call it answers. Both runs must trace the same; the recording, the client's generation layout
+// and the unchanged case input are written below artifacts. A port replays the server from the recording and runs its
+// own client against it: the recording holds what the C# server did, never what the client is expected to do.
+internal static class NetworkExport
+{
+    internal static int Run(string requestsPath, string outputPath)
+    {
+        using var requests = JsonDocument.Parse(File.ReadAllBytes(requestsPath));
+        var output = Path.GetFullPath(outputPath);
+        if (!output.Split(Path.DirectorySeparatorChar).Contains("artifacts", StringComparer.Ordinal))
+            throw new ArgumentException("Generated network fixtures must be written below artifacts.");
+        if (Directory.Exists(output)) Directory.Delete(output, true);
+        Directory.CreateDirectory(output);
+        var rows = new List<string> { "GES-NETWORK-FIXTURES-V1" };
+        var index = 0;
+        foreach (var request in requests.RootElement.EnumerateArray())
+        {
+            var id = request.GetProperty("id").GetString()!;
+            var input = request.GetProperty("api");
+            var expected = Session.Run(input, null);
+            var script = new JsonArray();
+            var replayed = Session.Run(input, script);
+            if (expected.ToJsonString() != replayed.ToJsonString())
+                throw new InvalidOperationException($"The recording run of {id} differs from the simulator run:\n{expected.ToJsonString()}\n{replayed.ToJsonString()}");
+            var name = $"case-{++index:D4}.json";
+            var fixture = new JsonObject
+            {
+                ["id"] = id,
+                ["documentSha256"] = request.GetProperty("documentSha256").GetString(),
+                ["input"] = JsonNode.Parse(input.GetRawText()),
+                ["layout"] = Layout(input),
+                ["script"] = script,
+            };
+            File.WriteAllText(Path.Combine(output, name), fixture.ToJsonString(), new UTF8Encoding(false));
+            rows.Add(string.Join('\t', id, name, request.GetProperty("documentSha256").GetString()));
+        }
+
+        File.WriteAllText(Path.Combine(output, "manifest.tsv"), string.Join('\n', rows) + "\n", new UTF8Encoding(false));
+        Console.WriteLine($"Exported {index} network server recordings from shared Markdown; expectations remain in the corpus.");
+        return 0;
+    }
+
+    // The generation layout of the client's network, which a layout-bound client binds; null when the sources do not bind.
+    private static string? Layout(JsonElement input)
+    {
+        try
+        {
+            var set = Set(input.GetProperty("clientSources"));
+            return GesSchemaGenerator.Layout(set, [input.GetProperty("network").GetString()!], new GesSchemaParameters());
+        }
+        catch (GesSchemaException)
+        {
+            return null;
+        }
+    }
+
+    private static GesSchemaSet Set(JsonElement sources) =>
+        GesSchemaSet.Parse(sources.EnumerateArray().Select((text, index) => new GesSchemaSource($"schema{index}.gess", text.GetString()!)).ToArray());
+
+    // One case: the steps of the C# adapter's networkApi kind without the store steps, over endpoints.
+    private sealed class Session
+    {
+        private readonly List<string> _trace = [];
+
+        internal static JsonObject Run(JsonElement input, JsonArray? script)
+        {
+            // The C# adapter binds the server, binds the client, creates the client and then the server; a client port
+            // learns from the recording whether and when the server failed.
+            var network = input.GetProperty("network").GetString()!;
+            GesBoundNetwork serverNetwork;
+            try
+            {
+                serverNetwork = Set(input.GetProperty("sources")).Network(network).Bind();
+            }
+            catch (GesSchemaException exception)
+            {
+                return Setup(script, exception.Code, "bind");
+            }
+
+            GesNetworkConnection client;
+            try
+            {
+                var clientNetwork = Set(input.GetProperty("clientSources")).Network(network).Bind();
+                client = GesNetworkConnection.CreateClient(clientNetwork, Convert.FromHexString(input.GetProperty("token").GetString()!), 0, Options(input.GetProperty("clientOptions")));
+            }
+            catch (GesSchemaException exception)
+            {
+                return Setup(null, exception.Code, "client");
+            }
+            catch (ArgumentException)
+            {
+                return Setup(null, "invalidArgument", "client");
+            }
+
+            GesNetworkConnection server;
+            try
+            {
+                server = GesNetworkConnection.CreateServer(serverNetwork, 0, Options(input.GetProperty("options")));
+            }
+            catch (ArgumentException)
+            {
+                return Setup(script, "invalidArgument", "create");
+            }
+
+            script?.Add(new JsonObject { ["op"] = "server" });
+            var clientEnd = new Direct(client);
+            IEndpoint serverEnd = script is null ? new Direct(server) : new Recorder(new Direct(server), script);
+            var link = input.GetProperty("link");
+            ISimulator? simulator;
+            try
+            {
+                simulator = link.ValueKind switch
+                {
+                    JsonValueKind.Object => script is null
+                        ? new RealSimulator(client, server, link)
+                        : new LocalSimulator(clientEnd, serverEnd, link, script),
+                    _ when link.GetString() == "loopback" => script is null
+                        ? new RealSimulator(client, server, default)
+                        : new LocalSimulator(clientEnd, serverEnd, default, script),
+                    _ => null
+                };
+            }
+            catch (ArgumentException)
+            {
+                return new JsonObject { ["status"] = "ok", ["network"] = new JsonObject { ["error"] = new JsonObject { ["code"] = "invalidArgument" } } };
+            }
+
+            var session = new Session();
+            return session.Steps(input, clientEnd, serverEnd, simulator);
+        }
+
+        // A setup that fails: the recording tells a client port whether the server failed before or after its client was
+        // created; a failing client is the port's own.
+        private static JsonObject Setup(JsonArray? script, string code, string stage)
+        {
+            script?.Add(new JsonObject { ["op"] = "server", ["error"] = code, ["stage"] = stage });
+            return new JsonObject { ["status"] = "ok", ["network"] = new JsonObject { ["error"] = new JsonObject { ["code"] = code } } };
+        }
+
+        private JsonObject Steps(JsonElement input, IEndpoint client, IEndpoint server, ISimulator? simulator)
+        {
+            var sent = new Dictionary<IEndpoint, List<byte[]>> { [client] = [], [server] = [] };
+            var now = 0L;
+            foreach (var step in input.GetProperty("steps").EnumerateArray())
+            {
+                var action = step.GetProperty("action").GetString()!;
+                var connection = step.TryGetProperty("side", out var side) && side.GetString() == "client" ? client : server;
+                var name = connection == client ? "client" : "server";
+                try
+                {
+                    switch (action)
+                    {
+                        case "advance":
+                            now = step.GetProperty("now").GetInt64();
+                            if (simulator is not null) simulator.Advance(now);
+                            else
+                            {
+                                client.Advance(now);
+                                server.Advance(now);
+                            }
+
+                            break;
+                        case "accept":
+                            server.Accept();
+                            break;
+                        case "refuse":
+                            server.Refuse(step.GetProperty("detail").GetString()!);
+                            break;
+                        case "close":
+                            connection.Close(step.GetProperty("detail").GetString()!);
+                            break;
+                        case "send":
+                        case "publish":
+                            Send(name, action, connection, step);
+                            break;
+                        case "cancel":
+                            var cancelled = connection.Cancel(step.GetProperty("route").GetInt32(), step.GetProperty("id").GetInt32(),
+                                step.TryGetProperty("code", out var code) ? code.GetString() : null);
+                            _trace.Add($"{name} cancel {(cancelled ? "true" : "false")}");
+                            break;
+                        case "subscribe":
+                            connection.Subscribe(step.GetProperty("route").GetInt32());
+                            break;
+                        case "unsubscribe":
+                            connection.Unsubscribe(step.GetProperty("route").GetInt32());
+                            break;
+                        case "beginTick":
+                            connection.BeginTick();
+                            break;
+                        case "include":
+                            connection.Include(step.GetProperty("route").GetInt32());
+                            break;
+                        case "endTick":
+                            _trace.Add($"{name} endTick {Status(connection.EndTick())}");
+                            break;
+                        case "receive":
+                            connection.Receive(Convert.FromHexString(step.GetProperty("bytes").GetString()!), now);
+                            break;
+                        case "transmit":
+                            var buffer = new byte[connection.MaxPacketBytes + 5];
+                            int length;
+                            sent[connection].Clear();
+                            while ((length = connection.Transmit(buffer)) > 0)
+                            {
+                                sent[connection].Add(buffer[..length]);
+                                _trace.Add($"{name} packet {Packet(buffer.AsSpan(0, length))}");
+                            }
+
+                            break;
+                        case "deliver":
+                            var from = sent[connection == client ? server : client];
+                            foreach (var item in step.GetProperty("packets").EnumerateArray())
+                            {
+                                var position = item.GetInt32();
+                                if (position >= from.Count) throw new ArgumentException("No such packet.");
+                                connection.Receive(from[position], now);
+                            }
+
+                            break;
+                        case "transportClosed":
+                            connection.TransportClosed();
+                            break;
+                        case "budget":
+                            connection.SetBudget(step.GetProperty("bytesPerSecond").GetInt64());
+                            break;
+                        default:
+                            throw new NotSupportedException($"The step {action} needs a capability a client-only port does not have.");
+                    }
+                }
+                catch (InvalidOperationException)
+                {
+                    _trace.Add($"{name} error invalidOperation");
+                }
+                catch (ArgumentException)
+                {
+                    _trace.Add($"{name} error invalidArgument");
+                }
+
+                Drain(client, "client");
+                Drain(server, "server");
+            }
+
+            return new JsonObject
+            {
+                ["status"] = "ok",
+                ["network"] = new JsonObject { ["trace"] = new JsonArray([.. _trace.Select(line => JsonValue.Create(line))]), ["client"] = client.Describe(), ["server"] = server.Describe() }
+            };
+        }
+
+        private void Send(string name, string action, IEndpoint connection, JsonElement step)
+        {
+            var route = step.GetProperty("route").GetInt32();
+            var payload = Payload(step.GetProperty("payload"));
+            if (!step.TryGetProperty("count", out var count))
+            {
+                _trace.Add($"{name} {action} {Status(Call())}");
+                return;
+            }
+
+            var last = GesNetworkSendStatus.Queued;
+            var run = 0;
+            for (var index = 0; index < count.GetInt32(); index++)
+            {
+                var status = Call();
+                if (run > 0 && status != last)
+                {
+                    _trace.Add($"{name} {action} {Status(last)} x{run}");
+                    run = 0;
+                }
+
+                last = status;
+                run++;
+            }
+
+            _trace.Add($"{name} {action} {Status(last)} x{run}");
+
+            GesNetworkSendStatus Call() => action == "send" ? connection.Send(route, payload) : connection.Publish(route, payload);
+        }
+
+        private void Drain(IEndpoint connection, string name)
+        {
+            while (true)
+            {
+                var next = connection.NextEvent();
+                switch (next["kind"]!.GetValue<string>())
+                {
+                    case "none":
+                        return;
+                    case "connecting":
+                        _trace.Add($"{name} connecting {Bytes(Hex(next["payload"]))}");
+                        break;
+                    case "connected":
+                        _trace.Add($"{name} connected");
+                        break;
+                    case "message":
+                        _trace.Add($"{name} message {next["route"]!.GetValue<int>()} {Bytes(Hex(next["payload"]))}");
+                        break;
+                    case "closed":
+                        _trace.Add($"{name} closed {next["code"]!.GetValue<string>()} {(next["byPeer"]!.GetValue<bool>() ? "peer" : "local")} \"{next["detail"]!.GetValue<string>()}\"");
+                        break;
+                    case "transferProgress":
+                        _trace.Add($"{name} progress {next["route"]!.GetValue<int>()} {next["transferId"]!.GetValue<int>()} {next["bytes"]!.GetValue<long>()}/{next["total"]!.GetValue<long>()}");
+                        break;
+                    case "transferCancelled":
+                        _trace.Add($"{name} cancelled {next["route"]!.GetValue<int>()} {next["transferId"]!.GetValue<int>()} {next["code"]!.GetValue<string>()} {(next["byPeer"]!.GetValue<bool>() ? "peer" : "local")}");
+                        break;
+                    case "tick":
+                        _trace.Add($"{name} tick {next["tickNumber"]!.GetValue<int>()}");
+                        break;
+                    default:
+                        throw new NotSupportedException("A store event needs a capability a client-only port does not have.");
+                }
+            }
+        }
+    }
+
+    private static byte[] Hex(JsonNode? node) => Convert.FromHexString(node!.GetValue<string>());
+
+    private static GesNetworkOptions Options(JsonElement raw)
+    {
+        var options = new GesNetworkOptions();
+        foreach (var property in raw.EnumerateObject())
+        {
+            switch (property.Name)
+            {
+                case "transport":
+                    options.Transport = property.Value.GetString() switch
+                    {
+                        "stream" => GesNetworkTransport.Stream,
+                        "datagram" => GesNetworkTransport.Datagram,
+                        _ => GesNetworkTransport.Message
+                    };
+                    break;
+                case "maxPacketBytes": options.MaxPacketBytes = checked((int)property.Value.GetInt64()); break;
+                case "maxBaselineBytes": options.MaxBaselineBytes = property.Value.GetInt64(); break;
+                case "maxPendingReceiveBytes": options.MaxPendingReceiveBytes = property.Value.GetInt64(); break;
+                case "maxFramesPerSecond": options.MaxFramesPerSecond = checked((int)property.Value.GetInt64()); break;
+                case "maxSendQueueBytes": options.MaxSendQueueBytes = property.Value.GetInt64(); break;
+                case "timeoutMicroseconds": options.TimeoutMicroseconds = property.Value.GetInt64(); break;
+                case "keepaliveMicroseconds": options.KeepaliveMicroseconds = property.Value.GetInt64(); break;
+                case "ackDelayMicroseconds": options.AckDelayMicroseconds = property.Value.GetInt64(); break;
+                case "sendBudgetBytesPerSecond": options.SendBudgetBytesPerSecond = property.Value.GetInt64(); break;
+                case "maxTransferBytes": options.MaxTransferBytes = property.Value.GetInt64(); break;
+                case "deflateTransfers": options.DeflateTransfers = property.Value.GetBoolean(); break;
+                case "maxStoreBytes": options.MaxStoreBytes = property.Value.GetInt64(); break;
+                case "maxSubscriptions": options.MaxSubscriptions = checked((int)property.Value.GetInt64()); break;
+                case "maxSubscribedBytes": options.MaxSubscribedBytes = property.Value.GetInt64(); break;
+                case "clientSecurity":
+                    options.ClientSecurity = property.Value.GetString() == "none"
+                        ? GesNetworkClientSecurity.None
+                        : throw new NotSupportedException("GES encryption is outside a client-only port.");
+                    break;
+                case "serverSecurity":
+                    options.ServerSecurity = property.Value.GetString() == "none"
+                        ? GesNetworkServerSecurity.None
+                        : throw new NotSupportedException("GES encryption is outside a client-only port.");
+                    break;
+                default: throw new NotSupportedException("Unknown or unsupported network option " + property.Name + ".");
+            }
+        }
+
+        return options;
+    }
+
+    private static byte[] Payload(JsonElement raw)
+    {
+        if (raw.TryGetProperty("hex", out var hex)) return Convert.FromHexString(hex.GetString()!);
+        var bytes = new byte[raw.GetProperty("length").GetInt32()];
+        var seed = raw.GetProperty("seed").GetInt32();
+        for (var index = 0; index < bytes.Length; index++) bytes[index] = (byte)((index + seed) % 251);
+        return bytes;
+    }
+
+    private static string Status(GesNetworkSendStatus status) => status switch
+    {
+        GesNetworkSendStatus.Queued => "queued",
+        GesNetworkSendStatus.NotConnected => "notConnected",
+        GesNetworkSendStatus.QueueFull => "queueFull",
+        GesNetworkSendStatus.MessageTooLarge => "messageTooLarge",
+        GesNetworkSendStatus.NotSubscribed => "notSubscribed",
+        _ => "invalidRoute"
+    };
+
+    private static string Packet(ReadOnlySpan<byte> bytes) => bytes.Length <= 512 ? Convert.ToHexString(bytes).ToLowerInvariant() : Bytes(bytes);
+
+    private static string Bytes(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.Length <= 32) return bytes.Length == 0 ? "-" : Convert.ToHexString(bytes).ToLowerInvariant();
+        var hash = 0xcbf29ce484222325UL;
+        foreach (var value in bytes) hash = (hash ^ value) * 0x100000001b3UL;
+        return $"{bytes.Length}:{hash:x16}";
+    }
+
+    private static string Lower(string text) => char.ToLowerInvariant(text[0]) + text[1..];
+
+    // The calls the steps and the simulator make on one connection.
+    private interface IEndpoint
+    {
+        int MaxPacketBytes { get; }
+        long NextDeadline { get; }
+        long Now { get; }
+        GesNetworkState State { get; }
+        bool CanReceive { get; }
+        long FrameRefill { get; }
+        int Transmit(Span<byte> buffer);
+        void Advance(long now);
+        void Receive(ReadOnlySpan<byte> data, long now);
+        void Accept();
+        void Refuse(string detail);
+        void Close(string detail);
+        GesNetworkSendStatus Send(int route, ReadOnlySpan<byte> payload);
+        GesNetworkSendStatus Publish(int route, ReadOnlySpan<byte> payload);
+        bool Cancel(int route, int id, string? code);
+        void Subscribe(int route);
+        void Unsubscribe(int route);
+        void BeginTick();
+        void Include(int route);
+        GesNetworkSendStatus EndTick();
+        void TransportClosed();
+        void SetBudget(long bytesPerSecond);
+        JsonObject NextEvent();
+        JsonObject Describe();
+    }
+
+    private sealed class Direct(GesNetworkConnection connection) : IEndpoint
+    {
+        // FrameRefill is internal to the Network assembly; only this development exporter reads it.
+        private static readonly PropertyInfo Refill = typeof(GesNetworkConnection).GetProperty("FrameRefill", BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+        public int MaxPacketBytes => connection.MaxPacketBytes;
+        public long NextDeadline => connection.NextDeadline;
+        public long Now => connection.Now;
+        public GesNetworkState State => connection.State;
+        public bool CanReceive => connection.CanReceive;
+        public long FrameRefill => (long)Refill.GetValue(connection)!;
+        public int Transmit(Span<byte> buffer) => connection.Transmit(buffer);
+        public void Advance(long now) => connection.Advance(now);
+        public void Receive(ReadOnlySpan<byte> data, long now) => connection.Receive(data, now);
+        public void Accept() => connection.Accept();
+        public void Refuse(string detail) => connection.Refuse(detail);
+        public void Close(string detail) => connection.Close(detail);
+        public GesNetworkSendStatus Send(int route, ReadOnlySpan<byte> payload) => connection.Send(route, payload);
+        public GesNetworkSendStatus Publish(int route, ReadOnlySpan<byte> payload) => connection.Publish(route, payload);
+        public bool Cancel(int route, int id, string? code) => connection.Cancel(route, id, code);
+        public void Subscribe(int route) => connection.Subscribe(route);
+        public void Unsubscribe(int route) => connection.Unsubscribe(route);
+        public void BeginTick() => connection.BeginTick();
+        public void Include(int route) => connection.Include(route);
+        public GesNetworkSendStatus EndTick() => connection.EndTick();
+        public void TransportClosed() => connection.TransportClosed();
+        public void SetBudget(long bytesPerSecond) => connection.SendBudgetBytesPerSecond = bytesPerSecond;
+
+        public JsonObject NextEvent()
+        {
+            var next = connection.NextEvent();
+            return new JsonObject
+            {
+                ["kind"] = Lower(next.Kind.ToString()),
+                ["route"] = next.Route,
+                ["payload"] = Convert.ToHexString(next.Payload).ToLowerInvariant(),
+                ["code"] = next.Code,
+                ["detail"] = next.Detail,
+                ["byPeer"] = next.ByPeer,
+                ["transferId"] = next.TransferId,
+                ["bytes"] = next.Bytes,
+                ["total"] = next.Total,
+                ["tickNumber"] = next.TickNumber,
+            };
+        }
+
+        public JsonObject Describe() => new()
+        {
+            ["state"] = Lower(connection.State.ToString()),
+            ["security"] = Lower(connection.Security.ToString()),
+            ["roundTripMicroseconds"] = connection.RoundTripMicroseconds,
+            ["queuedSendBytes"] = connection.QueuedSendBytes,
+            ["pendingReceiveBytes"] = connection.PendingReceiveBytes,
+        };
+    }
+
+    // Answers every call through the server and records it with its arguments that come from the client and its result,
+    // or the kind of exception it threw, in call order.
+    private sealed class Recorder(IEndpoint server, JsonArray script) : IEndpoint
+    {
+        public int MaxPacketBytes => (int)Record("maxPacketBytes", server.MaxPacketBytes);
+        public long NextDeadline => Record("nextDeadline", server.NextDeadline);
+        public long Now => Record("now", server.Now);
+
+        public GesNetworkState State
+        {
+            get
+            {
+                var state = server.State;
+                script.Add(new JsonObject { ["op"] = "state", ["result"] = Lower(state.ToString()) });
+                return state;
+            }
+        }
+
+        public bool CanReceive
+        {
+            get
+            {
+                var value = server.CanReceive;
+                script.Add(new JsonObject { ["op"] = "canReceive", ["result"] = value });
+                return value;
+            }
+        }
+
+        public long FrameRefill => Record("frameRefill", server.FrameRefill);
+
+        public int Transmit(Span<byte> buffer)
+        {
+            var length = server.Transmit(buffer);
+            script.Add(new JsonObject { ["op"] = "transmit", ["result"] = Convert.ToHexString(buffer[..length]).ToLowerInvariant() });
+            return length;
+        }
+
+        public void Advance(long now) => Act("advance", () => server.Advance(now), new JsonObject { ["now"] = now });
+
+        public void Receive(ReadOnlySpan<byte> data, long now)
+        {
+            var bytes = data.ToArray();
+            Act("receive", () => server.Receive(bytes, now), new JsonObject { ["bytes"] = Convert.ToHexString(bytes).ToLowerInvariant(), ["now"] = now });
+        }
+
+        public void Accept() => Act("accept", server.Accept);
+        public void Refuse(string detail) => Act("refuse", () => server.Refuse(detail));
+        public void Close(string detail) => Act("close", () => server.Close(detail));
+
+        public GesNetworkSendStatus Send(int route, ReadOnlySpan<byte> payload)
+        {
+            var bytes = payload.ToArray();
+            return Call("send", () => server.Send(route, bytes), status => JsonValue.Create(Status(status)));
+        }
+
+        public GesNetworkSendStatus Publish(int route, ReadOnlySpan<byte> payload)
+        {
+            var bytes = payload.ToArray();
+            return Call("publish", () => server.Publish(route, bytes), status => JsonValue.Create(Status(status)));
+        }
+
+        public bool Cancel(int route, int id, string? code) => Call("cancel", () => server.Cancel(route, id, code), cancelled => JsonValue.Create(cancelled));
+        public void Subscribe(int route) => Act("subscribe", () => server.Subscribe(route));
+        public void Unsubscribe(int route) => Act("unsubscribe", () => server.Unsubscribe(route));
+        public void BeginTick() => Act("beginTick", server.BeginTick);
+        public void Include(int route) => Act("include", () => server.Include(route));
+        public GesNetworkSendStatus EndTick() => Call("endTick", server.EndTick, status => JsonValue.Create(Status(status)));
+        public void TransportClosed() => Act("transportClosed", server.TransportClosed);
+        public void SetBudget(long bytesPerSecond) => Act("budget", () => server.SetBudget(bytesPerSecond));
+
+        public JsonObject NextEvent()
+        {
+            var next = server.NextEvent();
+            script.Add(new JsonObject { ["op"] = "nextEvent", ["result"] = next.DeepClone() });
+            return next;
+        }
+
+        public JsonObject Describe()
+        {
+            var described = server.Describe();
+            script.Add(new JsonObject { ["op"] = "describe", ["result"] = described.DeepClone() });
+            return described;
+        }
+
+        private long Record(string op, long value)
+        {
+            script.Add(new JsonObject { ["op"] = op, ["result"] = value });
+            return value;
+        }
+
+        private void Act(string op, Action action, JsonObject? arguments = null) => Call(op, () =>
+        {
+            action();
+            return true;
+        }, _ => null, arguments);
+
+        private T Call<T>(string op, Func<T> call, Func<T, JsonNode?> json, JsonObject? arguments = null)
+        {
+            var entry = new JsonObject { ["op"] = op };
+            if (arguments is not null)
+                foreach (var (key, value) in arguments) entry[key] = value?.DeepClone();
+            script.Add(entry);
+            try
+            {
+                var result = call();
+                if (json(result) is { } node) entry["result"] = node;
+                return result;
+            }
+            catch (InvalidOperationException)
+            {
+                entry["error"] = "invalidOperation";
+                throw;
+            }
+            catch (ArgumentException)
+            {
+                entry["error"] = "invalidArgument";
+                throw;
+            }
+        }
+    }
+
+    private interface ISimulator
+    {
+        void Advance(long now);
+    }
+
+    private sealed class RealSimulator : ISimulator
+    {
+        private readonly GesNetworkSimulator _simulator;
+
+        internal RealSimulator(GesNetworkConnection client, GesNetworkConnection server, JsonElement link) =>
+            _simulator = link.ValueKind == JsonValueKind.Object
+                ? new GesNetworkSimulator(client, server, link.GetProperty("seed").GetInt64(), link.GetProperty("latencyMicroseconds").GetInt64(),
+                    link.GetProperty("jitterMicroseconds").GetInt64(), link.TryGetProperty("lossPerMille", out var loss) ? loss.GetInt32() : 0,
+                    link.TryGetProperty("duplicatePerMille", out var duplicate) ? duplicate.GetInt32() : 0,
+                    link.TryGetProperty("reorder", out var reorder) && reorder.GetBoolean())
+                : new GesNetworkSimulator(client, server, 0, 0, 0);
+
+        public void Advance(long now) => _simulator.Advance(now);
+    }
+
+    // A copy of GesNetworkSimulator over endpoints for stream and message connections: no loss, duplicates or
+    // reordering, which need datagrams. It records each drawn delay, which a port without the generator replays.
+    private sealed class LocalSimulator : ISimulator
+    {
+        private const int HeldPackets = 64;
+        private readonly IEndpoint _client;
+        private readonly IEndpoint _server;
+        private readonly JsonArray _script;
+        private readonly GesRandomGenerator _random;
+        private readonly long _latency;
+        private readonly long _jitter;
+        private readonly List<(long Time, long Sequence, byte[] Bytes)> _toServer = [];
+        private readonly List<(long Time, long Sequence, byte[] Bytes)> _toClient = [];
+        private readonly byte[] _buffer = new byte[65535 + 3];
+        private long _lastToServer;
+        private long _lastToClient;
+        private long _sequence;
+        private long _now;
+
+        internal LocalSimulator(IEndpoint client, IEndpoint server, JsonElement link, JsonArray script)
+        {
+            _client = client;
+            _server = server;
+            _script = script;
+            var seed = link.ValueKind == JsonValueKind.Object ? link.GetProperty("seed").GetInt64() : 0;
+            _latency = link.ValueKind == JsonValueKind.Object ? link.GetProperty("latencyMicroseconds").GetInt64() : 0;
+            _jitter = link.ValueKind == JsonValueKind.Object ? link.GetProperty("jitterMicroseconds").GetInt64() : 0;
+            var loss = link.ValueKind == JsonValueKind.Object && link.TryGetProperty("lossPerMille", out var lossValue) ? lossValue.GetInt32() : 0;
+            var duplicate = link.ValueKind == JsonValueKind.Object && link.TryGetProperty("duplicatePerMille", out var duplicateValue) ? duplicateValue.GetInt32() : 0;
+            var reorder = link.ValueKind == JsonValueKind.Object && link.TryGetProperty("reorder", out var reorderValue) && reorderValue.GetBoolean();
+            if (_latency < 0 || _jitter < 0 || loss is < 0 or > 1000 || duplicate is < 0 or > 1000) throw new ArgumentOutOfRangeException(nameof(link));
+            // Neither connection of a recorded case uses datagrams, which these need.
+            if (loss > 0 || duplicate > 0 || reorder) throw new ArgumentException("Loss, duplicates and reordering require datagram connections.");
+            _random = GesRandomGenerator.FromSeed(seed);
+        }
+
+        private long NextDeadline
+        {
+            get
+            {
+                var deadline = Math.Min(Deadline(_client, _server, _toServer), Deadline(_server, _client, _toClient));
+                deadline = Math.Min(deadline, Arrival(_toServer, _server));
+                deadline = Math.Min(deadline, Arrival(_toClient, _client));
+                return Math.Max(deadline, _now);
+            }
+        }
+
+        public void Advance(long now)
+        {
+            if (now < _now) throw new ArgumentOutOfRangeException(nameof(now), "Time does not go back.");
+            while (true)
+            {
+                TransmitAll();
+                var next = NextDeadline;
+                if (next > now || next == long.MaxValue) break;
+                _now = next;
+                var toServer = Arrival(_toServer, _server) <= next;
+                var toClient = Arrival(_toClient, _client) <= next;
+                if (toServer && (!toClient || _toServer[0].Sequence < _toClient[0].Sequence)) Deliver(_toServer, _server);
+                else if (toClient) Deliver(_toClient, _client);
+                else
+                {
+                    _client.Advance(next);
+                    _server.Advance(next);
+                }
+            }
+
+            _now = now;
+            _client.Advance(now);
+            _server.Advance(now);
+            TransmitAll();
+        }
+
+        private static long Deadline(IEndpoint sender, IEndpoint receiver, List<(long Time, long Sequence, byte[] Bytes)> queue)
+        {
+            var deadline = sender.NextDeadline;
+            return deadline <= sender.Now && Held(sender, receiver, queue) ? long.MaxValue : deadline;
+        }
+
+        private static long Arrival(List<(long Time, long Sequence, byte[] Bytes)> queue, IEndpoint receiver)
+        {
+            if (queue.Count == 0) return long.MaxValue;
+            var time = queue[0].Time;
+            return receiver.CanReceive ? time : Math.Max(time, receiver.FrameRefill);
+        }
+
+        private void Deliver(List<(long Time, long Sequence, byte[] Bytes)> queue, IEndpoint receiver)
+        {
+            receiver.Advance(_now);
+            if (!receiver.CanReceive) return;
+            var flight = queue[0];
+            queue.RemoveAt(0);
+            receiver.Receive(flight.Bytes, _now);
+        }
+
+        private void TransmitAll()
+        {
+            Send(_client, _server, _toServer, ref _lastToServer);
+            Send(_server, _client, _toClient, ref _lastToClient);
+        }
+
+        private static bool Held(IEndpoint sender, IEndpoint receiver, List<(long Time, long Sequence, byte[] Bytes)> queue) =>
+            queue.Count >= HeldPackets && !receiver.CanReceive && sender.State != GesNetworkState.Closed;
+
+        private void Send(IEndpoint sender, IEndpoint receiver, List<(long Time, long Sequence, byte[] Bytes)> queue, ref long last)
+        {
+            int length;
+            while (!Held(sender, receiver, queue) && (length = sender.Transmit(_buffer)) > 0)
+            {
+                var delay = _latency + _random.NextInclusiveInteger(0, _jitter);
+                _script.Add(new JsonObject { ["op"] = "delay", ["result"] = delay });
+                var time = last = Math.Max(_now + delay, last);
+                var index = queue.Count;
+                while (index > 0 && queue[index - 1].Time > time) index--;
+                queue.Insert(index, (time, _sequence++, _buffer[..length]));
+            }
+        }
+    }
+}

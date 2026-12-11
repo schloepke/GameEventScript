@@ -11,13 +11,25 @@ export abstract class GesError extends Error {
 }
 
 /**
+ * Whether a {@link GesApiError} rejects an argument or a call in the current state, the two cases of Swift's
+ * `GesApiError` (C#'s `ArgumentException` and `InvalidOperationException`).
+ */
+export type GesApiErrorReason = "invalidArgument" | "invalidOperation";
+
+/**
  * An invalid argument to a public API, such as a tag name that violates the name grammar or a handle id that is
- * neither an integer Number nor a Text. Corresponds to C#'s `ArgumentException` and Swift's `GesApiError`.
+ * neither an integer Number nor a Text, or a call that the object's current state does not allow, such as a second
+ * `beginTick` while a tick is open. Corresponds to C#'s `ArgumentException` and `InvalidOperationException` and to
+ * Swift's `GesApiError`.
  */
 export class GesApiError extends GesError {
-    /** Creates the error with a description of the rejected argument. */
-    constructor(message: string) {
+    /** Whether an argument or the call in the current state was rejected. */
+    readonly reason: GesApiErrorReason;
+
+    /** Creates the error with a description of the rejected argument or call; the reason defaults to an argument. */
+    constructor(message: string, reason: GesApiErrorReason = "invalidArgument") {
         super(message);
+        this.reason = reason;
     }
 }
 
@@ -56,5 +68,57 @@ export class GesMessageFormatError extends GesError {
     constructor(code: string) {
         super(code);
         this.code = code;
+    }
+}
+
+/**
+ * A failure of the schema wire format: a record or delta that does not encode or decode. {@link GesWireError.code}
+ * is one of the stable `wire.*` codes of specs/Schemas.md, the same as C#'s `GesWireException` and Swift's
+ * `GesWireError`; {@link GesWireError.path} names the field.
+ */
+export class GesWireError extends GesError {
+    /** The data ends before the value. */
+    static readonly truncated = "wire.truncated";
+    /** An index exceeds its field's largest index. */
+    static readonly invalidIndex = "wire.invalidIndex";
+    /** A count exceeds its field's maximum. */
+    static readonly invalidCount = "wire.invalidCount";
+    /** Text bytes are no well-formed UTF-8. */
+    static readonly invalidText = "wire.invalidText";
+    /** A tag name violates the tag grammar. */
+    static readonly invalidTag = "wire.invalidTag";
+    /** A binary64 is NaN, negative zero or out of a range's infinity rule. */
+    static readonly invalidNumber = "wire.invalidNumber";
+    /** The padding bits of the last byte are not zero. */
+    static readonly invalidPadding = "wire.invalidPadding";
+    /** The keys of a keyed list do not ascend. */
+    static readonly invalidKeyOrder = "wire.invalidKeyOrder";
+    /** The data reaches the reader's byte limit. */
+    static readonly limitExceeded = "wire.limitExceeded";
+    /** A value lies outside its field's range. */
+    static readonly outOfRange = "wire.outOfRange";
+    /** A Text exceeds its maximum. */
+    static readonly tooLong = "wire.tooLong";
+    /** The buffer is too small for the encoding. */
+    static readonly bufferTooSmall = "wire.bufferTooSmall";
+    /** A delta's record has another key than its baseline. */
+    static readonly keyMismatch = "wire.keyMismatch";
+    /** A delta is not the canonical delta of a change. */
+    static readonly invalidDelta = "wire.invalidDelta";
+    /** The type is no schema. */
+    static readonly typeMismatch = "wire.typeMismatch";
+    /** A target buffer overlaps an input. */
+    static readonly overlappingBuffers = "wire.overlappingBuffers";
+
+    /** The stable `wire.*` code. */
+    readonly code: string;
+    /** The path of the field, empty for the record itself. */
+    readonly path: string;
+
+    /** Creates the error with its code and the path of its field. */
+    constructor(code: string, path: string) {
+        super(code + " at '" + path + "'");
+        this.code = code;
+        this.path = path;
     }
 }

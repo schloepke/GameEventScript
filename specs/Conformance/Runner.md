@@ -89,8 +89,12 @@ V1 defines these optional IDs:
 - `bytecode-snapshot`
 - `literal-parsing`: the public data literal parsing API (`ParseLiteral`, `ParseLiteralStrict`)
 - `external-values`: host-defined external values with field getters
+- `network-datagram`: network sessions over the datagram transport and its address validation
+- `network-encryption`: GES encryption of network sessions
+- `network-stores`: network stores, their frames and subscriptions
 
-A client runtime without a compiler or host, such as the TypeScript port, omits the last two.
+A client runtime without a compiler or host, such as the TypeScript port, omits `literal-parsing` and
+`external-values`; its network client without datagrams, GES encryption and stores omits the three `network-*` IDs.
 
 Kinds add their required capabilities as specified by
 [Markdown format](MarkdownFormat.md). If a required core capability is absent, the case is

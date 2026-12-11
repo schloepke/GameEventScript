@@ -26,6 +26,9 @@ Runtime checks also verify interoperability with C# compiler output.
 | Optional | `bytecode-snapshot` | ✅ | ↪ | ✅ | ○ | ○ | ○ | ○ |
 | Optional | `literal-parsing` | ✅ | ↪ | ✅ | ○ | ○ | ○ | ○ |
 | Optional | `external-values` | ✅ | ↪ | ✅ | ○ | ○ | ○ | ○ |
+| Optional | `network-datagram` | ✅ | ↪ | ✅ | ○ | ○ | ○ | ○ |
+| Optional | `network-encryption` | ✅ | ↪ | ✅ | ○ | ○ | ○ | ○ |
+| Optional | `network-stores` | ✅ | ↪ | ✅ | ○ | ○ | ○ | ○ |
 
 Required Core support may never be represented by a skipped case. A port may
 omit an optional capability during development, but it must then advertise that

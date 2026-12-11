@@ -10,11 +10,12 @@
   },
   "workspaces": [
     "packages/runtime",
+    "packages/network",
     "conformance-adapter"
   ],
   "scripts": {
     "build": "tsc -b && node -e \"require('fs').writeFileSync('../../artifacts/typescript/package.json', '{\\\"type\\\":\\\"module\\\"}\\\\n')\"",
-    "test": "npm run build && node --test ../../artifacts/typescript/packages/runtime/tests/*.test.js"
+    "test": "npm run build && node --test ../../artifacts/typescript/packages/runtime/tests/*.test.js ../../artifacts/typescript/packages/network/tests/*.test.js"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

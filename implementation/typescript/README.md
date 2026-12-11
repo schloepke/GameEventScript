@@ -5,9 +5,9 @@
 
 > **Since: Unreleased** — development only; no npm package is published.
 
-A client-side runtime for browsers and Node.js. It holds the GameEventScript values and messages and reads and writes
-message/value JSON V1, so that a game client can exchange messages with a GameEventScript server. It has no
-compiler, VM or host and runs no scripts.
+A client-side runtime and network client for browsers and Node.js. It holds the GameEventScript values and messages,
+reads and writes message/value JSON V1 and connects to a GameEventScript network server, so that a game client can
+exchange messages with it. It has no compiler, VM or host and runs no scripts.
 
 ## Scope
 
@@ -21,9 +21,28 @@ Phase A, `@gameeventscript/runtime`:
   `GameEventScriptMessage`.
 - Message and value JSON V1 exactly as [specs/MessageFormat.md](../../specs/MessageFormat.md) defines it.
 
+Phase B1, `@gameeventscript/network` ([specs/Network.md](../../specs/Network.md)), and its runtime parts:
+
+- `GesBitReader`, `GesBitWriter`, `GesWireRules` and `GesSchemaDelta` in the runtime, ported from C#, with 64-bit wire
+  values as `bigint`. `GesSchemaLayout` reads the generation layout JSON
+  ([specs/Schemas.md#generation-layout](../../specs/Schemas.md#generation-layout)) losslessly.
+- `GesBoundNetwork.fromLayout`/`fromLayoutText` binds a network from that layout; there is no schema parser in the
+  client. Networks with stores are rejected until phase B2.
+- `GesNetworkConnection` (client only): handshake, acknowledgements, keepalive, timeout and close; reliable, latest and
+  bulk delivery; ticks; topics with deltas; transfers with Deflate (an exact port of the C# encoder and decoder, not
+  `CompressionStream`, so compressed bytes are identical and the API stays synchronous). Security is always `none`:
+  a `retry` with a key closes with `network.insecure`.
+- `GesNetworkClientEnd`: a connection, a connector and a clock, driven by `poll(handler)`; sends before the handshake
+  wait in the end. Connectors are injectable: `GesNetworkMessageConnector` drives any `GesNetworkMessageTransport`,
+  `GesNetworkWebSocketConnector` uses the global `WebSocket` (binary messages, `arraybuffer`, no subprotocol) and
+  `GesNetworkMemoryTransport.pair()` connects in memory.
+- Times are microseconds as `number` (safe integers up to 2^53 µs, about 285 years) from a `GesClock`;
+  `GesSystemClock` reads `performance.now()`, `GesVirtualClock` moves only when advanced. A deadline of
+  `Number.MAX_SAFE_INTEGER` means none.
+
 Outside the client: compiling, executing, `parse` and other GES literal parsing, reading `.gesd` documents, external
-values and types, and server roles. Later phases add a WebSocket network client, static stores and generated schema
-code.
+values and types, server roles, GES encryption, the datagram transport and, until phase B2, stores. Later phases add
+static stores and generated schema code.
 
 Names follow the C# and Swift ports in TypeScript spelling (Swift's lowercase members are the model): types keep their
 names, members are camelCase, factories are static (`GesValue.integer(5n)`), and every error derives from `GesError`;
@@ -35,7 +54,9 @@ names, members are camelCase, factories are static (`GesValue.integer(5n)`), and
 | --- | --- |
 | `packages/runtime/src` | `@gameeventscript/runtime`; `index.ts` is the entry point |
 | `packages/runtime/tests` | `node:test` unit tests for what the shared corpus does not cover |
-| `conformance-adapter/src` | private Node adapter for the Python Conformance runner (`valueApi`, `messageApi`) |
+| `packages/network/src` | `@gameeventscript/network`; `index.ts` is the entry point |
+| `packages/network/tests` | `node:test` unit tests: varints, Deflate, SHA-256, retries, polls, WebSocket connector |
+| `conformance-adapter/src` | private Node adapter for the Python Conformance runner (`valueApi`, `messageApi`, `networkApi`) |
 | `types/node.d.ts` | the few Node.js declarations the tests and the adapter use |
 
 The workspace uses npm workspaces, ECMAScript modules, TypeScript `strict` with target ES2022 and no runtime
@@ -53,10 +74,21 @@ npm run build    # tsc -b into artifacts/typescript
 ```
 
 `scripts/test-typescript.sh` (from the repository root) installs the dev dependencies when needed (`--ci` always runs
-`npm ci`), checks the generated unit table, compiles, runs the unit tests, runs the shared `valueApi` and `messageApi`
-corpus with the Node adapter and reports the min+gzip size of the runtime bundle. The adapter advertises only
-`value-api` and `message-api`; cases that require the optional capabilities `literal-parsing` or `external-values`
-are reported as skipped, and every other case must pass.
+`npm ci`), checks the generated unit table, compiles, runs the unit tests, exports the network fixtures, runs the
+shared `valueApi`, `messageApi` and `networkApi` corpus with the Node adapter and reports the min+gzip sizes of the
+runtime bundle and of runtime and network together. The adapter advertises `value-api`, `message-api` and
+`network-api`; cases that require the optional capabilities `literal-parsing`, `external-values`,
+`network-datagram`, `network-encryption` or `network-stores` are reported as skipped, and every other case must pass.
+
+The network replay needs .NET 10. A networkApi case has two sides, and the client has no server. So
+`scripts/prepare-network-fixtures.py` selects the cases without an optional network capability, and the C# fixture
+exporter (`--network`) runs each twice: once as the C# adapter does, and once over a recording proxy of the server and
+a copy of the network simulator that records its drawn delays. Both traces must be equal. It writes the unchanged
+case input, the client's generation layout and the server recording below `artifacts/typescript/network-fixtures`,
+with a manifest bound to each Markdown document's SHA-256 (`--check` fails on a stale export). The adapter replays the
+server: each call, argument and received packet of the TypeScript run must match the recording, and every recorded
+call must be made, else the case ends with status `error` and a detail. The recording holds no client result; the
+trace and client state come from the TypeScript client and are checked against the corpus as for every adapter.
 
 To run the corpus by hand after a build:
 

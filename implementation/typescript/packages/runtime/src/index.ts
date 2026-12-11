@@ -2,12 +2,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * The GameEventScript client runtime: immutable values, messages, signatures, handles and type references, and the
- * message/value JSON V1 codec, for browsers and Node.js without dependencies.
+ * The GameEventScript client runtime: immutable values, messages, signatures, handles and type references, the
+ * message/value JSON V1 codec, the schema wire primitives and deltas of types bound from a generation layout, and a
+ * monotonic clock, for browsers and Node.js without dependencies.
  * @packageDocumentation
  */
 
-export { GesApiError, GesError, GesMessageError, GesMessageFormatError, type GesMessageErrorReason } from "./errors.js";
+export { GesBitReader, GesBitWriter } from "./bits.js";
+export { GesSystemClock, GesVirtualClock, type GesClock } from "./clock.js";
+export { GesApiError, GesError, GesMessageError, GesMessageFormatError, GesWireError, type GesApiErrorReason, type GesMessageErrorReason } from "./errors.js";
 export { GesHandle } from "./handle.js";
 export { GesBytecodeTypeKind } from "./kinds.js";
 export { GesValueMap } from "./map.js";
@@ -15,5 +18,8 @@ export { GameEventScriptMessage, GesHandlerSet, GesMessageArgument, GesMessageAr
 export { GesQuantityUnit } from "./quantity-units.generated.js";
 export { GesFloatRange, GesIntegerRange, GesSeries, type GesSeriesKind } from "./ranges.js";
 export { GesTypeReference, type GesTypeReferenceKind } from "./type-reference.js";
+export { GesSchemaDelta, type GesSchemaDeltaDecoded } from "./schema-delta.js";
+export { GesBoundSchema, GesSchemaLayout, type GesLayoutNetwork, type GesLayoutRoute, type GesSchemaKind } from "./schema-layout.js";
 export { GesQuantityUnits } from "./units.js";
 export { GesValue } from "./value.js";
+export { GesWireRules } from "./wire-rules.js";

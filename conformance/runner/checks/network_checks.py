@@ -25,6 +25,11 @@ LINK_FIELDS = {'seed', 'latencyMicroseconds', 'jitterMicroseconds', 'lossPerMill
 SIDE_FIELDS = {'state', 'security', 'roundTripMicroseconds', 'queuedSendBytes', 'pendingReceiveBytes'}
 TEXT_SIDE_FIELDS = {'state', 'security'}
 MAX_TIME = 2**62
+STORE_STEPS = {'own', 'fetch', 'resolve', 'read', 'list', 'change', 'answer', 'compensate', 'compensationAnswer',
+               'storeSubscribe', 'storeUnsubscribe', 'storeChanged'}
+# A network line that declares a store: an owner or a store subscription of one side.
+STORE_LINE = re.compile(r'^[ \t]*(?:client|server)[ \t]+(?:owns|subscribes)\b', re.MULTILINE)
+NETWORK_CAPABILITIES = ('network-datagram', 'network-encryption', 'network-stores')
 
 
 def integer(raw, label, low=0, high=MAX_TIME):
@@ -339,6 +344,7 @@ def prepare(case):
         'steps': [step(item) for item in steps],
     }
     request['clientOptions'] = options(raw['clientOptions']) if 'clientOptions' in raw else request['options']
+    require_capabilities(case, request)
     closed(case.expected, {'gesBlock', 'network'}, 'network expectation')
     expected = case.expected.get('network')
     closed(expected, {'error', 'trace', 'client', 'server'}, 'network result')
@@ -355,6 +361,32 @@ def prepare(case):
         if name in expected:
             side_result(expected[name])
     return request
+
+
+def needed_capabilities(request):
+    """The optional capabilities a session needs beyond a client over a stream or message transport without stores."""
+    sides = (request['options'], request['clientOptions'])
+    needed = set()
+    if any(side.get('transport') == 'datagram' for side in sides) or any(item['action'] == 'cookie' for item in request['steps']):
+        needed.add('network-datagram')
+    if any(side['clientSecurity'] != 'none' or side['serverSecurity'] == 'key' or 'testKeySeed' in side for side in sides):
+        needed.add('network-encryption')
+    if (any(item['action'] in STORE_STEPS for item in request['steps'])
+            or any(STORE_LINE.search(source) for source in request['sources'] + request['clientSources'])):
+        needed.add('network-stores')
+    return needed
+
+
+def require_capabilities(case, request):
+    """A case declares exactly the optional network capabilities it needs, so a client adapter skips only those."""
+    requires = case.metadata.get('requires', {})
+    declared = set(requires.get('optional') or []) if isinstance(requires, dict) else set()
+    needed = needed_capabilities(request)
+    declared &= set(NETWORK_CAPABILITIES)
+    if needed - declared:
+        raise InvalidDocument('This network case requires the optional capabilities ' + ', '.join(sorted(needed - declared)))
+    if declared - needed:
+        raise InvalidDocument('This network case declares capabilities it does not need: ' + ', '.join(sorted(declared - needed)))
 
 
 def side_result(raw):

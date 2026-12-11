@@ -1302,6 +1302,13 @@ answer to a `hello` that is not sealed, and only with an empty cookie and a key;
 [datagram handshake](#datagram-handshake) processes a `retry` in the state `Hello` after
 the client sent its first `hello` and ignores it otherwise.
 
+> **Since: Unreleased** — clients without GES encryption
+
+A client implementation without GES encryption, such as the TypeScript client, supports
+only the client security none and cannot send a sealed `hello`. It checks a `retry` as
+above; a valid `retry` with a key closes the session with `network.insecure`, because the
+server requires encryption the client cannot provide.
+
 The server's options hold its security, a key of its own or none; a server without a
 security is a usage error. A server
 checks the protocol and the hashes of every `hello` first and closes a difference
@@ -1456,7 +1463,7 @@ vectors do not establish these properties; reviews of the code do.
 | `network.transferTooLarge` | a transfer's size exceeds the receiver's transfer limit; cancels the transfer |
 | `network.transferCorrupt` | a transfer's header, compressed data or hash is invalid; cancels the transfer |
 | `network.transferCancelled` | the host cancelled a transfer without its own code |
-| `network.insecure` | a server without a key receives a key request or a sealed `hello` |
+| `network.insecure` | a server without a key receives a key request or a sealed `hello`; a client without GES encryption receives a `retry` with a key |
 | `network.storeFailed` | the owner's resolver of a [store](#stores) failed or gave an invalid answer, or an entry does not fit a store frame *(Since: Unreleased)* |
 | `network.authenticationFailed` | a sealed `hello` does not authenticate, an X25519 result is 32 zero bytes, or a sealed `welcome` or packet does not authenticate on a stream or message transport |
 

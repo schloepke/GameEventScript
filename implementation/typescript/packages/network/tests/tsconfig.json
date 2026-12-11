@@ -1,0 +1,20 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "../../../../../artifacts/typescript/packages/network/tests",
+    "tsBuildInfoFile": "../../../../../artifacts/typescript/packages/network/tests.tsbuildinfo"
+  },
+  "include": [
+    "**/*.ts",
+    "../../../types/node.d.ts"
+  ],
+  "references": [
+    {
+      "path": ".."
+    },
+    {
+      "path": "../../runtime"
+    }
+  ]
+}

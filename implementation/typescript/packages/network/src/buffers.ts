@@ -1,0 +1,273 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+
+// The send and receive buffers of a stream or message connection, as C# GesNetworkBuffers without its datagram parts.
+
+import type { GesBoundSchema } from "../../runtime/src/index.js";
+
+/** @internal The most reliable messages that wait to be sent. */
+export const maximumReliable = 65536;
+/** @internal The most transfers a connection holds. */
+export const maximumStarted = 8192;
+
+interface QueueEntry {
+    readonly route: number;
+    bytes: Uint8Array;
+    readonly number: number;
+    readonly id: number;
+    cancelled: boolean;
+    code: string;
+}
+
+/** @internal A FIFO of reliable or bulk messages; the head is sent in fragments and removed when sent. */
+export class SendQueue {
+    private entries: QueueEntry[] = [];
+    private first = 0;
+    private total = 0;
+    started = false;
+    offset = 0;
+    id = 0;
+
+    constructor(readonly preassigned = false) {}
+
+    get count(): number {
+        return this.entries.length - this.first;
+    }
+
+    /** Bytes of messages not yet completely sent. */
+    get bytes(): number {
+        return this.total;
+    }
+
+    get currentRoute(): number {
+        return this.entries[this.first]!.route;
+    }
+
+    get current(): Uint8Array {
+        return this.entries[this.first]!.bytes;
+    }
+
+    entryId(index: number): number {
+        return this.entries[this.first + index]!.id;
+    }
+
+    isCancelled(index: number): boolean {
+        return this.entries[this.first + index]!.cancelled;
+    }
+
+    code(index: number): string {
+        return this.entries[this.first + index]!.code;
+    }
+
+    cancel(index: number, code: string): void {
+        const entry = this.entries[this.first + index]!;
+        entry.cancelled = true;
+        entry.code = code;
+    }
+
+    /** The index of the held, not cancelled transfer with the route and id, or -1. */
+    findTransfer(route: number, id: number): number {
+        for (let index = 0; index < this.count; index++) {
+            const entry = this.entries[this.first + index]!;
+            if (entry.route === route && entry.id === id && !entry.cancelled) return index;
+        }
+        return -1;
+    }
+
+    /** Adds a message; number is the topic state's number, or -1. */
+    enqueue(route: number, payload: Uint8Array, number = -1, id = 0): void {
+        this.entries.push({ route, bytes: payload.slice(), number, id, cancelled: false, code: "" });
+        this.total += payload.length;
+    }
+
+    /** Shortens the newest message to the length. */
+    shrink(length: number): void {
+        const entry = this.entries[this.entries.length - 1]!;
+        this.total -= entry.bytes.length - length;
+        entry.bytes = entry.bytes.subarray(0, length);
+    }
+
+    pop(): void {
+        this.total -= this.entries[this.first]!.bytes.length;
+        this.entries[this.first++] = undefined as unknown as QueueEntry;
+        this.started = false;
+        this.offset = 0;
+        if (this.first === this.entries.length) {
+            this.entries = [];
+            this.first = 0;
+        } else if (this.first >= 64 && this.first * 2 >= this.entries.length) {
+            this.entries = this.entries.slice(this.first);
+            this.first = 0;
+        }
+    }
+
+    clear(): void {
+        this.entries = [];
+        this.first = 0;
+        this.total = 0;
+        this.started = false;
+        this.offset = 0;
+    }
+}
+
+/** @internal The message of a latest route being sent and the newer one waiting in its place. */
+export class LatestSlot {
+    current = new Uint8Array(0);
+    private waiting = new Uint8Array(0);
+    hasCurrent = false;
+    started = false;
+    offset = 0;
+    id = 0;
+    hasWaiting = false;
+    nextId = 0;
+    currentMember = false;
+    private waitingMember = false;
+    /** Whether a message was ever completely sent: id then names the newest one. */
+    hasSent = false;
+
+    set(payload: Uint8Array, member = false): void {
+        if (this.hasCurrent && this.started) {
+            this.waiting = payload.slice();
+            this.waitingMember = member || (this.hasWaiting && this.waitingMember);
+            this.hasWaiting = true;
+            return;
+        }
+        this.current = payload.slice();
+        this.currentMember = member || (this.hasCurrent && !this.started && this.currentMember);
+        this.hasCurrent = true;
+        this.started = false;
+        this.offset = 0;
+    }
+
+    complete(): void {
+        this.started = false;
+        this.offset = 0;
+        this.hasSent = true;
+        if (this.hasWaiting) {
+            [this.current, this.waiting] = [this.waiting, this.current];
+            this.currentMember = this.waitingMember;
+            this.hasWaiting = false;
+            return;
+        }
+        this.currentMember = false;
+        this.hasCurrent = false;
+    }
+
+    clear(): void {
+        this.hasCurrent = this.hasWaiting = this.started = this.currentMember = this.waitingMember = this.hasSent = false;
+        this.offset = 0;
+    }
+
+    /** Drops the messages not yet started; returns whether a dropped one was a tick member. */
+    dropUnstarted(): boolean {
+        let member = this.hasWaiting && this.waitingMember;
+        this.hasWaiting = this.waitingMember = false;
+        if (this.started) return member;
+        member ||= this.hasCurrent && this.currentMember;
+        this.hasCurrent = this.currentMember = false;
+        return member;
+    }
+}
+
+/** @internal A message being received in fragments. */
+export class Reassembly {
+    private buffer = new Uint8Array(0);
+    active = false;
+    channel = 0;
+    id = 0;
+    total = 0;
+    received = 0;
+    nextId = 0;
+
+    get message(): Uint8Array {
+        return this.buffer.subarray(0, this.received);
+    }
+
+    start(channel: number, id: number, total: number): void {
+        this.active = true;
+        this.channel = channel;
+        this.id = id;
+        this.total = total;
+        this.received = 0;
+    }
+
+    append(chunk: Uint8Array): void {
+        const needed = this.received + chunk.length;
+        if (this.buffer.length < needed) {
+            const grown = new Uint8Array(Math.min(this.total, Math.max(needed, this.buffer.length * 2)));
+            grown.set(this.buffer.subarray(0, this.received));
+            this.buffer = grown;
+        }
+        this.buffer.set(chunk, this.received);
+        this.received = needed;
+    }
+}
+
+/** @internal The states of one topic in one direction: their numbers and the ring of recent full records. */
+export class Topic {
+    static readonly maximumStates = 32;
+    private readonly records: Uint8Array[] = [];
+    private readonly numbers: number[] = [];
+    private readonly packets: number[] = [];
+    private first = 0;
+    private count = 0;
+    private held = 0;
+    private added = 0;
+    private completed = 0;
+    /** The number of the next reliable state. */
+    next = 0;
+    /** The message being encoded or decoded: the mode byte and up to one record. */
+    readonly scratch: Uint8Array;
+    /** The message of the latest state being sent. */
+    message = new Uint8Array(0);
+
+    constructor(readonly schema: GesBoundSchema) {
+        this.scratch = new Uint8Array(schema.maxByteCount + 1);
+    }
+
+    private slot(index: number): number {
+        return (this.first + index) % Topic.maximumStates;
+    }
+
+    /** Adds a state; older states leave while the ring would exceed its limits. */
+    add(record: Uint8Array, limit: number, number: number): void {
+        while (this.count > 0 && (this.count + 1 > Topic.maximumStates || this.held + record.length > limit)) {
+            this.held -= this.records[this.first]!.length;
+            this.first = (this.first + 1) % Topic.maximumStates;
+            this.count--;
+        }
+        const slot = this.slot(this.count);
+        this.records[slot] = record.slice();
+        this.numbers[slot] = number;
+        this.packets[slot] = -1;
+        this.held += record.length;
+        this.count++;
+        this.added++;
+    }
+
+    /** Records the packet that carried the last fragment of the next state; a state no longer held is skipped. */
+    markSent(packet: number): void {
+        const index = this.completed++;
+        const oldest = this.added - this.count;
+        if (index >= oldest && index < this.added) this.packets[this.slot(index - oldest)] = packet;
+    }
+
+    /** The newest state carried completely by a packet up to the acknowledged one, with its distance, or undefined. */
+    base(acknowledged: number, number: number): [number, Uint8Array] | undefined {
+        for (let index = this.count - 1; index >= 0; index--) {
+            const slot = this.slot(index);
+            const packet = this.packets[slot]!;
+            if (packet < 0 || packet > acknowledged) continue;
+            return [(number - this.numbers[slot]!) & 0xffff, this.records[slot]!];
+        }
+        return undefined;
+    }
+
+    find(number: number): Uint8Array | undefined {
+        for (let index = this.count - 1; index >= 0; index--) {
+            const slot = this.slot(index);
+            if (this.numbers[slot] === number) return this.records[slot];
+        }
+        return undefined;
+    }
+}

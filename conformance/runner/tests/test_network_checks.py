@@ -13,9 +13,11 @@ class NetworkInputTests(unittest.TestCase):
         cases = read_corpus(sorted((Path(__file__).resolve().parents[3] / 'conformance/suites').rglob('*.md')))
         cls.cases = {c.id.rsplit('/', 1)[-1]: c for c in cases if c.kind == 'networkApi'}
 
-    def case(self, name, **changes):
+    def case(self, name, optional=None, **changes):
         case = copy.deepcopy(self.cases[name])
         case.metadata['networkApi'].update(changes)
+        if optional is not None:
+            case.metadata['requires'] = {'optional': list(optional)}
         return case
 
     def test_defaults_reach_the_adapter(self):
@@ -31,7 +33,7 @@ class NetworkInputTests(unittest.TestCase):
 
     def test_datagram_steps_reach_the_adapter(self):
         key = '00' * 32
-        steps = prepare(self.case('handshake-loopback', steps=[
+        steps = prepare(self.case('handshake-loopback', optional=['network-datagram'], steps=[
             {'deliver': {'side': 'server', 'packets': [1, 0, 0]}},
             {'cookie': {'key': key, 'windowMicroseconds': 10, 'now': -5, 'address': '7f000001', 'packet': 0}},
             {'cookie': {'key': key, 'windowMicroseconds': 10, 'now': 0, 'address': '', 'bytes': '01'}}]))['steps']
@@ -84,13 +86,13 @@ class NetworkInputTests(unittest.TestCase):
 
     def test_security_options_reach_the_adapter(self):
         key = '01' * 32
-        request = prepare(self.case('handshake-loopback', options={'serverSecurity': 'key', 'key': key, 'testKeySeed': 2 ** 64 - 1},
+        request = prepare(self.case('handshake-loopback', optional=['network-encryption'], options={'serverSecurity': 'key', 'key': key, 'testKeySeed': 2 ** 64 - 1},
                                     clientOptions={'clientSecurity': 'pinned', 'serverPublicKey': key, 'testKeySeed': 0}))
         self.assertEqual({'serverSecurity': 'key', 'key': key, 'testKeySeed': 2 ** 64 - 1, 'clientSecurity': 'none'}, request['options'])
         self.assertEqual({'clientSecurity': 'pinned', 'serverPublicKey': key, 'testKeySeed': 0, 'serverSecurity': 'none'}, request['clientOptions'])
         defaults = prepare(self.cases['handshake-loopback'])['options']
         self.assertEqual(('none', 'none'), (defaults['clientSecurity'], defaults['serverSecurity']))
-        self.assertEqual('development', prepare(self.case('handshake-loopback', clientOptions={'clientSecurity': 'development'}))['clientOptions']['clientSecurity'])
+        self.assertEqual('development', prepare(self.case('handshake-loopback', optional=['network-encryption'], clientOptions={'clientSecurity': 'development'}))['clientOptions']['clientSecurity'])
         for options in ({'minimumSecurity': 'none'}, {'clientSecurity': 'verified'}, {'serverSecurity': 'encrypted'}, {'clientSecurity': 1},
                         {'clientSecurity': 'pinned'}, {'serverSecurity': 'key'}, {'key': '01' * 32}, {'serverPublicKey': '01' * 32},
                         {'clientSecurity': 'development', 'serverPublicKey': '01' * 32},
@@ -100,7 +102,7 @@ class NetworkInputTests(unittest.TestCase):
                 prepare(self.case('handshake-loopback', options=options))
 
     def test_store_steps_reach_the_adapter(self):
-        request = prepare(self.case('handshake-loopback', options={'maxStoreBytes': 64}, steps=[
+        request = prepare(self.case('handshake-loopback', optional=['network-stores'], options={'maxStoreBytes': 64}, steps=[
             {'own': {'side': 'server', 'type': 'Unit', 'objects': [{'id': 'a.b', 'state': ':Unit(hp: 1)', 'revision': 3},
                                                                     {'id': 4, 'part': 'x', 'state': 'nothing', 'visible': False}]}},
             {'fetch': {'side': 'client', 'type': 'Unit'}},
@@ -126,12 +128,12 @@ class NetworkInputTests(unittest.TestCase):
 
     def test_change_steps_reach_the_adapter(self):
         operation = {'verb': 'set', 'type': 'Unit', 'entry': {'type': 'Unit', 'id': 1}, 'field': 'hp', 'index': 0, 'operand': '2'}
-        steps = prepare(self.case('handshake-loopback', steps=[
+        steps = prepare(self.case('handshake-loopback', optional=['network-stores'], steps=[
             {'change': {'side': 'client', 'transaction': 1, 'operations': [operation]}},
             {'answer': {'side': 'server', 'reason': 'refused', 'detail': 'busy'}}]))['steps']
         self.assertEqual({'action': 'change', 'side': 'client', 'transaction': 1, 'operations': [operation]}, steps[0])
         self.assertEqual({'action': 'answer', 'side': 'server', 'reason': 'refused', 'detail': 'busy'}, steps[1])
-        steps = prepare(self.case('handshake-loopback', steps=[
+        steps = prepare(self.case('handshake-loopback', optional=['network-stores'], steps=[
             {'compensate': {'side': 'client', 'transaction': 1, 'type': 'Unit'}},
             {'compensationAnswer': {'side': 'server', 'reason': 'conflict'}}]))['steps']
         self.assertEqual({'action': 'compensate', 'side': 'client', 'transaction': 1, 'type': 'Unit'}, steps[0])
@@ -149,7 +151,7 @@ class NetworkInputTests(unittest.TestCase):
                 prepare(self.case('handshake-loopback', steps=[step]))
 
     def test_subscription_steps_reach_the_adapter(self):
-        request = prepare(self.case('handshake-loopback', options={'maxSubscriptions': 2, 'maxSubscribedBytes': 64}, steps=[
+        request = prepare(self.case('handshake-loopback', optional=['network-stores'], options={'maxSubscriptions': 2, 'maxSubscribedBytes': 64}, steps=[
             {'own': {'side': 'server', 'type': 'Unit', 'objects': [], 'enumerable': False, 'unchanged': True}},
             {'storeSubscribe': {'side': 'client', 'type': 'Unit'}},
             {'storeSubscribe': {'side': 'client', 'type': 'Slot', 'root': 'a'}},
@@ -177,6 +179,23 @@ class NetworkInputTests(unittest.TestCase):
         for options in ({'maxSubscriptions': -1}, {'maxSubscribedBytes': 'x'}):
             with self.assertRaises(InvalidDocument, msg=options):
                 prepare(self.case('handshake-loopback', options=options))
+
+    def test_cases_declare_exactly_the_optional_capabilities_they_need(self):
+        # A client adapter skips only cases that need datagrams, GES encryption or stores, so each declares them.
+        self.assertIn('network-datagram', self.cases['datagram-probe'].metadata['requires']['optional'])
+        prepare(self.case('handshake-loopback', optional=['network-stores'], steps=[{'own': {'side': 'server', 'type': 'Unit', 'objects': []}}]))
+        cases = [
+            self.case('handshake-loopback', options={'transport': 'datagram'}),
+            self.case('handshake-loopback', clientOptions={'clientSecurity': 'development'}),
+            self.case('handshake-loopback', options={'testKeySeed': 1}),
+            self.case('handshake-loopback', steps=[{'read': {'side': 'client', 'type': 'Unit'}}]),
+            self.case('handshake-loopback', sources=['network :N as {\n  server owns @Unit\n}\n']),
+            self.case('handshake-loopback', optional=['network-datagram']),
+            self.case('datagram-probe', optional=[]),
+        ]
+        for case in cases:
+            with self.subTest(case=case.metadata['networkApi']), self.assertRaises(InvalidDocument):
+                prepare(case)
 
     def test_send_count_reaches_the_adapter(self):
         steps = prepare(self.cases['send-queue-message-limit'])['steps']

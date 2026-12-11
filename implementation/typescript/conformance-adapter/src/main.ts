@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // The TypeScript Conformance adapter: answers the Python runner's protocol V1 (specs/Conformance/Runner.md) for the
-// `valueApi` and `messageApi` kinds. It returns observations only; expectations and verdicts stay in Python. Cases that
-// require an optional capability the client does not have (`literal-parsing`, `external-values`) get no observation,
-// so that the runner reports them as skipped.
+// `valueApi`, `messageApi` and `networkApi` kinds; networkApi runs the client against a recorded server (network.ts).
+// It returns observations only; expectations and verdicts stay in Python. Cases that require an optional capability the
+// client does not have (`literal-parsing`, `external-values`, `network-datagram`, `network-encryption`,
+// `network-stores`) get no observation, so that the runner reports them as skipped.
 
 import { readFileSync, writeFileSync } from "node:fs";
 import process from "node:process";
@@ -17,10 +18,11 @@ import {
     GesMessageSignature,
     GesValue,
 } from "../../packages/runtime/src/index.js";
+import { networkApi } from "./network.js";
 import { array, construct, encode, encodeMessage, fields, fromEntries, text, type Json, type JsonObject } from "./transport.js";
 
-const capabilities = ["value-api", "message-api"];
-const supportedKinds = ["valueApi", "messageApi"];
+const capabilities = ["value-api", "message-api", "network-api"];
+const supportedKinds = ["valueApi", "messageApi", "networkApi"];
 const implementation = { id: "typescript", version: "0.0.0" };
 const maxBytes = 32 * 1024 * 1024;
 
@@ -67,7 +69,9 @@ function main(argv: readonly string[]): number {
         // A required optional capability the client lacks: no observation, so the runner skips the case.
         if (optional.some((capability) => !capabilities.includes(capability))) continue;
         try {
-            observations[test["id"] as string] = test["kind"] === "valueApi" ? valueApi(test["api"] as JsonObject) : messageApi(test["api"] as JsonObject);
+            const api = test["api"] as JsonObject;
+            observations[test["id"] as string] =
+                test["kind"] === "valueApi" ? valueApi(api) : test["kind"] === "networkApi" ? networkApi(test["id"] as string, api) : messageApi(api);
         } catch (error) {
             observations[test["id"] as string] = { status: "error", detail: error instanceof Error ? error.name + ": " + error.message : String(error) };
         }

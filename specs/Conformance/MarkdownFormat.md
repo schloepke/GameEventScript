@@ -1253,6 +1253,13 @@ optional `client` and `server` mappings with any of `state`, `security` (`none`,
 `queuedSendBytes` and `pendingReceiveBytes`, or a standalone `error` with the `code` of a schema error
 or `invalidArgument` for options the connection rejects.
 
+*Since: Unreleased:* A case declares in `requires: { optional: [...] }` exactly the optional capabilities its session
+needs beyond a client over a stream or message transport without stores, otherwise the document is invalid:
+`network-datagram` when either side's `transport` is `datagram` or a step is `cookie`, `network-encryption` when a side
+sets a `clientSecurity` other than `none`, `serverSecurity: key` or a `testKeySeed`, and `network-stores` when a step is a
+store step or a network of `sources` or `clientSources` declares a store with `owns` or `subscribes`. A client port
+without these features, such as the TypeScript client, skips exactly those cases.
+
 ```yaml
 networkApi:
   sources: ["wire messages Commands as (Move)\nmessage Move(x: :Number integer between 0 and 255)\nnetwork :Game as {\n  client sends Commands reliable\n}\n"]

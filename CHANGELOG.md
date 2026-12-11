@@ -16,6 +16,15 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   JSON V1 for browsers and Node.js without dependencies, verified by the shared `valueApi` and `messageApi` corpus. The
   Conformance runner gains the optional capabilities `literal-parsing` and `external-values`, which the C# and Swift
   adapters advertise and the client runtime omits.
+- TypeScript network client, phase B1 (development only, not published): `@gameeventscript/network` binds a network
+  from the generation layout of `ges schema layout` and runs a client connection and client end over the message and
+  stream transports: handshake, acknowledgements, keepalive, timeout and close, reliable, latest and bulk delivery,
+  ticks, topics with deltas and transfers with Deflate, without GES encryption, datagrams or stores. A WebSocket
+  connector (binary messages, no subprotocol; a text message closes with `network.malformed`) and an in-memory
+  transport come with it; the runtime gains the bit reader and writer, wire rules and schema deltas. A client without
+  GES encryption closes a `retry` with a key with `network.insecure`. The networkApi corpus runs the TypeScript client
+  against a server recorded from C#; the Conformance runner gains the optional capabilities `network-datagram`,
+  `network-encryption` and `network-stores`, which every network case that needs them declares.
 - Type-directed names in documents: checked against a schema, a document writes a `:Type` field's value as `@Generator`,
   `@Generator(:Display)` or `:Navigation`, a `:HandlerSet` field's as a message set name, a `:Handler` field's as
   `SetLevel(level)` and an anchored Text as `fault.text`; models read them as their explicit forms. Every other place,

@@ -674,6 +674,8 @@ Over datagrams the cancel frame reaches the receiver, which skips the cancelled 
 ```yaml
 gesBlock: case
 id: cancel-datagram
+requires:
+  optional: [network-datagram]
 networkApi:
   sources: ["wire schema :World as { tick: :Number integer between 0 and 65535 }\nwire schema :Blob as { data: :List(:Number integer between 0 and 255) max 6000 }\nwire schema :Pack as { data: :List(:Number integer between 0 and 255) max 6000 }\nwire messages Commands as (Move)\nmessage Move(x: :Number integer between 0 and 255)\n\nnetwork :Game as {\n  client sends Commands reliable\n  server sends :Blob reliable\n  server publishes :World latest at most every 50ms\n  server sends :Pack bulk\n}\n"]
   network: "Game"

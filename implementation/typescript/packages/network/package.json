@@ -1,0 +1,15 @@
+{
+  "name": "@gameeventscript/network",
+  "version": "0.0.0",
+  "private": true,
+  "description": "GameEventScript network client over WebSocket and other message transports for browser and Node clients.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@gameeventscript/runtime": "0.0.0"
+  }
+}

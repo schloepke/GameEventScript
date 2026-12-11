@@ -19,9 +19,11 @@ if (args.Length == 3 && args[0] == "--binary-fuzz") return BinaryFuzzProbe.Run(a
 
 if (args.Length == 3 && args[0] == "--number-text") return NumberTextProbe.Run(args[1], args[2]);
 
+if (args.Length == 3 && args[0] == "--network") return NetworkExport.Run(args[1], args[2]);
+
 if (args.Length != 2)
 {
-    Console.Error.WriteLine("Usage: runtime-fixture-exporter <source-requests.json> <artifacts-output-directory>");
+    Console.Error.WriteLine("Usage: runtime-fixture-exporter <source-requests.json> <artifacts-output-directory>\n       runtime-fixture-exporter --network <network-requests.json> <artifacts-output-directory>");
     return 2;
 }
 using var requests = JsonDocument.Parse(File.ReadAllBytes(args[0]));

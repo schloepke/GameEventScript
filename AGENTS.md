@@ -26,6 +26,8 @@
   `implementation/swift/GameEventScriptNetworkSockets`. Contract: `specs/Network.md`.
 - Swift native adapters: `implementation/swift/GameEventScriptSwiftBridge`.
 - Swift CLI package and `ges` executable: `implementation/swift/GameEventScriptTool`.
+- TypeScript client port (npm workspaces `@gameeventscript/runtime`, `@gameeventscript/network`,
+  conformance adapter): `implementation/typescript`.
 - Swift Conformance package and adapter: `implementation/swift/GameEventScriptConformance`.
 - Shared executable corpus and fixtures: `conformance`.
 - Normative language-neutral specifications: `specs`.
@@ -95,7 +97,9 @@ sh scripts/test-csharp-conformance.sh
 - `python3 scripts/verify-port-names.py` enforces the prefix, abbreviation,
   parity and opcode-handler rules against the ratchet baseline
   `scripts/port-names-baseline.txt`; a new or resolved difference fails until
-  the baseline is regenerated with `--update-baseline`. Its controls are
+  the baseline is regenerated with `--update-baseline`. It also checks the
+  explicit exports of both TypeScript package indexes against C# type names,
+  apart from its rationale-bearing `TYPESCRIPT_ONLY` list. Its controls are
   `python3 scripts/test-port-names.py`; C# CI runs both.
 - Preserve unrelated user changes and never revert them without an explicit
   request.
@@ -723,6 +727,24 @@ declarative data. The optional Swift Host runner takes exclusive ownership via
 loading host, then schedule ordinary work on a shared background dispatcher.
 Wrapping an already ready host schedules its pending work immediately. Runner lifecycle handles use its gate; raw Host
 or callback state must not be accessed outside the transferred ownership domain.
+
+## TypeScript client
+
+`implementation/typescript` is a client-only port (no Compiler, VM or host): the value
+model and V1 value/message JSON, bit reader/writer, wire rules and schema deltas
+(`@gameeventscript/runtime`), and the client end of a network session over the message
+transport/WebSocket with security none, client stores (`GesNetworkCache`) and the
+read-only `GesStaticStore` over `ges store export` output (`@gameeventscript/network`).
+ESM, strict, ES2022, no runtime dependencies; dev dependencies are pinned in the lockfile.
+Int64 is `bigint`, binary64 `number`. Deflate is a port of the C# codec for byte identity.
+Both generators write TypeScript (`ges schema generate --language typescript`) byte-identical,
+compared by `compare-schema-generation.py`; goldens live in `implementation/typescript/Generated`.
+Network conformance replays server recordings from the C# fixture exporter
+(`scripts/prepare-network-fixtures.py`) against the real client; Markdown stays the oracle.
+`bash scripts/test-typescript.sh` builds, tests, runs the corpus, stages the npm packages
+(`scripts/stage-typescript-packages.py`, never publishes; manifests stay `private`) and gates
+bundle sizes (runtime ≤ 28 KiB, runtime + network client ≤ 50 KiB min+gzip). TypeScript CI runs it
+on Node 20 and 22. Public API: `specs/PublicApi.md#typescript`.
 
 ## CLI
 

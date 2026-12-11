@@ -4,7 +4,7 @@
 // The client end of a network session (specs/Network.md#ends): a connection, its link and a clock, driven by polls.
 // A port of C# GesNetworkClientEnd without its synchronous pair.
 
-import { GesApiError, GesSystemClock, type GesClock } from "../../runtime/src/index.js";
+import { GesApiError, GesSystemClock, type GesClock } from "@gameeventscript/runtime";
 import type { GesBoundNetwork } from "./bound-network.js";
 import { GesNetworkConnection, maxQueuedTransfers, queuedTransferBytes } from "./connection.js";
 import { maximumReliable } from "./buffers.js";

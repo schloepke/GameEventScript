@@ -71,7 +71,7 @@ cache.requestChange(1, [{ verb: "set", typeName: "Unit", entry: GesHandle.parse(
 
 Phase D1, generated schema code ([specs/Schemas.md#typescript](../../specs/Schemas.md#typescript)):
 
-- `ges schema generate --language typescript` (C# CLI for now) writes ES modules that import only these two packages:
+- `ges schema generate --language typescript` (both CLIs, identical output) writes ES modules that import only these two packages:
   wire records with `write`/`read`, deltas and keyed lists, models with `toGesValue`/`fromGesValue` and
   `toJson`/`fromJson`, tag sets, unions, message sets with `dispatch`, handles and, for a network root, the typed client
   end `Game.Client`, whose bound network comes from the layout the module embeds.
@@ -112,6 +112,24 @@ const scout = Unit.fromGesValue(units.entry("scout")!.value);       // generated
 for (const entry of units.module("drone")) render(Unit.fromGesValue(entry.value));
 ```
 
+Phase E, packages and gates:
+
+- Both packages carry their npm metadata ([specs/PublicApi.md#typescript](../../specs/PublicApi.md#typescript)): the
+  shared release version, an `exports` map with type declarations, `"sideEffects": false`, Node.js 20 or later, a README
+  each and Apache-2.0. `@gameeventscript/network` imports the runtime by its package name; in the workspace,
+  `tsconfig.base.json` maps both names to the sources and `scripts/link-output.mjs` resolves them in the compiled output.
+  The manifests stay `private` and nothing publishes them
+  ([Packages](../../docs/guide/distribution/Packages.md)).
+- `scripts/stage-typescript-packages.py` stages both below `artifacts/typescript/npm` and requires the release version,
+  the exact `npm pack --dry-run` file list, imports that stay in the package or name a dependency, and a consumer that
+  imports both by name.
+- Size budgets in min+gzip bytes: the runtime at most 28,672 (28 KiB), runtime and network client at most 51,200
+  (50 KiB); `test-typescript.sh` fails above them and prints the headroom.
+- The TypeScript CI workflow (`.github/workflows/typescript-ci.yml`) runs `test-typescript.sh --ci` on Node.js 20 and
+  22 when the port, its scripts, the corpus or the C# pieces of the network replay change.
+- `scripts/verify-port-names.py` checks every name the two entry points export against the C# types
+  ([port conventions](../PortConventions.md#typescript-client)).
+
 Outside the client: compiling, executing, `parse` and other GES literal parsing, reading `.gesd` documents, external
 values and types, server roles, GES encryption, the datagram transport and stores the client owns with objects.
 
@@ -130,6 +148,7 @@ names, members are camelCase, factories are static (`GesValue.integer(5n)`), and
 | `conformance-adapter/src` | private Node adapter for the Python Conformance runner (`valueApi`, `messageApi`, `networkApi`) |
 | `Generated` | checked-in `ges schema generate --language typescript` output of the SchemaGeneration fixtures |
 | `types/node.d.ts` | the few Node.js declarations the tests and the adapter use |
+| `scripts/link-output.mjs` | marks the compiled output as ES modules and resolves the package names in it |
 
 The workspace uses npm workspaces, ECMAScript modules, TypeScript `strict` with target ES2022 and no runtime
 dependencies. Its only dev dependencies, `typescript` and `esbuild`, are pinned exactly in `package-lock.json`.
@@ -148,8 +167,9 @@ npm run build    # tsc -b into artifacts/typescript
 `scripts/test-typescript.sh` (from the repository root) installs the dev dependencies when needed (`--ci` always runs
 `npm ci`), checks the generated unit table, compiles, runs the unit tests, exports the network fixtures, runs the
 shared `valueApi`, `messageApi` and `networkApi` corpus with the Node adapter, runs the static store test with generated
-models and reports the min+gzip sizes of the runtime bundle, of runtime and network client together (without the
-static store, which such a client tree-shakes away) and of runtime and the static store. The adapter advertises `value-api`, `message-api` and
+models, stages the npm packages and measures the min+gzip sizes of the runtime bundle, of runtime and network client
+together (without the static store, which such a client tree-shakes away) and of runtime and the static store, failing
+above the size budgets. The adapter advertises `value-api`, `message-api` and
 `network-api`; cases that require the optional capabilities `literal-parsing`, `external-values`,
 `network-datagram`, `network-encryption` or `network-client-stores` are reported as skipped, with their count per
 capability, and every other case must pass.

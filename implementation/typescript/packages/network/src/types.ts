@@ -4,7 +4,7 @@
 // The public vocabulary of a network session (specs/Network.md): codes, statuses, states, events and options, as C#
 // GesNetworkTypes and Swift Types.swift. Enumerations are string unions, spelled as Swift's cases.
 
-import { GesApiError } from "../../runtime/src/index.js";
+import { GesApiError } from "@gameeventscript/runtime";
 import type { GesStoreEvent } from "./store-types.js";
 import { maximumBaselineBytes, maximumPacketBytes, maximumTransferBytes, minimumPacketBytes } from "./wire.js";
 

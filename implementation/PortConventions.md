@@ -1,11 +1,12 @@
 <!-- Copyright 2026 Stephan Schlöpke -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-# C# and Swift port conventions
+# C#, Swift and TypeScript port conventions
 
-These conventions keep the C# and Swift ports structurally aligned. `AGENTS.md`
-summarizes them; `python3 scripts/verify-port-names.py` enforces the prefix,
-abbreviation, parity and opcode-handler rules against
+These conventions keep the C# and Swift ports structurally aligned, and the
+TypeScript client subset named after them. `AGENTS.md` summarizes them;
+`python3 scripts/verify-port-names.py` enforces the prefix, abbreviation, parity
+and opcode-handler rules, and the names the TypeScript packages export, against
 `scripts/port-names-baseline.txt`.
 
 ## Principle
@@ -43,27 +44,27 @@ Corresponding types and members use identical names in both ports. C# files are
 named after their main type or with a name that summarizes their content; partial
 class files append an aspect (`GesBinaryBuilderOpcodes.cs`). Swift file names are free. Only these language-idiomatic mappings may differ:
 
-| Concept | C# | Swift | Later Java/Kotlin |
-|---|---|---|---|
-| Error type | `GesXException` | `GesXError` | `GesXException` |
-| Common base of error types | abstract class | protocol | abstract class or interface |
-| Platform argument/state errors | BCL `ArgumentException`, `InvalidOperationException` | `GesApiError` | platform exceptions |
-| Interface | `IGesX` | `GesX` (protocol) | `GesX` |
-| Direct creation of data types | constructor or `Create(...)` | throwing or plain `init` | constructor |
-| Value creation | `GesValue.GesInteger(5)`; with `using static`, `GesInteger(5)` | `GesValue.integer(5)`; in context, `.integer(5)` | `GesValue.integer(5)`; with static import, `integer(5)` |
-| Builder creation | `new GesXBuilder()` | `GesXBuilder()` | constructor |
-| Builder convenience on target type | `GameEventScriptHost.CreateBuilder()` | `GameEventScriptHost.makeBuilder()` | `newBuilder()` |
-| Builder completion | `Build()` | `build()` | `build()` |
-| Other factory methods | `CreateX(...)` | `makeX(...)` | `newX(...)` / `createX(...)` |
-| Immutable list exposure | `GesReadOnlyArray<T>` / read-only spans | `[T]` | read-only list |
-| Cross-package internals | `internal` + `InternalsVisibleTo` | `@_spi(Compiler)` / `@_spi(Bridge)` / `@_spi(Tool)` public | module-internal |
-| Type-erased wrapper | object or interface | `GesAnyX` | interface |
-| Map/Record from entries | `GesMap(params (string, GesValue)[])` | `.map([(String, GesValue)])` | pair or entry class |
-| Member lookup | `value["name"]` | `value["name"]` | — |
-| Map traversal | `IEnumerable<KeyValuePair<string, GesValue>>` | `Sequence` | — |
-| Resolver entry enumeration that may fail mid-way | `IEnumerable<(GesHandle Handle, GesValue State)>` | `GesHandleEnumeration` (throwing `next()`) | — |
-| Static member meaning none, when its type is stored in an Optional | `None` | `unencrypted` or another descriptive name, because `.none` would read as nil | `NONE` |
-| Overloads that differ only by parameter type | `Message(GesNetworkClientSecurity)` | argument labels, `message(client:)` | overloads |
+| Concept | C# | Swift | TypeScript | Later Java/Kotlin |
+|---|---|---|---|---|
+| Error type | `GesXException` | `GesXError` | `GesXError` class | `GesXException` |
+| Common base of error types | abstract class | protocol | abstract class `GesError` extending `Error` | abstract class or interface |
+| Platform argument/state errors | BCL `ArgumentException`, `InvalidOperationException` | `GesApiError` | `GesApiError` with a `reason` | platform exceptions |
+| Interface | `IGesX` | `GesX` (protocol) | `GesX` (interface) | `GesX` |
+| Direct creation of data types | constructor or `Create(...)` | throwing or plain `init` | constructor | constructor |
+| Value creation | `GesValue.GesInteger(5)`; with `using static`, `GesInteger(5)` | `GesValue.integer(5)`; in context, `.integer(5)` | `GesValue.integer(5n)` | `GesValue.integer(5)`; with static import, `integer(5)` |
+| Builder creation | `new GesXBuilder()` | `GesXBuilder()` | — (no builders in the client) | constructor |
+| Builder convenience on target type | `GameEventScriptHost.CreateBuilder()` | `GameEventScriptHost.makeBuilder()` | — | `newBuilder()` |
+| Builder completion | `Build()` | `build()` | — | `build()` |
+| Other factory methods | `CreateX(...)` | `makeX(...)` | static `x(...)` or `fromX(...)`, such as `GesNetworkOptions.message()`, `GesBoundNetwork.fromLayout(...)` | `newX(...)` / `createX(...)` |
+| Immutable list exposure | `GesReadOnlyArray<T>` / read-only spans | `[T]` | `readonly T[]` | read-only list |
+| Cross-package internals | `internal` + `InternalsVisibleTo` | `@_spi(Compiler)` / `@_spi(Bridge)` / `@_spi(Tool)` public | `/** @internal */` members, stripped from the published declarations | module-internal |
+| Type-erased wrapper | object or interface | `GesAnyX` | interface or union type | interface |
+| Map/Record from entries | `GesMap(params (string, GesValue)[])` | `.map([(String, GesValue)])` | `GesValue.map(Iterable<[string, GesValue]>)` | pair or entry class |
+| Member lookup | `value["name"]` | `value["name"]` | `value.get("name")` | — |
+| Map traversal | `IEnumerable<KeyValuePair<string, GesValue>>` | `Sequence` | `Iterable<[string, GesValue]>` | — |
+| Resolver entry enumeration that may fail mid-way | `IEnumerable<(GesHandle Handle, GesValue State)>` | `GesHandleEnumeration` (throwing `next()`) | — (no resolvers in the client) | — |
+| Static member meaning none, when its type is stored in an Optional | `None` | `unencrypted` or another descriptive name, because `.none` would read as nil | `none`, as `undefined` marks absence | `NONE` |
+| Overloads that differ only by parameter type | `Message(GesNetworkClientSecurity)` | argument labels, `message(client:)` | one member with a union-typed parameter, or distinct names | overloads |
 
 An error type may be absent from a port that cannot produce that error.
 
@@ -105,6 +106,22 @@ the static import, so they omit the redundant prefix.
   type. Spellings that only use language features (tuples, literals, collection
   protocols) may live in the Core; conveniences that need platform services belong
   in the Bridge.
+
+## TypeScript client
+
+The TypeScript port (`implementation/typescript`, packages `@gameeventscript/runtime`
+and `@gameeventscript/network`) is a client subset: values, messages, JSON, the schema
+wire primitives and the network client end, without compiler, VM or host. It is not a
+full port, so the C#/Swift parity rule does not apply in reverse: most C# types have no
+TypeScript counterpart. In the other direction, every name its two `src/index.ts`
+entry points export follows the prefix and abbreviation rules and names the C# type of
+the same concept. Names without a C# type, such as the browser transports
+(`GesNetworkWebSocketConnector`, `GesNetworkMessageTransport`), the common error base
+`GesError` or the tree-shakable JSON helper `GesValueJson`, are listed with their
+rationale in `TYPESCRIPT_ONLY` of `scripts/verify-port-names.py`. Members are lower
+camel case as in Swift; Int64 is `bigint`; string unions replace enums whose cases carry
+no data. Each package entry point exports names explicitly; `export *` is rejected so
+that the check sees every name.
 
 ## Layers
 

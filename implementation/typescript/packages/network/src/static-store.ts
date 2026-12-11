@@ -5,7 +5,7 @@
 // the reads of a network cache over data that never changes, without an owner to ask. Nothing of the connection is
 // needed, so a client that only reads static stores bundles this module without the network client.
 
-import { GesApiError, GesError, GesMessageFormatError, GesValue, GesValueJson, type GesHandle, type GesJsonNode } from "../../runtime/src/index.js";
+import { GesApiError, GesError, GesMessageFormatError, GesValue, GesValueJson, type GesHandle, type GesJsonNode } from "@gameeventscript/runtime";
 import {
     GesStoreEntry,
     entryId,

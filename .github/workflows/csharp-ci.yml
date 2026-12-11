@@ -42,7 +42,7 @@ jobs:
           python3 -m unittest discover -s conformance/runner -p 'test_*.py'
           python3 scripts/test-prepare-runtime-fixtures.py
 
-      - name: Verify C# and Swift port names
+      - name: Verify C#, Swift and TypeScript port names
         run: |
           python3 scripts/test-port-names.py
           python3 scripts/verify-port-names.py

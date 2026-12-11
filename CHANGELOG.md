@@ -51,6 +51,16 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   TypeScript `GesStaticStore` reads it as a `GesStoreSource` with the requests of the network cache: requests answer at
   once, subscriptions are held without effect, listeners never fire and change requests and compensations fail with
   `store.readOnly`; the runtime gains `GesValueJson` for documents that embed value objects.
+- TypeScript client, phase E (development only, not published): `@gameeventscript/runtime` and `@gameeventscript/network`
+  carry npm metadata at the shared release version (ES module `exports` with type declarations, `sideEffects: false`,
+  Node.js 20 or later, README, Apache-2.0); the network package imports the runtime by its package name.
+  `scripts/stage-typescript-packages.py` stages both and checks `npm pack --dry-run`, imports and a consumer without
+  publishing. `test-typescript.sh` fails when the runtime bundle exceeds 28 KiB or runtime and network client exceed
+  50 KiB min+gzip. A TypeScript CI workflow runs it on Node.js 20 and 22, and `verify-port-names.py` checks the
+  exported TypeScript names against the C# types (specs/PublicApi.md#typescript).
+- WebSocket origin allowlist: `GesNetworkSocketListener.ListenWebSocket` (C#, optional `allowedOrigins`) and
+  `listenWebSocket(...allowedOrigins:)` (Swift) answer an upgrade without exactly one `Origin` header naming an allowed
+  origin with 403 and close it; without an allowlist, the default, every origin upgrades (specs/Network.md#api).
 - Type-directed names in documents: checked against a schema, a document writes a `:Type` field's value as `@Generator`,
   `@Generator(:Display)` or `:Navigation`, a `:HandlerSet` field's as a message set name, a `:Handler` field's as
   `SetLevel(level)` and an anchored Text as `fault.text`; models read them as their explicit forms. Every other place,
@@ -563,6 +573,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   (specs/Network.md#stores).
 
 ### Changed
+- The WebSocket listeners of both ports accept an upgrade request head of up to 16384 bytes instead of 8192, so
+  browsers with large cookies upgrade; a longer head is still answered 400 (specs/Network.md#api).
 - Reading a store checks ids, references and state schemas in one pass after the files are read: a repeated or
   invalid id no longer hides the unknown references and schema errors of other entries; all are reported together,
   sorted by file and position. The entry with the rejected key is not checked further.

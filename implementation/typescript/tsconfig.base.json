@@ -17,6 +17,10 @@
     "sourceMap": true,
     "stripInternal": true,
     "skipLibCheck": false,
-    "types": []
+    "types": [],
+    "paths": {
+      "@gameeventscript/runtime": ["./packages/runtime/src/index.ts"],
+      "@gameeventscript/network": ["./packages/network/src/index.ts"]
+    }
   }
 }

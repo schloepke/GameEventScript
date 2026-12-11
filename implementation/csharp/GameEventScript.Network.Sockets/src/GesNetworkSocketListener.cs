@@ -26,7 +26,7 @@ namespace GameEventScript.Network.Sockets;
 /// </summary>
 public sealed partial class GesNetworkSocketListener : IGesNetworkAcceptor
 {
-    private const int MaxRequestBytes = 8192;
+    private const int MaxRequestBytes = 16384;
     private const int PendingClients = 64;
     private const int PendingPerAddress = 8;
     private const string WebSocketGuid = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
@@ -35,6 +35,8 @@ public sealed partial class GesNetworkSocketListener : IGesNetworkAcceptor
     private readonly GesBoundNetwork _network;
     private readonly GesNetworkOptions _options;
     private readonly string? _path;
+    // The origins a WebSocket upgrade must name, or null to accept any.
+    private readonly HashSet<string>? _origins;
     private readonly Channel<Pending> _pending = Channel.CreateBounded<Pending>(new BoundedChannelOptions(PendingClients) { SingleReader = true });
     // The places of the clients that wait or upgrade; accepting waits for one.
     private readonly SemaphoreSlim _places = new(PendingClients);
@@ -43,7 +45,7 @@ public sealed partial class GesNetworkSocketListener : IGesNetworkAcceptor
     private readonly CancellationTokenSource _cancel = new();
     private bool _disposed;
 
-    private GesNetworkSocketListener(IPEndPoint endPoint, GesBoundNetwork network, GesNetworkOptions options, GesNetworkTransport transport, string? path)
+    private GesNetworkSocketListener(IPEndPoint endPoint, GesBoundNetwork network, GesNetworkOptions options, GesNetworkTransport transport, string? path, HashSet<string>? origins = null)
     {
         ArgumentNullException.ThrowIfNull(endPoint);
         _network = network ?? throw new ArgumentNullException(nameof(network));
@@ -54,6 +56,7 @@ public sealed partial class GesNetworkSocketListener : IGesNetworkAcceptor
         _ = GesNetworkConnection.CreateServer(network, 0, options);
         _options = options;
         _path = path;
+        _origins = origins;
         if (transport == GesNetworkTransport.Datagram)
         {
             LocalEndPoint = StartDatagrams(endPoint);
@@ -81,19 +84,42 @@ public sealed partial class GesNetworkSocketListener : IGesNetworkAcceptor
     public static GesNetworkSocketListener ListenTcp(IPEndPoint endPoint, GesBoundNetwork network, GesNetworkOptions options) =>
         new(endPoint, network, options, GesNetworkTransport.Stream, null);
 
-    /// <summary>Starts accepting WebSocket clients for server connections of the message transport.</summary>
+    /// <summary>
+    /// Starts accepting WebSocket clients for server connections of the message transport. The upgrade request head
+    /// may be at most 16384 bytes long including its empty line; a longer one receives 400.
+    /// </summary>
     /// <param name="endPoint">The local address and port; port 0 lets the system choose.</param>
     /// <param name="path">The request path clients upgrade on, starting with <c>/</c>; other paths receive 404.</param>
     /// <param name="network">The bound network of every session.</param>
     /// <param name="options">The options of every server connection, using <see cref="GesNetworkTransport.Message"/>.</param>
+    /// <param name="allowedOrigins">
+    /// The origins browsers may upgrade from, such as <c>https://game.example</c>, compared without regard to ASCII
+    /// case; an upgrade without exactly one <c>Origin</c> header naming one of them receives 403 and is closed. Null, the
+    /// default, accepts every origin, as clients outside a browser send none.
+    /// </param>
     /// <returns>The listener. It speaks plain <c>ws</c>; a browser client needs <c>wss</c> through a TLS-terminating proxy.</returns>
-    /// <exception cref="ArgumentException">The path does not start with <c>/</c>, or the options use another transport, name an insecure test key seed or are out of range, or set no server security.</exception>
+    /// <exception cref="ArgumentException">The path does not start with <c>/</c>; the allowed origins are empty or hold an empty origin or one with characters other than visible ASCII; or the options use another transport, name an insecure test key seed or are out of range, or set no server security.</exception>
     /// <exception cref="SocketException">The address cannot be bound.</exception>
-    public static GesNetworkSocketListener ListenWebSocket(IPEndPoint endPoint, string path, GesBoundNetwork network, GesNetworkOptions options)
+    public static GesNetworkSocketListener ListenWebSocket(IPEndPoint endPoint, string path, GesBoundNetwork network, GesNetworkOptions options, IEnumerable<string>? allowedOrigins = null)
     {
         ArgumentNullException.ThrowIfNull(path);
         if (!path.StartsWith('/')) throw new ArgumentException("The path starts with '/'.", nameof(path));
-        return new(endPoint, network, options, GesNetworkTransport.Message, path);
+        return new(endPoint, network, options, GesNetworkTransport.Message, path, Origins(allowedOrigins));
+    }
+
+    // The checked allowlist of origins in ASCII lowercase, or null without one.
+    internal static HashSet<string>? Origins(IEnumerable<string>? allowedOrigins)
+    {
+        if (allowedOrigins == null) return null;
+        var origins = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var origin in allowedOrigins)
+        {
+            if (!VisibleAscii(origin)) throw new ArgumentException("An allowed origin is a nonempty text of visible ASCII characters.", nameof(allowedOrigins));
+            origins.Add(origin.ToLowerInvariant());
+        }
+
+        if (origins.Count == 0) throw new ArgumentException("The allowed origins name at least one origin; pass null to accept every origin.", nameof(allowedOrigins));
+        return origins;
     }
 
     /// <summary>
@@ -223,7 +249,7 @@ public sealed partial class GesNetworkSocketListener : IGesNetworkAcceptor
             timeout.CancelAfter(GesNetworkSocketTimeouts.Upgrade);
             var stream = client.GetStream();
             var request = await ReadRequestAsync(stream, timeout.Token).ConfigureAwait(false);
-            var response = request == null ? Status(400, "Bad Request") : Answer(request, _path!);
+            var response = request == null ? Status(400, "Bad Request") : Answer(request, _path!, _origins);
             await stream.WriteAsync(Encoding.ASCII.GetBytes(response.Text), timeout.Token).ConfigureAwait(false);
             if (!response.Upgrade)
             {
@@ -259,7 +285,7 @@ public sealed partial class GesNetworkSocketListener : IGesNetworkAcceptor
         return null;
     }
 
-    internal static (string Text, bool Upgrade) Answer(string request, string path)
+    internal static (string Text, bool Upgrade) Answer(string request, string path, HashSet<string>? origins = null)
     {
         var lines = request.Split("\r\n");
         var start = lines[0].Split(' ');
@@ -267,7 +293,8 @@ public sealed partial class GesNetworkSocketListener : IGesNetworkAcceptor
         var target = start[1];
         var query = target.IndexOf('?');
         if ((query < 0 ? target : target[..query]) != path) return Status(404, "Not Found");
-        string? upgrade = null, connection = null, version = null, key = null;
+        string? upgrade = null, connection = null, version = null, key = null, origin = null;
+        var originCount = 0;
         foreach (var line in lines.AsSpan(1))
         {
             var colon = line.IndexOf(':');
@@ -278,6 +305,11 @@ public sealed partial class GesNetworkSocketListener : IGesNetworkAcceptor
             else if (name.Equals("Connection", StringComparison.OrdinalIgnoreCase)) connection = value;
             else if (name.Equals("Sec-WebSocket-Version", StringComparison.OrdinalIgnoreCase)) version = value;
             else if (name.Equals("Sec-WebSocket-Key", StringComparison.OrdinalIgnoreCase)) key = value;
+            else if (name.Equals("Origin", StringComparison.OrdinalIgnoreCase))
+            {
+                origin = value;
+                originCount++;
+            }
         }
 
         if (!"websocket".Equals(upgrade, StringComparison.OrdinalIgnoreCase)
@@ -285,10 +317,14 @@ public sealed partial class GesNetworkSocketListener : IGesNetworkAcceptor
             || !connection.Split(',').Any(token => token.Trim().Equals("Upgrade", StringComparison.OrdinalIgnoreCase))
             || key == null)
             return Status(400, "Bad Request");
+        // Only visible ASCII compares, without regard to ASCII case, so no other case folding can match an origin.
+        if (origins != null && (originCount != 1 || !VisibleAscii(origin) || !origins.Contains(origin!.ToLowerInvariant()))) return Status(403, "Forbidden");
         if (version != "13") return ("HTTP/1.1 426 Upgrade Required\r\nSec-WebSocket-Version: 13\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", false);
         var accept = Convert.ToBase64String(SHA1.HashData(Encoding.ASCII.GetBytes(key + WebSocketGuid)));
         return ($"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n", true);
     }
+
+    private static bool VisibleAscii(string? text) => !string.IsNullOrEmpty(text) && text.All(character => character is >= '!' and <= '~');
 
     private static (string Text, bool Upgrade) Status(int code, string reason) =>
         ($"HTTP/1.1 {code} {reason}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", false);

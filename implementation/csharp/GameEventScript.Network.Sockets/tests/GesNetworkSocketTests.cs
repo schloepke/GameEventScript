@@ -527,6 +527,94 @@ public sealed class GesNetworkSocketTests
     }
 
     [TestMethod]
+    public void TheOriginAllowlistRefusesOtherOrigins()
+    {
+        const string request = "GET /game HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+            + "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n";
+        var origins = GesNetworkSocketListener.Origins(["https://Game.example"]);
+        string With(string headers) => request.Replace("Host: x\r\n", "Host: x\r\n" + headers);
+        Assert.IsTrue(GesNetworkSocketListener.Answer(With("Origin: https://game.example\r\n"), "/game", origins).Upgrade);
+        Assert.IsTrue(GesNetworkSocketListener.Answer(With("origin:  HTTPS://Game.Example \r\n"), "/game", origins).Upgrade);
+        StringAssert.StartsWith(GesNetworkSocketListener.Answer(request, "/game", origins).Text, "HTTP/1.1 403 Forbidden\r\n");
+        StringAssert.StartsWith(GesNetworkSocketListener.Answer(With("Origin: https://other.example\r\n"), "/game", origins).Text, "HTTP/1.1 403");
+        StringAssert.StartsWith(GesNetworkSocketListener.Answer(With("Origin: https://game.example:8443\r\n"), "/game", origins).Text, "HTTP/1.1 403");
+        // U+017F folds to `S` in invariant upper case; only ASCII compares without regard to case.
+        StringAssert.StartsWith(GesNetworkSocketListener.Answer(With("Origin: https://game.example\u017f\r\n"), "/game", GesNetworkSocketListener.Origins(["https://game.examples"])).Text, "HTTP/1.1 403");
+        StringAssert.StartsWith(
+            GesNetworkSocketListener.Answer(With("Origin: https://game.example\r\nOrigin: https://game.example\r\n"), "/game", origins).Text, "HTTP/1.1 403");
+        // The path and the request itself are checked first; without an allowlist every origin upgrades.
+        StringAssert.StartsWith(GesNetworkSocketListener.Answer(request, "/other", origins).Text, "HTTP/1.1 404");
+        Assert.IsTrue(GesNetworkSocketListener.Answer(With("Origin: https://other.example\r\n"), "/game").Upgrade);
+    }
+
+    [TestMethod]
+    public async Task AWebSocketListenerChecksTheOriginOfAnUpgrade()
+    {
+        using var listener = GesNetworkSocketListener.ListenWebSocket(Loopback, "/game", Game(), Options(GesNetworkTransport.Message), ["https://game.example"]);
+        var uri = new Uri($"ws://127.0.0.1:{listener.LocalEndPoint.Port}/game");
+        using (var refused = new ClientWebSocket())
+        {
+            refused.Options.SetRequestHeader("Origin", "https://other.example");
+            var failure = await Assert.ThrowsExactlyAsync<WebSocketException>(() => refused.ConnectAsync(uri, CancellationToken.None));
+            StringAssert.Contains(failure.Message, "403");
+        }
+
+        using (var missing = new ClientWebSocket())
+        {
+            var failure = await Assert.ThrowsExactlyAsync<WebSocketException>(() => missing.ConnectAsync(uri, CancellationToken.None));
+            StringAssert.Contains(failure.Message, "403");
+        }
+
+        using var allowed = new ClientWebSocket();
+        allowed.Options.SetRequestHeader("Origin", "https://game.example");
+        using var cancel = new CancellationTokenSource(Limit);
+        await allowed.ConnectAsync(uri, cancel.Token);
+        Assert.AreEqual(WebSocketState.Open, allowed.State);
+    }
+
+    [TestMethod]
+    public void TheAllowedOriginsMustBeVisibleAscii()
+    {
+        var network = Game();
+        var options = Options(GesNetworkTransport.Message);
+        Assert.ThrowsExactly<ArgumentException>(() => GesNetworkSocketListener.ListenWebSocket(Loopback, "/game", network, options, []));
+        Assert.ThrowsExactly<ArgumentException>(() => GesNetworkSocketListener.ListenWebSocket(Loopback, "/game", network, options, [""]));
+        Assert.ThrowsExactly<ArgumentException>(() => GesNetworkSocketListener.ListenWebSocket(Loopback, "/game", network, options, ["https://a.example b"]));
+        Assert.ThrowsExactly<ArgumentException>(() => GesNetworkSocketListener.ListenWebSocket(Loopback, "/game", network, options, ["https://ä.example"]));
+    }
+
+    [TestMethod]
+    public async Task AnUpgradeHeadMayBeSixteenKibibytesLong()
+    {
+        using var listener = GesNetworkSocketListener.ListenWebSocket(Loopback, "/game", Game(), Options(GesNetworkTransport.Message));
+        const string start = "GET /game HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+            + "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nCookie: ";
+        async Task<string> StatusOf(int length)
+        {
+            var head = start + new string('a', length - start.Length - 4) + "\r\n\r\n";
+            Assert.AreEqual(length, head.Length);
+            using var client = new TcpClient();
+            await client.ConnectAsync(IPAddress.Loopback, listener.LocalEndPoint.Port);
+            var stream = client.GetStream();
+            await stream.WriteAsync(Encoding.ASCII.GetBytes(head));
+            var answer = new byte[64];
+            var read = 0;
+            using var cancel = new CancellationTokenSource(Limit);
+            while (read < 12)
+            {
+                var count = await stream.ReadAsync(answer.AsMemory(read), cancel.Token);
+                if (count == 0) break;
+                read += count;
+            }
+
+            return Encoding.ASCII.GetString(answer, 0, read)[..12];
+        }
+
+        Assert.AreEqual("HTTP/1.1 101", await StatusOf(16384));
+        Assert.AreEqual("HTTP/1.1 400", await StatusOf(16385));
+    }
+
+    [TestMethod]
     public async Task TheTransportMustMatch()
     {
         var network = Game();

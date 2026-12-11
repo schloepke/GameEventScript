@@ -125,6 +125,32 @@ final class SocketTests: XCTestCase {
         return channel
     }
 
+    // Sends a request head on a raw TCP socket and returns the first 12 bytes of the answer, its status line's start.
+    private static func status(port: Int, head: String) async throws -> String {
+        let inbox = GesNetworkSocketInbox()
+        let channel = try await ClientBootstrap(group: MultiThreadedEventLoopGroup.singleton)
+            .channelInitializer { channel in
+                channel.eventLoop.makeCompletedFuture { try channel.pipeline.syncOperations.addHandler(RawStreamHandler(inbox: inbox)) }
+            }
+            .connect(host: "127.0.0.1", port: port).get()
+        try await send(channel, Array(head.utf8))
+        var answer: [UInt8] = []
+        var chunks: [ByteBuffer] = []
+        let deadline = now + limit
+        while answer.count < 12 && now < deadline {
+            _ = inbox.take(into: &chunks)
+            for chunk in chunks { answer += chunk.readableBytesView }
+            chunks.removeAll()
+            if answer.count < 12 { usleep(1000) }
+        }
+        try? await channel.close()
+        return String(decoding: answer.prefix(12), as: UTF8.self)
+    }
+
+    private static let upgradeHead =
+        "GET /game HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+        + "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n"
+
     // Opens a UDP socket without a session, for datagrams a session never sends.
     private static func rawDatagram(host: String, port: Int) async throws -> (Channel, GesNetworkSocketInbox) {
         let inbox = GesNetworkSocketInbox()
@@ -631,6 +657,83 @@ final class SocketTests: XCTestCase {
         XCTAssertTrue(GesNetworkSocketUpgrade.answer(request, path: "/other").text.hasPrefix("HTTP/1.1 404"))
     }
 
+    func testTheOriginAllowlistRefusesOtherOrigins() throws {
+        let request = Self.upgradeHead + "\r\n"
+        let origins = try GesNetworkSocketUpgrade.origins(["https://Game.example"])
+
+        func with(_ headers: String) -> String { request.replacingAll("Host: x\r\n", "Host: x\r\n" + headers) }
+
+        XCTAssertTrue(GesNetworkSocketUpgrade.answer(with("Origin: https://game.example\r\n"), path: "/game", origins: origins).upgrade)
+        XCTAssertTrue(GesNetworkSocketUpgrade.answer(with("origin:  HTTPS://Game.Example \r\n"), path: "/game", origins: origins).upgrade)
+        XCTAssertTrue(GesNetworkSocketUpgrade.answer(request, path: "/game", origins: origins).text.hasPrefix("HTTP/1.1 403 Forbidden\r\n"))
+        XCTAssertTrue(GesNetworkSocketUpgrade.answer(with("Origin: https://other.example\r\n"), path: "/game", origins: origins).text.hasPrefix("HTTP/1.1 403"))
+        XCTAssertTrue(GesNetworkSocketUpgrade.answer(with("Origin: https://game.example:8443\r\n"), path: "/game", origins: origins).text.hasPrefix("HTTP/1.1 403"))
+        let twice = with("Origin: https://game.example\r\nOrigin: https://game.example\r\n")
+        XCTAssertTrue(GesNetworkSocketUpgrade.answer(twice, path: "/game", origins: origins).text.hasPrefix("HTTP/1.1 403"))
+        // U+212A KELVIN SIGN lowercases to `k` in Unicode; only ASCII compares without regard to case.
+        let kelvin = try GesNetworkSocketUpgrade.origins(["https://k.example"])
+        XCTAssertTrue(GesNetworkSocketUpgrade.answer(with("Origin: https://\u{212A}.example\r\n"), path: "/game", origins: kelvin).text.hasPrefix("HTTP/1.1 403"))
+        // The path and the request itself are checked first; without an allowlist every origin upgrades.
+        XCTAssertTrue(GesNetworkSocketUpgrade.answer(request, path: "/other", origins: origins).text.hasPrefix("HTTP/1.1 404"))
+        XCTAssertTrue(GesNetworkSocketUpgrade.answer(with("Origin: https://other.example\r\n"), path: "/game").upgrade)
+    }
+
+    func testAWebSocketListenerChecksTheOriginOfAnUpgrade() async throws {
+        let network = try Self.game()
+        let listener = try await GesNetworkSocketListener.listenWebSocket(
+            host: "127.0.0.1",
+            port: 0,
+            path: "/game",
+            network: network,
+            options: Self.options(.message),
+            allowedOrigins: ["https://game.example"]
+        )
+        let port = listener.localEndPoint.port!
+        let other = try await Self.status(port: port, head: Self.upgradeHead + "Origin: https://other.example\r\n\r\n")
+        XCTAssertEqual(other, "HTTP/1.1 403")
+        let allowed = try await Self.status(port: port, head: Self.upgradeHead + "Origin: https://game.example\r\n\r\n")
+        XCTAssertEqual(allowed, "HTTP/1.1 101")
+        // The Swift client sends no Origin, as clients outside a browser do.
+        let connection = try GesNetworkConnection.makeClient(network: network, token: Self.token, now: Self.now, options: Self.options(.message))
+        do {
+            _ = try await GesNetworkSocketSession.connectWebSocket(url: "ws://127.0.0.1:\(port)/game", connection: connection)
+            XCTFail("The upgrade succeeded.")
+        } catch let error as GesNetworkSocketError {
+            XCTAssertTrue(error.message.contains("403"), error.message)
+        }
+        listener.close()
+    }
+
+    func testTheAllowedOriginsMustBeVisibleAscii() async throws {
+        let network = try Self.game()
+        for origins in [[], [""], ["https://a.example b"], ["https://ä.example"]] as [[String]] {
+            await assertInvalidArgument {
+                _ = try await GesNetworkSocketListener.listenWebSocket(
+                    host: "127.0.0.1",
+                    port: 0,
+                    path: "/game",
+                    network: network,
+                    options: Self.options(.message),
+                    allowedOrigins: origins
+                )
+            }
+        }
+    }
+
+    func testAnUpgradeHeadMayBeSixteenKibibytesLong() async throws {
+        let listener = try await GesNetworkSocketListener.listenWebSocket(host: "127.0.0.1", port: 0, path: "/game", network: Self.game(), options: Self.options(.message))
+        let start = Self.upgradeHead + "Cookie: "
+
+        func head(_ length: Int) -> String { start + String(repeating: "a", count: length - start.utf8.count - 4) + "\r\n\r\n" }
+
+        XCTAssertEqual(head(16384).utf8.count, 16384)
+        let longest = try await Self.status(port: listener.localEndPoint.port!, head: head(16384))
+        XCTAssertEqual(longest, "HTTP/1.1 101")
+        let longer = try await Self.status(port: listener.localEndPoint.port!, head: head(16385))
+        XCTAssertEqual(longer, "HTTP/1.1 400")
+        listener.close()
+    }
+
     func testTheHashesMatchTheirStandards() {
         XCTAssertEqual(GesNetworkSocketUpgrade.base64(GesNetworkSocketUpgrade.sha1(Array("abc".utf8))), "qZk+NkcGgWq6PiVxeFDCbJzQ2J0=")
         XCTAssertEqual(GesNetworkSocketUpgrade.base64(GesNetworkSocketUpgrade.sha1([])), "2jmj7l5rSw0yVb/vlWAYkK/YBwk=")
@@ -690,6 +793,16 @@ private final class RawDatagramHandler: ChannelInboundHandler {
     init(inbox: GesNetworkSocketInbox) { self.inbox = inbox }
 
     func channelRead(context: ChannelHandlerContext, data: NIOAny) { inbox.push(Self.unwrapInboundIn(data).data) }
+}
+
+private final class RawStreamHandler: ChannelInboundHandler {
+    typealias InboundIn = ByteBuffer
+
+    private let inbox: GesNetworkSocketInbox
+
+    init(inbox: GesNetworkSocketInbox) { self.inbox = inbox }
+
+    func channelRead(context: ChannelHandlerContext, data: NIOAny) { inbox.push(Self.unwrapInboundIn(data)) }
 }
 
 extension String {

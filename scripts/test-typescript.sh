@@ -4,13 +4,15 @@
 #
 # Builds and verifies the TypeScript port: installs the pinned dev dependencies (`npm ci`, or the existing
 # node_modules unless --ci), checks the generated unit table, compiles with `tsc -b` below artifacts/typescript, runs
-# the node:test unit tests and runs the shared valueApi, messageApi and networkApi corpus with the Node adapter.
+# the node:test unit tests, stages the npm packages without publishing (scripts/stage-typescript-packages.py) and runs the
+# shared valueApi, messageApi and networkApi corpus with the Node adapter.
 # The networkApi replay needs .NET 10: the C# fixture exporter records the server side of each case below
 # artifacts/typescript/network-fixtures (scripts/prepare-network-fixtures.py selects the cases). A runner exit of 3
 # passes only when every case that did not pass is a skip for an optional capability the client deliberately lacks
 # (literal-parsing, external-values, network-datagram, network-encryption, network-client-stores). A static store test
-# reads the checked-in store export with generated models. Finally it reports the min+gzip sizes of the runtime bundle, of
-# runtime and network client bundled together, and of runtime and the static store.
+# reads the checked-in store export with generated models. Finally it measures the min+gzip sizes of the runtime bundle, of
+# runtime and network client bundled together, and of runtime and the static store, and fails when the runtime exceeds
+# 28,672 bytes (28 KiB) or runtime and network client exceed 51,200 bytes (50 KiB).
 set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
@@ -31,10 +33,14 @@ fi
 
 python3 "$root/scripts/generate-typescript-units.py" --check
 npx --no-install tsc -b
-# The compiled output lies outside the workspace; mark it as ES modules for Node.
-printf '{"type":"module"}\n' > "$output/package.json"
+# The compiled output lies outside the workspace; mark it as ES modules for Node and resolve the package names.
+node scripts/link-output.mjs
 
 node --test "$output"/packages/runtime/tests/*.test.js "$output"/packages/network/tests/*.test.js
+
+# Stage the two npm packages (version, contents of `npm pack --dry-run`, imports, a consumer by package name); never
+# publishes.
+python3 "$root/scripts/stage-typescript-packages.py"
 
 # The static store with generated models reads the export of conformance/fixtures/StoreExport, which
 # compare-store-export.py keeps current. Generated code imports the package names, so this test has its own tsconfig that
@@ -86,10 +92,28 @@ EOF
     esac
 done
 
+# Size budgets in bytes min+gzip (gzip -9): the runtime alone, and runtime with the network client, which a browser
+# game loads. Exceeding one fails; each report shows the remaining headroom.
+runtime_budget=28672
+client_budget=51200
+measure() {
+    # measure <label> <bundle> [budget]
+    minified=$(wc -c < "$2" | tr -d ' ')
+    gzipped=$(gzip -9 -c "$2" | wc -c | tr -d ' ')
+    if [ -z "${3:-}" ]; then
+        echo "$1: $minified bytes minified, $gzipped bytes min+gzip"
+    elif [ "$gzipped" -gt "$3" ]; then
+        echo "$1: $minified bytes minified, $gzipped bytes min+gzip exceeds the budget of $3 bytes by $((gzipped - $3))" >&2
+        exit 1
+    else
+        echo "$1: $minified bytes minified, $gzipped bytes min+gzip (budget $3, headroom $(($3 - gzipped)))"
+    fi
+}
+
 bundle="$output/bundle/runtime.min.js"
 "$workspace/node_modules/.bin/esbuild" "$workspace/packages/runtime/src/index.ts" --bundle --minify --format=esm \
     --target=es2022 --log-level=warning --outfile="$bundle"
-echo "Runtime bundle: $(wc -c < "$bundle" | tr -d ' ') bytes minified, $(gzip -9 -c "$bundle" | wc -c | tr -d ' ') bytes min+gzip"
+measure "Runtime bundle" "$bundle" "$runtime_budget"
 # The network package re-exports nothing of the runtime; bundling both entry points through one module measures them
 # together, with the runtime code they share counted once. The network client is the network index without the static
 # store, which a client that imports only the connection tree-shakes away; the static store is measured on its own.
@@ -100,10 +124,10 @@ printf 'export * from "%s";\nexport * from "%s";\n' "$workspace/packages/runtime
 bundle="$output/bundle/runtime-network.min.js"
 "$workspace/node_modules/.bin/esbuild" "$combined" --bundle --minify --format=esm \
     --target=es2022 --log-level=warning --outfile="$bundle"
-echo "Runtime and network bundle: $(wc -c < "$bundle" | tr -d ' ') bytes minified, $(gzip -9 -c "$bundle" | wc -c | tr -d ' ') bytes min+gzip"
+measure "Runtime and network bundle" "$bundle" "$client_budget"
 static="$output/bundle/runtime-static-store.ts"
 printf 'export * from "%s";\nexport { GesStaticStore, GesStoreError } from "%s";\n' "$workspace/packages/runtime/src/index.js" "$workspace/packages/network/src/index.js" > "$static"
 bundle="$output/bundle/runtime-static-store.min.js"
 "$workspace/node_modules/.bin/esbuild" "$static" --bundle --minify --format=esm \
     --target=es2022 --log-level=warning --outfile="$bundle"
-echo "Runtime and static store bundle: $(wc -c < "$bundle" | tr -d ' ') bytes minified, $(gzip -9 -c "$bundle" | wc -c | tr -d ' ') bytes min+gzip"
+measure "Runtime and static store bundle" "$bundle"

@@ -808,6 +808,12 @@ data packet, which a side sends at the latest after the acknowledgement delay. A
 that has sent nothing for the keepalive interval sends a data packet without frames, the
 keepalive.
 
+The keepalive also keeps intermediaries open. A reverse proxy, load balancer or NAT that
+closes an idle TCP or WebSocket connection after a time of its own ends the session
+unless packets pass more often: keep the keepalive interval of both sides below the
+shortest idle timeout on the path, for example 1 s, the default, against a proxy's
+typical 60 s. *Since: Unreleased.*
+
 The round-trip time is measured when an acknowledgement names a newer sequence than
 before and that packet asked for acknowledgement and is one of the last 256 data packets
 the side sent: the sample is the time since that packet was sent. It includes the peer's acknowledgement delay. The first sample sets the
@@ -1502,6 +1508,21 @@ WebSocket upgrade. Accepting pauses while it holds them all; a validated UDP `he
 beyond them is dropped, and the client sends it again. One IP address holds at most 8 of
 these clients: the listener closes its further TCP and WebSocket sockets and drops its
 further UDP `hello` packets. A client the host takes frees its place.
+
+The WebSocket listener reads a request head of at most 16384 bytes including its empty
+line; a longer head is answered 400 and closed. A request on another path is answered
+404, a malformed upgrade request 400 and a WebSocket version other than 13 is answered 426.
+*Since: Unreleased* — 16384 bytes, formerly 8192.
+
+A WebSocket listener may be given an allowlist of origins, such as
+`https://game.example`, compared without regard to ASCII case. With one, an upgrade
+request that does not carry exactly one `Origin` header naming one of them, in visible
+ASCII, is answered 403 and closed; the path and the request itself are checked first. A
+browser sends the page's origin, so the allowlist keeps pages of other sites from
+opening sessions with a visitor's cookies or network position; clients outside a browser
+send none, so a listener for them has no allowlist, the default. An empty allowlist, or an
+origin that is empty or holds other characters than visible ASCII, is an invalid
+argument. *Since: Unreleased* — origin allowlist.
 
 A socket session hands its socket about 256 KiB of packets that are not yet written and
 then stops. Further packets wait in the connection, so a peer that reads slowly fills the

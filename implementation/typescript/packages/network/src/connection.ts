@@ -5,7 +5,7 @@
 // GesNetworkConnection without its server, datagram and encryption parts; its stores live in stores.ts. The connection is a synchronous state
 // machine: received packets go in with `receive`, packets to send come out of `transmit`, and events wait in its queue.
 
-import { GesApiError, GesSchemaDelta, GesWireError, type GesBoundSchema, type GesHandle } from "../../runtime/src/index.js";
+import { GesApiError, GesSchemaDelta, GesWireError, type GesBoundSchema, type GesHandle } from "@gameeventscript/runtime";
 import type { GesBoundNetwork } from "./bound-network.js";
 import { sha256 } from "./sha256.js";
 import { GesNetworkDeflater, GesNetworkInflater } from "./deflate.js";

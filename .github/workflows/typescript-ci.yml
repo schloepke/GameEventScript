@@ -1,0 +1,80 @@
+# Copyright 2026 Stephan Schlöpke
+# SPDX-License-Identifier: Apache-2.0
+
+name: TypeScript CI
+
+# The TypeScript client, its packages and gates (scripts/test-typescript.sh). The networkApi replay records its server
+# with the C# fixture exporter, so the C# projects it builds and the shared corpus select this workflow too.
+on:
+  push:
+    branches:
+      - main
+    paths: &typescript-paths
+      - implementation/typescript/**
+      - implementation/csharp/GameEventScript.Syntax/**
+      - implementation/csharp/GameEventScript.Runtime/**
+      - implementation/csharp/GameEventScript.Network/**
+      - implementation/csharp/GameEventScript.Conformance/**
+      - conformance/**
+      - scripts/test-typescript.sh
+      - scripts/stage-typescript-packages.py
+      - scripts/prepare-network-fixtures.py
+      - scripts/generate-typescript-units.py
+      - Directory.Build.props
+      - global.json
+      - LICENSE
+      - .github/workflows/typescript-ci.yml
+  pull_request:
+    paths: *typescript-paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer revision supersedes older verification of the same branch/PR.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: verify (Node.js ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['20', '22']
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: implementation/typescript/package-lock.json
+
+      # The C# fixture exporter of the networkApi replay targets .NET 10.
+      - name: Install pinned .NET SDK
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          dotnet-version: 10.0.404
+
+      # npm ci, unit tests, npm package staging without publication, the shared corpus and the size budgets.
+      - name: Build and verify the TypeScript port
+        run: sh scripts/test-typescript.sh --ci
+
+      - name: Upload TypeScript reports
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: typescript-reports-node${{ matrix.node }}
+          path: |
+            artifacts/typescript/conformance/
+            artifacts/typescript/bundle/*.min.js
+          if-no-files-found: ignore
+          retention-days: 14

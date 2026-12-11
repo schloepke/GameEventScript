@@ -18,7 +18,7 @@ import {
     GesWireRules,
     type GesLayoutHandleKey,
     type GesLayoutHandleType,
-} from "../../runtime/src/index.js";
+} from "@gameeventscript/runtime";
 import type { GesNetworkStore } from "./bound-network.js";
 import { maximumReliable } from "./buffers.js";
 import { sha256 } from "./sha256.js";

@@ -1,15 +1,45 @@
 {
   "name": "@gameeventscript/network",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "GameEventScript network client over WebSocket and other message transports for browser and Node clients.",
+  "keywords": [
+    "gameeventscript",
+    "ges",
+    "game",
+    "network",
+    "websocket",
+    "client"
+  ],
+  "author": "Stephan Schlöpke",
   "license": "Apache-2.0",
+  "homepage": "https://gameeventscript.org",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/schloepke/GameEventScript.git",
+    "directory": "implementation/typescript/packages/network"
+  },
+  "bugs": {
+    "url": "https://github.com/schloepke/GameEventScript/issues"
+  },
   "type": "module",
   "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist/**/*.js",
+    "dist/**/*.d.ts"
+  ],
   "engines": {
     "node": ">=20"
   },
   "dependencies": {
-    "@gameeventscript/runtime": "0.0.0"
+    "@gameeventscript/runtime": "0.1.0"
   }
 }

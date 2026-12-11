@@ -10,25 +10,38 @@ the C# DLL and is not a separate language implementation; its arrow does not
 claim that Unity integration testing has already been completed. The Swift column uses strict native compilation and execution results; separate
 Runtime checks also verify interoperability with C# compiler output.
 
-| Class | Capability | C#/.NET reference | Unity via C# DLL | Swift | Kotlin | Go | Rust | C++ |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Core | `compiler` | ✅ | ↪ | ✅ | ○ | ○ | ○ | ○ |
-| Core | `program-binary` | ✅ | ↪ | ✅ | ○ | ○ | ○ | ○ |
-| Core | `host` | ✅ | ↪ | ✅ | ○ | ○ | ○ | ○ |
-| Core | `vm` | ✅ | ↪ | ✅ | ○ | ○ | ○ | ○ |
-| Core | `message-api` | ✅ | ↪ | ✅ | ○ | ○ | ○ | ○ |
-| Core | `value-api` | ✅ | ↪ | ✅ | ○ | ○ | ○ | ○ |
-| Core | `external-types` | ✅ | ↪ | ✅ | ○ | ○ | ○ | ○ |
-| Core | `native-handlers` | ✅ | ↪ | ✅ | ○ | ○ | ○ | ○ |
-| Core | `publish-sink` | ✅ | ↪ | ✅ | ○ | ○ | ○ | ○ |
-| Core | `observer` | ✅ | ↪ | ✅ | ○ | ○ | ○ | ○ |
-| Optional | `performance` | ✅ | ↪ | ✅ | ○ | ○ | ○ | ○ |
-| Optional | `bytecode-snapshot` | ✅ | ↪ | ✅ | ○ | ○ | ○ | ○ |
-| Optional | `literal-parsing` | ✅ | ↪ | ✅ | ○ | ○ | ○ | ○ |
-| Optional | `external-values` | ✅ | ↪ | ✅ | ○ | ○ | ○ | ○ |
-| Optional | `network-datagram` | ✅ | ↪ | ✅ | ○ | ○ | ○ | ○ |
-| Optional | `network-encryption` | ✅ | ↪ | ✅ | ○ | ○ | ○ | ○ |
-| Optional | `network-client-stores` | ✅ | ↪ | ✅ | ○ | ○ | ○ | ○ |
+| Class | Capability | C#/.NET reference | Unity via C# DLL | Swift | TypeScript client | Kotlin | Go | Rust | C++ |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Core | `compiler` | ✅ | ↪ | ✅ | — | ○ | ○ | ○ | ○ |
+| Core | `program-binary` | ✅ | ↪ | ✅ | — | ○ | ○ | ○ | ○ |
+| Core | `host` | ✅ | ↪ | ✅ | — | ○ | ○ | ○ | ○ |
+| Core | `vm` | ✅ | ↪ | ✅ | — | ○ | ○ | ○ | ○ |
+| Core | `message-api` | ✅ | ↪ | ✅ | ✅ | ○ | ○ | ○ | ○ |
+| Core | `value-api` | ✅ | ↪ | ✅ | ✅ | ○ | ○ | ○ | ○ |
+| Core | `document-api` | ✅ | ↪ | ✅ | — | ○ | ○ | ○ | ○ |
+| Core | `schema-api` | ✅ | ↪ | ✅ | — | ○ | ○ | ○ | ○ |
+| Core | `network-api` | ✅ | ↪ | ✅ | ✅ | ○ | ○ | ○ | ○ |
+| Core | `external-types` | ✅ | ↪ | ✅ | — | ○ | ○ | ○ | ○ |
+| Core | `native-handlers` | ✅ | ↪ | ✅ | — | ○ | ○ | ○ | ○ |
+| Core | `publish-sink` | ✅ | ↪ | ✅ | — | ○ | ○ | ○ | ○ |
+| Core | `observer` | ✅ | ↪ | ✅ | — | ○ | ○ | ○ | ○ |
+| Optional | `performance` | ✅ | ↪ | ✅ | — | ○ | ○ | ○ | ○ |
+| Optional | `bytecode-snapshot` | ✅ | ↪ | ✅ | — | ○ | ○ | ○ | ○ |
+| Optional | `literal-parsing` | ✅ | ↪ | ✅ | — | ○ | ○ | ○ | ○ |
+| Optional | `external-values` | ✅ | ↪ | ✅ | — | ○ | ○ | ○ | ○ |
+| Optional | `network-datagram` | ✅ | ↪ | ✅ | — | ○ | ○ | ○ | ○ |
+| Optional | `network-encryption` | ✅ | ↪ | ✅ | — | ○ | ○ | ○ | ○ |
+| Optional | `network-client-stores` | ✅ | ↪ | ✅ | — | ○ | ○ | ○ | ○ |
+
+The TypeScript column is the client subset in `implementation/typescript`: a dash
+marks a capability outside it, which its adapter does not advertise, so the runner
+selects none of its cases. It advertises `value-api`, `message-api` and `network-api`
+and omits the optional capabilities its client deliberately lacks. Verified on
+2026-12-11 (Node.js 26, macOS arm64) with `scripts/test-typescript.sh`: `valueApi` 78
+cases, 30 passed and 48 skipped for `literal-parsing` (34) and `external-values` (14);
+`messageApi` 154 passed; `networkApi` 157 cases against a server recorded from C#, 133
+passed and 24 skipped for `network-datagram` (13), `network-encryption` (13) and
+`network-client-stores` (2). No case failed or ended with an error.
 
 Required Core support may never be represented by a skipped case. A port may
 omit an optional capability during development, but it must then advertise that

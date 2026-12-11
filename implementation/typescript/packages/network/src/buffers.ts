@@ -3,7 +3,7 @@
 
 // The send and receive buffers of a stream or message connection, as C# GesNetworkBuffers without its datagram parts.
 
-import type { GesBoundSchema } from "../../runtime/src/index.js";
+import type { GesBoundSchema } from "@gameeventscript/runtime";
 
 /** @internal The most reliable messages that wait to be sent. */
 export const maximumReliable = 65536;

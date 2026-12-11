@@ -42,6 +42,18 @@ Homebrew and local installers remain available. See [standalone CLI downloads](T
 installation and release verification. Deferred distribution work is tracked in
 [BACKLOG.md](../../../BACKLOG.md).
 
+> **Since: Unreleased** — npm packages, prepared, not published
+
+The TypeScript client packages `@gameeventscript/runtime` and `@gameeventscript/network`
+([TypeScript client](../../../implementation/typescript/README.md)) carry their npm metadata at the
+shared release version, which `scripts/stage-typescript-packages.py` requires to equal the C# projects'
+`<Version>`; the network package depends on the runtime of exactly that version. Their manifests stay
+`private`, and no workflow publishes them: npm publication comes with the next release workflow, which
+will update the versions with the other packages and publish both after the NuGet and SwiftPM gates.
+Until then `scripts/test-typescript.sh` stages both below `artifacts/typescript/npm`, checks the file
+list of `npm pack --dry-run` (package.json, README, LICENSE and the compiled `dist` modules with type
+declarations, nothing else) and imports them by name from a disposable consumer.
+
 ## Version policy
 
 GES uses `MAJOR.MINOR.PATCH` release numbers. This section owns the release

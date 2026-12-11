@@ -425,7 +425,11 @@ let connector = try GesNetworkSocketConnector.webSocket("wss://game.example.com/
 let options = GesNetworkOptions.message(client: try .pinned(serverPublicKey))
 ```
 
-The listener speaks plain `ws`; for `wss`, put a TLS-terminating proxy in front of it.
+The listener speaks plain `ws`; for `wss`, put a TLS-terminating proxy in front of it. Keep the
+keepalive interval (1 s by default) below the proxy's idle timeout, or the proxy closes quiet sessions.
+A listener that serves browser pages only can name their origins, so pages of other sites cannot open
+sessions: pass `allowedOrigins: ["https://game.example.com"]` (C# as the last argument of
+`ListenWebSocket`), and an upgrade from any other origin, or without one, receives 403.
 
 **UDP.** A UDP session never waits for a lost packet before delivering newer ones, which suits fast
 games:

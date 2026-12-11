@@ -9,6 +9,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.dont_write_bytecode = True
 
@@ -240,6 +241,52 @@ class PortNameTests(unittest.TestCase):
         baseline.write_text("only\tcsharp\tRuntime\n", encoding="utf-8")
         with self.assertRaises(RuntimeError):
             port_names.read_baseline(baseline)
+
+    def typescript(self, package, text):
+        self.workspace.write(dict(port_names.TYPESCRIPT_PACKAGES)[package], text)
+
+    def test_typescript_exports_match_csharp_types(self):
+        self.workspace.csharp("Runtime", "Api.cs", "namespace GameEventScript.Api;\n\npublic interface IGesClock { }\n"
+                              "public sealed class GesWireException : System.Exception { }\npublic sealed class GameEventScriptMessage { }\n")
+        self.workspace.csharp("Network", "End.cs", "namespace GameEventScript.Network;\n\npublic sealed class GesNetworkClientEnd { }\n")
+        self.workspace.swift("Runtime", "Api.swift", "public protocol GesClock {}\npublic struct GesWireError: Error {}\n"
+                             "public final class GameEventScriptMessage {}\n")
+        self.workspace.swift("Network", "End.swift", "public final class GesNetworkClientEnd {}\n")
+        self.typescript("runtime", "// export { Hidden } from \"./hidden.js\";\n"
+                        "export { GameEventScriptMessage, type GesClock } from \"./a.js\";\n"
+                        "export type { GesWireError as GesWireError } from \"./b.js\";\n")
+        # The network package may name types of any C# module, as its store types live in the C# Runtime.
+        self.typescript("network", "export {\n    GesNetworkClientEnd,\n    GesClock,\n} from \"./c.js\";\n")
+        with mock.patch.dict(port_names.TYPESCRIPT_ONLY, clear=True):
+            self.assertEqual(set(), self.workspace.findings())
+
+    def test_typescript_rules_and_allowlist(self):
+        self.typescript("runtime", "export { GesOnlyScript, Helper, GesJSONCodec, GesListed } from \"./a.js\";\n")
+        self.typescript("network", "export * from \"./b.js\";\n")
+        listed = {("runtime", "GesListed"): "control", ("runtime", "GesGone"): "control", ("network", "GesNothing"): "control"}
+        with mock.patch.dict(port_names.TYPESCRIPT_ONLY, listed, clear=True):
+            findings = {f for f in self.workspace.findings() if f[1] == "typescript"}
+        self.assertEqual({
+            ("only", "typescript", "runtime", "GesOnlyScript"),
+            ("only", "typescript", "runtime", "Helper"),
+            ("prefix", "typescript", "runtime", "Helper"),
+            ("only", "typescript", "runtime", "GesJSONCodec"),
+            ("abbreviation", "typescript", "runtime", "GesJSONCodec"),
+            ("allowlist", "typescript", "runtime", "GesGone"),
+            ("allowlist", "typescript", "network", "GesNothing"),
+            ("export-star", "typescript", "network", dict(port_names.TYPESCRIPT_PACKAGES)["network"]),
+        }, findings)
+
+    def test_typescript_allowlist_entry_matching_csharp_is_stale(self):
+        self.workspace.csharp("Runtime", "Value.cs", "namespace GameEventScript.Runtime;\n\ninternal struct GesListed { }\n")
+        self.workspace.swift("Runtime", "Value.swift", "struct GesListed {}\n")
+        self.typescript("runtime", "export { GesListed } from \"./a.js\";\n")
+        with mock.patch.dict(port_names.TYPESCRIPT_ONLY, {("runtime", "GesListed"): "control"}, clear=True):
+            self.assertEqual({("allowlist", "typescript", "runtime", "GesListed")}, self.workspace.findings())
+
+    def test_repository_typescript_entry_points_exist(self):
+        for _, entry in port_names.TYPESCRIPT_PACKAGES:
+            self.assertTrue((port_names.ROOT / entry).is_file(), entry)
 
     def test_repository_baseline_matches_sources(self):
         self.assertEqual(([], []), port_names.verify(port_names.ROOT, port_names.BASELINE))

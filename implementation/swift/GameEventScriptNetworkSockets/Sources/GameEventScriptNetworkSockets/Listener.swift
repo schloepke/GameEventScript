@@ -61,22 +61,35 @@
         ///   set no server security; a SwiftNIO error when the
         ///   address cannot be bound.
         public static func listenTcp(host: String, port: Int, network: GesBoundNetwork, options: GesNetworkOptions) async throws -> sending GesNetworkSocketListener {
-            try await listen(host: host, port: port, path: nil, network: network, options: options)
+            try await listen(host: host, port: port, path: nil, origins: nil, network: network, options: options)
         }
 
-        /// Starts accepting WebSocket clients for server connections of the message transport.
+        /// Starts accepting WebSocket clients for server connections of the message transport. The upgrade request head may
+        /// be at most 16384 bytes long including its empty line; a longer one receives 400.
         /// - Parameters:
         ///   - host: The local address, such as `127.0.0.1` or `::`.
         ///   - port: The local port; 0 lets the system choose.
         ///   - path: The request path clients upgrade on, starting with `/`; other paths receive 404.
         ///   - network: The bound network of every session.
         ///   - options: The options of every server connection, using `.message`.
+        ///   - allowedOrigins: The origins browsers may upgrade from, such as `https://game.example`, compared without regard
+        ///     to ASCII case; an upgrade without exactly one `Origin` header naming one of them receives 403 and is closed.
+        ///     `nil`, the default, accepts every origin, as clients outside a browser send none.
         /// - Returns: The listener. It speaks plain `ws`; a browser client needs `wss` through a TLS-terminating proxy.
-        /// - Throws: `GesApiError.invalidArgument` when the path does not start with `/`, or the options use another
-        ///   transport, name an insecure test key seed or are out of range, or set no server security; a SwiftNIO error when the address cannot be bound.
-        public static func listenWebSocket(host: String, port: Int, path: String, network: GesBoundNetwork, options: GesNetworkOptions) async throws -> sending GesNetworkSocketListener {
+        /// - Throws: `GesApiError.invalidArgument` when the path does not start with `/`; the allowed origins are empty or hold
+        ///   an empty origin or one with characters other than visible ASCII; or the options use another transport, name an
+        ///   insecure test key seed or are out of range, or set no server security; a SwiftNIO error when the address cannot be bound.
+        public static func listenWebSocket(
+            host: String,
+            port: Int,
+            path: String,
+            network: GesBoundNetwork,
+            options: GesNetworkOptions,
+            allowedOrigins: [String]? = nil
+        ) async throws -> sending GesNetworkSocketListener {
             if !path.hasPrefix("/") { throw GesApiError.invalidArgument("The path starts with '/'.") }
-            return try await listen(host: host, port: port, path: path, network: network, options: options)
+            let origins = try GesNetworkSocketUpgrade.origins(allowedOrigins)
+            return try await listen(host: host, port: port, path: path, origins: origins, network: network, options: options)
         }
 
         // The options of every server connection with the given transport, checked by creating a connection, so a
@@ -87,7 +100,14 @@
             return (resolved, try GesNetworkConnection.makeServer(network: network, now: 0, options: resolved).maxPacketBytes)
         }
 
-        private static func listen(host: String, port: Int, path: String?, network: GesBoundNetwork, options: GesNetworkOptions) async throws -> sending GesNetworkSocketListener {
+        private static func listen(
+            host: String,
+            port: Int,
+            path: String?,
+            origins: Set<String>?,
+            network: GesBoundNetwork,
+            options: GesNetworkOptions
+        ) async throws -> sending GesNetworkSocketListener {
             let (resolved, limit) = try resolve(options, path == nil ? .stream : .message, network)
             let queue = GesNetworkSocketQueue()
             let channel = try await ServerBootstrap(group: MultiThreadedEventLoopGroup.singleton)
@@ -104,7 +124,7 @@
                         let address = child.remoteAddress?.ipAddress
                         if let path {
                             if !queue.beginUpgrade(address) { throw GesNetworkSocketQueue.Refused() }
-                            try child.pipeline.syncOperations.addHandler(GesNetworkSocketServerUpgradeHandler(path: path, limit: limit, address: address, queue: queue))
+                            try child.pipeline.syncOperations.addHandler(GesNetworkSocketServerUpgradeHandler(path: path, origins: origins, limit: limit, address: address, queue: queue))
                         } else {
                             if !queue.enter(address) { throw GesNetworkSocketQueue.Refused() }
                             let inbox = GesNetworkSocketInbox(signal: queue.signal)

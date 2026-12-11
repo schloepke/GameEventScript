@@ -97,6 +97,10 @@ here.
   - benchmarks with 64 subscribers, a World of about 33 KB and deltas of about 100 bytes.
   - models for network routes whose root is a message or message set: `--models` generates typed ends over wire
     types only; a model end would convert each event's wire value into the model.
+  - trusted proxies for the socket listeners: behind a reverse proxy every client has the proxy's address, so the
+    per-address limits (specs/Network.md#api) count all clients as one. A configured list of trusted proxy addresses
+    would take the client address from `Forwarded`/`X-Forwarded-For` (WebSocket) or the PROXY protocol (TCP) only on
+    their connections. Deferred until a public deployment behind a proxy needs it.
 - Extend packed schemas (specs/Schemas.md#packed-schemas): `optional` fields as a presence bit, spatial fields with
   fixed axes, computed fields over the word, and a block copy of a List of packed records between the bit reader or
   writer and an array of words when the bit position is byte-aligned, which needs new public bit-primitive API. Also a
@@ -159,12 +163,6 @@ here.
   preserve the independently measured zero-allocation dispatch contract.
 - Implement Go and Rust as additional planned language ports, preserving the
   same portable Core, `.gesb` format, and shared Markdown Conformance contracts.
-- Add TypeScript/JavaScript as a target language of schema code generation
-  (`ges schema generate --language typescript`): wire records and models with the
-  same layout, byte-identical encoding and goldens as C# and Swift, checked by
-  `compare-schema-generation.py` and compiled by `test-generated-schemas.py`.
-  JavaScript numbers are binary64, so Int64 fields need `bigint` or a checked
-  safe-integer range.
 - Consider a GES-to-JavaScript transpiler that turns a Program into a
   JavaScript module with a small runtime for host, queue and values, verified
   against the shared Markdown Conformance; it must keep the VM's deterministic

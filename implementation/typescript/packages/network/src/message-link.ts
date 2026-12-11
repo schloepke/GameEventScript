@@ -4,7 +4,7 @@
 // The message transport (specs/Network.md#transports): one packet per transport message. The connector drives any
 // injectable GesNetworkMessageTransport, such as a WebSocket or an in-memory pair.
 
-import { GesApiError } from "../../runtime/src/index.js";
+import { GesApiError } from "@gameeventscript/runtime";
 import type { GesNetworkConnection } from "./connection.js";
 import type { GesNetworkConnector, GesNetworkLink } from "./end.js";
 

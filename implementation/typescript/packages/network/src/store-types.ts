@@ -4,7 +4,7 @@
 // The public vocabulary of stores on the client (specs/Network.md#stores): entries, updates, subscription targets,
 // change operations and the store source a view reads, as the C# and Swift types of the same concepts.
 
-import { GesApiError, GesHandle, type GesValue } from "../../runtime/src/index.js";
+import { GesApiError, GesHandle, type GesValue } from "@gameeventscript/runtime";
 
 /**
  * One object of a store as the client holds it: its handle, its view state as a Record and as its full record, its

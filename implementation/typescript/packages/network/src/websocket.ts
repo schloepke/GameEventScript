@@ -3,7 +3,7 @@
 
 // The message transport over a WebSocket (specs/Network.md#websocket): one binary message per packet, no subprotocol.
 
-import { GesApiError } from "../../runtime/src/index.js";
+import { GesApiError } from "@gameeventscript/runtime";
 import type { GesNetworkConnection } from "./connection.js";
 import { GesNetworkMessageConnector, type GesNetworkMessageTransport, type GesNetworkMessageTransportState } from "./message-link.js";
 

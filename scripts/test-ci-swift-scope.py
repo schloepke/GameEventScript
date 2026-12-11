@@ -30,6 +30,15 @@ class ScopeTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertTrue(scope.requires_swift(["README.md", path]))
 
+    def test_typescript_changes_run_the_swift_gates(self):
+        # test-swift.sh compiles generated TypeScript against the client packages and compares both generators' TypeScript
+        # output with the goldens under implementation/typescript/Generated, so the TypeScript port is no skip input.
+        for path in ("implementation/typescript/packages/runtime/src/value.ts", "implementation/typescript/Generated/Fleet.ts",
+                     "implementation/typescript/package.json", "implementation/typescript/README.md",
+                     "scripts/test-typescript.sh", ".github/workflows/typescript-ci.yml"):
+            with self.subTest(path=path):
+                self.assertTrue(scope.requires_swift(["README.md", path]))
+
     def test_known_card_web_assets_skip_but_unknown_and_build_inputs_do_not(self):
         for path in scope.CARD_WEB_FILES:
             self.assertFalse(scope.requires_swift([path, "README.md"]))

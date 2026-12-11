@@ -50,6 +50,11 @@ GameEventScript Network Sockets (optional)
   TCP, WebSocket and UDP transports (.NET 8 sockets; SwiftNIO)
   -> depends only on GameEventScript Network and Runtime; no portable module depends on it
 
+TypeScript client (npm, Since: Unreleased)
+  @gameeventscript/runtime: values, messages, message/value JSON, schema wire primitives, generation layout
+  @gameeventscript/network: network client end, message transports, store caches, static stores
+  -> network depends only on runtime; no compiler, VM, host or server; see TypeScript below
+
 Independent Conformance runner (Python, repository tooling)
   Markdown parser, normalized test model, assertions, reports, received output
   -> communicates with internal implementation adapters over JSON
@@ -980,7 +985,7 @@ The optional Sockets package (C# `GameEventScript.Network.Sockets`, .NET 8; Swif
 | pair | `sealed class GesNetworkPair` with `Realtime(network, token, options)`, `Synchronous(network, token, options)` with optional options, `Client`, `Server`, `IsSynchronous`, `Now`, `Advance(microseconds)`, `Dispose()` | `final class GesNetworkPair` with `realtime(network:token:options:)`, `synchronous(network:token:options:)` (throwing) with defaulted token and options, `client`, `server`, `isSynchronous`, `now`, `advance(by:)` (throwing), `release()` |
 | socket connector and wait | `GesNetworkSocketConnector.Tcp(host, port)`, `WebSocket(uri)`, `Udp(host, port)`; `Wait()` and `WaitAsync(cancellationToken)` extensions of both ends | `GesNetworkSocketConnector.tcp(host:port:)`, `webSocket(_:)`, `udp(host:port:)` (throwing); `wait()` (async, throwing) on both ends |
 | address validation | `sealed class GesNetworkCookies(key, windowMicroseconds)` with `Check(packet, address, now, retry)` returning `GesNetworkCookieResult`, `RetryBytes`, `Dispose()` | `final class GesNetworkCookies(key:windowMicroseconds:)` (throwing) with `check(_:address:now:retry:)` returning `GesNetworkCookieResult`, `retryBytes` |
-| socket listener | `GesNetworkSocketListener.ListenTcp(endPoint, network, options)`, `ListenWebSocket(endPoint, path, network, options)`, `ListenUdp(endPoint, network, options)`, `Accept(now)`, `Dispose()` | `GesNetworkSocketListener.listenTcp(host:port:network:options:)`, `listenWebSocket(host:port:path:network:options:)`, `listenUdp(host:port:network:options:)` (async), `accept(now:)`, `close()` |
+| socket listener | `GesNetworkSocketListener.ListenTcp(endPoint, network, options)`, `ListenWebSocket(endPoint, path, network, options, allowedOrigins)` with optional `allowedOrigins` (`IEnumerable<string>?`, *Since: Unreleased*, [origins](Network.md#api)), `ListenUdp(endPoint, network, options)`, `Accept(now)`, `Dispose()` | `GesNetworkSocketListener.listenTcp(host:port:network:options:)`, `listenWebSocket(host:port:path:network:options:allowedOrigins:)` with defaulted `allowedOrigins` (`[String]?`), `listenUdp(host:port:network:options:)` (async), `accept(now:)`, `close()` |
 | socket session | `GesNetworkSocketSession.ConnectTcpAsync(host, port, connection, cancellationToken)`, `ConnectWebSocketAsync(uri, connection, cancellationToken)`, `ConnectUdpAsync(host, port, connection, cancellationToken)`, `Update(now)`, `Connection`, `Dispose()` | `GesNetworkSocketSession.connectTcp(host:port:connection:)`, `connectWebSocket(url:connection:)`, `connectUdp(host:port:connection:)` (async), `update(now:)`, `connection`, `close()` |
 
 `Send` and `Publish` never throw; they report `GesNetworkSendStatus`, including `NotSubscribed` for a server topic without subscription. `Subscribe` and `Unsubscribe` are idempotent and throw on a client or on a route that is no server topic. A sent transfer gets the next id of the bulk numbering across all bulk routes, which `LastTransferId` reports; `Cancel` returns `false` without a connection and for an unknown or completely sent transfer and throws on a route this side does not send in bulk or an invalid code. An event's payload stays valid until the next
@@ -2047,6 +2052,41 @@ idempotently under its lock. A pending delayed wake-up also retains its runner, 
 the last outside reference is gone, as immediate work is. Closing rejects further work, detaches owned
 registrations and releases the Host; an already executing pump may finish.
 Blocking on another caller while inside a callback is outside this contract.
+
+### TypeScript
+
+> **Since: Unreleased** — prepared for npm, not published
+
+The TypeScript port is a client subset for browsers and Node.js 20 or later: it holds values
+and messages and runs the client end of a [network](#network) session, but has no compiler,
+VM, host, literal parsing, document reading, external values, GES encryption, datagram
+transport, server role or stores the client owns with objects. Its two packages are ES
+modules with type declarations, an `exports` map and `"sideEffects": false`, at the shared
+release version; `@gameeventscript/network` depends only on `@gameeventscript/runtime` of
+the same version, and neither has another dependency. Generated schema code imports only
+these two packages ([TypeScript code](Schemas.md#typescript)).
+
+Names follow the C# and Swift ports: an exported type carries the name of the C# type of the
+same concept, members are lower camel case like Swift's, factories are static members, and
+`scripts/verify-port-names.py` checks every exported name against the C# types, with an
+allowlist for TypeScript-only names and their rationale. Exact Int64 numbers and 64-bit wire
+values are `bigint`, binary64 numbers `number`; times are microseconds as `number` from a
+`GesClock`.
+
+| Concept | `@gameeventscript/runtime` | `@gameeventscript/network` |
+| --- | --- | --- |
+| values | `GesValue` with static factories (`GesValue.integer(5n)`), `equals` and `hashCode`; `GesValueMap`, `GesHandle`, `GesTypeReference`, `GesHandlerSet`, geometry `GesVector`, `GesPoint`, `GesBox`, `GesDisc`, `GesPoly`, ranges `GesIntegerRange`, `GesFloatRange`, the data-only `GesSeries`; `GesQuantityUnit`, `GesQuantityUnits` | |
+| messages | `GameEventScriptMessage(name, arguments, tags)`, `GesMessageArgument`, `GesMessageArguments`, `GesMessageSignature` | |
+| JSON | `GameEventScriptMessage.toJson()`/`fromJson(text)`, `GesValue.toJson()`/`fromJson(text)` ([message/value JSON V1](MessageFormat.md)); `GesValueJson.read(text)` and `decode(node)` for documents that embed value objects | |
+| schema wire | `GesBitWriter`, `GesBitReader`, `GesWireRules`, `GesSchemaDelta`, `GesSchemaValues`; `GesSchemaLayout` reads the [generation layout](Schemas.md#generation-layout) and binds `GesBoundSchema` | `GesBoundNetwork.fromLayout`/`fromLayoutText` with `routes` and `stores` |
+| sessions | `GesClock`, `GesSystemClock`, `GesVirtualClock` | `GesNetworkClientEnd(network, connector, options, token, clock)` with `poll(handler)`, `send`, `publish`, the tick members, `cancel`, `close` and `release`; `GesNetworkConnection` (client only), `GesNetworkOptions`, `GesNetworkCodes`, events and enums as string unions |
+| transports | | `GesNetworkWebSocketConnector(url)` over the global `WebSocket` (binary messages, no subprotocol), `GesNetworkMessageConnector` over any `GesNetworkMessageTransport`, `GesNetworkMemoryTransport.pair()` |
+| stores | | `GesNetworkConnection.store(type)` returning a `GesNetworkCache`; `GesStaticStore.read(json)` over a [store export](Documents.md#store-exports); both are a `GesStoreSource` of `GesStoreEntry` values with `GesSubscriptionTarget` and `GesStoreEvent` |
+| errors | `GesError`, the base class of every thrown port error; `GesApiError` and `GesMessageError` with a `reason`, `GesMessageFormatError` and `GesWireError` with a stable `code` | `GesStoreError` with a stable `code` such as `store.readOnly` |
+
+API misuse throws `GesApiError`; invalid input data throws the error with the stable code of
+its format. Every operation is synchronous apart from the transport's own events, which the
+client end takes in `poll`. Nothing in either package keeps global state or runs on import.
 
 ### Portable language mappings
 

@@ -44,6 +44,13 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   discriminated unions with typed creators and `dispatch`; handle types with projections; and the typed client end of a
   network (`Game.Client`) with its stores. Integers are `number` when their range lies within ±(2^53−1), otherwise
   `bigint`. Split output and the manifest work as for C# and Swift (specs/Schemas.md#typescript).
+- Static stores, phase C of the TypeScript client (development only): `ges store export <store files> --schema
+  <schemas> [--store @Type] [--format json] [-o file]` in both CLIs reads store files as `document check` does and
+  writes one store export, identical bytes in every port: per handle type its entries in id order with the handle and
+  its version, the state as a value JSON V1 value object and the content hash (specs/Documents.md#store-exports). The
+  TypeScript `GesStaticStore` reads it as a `GesStoreSource` with the requests of the network cache: requests answer at
+  once, subscriptions are held without effect, listeners never fire and change requests and compensations fail with
+  `store.readOnly`; the runtime gains `GesValueJson` for documents that embed value objects.
 - Type-directed names in documents: checked against a schema, a document writes a `:Type` field's value as `@Generator`,
   `@Generator(:Display)` or `:Navigation`, a `:HandlerSet` field's as a message set name, a `:Handler` field's as
   `SetLevel(level)` and an anchored Text as `fault.text`; models read them as their explicit forms. Every other place,

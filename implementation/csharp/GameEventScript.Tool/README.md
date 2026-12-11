@@ -760,6 +760,31 @@ its line, column and code, followed by the line and a caret marker. It neither
 loads the file nor fails the session.
 
 
+## Export stores
+
+> **Since: Unreleased**
+
+```bash
+dotnet ges store export fleet.gesd crew.gesd --schema stores.gess --schema crew.gess -o stores.json
+dotnet ges store export fleet.gesd --schema stores.gess --store @Hull --format json
+```
+
+`store export` reads the given store files as the roots of one store read, exactly as
+`document check` reads them, and writes their entries as a
+[store export](../../../specs/Documents.md#store-exports): one JSON document with a store
+per handle type in code-point order of the type names, each holding its entries in id
+order with the handle and its version, the state as a value JSON V1 value object and the
+content hash of the state. `--schema` is required and repeatable; `--store @Type`
+(repeatable) limits the export to the named types, otherwise every type the headers name
+is exported. `--format json` is the default and the only format. The document is compact
+JSON followed by a line feed, so the C# and Swift CLIs write the same bytes. Without
+`-o` it goes to stdout; with `-o` an existing file is replaced only after a successful
+read and `Exported N stores with M entries -> path.` is printed. Store errors are
+reported as for `document check` and exit with code `1`; a file without a `:Store(...)`
+header is a usage error. Internal types of a Program never leave their host, so there
+is no `--program`. The TypeScript client reads the export with `GesStaticStore`
+([implementation/typescript/README.md](../../typescript/README.md)).
+
 ## Check GES schemas and read binary data
 
 ```sh

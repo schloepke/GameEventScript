@@ -31,6 +31,18 @@ internal static class ToolStores
     // returns the number of failures.
     internal static int Check(IReadOnlyList<(string Path, string[] Types)> files, IReadOnlyList<string> selected, ToolDocumentSchemas? schemas, GameEventScriptHost? host, bool quiet)
     {
+        var failed = Read(files, selected, schemas, host, out var stores);
+        if (!quiet && stores is not null)
+            foreach (var store in stores) Console.WriteLine($"Checked store @{store.Type.Name}: {Count(store.Entries.Count)}.");
+        return failed;
+    }
+
+    // Reads the stores of the given root files: without selected types every type their headers name, in the order they
+    // first appear. Reports each error as `path(line,column): error code: message` and returns the number of failures;
+    // the stores are null when the read failed or no type was known.
+    internal static int Read(IReadOnlyList<(string Path, string[] Types)> files, IReadOnlyList<string> selected, ToolDocumentSchemas? schemas, GameEventScriptHost? host, out IReadOnlyList<GesStore>? stores)
+    {
+        stores = null;
         var names = new List<string>(selected);
         if (names.Count == 0)
             foreach (var (_, header) in files)
@@ -54,9 +66,7 @@ internal static class ToolStores
         foreach (var (path, _) in files) roots.Add(new GesStoreRoot(path, Path.GetFileName(path)));
         try
         {
-            var stores = host is null ? GesStore.Read(types, roots, new Files()) : host.ReadStores(types, roots, new Files());
-            if (!quiet)
-                foreach (var store in stores) Console.WriteLine($"Checked store @{store.Type.Name}: {Count(store.Entries.Count)}.");
+            stores = host is null ? GesStore.Read(types, roots, new Files()) : host.ReadStores(types, roots, new Files());
         }
         catch (GesStoreException exception)
         {

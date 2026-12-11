@@ -1,0 +1,9 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+// The store export fixture beside SchemaGeneration/stores.gess: a type with a Number id and defaults, and a type keyed by
+// it with a Text part and a revision, which a store read from files leaves without a version.
+schema :Crew as { name: :Text max 32, rank: :Number integer between 0 and 10 default 1, note: :Text max 32 optional }
+handle @Crew of :Crew with id :Number integer between -100 and 100
+
+schema :Slot as { item: :Text max 16 }
+handle @Slot of :Slot keyed by @Crew with part :Text max 16 versioned by revision max 100

@@ -1,6 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+import Foundation
 @_spi(Tool) import GameEventScriptRuntime
 @_spi(Syntax) import GameEventScriptSyntax
 
@@ -21,6 +22,15 @@ enum ToolStores {
     // Reads the stores of the given root files and reports each error as `path(line,column): error code: message`;
     // returns the number of failures.
     static func check(_ files: [(path: String, types: [String])], _ selected: [String], _ schemas: ToolDocumentSchemas?, _ host: GameEventScriptHost?, quiet: Bool, _ io: ToolIO) throws -> Int {
+        let (failed, stores) = try read(files, selected, schemas, host, io)
+        if !quiet, let stores { for store in stores { io.line("Checked store @\(store.type.name): \(count(store.entries.count)).") } }
+        return failed
+    }
+
+    // Reads the stores of the given root files: without selected types every type their headers name, in the order they
+    // first appear. Reports each error as `path(line,column): error code: message` and returns the number of failures;
+    // the stores are nil when the read failed or no type was known.
+    static func read(_ files: [(path: String, types: [String])], _ selected: [String], _ schemas: ToolDocumentSchemas?, _ host: GameEventScriptHost?, _ io: ToolIO) throws -> (Int, [GesStore]?) {
         var names = selected
         if names.isEmpty {
             for (_, header) in files {
@@ -38,20 +48,39 @@ enum ToolStores {
                 failed += 1
             }
         }
-        if types.isEmpty { return failed }
+        if types.isEmpty { return (failed, nil) }
         let roots = files.map { GesStoreRoot(name: $0.path, path: fileName($0.path)) }
         do {
-            let stores = try host.map { try $0.readStores(types, roots: roots, files: Files()) } ?? GesStore.read(types, roots: roots, files: Files())
-            if !quiet { for store in stores { io.line("Checked store @\(store.type.name): \(count(store.entries.count)).") } }
+            return (failed, try host.map { try $0.readStores(types, roots: roots, files: Files()) } ?? GesStore.read(types, roots: roots, files: Files()))
         } catch let error as GesStoreError {
             for diagnostic in error.diagnostics { io.line("\(place(diagnostic.location)): error \(diagnostic.code): \(diagnostic.message)", toError: true) }
-            failed += 1
         } catch GesApiError.invalidArgument(let message) {
             // The parameter suffix matches the C# CLI, whose argument errors name the types parameter.
             io.line("\(files[0].path): error cli.usage: \(message) (Parameter 'types')", toError: true)
-            failed += 1
         }
-        return failed
+        return (failed + 1, nil)
+    }
+
+    // The store export of the stores (specs/Documents.md#store-exports): compact JSON with properties in code-point order,
+    // the stores in code-point order of their type names and the entries in id order, followed by a line feed.
+    static func export(_ stores: [GesStore]) throws -> String {
+        let ordered = stores.sorted { $0.type.name.unicodeScalars.lexicographicallyPrecedes($1.type.name.unicodeScalars) }
+        var output = "{\"stores\":["
+        for (storeIndex, store) in ordered.enumerated() {
+            if storeIndex > 0 { output += "," }
+            output += "{\"entries\":["
+            for (index, entry) in store.entries.enumerated() {
+                if index > 0 { output += "," }
+                output += "{\"contentHash\":\"\(try GesSchemaValues.contentHash(store.type, state: entry.value).description)\""
+                output += ",\"handle\":\(try GesValue.handle(entry.handle).jsonValueObject())"
+                output += ",\"state\":\(try entry.value.jsonValueObject())}"
+            }
+            // Type names are ASCII names, which JSON writes unescaped.
+            output += "]"
+            if let root = store.type.root { output += ",\"root\":\"\(root.name)\"" }
+            output += ",\"type\":\"\(store.type.name)\"}"
+        }
+        return output + "],\"version\":1}\n"
     }
 
     // The Programs of --program on a loading host: sources are compiled together with the handle types of --schema,
@@ -103,5 +132,88 @@ enum ToolStores {
     // absent.
     private struct Files: GesStoreFiles {
         func read(root: String, path: String) -> String? { try? ToolFiles.source(join(root, path)) }
+    }
+}
+
+extension Tool {
+    // `store export`: reads store files as one read, as `document check` does, and writes their entries as a store export
+    // (specs/Documents.md#store-exports).
+    func store(_ arguments: [String]) throws -> Int {
+        if arguments.isEmpty || arguments == ["--help"] || arguments == ["-h"] {
+            io.line(ToolHelp.store)
+            return arguments.isEmpty ? 2 : 0
+        }
+        guard arguments[0] == "export" else { throw ToolError.usage("Unknown store command '\(arguments[0])'.") }
+        var paths: [String] = []
+        var schemaArguments: [String] = []
+        var storeTypes: [String] = []
+        var output: String?
+        var format: String?
+        var options = true
+        var index = 1
+        while index < arguments.count {
+            let argument = arguments[index]
+            if options && argument == "--" {
+                options = false
+            } else if options && (argument == "--help" || argument == "-h") {
+                io.line(ToolHelp.store)
+                return 0
+            } else if options && ["-o", "--output"].contains(argument) {
+                guard output == nil, index + 1 < arguments.count, !arguments[index + 1].hasPrefix("-") else { throw ToolError.usage("Specify one output path after -o or --output. Prefix a path starting with '-' with './'.") }
+                index += 1
+                output = arguments[index]
+            } else if options && argument == "--format" {
+                guard format == nil, index + 1 < arguments.count else { throw ToolError.usage("Specify one format after --format: json.") }
+                index += 1
+                format = arguments[index]
+                guard format == "json" else { throw ToolError.usage("Unknown store export format '\(arguments[index])'; the format is json.") }
+            } else if options && argument == "--schema" {
+                guard index + 1 < arguments.count, !arguments[index + 1].hasPrefix("-"), !arguments[index + 1].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    throw ToolError.usage("Specify a schema path after --schema; prefix a path starting with '-' with './'.")
+                }
+                index += 1
+                schemaArguments.append(arguments[index])
+            } else if options && argument == ToolStores.option {
+                guard index + 1 < arguments.count, arguments[index + 1].hasPrefix("@"), arguments[index + 1].count > 1 else {
+                    throw ToolError.usage("Specify a handle type after --store, for example '--store @Unit'.")
+                }
+                index += 1
+                let type = String(arguments[index].dropFirst())
+                if storeTypes.contains(where: { $0.utf8.elementsEqual(type.utf8) }) { throw ToolError.usage("The handle type @\(type) is given twice with --store.") }
+                storeTypes.append(type)
+            } else if options && argument.hasPrefix("-") {
+                throw ToolError.usage("Unknown store export option '\(argument)'.")
+            } else {
+                guard !argument.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw ToolError.usage("Store paths must not be empty.") }
+                paths.append(argument)
+            }
+            index += 1
+        }
+        guard !paths.isEmpty else { throw ToolError.usage("Specify a store file.") }
+        guard !schemaArguments.isEmpty else { throw ToolError.usage("Store export needs --schema.") }
+        if let path = output {
+            guard !path.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw ToolError.usage("The output path must not be empty.") }
+            output = try ToolFiles.fullPath(path)
+            try ToolFiles.ensureDistinct(path, from: paths)
+        }
+        let schemas = try ToolDocumentSchemas.load(schemaArguments)
+        var files: [(path: String, types: [String])] = []
+        for path in paths {
+            let text = try ToolFiles.source(path)
+            guard let types = ToolStores.storeTypes(text) else { throw ToolError.usage("'\(path)' is no store file; a store file starts with a :Store(@Type, ...) header.") }
+            if files.contains(where: { $0.path.utf8.elementsEqual(path.utf8) }) { throw ToolError.usage("The store file '\(path)' is given twice.") }
+            files.append((path, types))
+        }
+        let (failed, read) = try ToolStores.read(files, storeTypes, schemas, nil, io)
+        guard failed == 0, let stores = read else { return 1 }
+        let text = try ToolStores.export(stores)
+        guard let output else {
+            io.write(text)
+            return 0
+        }
+        try ToolFiles.write(Data(text.utf8), to: output)
+        let entries = stores.reduce(0) { $0 + $1.entries.count }
+        io.line("Exported \(stores.count == 1 ? "1 store" : "\(stores.count) stores") with \(entries == 1 ? "1 entry" : "\(entries) entries") -> \(output).")
+        return 0
     }
 }

@@ -712,3 +712,45 @@ registers it lets scripts read the states of its entries. It answers a handle of
 known id with the entry's state and, for a type `versioned by hash(#ges)`, its content hash, and
 every other handle as *missing*. A handle that carries another version is checked by
 the host as for every resolver and fails with `runtime.handleVersionMismatch`.
+
+### Store exports
+
+> **Since: Unreleased**
+
+A store export carries the entries of read stores to a party that reads them without the store files and without
+schemas, such as a browser client. The CLI command `ges store export` writes it from one
+[read](#reading-a-store) of store files against their schemas; an [internal type](Language.md#internal-stores) never
+leaves its host and has no export. The export is one JSON document:
+
+```json
+{"stores":[{"entries":[{"contentHash":"…","handle":{"id":{"type":"Text","value":"hull.light"},"name":"Hull","type":"Handle","version":{"base64":"…","type":"Bytes"}},"state":{"entries":[{"key":"armor","value":{"type":"Number","unit":"","value":"20"}},{"key":"name","value":{"type":"Text","value":"Light Hull"}}],"name":"Hull","type":"Record"}}],"type":"Hull"}],"version":1}
+```
+
+- The root object holds exactly `stores` and `version`, which is the JSON integer `1`.
+- `stores` holds one object per read type with `type`, the handle type's name without `@`, `entries` and, exactly for
+  a type with a root, `root`, the root type's name, which a handle of the type does not carry. The stores are ordered by
+  type name in code-point order, each type at most once.
+- `entries` holds one object per entry of the store, in the store's id order, with exactly:
+  - `handle`: the entry's handle as a `Handle` value object of [value JSON](MessageFormat.md#value-objects), with the
+    version the store model gives it: the content hash for a type `versioned by hash(#ges)`, none otherwise;
+  - `state`: the entry's state as a value object, the Record of the state type with the schema's defaults applied, as the
+    store holds it;
+  - `contentHash`: the [content hash](Schemas.md#content-hash) of the state, for every type, as 64 lowercase hexadecimal
+    digits.
+- Writers write compact JSON as [product JSON](MessageFormat.md#envelope-and-canonical-writing) does: no whitespace,
+  object properties in code-point order and the same escapes. The CLI follows the document with one line feed, so equal
+  reads give equal bytes in every port.
+
+Each `handle` and `state` is one value object under the value JSON [limits](MessageFormat.md#limits-and-failures) on its
+own; the document as a whole keeps only the JSON nesting limit of 256 and has no length or value limit, which the
+reader's embedding chooses by what it passes. A
+reader accepts JSON whitespace and any property order and rejects what product JSON rejects with its codes:
+`message.invalidJson` for invalid JSON or a repeated property, `message.unsupportedVersion` for another `version`, and
+`message.invalidValue` for a missing or unknown property, a value object that does not read, a handle of another type than its
+store or with a part in a store without `root`, a repeated type or handle identity, or a content hash that is no 64 hexadecimal digits. A reader checks neither the
+states against a schema nor the content hashes against the states.
+
+A store read from an export has no owner: it offers the reads of the [store model](#the-store-model) from the export's
+data, its entries never change, and its listeners never hear an event. A request for entries answers at once from that
+data; a subscription is held without effect, since nothing changes. A change request or compensation fails with
+`store.readOnly`, since there is no owner to apply it.

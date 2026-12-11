@@ -5,7 +5,8 @@
  * The GameEventScript network client (specs/Network.md) for browsers and Node.js: a client end over a message transport
  * such as WebSocket, with reliable, latest and bulk delivery, ticks, topics with deltas, transfers with Deflate and the
  * caches of the stores the server owns. Networks are bound from the generation layout that `ges schema layout` prints.
- * Without GES encryption, client-owned stores and datagrams; a `wss:` WebSocket protects the session.
+ * Without GES encryption, client-owned stores and datagrams; a `wss:` WebSocket protects the session. `GesStaticStore`
+ * reads a store export without a connection.
  * @packageDocumentation
  */
 
@@ -37,5 +38,6 @@ export {
     type GesSubscriptionRefusal,
     type GesTransactionReason,
 } from "./store-types.js";
+export { GesStaticStore, GesStoreError } from "./static-store.js";
 export { GesNetworkCache } from "./stores.js";
 export { GesNetworkWebSocketConnector, GesNetworkWebSocketTransport, type GesWebSocketLike } from "./websocket.js";

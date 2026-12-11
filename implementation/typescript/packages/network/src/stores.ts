@@ -26,6 +26,8 @@ import {
     GesStoreEntry,
     GesSubscriptionTarget,
     changeVerbs,
+    entryId,
+    sameKey,
     transactionReasons,
     type GesChangeOperation,
     type GesStoreChange,
@@ -252,11 +254,6 @@ function readNative(cursor: Cursor, type: GesLayoutHandleType): GesValue {
                 : native.isNothing;
     if (!valid) throw new GesWireError(GesWireError.missingVersion, "");
     return native;
-}
-
-/** @internal The entry id of a handle: its text form after `@Type:`, without version or projection. */
-export function entryId(handle: GesHandle): string {
-    return handle.identity.toString().slice(handle.typeName.length + 2);
 }
 
 function inModule(id: string, module: string): boolean {
@@ -1396,8 +1393,4 @@ export class GesNetworkCache implements GesStoreSource {
     compensate(transaction: bigint | number): void {
         this.links.compensate(this.store.index, BigInt(transaction));
     }
-}
-
-function sameKey(left: GesValue, right: GesValue): boolean {
-    return left.integerValue !== undefined ? left.integerValue === right.integerValue : left.textValue !== undefined && left.textValue === right.textValue;
 }

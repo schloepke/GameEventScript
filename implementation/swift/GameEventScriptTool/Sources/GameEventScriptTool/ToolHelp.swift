@@ -17,6 +17,7 @@ enum ToolHelp {
           ges bench <program.gesb> [--entry <name>] [--warmup <count>] [--iterations <count>] [--json]
           ges document check <data.gesd> [more.gesd ...] [--schema <file.gess> ...] [-q]
           ges document format <data.gesd> [--schema <file.gess> ...] [-o <output.gesd>] [--color]
+          ges store export <store.gesd> [more.gesd ...] --schema <file.gess> ... [--format json] [-o <output.json>]
           ges schema <check|format|hash|canonical|dump|layout|generate> <schema.gess> ...
 
         Commands:
@@ -26,6 +27,7 @@ enum ToolHelp {
           dump        Dump a .gesb file as GESA text. Use 'ges dump --help' for options.
           bench       Measure the steady state of a compiled program in this process. Use 'ges bench --help' for options.
           document    Check or format GES documents (.gesd). Use 'ges document --help' for options.
+          store       Export the entries of GES store files as JSON. Use 'ges store --help' for options.
           schema      Check, format or hash GES schemas (.gess), dump binary data, and generate code. Use 'ges schema --help' for options.
 
         Options:
@@ -405,5 +407,29 @@ enum ToolHelp {
         --program declares is read against that Program as its host loads it: its
         record constructor fills defaults and checks the field rules. Other types come
         from the schemas of --schema.
+        """#
+
+    static let store = #"""
+        Usage:
+          ges store export <store.gesd> [more.gesd ...] --schema <file.gess> ... [--store @<Type> ...] [--format json] [-o <output.json>]
+
+        Commands:
+          export  Read store files and write their entries as one store export.
+
+        Options:
+          --schema <file.gess> The schemas that declare the handle types of the stores; repeatable, required.
+          --store @<Type>      Export only this handle type; repeatable. Without it, every type the headers name.
+          --format json        The export format; json, the default, is the only one.
+          -o, --output <path>  Write the export to a UTF-8 file instead of stdout.
+          -h, --help           Show this help.
+          --                   Treat remaining arguments as file names.
+
+        The given files are the roots of one read, as document check reads them, and every
+        error is reported. The export holds one store per handle type in code-point order of
+        the type names, each with its entries in id order: the handle with its version, the
+        state as a value object of value JSON V1 and the content hash of the state. It is
+        compact JSON followed by a line break, the same bytes in every port. Internal types
+        of a Program never leave their host and cannot be exported. An existing output file
+        is replaced only after a successful read.
         """#
 }

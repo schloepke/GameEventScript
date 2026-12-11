@@ -56,6 +56,8 @@ run_packages() {
     python3 "$ges_root/scripts/compare-compiler-output.py" --mutants 1500
     python3 "$ges_root/scripts/compare-schema-generation.py" --self-test
     python3 "$ges_root/scripts/compare-schema-generation.py"
+    python3 "$ges_root/scripts/compare-store-export.py" --self-test
+    python3 "$ges_root/scripts/compare-store-export.py"
     python3 "$ges_root/scripts/test-generated-schemas.py" --self-test
     python3 "$ges_root/scripts/test-generated-schemas.py"
     python3 "$ges_root/scripts/test-computed-fields.py" --self-test

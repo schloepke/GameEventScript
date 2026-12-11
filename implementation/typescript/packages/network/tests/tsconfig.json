@@ -6,7 +6,7 @@
     "tsBuildInfoFile": "../../../../../artifacts/typescript/packages/network/tests.tsbuildinfo"
   },
   "include": [
-    "**/*.ts",
+    "*.ts",
     "../../../types/node.d.ts"
   ],
   "references": [

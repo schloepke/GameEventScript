@@ -22,6 +22,7 @@ Usage:
   dotnet ges bench <program.gesb> [--entry <name>] [--warmup <count>] [--iterations <count>] [--json]
   dotnet ges document check <data.gesd> [more.gesd ...] [-q]
   dotnet ges document format <data.gesd> [--schema <file.gess> ...] [-o <output.gesd>] [--color]
+  dotnet ges store export <store.gesd> [more.gesd ...] --schema <file.gess> ... [--format json] [-o <output.json>]
   dotnet ges schema <check|format|hash|canonical|dump|layout|generate> <schema.gess> ...
 
 Commands:
@@ -31,6 +32,7 @@ Commands:
   dump        Dump a .gesb file as GESA text. Use 'dotnet ges dump --help' for options.
   bench       Measure the steady state of a compiled program in this process. Use 'dotnet ges bench --help' for options.
   document    Check or format GES documents (.gesd). Use 'dotnet ges document --help' for options.
+  store       Export the entries of GES store files as JSON. Use 'dotnet ges store --help' for options.
   schema      Check, format or hash GES schemas (.gess), dump binary data, and generate code. Use 'dotnet ges schema --help' for options.
 
 Options:
@@ -50,6 +52,7 @@ Options:
         if (arguments is ["dump", ..]) return DumpCommand.Run(arguments[1..]);
         if (arguments is ["bench", ..]) return BenchCommand.Run(arguments[1..]);
         if (arguments is ["document", ..]) return DocumentCommand.Run(arguments[1..]);
+        if (arguments is ["store", ..]) return StoreCommand.Run(arguments[1..]);
         if (arguments is ["schema", ..]) return SchemaCommand.Run(arguments[1..]);
 
         if (arguments.Length == 0 || arguments is ["--help"] or ["-h"])

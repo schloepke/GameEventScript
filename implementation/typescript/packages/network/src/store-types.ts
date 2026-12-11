@@ -38,6 +38,16 @@ export class GesStoreEntry {
     }
 }
 
+/** @internal The entry id of a handle: its text form after `@Type:`, without version or projection. */
+export function entryId(handle: GesHandle): string {
+    return handle.identity.toString().slice(handle.typeName.length + 2);
+}
+
+/** @internal Whether two handle keys are equal: both the same integer or the same Text. */
+export function sameKey(left: GesValue, right: GesValue): boolean {
+    return left.integerValue !== undefined ? left.integerValue === right.integerValue : left.textValue !== undefined && left.textValue === right.textValue;
+}
+
 /** How an entry changed for the watchers of a store: a pushed state creates, changes and removes entries. */
 export interface GesStoreChange {
     /** What happened to the entry. */

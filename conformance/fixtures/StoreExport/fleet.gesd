@@ -1,0 +1,21 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+// Hulls and units of ../SchemaGeneration/stores.gess: modules, an entry import, a quoted id, pinned references across the
+// two types and a reference within the units.
+:Store(@Hull, @Unit)
+
+@Hull {
+  module hull {
+    light: [name: 'Light Hull', armor: 20]
+    heavy: import 'hulls/heavy.gesd'
+  }
+}
+
+@Unit {
+  scout: [name: 'Scout', hull: @hull.light~, escorts: [], speed: 120m/s]
+  'b c': [name: 'Spaced', hull: @Hull:hull.heavy~, escorts: [@scout, @drone.gnabblo], speed: 300m/s]
+
+  module drone {
+    gnabblo: [name: 'Gnabblo', hull: @hull.heavy~, escorts: [@scout], speed: 80.25m/s, look: [icon: 'g']]
+  }
+}

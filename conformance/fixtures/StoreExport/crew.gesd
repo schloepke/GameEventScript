@@ -1,0 +1,16 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+// Crew with Number ids and defaults, and their slots keyed by a crew member with a Text part.
+:Store(@Crew, @Slot)
+
+@Crew {
+  7: [name: 'Bo', rank: 4, note: 'Pilot']
+  -3: [name: 'Ada']
+  12: [name: 'Cy', rank: 2]
+}
+
+@Slot {
+  -3/belt: [item: 'knife']
+  7/'left hand': [item: 'torch']
+  7/belt: [item: 'rope']
+}

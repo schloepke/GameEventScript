@@ -272,6 +272,8 @@ TYPESCRIPT_GOLDENS = (
     (GEOMETRY_FIXTURE.parent, [GEOMETRY_FIXTURE.name], ["--model", "geometry"], TYPESCRIPT_GENERATED / "GeometryModel.ts"),
     (COMPUTED_FIXTURE.parent, [COMPUTED_FIXTURE.name], ["--wire", "computed"], TYPESCRIPT_GENERATED / "ComputedWire.ts"),
     (COMPUTED_FIXTURE.parent, [COMPUTED_FIXTURE.name], ["--model", "computed"], TYPESCRIPT_GENERATED / "ComputedModel.ts"),
+    # The models of the store states that the static store test reads from conformance/fixtures/StoreExport.
+    (STORE_FIXTURE.parent, [STORE_FIXTURE.name], ["--model", "store"], TYPESCRIPT_GENERATED / "StoreModel.ts"),
 )
 # The layouts of the role fixture, which both CLIs must print identically.
 ROLE_LAYOUTS = (["--wire", "world", "--param", "worldWidth=2000m"], ["--wire", "panels"], ["--model", "view"])

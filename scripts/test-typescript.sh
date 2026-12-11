@@ -8,8 +8,9 @@
 # The networkApi replay needs .NET 10: the C# fixture exporter records the server side of each case below
 # artifacts/typescript/network-fixtures (scripts/prepare-network-fixtures.py selects the cases). A runner exit of 3
 # passes only when every case that did not pass is a skip for an optional capability the client deliberately lacks
-# (literal-parsing, external-values, network-datagram, network-encryption, network-client-stores). Finally it reports the
-# min+gzip sizes of the runtime bundle and of runtime and network bundled together.
+# (literal-parsing, external-values, network-datagram, network-encryption, network-client-stores). A static store test
+# reads the checked-in store export with generated models. Finally it reports the min+gzip sizes of the runtime bundle, of
+# runtime and network client bundled together, and of runtime and the static store.
 set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
@@ -34,6 +35,15 @@ npx --no-install tsc -b
 printf '{"type":"module"}\n' > "$output/package.json"
 
 node --test "$output"/packages/runtime/tests/*.test.js "$output"/packages/network/tests/*.test.js
+
+# The static store with generated models reads the export of conformance/fixtures/StoreExport, which
+# compare-store-export.py keeps current. Generated code imports the package names, so this test has its own tsconfig that
+# maps them to the sources; esbuild bundles it into one module with one copy of the runtime.
+npx --no-install tsc -p packages/network/tests/model/tsconfig.json
+"$workspace/node_modules/.bin/esbuild" packages/network/tests/model/static-store-model.test.ts --bundle --platform=node --format=esm \
+    --target=es2022 --tsconfig=packages/network/tests/model/tsconfig.json --log-level=warning \
+    --outfile="$output/model-tests/static-store-model.test.mjs"
+node "$output/model-tests/static-store-model.test.mjs" "$root/conformance/fixtures/StoreExport/export.json"
 
 cd "$root"
 # Record the C# server of every networkApi case the client runs; expectations stay in the corpus.
@@ -81,10 +91,19 @@ bundle="$output/bundle/runtime.min.js"
     --target=es2022 --log-level=warning --outfile="$bundle"
 echo "Runtime bundle: $(wc -c < "$bundle" | tr -d ' ') bytes minified, $(gzip -9 -c "$bundle" | wc -c | tr -d ' ') bytes min+gzip"
 # The network package re-exports nothing of the runtime; bundling both entry points through one module measures them
-# together, with the runtime code they share counted once.
+# together, with the runtime code they share counted once. The network client is the network index without the static
+# store, which a client that imports only the connection tree-shakes away; the static store is measured on its own.
 combined="$output/bundle/runtime-network.ts"
-printf 'export * from "%s";\nexport * from "%s";\n' "$workspace/packages/runtime/src/index.js" "$workspace/packages/network/src/index.js" > "$combined"
+client="$output/bundle/network-client.ts"
+grep -v 'static-store\.js' "$workspace/packages/network/src/index.ts" | sed "s#\"\./#\"$workspace/packages/network/src/#" > "$client"
+printf 'export * from "%s";\nexport * from "%s";\n' "$workspace/packages/runtime/src/index.js" "$client" > "$combined"
 bundle="$output/bundle/runtime-network.min.js"
 "$workspace/node_modules/.bin/esbuild" "$combined" --bundle --minify --format=esm \
     --target=es2022 --log-level=warning --outfile="$bundle"
 echo "Runtime and network bundle: $(wc -c < "$bundle" | tr -d ' ') bytes minified, $(gzip -9 -c "$bundle" | wc -c | tr -d ' ') bytes min+gzip"
+static="$output/bundle/runtime-static-store.ts"
+printf 'export * from "%s";\nexport { GesStaticStore, GesStoreError } from "%s";\n' "$workspace/packages/runtime/src/index.js" "$workspace/packages/network/src/index.js" > "$static"
+bundle="$output/bundle/runtime-static-store.min.js"
+"$workspace/node_modules/.bin/esbuild" "$static" --bundle --minify --format=esm \
+    --target=es2022 --log-level=warning --outfile="$bundle"
+echo "Runtime and static store bundle: $(wc -c < "$bundle" | tr -d ' ') bytes minified, $(gzip -9 -c "$bundle" | wc -c | tr -d ' ') bytes min+gzip"

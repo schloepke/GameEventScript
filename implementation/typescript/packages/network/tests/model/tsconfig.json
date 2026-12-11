@@ -1,0 +1,14 @@
+{
+  "extends": "../../../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": false,
+    "declaration": false,
+    "sourceMap": false,
+    "noEmit": true,
+    "paths": {
+      "@gameeventscript/runtime": ["../../../runtime/src/index.ts"],
+      "@gameeventscript/network": ["../../src/index.ts"]
+    }
+  },
+  "include": ["*.ts", "../../../../Generated/StoreModel.ts", "../../../../types/node.d.ts"]
+}

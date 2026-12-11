@@ -53,7 +53,7 @@ Phase B2, stores the server owns ([specs/Network.md#stores](../../specs/Network.
   and `maxSubscribedBytes` bound the subscriptions.
 - A view reads a cache through the `GesStoreSource` interface (`entries`, `entry`, `module`, `handles`, `listen`), whose
   `GesStoreEntry` holds the handle with its version, the view state as a Record, its full record, content hash and
-  native version. A later static store source implements the same interface.
+  native version. `GesStaticStore` (phase C) implements the same interface.
 - A store the client owns is answered as an owner without objects: an empty index, missing entries, subscriptions
   that wait, change requests `noRight` or `notOwned`, compensations `notFound`. Owning objects on the client is not
   supported.
@@ -75,8 +75,8 @@ Phase D1, generated schema code ([specs/Schemas.md#typescript](../../specs/Schem
   wire records with `write`/`read`, deltas and keyed lists, models with `toGesValue`/`fromGesValue` and
   `toJson`/`fromJson`, tag sets, unions, message sets with `dispatch`, handles and, for a network root, the typed client
   end `Game.Client`, whose bound network comes from the layout the module embeds.
-- `Generated` holds the checked-in output for the fleet, network, tree, geometry and computed fixtures, which the C#
-  Generator tests and `scripts/compare-schema-generation.py` require current; `scripts/test-generated-schemas.py`
+- `Generated` holds the checked-in output for the fleet, network, tree, geometry, computed and store fixtures, which the
+  C# Generator tests and `scripts/compare-schema-generation.py` require current; `scripts/test-generated-schemas.py`
   compiles the TypeScript output of every corpus schema and runs its bytes through a harness.
 
 ```ts
@@ -87,9 +87,33 @@ client.poll((event) => {
 });
 ```
 
+Phase C, static stores ([specs/Documents.md#store-exports](../../specs/Documents.md#store-exports)):
+
+- `ges store export <store files> --schema <schemas> [--store @Type] [--format json] [-o file]` (C# and Swift CLIs,
+  identical bytes) reads store files as `ges document check` does and writes one JSON document: per handle type its
+  entries in id order, each with the handle and its version, the state as a value JSON V1 value object and the content
+  hash. Internal types never leave their host and are not exported.
+- `GesStaticStore.read(json)` in `@gameeventscript/network` returns one store per exported type. It is a
+  `GesStoreSource` with the requests of `GesNetworkCache`: reads work, `fetch(module)` and `resolve(handles)` answer at
+  once with the entries, `subscribe` holds a subscription without effect, listeners never hear an event, and
+  `requestChange`/`compensate` throw `GesStoreError` with the stable code `store.readOnly`. Entries carry the content
+  hash from the export, an empty `encoded` and no native version. A malformed export throws `GesMessageFormatError`
+  (`message.invalidJson`, `message.unsupportedVersion`, `message.invalidValue`); each handle and state is decoded under
+  the value JSON limits, the document as a whole has none.
+- The module imports nothing of the connection, so a client that reads only static stores bundles it with the runtime
+  alone (about 26 KB min+gzip); `GesValueJson` in the runtime reads documents that embed value objects.
+- `conformance/fixtures/StoreExport/export.json` is the C# export of the fixture stores, which
+  `scripts/compare-store-export.py` keeps current and equal to the Swift CLI's; a test reads it with the generated
+  `Generated/StoreModel.ts`.
+
+```ts
+const [hulls, units] = GesStaticStore.read(await (await fetch("/data/stores.json")).text());
+const scout = Unit.fromGesValue(units.entry("scout")!.value);       // generated model
+for (const entry of units.module("drone")) render(Unit.fromGesValue(entry.value));
+```
+
 Outside the client: compiling, executing, `parse` and other GES literal parsing, reading `.gesd` documents, external
-values and types, server roles, GES encryption, the datagram transport and stores the client owns with objects. Later
-phases add static stores.
+values and types, server roles, GES encryption, the datagram transport and stores the client owns with objects.
 
 Names follow the C# and Swift ports in TypeScript spelling (Swift's lowercase members are the model): types keep their
 names, members are camelCase, factories are static (`GesValue.integer(5n)`), and every error derives from `GesError`;
@@ -102,7 +126,7 @@ names, members are camelCase, factories are static (`GesValue.integer(5n)`), and
 | `packages/runtime/src` | `@gameeventscript/runtime`; `index.ts` is the entry point |
 | `packages/runtime/tests` | `node:test` unit tests for what the shared corpus does not cover |
 | `packages/network/src` | `@gameeventscript/network`; `index.ts` is the entry point |
-| `packages/network/tests` | `node:test` unit tests: varints, Deflate, SHA-256, retries, polls, WebSocket connector, stores |
+| `packages/network/tests` | `node:test` unit tests: varints, Deflate, SHA-256, retries, polls, WebSocket connector, stores, static stores; `model` reads the store export with generated models |
 | `conformance-adapter/src` | private Node adapter for the Python Conformance runner (`valueApi`, `messageApi`, `networkApi`) |
 | `Generated` | checked-in `ges schema generate --language typescript` output of the SchemaGeneration fixtures |
 | `types/node.d.ts` | the few Node.js declarations the tests and the adapter use |
@@ -123,8 +147,9 @@ npm run build    # tsc -b into artifacts/typescript
 
 `scripts/test-typescript.sh` (from the repository root) installs the dev dependencies when needed (`--ci` always runs
 `npm ci`), checks the generated unit table, compiles, runs the unit tests, exports the network fixtures, runs the
-shared `valueApi`, `messageApi` and `networkApi` corpus with the Node adapter and reports the min+gzip sizes of the
-runtime bundle and of runtime and network together. The adapter advertises `value-api`, `message-api` and
+shared `valueApi`, `messageApi` and `networkApi` corpus with the Node adapter, runs the static store test with generated
+models and reports the min+gzip sizes of the runtime bundle, of runtime and network client together (without the
+static store, which such a client tree-shakes away) and of runtime and the static store. The adapter advertises `value-api`, `message-api` and
 `network-api`; cases that require the optional capabilities `literal-parsing`, `external-values`,
 `network-datagram`, `network-encryption` or `network-client-stores` are reported as skipped, with their count per
 capability, and every other case must pass.

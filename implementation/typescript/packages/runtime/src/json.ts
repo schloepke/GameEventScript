@@ -86,9 +86,12 @@ export function writeJson(root: Json): string {
     return parts.join("");
 }
 
-/** @internal Reads strict bounded JSON: only integer numbers, no duplicate keys, no trailing content. */
-export function readJson(text: string): Json {
-    if (text.length > maxJsonLength) fail("message.resourceLimit");
+/**
+ * @internal Reads strict bounded JSON: only integer numbers, no duplicate keys, no trailing content. Unlimited, it keeps
+ * only the nesting limit, for documents that embed value objects.
+ */
+export function readJson(text: string, limited = true): Json {
+    if (limited && text.length > maxJsonLength) fail("message.resourceLimit");
     let position = 0;
     let items = 0;
     const invalid = (): never => fail("message.invalidJson");
@@ -160,7 +163,7 @@ export function readJson(text: string): Json {
         return invalid();
     };
     const value = (depth: number): Json => {
-        if (depth > maxJsonDepth || ++items > maxJsonItems) fail("message.resourceLimit");
+        if (depth > maxJsonDepth || (++items > maxJsonItems && limited)) fail("message.resourceLimit");
         space();
         if (position === text.length) invalid();
         if (text[position] === '"') return string();
@@ -636,3 +639,30 @@ export function encodeValueObject(value: GesValue): string {
 export function decodeValue(json: string): GesValue {
     return new Codec().decode(envelope(readJson(json), "value"), 0);
 }
+
+/** A JSON node as {@link GesValueJson.read} gives it: objects are Maps, numbers are integers as bigint. */
+export type GesJsonNode = null | boolean | bigint | string | GesJsonNode[] | Map<string, GesJsonNode>;
+
+/**
+ * The syntax layer of value JSON V1 (specs/MessageFormat.md) for documents that embed value objects, such as a store
+ * export (specs/Documents.md#store-exports): the document is read with the same strict rules, and each embedded value
+ * object is decoded on its own under the value limits.
+ */
+export const GesValueJson = {
+    /**
+     * Reads a strict JSON document without the length and value limits of value JSON: integer numbers only, no duplicate
+     * keys, no trailing content, at most 256 levels.
+     * @throws {@link GesMessageFormatError} `message.invalidJson`, or `message.resourceLimit` for deeper nesting.
+     */
+    read(text: string): GesJsonNode {
+        return readJson(text, false);
+    },
+
+    /**
+     * Decodes one value object, such as a node of {@link GesValueJson.read}, as value JSON V1 decodes its `value`.
+     * @throws {@link GesMessageFormatError} with a stable `message.*` code for an invalid or over-limit value object.
+     */
+    decode(node: GesJsonNode): GesValue {
+        return new Codec().decode(node, 0);
+    },
+};

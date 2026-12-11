@@ -41,6 +41,13 @@ extension GesValue {
     public func json() throws -> String {
         try GesJson.write(GesJson.object([("version", .integer(1)), ("value", try GesMessageJsonCodec().encode(self, 0))]))
     }
+
+    /// Serializes only the value object of the V1 value JSON, the compact form `json()` writes inside its envelope, under the
+    /// same limits; the store export of the CLI embeds it (specs/Documents.md#store-exports).
+    @_spi(Tool)
+    public func jsonValueObject() throws -> String {
+        try GesJson.write(try GesMessageJsonCodec().encode(self, 0))
+    }
 }
 
 /// Codable over the value object of the V1 value JSON, the form `json()` writes inside its envelope: data survives exactly,

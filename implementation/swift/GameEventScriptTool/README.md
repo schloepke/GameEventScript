@@ -83,6 +83,7 @@ ges document check content/hulls.gesd content/units.gesd --schema units.gess
 ges document check content/all.gesd --schema units.gess --store @Hull
 ges document check saves/tides.gesd --program tides.ges
 ges document format data/drive.gesd --color
+ges store export content/hulls.gesd content/units.gesd --schema units.gess -o stores.json
 ges schema check bot.gess
 ges schema dump bot.gess --root Bot --param worldWidth=5000m --param worldHeight=5km --data data.bin
 ges schema dump bot.gess --root Bot --param worldWidth=5000m --param worldHeight=5km --data delta.bin --baseline record.bin
@@ -125,6 +126,10 @@ also checks each document against the schema its header names. Store files (`:St
 `--schema` or `--program`) are read together as the roots of one store read, of every type their headers name or only of
 the types of `--store @Type` (repeatable); the internal types of a `--program` Program are read as its host loads them. `document format` prints a document in the recommended layout, keeping the entry order of every Map, or writes it with `-o`; with `--schema` it first checks a document with a header against its schema, reporting its first error as `check` does, and writes the values its fields read by name bare again. Both behave like
 the C# commands documented in the C# CLI README.
+
+`store export` reads store files as `document check` does and writes their entries as one
+[store export](../../../specs/Documents.md#store-exports) (`--format json`, the default), the same bytes as
+`dotnet ges store export`; see the C# CLI README.
 
 ### Handle types
 

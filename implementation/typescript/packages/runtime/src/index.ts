@@ -33,5 +33,6 @@ export {
 } from "./schema-layout.js";
 export { GesSchemaValues } from "./schema-values.js";
 export { GesQuantityUnits } from "./units.js";
+export { GesValueJson, type GesJsonNode } from "./json.js";
 export { GesValue } from "./value.js";
 export { GesWireRules } from "./wire-rules.js";

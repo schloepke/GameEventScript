@@ -1382,7 +1382,7 @@ steps:
 
 ## Test: an unversioned type passes no version
 
-A resolver of a type without versions that passes a version fails with `runtime.invalidHandleState`.
+A resolver of a type without versions that passes a version is rejected at the call with an invalid argument; the error escapes the resolver, so the read fails with `runtime.handleResolveFailed`.
 
 ### Case description
 
@@ -1425,7 +1425,7 @@ steps:
           value: { type: ":Handle", value: "@Target:3" }
     diagnostics:
       - phase: runtime
-        code: runtime.invalidHandleState
+        code: runtime.handleResolveFailed
         symbol: "@Target:3"
         programName: "main"
         handlerName: "Seen(target)"

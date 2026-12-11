@@ -569,7 +569,11 @@ resolver lists the cache alone.
 
 An owner without a registered resolver answers every index with no entries and every identity with `missing`. A resolver
 that throws, answers a handle of another type, or gives a state that does not encode in the view, and an entry that does
-not fit a store frame, close the connection with `network.storeFailed`; its detail names the handle type.
+not fit a store frame, close the connection with `network.storeFailed`; its detail names the handle type. *Since:
+Unreleased —* The error stays with the owner: when an error caused the close, such as one the resolver threw or the
+call rejected, the owner's own `closed` event (on a server end `clientDisconnected`) carries its description as the
+cause, and the `close` packet carries only the detail. A resolver of a type without `versioned by` that answers with a
+version is rejected at that call ([versions](HostRuntime.md#handles)).
 
 Script-declared handle types never travel: a network names only handle types of its schema set, and a program's own
 types have no store or route. A per-field marker that sends one field's state while another field of the same type
@@ -1015,7 +1019,7 @@ connection ignores received data and sends nothing beyond its `close` packet.
 | `connected` | |
 | `message` | route index and payload; for a topic, the full record; for a transfer, its data and id |
 | `tick` | tick number; after the `message` events of the tick's changed members |
-| `closed` | code, detail and whether the peer sent it |
+| `closed` | code, detail, whether the peer sent it and, when an error made this side close, its local cause *(cause: Since: Unreleased)* |
 | `transferProgress` | route index, transfer id, bytes and total of the transfer's message |
 | `transferCancelled` | route index, transfer id, code and whether the peer cancelled it |
 | `storeUpdated` | store index, the [changes](#store-subscriptions) for the cache's watches and the [cache view](#cache-updates) `added`, `changed`, `removed`, `evicted`; a receiver cache changed *(Since: Unreleased)* |
@@ -1661,8 +1665,8 @@ cover *(Since: Unreleased)*.
 | `connecting` | server: client id and token |
 | `connected` | client: the reached security level |
 | `clientConnected` | server: client id and the reached security level |
-| `disconnected` | client: code, detail and whether the peer closed |
-| `clientDisconnected` | server: client id, code, detail and whether the peer closed |
+| `disconnected` | client: code, detail, whether the peer closed and the local cause |
+| `clientDisconnected` | server: client id, code, detail, whether the peer closed and the local cause |
 | `message` | client id on the server; route index and payload, borrowed until the handler returns |
 | `tick` | client id on the server; tick number |
 | `transferProgress`, `transferCancelled` | client id on the server; as the connection's events |

@@ -423,8 +423,10 @@ state; a resolver need not pass one. For every other versioned type the resolver
 when it passes none for a state, the version the handle carries applies, because the resolver answered for it, and a
 handle that carries none fails with `runtime.invalidHandleState`, because no receiver could cache the state. A
 *missing* answer needs no version. A passed version that differs from the computed hash, or from the version the
-handle carries, fails with `runtime.handleVersionMismatch`. A resolver of an unversioned type passes none; passing one
-fails with `runtime.invalidHandleState`. A handle read without a version
+handle carries, fails with `runtime.handleVersionMismatch`. A resolver of an unversioned type passes none: *Since:
+Unreleased —* `SetState` or `SetDocument` with a version other than Nothing rejects the call itself with an invalid
+argument (C# `ArgumentException`, Swift `GesApiError.invalidArgument`) whose message names the type, such as `@Profile has
+no version.`, so a resolver that lets it escape fails the read with `runtime.handleResolveFailed`. A handle read without a version
 picks up the resolved version for `as :State` and later reads in the same handler, but `h.@version` keeps
 reporting the version the value itself carries.
 

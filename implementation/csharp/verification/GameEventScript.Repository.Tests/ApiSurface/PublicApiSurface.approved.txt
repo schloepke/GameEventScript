@@ -2309,6 +2309,7 @@ struct GameEventScript.Network.GesNetworkEndEvent
   property System.Int64 Total { get }
   property System.Int64 Transaction { get }
   property System.ReadOnlySpan<System.Byte> Payload { get }
+  property System.String Cause { get }
   property System.String Code { get }
   property System.String Detail { get }
 enum GameEventScript.Network.GesNetworkEndEventKind
@@ -2349,6 +2350,7 @@ struct GameEventScript.Network.GesNetworkEvent
   property System.Int64 Total { get }
   property System.Int64 Transaction { get }
   property System.ReadOnlySpan<System.Byte> Payload { get }
+  property System.String Cause { get }
   property System.String Code { get }
   property System.String Detail { get }
 enum GameEventScript.Network.GesNetworkEventKind

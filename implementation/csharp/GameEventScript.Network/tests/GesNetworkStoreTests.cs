@@ -678,7 +678,33 @@ public sealed class GesNetworkStoreTests
         var now = 0L;
         Assert.AreEqual(GesNetworkSendStatus.Queued, loop.Client.Resolve([Drone(1)]));
         Settle(loop, ref now);
-        CollectionAssert.Contains(Drain(loop.Server), "closed network.storeFailed");
+        // The owner keeps the resolver's error as its local cause; the peer receives only the type name.
+        var serverCloses = Closes(loop.Server);
+        CollectionAssert.Contains(serverCloses, "network.storeFailed local \"Drone\" runtime.handleResolveFailed: The resolver of @Drone failed. broken", string.Join(" / ", serverCloses));
+        CollectionAssert.Contains(Closes(loop.Client), "network.storeFailed peer \"Drone\" ");
+    }
+
+    [TestMethod]
+    public void AVersionForATypeWithoutVersionsFailsTheStoreWithItsCause()
+    {
+        var set = Set;
+        var network = set.Network("Game").Bind();
+        var loop = Connected(network);
+        loop.Server.Own(Type(set, "Mind"), new Versioning());
+        var now = 0L;
+        Assert.AreEqual(GesNetworkSendStatus.Queued, loop.Client.Resolve([GesHandle.CreateKeyed("Mind", Target(4))]));
+        Settle(loop, ref now);
+        CollectionAssert.Contains(Closes(loop.Server), "network.storeFailed local \"Mind\" runtime.handleResolveFailed: The resolver of @Mind failed. @Mind has no version. (Parameter 'version')");
+        CollectionAssert.Contains(Closes(loop.Client), "network.storeFailed peer \"Mind\" ");
+    }
+
+    // The closed events of a connection as code, side, detail and cause.
+    private static List<string> Closes(GesNetworkConnection connection)
+    {
+        var closes = new List<string>();
+        for (var next = connection.NextEvent(); next.Kind != GesNetworkEventKind.None; next = connection.NextEvent())
+            if (next.Kind == GesNetworkEventKind.Closed) closes.Add($"{next.Code} {(next.ByPeer ? "peer" : "local")} \"{next.Detail}\" {next.Cause}");
+        return closes;
     }
 
     [TestMethod]
@@ -701,5 +727,11 @@ public sealed class GesNetworkStoreTests
     private sealed class Failing : IGesHandleResolver
     {
         public void Resolve(GesHandleResolveCall call) => throw new InvalidOperationException("broken");
+    }
+
+    // Answers a type without versions with a revision, which the call rejects.
+    private sealed class Versioning : IGesHandleResolver
+    {
+        public void Resolve(GesHandleResolveCall call) => call.SetState(Brain(1), GesValue.GesInteger(1));
     }
 }

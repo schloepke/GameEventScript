@@ -301,7 +301,8 @@ public sealed partial class GesNetworkConnection
         return true;
     }
 
-    // Runs an owner answer: a failing resolver or an entry that fits no frame closes the connection; the detail names the type.
+    // Runs an owner answer: a failing resolver or an entry that fits no frame closes the connection. The detail the peer
+    // receives names the type; the error's message stays on this side as the closed event's cause.
     private bool Serving(GesNetworkStoreLink link, Func<bool> serve)
     {
         try
@@ -310,9 +311,16 @@ public sealed partial class GesNetworkConnection
         }
         catch (Exception exception) when (exception is GesVmException or GesWireException or ArgumentException or InvalidOperationException)
         {
+            if (State != GesNetworkState.Closed) _closeCause = Cause(exception);
             return Fail(GesNetworkCodes.StoreFailed, link.Type.Name);
         }
     }
+
+    // The description of an error that failed a store: a runtime failure's code and message, followed by the message of
+    // the error that caused it, such as the resolver's own; any other error's message.
+    private static string Cause(Exception exception) => exception is GesFatalRuntimeException fatal
+        ? fatal.Diagnostic.Code + ": " + fatal.Diagnostic.Message + (exception.InnerException is { } inner ? " " + inner.Message : "")
+        : exception.Message;
 
     // Owner: answers an index request with pages of the identities and versions of the module's visible objects.
     private bool ServeIndex(int index, Link link, string module)

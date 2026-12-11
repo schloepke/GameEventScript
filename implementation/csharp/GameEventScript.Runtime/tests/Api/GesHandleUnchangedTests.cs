@@ -44,6 +44,20 @@ public sealed class GesHandleUnchangedTests
         Assert.IsTrue(call.HeldVersion.IsNothing);
     }
 
+    [TestMethod]
+    public void ATypeWithoutVersionsRejectsAVersionAtTheCall()
+    {
+        var call = new GesHandleResolveCall(GesHandle.Create("Plain", GesValue.GesInteger(7)), Type("Plain"));
+        var state = GesValue.GesRecord("DroneState", ("altitude", GesValue.GesInteger(120)));
+        var rejected = Assert.ThrowsExactly<ArgumentException>(() => call.SetState(state, GesValue.GesInteger(4)));
+        StringAssert.StartsWith(rejected.Message, "@Plain has no version.");
+        Assert.AreEqual("version", rejected.ParamName);
+        Assert.ThrowsExactly<ArgumentException>(() => call.SetDocument(":Schema(:DroneState)\naltitude: 120\n", GesValue.GesInteger(4)));
+        Assert.AreEqual(GesHandleResolveCall.AnswerKind.None, call.Answer);
+        call.SetState(state, default);
+        Assert.AreEqual(GesHandleResolveCall.AnswerKind.State, call.Answer);
+    }
+
     // Answers unchanged while the held version is the current revision, else the state with that revision.
     private sealed class Revisions(long revision) : IGesHandleResolver
     {

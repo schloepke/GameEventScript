@@ -214,6 +214,7 @@ public readonly ref struct GesNetworkEvent
 {
     private readonly string? _code;
     private readonly string? _detail;
+    private readonly string? _cause;
 
     internal GesNetworkEvent(
         GesNetworkEventKind kind,
@@ -233,8 +234,10 @@ public readonly ref struct GesNetworkEvent
         GesCompensationRequest? compensationRequest = null,
         GesSubscriptionTarget? subscription = null,
         GesSubscriptionRefusal refusal = GesSubscriptionRefusal.Limit,
-        GesNetworkStoreUpdate? update = null)
+        GesNetworkStoreUpdate? update = null,
+        string? cause = null)
     {
+        _cause = cause;
         Subscription = subscription;
         Refusal = refusal;
         Changes = update?.Changes ?? Array.Empty<GesHandleChange>();
@@ -273,6 +276,13 @@ public readonly ref struct GesNetworkEvent
 
     /// <summary>Gets the close detail of a closed event or the detail tag name of a change answer; empty for other events.</summary>
     public string Detail => _detail ?? string.Empty;
+
+    /// <summary>
+    /// Gets why this side closed the connection of a closed event when an error caused the close, such as the description of
+    /// the error an owner's store resolver threw (specs/Network.md#stores). It stays on this side: the peer receives only
+    /// <see cref="Detail"/>. Empty for other closes and events.
+    /// </summary>
+    public string Cause => _cause ?? string.Empty;
 
     /// <summary>Gets whether the peer sent the close of a closed event or cancelled the transfer of a cancelled event.</summary>
     public bool ByPeer { get; }

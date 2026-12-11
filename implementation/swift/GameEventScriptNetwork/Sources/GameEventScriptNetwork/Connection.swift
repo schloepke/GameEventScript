@@ -110,6 +110,7 @@ public final class GesNetworkConnection {
     var closePending = false
     var closeCode = ""
     var closeDetail: [UInt8] = []
+    var closeCause = ""
 
     var lastReceive: Int64
     var lastSend: Int64
@@ -764,7 +765,8 @@ public final class GesNetworkConnection {
             added: entry.update?.added ?? [],
             changed: entry.update?.changed ?? [],
             removed: entry.update?.removed ?? [],
-            evicted: entry.update?.evicted ?? []
+            evicted: entry.update?.evicted ?? [],
+            cause: entry.kind == .closed ? closeCause : ""
         )
     }
 

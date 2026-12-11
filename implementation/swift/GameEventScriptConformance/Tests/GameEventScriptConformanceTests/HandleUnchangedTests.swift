@@ -39,6 +39,18 @@ final class HandleUnchangedTests: XCTestCase {
         XCTAssertTrue(call.heldVersion.isNothing)
     }
 
+    func testATypeWithoutVersionsRejectsAVersionAtTheCall() throws {
+        let call = GesHandleResolveCall(handle: try GesHandle(typeName: "Plain", id: .integer(7)), handleType: try Self.type("Plain"))
+        let state = GesValue.record(typeName: "DroneState", [("altitude", .integer(120))])
+        XCTAssertThrowsError(try call.setState(state, version: .integer(4))) { error in
+            guard case GesApiError.invalidArgument(let message) = error else { return XCTFail("\(error)") }
+            XCTAssertEqual(message, "@Plain has no version.")
+        }
+        XCTAssertThrowsError(try call.setDocument(":Schema(:DroneState)\naltitude: 120\n", version: .integer(4)))
+        try call.setState(state, version: .nothing)
+        XCTAssertFalse(call.isUnchanged)
+    }
+
     /// Answers unchanged while the held version is the current revision, else the state with that revision.
     private final class Revisions: GesHandleResolver {
         let revision: Int64

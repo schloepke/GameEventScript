@@ -614,7 +614,7 @@ network:
 
 ## Test: A state outside the store's schema fails the store
 
-An owner resolver that answers a state the view cannot encode closes the connection with `network.storeFailed`; the detail names the handle type.
+An owner resolver that answers a state the view cannot encode closes the connection with `network.storeFailed`; the detail names the handle type, and the owner's closed event carries the error as its local cause.
 
 ### Case description
 
@@ -647,7 +647,47 @@ network:
     - "client connected"
     - "client fetch queued"
     - "client closed network.storeFailed peer \"Unit\""
-    - "server closed network.storeFailed local \"Unit\""
+    - "server closed network.storeFailed local \"Unit\" cause"
+```
+
+---
+
+## Test: A resolver that throws fails the store and keeps its cause local
+
+The owner's resolver answers `@Mind`, a type without `versioned by`, with a revision: the call rejects the version as an invalid argument and the resolver lets the error escape. The owner closes with `network.storeFailed`; the peer receives only the type name as detail, while the owner's own closed event carries the error as its cause, which the trace marks with `cause`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: store-resolver-throws
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nschema :Contact as { label: :Text max 16 }\nschema :Brain as { level: :Number integer between 0 and 9 }\nprojection :UnitPublic of :Composition as { name }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nhandle @Drone of :Composition with id :Number integer between 0 and 99 versioned by revision max 65535\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Body of :Contact attached to @Drone\nhandle @Slot of :Contact attached to @Unit with part :Number integer between 0 and 15\nhandle @Stats of :Brain keyed by @Target with part :Number integer between 0 and 9 versioned by revision\nhandle @Mind of :Brain keyed by @Target\nwire schema :Look as { drones: :List(@Drone) max 2 }\nwire schema :Forms as { unit: @Unit(:UnitPublic), body: @Body, slot: @Slot, stats: @Stats, mind: @Mind }\nwire schema :Tick as { drone: @Drone }\nnetwork :Game as {\n  server sends :Look reliable\n  server sends :Forms reliable\n  server publishes :Tick latest\n  server owns @Unit as :UnitPublic sending state\n  server owns @Drone sending state\n  server owns @Stats sending state\n  server owns @Mind\n  client owns @Target\n}\n"]
+  network: "Game"
+  token: ""
+  steps:
+    - {"advance": 0}
+    - {"accept": true}
+    - {"advance": 0}
+    - {"own": {"side": "server", "type": "Mind", "objects": [{"id": 4, "state": ":Record(\"Brain\", [level: 1])", "revision": 1}]}}
+    - {"resolve": {"side": "client", "handles": [{"type": "Mind", "id": 4}]}}
+    - {"advance": 1000}
+    - {"advance": 1000}
+    - {"advance": 1000}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server connecting -"
+    - "server connected"
+    - "client connected"
+    - "client resolve queued"
+    - "client closed network.storeFailed peer \"Mind\""
+    - "server closed network.storeFailed local \"Mind\" cause"
 ```
 
 ---

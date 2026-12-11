@@ -111,6 +111,10 @@ public struct GesNetworkEndEvent {
     public let code: String
     /// The close detail of a disconnect or the detail tag name of a change answer; empty for other events.
     public let detail: String
+    /// Why this side closed the connection of a disconnect when an error caused the close, such as the description of the
+    /// error an owner's store resolver threw (specs/Network.md#stores). It stays on this side: the peer receives only
+    /// `detail`. Empty for other disconnects and events.
+    public let cause: String
     /// Whether the peer closed the connection of a disconnect or cancelled the transfer of a cancelled event.
     public let byPeer: Bool
     /// The reached security of a connect event; `GesNetworkSecurity.none` for other events.
@@ -165,6 +169,7 @@ public struct GesNetworkEndEvent {
         payload = source.payload
         code = source.code
         detail = source.detail
+        cause = source.cause
         byPeer = source.byPeer
         self.security = security
         tickNumber = source.tickNumber
@@ -192,6 +197,7 @@ public struct GesNetworkEndEvent {
         payload = UnsafeRawBufferPointer(start: nil, count: 0)
         code = ""
         detail = ""
+        cause = ""
         byPeer = false
         self.security = security
         tickNumber = -1

@@ -458,7 +458,7 @@ enum NetworkApiObservations {
             case .connecting: trace.append("\(name) connecting \(text(next.payload))")
             case .connected: trace.append("\(name) connected")
             case .message: trace.append("\(name) message \(next.route) \(text(next.payload))")
-            case .closed: trace.append("\(name) closed \(next.code) \(next.byPeer ? "peer" : "local") \"\(next.detail)\"")
+            case .closed: trace.append("\(name) closed \(next.code) \(next.byPeer ? "peer" : "local") \"\(next.detail)\"\(next.cause.isEmpty ? "" : " cause")")
             case .transferProgress: trace.append("\(name) progress \(next.route) \(next.transferId) \(next.bytes)/\(next.total)")
             case .transferCancelled: trace.append("\(name) cancelled \(next.route) \(next.transferId) \(next.code) \(next.byPeer ? "peer" : "local")")
             case .tick: trace.append("\(name) tick \(next.tickNumber)")

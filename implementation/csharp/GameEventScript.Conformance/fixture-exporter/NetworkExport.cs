@@ -326,7 +326,7 @@ internal static class NetworkExport
                         _trace.Add($"{name} message {next["route"]!.GetValue<int>()} {Bytes(Hex(next["payload"]))}");
                         break;
                     case "closed":
-                        _trace.Add($"{name} closed {next["code"]!.GetValue<string>()} {(next["byPeer"]!.GetValue<bool>() ? "peer" : "local")} \"{next["detail"]!.GetValue<string>()}\"");
+                        _trace.Add($"{name} closed {next["code"]!.GetValue<string>()} {(next["byPeer"]!.GetValue<bool>() ? "peer" : "local")} \"{next["detail"]!.GetValue<string>()}\"{(next["cause"]?.GetValue<string>() is { Length: > 0 } ? " cause" : "")}");
                         break;
                     case "transferProgress":
                         _trace.Add($"{name} progress {next["route"]!.GetValue<int>()} {next["transferId"]!.GetValue<int>()} {next["bytes"]!.GetValue<long>()}/{next["total"]!.GetValue<long>()}");
@@ -500,6 +500,7 @@ internal static class NetworkExport
                 ["payload"] = Convert.ToHexString(next.Payload).ToLowerInvariant(),
                 ["code"] = next.Code,
                 ["detail"] = next.Detail,
+                ["cause"] = next.Cause,
                 ["byPeer"] = next.ByPeer,
                 ["transferId"] = next.TransferId,
                 ["bytes"] = next.Bytes,

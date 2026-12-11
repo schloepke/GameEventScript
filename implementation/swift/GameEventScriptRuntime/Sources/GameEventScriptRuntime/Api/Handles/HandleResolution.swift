@@ -336,7 +336,8 @@ public final class GesHandleResolveCall {
     /// - Parameters:
     ///   - record: The state Record.
     ///   - version: The version: an integer Number for a revision, Bytes for a hash, or Nothing for none.
-    /// - Throws: `GesApiError.invalidOperation` outside the resolver invocation.
+    /// - Throws: `GesApiError.invalidOperation` outside the resolver invocation; `GesApiError.invalidArgument` for a version
+    ///   other than Nothing when the type has no `versioned by`.
     public func setState(_ record: GesValue, version: GesValue = .nothing) throws(GesApiError) { try set(.state, record, nil, version) }
 
     /// Answers with the state as a generated model of the state schema, or of the read projection or one between them, and,
@@ -346,7 +347,8 @@ public final class GesHandleResolveCall {
     /// - Parameters:
     ///   - model: The model.
     ///   - version: The version: an integer Number for a revision, Bytes for a hash, or Nothing for none.
-    /// - Throws: `GesApiError.invalidOperation` outside the resolver invocation.
+    /// - Throws: `GesApiError.invalidOperation` outside the resolver invocation; `GesApiError.invalidArgument` for a version
+    ///   other than Nothing when the type has no `versioned by`.
     public func setState(_ model: some GesModel, version: GesValue = .nothing) throws(GesApiError) {
         try set(.model, .nothing, nil, version)
         answeredModel = model
@@ -358,7 +360,8 @@ public final class GesHandleResolveCall {
     /// - Parameters:
     ///   - text: The document text.
     ///   - version: The version: an integer Number for a revision, Bytes for a hash, or Nothing for none.
-    /// - Throws: `GesApiError.invalidOperation` outside the resolver invocation.
+    /// - Throws: `GesApiError.invalidOperation` outside the resolver invocation; `GesApiError.invalidArgument` for a version
+    ///   other than Nothing when the type has no `versioned by`.
     public func setDocument(_ text: String, version: GesValue = .nothing) throws(GesApiError) { try set(.document, .nothing, text, version) }
 
     /// Answers that the object does not exist: its state reads give `nothing`.
@@ -420,6 +423,7 @@ public final class GesHandleResolveCall {
 
     private func set(_ answer: AnswerKind, _ record: GesValue, _ text: String?, _ version: GesValue) throws(GesApiError) {
         guard currentHandle != nil else { throw .invalidOperation("The resolve call is only valid during its resolver invocation.") }
+        if !version.isNothing, let type = currentHandleType, type.version == .none { throw .invalidArgument("@\(type.name) has no version.") }
         self.answer = self.answer == .none ? answer : .several
         self.record = record
         answeredModel = nil

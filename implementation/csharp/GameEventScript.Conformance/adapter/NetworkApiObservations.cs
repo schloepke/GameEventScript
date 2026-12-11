@@ -567,7 +567,7 @@ internal static class NetworkApiObservations
                     trace.Add($"{name} message {next.Route} {Bytes(next.Payload)}");
                     break;
                 case GesNetworkEventKind.Closed:
-                    trace.Add($"{name} closed {next.Code} {(next.ByPeer ? "peer" : "local")} \"{next.Detail}\"");
+                    trace.Add($"{name} closed {next.Code} {(next.ByPeer ? "peer" : "local")} \"{next.Detail}\"{(next.Cause.Length > 0 ? " cause" : "")}");
                     break;
                 case GesNetworkEventKind.TransferProgress:
                     trace.Add($"{name} progress {next.Route} {next.TransferId} {next.Bytes}/{next.Total}");

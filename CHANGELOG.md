@@ -606,6 +606,15 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   (specs/Network.md#stores).
 
 ### Changed
+- A resolver's `SetState` or `SetDocument` (Swift `setState(_:version:)`, `setDocument(_:version:)`) with a version
+  other than Nothing for a handle type without `versioned by` is rejected at the call as an invalid argument (C#
+  `ArgumentException`, Swift `GesApiError.invalidArgument`) whose message names the type, such as `@Profile has no
+  version.`, instead of failing the read later with `runtime.invalidHandleState`; a host read whose resolver lets the
+  error escape fails with `runtime.handleResolveFailed` (specs/HostRuntime.md#handles).
+- Network: when an error closes an owner's connection with `network.storeFailed`, for example one its store resolver
+  threw, the owner's `closed` event and the server end's `clientDisconnected` (or client end's `disconnected`) event carry
+  the error's description in the new `Cause` (Swift `cause`); it stays local, and the peer still receives only the type
+  name as detail (specs/Network.md#stores).
 - Schemas read every number with the number reader of GES source, documents and `parse`: literals (bounds, defaults,
   fallbacks, lets, `step`, `delta within`, literals in `computed by`), `max` and `depth` accept hexadecimal integers with
   an optional sign on literals and `_` between digits, such as `between -0x80 and 0x7f` or `max 0x400`. A hexadecimal

@@ -288,6 +288,7 @@ public sealed class GesHandleResolveCall
     /// <summary>Answers with the state as a Record of the state schema and the version of the object it describes.</summary>
     /// <param name="record">The state Record.</param>
     /// <param name="version">The version: an integer Number for a revision, Bytes for a hash.</param>
+    /// <exception cref="ArgumentException"><paramref name="version"/> is not Nothing and the type has no <c>versioned by</c>.</exception>
     public void SetState(GesValue record, GesValue version) => Set(AnswerKind.State, record, null, version);
 
     /// <summary>
@@ -303,6 +304,7 @@ public sealed class GesHandleResolveCall
     /// <param name="model">The model.</param>
     /// <param name="version">The version: an integer Number for a revision, Bytes for a hash.</param>
     /// <exception cref="ArgumentNullException"><paramref name="model"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="version"/> is not Nothing and the type has no <c>versioned by</c>.</exception>
     public void SetState(IGesModel model, GesValue version) => SetModel(model, version);
 
     /// <summary>Answers with the state as <c>.gesd</c> document text whose schema header names the state schema.</summary>
@@ -314,6 +316,7 @@ public sealed class GesHandleResolveCall
     /// <param name="text">The document text.</param>
     /// <param name="version">The version: an integer Number for a revision, Bytes for a hash.</param>
     /// <exception cref="ArgumentNullException"><paramref name="text"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="version"/> is not Nothing and the type has no <c>versioned by</c>.</exception>
     public void SetDocument(string text, GesValue version) => Set(AnswerKind.Document, default, text ?? throw new ArgumentNullException(nameof(text)), version);
 
     /// <summary>Answers that the object does not exist: its state reads give <c>nothing</c>.</summary>
@@ -381,6 +384,7 @@ public sealed class GesHandleResolveCall
     private void Set(AnswerKind answer, GesValue record, string? text, GesValue version)
     {
         if (_handle is null) throw new InvalidOperationException("The resolve call is only valid during its resolver invocation.");
+        if (!version.IsNothing && _handleType!.Version == GesHandleVersionKind.None) throw new ArgumentException($"@{_handleType.Name} has no version.", nameof(version));
         Answer = Answer == AnswerKind.None ? answer : AnswerKind.Several;
         Record = record;
         Model = null;

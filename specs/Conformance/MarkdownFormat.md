@@ -1246,7 +1246,7 @@ store call, `<side> cache <type> <count>` followed by `<side> entry <id> [<part>
 for a rejected call, and after every step the events of the client and then of the server as
 `<side> connecting <bytes>`, `<side> connected`, `<side> message <route> <bytes>`, `<side> store <index>` when the cache of the store with that index changes, `<side> tick <number>`, `<side> progress
 <route> <id> <bytes>/<total>`, `<side> cancelled <route> <id> <code> peer|local` and `<side> closed
-<code> peer|local "<detail>"`. Bytes print as `-` when empty, as hexadecimal up to 32 bytes (512 for a
+<code> peer|local "<detail>"`, followed by ` cause` when the event carries a local cause. Bytes print as `-` when empty, as hexadecimal up to 32 bytes (512 for a
 packet), and otherwise as `<length>:<FNV-1a 64 hex>`. The expectation `network` holds the exact `trace` and
 optional `client` and `server` mappings with any of `state`, `security` (`none`, `encrypted` or
 `verified`), `roundTripMicroseconds`,

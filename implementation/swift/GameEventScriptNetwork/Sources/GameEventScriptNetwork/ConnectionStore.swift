@@ -210,14 +210,23 @@ extension GesNetworkConnection {
         return true
     }
 
-    // Runs an owner answer: a failing resolver or an entry that fits no frame closes the connection; the detail names the
-    // type.
+    // Runs an owner answer: a failing resolver or an entry that fits no frame closes the connection. The detail the peer
+    // receives names the type; the error's description stays on this side as the closed event's cause.
     func serving(_ link: GesNetworkStoreLink, _ serve: () throws -> Bool) -> Bool {
         do {
             return try serve()
         } catch {
+            if state != .closed { closeCause = Self.cause(error) }
             return fail(GesNetworkCodes.storeFailed, link.type.name)
         }
+    }
+
+    // The description of an error that failed a store: a runtime failure's code and message, followed by the description
+    // of the error that caused it, such as the resolver's own; any other error's description.
+    private static func cause(_ error: any Error) -> String {
+        guard let fatal = error as? any GesFatalRuntimeError else { return String(describing: error) }
+        let diagnostic = fatal.diagnostic
+        return diagnostic.code + ": " + diagnostic.message + (diagnostic.technicalDetails.map { " " + $0 } ?? "")
     }
 
     // Owner: answers an index request with pages of the identities and versions of the module's visible objects.

@@ -205,6 +205,10 @@ public struct GesNetworkEvent {
     /// The identities this side evicted from a `GesNetworkEventKind.storeUpdated` event's cache, in handle order
     /// (specs/Network.md#cache-eviction). Empty for other events.
     public var evicted: [GesHandle] = []
+    /// Why this side closed the connection of a `GesNetworkEventKind.closed` event when an error caused the close, such
+    /// as the description of the error an owner's store resolver threw (specs/Network.md#stores). It stays on this side:
+    /// the peer receives only `detail`. Empty for other closes and events.
+    public var cause = ""
 }
 
 /// The limits and timings of a connection. Times are microseconds.

@@ -631,6 +631,8 @@ interface EventFields {
     readonly payload: Uint8Array;
     readonly code: string;
     readonly detail: string;
+    /** Whether this side closed with a local cause; the client never has one, a recorded server may. */
+    readonly cause?: boolean;
     readonly byPeer: boolean;
     readonly transferId: number;
     readonly bytes: number;
@@ -646,7 +648,7 @@ function line(name: string, next: EventFields): string | undefined {
         case "connecting": return name + " connecting " + shown(next.payload);
         case "connected": return name + " connected";
         case "message": return name + " message " + next.route + " " + shown(next.payload);
-        case "closed": return name + " closed " + next.code + " " + by + ' "' + next.detail + '"';
+        case "closed": return name + " closed " + next.code + " " + by + ' "' + next.detail + '"' + (next.cause === true ? " cause" : "");
         case "transferProgress": return name + " progress " + next.route + " " + next.transferId + " " + next.bytes + "/" + next.total;
         case "transferCancelled": return name + " cancelled " + next.route + " " + next.transferId + " " + next.code + " " + by;
         case "tick": return name + " tick " + next.tickNumber;
@@ -852,6 +854,7 @@ function drainServer(server: ReplayedServer, trace: string[]): void {
             payload: fromHex(text(raw["payload"])),
             code: (raw["code"] as string | null) ?? "",
             detail: (raw["detail"] as string | null) ?? "",
+            cause: ((raw["cause"] as string | null) ?? "") !== "",
             byPeer: raw["byPeer"] === true,
             transferId: raw["transferId"] as number,
             bytes: raw["bytes"] as number,

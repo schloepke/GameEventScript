@@ -689,7 +689,8 @@ marker and the client drops it; a unit that enters the view again arrives in ful
 received or read entries first, keeping those it is applying, has requested or a waiting message needs. It tells the
 server with a forget frame, so the server sends those entries in full the next time. Only when eviction cannot free
 enough room does the connection close with `network.queueFull`. A resolver that throws or answers a state that does not
-encode in the view closes it with `network.storeFailed`. [Cache eviction](../../specs/Network.md#cache-eviction) has the
+encode in the view closes it with `network.storeFailed`: the client sees only the type name as the detail, while the
+server's `ClientDisconnected` event (Swift `clientDisconnected`) carries the error in `Cause` (Swift `cause`). [Cache eviction](../../specs/Network.md#cache-eviction) has the
 details.
 
 ### Change requests

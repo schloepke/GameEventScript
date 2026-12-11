@@ -605,7 +605,32 @@ final class NetworkStoreTests: XCTestCase {
         var now: Int64 = 0
         XCTAssertEqual(try loop.client.resolve([try self.drone(1)]), .queued)
         try settle(loop, &now)
-        XCTAssertTrue(drain(loop.server).contains("closed network.storeFailed"))
+        // The owner keeps the resolver's error as its local cause; the peer receives only the type name.
+        XCTAssertTrue(closes(loop.server).contains("network.storeFailed local \"Drone\" runtime.handleResolveFailed: The resolver of @Drone failed. Broken()"))
+        XCTAssertTrue(closes(loop.client).contains("network.storeFailed peer \"Drone\" "))
+    }
+
+    func testAVersionForATypeWithoutVersionsFailsTheStoreWithItsCause() throws {
+        let set = try set()
+        let network = try set.network("Game").bind()
+        let loop = try connected(network)
+        try loop.server.own(type(set, "Mind"), resolver: Versioning(state: brain(1)))
+        var now: Int64 = 0
+        XCTAssertEqual(try loop.client.resolve([try GesHandle(typeName: "Mind", keyedBy: try target(4))]), .queued)
+        try settle(loop, &now)
+        let server = closes(loop.server)
+        XCTAssertTrue(server.contains("network.storeFailed local \"Mind\" runtime.handleResolveFailed: The resolver of @Mind failed. invalidArgument(\"@Mind has no version.\")"), server.joined(separator: ", "))
+        XCTAssertTrue(closes(loop.client).contains("network.storeFailed peer \"Mind\" "))
+    }
+
+    /// The closed events of a connection as code, side, detail and cause.
+    private func closes(_ connection: GesNetworkConnection) -> [String] {
+        var closes: [String] = []
+        while true {
+            let next = connection.nextEvent()
+            if next.kind == .none { return closes }
+            if next.kind == .closed { closes.append("\(next.code) \(next.byPeer ? "peer" : "local") \"\(next.detail)\" \(next.cause)") }
+        }
     }
 
     func testTheOwningSideNeedsAnAuthoritativeSource() throws {
@@ -628,5 +653,14 @@ final class NetworkStoreTests: XCTestCase {
 
     private final class Failing: GesHandleResolver {
         func resolve(_ call: GesHandleResolveCall) throws { throw Broken() }
+    }
+
+    /// Answers a type without versions with a revision, which the call rejects.
+    private final class Versioning: GesHandleResolver {
+        let state: GesValue
+
+        init(state: GesValue) { self.state = state }
+
+        func resolve(_ call: GesHandleResolveCall) throws { try call.setState(state, version: .integer(1)) }
     }
 }

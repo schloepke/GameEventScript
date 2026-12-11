@@ -55,6 +55,7 @@ public sealed partial class GesNetworkConnection
     private bool _closePending;
     private string _closeCode = string.Empty;
     private byte[] _closeDetail = [];
+    private string? _closeCause;
 
     private long _now;
     private long _lastReceive;
@@ -560,7 +561,8 @@ public sealed partial class GesNetworkConnection
             entry.Item as GameEventScript.Api.GesCompensationRequest,
             entry.Item as GameEventScript.Api.GesSubscriptionTarget,
             entry.Kind == GesNetworkEventKind.SubscriptionRefused ? (GameEventScript.Api.GesSubscriptionRefusal)entry.Total : GameEventScript.Api.GesSubscriptionRefusal.Limit,
-            entry.Item as GesNetworkStoreUpdate);
+            entry.Item as GesNetworkStoreUpdate,
+            entry.Kind == GesNetworkEventKind.Closed ? _closeCause : null);
         // A taken event keeps no request alive.
         if (entry.Item is not null) _events[_eventHead - 1] = default;
         return next;

@@ -128,6 +128,7 @@ public readonly ref struct GesNetworkEndEvent
 {
     private readonly string? _code;
     private readonly string? _detail;
+    private readonly string? _cause;
 
     internal GesNetworkEndEvent(GesNetworkEndEventKind kind, int client, GesNetworkEvent source, GesNetworkSecurity security)
     {
@@ -137,6 +138,7 @@ public readonly ref struct GesNetworkEndEvent
         Payload = source.Payload;
         _code = source.Code;
         _detail = source.Detail;
+        _cause = source.Cause;
         ByPeer = source.ByPeer;
         Security = security;
         TickNumber = source.TickNumber;
@@ -189,6 +191,13 @@ public readonly ref struct GesNetworkEndEvent
 
     /// <summary>Gets the close detail of a disconnect or the detail tag name of a change answer; empty for other events.</summary>
     public string Detail => _detail ?? string.Empty;
+
+    /// <summary>
+    /// Gets why this side closed the connection of a disconnect when an error caused the close, such as the description of
+    /// the error an owner's store resolver threw (specs/Network.md#stores). It stays on this side: the peer receives only
+    /// <see cref="Detail"/>. Empty for other disconnects and events.
+    /// </summary>
+    public string Cause => _cause ?? string.Empty;
 
     /// <summary>Gets whether the peer closed the connection of a disconnect or cancelled the transfer of a cancelled event.</summary>
     public bool ByPeer { get; }

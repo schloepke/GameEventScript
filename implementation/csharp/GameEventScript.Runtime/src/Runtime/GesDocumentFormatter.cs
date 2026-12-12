@@ -214,7 +214,7 @@ internal static class GesDocumentFormatter
             builder.Append(inline);
             return;
         }
-        var children = Places(format, scope);
+        var children = Inner(place, format, scope);
         switch (value.ObjectValue)
         {
             case GesValue[] list:
@@ -230,19 +230,19 @@ internal static class GesDocumentFormatter
                 builder.Append(']');
                 break;
             case GesValueMap map when RecordOf(types, null) is { } declaration:
-                WriteMapBlock(builder, map, level, format, commas, scope, declaration, types, RecordNode(node, declaration));
+                WriteMapBlock(builder, map, level, format, commas, scope, declaration, types, RecordNode(node, declaration), children);
                 break;
             case GesValueMap map:
-                WriteMapBlock(builder, map, level, format, commas, scope, null, types, node);
+                WriteMapBlock(builder, map, level, format, commas, scope, null, types, node, children);
                 break;
             case GesCustomObject record when RecordOf(types, record.TypeName) is { } declaration:
-                WriteMapBlock(builder, record.Map, level, format, commas, scope, declaration, null, RecordNode(node, declaration));
+                WriteMapBlock(builder, record.Map, level, format, commas, scope, declaration, null, RecordNode(node, declaration), children);
                 break;
             case GesCustomObject record:
                 builder.Append(":Record(");
                 GesTextLiteralReader.AppendQuoted(builder, record.TypeName);
                 builder.Append(", ");
-                WriteMapBlock(builder, record.Map, level, format, commas, null, null, null, RecordNode(node, null));
+                WriteMapBlock(builder, record.Map, level, format, commas, null, null, null, RecordNode(node, null), BlockPlace.None);
                 builder.Append(')');
                 break;
         }
@@ -259,6 +259,9 @@ internal static class GesDocumentFormatter
 
     // The place of a container's entries: blocks only when the options ask for them and a schema directs printing.
     private static BlockPlace Places(GesDocumentFormat format, GesFileScope? scope) => format.Blocks && scope is not null ? BlockPlace.Full : BlockPlace.None;
+
+    // The place of the entries of a container at a place: inside a block's part, at any depth, only lone words.
+    private static BlockPlace Inner(BlockPlace place, GesDocumentFormat format, GesFileScope? scope) => place == BlockPlace.Leaf ? BlockPlace.Leaf : Places(format, scope);
 
     // The schema a record is written as a block of at its place, or null: a schema with a block form whose head word the
     // record holds, written where reading the block back gives that record (specs/Schemas.md#block-documents). A block
@@ -387,7 +390,8 @@ internal static class GesDocumentFormatter
         return ScalarLength(builder, start);
     }
 
-    // `record` is the schema whose fields the Map holds; otherwise `types` may make it a handle Map with typed values.
+    // `record` is the schema whose fields the Map holds; otherwise `types` may make it a handle Map with typed values. `place`
+    // says whether the entries may be written as blocks.
     private static void WriteMapBlock(
         StringBuilder builder,
         GesValueMap map,
@@ -397,7 +401,8 @@ internal static class GesDocumentFormatter
         GesFileScope? scope,
         GesResolvedDeclaration? record,
         GesResolvedType[]? types,
-        GesDocumentNode? node)
+        GesDocumentNode? node,
+        BlockPlace place)
     {
         builder.Append("[\n");
         var written = 0;
@@ -407,7 +412,7 @@ internal static class GesDocumentFormatter
             var start = builder.Length;
             AppendKey(builder, map, i);
             builder.Append(": ");
-            WriteValue(builder, map.ValueAt(i), level + 1, (level + 1) * format.Indentation + ScalarLength(builder, start), format, commas, scope, EntryTypes(map, i, record, types), entry, Places(format, scope));
+            WriteValue(builder, map.ValueAt(i), level + 1, (level + 1) * format.Indentation + ScalarLength(builder, start), format, commas, scope, EntryTypes(map, i, record, types), entry, place);
             if (commas && ++written < map.Length) builder.Append(',');
             builder.Append('\n');
         }
@@ -443,7 +448,7 @@ internal static class GesDocumentFormatter
             return builder.Length <= stop;
         }
 
-        var children = Places(format, scope);
+        var children = Inner(place, format, scope);
 
         switch (value.Kind)
         {
@@ -562,7 +567,22 @@ internal static class GesDocumentFormatter
                 return null;
         }
 
-        return text is not null && GesDocumentReader.ReadsAsStoreName(text, form) ? text : null;
+        if (text is null || !GesDocumentReader.ReadsAsStoreName(text, form)) return null;
+        // A word an earlier block-form alternative takes as a lone word would read back as its record.
+        return form != GesDocumentNameForm.Word || !TakenAsLeaf(types, text, value.Kind == GesBytecodeTypeKind.HandlerSet ? GesSchemaTypeKind.HandlerSet : value.Kind == Tag ? GesSchemaTypeKind.Tag : GesSchemaTypeKind.Text) ? text : null;
+    }
+
+    // Whether an alternative before the first one of `kind` that reads a bare word (an anchored Text or Tag, a message set) is
+    // a schema with a block form whose head words contain the word, which reading the lone word back would give its record,
+    // since a lone word takes the first alternative in source order that reads it (specs/Schemas.md#block-documents).
+    private static bool TakenAsLeaf(GesResolvedType[] types, string word, GesSchemaTypeKind kind)
+    {
+        foreach (var type in types)
+        {
+            if (type.Kind == kind && (kind == GesSchemaTypeKind.HandlerSet || type.Anchor != GesSchemaAnchorKind.None)) return false;
+            if (type.Kind == GesSchemaTypeKind.Reference && type.Reference?.HeadWords is { } words && Array.IndexOf(words, word) >= 0) return true;
+        }
+        return false;
     }
 
     private static bool Has(GesResolvedType[] types, GesSchemaTypeKind kind)

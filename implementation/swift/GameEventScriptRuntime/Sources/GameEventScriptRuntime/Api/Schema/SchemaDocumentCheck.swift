@@ -216,7 +216,8 @@ struct GesSchemaDocumentCheck {
         _ valueOffsets: [Int],
         start: Int,
         _ schema: GesResolvedDeclaration,
-        block: GesDocumentNode.Block? = nil
+        block: GesDocumentNode.Block? = nil,
+        enclosing: GesResolvedDeclaration? = nil
     ) throws {
         let level = attempts.levels[ObjectIdentifier(schema)] ?? 0
         attempts.levels[ObjectIdentifier(schema)] = level + 1
@@ -230,11 +231,12 @@ struct GesSchemaDocumentCheck {
         // (specs/Schemas.md#dependent-fields).
         for index in ordered(keys, schema) {
             let key = keys[index]
-            guard let field = schema.fields.first(where: { GesText.scalarEqual($0.name, key) }) else { throw unknown(key, keyOffsets[index], block) }
+            guard let field = schema.fields.first(where: { GesText.scalarEqual($0.name, key) }) else { throw unknown(key, keyOffsets[index], block, enclosing) }
             seen.insert(field.name)
             let written = values[index]
             let start = valueOffsets[index]
             frame.current = field.name
+            frame.currentStart = start
             try under(field.name) {
                 let value = Self.resolved(written, start)
                 if !(field.marker == .optional && value == .nothing) {
@@ -251,11 +253,13 @@ struct GesSchemaDocumentCheck {
         }
     }
 
-    // A label that names no field. A label a block took after a comma may have been meant for the container that holds the
-    // block, so the detail says where the block starts (specs/Documents.md#blocks).
-    private func unknown(_ label: String, _ offset: Int, _ block: GesDocumentNode.Block?) -> Failure {
+    // A label that names no field. A label a block took after a comma may have been meant for the record that holds the
+    // block, so when that record declares the label, the detail says where the block starts (specs/Schemas.md#block-documents).
+    private func unknown(_ label: String, _ offset: Int, _ block: GesDocumentNode.Block?, _ enclosing: GesResolvedDeclaration?) -> Failure {
         let path = Self.join(attempts.path, label)
-        guard let block, offset > (block.positional != nil ? block.positionalOffset : block.labelOffsets[0]) else { return fail(Self.unknownField, offset, path: path) }
+        guard let block, let enclosing, enclosing.fields.contains(where: { GesText.scalarEqual($0.name, label) }),
+            offset > (block.positional != nil ? block.positionalOffset : block.labelOffsets[0])
+        else { return fail(Self.unknownField, offset, path: path) }
         var failure = fail(
             Self.unknownField,
             offset,
@@ -575,7 +579,9 @@ struct GesSchemaDocumentCheck {
         }
         give(offset, record)
         guard case .map(let keys, let values, let keyOffsets, let valueOffsets, _) = record else { return }
-        try fields(keys, values, keyOffsets, valueOffsets, start: offset, schema, block: block)
+        // A block the field of a record holds directly may have taken a label meant for that record.
+        let enclosing = attempts.frame.flatMap { $0.currentStart == offset ? $0.schema : nil }
+        try fields(keys, values, keyOffsets, valueOffsets, start: offset, schema, block: block, enclosing: block == nil ? nil : enclosing)
     }
 
     // A type value of a `:Type` field: a name the set declares, of the kind the field's bound takes.

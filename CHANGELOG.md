@@ -774,6 +774,20 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `throws(GesWireError)`, so callers add `try` (specs/PublicApi.md#handle-api).
 
 ### Fixed
+- Schema-directed printing (`ges document format --schema`, `GesSchemaDocument.Print`, generated `ToDocument`, printed
+  stores) keeps the quotes of an anchored Text or Tag, and the explicit form of a message set, whose word an earlier
+  union alternative with a block form takes as a lone word, such as `'spacer'` in `:UI_Node | :Text path in source`;
+  before, the bare word read back as the record. specs/Documents.md#recommended-layout.
+- Block parts take only lone words, at any depth: printing with blocks writes the records of a List or Map that is a
+  positional or labelled value as Maps or lone words, never as blocks with parts or a body, and reading no longer reads
+  a block inside such a List or Map but reports the error reading reported before blocks (`document.unexpectedToken` at
+  the token after the head). specs/Documents.md#blocks.
+- `GesSchemaDocument.Print` (Swift `GesSchemaDocument.text(_:schemas:format:)`) rejects a Record with a key its schema
+  declares no field for (C# `ArgumentException`, Swift `GesApiError.invalidArgument`) instead of printing text that
+  reading rejects.
+- The `document.unknownField` hint that a label was read as a part of a block appears only when the record holding the
+  block declares that label, the case of a field written after a block on its line; a misspelled label gets the plain
+  message. specs/Schemas.md#block-documents.
 - `ges document format --schema` and printed stores (`GesStore.Print`, `PrintStores`) write a Box, Poly or Disc field as
   the Map of its corners, the List of its points or the Map of its centre and radius, which reads back to the same value;
   before, they wrote `Custom`. specs/Documents.md#recommended-layout.

@@ -63,6 +63,20 @@ final class GeneratedSharedModelsTests: XCTestCase {
             XCTAssertEqual(error.path, "body.shape.mass")
             XCTAssertTrue(error.message.contains("'mass' was read as a part of the block 'box' that starts at line 2, column 15"), error.message)
         }
+
+        // A label the enclosing record does not declare either, such as a typo, and a label of a block in a List, where the comma
+        // could not have belonged to a record, get the plain message.
+        for (text, path) in [
+            (":Schema(:Entity)\nbody: [shape: box name: 'Box', extent: 2m, mas: 5kg]\n", "body.shape.mas"),
+            (":Schema(:Entity)\nshapes: [box name: 'Cone', extent: 1m, rain: #snow]\n", "shapes[].rain"),
+        ] {
+            XCTAssertThrowsError(try SharedData.Entity(document: text)) { error in
+                guard let error = error as? GesDocumentError else { return XCTFail("\(error)") }
+                XCTAssertEqual(error.code, "document.unknownField")
+                XCTAssertEqual(error.path, path)
+                XCTAssertFalse(error.message.contains("was read as a part"), error.message)
+            }
+        }
     }
 
     func testPrintsBlocksOnRequest() throws {
@@ -88,6 +102,13 @@ final class GeneratedSharedModelsTests: XCTestCase {
         let located = document.error(for: GesWireError(code: GesWireError.outOfRange, path: "body.shape.extent"))
         XCTAssertEqual(located.line, 3)
         XCTAssertEqual(located.column, 35)
+
+        // Printing rejects a key the schema declares no field for, whose text reading would reject.
+        let extra = try GesValue(literal: ":Record(\"Entity\", [rain: #snow, course: #hail, extra: 1])")
+        XCTAssertThrowsError(try GesSchemaDocument.text(extra, schemas: set)) { error in
+            guard case GesApiError.invalidArgument(let message) = error else { return XCTFail("\(error)") }
+            XCTAssertTrue(message.contains("extra"), message)
+        }
     }
 
     func testKeepsWhatTheOtherGenerationLaysOutDifferently() {

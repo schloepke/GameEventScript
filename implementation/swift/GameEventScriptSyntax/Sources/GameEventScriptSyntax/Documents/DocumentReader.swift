@@ -16,6 +16,8 @@
     private var forms = 0
     // How many block bodies enclose the value being read; there `}` also ends a token.
     private var bodies = 0
+    // How many block parts enclose the value being read; there, at any depth, a word starts no block (specs/Documents.md#blocks).
+    private var parts = 0
     private var hasNames = false
     private var position = 0, items = 0
     private var error: GesDocumentDiagnostic?
@@ -454,7 +456,7 @@
         if form { forms -= 1 }
         // A value that is no literal may be a block or a bare name, which keep the error plain reading reports for them.
         if value == nil && names && forms == 0, let pending = error, pending.limitName == nil {
-            if block, let headEnd = blockHeadEnd(start) {
+            if block, parts == 0, let headEnd = blockHeadEnd(start) {
                 error = nil
                 self.items = items
                 hasNames = true
@@ -559,14 +561,14 @@
                 let implied = partKeyOnly()
                 whitespaceBeforeValue(implied)
                 let valueStart = position
-                guard let parsed = implied ? .boolean(true) : value(depth: depth) else { return false }
+                guard let parsed = implied ? .boolean(true) : partValue(depth: depth) else { return false }
                 parts.labels.append(label)
                 parts.labelOffsets.append(labelStart)
                 parts.valueOffsets.append(valueStart)
                 parts.values.append(parsed)
             } else {
                 parts.positionalOffset = position
-                guard let parsed = value(depth: depth) else { return false }
+                guard let parsed = partValue(depth: depth) else { return false }
                 parts.positional = parsed
             }
             spacesAndComments()
@@ -579,6 +581,13 @@
                 return true
             }
         }
+    }
+
+    // A positional or labelled value, inside which no word starts a block.
+    private mutating func partValue(depth: Int) -> GesDocumentNode? {
+        self.parts += 1
+        defer { self.parts -= 1 }
+        return value(depth: depth)
     }
 
     // The end of a block label at the position, a field name that a colon follows on its line, or nil.

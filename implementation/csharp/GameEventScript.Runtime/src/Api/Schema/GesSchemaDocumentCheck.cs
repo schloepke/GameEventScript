@@ -76,9 +76,10 @@ internal sealed partial class GesSchemaDocumentCheck
     private readonly List<(GesDocumentNode Name, GesDocumentNode? Replaced)> _named = new();
     private readonly Dictionary<Key, (GesDocumentNode Name, GesDocumentNode Value)[]> _madeNames = new();
 
-    // The record Map each block or lone word spells for a schema, and the block of each such Map.
+    // The record Map each block or lone word spells for a schema, and the block of each such Map with the schema of the
+    // record whose field holds the block directly, or null when a List, a body or another value holds it.
     private readonly Dictionary<(GesDocumentNode Node, GesResolvedDeclaration Schema), GesDocumentNode> _spelled = new();
-    private readonly Dictionary<GesDocumentNode, GesDocumentNode> _blocks = new();
+    private readonly Dictionary<GesDocumentNode, (GesDocumentNode Block, GesResolvedDeclaration? Enclosing)> _blocks = new();
 
     // The path of the value being checked, and its exact path with list indices.
     private string _path = "";
@@ -228,6 +229,7 @@ internal sealed partial class GesSchemaDocumentCheck
             seen.Add(field.Name);
             var value = map.Children[index];
             frame.Current = field.Name;
+            frame.CurrentStart = value.Start;
             Under(field.Name, () =>
             {
                 Union(field, value);
@@ -241,14 +243,17 @@ internal sealed partial class GesSchemaDocumentCheck
                 throw Fail(MissingField, start, Join(_path, field.Name));
     }
 
-    // A label that names no field. A label a block took after a comma may have been meant for the container that holds the
-    // block, so the detail says where the block starts (specs/Documents.md#blocks).
+    // A label that names no field. A label a block took after a comma may have been meant for the record that holds the
+    // block, so when that record declares the label, the detail says where the block starts (specs/Schemas.md#block-documents).
     private Failure Unknown(GesDocumentNode map, int index)
     {
         var label = map.Labels[index];
         var offset = map.KeyOffsets[index];
         var path = Join(_path, label);
-        if (!_blocks.TryGetValue(map, out var block) || offset <= (block.Positional?.Start ?? block.KeyOffsets[0])) return Fail(UnknownField, offset, path);
+        if (!_blocks.TryGetValue(map, out var taken) || taken.Enclosing is not { } enclosing || Array.Find(enclosing.Fields, field => field.Name == label) is null)
+            return Fail(UnknownField, offset, path);
+        var block = taken.Block;
+        if (offset <= (block.Positional?.Start ?? block.KeyOffsets[0])) return Fail(UnknownField, offset, path);
         return new Failure(UnknownField, offset, path, $"'{label}' was read as a part of the block '{block.Name}'")
         {
             Within = block.Start
@@ -586,7 +591,8 @@ internal sealed partial class GesSchemaDocumentCheck
             var spelled = GesSchemaBlocks.Record(node, schema);
             if (spelled.Record is null) throw Fail(spelled.Code, spelled.Offset, detail: spelled.Detail);
             _spelled[(node, schema)] = record = spelled.Record;
-            if (node.Kind == GesDocumentNodeKind.Block) _blocks[record] = node;
+            // A block the field of a record holds directly may have taken a label meant for that record.
+            if (node.Kind == GesDocumentNodeKind.Block) _blocks[record] = (node, _frame is { } frame && frame.CurrentStart == node.Start ? frame.Schema : null);
         }
 
         Name(node, record);

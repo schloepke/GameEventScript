@@ -207,7 +207,7 @@ head       = TagName                               ; not true, false, nothing
 parts      = first { "," part }
 first      = part | positional
 part       = label ":" [ value ]                   ; a key-only label is true, as in Maps
-positional = value                                 ; a plain value or a bare name, never a block with parts or body
+positional = value                                 ; a value or a bare name holding no block, at any depth
 label      = LowerName
 body       = "{" [ element { sep element } [ "," ] ] "}"
 element    = block | value
@@ -218,8 +218,9 @@ sep        = "," | line break
   imported state documents. Plain reading (`GesDocument`, a document without a header in `document check`, `parse`)
   reads none.
 - A block stands where a value stands outside explicit forms: a root entry's value, a Map entry's value, a List item and
-  a body element. It never stands inside an explicit form, as a positional or labelled value (both take values and bare
-  names, so a lone word is fine there), as the value of a store file's entry, which stays a Map literal, or in a header.
+  a body element. It never stands inside an explicit form, as a positional or labelled value or anywhere inside one, such
+  as an item of a List that is a labelled value (all take values and bare names, so a lone word is fine there), as the
+  value of a store file's entry, which stays a Map literal, or in a header.
 - A value is a block when it starts with a word that is a TagName other than `true`, `false` and `nothing`, contains no
   `.`, is not followed directly by `(`, and is followed either directly by `{` or by spaces or tabs and then `{` or the
   start of a value: a quote, `@`, `:`, `[`, `#`, a digit, a sign, `.`, a letter or `_`. A comment or a line break after
@@ -458,7 +459,9 @@ Printed text must satisfy these rules so that every implementation can read it:
 - Print a document checked against the schema its header names by the schema-directed rule. *Since: Unreleased.*
 - The schema-directed rule writes a value by its [bare name](#type-directed-names) where its field reads one and the
   name reads back as that value: a type, a handler, a Text or Tag with an anchor, and a handler set that a message set
-  of the schema set declares in the same order, the first such set in code-point order of the names. A nested record
+  of the schema set declares in the same order, the first such set in code-point order of the names. *Since: Unreleased
+  —* A word that an alternative before the one reading the name, a schema with a [block form](Schemas.md#block-forms)
+  whose head words contain it, would read as a lone word keeps its explicit form, such as `'spacer'`. A nested record
   whose field holds exactly that one schema is written as a Map of its fields, whose values follow the same rule;
   every other value keeps its explicit form. *Since: Unreleased —* A Box, Poly or Disc of the geometry library is written
   as a document writes it, the Map `[lower: ..., upper: ...]` of its corners, the List of its points and the Map
@@ -474,8 +477,8 @@ Printed text must satisfy these rules so that every implementation can read it:
     text when formatting text and in declared field order when printing a value, then ` {` and the body when the
     `block body` field is present: each element on its own line one level deeper, without commas, and `}` on its own
     line at the block's indentation; an empty body is `{}`.
-  - Positional and labelled values follow the schema-directed rule but are never blocks with parts or a body: a record
-    there is a Map or a lone word.
+  - Positional and labelled values follow the schema-directed rule but hold no blocks with parts or a body at any depth:
+    a record there, also as an item or entry value of a List or Map there, is a Map or a lone word.
   - A List or Map that holds a block with parts or a body is written in block form, one entry per line without commas,
     so no comma follows a block's parts and no later entry is read as a label.
   - Reading printed blocks gives the same records, so blocks printed from a record spelling and printed again from those

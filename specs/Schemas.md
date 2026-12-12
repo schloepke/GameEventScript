@@ -2369,8 +2369,10 @@ body: column gap: 2,
 A label repeated within a block and a second positional value are reading errors (`document.duplicateKey`,
 `document.unexpectedToken`); every other field error is the record's, at the part that causes it, with the record's
 path, such as `body.children[].kind`. Since a label after a comma continues a block's parts, a field of the enclosing
-Map written after a block on its line becomes a label of the block; when it names no field of the block's schema, the
-message of its `document.unknownField` says that it was read as a part of the block and where that starts.
+Map written after a block on its line becomes a label of the block; when it names no field of the block's schema but a
+field of the record whose field holds the block, the message of its `document.unknownField` says that it was read as a
+part of the block and where that starts. A label that no such record declares, such as a misspelled one, or a label of
+a block that a List or a body holds, gets the plain message.
 
 [Store](Documents.md#stores) entries and imported state documents read blocks inside their states; an entry's value
 itself stays a Map. Collecting a store's references reads each block as the same record, so a handle in a block's
@@ -3425,7 +3427,9 @@ model code and does no file I/O: text goes in and a model comes out, or a model 
   and in the [recommended layout](Documents.md#recommended-layout) of a checked document: nested records as Maps, values
   that the schema reads by name bare, a Box as the Map of its corners, a Poly as the List of its points and a Disc as the
   Map of its centre and radius. Reading the text gives an equal model. The Runtime's `GesSchemaDocument.Print` (Swift
-  `GesSchemaDocument.text(_:schemas:format:)`) does the printing; Swift throws `GesSchemaError` only when the embedded
+  `GesSchemaDocument.text(_:schemas:format:)`) does the printing and rejects a Record that holds a key its schema
+  declares no field for (C# `ArgumentException`, Swift `GesApiError.invalidArgument`), since reading would reject the
+  text; Swift throws `GesSchemaError` only when the embedded
   schema sources no longer parse. A field named `document` (Swift) or `ToDocument` (C#) is `generate.nameCollision`.
 - **Per generation:** one type `Document` inside the namespace, which already qualifies it (Swift `Units.Document`, C#
   `Game.Units.Document`), and `ModelDocument` without a namespace, where `Document` would collide too easily: a Swift enum with one case per model root, holding its model, and a C# abstract class with one sealed subclass per

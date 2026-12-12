@@ -3,6 +3,7 @@
 
 using GameEventScript.Api;
 using GameEventScript.Generator;
+using GameEventScript.Runtime.Values;
 using Data = GameEventScript.Tests.Generator.Shared.Data;
 using View = GameEventScript.Tests.Generator.Shared.View;
 
@@ -94,6 +95,20 @@ public sealed class GesSharedModelsGeneratedCodeTests
         Assert.AreEqual("document.unknownField", error.Code);
         Assert.AreEqual("body.shape.mass", error.Path);
         StringAssert.Contains(error.Message, "'mass' was read as a part of the block 'box' that starts at line 2, column 15");
+
+        // A label the enclosing record does not declare either, such as a typo, and a label of a block in a List, where the
+        // comma could not have belonged to a record, get the plain message.
+        foreach (var (text, path) in new[]
+                 {
+                     (":Schema(:Entity)\nbody: [shape: box name: 'Box', extent: 2m, mas: 5kg]\n", "body.shape.mas"),
+                     (":Schema(:Entity)\nshapes: [box name: 'Cone', extent: 1m, rain: #snow]\n", "shapes[].rain")
+                 })
+        {
+            var plain = Assert.ThrowsExactly<GesDocumentException>(() => Data.Entity.FromDocument(text));
+            Assert.AreEqual("document.unknownField", plain.Code);
+            Assert.AreEqual(path, plain.Path);
+            Assert.IsFalse(plain.Message.Contains("was read as a part", StringComparison.Ordinal), plain.Message);
+        }
     }
 
     [TestMethod]
@@ -112,6 +127,11 @@ public sealed class GesSharedModelsGeneratedCodeTests
         var document = GesSchemaDocument.Read(Set(), ":Schema(:Entity)\nbody: [\n  shape: box name: 'Box', extent: 2m\n  mass: 5kg\n]\nmap: @Map:north\nrain: #snow\ncourse: #hail\nlook: [shape: sphere name: 'Ball', extent: 1m]\nshapes: []\n", ["Entity"]);
         var located = document.Locate(new GesWireException(GesWireException.OutOfRange, "body.shape.extent"));
         Assert.AreEqual((3, 35), (located.Line, located.Column));
+
+        // Printing rejects a key the schema declares no field for, whose text reading would reject.
+        var extra = GesValue.ParseLiteral(":Record(\"Entity\", [rain: #snow, course: #hail, extra: 1])");
+        var rejected = Assert.ThrowsExactly<ArgumentException>(() => GesSchemaDocument.Print(Set(), extra));
+        StringAssert.Contains(rejected.Message, "extra");
     }
 
     [TestMethod]

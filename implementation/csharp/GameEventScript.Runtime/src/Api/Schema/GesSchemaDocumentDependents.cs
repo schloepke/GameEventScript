@@ -32,8 +32,10 @@ internal sealed partial class GesSchemaDocumentCheck
 
         internal Dictionary<string, Selection> Selected { get; } = new(StringComparer.Ordinal);
 
-        // The field being checked.
+        // The field being checked, and where its value starts.
         internal string Current { get; set; } = "";
+
+        internal int CurrentStart { get; set; } = -1;
     }
 
     // What a path, name or argument selects: the union a `type at` value checks against, and the record type a path continues

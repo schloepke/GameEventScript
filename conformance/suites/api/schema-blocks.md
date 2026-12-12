@@ -1470,6 +1470,141 @@ schema: {"readDocument": {"error": {"code": "document.unknownField", "line": 2, 
 
 ---
 
+## Test: no block with parts inside a labelled List
+
+Inside a part, at any depth, a word starts no block, so a block with parts in a List that is a labelled value keeps the error reading reported before blocks were read.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: blocks-part-list-block
+schemaApi:
+  sources:
+    - "tags :UI_Kind as (#column, #row, #text, #spacer)\nschema :Item as {\n  kind: :Tag(#item, #rule) block word\n  label: :Text max 16 optional block value\n  children: :List(:Item) max 4 depth 2 optional block body\n}\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :Text max 32 optional block value\n  extras: :List(:Item) max 4 optional\n  first: :Item optional\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n}\nschema :View as { root: :UI_Node }\n"
+  readDocument:
+    text: ":Schema(:View)\nroot: column extras: [item 'Open'] {\n  text 'x'\n}\n"
+    expected:
+      - "View"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"readDocument": {"error": {"code": "document.unexpectedToken", "line": 2, "column": 28}}}
+```
+
+---
+
+## Test: no block with a body inside a labelled List
+
+A body inside a part's List is no block either.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: blocks-part-list-body
+schemaApi:
+  sources:
+    - "tags :UI_Kind as (#column, #row, #text, #spacer)\nschema :Item as {\n  kind: :Tag(#item, #rule) block word\n  label: :Text max 16 optional block value\n  children: :List(:Item) max 4 depth 2 optional block body\n}\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :Text max 32 optional block value\n  extras: :List(:Item) max 4 optional\n  first: :Item optional\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n}\nschema :View as { root: :UI_Node }\n"
+  readDocument:
+    text: ":Schema(:View)\nroot: column extras: [item {}]\n"
+    expected:
+      - "View"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"readDocument": {"error": {"code": "document.unexpectedToken", "line": 2, "column": 28}}}
+```
+
+---
+
+## Test: no block inside a positional Map
+
+Nor inside a Map that is a positional value.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: blocks-part-positional-map
+schemaApi:
+  sources:
+    - "tags :UI_Kind as (#column, #row)\nschema :Item as {\n  kind: :Tag(#item, #rule) block word\n  label: :Text max 16 optional block value\n}\nschema :Holder as { item: :Item }\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  holder: :Holder optional block value\n}\nschema :View as { root: :UI_Node }\n"
+  readDocument:
+    text: ":Schema(:View)\nroot: column [item: item 'Open']\n"
+    expected:
+      - "View"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"readDocument": {"error": {"code": "document.unexpectedToken", "line": 2, "column": 26}}}
+```
+
+---
+
+## Test: lone words inside a labelled List
+
+A lone word stays a leaf inside a part's List.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: blocks-part-list-leaves
+schemaApi:
+  sources:
+    - "tags :UI_Kind as (#column, #row, #text, #spacer)\nschema :Item as {\n  kind: :Tag(#item, #rule) block word\n  label: :Text max 16 optional block value\n  children: :List(:Item) max 4 depth 2 optional block body\n}\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :Text max 32 optional block value\n  extras: :List(:Item) max 4 optional\n  first: :Item optional\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n}\nschema :View as { root: :UI_Node }\n"
+  readDocument:
+    text: ":Schema(:View)\nroot: column extras: [rule, [kind: #item, label: 'Open']], first: rule\n"
+    expected:
+      - "View"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"readDocument": {"schema": "View", "value": {"type": ":View", "entries": [{"key": "root", "value": {"type": ":Map", "entries": [{"key": "extras", "value": {"type": ":List", "items": [{"type": ":Map", "entries": [{"key": "kind", "value": {"type": ":Tag", "value": "rule"}}]}, {"type": ":Map", "entries": [{"key": "kind", "value": {"type": ":Tag", "value": "item"}}, {"key": "label", "value": {"type": ":Text", "value": "Open"}}]}]}}, {"key": "first", "value": {"type": ":Map", "entries": [{"key": "kind", "value": {"type": ":Tag", "value": "rule"}}]}}, {"key": "kind", "value": {"type": ":Tag", "value": "column"}}]}}]}}}
+```
+
+---
+
+## Test: a misspelled label after a comma
+
+A label after a comma that neither the block's schema nor the enclosing record declares is a plain unknown field of the block.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: blocks-label-misspelled
+schemaApi:
+  sources:
+    - "tags :UI_Kind as (#column, #row, #text, #spacer)\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :Text max 32 optional block value\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n  gap: :Number integer between 0 and 8 default 0\n  wrap: :Boolean optional\n  role: :Tag(#title, #main) optional\n}\nschema :Plain as { name: :Text max 8 }\nschema :Slot as { node: :UI_Node, events: :Number optional }\nschema :View as {\n  root: :UI_Node optional\n  plain: :Plain optional\n  data: :Map optional\n  numbers: :List(:Number) max 4 optional\n  slot: :Slot optional\n  name: :Text max 8 optional\n}\n"
+  readDocument:
+    text: ":Schema(:View)\nslot: [node: text 'a', gap: 2, evnts: 1]\n"
+    expected:
+      - "View"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"readDocument": {"error": {"code": "document.unknownField", "line": 2, "column": 32, "path": "slot.node.evnts"}}}
+```
+
+---
+
 ## Test: a required field the block leaves out
 
 A missing field is reported at the head word.
@@ -2400,6 +2535,146 @@ schema:
     schema: "View"
     value: {"type": ":View", "entries": [{"key": "items", "value": {"type": ":List", "items": [{"type": ":UI_Node", "entries": [{"key": "children", "value": {"type": ":List", "items": [{"type": ":Map", "entries": [{"key": "kind", "value": {"type": ":Tag", "value": "item"}}, {"key": "label", "value": {"type": ":Text", "value": "Open"}}, {"key": "shortcut", "value": {"type": ":Text", "value": "O"}}]}, {"type": ":Map", "entries": [{"key": "kind", "value": {"type": ":Tag", "value": "separator"}}]}]}}, {"key": "kind", "value": {"type": ":Tag", "value": "column"}}]}, {"type": ":UI_Node", "entries": [{"key": "kind", "value": {"type": ":Tag", "value": "row"}}]}, {"type": ":Menu_Item", "entries": [{"key": "kind", "value": {"type": ":Tag", "value": "item"}}, {"key": "label", "value": {"type": ":Text", "value": "Quit"}}]}]}}]}
     printed: ":Schema(:View)\nitems: [\n  column {\n    item \"Open\", shortcut: \"O\"\n    separator\n  }\n  row\n  item \"Quit\"\n]\n"
+```
+
+---
+
+## Test: a word an earlier block form reads keeps its quotes
+
+A Text that an earlier block-form alternative would read as a lone word prints quoted, with blocks and without, and reads back as the Text.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: blocks-print-text-before-leaf
+schemaApi:
+  sources:
+    - "schema :Row as { label: :Text max 16, value: :Number }\nschema :N as { kind: :Tag(#label, #rule) block word }\nschema :View as { source: :Type schema, target: node: :N | path: :Text max 32 path in source }\n"
+  readDocument:
+    text: ":Schema(:View)\nsource: :Row\ntarget: 'label'\n"
+    expected:
+      - "View"
+    print: {"blocks": true}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"readDocument": {"schema": "View", "value": {"type": ":View", "entries": [{"key": "source", "value": {"type": ":Type", "value": ":Row"}}, {"key": "target", "value": {"type": ":Text", "value": "label"}}]}, "printed": ":Schema(:View)\nsource: :Row\ntarget: \"label\"\n"}}
+```
+
+---
+
+## Test: a word an earlier block form reads keeps its quotes without blocks
+
+Without blocks the Text keeps its quotes too, since reading takes the lone word for the block form either way.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: blocks-print-text-before-leaf-off
+schemaApi:
+  sources:
+    - "schema :Row as { label: :Text max 16, value: :Number }\nschema :N as { kind: :Tag(#label, #rule) block word }\nschema :View as { source: :Type schema, target: node: :N | path: :Text max 32 path in source }\n"
+  readDocument:
+    text: ":Schema(:View)\nsource: :Row\ntarget: 'label'\n"
+    expected:
+      - "View"
+    print: {}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"readDocument": {"schema": "View", "value": {"type": ":View", "entries": [{"key": "source", "value": {"type": ":Type", "value": ":Row"}}, {"key": "target", "value": {"type": ":Text", "value": "label"}}]}, "printed": ":Schema(:View)\nsource: :Row\ntarget: \"label\"\n"}}
+```
+
+---
+
+## Test: a word read before the block form prints bare
+
+Where the path alternative comes first, the lone word reads as the Text, so it prints bare.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: blocks-print-text-after-leaf
+schemaApi:
+  sources:
+    - "schema :Row as { label: :Text max 16, value: :Number }\nschema :N as { kind: :Tag(#label, #rule) block word }\nschema :View as { source: :Type schema, target: path: :Text max 32 path in source | node: :N }\n"
+  readDocument:
+    text: ":Schema(:View)\nsource: :Row\ntarget: label\n"
+    expected:
+      - "View"
+    print: {"blocks": true}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"readDocument": {"schema": "View", "value": {"type": ":View", "entries": [{"key": "source", "value": {"type": ":Type", "value": ":Row"}}, {"key": "target", "value": {"type": ":Text", "value": "label"}}]}, "printed": ":Schema(:View)\nsource: :Row\ntarget: label\n"}}
+```
+
+---
+
+## Test: a labelled List holds only lone words
+
+Parts take lone words at any depth, so the records of a List that is a labelled value print as Maps or lone words, never as blocks with parts.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: blocks-print-part-list
+schemaApi:
+  sources:
+    - "tags :UI_Kind as (#column, #row, #text, #spacer)\nschema :Item as {\n  kind: :Tag(#item, #rule) block word\n  label: :Text max 16 optional block value\n  children: :List(:Item) max 4 depth 2 optional block body\n}\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :Text max 32 optional block value\n  extras: :List(:Item) max 4 optional\n  first: :Item optional\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n}\nschema :View as { root: :UI_Node }\n"
+  readDocument:
+    text: ":Schema(:View)\nroot: [kind: #column, extras: [[kind: #item, label: 'Open'], [kind: #rule]], first: [kind: #item, label: 'New'], children: [[kind: #text, path: 'x']]]\n"
+    expected:
+      - "View"
+    print: {"blocks": true}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"readDocument": {"schema": "View", "value": {"type": ":View", "entries": [{"key": "root", "value": {"type": ":Map", "entries": [{"key": "children", "value": {"type": ":List", "items": [{"type": ":Map", "entries": [{"key": "kind", "value": {"type": ":Tag", "value": "text"}}, {"key": "path", "value": {"type": ":Text", "value": "x"}}]}]}}, {"key": "extras", "value": {"type": ":List", "items": [{"type": ":Map", "entries": [{"key": "kind", "value": {"type": ":Tag", "value": "item"}}, {"key": "label", "value": {"type": ":Text", "value": "Open"}}]}, {"type": ":Map", "entries": [{"key": "kind", "value": {"type": ":Tag", "value": "rule"}}]}]}}, {"key": "first", "value": {"type": ":Map", "entries": [{"key": "kind", "value": {"type": ":Tag", "value": "item"}}, {"key": "label", "value": {"type": ":Text", "value": "New"}}]}}, {"key": "kind", "value": {"type": ":Tag", "value": "column"}}]}}]}, "printed": ":Schema(:View)\nroot: column extras: [[kind: #item, label: \"Open\"], rule], first: [kind: #item, label: \"New\"] {\n  text \"x\"\n}\n"}}
+```
+
+---
+
+## Test: a long labelled List holds only lone words
+
+A labelled List too long for one line prints one element per line, still without blocks.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: blocks-print-part-list-long
+schemaApi:
+  sources:
+    - "tags :UI_Kind as (#column, #row, #text, #spacer)\nschema :Item as {\n  kind: :Tag(#item, #rule) block word\n  label: :Text max 16 optional block value\n  children: :List(:Item) max 4 depth 2 optional block body\n}\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :Text max 32 optional block value\n  extras: :List(:Item) max 4 optional\n  first: :Item optional\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n}\nschema :View as { root: :UI_Node }\n"
+  readDocument:
+    text: ":Schema(:View)\nroot: [kind: #column, extras: [[kind: #item, label: 'Open first file'], [kind: #item, label: 'Open second one'], [kind: #item, label: 'Save'], [kind: #rule]], children: [[kind: #text, path: 'x']]]\n"
+    expected:
+      - "View"
+    print: {"blocks": true}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"readDocument": {"schema": "View", "value": {"type": ":View", "entries": [{"key": "root", "value": {"type": ":Map", "entries": [{"key": "children", "value": {"type": ":List", "items": [{"type": ":Map", "entries": [{"key": "kind", "value": {"type": ":Tag", "value": "text"}}, {"key": "path", "value": {"type": ":Text", "value": "x"}}]}]}}, {"key": "extras", "value": {"type": ":List", "items": [{"type": ":Map", "entries": [{"key": "kind", "value": {"type": ":Tag", "value": "item"}}, {"key": "label", "value": {"type": ":Text", "value": "Open first file"}}]}, {"type": ":Map", "entries": [{"key": "kind", "value": {"type": ":Tag", "value": "item"}}, {"key": "label", "value": {"type": ":Text", "value": "Open second one"}}]}, {"type": ":Map", "entries": [{"key": "kind", "value": {"type": ":Tag", "value": "item"}}, {"key": "label", "value": {"type": ":Text", "value": "Save"}}]}, {"type": ":Map", "entries": [{"key": "kind", "value": {"type": ":Tag", "value": "rule"}}]}]}}, {"key": "kind", "value": {"type": ":Tag", "value": "column"}}]}}]}, "printed": ":Schema(:View)\nroot: column extras: [\n  [kind: #item, label: \"Open first file\"]\n  [kind: #item, label: \"Open second one\"]\n  [kind: #item, label: \"Save\"]\n  rule\n] {\n  text \"x\"\n}\n"}}
 ```
 
 ---

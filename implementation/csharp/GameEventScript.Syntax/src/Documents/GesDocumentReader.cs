@@ -28,6 +28,8 @@ internal sealed class GesDocumentReader
     private int _forms;
     // How many block bodies enclose the value being read; there `}` also ends a token.
     private int _bodies;
+    // How many block parts enclose the value being read; there, at any depth, a word starts no block (specs/Documents.md#blocks).
+    private int _parts;
     private bool _hasNames;
     private readonly List<int> _blockHeads = [];
     private int _position;
@@ -518,7 +520,7 @@ internal sealed class GesDocumentReader
         // A value that is no literal may be a block or a bare name, which keep the error plain reading reports for them.
         if (value is null && _names && _forms == 0 && _error is { LimitName: null } pending)
         {
-            var headEnd = block ? BlockHeadEnd(start) : -1;
+            var headEnd = block && _parts == 0 ? BlockHeadEnd(start) : -1;
             if (headEnd >= 0)
             {
                 _error = null;
@@ -593,12 +595,21 @@ internal sealed class GesDocumentReader
                     _position = labelEnd;
                     SkipSpacesAndComments();
                     _position++;
-                    if (ReadPartValue(depth + 1) is not { } value) return null;
+                    _parts++;
+                    var value = ReadPartValue(depth + 1);
+                    _parts--;
+                    if (value is null) return null;
                     labels.Add(label);
                     labelOffsets.Add(labelStart);
                     values.Add(value);
                 }
-                else if ((positional = ReadValue(depth + 1)) is null) return null;
+                else
+                {
+                    _parts++;
+                    positional = ReadValue(depth + 1);
+                    _parts--;
+                    if (positional is null) return null;
+                }
 
                 // After a comma the parts continue only with a label; otherwise the comma belongs to the container.
                 SkipSpacesAndComments();

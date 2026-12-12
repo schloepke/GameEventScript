@@ -89,8 +89,8 @@ public sealed class GesSchemaDocument
     /// <param name="format">The layout options; the defaults when <see langword="null"/>.</param>
     /// <returns>LF-terminated document text with the schema header first.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="schemas"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentException"><paramref name="record"/> is no Record of a concrete schema of the set, or holds a
-    /// value without readable literal text, such as another External value.</exception>
+    /// <exception cref="ArgumentException"><paramref name="record"/> is no Record of a concrete schema of the set, holds a key
+    /// its schema declares no field for, or holds a value without readable literal text, such as another External value.</exception>
     public static string Print(GesSchemaSet schemas, GesValue record, GesDocumentFormat? format = null)
     {
         if (schemas is null) throw new ArgumentNullException(nameof(schemas));
@@ -109,8 +109,13 @@ public sealed class GesSchemaDocument
         if (declaration.Kind != GesSchemaKind.Schema || declaration.Abstract)
             throw new ArgumentException($":{custom.TypeName} is no schema that describes a document.", nameof(record));
         for (var index = 0; index < custom.Map.Length; index++)
-            if (!GesText.IsFieldName(custom.Map.KeyAt(index)))
-                throw new ArgumentException("A document Record needs field names as keys.", nameof(record));
+        {
+            var key = custom.Map.KeyAt(index);
+            if (!GesText.IsFieldName(key)) throw new ArgumentException("A document Record needs field names as keys.", nameof(record));
+            // Reading rejects a field the schema does not declare, so printing does too.
+            if (Array.Find(declaration.Fields, field => field.Name == key) is null)
+                throw new ArgumentException($":{custom.TypeName} declares no field '{key}'.", nameof(record));
+        }
         if (!GesDocumentFormatter.IsPrintable(in record, handles: true, geometry: true))
             throw new ArgumentException("A document cannot contain External values other than geometry, Dice rolls below 1, Records without a type name or Handlers of a system endpoint.", nameof(record));
         return GesDocumentFormatter.PrintChecked(true, custom.TypeName, record, declaration, null, format ?? new GesDocumentFormat());

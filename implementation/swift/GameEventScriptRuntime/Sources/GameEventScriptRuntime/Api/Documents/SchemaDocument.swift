@@ -91,8 +91,8 @@ public struct GesSchemaDocument {
     ///   - schemas: The schema set that declares the Record's schema.
     ///   - format: The layout options.
     /// - Returns: LF-terminated document text with the schema header first.
-    /// - Throws: `GesApiError.invalidArgument` when `record` is no Record of a concrete schema of the set, or holds a value
-    ///   without readable literal text, such as another External value.
+    /// - Throws: `GesApiError.invalidArgument` when `record` is no Record of a concrete schema of the set, holds a key its
+    ///   schema declares no field for, or holds a value without readable literal text, such as another External value.
     public static func text(_ record: GesValue, schemas: GesSchemaSet, format: GesDocumentFormat = .init()) throws(GesApiError) -> String {
         guard record.kind == .record, let name = record.customTypeName, GesDocumentSchema.isRecordTypeName(name) else {
             throw GesApiError.invalidArgument("A document of a schema prints a Record of that schema.")
@@ -107,6 +107,10 @@ public struct GesSchemaDocument {
             throw GesApiError.invalidArgument(":\(name) is no schema that describes a document.")
         }
         guard record.asMap!.keyStorage.allSatisfy(GesNames.plain) else { throw GesApiError.invalidArgument("A document Record needs field names as keys.") }
+        // Reading rejects a field the schema does not declare, so printing does too.
+        if let key = record.asMap!.keyStorage.first(where: { key in !declaration.fields.contains { GesText.scalarEqual($0.name, key) } }) {
+            throw GesApiError.invalidArgument(":\(name) declares no field '\(key)'.")
+        }
         guard GesDocumentFormatter.isPrintable(record, handles: true, geometry: true) else {
             throw GesApiError.invalidArgument("A document cannot contain External values other than geometry, Dice rolls below 1, Handlers of a system endpoint or Records without a type name.")
         }

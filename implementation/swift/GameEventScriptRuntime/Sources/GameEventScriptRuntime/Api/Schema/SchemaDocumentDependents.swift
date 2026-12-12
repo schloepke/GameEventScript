@@ -21,8 +21,9 @@ extension GesSchemaDocumentCheck {
         let outer: Frame?
         var values: [String: (node: GesDocumentNode, start: Int)] = [:]
         var selected: [String: Selection] = [:]
-        // The field being checked.
+        // The field being checked, and where its value starts.
         var current = ""
+        var currentStart = -1
 
         init(_ schema: GesResolvedDeclaration, _ outer: Frame?) {
             self.schema = schema
